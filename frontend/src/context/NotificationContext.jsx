@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { useNotificationWebSocket } from '../hooks/useNotificationWebSocket';
+import { useTemporaryNotification } from '../hooks/useTemporaryNotification';
 import {
   fetchNotifications,
   toggleNotificationRead,
@@ -13,8 +14,7 @@ const NotificationContext = createContext(null);
 export function NotificationProvider({ children }) {
   const { currentUser, isAdmin } = useAuth();
   const [notifications, setNotifications] = useState([]);
-  const [toastMessage, setToastMessage] = useState(null);
-  const toastTimeoutRef = useRef(null);
+  const [toastMessage, showNotification, dismissNotification] = useTemporaryNotification();
 
   // Modal triggers
   const [showNotifModal, setShowNotifModal] = useState(false);
@@ -25,16 +25,6 @@ export function NotificationProvider({ children }) {
 
   const seenNotificationIdsRef = useRef(new Set());
   const isInitialNotifLoadRef = useRef(true);
-
-  const showNotification = useCallback((message, duration = 3500) => {
-    if (toastTimeoutRef.current) {
-      clearTimeout(toastTimeoutRef.current);
-    }
-    setToastMessage(message);
-    toastTimeoutRef.current = setTimeout(() => {
-      setToastMessage(null);
-    }, duration);
-  }, []);
 
   const openFeedbackModal = useCallback((sessionId) => {
     setFeedbackSessionId(sessionId);
@@ -68,7 +58,7 @@ export function NotificationProvider({ children }) {
         if (!isInitialNotifLoadRef.current) {
           data.forEach((n) => {
             if (!seenNotificationIdsRef.current.has(n.id) && (n.is_read === false || n.isRead === false)) {
-              showNotification(`🔔 [${n.department}] ${n.title}`);
+              showNotification(`[${n.department}] ${n.title}`);
             }
           });
         }
@@ -116,6 +106,7 @@ export function NotificationProvider({ children }) {
     unreadNotifCount,
     toastMessage,
     showNotification,
+    dismissNotification,
     loadNotifications,
     handleToggleRead,
     handleMarkAllRead,

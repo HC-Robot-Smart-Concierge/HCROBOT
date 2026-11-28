@@ -1,4 +1,5 @@
 import React from 'react';
+import { useStaffText } from '../../../context/StaffLanguage';
 
 export const ConciergeTestCallModal = ({
   isOpen,
@@ -7,15 +8,16 @@ export const ConciergeTestCallModal = ({
   testForm,
   setTestForm,
 }) => {
+  const st = useStaffText();
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-palette-charcoal/70 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-palette-silver">
-        <h2 className="text-base font-bold text-palette-charcoal mb-4">Mô Phỏng Cuộc Gọi Từ Robot Kiosk</h2>
+        <h2 className="text-base font-bold text-palette-charcoal mb-4">{st("Simulate a call from the robot kiosk")}</h2>
         <form onSubmit={onSubmit} className="space-y-3">
           <div>
-            <label className="text-xs font-semibold text-palette-charcoal">Vị trí Kiosk</label>
+            <label className="text-xs font-semibold text-palette-charcoal">{st("Kiosk location")}</label>
             <input
               type="text"
               required
@@ -26,7 +28,7 @@ export const ConciergeTestCallModal = ({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-palette-charcoal">Tên khách hàng</label>
+            <label className="text-xs font-semibold text-palette-charcoal">{st("Guest name")}</label>
             <input
               type="text"
               required
@@ -37,7 +39,7 @@ export const ConciergeTestCallModal = ({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-palette-charcoal">Nội dung hội thoại Robot chuyển tiếp</label>
+            <label className="text-xs font-semibold text-palette-charcoal">{st("Call summary")}</label>
             <textarea
               rows="3"
               value={testForm.transcript}
@@ -52,13 +54,13 @@ export const ConciergeTestCallModal = ({
               onClick={onClose}
               className="px-3 py-1.5 text-xs text-palette-slate hover:text-palette-charcoal hover:bg-palette-stone rounded-lg font-semibold transition-all cursor-pointer"
             >
-              Huỷ
+              {st("Cancel")}
             </button>
             <button
               type="submit"
               className="px-4 py-1.5 text-xs bg-palette-charcoal hover:bg-neutral-800 text-palette-cream rounded-lg font-semibold transition-all shadow-sm cursor-pointer"
             >
-              Phát tín hiệu gọi
+              {st("Start simulated call")}
             </button>
           </div>
         </form>

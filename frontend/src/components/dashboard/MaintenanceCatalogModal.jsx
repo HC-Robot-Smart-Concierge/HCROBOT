@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Wrench, Plus, Edit2, Trash2, Check, X, RefreshCw, AlertCircle, Power } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, X, RefreshCw, AlertCircle, Power } from 'lucide-react';
 import {
   fetchMaintenanceCatalog,
   createMaintenanceCatalogItem,
@@ -27,7 +27,7 @@ const PRIORITY_OPTIONS = [
 
 export const MaintenanceCatalogModal = ({ isOpen, onClose, onNotify = () => {} }) => {
   const { language } = useLanguage();
-  const isEn = language === 'English';
+  const isEn = language === 'EN';
 
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -156,9 +156,6 @@ export const MaintenanceCatalogModal = ({ isOpen, onClose, onNotify = () => {} }
         {/* Header */}
         <header className="px-6 py-4 border-b border-stone-200 flex items-center justify-between shrink-0 bg-stone-50/50">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-800">
-              <Wrench className="w-5 h-5" />
-            </div>
             <div>
               <h3 className="text-base font-bold text-stone-900">
                 {isEn ? 'Maintenance Issue Catalog' : 'Danh mục sự cố kỹ thuật mẫu'}

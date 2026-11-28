@@ -1,4 +1,4 @@
-import { Sliders, ShieldCheck, Bell } from 'lucide-react';
+import { Sliders, ShieldCheck } from 'lucide-react';
 
 export const SETTINGS_STORAGE_KEY = 'aurora_admin_settings';
 
@@ -34,7 +34,6 @@ export const DEFAULT_SETTINGS = {
 };
 
 export const SUB_TABS = [
-  { id: 'general', label: 'General', icon: Sliders },
-  { id: 'security', label: 'Security & Access', icon: ShieldCheck },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'general', labelKey: 'settingsTabGeneral', icon: Sliders },
+  { id: 'security', labelKey: 'settingsTabSecurity', icon: ShieldCheck },
 ];

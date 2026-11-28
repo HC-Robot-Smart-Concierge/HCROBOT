@@ -1,7 +1,8 @@
+import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { RefreshCw, CheckCircle2, Clock, Phone, User, ConciergeBell, MapPin, Bot } from 'lucide-react';
+import { CheckCircle2, Clock, Phone, User, ConciergeBell, MapPin, Bot } from 'lucide-react';
 import { Pagination } from '../../components/common/Pagination';
 import { RejectReasonModal } from '../../components/dashboard/RejectReasonModal';
 import { INITIAL_ROOM_SERVICE_DATA } from '../../data/mockHotelData';
@@ -309,7 +310,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
       est_completion: 'Đang xử lý',
       assigned_staff_name: staffName,
     });
-    onNotify(st("Đã tiếp nhận yêu cầu phòng {0}, đang xử lý.", order.room));
+    onNotify(st("Accepted the request for room {0}.", order.room));
   };
 
   const handleCompleteOrder = async (order) => {
@@ -320,7 +321,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
       est_completion: 'Hoàn tất',
       assigned_staff_name: staffName,
     });
-    onNotify(st("Yêu cầu của phòng {0} đã hoàn thành.", order.room));
+    onNotify(st("Completed the request for room {0}.", order.room));
   };
 
   const handleOpenRejectModal = (order) => {
@@ -339,9 +340,9 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
         note: reason,
         reject_reason: reason,
       });
-      onNotify(st("Yêu cầu #{0} đã bị từ chối: {1}", targetOrder.id, reason));
+      onNotify(st("Request #{0} was declined: {1}", targetOrder.id, reason));
     } catch (err) {
-      onNotify(`Không thể từ chối yêu cầu #${targetOrder.id}: ${err?.message || 'Lỗi mạng'}`);
+      onNotify(st("Could not decline request #{0}: {1}", targetOrder.id, err?.message || 'Lỗi mạng'));
     }
   };
 
@@ -352,7 +353,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
       <div className="staff-page-container space-y-5">
         <StaffPageHeader className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="min-w-0">
-            <h1>{language === 'EN' ? 'Room Service Operations' : 'Dịch Vụ Buồng Phòng (Room Service)'}</h1>
+            <h1>{language === 'EN' ? 'Room Service Operations' : 'Dịch vụ phòng'}</h1>
             <p>
               {language === 'EN'
                 ? 'Coordinate guest room amenity requests, preparation queues and room delivery.'
@@ -360,44 +361,32 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="staff-header-details rounded border border-[#BFBFBD] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#77736E]">
-              {language === 'EN' ? 'Live Service Queue' : 'Điều phối trực tiếp'}
-            </span>
-            <button
-              type="button"
-              onClick={() => loadData(true)}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 rounded border border-[#BFBFBD] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#403D39] hover:bg-[#F0EFEC] cursor-pointer"
-              title={st("Refresh room service orders")}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>{isRefreshing ? st("Loading...") : st("Refresh")}</span>
-            </button>
+            <RefreshButton onClick={() => loadData(true)} loading={isRefreshing} />
           </div>
         </StaffPageHeader>
 
         {/* KPI Cards */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiCard
-            label={st("Pending Orders") || "Chờ tiếp nhận"}
+            label={st("Pending Orders")}
             value={tabCounts.Pending}
             active={filter === 'Pending'}
             onClick={() => setFilter('Pending')}
           />
           <KpiCard
-            label={st("In Progress") || "Đang xử lý"}
+            label={st("In Progress")}
             value={tabCounts.InProgress}
             active={filter === 'InProgress'}
             onClick={() => setFilter('InProgress')}
           />
           <KpiCard
-            label={st("Completed Today") || "Hoàn thành hôm nay"}
+            label={st("Completed Today")}
             value={tabCounts.Completed}
             active={filter === 'Completed'}
             onClick={() => setFilter('Completed')}
           />
           <KpiCard
-            label={st("Total Requests") || "Tổng yêu cầu"}
+            label={st("Total Requests")}
             value={tabCounts.All}
             active={filter === 'All'}
             onClick={() => setFilter('All')}
@@ -480,7 +469,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                             <span className="font-mono text-[11px] font-bold text-[#1A1917] bg-[#F4F3F0] px-2 py-0.5 rounded border border-[#E2DFD9]">
                               #{order.id}
                             </span>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700 border border-stone-300">
                               <ConciergeBell className="w-3 h-3" />
                               <span>{language === 'EN' ? 'Room Service' : 'Phục vụ buồng phòng'}</span>
                             </span>
@@ -489,9 +478,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                               <span>{st("Room")} {order.room}</span>
                             </span>
                             {((order.note || '').includes('Gộp thêm') || order.is_merged) && (
-                              <span className="rounded bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold">
-                                Đơn gộp
-                              </span>
+                              <span className="rounded bg-stone-100 text-stone-700 border border-stone-300 px-2 py-0.5 text-[10px] font-bold">{st("Combined order")}</span>
                             )}
                           </div>
 
@@ -534,15 +521,15 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                               <a
                                 href={`tel:${order.guest_phone || order.guestPhone}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 bg-stone-100 text-stone-700 hover:bg-stone-100 border border-stone-300 px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer"
                                 title={st("Call the guest to confirm the order")}
                               >
-                                <Phone className="w-3 h-3 text-emerald-600" />
+                                <Phone className="w-3 h-3 text-stone-700" />
                                 <span>{order.guest_phone || order.guestPhone}</span>
                               </a>
                             )}
                             {order.assignedTo && (
-                              <span className="text-emerald-700 font-semibold">
+                              <span className="text-stone-700 font-semibold">
                                 • {st("Assigned:")} {order.assignedTo}
                               </span>
                             )}
@@ -559,16 +546,16 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                         <span
                           className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
                             isCompleted
-                              ? 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-stone-100 text-stone-700'
                               : isInProgress
-                              ? 'bg-sky-100 text-sky-800'
+                              ? 'bg-stone-100 text-stone-700'
                               : 'bg-amber-100 text-amber-800'
                           }`}
                         >
                           {isPending
-                            ? (st("Pending") || "Chờ tiếp nhận")
+                            ? (st("Pending"))
                             : isInProgress
-                            ? (st("In Progress") || "Đang xử lý")
+                            ? (st("In Progress"))
                             : (st("Completed") || "Hoàn tất")}
                         </span>
                       </div>
@@ -580,7 +567,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                             {isPending
                               ? (st("Awaiting acceptance") || "Chờ nhân viên tiếp nhận")
                               : isInProgress
-                              ? (st("In progress") || "Đang xử lý yêu cầu")
+                              ? (st("In Progress") || "Đang xử lý yêu cầu")
                               : (st("Completed") || "Đã hoàn thành")}
                           </span>
                         </span>
@@ -593,7 +580,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                                 onClick={() => handleOpenRejectModal(order)}
                                 className="rounded-lg border border-[#DDD] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#555] hover:bg-[#F7F5F2] cursor-pointer"
                               >
-                                {t('reject') || st("Reject") || "Từ chối"}
+                                {t('reject') || st("Decline") || "Từ chối"}
                               </button>
                               <button
                                 type="button"
@@ -609,7 +596,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                             <button
                               type="button"
                               onClick={() => handleCompleteOrder(order)}
-                              className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer inline-flex items-center gap-1.5"
+                              className="rounded-lg bg-stone-800 hover:bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer inline-flex items-center gap-1.5"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>{st("Complete") || "Hoàn thành"}</span>
@@ -617,7 +604,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                           )}
 
                           {isCompleted && (
-                            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded border border-emerald-200 inline-flex items-center gap-1">
+                            <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300 inline-flex items-center gap-1">
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>{st("Completed") || "Đã hoàn tất"}</span>
                             </span>
@@ -647,7 +634,6 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
             <section className="rounded-xl bg-white p-4 border border-[#BFBFBD]">
               <div className="flex items-center justify-between">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#403D39] flex items-center gap-1.5">
-                  <Bot className="w-3.5 h-3.5 text-[#555]" />
                   <span>{language === 'EN' ? 'Delivery Robot Units' : 'Đội Robot Giao Phòng'}</span>
                 </h3>
                 <span className="text-[10px] text-[#777] font-semibold">
@@ -660,9 +646,9 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                   const statusLower = String(unit.status || '').toLowerCase();
                   const dotClass =
                     statusLower === 'available'
-                      ? 'bg-emerald-500'
+                      ? 'bg-stone-800'
                       : statusLower === 'delivering'
-                      ? 'bg-sky-500'
+                      ? 'bg-stone-800'
                       : 'bg-amber-500';
 
                   return (
@@ -691,21 +677,21 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                 {language === 'EN' ? 'Room Service Workflow' : 'Quy Chuẩn Phục Vụ Buồng Phòng'}
               </h3>
               <div className="space-y-2.5 text-[11px] text-[#555]">
-                <div className="p-2.5 rounded-lg bg-sky-50/60 border border-sky-100">
-                  <p className="font-bold text-sky-900">
+                <div className="p-2.5 rounded-lg bg-stone-100/60 border border-stone-300">
+                  <p className="font-bold text-stone-700">
                     {language === 'EN' ? '1. Accept Room Request' : '1. Tiếp nhận yêu cầu phòng'}
                   </p>
-                  <p className="mt-0.5 text-sky-800/90">
+                  <p className="mt-0.5 text-stone-700/90">
                     {language === 'EN'
                       ? 'Receive room amenity or housekeeping requests from Kiosk -> Prepare items at pantry.'
                       : 'Nhận yêu cầu khăn, gối, dọn phòng từ Kiosk -> Chuẩn bị vật dụng đúng tiêu chuẩn.'}
                   </p>
                 </div>
-                <div className="p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-100">
-                  <p className="font-bold text-emerald-900">
+                <div className="p-2.5 rounded-lg bg-stone-100/60 border border-stone-300">
+                  <p className="font-bold text-stone-700">
                     {language === 'EN' ? '2. Deliver & Complete' : '2. Giao phòng & Hoàn tất'}
                   </p>
-                  <p className="mt-0.5 text-emerald-800/90">
+                  <p className="mt-0.5 text-stone-700/90">
                     {language === 'EN'
                       ? 'Coordinate delivery to the guest room (direct staff or HCRobot) -> Mark completed.'
                       : 'Giao vật dụng lên đúng số phòng khách (nhân viên hoặc Robot) -> Xác nhận hoàn thành.'}

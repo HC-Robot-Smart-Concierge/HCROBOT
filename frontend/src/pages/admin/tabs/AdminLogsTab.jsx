@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { RotateCw } from 'lucide-react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
+
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 import {
@@ -38,7 +41,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
   const [isLoading, setIsLoading] = useState(true);
   const [isLiveStreaming, setIsLiveStreaming] = useState(true);
-  const [toastMessage, setToastMessage] = useState(null);
+  const [toastMessage, showToast, dismissToast] = useTemporaryNotification();
 
   const [currentPage, setCurrentPage] = useState(() => {
     try {
@@ -102,10 +105,6 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   const [activeTrace, setActiveTrace] = useState(null);
   const [isTraceLoading, setIsTraceLoading] = useState(false);
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
 
   const formatLogMessage = (msg) => {
     if (!msg || typeof msg !== 'string') return '';
@@ -418,19 +417,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
   return (
     <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
-      {/* Toast Notification (Placed at bottom-right so it never covers the header) */}
-      {toastMessage && (
-        <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-2xl animate-in fade-in slide-in-from-bottom-3"
-          style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {toastMessage}
-        </div>
-      )}
+      <ToastNotification message={toastMessage} onClose={dismissToast} />
 
       {/* Header Bar - aligns seamlessly with sidebar brand box line */}
       <div
@@ -447,31 +434,6 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Toggle Operational vs Audit vs AI Chat History */}
-          <div className="flex rounded-lg border p-0.5" style={{ borderColor: '#BFBFBD', backgroundColor: '#E9E5DC' }}>
-            <button
-              onClick={() => switchView('operational')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${activeView === 'operational' ? 'bg-[#262626] text-white' : 'text-stone-600 hover:text-stone-900'
-                }`}
-            >
-              {t('logsTabOperational')}
-            </button>
-            <button
-              onClick={() => switchView('audit')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${activeView === 'audit' ? 'bg-[#262626] text-white' : 'text-stone-600 hover:text-stone-900'
-                }`}
-            >
-              {t('logsTabAudit')}
-            </button>
-            <button
-              onClick={() => switchView('conversations')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${activeView === 'conversations' ? 'bg-[#262626] text-white' : 'text-stone-600 hover:text-stone-900'
-                }`}
-            >
-              {t('logsTabAiChat')}
-            </button>
-          </div>
-
           <button
             onClick={() => handleExportLogs('csv')}
             className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#E9E5DC]/80"
@@ -566,20 +528,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
               {/* Nút làm mới icon xoay đặt bên trái Tất cả mức độ */}
-              <button
-                type="button"
-                onClick={handleManualRefresh}
-                disabled={isLoading}
-                title={t('logsRefreshTooltip')}
-                className="p-2 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#E9E5DC] active:scale-95 flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              </button>
+              <RefreshButton onClick={handleManualRefresh} loading={isLoading} iconOnly />
 
               <select
                 value={selectedLevel}

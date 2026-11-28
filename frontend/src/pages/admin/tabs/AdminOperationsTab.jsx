@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
 import {
   Search,
   PlusCircle,
@@ -309,13 +310,7 @@ export const AdminOperationsTab = ({
                 </button>
               ))}
 
-              <button
-                onClick={loadData}
-                title={t('opsRefreshTooltip')}
-                className="p-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition-all ml-1 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              </button>
+              <RefreshButton onClick={loadData} loading={isLoading} iconOnly />
             </div>
           </div>
 

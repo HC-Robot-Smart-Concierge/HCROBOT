@@ -2,185 +2,213 @@ import React from 'react';
 import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Square } from 'lucide-react';
 import { useRobotControlText } from '../../context/RobotControlLanguage';
 
-// Shared presentation only. Each mode supplies its existing movement handlers.
+// Shared monochrome Manual Control presentation used identically across Control & SLAM and Live Camera.
 export const RobotManualControls = ({
-  speed, speedDraft, onSpeedDraftChange, onSpeedChange,
-  activeMotion = 'stop', onMove, onStop, stopOnLeave = false,
-  turnSpeed, onTurnSpeedChange,
+  speed,
+  speedDraft,
+  onSpeedDraftChange,
+  onSpeedChange,
+  activeMotion = 'stop',
+  onMove,
+  onStop,
+  stopOnLeave = false,
 }) => {
   const rc = useRobotControlText();
-  // Kéo chuột ra khỏi nút khi vẫn đang nhấn -> không có mouseup trên nút -> phải dừng.
-  // Chỉ dừng khi chuột trái còn giữ: lướt chuột qua nút lúc đang lái bằng phím không làm robot dừng.
+
+  // If left mouse button is held while dragging off a D-pad button, stop immediately.
   const handleMouseLeave = stopOnLeave
-    ? (event) => { if (event.buttons & 1) onStop(); }
+    ? (event) => {
+        if (event.buttons & 1) onStop();
+      }
     : undefined;
+
+  const displaySpeed = speedDraft ?? speed;
+
+  const isForwardActive = activeMotion === 'w' || activeMotion === 'wa' || activeMotion === 'wd';
+  const isLeftActive = activeMotion === 'a' || activeMotion === 'wa' || activeMotion === 'sa';
+  const isRightActive = activeMotion === 'd' || activeMotion === 'wd' || activeMotion === 'sd';
+  const isBackwardActive = activeMotion === 's' || activeMotion === 'sa' || activeMotion === 'sd';
+
   return (
-        <div className="robot-manual-controls p-2.5 bg-[#18181B]/80 backdrop-blur-md rounded-2xl border border-white/10 shadow-2xl flex flex-col items-center gap-2 select-none">
-          <div className="robot-speed-heading"><span> {rc("Drive speed")} </span><strong>{speedDraft ?? speed}%</strong></div>
-          {/* Speed presets */}
-          <div className="flex items-center gap-1 bg-black/40 p-0.5 rounded-lg border border-white/10">
-            {[
-              { val: 30, label: '30%', title: rc("30% speed (slow, for mapping)") },
-              { val: 50, label: '50%', title: rc("50% speed (Key: 1)") },
-              { val: 75, label: '75%', title: rc("75% speed (Key: 2)") },
-              { val: 100, label: '100%', title: rc("100% speed (Key: 3)") },
-            ].map((lvl) => (
-              <button
-                key={lvl.val}
-                onClick={() => onSpeedChange(lvl.val)}
-                className={`px-2 py-0.5 rounded-md font-mono text-[9px] font-bold transition-all cursor-pointer ${
-                  speed === lvl.val
-                    ? 'bg-[#F2EFE9] text-[#262626] shadow-xs'
-                    : 'text-stone-400 hover:text-white'
-                }`}
-                title={lvl.title}
-              >
-                {lvl.label}
-              </button>
-            ))}
-          </div>
+    <div className="robot-manual-controls w-full flex flex-col items-center gap-3 select-none">
+      {/* Row 1: Speed Label & Percentage */}
+      <div className="w-full flex items-center justify-between text-xs">
+        <span style={{ color: '#8C8C8C' }}>{rc('Drive speed')}</span>
+        <strong className="font-mono font-bold" style={{ color: '#262626' }}>
+          {displaySpeed}%
+        </strong>
+      </div>
 
-          {/* Thanh trượt tốc độ chi tiết 20-100% (gửi khi thả tay) */}
-          <div className="w-full flex items-center gap-2 px-1">
-            <input
-              type="range"
-              aria-label={rc("Drive speed")}
-              min={20}
-              max={100}
-              step={5}
-              value={speedDraft ?? speed}
-              onChange={(e) => onSpeedDraftChange(Number(e.target.value))}
-              onPointerUp={(e) => {
-                onSpeedChange(Number(e.currentTarget.value));
-                onSpeedDraftChange(null);
+      {/* Row 2: Continuous Speed Slider (20% - 100%) */}
+      <div className="w-full">
+        <input
+          type="range"
+          aria-label={rc('Drive speed')}
+          min={20}
+          max={100}
+          step={5}
+          value={displaySpeed}
+          onChange={(e) => onSpeedDraftChange(Number(e.target.value))}
+          onPointerUp={(e) => {
+            onSpeedChange(Number(e.currentTarget.value));
+            onSpeedDraftChange(null);
+          }}
+          onKeyUp={(e) => {
+            onSpeedChange(Number(e.currentTarget.value));
+            onSpeedDraftChange(null);
+          }}
+          className="w-full h-1.5 rounded-lg appearance-none cursor-pointer accent-[#262626]"
+          style={{ backgroundColor: '#E9E5DC' }}
+          title={rc('Drag to adjust motor speed (20% - 100%)')}
+        />
+      </div>
+
+      {/* Row 3: 4 Uniform Speed Presets */}
+      <div className="w-full grid grid-cols-4 gap-1.5">
+        {[
+          { val: 30, label: '30%', title: rc('30% speed (slow, for mapping)') },
+          { val: 50, label: '50%', title: rc('50% speed (Key: 1)') },
+          { val: 75, label: '75%', title: rc('75% speed (Key: 2)') },
+          { val: 100, label: '100%', title: rc('100% speed (Key: 3)') },
+        ].map((lvl) => {
+          const isSelected = speed === lvl.val;
+          return (
+            <button
+              key={lvl.val}
+              type="button"
+              onClick={() => onSpeedChange(lvl.val)}
+              className="py-1.5 rounded-lg font-mono text-[11px] font-semibold border transition-all cursor-pointer"
+              style={{
+                backgroundColor: isSelected ? '#262626' : '#FAF9F6',
+                color: isSelected ? '#F2EFE9' : '#262626',
+                borderColor: isSelected ? '#262626' : '#BFBFBD',
               }}
-              onKeyUp={(e) => {
-                onSpeedChange(Number(e.currentTarget.value));
-                onSpeedDraftChange(null);
-              }}
-              className="flex-1 h-1 accent-[#F2EFE9] cursor-pointer"
-              title={rc("Drag to adjust motor speed (20% - 100%)")}
-            />
-            <span className="w-8 text-right font-mono text-[9px] font-bold text-stone-200">
-              {speedDraft ?? speed}%
-            </span>
-          </div>
-
-          {/* Thanh trượt tốc độ quay tại chỗ (A/D), chỉ hiện khi màn hình truyền onTurnSpeedChange */}
-          {onTurnSpeedChange && (
-            <div className="w-full flex items-center gap-2 px-1">
-              <span className="font-mono text-[9px] font-bold text-cyan-300 shrink-0">{rc("Turn")}</span>
-              <input
-                type="range"
-                min={20}
-                max={100}
-                step={5}
-                value={turnSpeed}
-                onChange={(e) => onTurnSpeedChange(Number(e.target.value))}
-                aria-label={rc("Turn speed")}
-                className="flex-1 h-1 accent-cyan-400 cursor-pointer"
-                title={rc("In-place left/right turn speed (20% - 100%)")}
-              />
-              <span className="w-8 text-right font-mono text-[9px] font-bold text-cyan-300">
-                {turnSpeed}%
-              </span>
-            </div>
-          )}
-
-          {/* Cross D-Pad Cluster (W, A, S, D + STOP) */}
-          <div className="relative w-28 h-28 flex items-center justify-center">
-            {/* W - Tiến */}
-            <button
-              onMouseDown={() => onMove('w')}
-              onMouseUp={onStop}
-              onMouseLeave={handleMouseLeave}
-              onTouchStart={(event) => { event.preventDefault(); onMove('w'); }}
-              onTouchEnd={onStop}
-              onTouchCancel={onStop}
-              className={`absolute top-0 w-9 h-9 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer border ${
-                activeMotion === 'w' || activeMotion === 'wa' || activeMotion === 'wd'
-                  ? 'bg-[#F2EFE9] text-[#262626] border-white scale-95 shadow-md'
-                  : 'bg-stone-900/90 text-stone-200 border-white/10 hover:bg-stone-800'
-              }`}
-              title={rc("Forward (W / Up arrow)")}
+              title={lvl.title}
             >
-              <ChevronUp className="w-4 h-4" />
-              <span className="text-[7px] font-mono leading-none font-bold opacity-60">W</span>
+              {lvl.label}
             </button>
+          );
+        })}
+      </div>
 
-            {/* A - Xoay Trái */}
-            <button
-              onMouseDown={() => onMove('a')}
-              onMouseUp={onStop}
-              onMouseLeave={handleMouseLeave}
-              onTouchStart={(event) => { event.preventDefault(); onMove('a'); }}
-              onTouchEnd={onStop}
-              onTouchCancel={onStop}
-              className={`absolute left-0 w-9 h-9 rounded-xl flex items-center justify-center gap-0.5 transition-all cursor-pointer border ${
-                activeMotion === 'a' || activeMotion === 'wa' || activeMotion === 'sa'
-                  ? 'bg-[#F2EFE9] text-[#262626] border-white scale-95 shadow-md'
-                  : 'bg-stone-900/90 text-stone-200 border-white/10 hover:bg-stone-800'
-              }`}
-              title={rc("Turn Left (A / Left arrow)")}
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span className="text-[7px] font-mono leading-none font-bold opacity-60">A</span>
-            </button>
+      {/* Row 4: Cross D-Pad Cluster (W, A, S, D + STOP) */}
+      <div className="relative w-[138px] h-[138px] my-1 flex items-center justify-center">
+        {/* W - Forward */}
+        <button
+          type="button"
+          onMouseDown={() => onMove('w')}
+          onMouseUp={onStop}
+          onMouseLeave={handleMouseLeave}
+          onTouchStart={(event) => {
+            event.preventDefault();
+            onMove('w');
+          }}
+          onTouchEnd={onStop}
+          onTouchCancel={onStop}
+          className="absolute top-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          style={{
+            backgroundColor: isForwardActive ? '#262626' : '#FAF9F6',
+            color: isForwardActive ? '#F2EFE9' : '#262626',
+            borderColor: isForwardActive ? '#262626' : '#BFBFBD',
+          }}
+          title={rc('Forward (W / Up arrow)')}
+        >
+          <ChevronUp className="w-4 h-4" />
+          <span className="text-[8px] font-mono leading-none font-bold opacity-70">W</span>
+        </button>
 
-            {/* STOP - Trung tâm */}
-            <button
-              onClick={onStop}
-              className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer border z-10 ${
-                activeMotion === 'stop'
-                  ? 'bg-[#262626] text-[#F2EFE9] border-white/30 shadow-xs'
-                  : 'bg-stone-900/90 text-stone-300 border-white/10 hover:bg-stone-800'
-              }`}
-              title={rc("Stop (Space / X)")}
-            >
-              <Square className="w-3.5 h-3.5 fill-current" />
-              <span className="text-[7px] uppercase">{rc('Stop')}</span>
-            </button>
+        {/* A - Turn Left */}
+        <button
+          type="button"
+          onMouseDown={() => onMove('a')}
+          onMouseUp={onStop}
+          onMouseLeave={handleMouseLeave}
+          onTouchStart={(event) => {
+            event.preventDefault();
+            onMove('a');
+          }}
+          onTouchEnd={onStop}
+          onTouchCancel={onStop}
+          className="absolute left-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          style={{
+            backgroundColor: isLeftActive ? '#262626' : '#FAF9F6',
+            color: isLeftActive ? '#F2EFE9' : '#262626',
+            borderColor: isLeftActive ? '#262626' : '#BFBFBD',
+          }}
+          title={rc('Turn Left (A / Left arrow)')}
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span className="text-[8px] font-mono leading-none font-bold opacity-70">A</span>
+        </button>
 
-            {/* D - Xoay Phải */}
-            <button
-              onMouseDown={() => onMove('d')}
-              onMouseUp={onStop}
-              onMouseLeave={handleMouseLeave}
-              onTouchStart={(event) => { event.preventDefault(); onMove('d'); }}
-              onTouchEnd={onStop}
-              onTouchCancel={onStop}
-              className={`absolute right-0 w-9 h-9 rounded-xl flex items-center justify-center gap-0.5 transition-all cursor-pointer border ${
-                activeMotion === 'd' || activeMotion === 'wd' || activeMotion === 'sd'
-                  ? 'bg-[#F2EFE9] text-[#262626] border-white scale-95 shadow-md'
-                  : 'bg-stone-900/90 text-stone-200 border-white/10 hover:bg-stone-800'
-              }`}
-              title={rc("Turn Right (D / Right arrow)")}
-            >
-              <span className="text-[7px] font-mono leading-none font-bold opacity-60">D</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+        {/* STOP - Center */}
+        <button
+          type="button"
+          onClick={onStop}
+          className="w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border z-10"
+          style={{
+            backgroundColor: '#262626',
+            color: '#F2EFE9',
+            borderColor: '#262626',
+          }}
+          title={rc('Stop (Space / X)')}
+        >
+          <Square className="w-3 h-3 fill-current" />
+          <span className="text-[8px] font-bold uppercase leading-none">{rc('Stop')}</span>
+        </button>
 
-            {/* S - Lùi */}
-            <button
-              onMouseDown={() => onMove('s')}
-              onMouseUp={onStop}
-              onMouseLeave={handleMouseLeave}
-              onTouchStart={(event) => { event.preventDefault(); onMove('s'); }}
-              onTouchEnd={onStop}
-              onTouchCancel={onStop}
-              className={`absolute bottom-0 w-9 h-9 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer border ${
-                activeMotion === 's' || activeMotion === 'sa' || activeMotion === 'sd'
-                  ? 'bg-[#F2EFE9] text-[#262626] border-white scale-95 shadow-md'
-                  : 'bg-stone-900/90 text-stone-200 border-white/10 hover:bg-stone-800'
-              }`}
-              title={rc("Backward (S / Down arrow)")}
-            >
-              <span className="text-[7px] font-mono leading-none font-bold opacity-60">S</span>
-              <ChevronDown className="w-4 h-4" />
-            </button>
-          </div>
-          <p className="robot-control-hint"> {rc("Hold to move · Release to stop")} </p>
-        </div>
+        {/* D - Turn Right */}
+        <button
+          type="button"
+          onMouseDown={() => onMove('d')}
+          onMouseUp={onStop}
+          onMouseLeave={handleMouseLeave}
+          onTouchStart={(event) => {
+            event.preventDefault();
+            onMove('d');
+          }}
+          onTouchEnd={onStop}
+          onTouchCancel={onStop}
+          className="absolute right-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          style={{
+            backgroundColor: isRightActive ? '#262626' : '#FAF9F6',
+            color: isRightActive ? '#F2EFE9' : '#262626',
+            borderColor: isRightActive ? '#262626' : '#BFBFBD',
+          }}
+          title={rc('Turn Right (D / Right arrow)')}
+        >
+          <ChevronRight className="w-4 h-4" />
+          <span className="text-[8px] font-mono leading-none font-bold opacity-70">D</span>
+        </button>
 
+        {/* S - Backward */}
+        <button
+          type="button"
+          onMouseDown={() => onMove('s')}
+          onMouseUp={onStop}
+          onMouseLeave={handleMouseLeave}
+          onTouchStart={(event) => {
+            event.preventDefault();
+            onMove('s');
+          }}
+          onTouchEnd={onStop}
+          onTouchCancel={onStop}
+          className="absolute bottom-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          style={{
+            backgroundColor: isBackwardActive ? '#262626' : '#FAF9F6',
+            color: isBackwardActive ? '#F2EFE9' : '#262626',
+            borderColor: isBackwardActive ? '#262626' : '#BFBFBD',
+          }}
+          title={rc('Backward (S / Down arrow)')}
+        >
+          <span className="text-[8px] font-mono leading-none font-bold opacity-70">S</span>
+          <ChevronDown className="w-4 h-4" />
+        </button>
+      </div>
+
+      <p className="text-[10px]" style={{ color: '#8C8C8C' }}>
+        {rc('Hold to move · Release to stop')}
+      </p>
+    </div>
   );
 };

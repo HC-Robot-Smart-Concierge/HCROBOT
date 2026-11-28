@@ -49,16 +49,8 @@ export const OFFICIAL_ROOMS = {
   floor4: ['401', '402', '403', '404', '405', '406', '407', '408', '409', '410'],
 };
 
-export function getRoomPinPrompt(roomNumber, isEn = false) {
-  const room = String(roomNumber || '').trim();
-  if (isEn) {
-    return room
-      ? `Room ${room}. Please enter your 4-digit PIN on the screen to verify.`
-      : 'Please enter your 4-digit room PIN on the screen.';
-  }
-  return room
-    ? `Dạ phòng ${room}. Quý khách vui lòng nhập mã PIN gồm 4 số cuối căn cước công dân trên màn hình ạ.`
-    : 'Quý khách vui lòng nhập mã PIN gồm 4 số cuối căn cước công dân trên màn hình ạ.';
+export function getRoomPinPrompt(_roomNumber, isEn = false) {
+  return isEn ? 'Please enter your PIN.' : 'Vui lòng nhập mã PIN.';
 }
 
 export function getRoomSelectPrompt(isEn = false) {
@@ -448,7 +440,7 @@ export const RoomPinModal = ({
             return;
           }
 
-          // Cap nhat so lan nhap sai cho phong dang chon (Mã PIN 4 số không chính xác (4 số cuối CCCD))
+          // Cập nhật số lần nhập sai mã PIN cho phòng đang chọn.
           const currentLock = getRoomLockoutState(selectedRoom);
           const nextCount = (currentLock.count || 0) + 1;
 
@@ -626,12 +618,8 @@ export const RoomPinModal = ({
             {/* Header thông tin ngắn gọn */}
             <div className="flex flex-col items-center text-center">
               <h3 className="text-base sm:text-lg font-extrabold text-stone-900">
-                {selectedRoom ? t(`Mã PIN Phòng ${selectedRoom}`, `Room ${selectedRoom} PIN`) : t('Nhập Mã PIN Phòng', 'Enter Your Room PIN')}
+                {getRoomPinPrompt(selectedRoom, isEn)}
               </h3>
-
-              <p className="text-xs text-stone-500 mt-0.5">
-                {t('4 số cuối CCCD của khách lưu trú', 'Last 4 digits of the registered identity document')}
-              </p>
 
               {/* Thanh hiển thị phòng đang chọn kèm nút đổi phòng */}
               <div className="mt-2 w-full flex items-center justify-between px-3 py-1.5 rounded-2xl bg-stone-50 border border-stone-200">

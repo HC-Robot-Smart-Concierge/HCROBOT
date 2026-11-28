@@ -52,8 +52,8 @@ class NotificationRepository(BaseRepository[Notification]):
         stmt = select(Notification)
         dep_clean = department.strip().lower() if department else None
         if dep_clean in ["admin", "executive", "operations admin"]:
-            # Admin chỉ nhận thông báo trực tiếp cho Admin, không nhận các yêu cầu nghiệp vụ của phòng ban
-            stmt = stmt.where(func.lower(Notification.department) == "admin")
+            # Admin nhận toàn bộ thông báo hệ thống, cảnh báo Robot và điều phối các bộ phận
+            pass
         elif dep_clean and dep_clean not in ["all", "toàn bộ"]:
             aliases = self._get_department_aliases(dep_clean)
             stmt = stmt.where(

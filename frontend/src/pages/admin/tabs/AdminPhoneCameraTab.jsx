@@ -5,19 +5,9 @@ import {
   RefreshCw,
   Maximize2,
   Minimize2,
-  Smile,
-  Frown,
-  Meh,
-  Activity,
-  Sparkles,
   VideoOff,
-  CheckCircle,
-  RotateCw,
-  UserCheck,
-  Compass,
-  Cpu,
-  Laptop,
 } from 'lucide-react';
+import { useLanguage } from '../../../context/LanguageContext';
 import {
   getLaptopWebcamConstraints,
   buildWebRTCOfferPayload,
@@ -35,7 +25,11 @@ const MINIMAL_EXPRESSION_ANCHORS = [
   { id: 'lip_bottom', index: 14, label: 'Lower Lip' },
 ];
 
-export const AdminPhoneCameraTab = ({ currentUser }) => {
+export const AdminPhoneCameraTab = () => {
+  const { language } = useLanguage();
+  const isEn = language === 'EN';
+  const tr = (vi, en) => (isEn ? en : vi);
+
   // Connection States
   const [feedSource, setFeedSource] = useState('pi5_tailscale'); // 'pi5_tailscale' | 'local_webcam'
   const [streamMode, setStreamMode] = useState('webrtc'); // 'webrtc' | 'mjpeg'
@@ -830,26 +824,26 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
       return [
         {
           poiKey: 'infinity_pool',
-          name: 'Hồ Bơi Vô Cực Nước Ấm',
-          location: 'Tầng 5 · 06:00 - 22:00',
-          tag: 'RAG: Thư giãn · Miễn phí',
-          fastPathQuery: 'hồ bơi ở đâu',
+          name: tr('Hồ Bơi Vô Cực Nước Ấm', 'Heated Infinity Pool'),
+          location: tr('Tầng 5 · 06:00 - 22:00', 'Floor 5 · 06:00 - 22:00'),
+          tag: tr('Thư giãn · Miễn phí', 'Leisure · Complimentary'),
+          fastPathQuery: tr('hồ bơi ở đâu', 'where is the pool'),
           scenarioId: 'scn-pool',
         },
         {
           poiKey: 'restaurant',
-          name: 'Room Service Gọi Món Tận Phòng 24/7',
-          location: 'Tầng 2 Bếp Trung Tâm · 24/7',
-          tag: 'RAG: Ẩm thực 24/7',
-          fastPathQuery: 'đặt món tận phòng',
+          name: tr('Ẩm Thực Tận Phòng 24/7', '24/7 In-Room Dining'),
+          location: tr('Tầng 2 Bếp Trung Tâm · 24/7', 'Floor 2 Central Kitchen · 24/7'),
+          tag: tr('Ẩm thực 24/7', 'Dining 24/7'),
+          fastPathQuery: tr('đặt món tận phòng', 'in-room dining menu'),
           scenarioId: 'scn-restaurant',
         },
         {
           poiKey: 'gift_shop',
-          name: 'Cửa Hàng Lưu Niệm (Gift Shop)',
-          location: 'Tầng 6 · 08:00 - 22:00',
-          tag: 'RAG: Mua sắm & Quà tặng',
-          fastPathQuery: 'cửa hàng lưu niệm ở đâu',
+          name: tr('Cửa Hàng Lưu Niệm', 'Aurora Gift Shop'),
+          location: tr('Tầng 6 · 08:00 - 22:00', 'Floor 6 · 08:00 - 22:00'),
+          tag: tr('Mua sắm & Quà tặng', 'Souvenirs & Gifts'),
+          fastPathQuery: tr('cửa hàng lưu niệm ở đâu', 'where is the gift shop'),
           scenarioId: 'scn-gift-shop',
         },
       ];
@@ -858,26 +852,26 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
       return [
         {
           poiKey: 'spa',
-          name: 'Thảo Mộc Spa & Massage Trị Liệu',
-          location: 'Tầng 5 · 09:00 - 22:00',
-          tag: 'RAG: Sức khỏe & Trị liệu',
-          fastPathQuery: 'dịch vụ spa ở đâu',
+          name: tr('Thảo Mộc Spa & Massage Trị Liệu', 'Herbal Spa & Therapeutic Massage'),
+          location: tr('Tầng 5 · 09:00 - 22:00', 'Floor 5 · 09:00 - 22:00'),
+          tag: tr('Sức khỏe & Trị liệu', 'Wellness & Therapy'),
+          fastPathQuery: tr('dịch vụ spa ở đâu', 'where is the spa'),
           scenarioId: 'scn-spa',
         },
         {
           poiKey: 'rooftop_coffee',
-          name: 'Rooftop Coffee & Trà Thảo Mộc',
-          location: 'Tầng 6 · 07:00 - 23:00',
-          tag: 'RAG: Thư thái ngắm cảnh',
-          fastPathQuery: 'rooftop coffee mở cửa mấy giờ',
+          name: tr('Rooftop Coffee & Trà Thảo Mộc', 'Rooftop Coffee & Herbal Tea'),
+          location: tr('Tầng 6 · 07:00 - 23:00', 'Floor 6 · 07:00 - 23:00'),
+          tag: tr('Thư thái ngắm cảnh', 'Panoramic Lounge'),
+          fastPathQuery: tr('rooftop coffee mở cửa mấy giờ', 'rooftop coffee opening hours'),
           scenarioId: 'scn-rooftop-coffee',
         },
         {
           poiKey: 'front_desk',
-          name: 'Quầy Lễ Tân & Hỗ Trợ 24/7',
-          location: 'Tầng Trệt Sảnh Chính · 24/7',
-          tag: 'RAG: Dịch vụ Lễ tân 24/7',
-          fastPathQuery: 'quầy lễ tân ở đâu',
+          name: tr('Quầy Lễ Tân & Hỗ Trợ 24/7', '24/7 Front Desk & Concierge'),
+          location: tr('Tầng Trệt Sảnh Chính · 24/7', 'Ground Floor Main Lobby · 24/7'),
+          tag: tr('Dịch vụ Lễ tân 24/7', 'Front Desk 24/7'),
+          fastPathQuery: tr('quầy lễ tân ở đâu', 'where is reception'),
           scenarioId: 'scn-front-desk',
         },
       ];
@@ -887,26 +881,26 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
         return [
           {
             poiKey: 'spa',
-            name: 'Thảo Mộc Spa & Xông Hơi Đá Muối',
-            location: 'Tầng 5 · 09:00 - 22:00',
-            tag: 'RAG: Thư giãn cao cấp',
-            fastPathQuery: 'thảo mộc spa ở đâu',
+            name: tr('Thảo Mộc Spa & Xông Hơi Đá Muối', 'Herbal Spa & Salt Stone Sauna'),
+            location: tr('Tầng 5 · 09:00 - 22:00', 'Floor 5 · 09:00 - 22:00'),
+            tag: tr('Thư giãn cao cấp', 'Signature Wellness'),
+            fastPathQuery: tr('thảo mộc spa ở đâu', 'where is the spa'),
             scenarioId: 'scn-spa',
           },
           {
             poiKey: 'rooftop_coffee',
-            name: 'Rooftop Coffee & Check-in View Toàn Cảnh',
-            location: 'Tầng 6 · 07:00 - 23:00',
-            tag: 'RAG: Điểm check-in nổi bật',
-            fastPathQuery: 'quán cà phê ở đâu',
+            name: tr('Rooftop Coffee & View Toàn Cảnh', 'Rooftop Coffee & Skyline View'),
+            location: tr('Tầng 6 · 07:00 - 23:00', 'Floor 6 · 07:00 - 23:00'),
+            tag: tr('Điểm ngắm cảnh nổi bật', 'Skyline Spot'),
+            fastPathQuery: tr('quán cà phê ở đâu', 'where is rooftop coffee'),
             scenarioId: 'scn-rooftop-coffee',
           },
           {
             poiKey: 'infinity_pool',
-            name: 'Hồ Bơi Vô Cực (Infinity Pool)',
-            location: 'Tầng 5 · 06:00 - 22:00',
-            tag: 'RAG: Hồ bơi ngắm hoàng hôn',
-            fastPathQuery: 'hồ bơi ở đâu',
+            name: tr('Hồ Bơi Vô Cực', 'Infinity Pool'),
+            location: tr('Tầng 5 · 06:00 - 22:00', 'Floor 5 · 06:00 - 22:00'),
+            tag: tr('Hồ bơi ngắm hoàng hôn', 'Sunset Pool'),
+            fastPathQuery: tr('hồ bơi ở đâu', 'where is the infinity pool'),
             scenarioId: 'scn-pool',
           },
         ];
@@ -914,55 +908,54 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
       return [
         {
           poiKey: 'gym',
-          name: 'Fitness & Gym Center 24/7',
-          location: 'Tầng 5 · Mở cửa 24/7',
-          tag: 'RAG: Thể thao miễn phí',
-          fastPathQuery: 'phòng gym ở đâu',
+          name: tr('Phòng Tập Gym 24/7', '24/7 Fitness & Gym Center'),
+          location: tr('Tầng 5 · Mở cửa 24/7', 'Floor 5 · Open 24/7'),
+          tag: tr('Thể thao miễn phí', 'Complimentary Fitness'),
+          fastPathQuery: tr('phòng gym ở đâu', 'where is the gym'),
           scenarioId: 'scn-gym',
         },
         {
           poiKey: 'bar',
-          name: 'Sky Lounge Bar & Craft Beer',
-          location: 'Tầng 6 · 16:30 - 01:00 đêm',
-          tag: 'RAG: Giải trí về đêm',
-          fastPathQuery: 'quầy bar ở đâu',
+          name: tr('Sky Lounge Bar & Craft Beer', 'Sky Lounge Bar & Craft Beer'),
+          location: tr('Tầng 6 · 16:30 - 01:00', 'Floor 6 · 16:30 - 01:00'),
+          tag: tr('Giải trí buổi tối', 'Evening Lounge'),
+          fastPathQuery: tr('quầy bar ở đâu', 'where is the sky bar'),
           scenarioId: 'scn-rooftop-bar',
         },
         {
           poiKey: 'karaoke',
-          name: 'Phòng VIP Karaoke Cách Âm',
-          location: 'Tầng 6 · 14:00 - 00:00 đêm',
-          tag: 'RAG: Âm thanh đỉnh cao',
-          fastPathQuery: 'phòng karaoke ở đâu',
+          name: tr('Phòng VIP Karaoke Cách Âm', 'Soundproof VIP Karaoke'),
+          location: tr('Tầng 6 · 14:00 - 00:00', 'Floor 6 · 14:00 - 00:00'),
+          tag: tr('Giải trí nhóm', 'Private Entertainment'),
+          fastPathQuery: tr('phòng karaoke ở đâu', 'where is the karaoke room'),
           scenarioId: 'scn-karaoke',
         },
       ];
     }
-    // adult
     if (gender === 'female') {
       return [
         {
           poiKey: 'spa',
-          name: 'Thảo Mộc Spa Trị Liệu Đá Nóng',
-          location: 'Tầng 5 · 09:00 - 22:00',
-          tag: 'RAG: Trị liệu chuyên sâu',
-          fastPathQuery: 'dịch vụ spa ở đâu',
+          name: tr('Thảo Mộc Spa Trị Liệu Đá Nóng', 'Herbal Hot-Stone Spa'),
+          location: tr('Tầng 5 · 09:00 - 22:00', 'Floor 5 · 09:00 - 22:00'),
+          tag: tr('Trị liệu chuyên sâu', 'Deep Relaxation'),
+          fastPathQuery: tr('dịch vụ spa ở đâu', 'where is the spa'),
           scenarioId: 'scn-spa',
         },
         {
           poiKey: 'restaurant',
-          name: 'Room Service Ẩm Thực Tận Phòng 24/7',
-          location: 'Tầng 2 Bếp Trung Tâm · 24/7',
-          tag: 'RAG: Ẩm thực 24/7',
-          fastPathQuery: 'đặt món tận phòng',
+          name: tr('Ẩm Thực Tận Phòng 24/7', '24/7 In-Room Dining'),
+          location: tr('Tầng 2 Bếp Trung Tâm · 24/7', 'Floor 2 Central Kitchen · 24/7'),
+          tag: tr('Ẩm thực 24/7', 'Dining 24/7'),
+          fastPathQuery: tr('đặt món tận phòng', 'in-room dining'),
           scenarioId: 'scn-restaurant',
         },
         {
           poiKey: 'rooftop_coffee',
-          name: 'Rooftop Coffee & View Thành Phố',
-          location: 'Tầng 6 · 07:00 - 23:00',
-          tag: 'RAG: Thư giãn thanh tịnh',
-          fastPathQuery: 'rooftop coffee',
+          name: tr('Rooftop Coffee & View Thành Phố', 'Rooftop Coffee & City View'),
+          location: tr('Tầng 6 · 07:00 - 23:00', 'Floor 6 · 07:00 - 23:00'),
+          tag: tr('Thư giãn yên tĩnh', 'Quiet Lounge'),
+          fastPathQuery: tr('rooftop coffee', 'rooftop coffee'),
           scenarioId: 'scn-rooftop-coffee',
         },
       ];
@@ -970,26 +963,26 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
     return [
       {
         poiKey: 'gym',
-        name: 'Fitness & Gym Center 24/7',
-        location: 'Tầng 5 · Mở cửa 24/7',
-        tag: 'RAG: Thể hình & Sức khỏe',
-        fastPathQuery: 'giờ mở cửa phòng gym',
+        name: tr('Phòng Tập Gym 24/7', '24/7 Fitness & Gym Center'),
+        location: tr('Tầng 5 · Mở cửa 24/7', 'Floor 5 · Open 24/7'),
+        tag: tr('Thể hình & Sức khỏe', 'Fitness & Wellness'),
+        fastPathQuery: tr('giờ mở cửa phòng gym', 'gym opening hours'),
         scenarioId: 'scn-gym-hours',
       },
       {
         poiKey: 'bar',
-        name: 'Sky Lounge Bar',
-        location: 'Tầng 6 · 16:30 - 01:00 đêm',
-        tag: 'RAG: Tiếp khách & Vang nhập',
-        fastPathQuery: 'quầy bar ở đâu',
+        name: tr('Sky Lounge Bar', 'Sky Lounge Bar'),
+        location: tr('Tầng 6 · 16:30 - 01:00', 'Floor 6 · 16:30 - 01:00'),
+        tag: tr('Tiếp khách & Đồ uống', 'Cocktails & Wine'),
+        fastPathQuery: tr('quầy bar ở đâu', 'where is the bar'),
         scenarioId: 'scn-rooftop-bar',
       },
       {
         poiKey: 'parking_car',
-        name: 'Bãi Đỗ Xe Ô Tô & Trạm Sạc EV',
-        location: 'Hầm B2 · Mở cửa 24/7',
-        tag: 'RAG: Bãi đỗ xe an ninh',
-        fastPathQuery: 'bãi đỗ xe ở đâu',
+        name: tr('Bãi Đỗ Xe Ô Tô & Trạm Sạc EV', 'Underground Parking & EV Charging'),
+        location: tr('Hầm B2 · Mở cửa 24/7', 'Basement B2 · Open 24/7'),
+        tag: tr('Bãi đỗ xe an ninh', 'Secure Parking'),
+        fastPathQuery: tr('bãi đỗ xe ở đâu', 'where is parking'),
         scenarioId: 'scn-parking',
       },
     ];
@@ -998,117 +991,90 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
   return (
     <div
       ref={containerRef}
-      className="w-full h-full flex flex-col p-3 overflow-y-auto custom-scrollbar gap-2.5 text-[#262626] font-sans select-none"
-      style={{ background: '#F2EFE9' }}
+      className="w-full h-full flex flex-col overflow-hidden text-[#262626] font-sans select-none"
+      style={{ backgroundColor: '#F2EFE9' }}
     >
-      {/* Top Header & Toolbar (System Theme: Sand-Beige #F2EFE9, Cards #FAF8F5, Border #BFBFBD, Buttons #262626) */}
+      {/* Header Bar - aligned seamlessly with all other Admin tabs */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 border rounded-xl px-3.5 py-2 shadow-xs shrink-0"
-        style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+        className="min-h-16 px-5 py-2 border-b flex flex-wrap items-center justify-between gap-3 shrink-0"
+        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
       >
-        <div className="flex items-center gap-2.5">
-          <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center shadow-xs shrink-0"
-            style={{ background: '#262626', color: '#FFFFFF' }}
-          >
-            <Camera className="w-4 h-4 text-white" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h1
-                className="text-xs sm:text-sm font-bold tracking-wide uppercase font-mono"
-                style={{ color: '#262626' }}
-              >
-                Camera AI & Phân Tích Biểu Cảm (Pi 5 Tailscale)
-              </h1>
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
-                  connectionStatus === 'connected' && hasRemoteVideo
-                    ? 'bg-emerald-500 animate-pulse'
-                    : connectionStatus === 'connecting'
-                    ? 'bg-amber-500 animate-pulse'
-                    : 'bg-stone-400'
-                }`}
-              />
-            </div>
-            <p className="text-[10px] font-mono hidden sm:block" style={{ color: '#8C8C8C' }}>
-              {feedSource === 'pi5_tailscale'
-                ? `Nhận diện khuôn mặt & cảm xúc từ Camera USB Pi 5 (Tailscale: ${controlIp}:${pi5Port})`
-                : 'Chế độ Laptop Test (Độ phân giải 640x480 @ 15fps mô phỏng chuẩn Camera Pi 5)'}
-            </p>
-          </div>
+        <div className="min-w-0">
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+            {tr('Phân Tích Khuôn Mặt & Biểu Cảm AI', 'AI Face & Emotion Analytics')}
+          </h2>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+            {feedSource === 'pi5_tailscale'
+              ? tr(
+                  `Nhận diện khuôn mặt và cảm xúc thời gian thực từ Camera Pi 5 (${controlIp}:${pi5Port})`,
+                  `Real-time facial expression and demographic analysis from Pi 5 Camera (${controlIp}:${pi5Port})`
+                )
+              : tr(
+                  'Chế độ thử nghiệm Webcam máy tính (640x480 @ 15fps)',
+                  'Local webcam test mode (640x480 @ 15fps)'
+                )}
+          </p>
         </div>
 
-        {/* Action Controls & Feed Selector */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Cụm chọn nguồn Feed */}
+        <div className="flex items-center gap-2 flex-wrap">
           <div
-            className="flex items-center rounded-lg border p-0.5 text-xs font-mono"
-            style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
+            className="flex items-center rounded-lg border p-0.5 text-xs"
+            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
           >
             <button
               type="button"
               onClick={() => setFeedSource('pi5_tailscale')}
-              className="px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer text-[11px] flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-xs"
               style={
                 feedSource === 'pi5_tailscale'
-                  ? { background: '#262626', color: '#FFFFFF' }
-                  : { background: 'transparent', color: '#555555' }
+                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#525252' }
               }
             >
-              <Cpu className="w-3 h-3" />
-              Pi 5 (Tailscale)
+              Pi 5 Camera
             </button>
             <button
               type="button"
               onClick={() => setFeedSource('local_webcam')}
-              className="px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer text-[11px] flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-xs"
               style={
                 feedSource === 'local_webcam'
-                  ? { background: '#262626', color: '#FFFFFF' }
-                  : { background: 'transparent', color: '#555555' }
+                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#525252' }
               }
             >
-              <Laptop className="w-3 h-3" />
-              Laptop Test (640x480)
+              {tr('Webcam thử nghiệm', 'Webcam Test')}
             </button>
           </div>
 
-          {/* Bộ chọn nhanh góc xoay video 4 nấc (0°, 90°, 180°, 270°) */}
           <div
-            className="flex items-center rounded-lg border p-0.5 text-xs font-mono"
-            style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
+            className="flex items-center rounded-lg border p-0.5 text-xs"
+            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
           >
-            <span className="px-1.5 text-[10px] uppercase font-bold flex items-center gap-1" style={{ color: '#8C8C8C' }}>
-              <RotateCw className="w-3 h-3" style={{ color: '#262626' }} /> Xoay:
+            <span className="px-2 text-[11px] font-medium" style={{ color: '#8C8C8C' }}>
+              {tr('Xoay:', 'Rotate:')}
             </span>
-            {[
-              { deg: 0, label: '0°' },
-              { deg: 90, label: '90°' },
-              { deg: 180, label: '180°' },
-              { deg: 270, label: '270°' },
-            ].map((item) => (
+            {[0, 90, 180, 270].map((deg) => (
               <button
-                key={item.deg}
+                key={deg}
                 type="button"
-                onClick={() => setVideoRotation(item.deg)}
-                className="px-1.5 py-0.5 rounded font-bold transition-all cursor-pointer text-[10px]"
+                onClick={() => setVideoRotation(deg)}
+                className="px-2 py-1 rounded font-semibold transition-all cursor-pointer text-[11px]"
                 style={
-                  videoRotation === item.deg
-                    ? { background: '#262626', color: '#FFFFFF' }
-                    : { background: 'transparent', color: '#555555' }
+                  videoRotation === deg
+                    ? { backgroundColor: '#262626', color: '#FFFFFF' }
+                    : { backgroundColor: 'transparent', color: '#525252' }
                 }
-                title={`Xoay video ${item.deg} độ`}
+                title={tr(`Xoay khung hình ${deg}°`, `Rotate frame ${deg}°`)}
               >
-                {item.label}
+                {deg}°
               </button>
             ))}
           </div>
 
-          {/* Tùy chọn Tỷ lệ hiển thị (Vừa vặn / Tràn khung độ rộng) */}
           <div
-            className="flex items-center rounded-lg border p-0.5 text-xs font-mono"
-            style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
+            className="flex items-center rounded-lg border p-0.5 text-xs"
+            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
           >
             <button
               type="button"
@@ -1116,15 +1082,14 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
                 setFitMode('contain');
                 try { localStorage.setItem('kiosk_video_fit', 'contain'); } catch {}
               }}
-              className="px-2 py-0.5 rounded font-bold transition-all cursor-pointer text-[10px]"
+              className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-[11px]"
               style={
                 fitMode === 'contain'
-                  ? { background: '#262626', color: '#FFFFFF' }
-                  : { background: 'transparent', color: '#555555' }
+                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#525252' }
               }
-              title="Vừa vặn (Giữ nguyên toàn bộ khung hình gốc)"
             >
-              Vừa vặn
+              {tr('Vừa khung', 'Fit')}
             </button>
             <button
               type="button"
@@ -1132,678 +1097,603 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
                 setFitMode('cover');
                 try { localStorage.setItem('kiosk_video_fit', 'cover'); } catch {}
               }}
-              className="px-2 py-0.5 rounded font-bold transition-all cursor-pointer text-[10px]"
+              className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-[11px]"
               style={
                 fitMode === 'cover'
-                  ? { background: '#262626', color: '#FFFFFF' }
-                  : { background: 'transparent', color: '#555555' }
+                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#525252' }
               }
-              title="Tràn khung (Mở rộng 100% độ rộng khung hình)"
             >
-              Tràn khung (100% Rộng)
+              {tr('Tràn khung', 'Fill')}
             </button>
           </div>
 
-          {/* Nút Reconnect (Đen hệ thống) */}
           <button
             type="button"
             onClick={() => {
               if (feedSource === 'pi5_tailscale') connectPi5WebRTC();
               else if (feedSource === 'local_webcam') connectLocalWebcam();
             }}
-            className="p-1.5 rounded-lg transition-all cursor-pointer shadow-xs active:scale-95 hover:opacity-90"
-            style={{ background: '#262626', color: '#FFFFFF' }}
-            title="Reconnect Stream"
+            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#E9E5DC]/80"
+            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            title={tr('Kết nối lại luồng camera', 'Reconnect stream')}
           >
-            <RefreshCw className="w-3.5 h-3.5 text-white" />
+            <RefreshCw className="w-3.5 h-3.5" />
           </button>
 
-          {/* Nút Take Snapshot (Đen hệ thống) */}
           <button
             type="button"
             onClick={handleTakeSnapshot}
-            className="p-1.5 rounded-lg transition-all cursor-pointer shadow-xs active:scale-95 hover:opacity-90"
-            style={{ background: '#262626', color: '#FFFFFF' }}
-            title="Take Snapshot"
+            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#E9E5DC]/80"
+            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            title={tr('Chụp ảnh khung hình', 'Capture snapshot')}
           >
-            <Camera className="w-3.5 h-3.5 text-white" />
+            <Camera className="w-3.5 h-3.5" />
           </button>
 
-          {/* Nút Fullscreen (Đen hệ thống) */}
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="p-1.5 rounded-lg transition-all cursor-pointer shadow-xs active:scale-95 hover:opacity-90"
-            style={{ background: '#262626', color: '#FFFFFF' }}
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#E9E5DC]/80"
+            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            title={isFullscreen ? tr('Thoát toàn màn hình', 'Exit fullscreen') : tr('Toàn màn hình', 'Fullscreen')}
           >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-white" /> : <Maximize2 className="w-3.5 h-3.5 text-white" />}
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
-      {/* Main Grid: Video Stream with Landmark Canvas (Left) + Emotion Analytics HUD (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
-        {/* Left Column: Video Viewport + Overlaid Canvas (System Theme) */}
-        <div
-          className="lg:col-span-6 flex flex-col border rounded-xl overflow-hidden relative shadow-xs"
-          style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
-        >
-          <div className="flex-1 min-h-[380px] w-full relative flex items-center justify-center bg-stone-950 overflow-hidden p-2 rounded-t-xl">
-            {/* Container chua Video va Canvas duoc Xoay dong bo */}
-            <div
-              className="relative flex items-center justify-center transition-all duration-300 w-full h-full"
-              style={{
-                transform: `rotate(${videoRotation}deg)`,
-                width: videoRotation % 180 !== 0 ? (fitMode === 'cover' ? '100%' : '75%') : '100%',
-                height: videoRotation % 180 !== 0 ? (fitMode === 'cover' ? '100%' : '75%') : '100%',
-                maxHeight: '100%',
-              }}
-            >
-              {feedSource === 'pi5_tailscale' && streamMode === 'mjpeg' ? (
-                <img
-                  key={mjpegStreamKey}
-                  ref={imgRef}
-                  src={`/api/v1/operations/robot/camera/stream?target_ip=${encodeURIComponent(controlIp)}&port=${encodeURIComponent(pi5Port)}&t=${mjpegStreamKey}`}
-                  alt="Pi 5 MJPEG Stream"
-                  crossOrigin="anonymous"
-                  onLoad={(e) => {
-                    setHasRemoteVideo(true);
-                    setConnectionStatus('connected');
-                    if (e.target.naturalWidth && e.target.naturalHeight) {
-                      setActiveResolution({ width: e.target.naturalWidth, height: e.target.naturalHeight });
-                    }
-                  }}
-                  onError={() => {
-                    setHasRemoteVideo(false);
-                    setConnectionStatus('disconnected');
-                  }}
-                  className={`w-full h-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'} ${!hasRemoteVideo && 'hidden'}`}
-                />
-              ) : (
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  onLoadedMetadata={(e) => {
-                    e.target.play().catch(() => {});
-                  }}
-                  onCanPlay={(e) => {
-                    e.target.play().catch(() => {});
-                  }}
-                  className={`w-full h-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'} ${!hasRemoteVideo && 'hidden'}`}
-                />
-              )}
-
-              <canvas
-                ref={canvasRef}
-                className={`absolute inset-0 w-full h-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'} pointer-events-none ${
-                  !hasRemoteVideo && 'hidden'
-                }`}
-              />
-            </div>
-
-            {!hasRemoteVideo && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-stone-400 gap-3 select-none bg-stone-950/95">
-                <VideoOff className="w-12 h-12 text-stone-600" />
-                <div>
-                  <h3 className="text-sm font-bold text-stone-200 font-mono uppercase">
-                    {feedSource === 'pi5_tailscale'
-                      ? 'Waiting for Pi 5 Camera Stream (Tailscale)...'
-                      : 'Laptop Webcam Test Standby (640x480)'}
-                  </h3>
-                  <p className="text-xs text-stone-400 font-mono mt-1">
-                    {feedSource === 'pi5_tailscale'
-                      ? `Đang kết nối WebRTC tới Pi 5 tại http://${controlIp}:${pi5Port} qua Tailscale`
-                      : 'Nhấn nút Reconnect để cấp quyền Camera Laptop (chuẩn Pi 5: 640x480 @ 15fps)'}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Overlaid Status Badges (System Theme Warm Overlay) */}
-            <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
-              <span
-                className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold border shadow-xs"
-                style={{ background: 'rgba(250, 248, 245, 0.95)', borderColor: '#BFBFBD', color: '#262626' }}
-              >
-                {resolveFeedBadgeText(feedSource, controlIp)}
-              </span>
-              <span
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold border backdrop-blur-md ${
-                  isFaceDetected
-                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                    : 'bg-black/60 border-white/20 text-stone-300'
-                }`}
-              >
-                {isFaceDetected ? 'EXPRESSION ANCHORS' : 'SEARCHING FACE'}
-              </span>
-              {activeResolution && (
-                <span
-                  className="px-2 py-1 rounded-lg text-[10px] font-mono border backdrop-blur-md bg-black/60 border-white/20 text-stone-300"
-                >
-                  {activeResolution.width}x{activeResolution.height}
-                </span>
-              )}
-            </div>
-
-            {/* Overlaid Active Emotion Badge */}
-            {hasRemoteVideo && isFaceDetected && (
+      {/* Main Content */}
+      <div className="p-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full min-h-0">
+          {/* Left Column: Video Viewport + Overlaid Canvas */}
+          <div
+            className="lg:col-span-6 flex flex-col border rounded-xl overflow-hidden relative bg-white"
+            style={{ borderColor: '#BFBFBD' }}
+          >
+            <div className="flex-1 min-h-[380px] w-full relative flex items-center justify-center bg-stone-950 overflow-hidden p-2">
               <div
-                className="absolute bottom-3 left-3 border px-3 py-1.5 rounded-xl flex items-center gap-2 pointer-events-none shadow-sm"
-                style={{ background: 'rgba(250, 248, 245, 0.95)', borderColor: '#BFBFBD' }}
+                className="relative flex items-center justify-center transition-all duration-300 w-full h-full"
+                style={{
+                  transform: `rotate(${videoRotation}deg)`,
+                  width: videoRotation % 180 !== 0 ? (fitMode === 'cover' ? '100%' : '75%') : '100%',
+                  height: videoRotation % 180 !== 0 ? (fitMode === 'cover' ? '100%' : '75%') : '100%',
+                  maxHeight: '100%',
+                }}
               >
-                {activeDisplayEmotion === 'happy' ? (
-                  <Smile className="w-4 h-4 text-emerald-600" />
-                ) : activeDisplayEmotion === 'unhappy' ? (
-                  <Frown className="w-4 h-4 text-rose-600" />
+                {feedSource === 'pi5_tailscale' && streamMode === 'mjpeg' ? (
+                  <img
+                    key={mjpegStreamKey}
+                    ref={imgRef}
+                    src={`/api/v1/operations/robot/camera/stream?target_ip=${encodeURIComponent(controlIp)}&port=${encodeURIComponent(pi5Port)}&t=${mjpegStreamKey}`}
+                    alt="Pi 5 Stream"
+                    crossOrigin="anonymous"
+                    onLoad={(e) => {
+                      setHasRemoteVideo(true);
+                      setConnectionStatus('connected');
+                      if (e.target.naturalWidth && e.target.naturalHeight) {
+                        setActiveResolution({ width: e.target.naturalWidth, height: e.target.naturalHeight });
+                      }
+                    }}
+                    onError={() => {
+                      setHasRemoteVideo(false);
+                      setConnectionStatus('disconnected');
+                    }}
+                    className={`w-full h-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'} ${!hasRemoteVideo && 'hidden'}`}
+                  />
                 ) : (
-                  <Meh className="w-4 h-4 text-sky-600" />
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    onLoadedMetadata={(e) => {
+                      e.target.play().catch(() => {});
+                    }}
+                    onCanPlay={(e) => {
+                      e.target.play().catch(() => {});
+                    }}
+                    className={`w-full h-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'} ${!hasRemoteVideo && 'hidden'}`}
+                  />
                 )}
-                <span
-                  className="text-xs font-mono font-bold uppercase tracking-wider"
-                  style={{ color: '#262626' }}
-                >
-                  {activeDisplayEmotion}
-                </span>
-                <span className="text-[10px] font-mono" style={{ color: '#8C8C8C' }}>
-                  Smile: {Math.round(smileScore * 100)}% | Frown: {Math.round(frownScore * 100)}%
-                </span>
-              </div>
-            )}
-          </div>
 
-          {/* Footer Information (System Theme: Sand-Beige #E9E5DC, Border #BFBFBD) */}
-          <div
-            className="flex items-center justify-between px-3 py-1.5 border-t text-[10px] sm:text-[11px] font-mono shrink-0"
-            style={{ background: '#E9E5DC', borderColor: '#BFBFBD', color: '#555555' }}
-          >
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span>
-                Status: <strong style={{ color: '#262626' }}>{connectionStatus.toUpperCase()}</strong>
-                {feedSource === 'pi5_tailscale' && (
-                  <span className="text-[9px] text-stone-500 ml-1">
-                    (Tailscale: {controlIp}:{pi5Port})
-                  </span>
-                )}
-              </span>
-              <span>
-                AI: <strong style={{ color: '#262626' }}>
-                  {visionModelReady ? 'EXPRESSION AI' : 'INIT'}
-                </strong>
-              </span>
-              <span>
-                Độ phân giải: <strong style={{ color: '#262626' }}>
-                  {activeResolution ? `${activeResolution.width}x${activeResolution.height}` : '640x480'}
-                </strong>
-              </span>
-              <span>
-                Góc: <strong style={{ color: '#262626' }}>{videoRotation}°</strong>
-              </span>
-            </div>
-            {feedSource === 'pi5_tailscale' && (
-              <div className="flex items-center gap-1.5">
-                <span style={{ color: '#555555' }}>Pi 5 IP (Tailscale):</span>
-                <input
-                  type="text"
-                  value={controlIp}
-                  onChange={(e) => setControlIp(e.target.value)}
-                  placeholder="100.93.152.7"
-                  className="border rounded px-1.5 py-0.5 text-[10px] font-mono w-28 outline-none"
-                  style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                <canvas
+                  ref={canvasRef}
+                  className={`absolute inset-0 w-full h-full ${fitMode === 'cover' ? 'object-cover' : 'object-contain'} pointer-events-none ${
+                    !hasRemoteVideo && 'hidden'
+                  }`}
                 />
               </div>
-            )}
-            {feedSource === 'local_webcam' && (
-              <div className="text-[10px] font-mono text-stone-500">
-                Độ phân giải ép chuẩn: <strong>640x480 @ 15fps (4:3)</strong>
-              </div>
-            )}
-          </div>
-        </div>
 
-        {/* Right Column: AI Emotion Analytics & Facial Mesh Diagnostics (System Theme) */}
-        <div className="lg:col-span-6 flex flex-col gap-2.5 overflow-y-auto custom-scrollbar pr-0.5">
-          {/* Main Emotion Analytics Card */}
-          <div
-            className="border rounded-xl p-3 shadow-xs flex flex-col gap-2 shrink-0"
-            style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
-          >
-            <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: '#BFBFBD' }}>
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" style={{ color: '#262626' }} />
+              {!hasRemoteVideo && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-stone-400 gap-2.5 select-none bg-stone-950/95">
+                  <VideoOff className="w-10 h-10 text-stone-600" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-stone-200">
+                      {feedSource === 'pi5_tailscale'
+                        ? tr('Đang chờ luồng hình ảnh từ Camera Pi 5...', 'Waiting for Pi 5 camera stream...')
+                        : tr('Webcam thử nghiệm đang chờ (640x480)', 'Webcam test standby (640x480)')}
+                    </h3>
+                    <p className="text-xs text-stone-400 mt-1">
+                      {feedSource === 'pi5_tailscale'
+                        ? tr(
+                            `Đang kết nối WebRTC tới http://${controlIp}:${pi5Port}`,
+                            `Connecting via WebRTC to http://${controlIp}:${pi5Port}`
+                          )
+                        : tr(
+                            'Bấm nút Kết nối lại để cấp quyền camera trên trình duyệt',
+                            'Click Reconnect to grant browser webcam access'
+                          )}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
                 <span
-                  className="text-xs font-bold font-mono uppercase tracking-wider"
-                  style={{ color: '#262626' }}
+                  className="px-2.5 py-1 rounded text-[10px] font-mono font-semibold border"
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: '#BFBFBD', color: '#262626' }}
                 >
-                  AI Expression Analytics
+                  {resolveFeedBadgeText(feedSource, controlIp)}
                 </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowMeshDiagnostics((prev) => !prev)}
-                  className="px-2 py-0.5 rounded-md text-[9px] font-mono font-bold cursor-pointer transition-all border flex items-center gap-1"
-                  style={
-                    showMeshDiagnostics
-                      ? { background: '#262626', color: '#FFFFFF', borderColor: '#262626' }
-                      : { background: '#E9E5DC', color: '#555555', borderColor: '#BFBFBD' }
-                  }
-                  title="Bật/Tắt bảng chi tiết Mesh Blendshapes"
-                >
-                  <Activity className="w-3 h-3" />
-                  <span>{showMeshDiagnostics ? 'Mesh On' : 'Mesh Off'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsAiEmotionActive((prev) => !prev)}
-                  className="px-2 py-0.5 rounded-md text-[9px] font-mono font-bold cursor-pointer transition-all border"
-                  style={
-                    isAiEmotionActive
-                      ? { background: '#262626', color: '#FFFFFF', borderColor: '#262626' }
-                      : { background: '#E9E5DC', color: '#8C8C8C', borderColor: '#BFBFBD' }
-                  }
-                >
-                  {isAiEmotionActive ? 'AI ON' : 'AI OFF'}
-                </button>
-              </div>
-            </div>
-
-            {/* Current Emotion State & Gauges side-by-side */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
-              <div
-                className="p-2 rounded-lg border flex items-center justify-between"
-                style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-              >
-                <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-semibold" style={{ color: '#8C8C8C' }}>
-                    Current Expression
+                <span className="px-2.5 py-1 rounded text-[10px] font-semibold border backdrop-blur-md bg-black/65 border-white/20 text-stone-200">
+                  {isFaceDetected
+                    ? tr('Đã nhận diện khuôn mặt', 'Face Detected')
+                    : tr('Đang tìm khuôn mặt', 'Searching Face')}
+                </span>
+                {activeResolution && (
+                  <span className="px-2 py-1 rounded text-[10px] font-mono border backdrop-blur-md bg-black/65 border-white/20 text-stone-200">
+                    {activeResolution.width}x{activeResolution.height}
                   </span>
-                  <span
-                    className="text-sm font-black tracking-wide uppercase mt-0.5"
-                    style={{ color: '#262626' }}
-                  >
+                )}
+              </div>
+
+              {hasRemoteVideo && isFaceDetected && (
+                <div
+                  className="absolute bottom-3 left-3 border px-3 py-1.5 rounded-lg flex items-center gap-2 pointer-events-none"
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: '#BFBFBD' }}
+                >
+                  <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
                     {activeDisplayEmotion}
                   </span>
-                </div>
-                <span
-                  className="text-[9px] px-1.5 py-0.5 rounded-md font-bold shadow-xs"
-                  style={{ background: '#262626', color: '#FFFFFF' }}
-                >
-                  {overrideEmotion ? 'OVERRIDE' : 'REALTIME AI'}
-                </span>
-              </div>
-
-              {/* Gauges for Smile & Frown */}
-              <div
-                className="p-2 rounded-lg border flex flex-col justify-center gap-1.5"
-                style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
-              >
-                <div>
-                  <div className="flex justify-between text-[10px] mb-0.5" style={{ color: '#555555' }}>
-                    <span className="flex items-center gap-1 font-semibold">
-                      <Smile className="w-3 h-3 text-emerald-600" /> Smile
-                    </span>
-                    <span className="font-bold" style={{ color: '#262626' }}>
-                      {Math.round(smileScore * 100)}%
-                    </span>
-                  </div>
-                  <div
-                    className="w-full h-1.5 rounded-full overflow-hidden border"
-                    style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-                  >
-                    <div
-                      className="h-full bg-emerald-600 transition-all duration-300"
-                      style={{ width: `${Math.min(100, Math.round(smileScore * 100))}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[10px] mb-0.5" style={{ color: '#555555' }}>
-                    <span className="flex items-center gap-1 font-semibold">
-                      <Frown className="w-3 h-3 text-rose-600" /> Frown
-                    </span>
-                    <span className="font-bold" style={{ color: '#262626' }}>
-                      {Math.round(frownScore * 100)}%
-                    </span>
-                  </div>
-                  <div
-                    className="w-full h-1.5 rounded-full overflow-hidden border"
-                    style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-                  >
-                    <div
-                      className="h-full bg-rose-600 transition-all duration-300"
-                      style={{ width: `${Math.min(100, Math.round(frownScore * 100))}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Test Robot Expression Override Buttons */}
-            <div className="pt-1.5 border-t space-y-1" style={{ borderColor: '#BFBFBD' }}>
-              <span className="text-[9px] font-mono block uppercase font-bold" style={{ color: '#8C8C8C' }}>
-                Test / Override Robot Expression:
-              </span>
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1">
-                {[
-                  { id: null, label: 'AUTO' },
-                  { id: 'happy', label: 'HAPPY' },
-                  { id: 'neutral', label: 'NEUTRAL' },
-                  { id: 'unhappy', label: 'UNHAPPY' },
-                  { id: 'look_up', label: 'UP' },
-                  { id: 'look_left', label: 'LEFT' },
-                  { id: 'look_right', label: 'RIGHT' },
-                  { id: 'look_around', label: 'AROUND' },
-                ].map((mode) => (
-                  <button
-                    key={String(mode.id)}
-                    type="button"
-                    onClick={() => handleOverrideEmotion(mode.id)}
-                    className="py-1 rounded-md text-[9px] font-mono font-bold transition-all cursor-pointer border text-center"
-                    style={
-                      overrideEmotion === mode.id
-                        ? { background: '#262626', color: '#FFFFFF', borderColor: '#262626' }
-                        : { background: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' }
-                    }
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Guest Profile & Demographics Card (AI Recommendations) */}
-          <div
-            className="border rounded-xl p-3 shadow-xs flex flex-col gap-2 font-mono shrink-0"
-            style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
-          >
-            <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: '#BFBFBD' }}>
-              <div className="flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5" style={{ color: '#262626' }} />
-                <span
-                  className="text-xs font-bold uppercase tracking-wider"
-                  style={{ color: '#262626' }}
-                >
-                  Guest Profile & Demographics
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="text-[9px] px-1.5 py-0.5 rounded-md font-bold border flex items-center gap-1"
-                  style={{
-                    background: isFaceDetected ? '#E8F5E9' : '#E9E5DC',
-                    borderColor: isFaceDetected ? '#A5D6A7' : '#BFBFBD',
-                    color: isFaceDetected ? '#2E7D32' : '#8C8C8C',
-                  }}
-                >
-                  {isFaceDetected && <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />}
-                  {isFaceDetected ? 'AI LIVE' : 'NO FACE'}
-                </span>
-                <span
-                  className="text-[9px] px-1.5 py-0.5 rounded-md font-bold border"
-                  style={{ background: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
-                >
-                  Confidence: {isFaceDetected ? `${demographicsConfidence}%` : '--'}
-                </span>
-              </div>
-            </div>
-
-            {/* Demographics Detected Badges */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div
-                className="p-2 rounded-lg border flex flex-col justify-between"
-                style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-              >
-                <span className="text-[9px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
-                  Giới tính (Gender)
-                </span>
-                <span className="text-xs font-bold uppercase mt-0.5" style={{ color: '#262626' }}>
-                  {activeGender === 'female' ? 'Nữ (Female)' : 'Nam (Male)'}
-                </span>
-              </div>
-              <div
-                className="p-2 rounded-lg border flex flex-col justify-between"
-                style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-              >
-                <span className="text-[9px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
-                  Độ tuổi (Age Group)
-                </span>
-                <span className="text-xs font-bold uppercase mt-0.5" style={{ color: '#262626' }}>
-                  {activeAgeGroup === 'child'
-                    ? 'Trẻ em (Child)'
-                    : activeAgeGroup === 'young_adult'
-                    ? 'Thanh niên (18-35)'
-                    : activeAgeGroup === 'senior'
-                    ? 'Lớn tuổi (Senior)'
-                    : 'Trưởng thành (Adult)'}
-                </span>
-              </div>
-            </div>
-
-            {/* Recommended Services based on Demographics */}
-            <div className="space-y-1.5 pt-0.5">
-              <div className="flex items-center gap-1.5 text-[9px] uppercase font-bold" style={{ color: '#8C8C8C' }}>
-                <Compass className="w-3 h-3 text-stone-600" />
-                <span>Dịch vụ AI đề xuất theo hồ sơ khách:</span>
-              </div>
-              <div className="space-y-1.5">
-                {getDemographicRecommendations(activeGender, activeAgeGroup).map((rec, idx) => (
-                  <div
-                    key={idx}
-                    className="p-2 rounded-lg border flex flex-col gap-1 text-xs shadow-2xs transition-all hover:border-[#262626]"
-                    style={{ background: '#FFFFFF', borderColor: '#BFBFBD' }}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="font-bold text-[11px] leading-tight" style={{ color: '#262626' }}>
-                        {rec.name}
-                      </div>
-                      <span
-                        className="text-[9px] px-1.5 py-0.5 rounded-md font-bold shrink-0"
-                        style={{ background: '#E9E5DC', color: '#262626' }}
-                      >
-                        {rec.tag}
-                      </span>
-                    </div>
-                    <div className="text-[10px]" style={{ color: '#555555' }}>
-                      {rec.location}
-                    </div>
-                    <div className="flex items-center gap-1.5 pt-1 border-t" style={{ borderColor: '#E9E5DC' }}>
-                      <span
-                        className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded"
-                        style={{ background: '#E8F5E9', color: '#2E7D32', border: '1px solid #C8E6C9' }}
-                      >
-                        Fast-Path: "{rec.fastPathQuery}"
-                      </span>
-                      <span
-                        className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded"
-                        style={{ background: '#F5F5F5', color: '#424242', border: '1px solid #E0E0E0' }}
-                      >
-                        POI: {rec.poiKey.toUpperCase()}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Facial Landmark Mesh & Blendshapes Diagnostic Panel (Collapsible Toggle) */}
-          {showMeshDiagnostics && (
-            <div
-              className="border rounded-xl p-3 shadow-xs flex flex-col gap-2 font-mono shrink-0"
-              style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
-            >
-              <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: '#BFBFBD' }}>
-                <div className="flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5" style={{ color: '#262626' }} />
-                  <span
-                    className="text-xs font-bold uppercase tracking-wider"
-                    style={{ color: '#262626' }}
-                  >
-                    Facial Mesh & Blendshapes
+                  <span className="text-[11px] font-mono" style={{ color: '#8C8C8C' }}>
+                    {tr('Cười', 'Smile')}: {Math.round(smileScore * 100)}% · {tr('Nhíu mày', 'Frown')}: {Math.round(frownScore * 100)}%
                   </span>
                 </div>
-                <span className="text-[9px] font-bold" style={{ color: '#8C8C8C' }}>
-                  Key Anchors (6 PTS)
+              )}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-t text-[11px] shrink-0"
+              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#525252' }}
+            >
+              <div className="flex items-center gap-3 flex-wrap">
+                <span>
+                  {tr('Trạng thái:', 'Status:')}{' '}
+                  <strong className="uppercase" style={{ color: '#262626' }}>{connectionStatus}</strong>
+                </span>
+                <span>
+                  AI:{' '}
+                  <strong style={{ color: '#262626' }}>
+                    {visionModelReady ? tr('Sẵn sàng', 'Ready') : tr('Đang khởi tạo', 'Initializing')}
+                  </strong>
+                </span>
+                <span>
+                  {tr('Độ phân giải:', 'Resolution:')}{' '}
+                  <strong className="font-mono" style={{ color: '#262626' }}>
+                    {activeResolution ? `${activeResolution.width}x${activeResolution.height}` : '640x480'}
+                  </strong>
+                </span>
+                <span>
+                  {tr('Góc xoay:', 'Rotation:')}{' '}
+                  <strong className="font-mono" style={{ color: '#262626' }}>{videoRotation}°</strong>
                 </span>
               </div>
 
-              {/* Muscle Blendshapes Diagnostic Breakdown */}
-              <div className="space-y-1.5 text-xs">
-                <div
-                  className="p-2 rounded-lg border space-y-1"
-                  style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-                >
-                  <div
-                    className="text-[10px] font-bold flex items-center justify-between"
-                    style={{ color: '#262626' }}
+              {feedSource === 'pi5_tailscale' ? (
+                <label className="flex items-center gap-1.5">
+                  <span>Pi 5 IP:</span>
+                  <input
+                    type="text"
+                    value={controlIp}
+                    onChange={(e) => setControlIp(e.target.value)}
+                    placeholder="100.93.152.7"
+                    className="border rounded px-2 py-0.5 text-[11px] font-mono w-28 outline-none"
+                    style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  />
+                </label>
+              ) : (
+                <span className="font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
+                  640x480 @ 15fps (4:3)
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: AI Emotion Analytics & Guest Profile */}
+          <div className="lg:col-span-6 flex flex-col gap-3 overflow-y-auto custom-scrollbar pr-0.5">
+            {/* 1. AI Expression Analytics Card */}
+            <div
+              className="border rounded-xl p-3.5 bg-white flex flex-col gap-3 shrink-0"
+              style={{ borderColor: '#BFBFBD' }}
+            >
+              <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E9E5DC' }}>
+                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                  {tr('Phân Tích Biểu Cảm AI', 'AI Expression Analytics')}
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowMeshDiagnostics((prev) => !prev)}
+                    className="px-2.5 py-0.5 rounded text-[11px] font-semibold cursor-pointer transition-all border"
+                    style={
+                      showMeshDiagnostics
+                        ? { backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }
+                        : { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' }
+                    }
                   >
-                    <span>Mouth Corners (Smile L/R)</span>
-                    <span className="text-emerald-700">
-                      {Math.round(blendshapeMetrics.smileLeft * 100)}% | {Math.round(blendshapeMetrics.smileRight * 100)}%
+                    {showMeshDiagnostics ? tr('Ẩn chi tiết Mesh', 'Hide Mesh') : tr('Chi tiết Mesh', 'Mesh Details')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsAiEmotionActive((prev) => !prev)}
+                    className="px-2.5 py-0.5 rounded text-[11px] font-semibold cursor-pointer transition-all border"
+                    style={
+                      isAiEmotionActive
+                        ? { backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }
+                        : { backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }
+                    }
+                  >
+                    {isAiEmotionActive ? 'AI ON' : 'AI OFF'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div
+                  className="p-3 rounded-lg border flex items-center justify-between"
+                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                >
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-semibold" style={{ color: '#8C8C8C' }}>
+                      {tr('Biểu cảm hiện tại', 'Current Expression')}
+                    </span>
+                    <span className="text-base font-bold uppercase mt-0.5" style={{ color: '#262626' }}>
+                      {activeDisplayEmotion}
                     </span>
                   </div>
-                  <div
-                    className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5"
-                    style={{ background: '#FAF8F5' }}
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded font-semibold border"
+                    style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
                   >
-                    <div
-                      className="h-full bg-emerald-600 transition-all duration-200"
-                      style={{ width: `${Math.round(blendshapeMetrics.smileLeft * 50)}%` }}
-                    />
-                    <div
-                      className="h-full bg-emerald-500 transition-all duration-200"
-                      style={{ width: `${Math.round(blendshapeMetrics.smileRight * 50)}%` }}
-                    />
-                  </div>
+                    {overrideEmotion ? tr('Thủ công', 'Override') : tr('Tự động AI', 'Live AI')}
+                  </span>
                 </div>
 
+                {/* Monochrome Gauges for Smile & Frown */}
                 <div
-                  className="p-2 rounded-lg border space-y-1"
-                  style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
+                  className="p-3 rounded-lg border flex flex-col justify-center gap-2"
+                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
                 >
-                  <div
-                    className="text-[10px] font-bold flex items-center justify-between"
-                    style={{ color: '#262626' }}
-                  >
-                    <span>Brow Depression (Distress L/R)</span>
-                    <span className="text-rose-700">
-                      {Math.round(blendshapeMetrics.browDownLeft * 100)}% | {Math.round(blendshapeMetrics.browDownRight * 100)}%
-                    </span>
-                  </div>
-                  <div
-                    className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5"
-                    style={{ background: '#FAF8F5' }}
-                  >
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="font-medium" style={{ color: '#525252' }}>
+                        {tr('Độ tươi cười (Smile)', 'Smile')}
+                      </span>
+                      <span className="font-mono font-bold" style={{ color: '#262626' }}>
+                        {Math.round(smileScore * 100)}%
+                      </span>
+                    </div>
                     <div
-                      className="h-full bg-rose-600 transition-all duration-200"
-                      style={{ width: `${Math.round(blendshapeMetrics.browDownLeft * 50)}%` }}
-                    />
-                    <div
-                      className="h-full bg-rose-500 transition-all duration-200"
-                      style={{ width: `${Math.round(blendshapeMetrics.browDownRight * 50)}%` }}
-                    />
+                      className="w-full h-1.5 rounded-full overflow-hidden border"
+                      style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+                    >
+                      <div
+                        className="h-full transition-all duration-300"
+                        style={{
+                          backgroundColor: '#262626',
+                          width: `${Math.min(100, Math.round(smileScore * 100))}%`,
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div
-                  className="p-2 rounded-lg border space-y-1"
-                  style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-                >
-                  <div
-                    className="text-[10px] font-bold flex items-center justify-between"
-                    style={{ color: '#262626' }}
-                  >
-                    <span>Mouth Frown (Sadness L/R)</span>
-                    <span className="text-amber-700">
-                      {Math.round(blendshapeMetrics.mouthFrownLeft * 100)}% | {Math.round(blendshapeMetrics.mouthFrownRight * 100)}%
-                    </span>
-                  </div>
-                  <div
-                    className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5"
-                    style={{ background: '#FAF8F5' }}
-                  >
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="font-medium" style={{ color: '#525252' }}>
+                        {tr('Độ cau mày (Frown)', 'Frown')}
+                      </span>
+                      <span className="font-mono font-bold" style={{ color: '#262626' }}>
+                        {Math.round(frownScore * 100)}%
+                      </span>
+                    </div>
                     <div
-                      className="h-full bg-amber-600 transition-all duration-200"
-                      style={{ width: `${Math.round(blendshapeMetrics.mouthFrownLeft * 50)}%` }}
-                    />
-                    <div
-                      className="h-full bg-amber-500 transition-all duration-200"
-                      style={{ width: `${Math.round(blendshapeMetrics.mouthFrownRight * 50)}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Eye Squint and Jaw Opening */}
-                <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                  <div
-                    className="p-1.5 rounded-lg border flex flex-col justify-between"
-                    style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-                  >
-                    <span className="font-semibold" style={{ color: '#8C8C8C' }}>
-                      Eye Squint
-                    </span>
-                    <span className="text-xs font-bold mt-0.5" style={{ color: '#262626' }}>
-                      {Math.round(blendshapeMetrics.eyeSquint * 100)}%
-                    </span>
-                  </div>
-                  <div
-                    className="p-1.5 rounded-lg border flex flex-col justify-between"
-                    style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
-                  >
-                    <span className="font-semibold" style={{ color: '#8C8C8C' }}>
-                      Jaw Open
-                    </span>
-                    <span className="text-xs font-bold mt-0.5" style={{ color: '#262626' }}>
-                      {Math.round(blendshapeMetrics.jawOpen * 100)}%
-                    </span>
+                      className="w-full h-1.5 rounded-full overflow-hidden border"
+                      style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+                    >
+                      <div
+                        className="h-full transition-all duration-300"
+                        style={{
+                          backgroundColor: '#262626',
+                          width: `${Math.min(100, Math.round(frownScore * 100))}%`,
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Mesh Status Note */}
-              <div
-                className="mt-1 pt-1.5 border-t text-[9px] flex items-center justify-between"
-                style={{ borderColor: '#BFBFBD', color: '#8C8C8C' }}
-              >
-                <span className="flex items-center gap-1 font-semibold" style={{ color: '#262626' }}>
-                  <CheckCircle className="w-3 h-3 text-emerald-600" />
-                  Minimal Anchors Mode
+              {/* Test Robot Expression Override Buttons */}
+              <div className="pt-2 border-t space-y-1.5" style={{ borderColor: '#E9E5DC' }}>
+                <span className="text-[10px] block uppercase font-semibold" style={{ color: '#8C8C8C' }}>
+                  {tr('Thử nghiệm biểu cảm mắt Robot:', 'Test / Override Robot Expression:')}
                 </span>
-                <span className="font-mono" style={{ color: '#8C8C8C' }}>
-                  GPU Accelerated
-                </span>
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                  {[
+                    { id: null, label: 'AUTO' },
+                    { id: 'happy', label: 'HAPPY' },
+                    { id: 'neutral', label: 'NEUTRAL' },
+                    { id: 'unhappy', label: 'UNHAPPY' },
+                    { id: 'look_up', label: 'UP' },
+                    { id: 'look_left', label: 'LEFT' },
+                    { id: 'look_right', label: 'RIGHT' },
+                    { id: 'look_around', label: 'AROUND' },
+                  ].map((mode) => (
+                    <button
+                      key={String(mode.id)}
+                      type="button"
+                      onClick={() => handleOverrideEmotion(mode.id)}
+                      className="py-1 rounded text-[10px] font-semibold transition-all cursor-pointer border text-center"
+                      style={
+                        overrideEmotion === mode.id
+                          ? { backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }
+                          : { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' }
+                      }
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          )}
+
+            {/* 2. Guest Profile & Demographics Card */}
+            <div
+              className="border rounded-xl p-3.5 bg-white flex flex-col gap-3 shrink-0"
+              style={{ borderColor: '#BFBFBD' }}
+            >
+              <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E9E5DC' }}>
+                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                  {tr('Hồ Sơ Khách & Nhân Khẩu Học', 'Guest Profile & Demographics')}
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded font-semibold border"
+                    style={
+                      isFaceDetected
+                        ? { backgroundColor: '#262626', borderColor: '#262626', color: '#F2EFE9' }
+                        : { backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#8C8C8C' }
+                    }
+                  >
+                    {isFaceDetected ? tr('Đang nhận diện', 'Detected') : tr('Chưa có khuôn mặt', 'No Face')}
+                  </span>
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded font-mono font-semibold border"
+                    style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                  >
+                    {tr('Độ tin cậy:', 'Confidence:')} {isFaceDetected ? `${demographicsConfidence}%` : '--'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div
+                  className="p-2.5 rounded-lg border flex flex-col justify-between"
+                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                >
+                  <span className="text-[10px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                    {tr('Giới tính', 'Gender')}
+                  </span>
+                  <span className="text-sm font-bold mt-0.5" style={{ color: '#262626' }}>
+                    {activeGender === 'female' ? tr('Nữ', 'Female') : tr('Nam', 'Male')}
+                  </span>
+                </div>
+                <div
+                  className="p-2.5 rounded-lg border flex flex-col justify-between"
+                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                >
+                  <span className="text-[10px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                    {tr('Nhóm tuổi', 'Age Group')}
+                  </span>
+                  <span className="text-sm font-bold mt-0.5" style={{ color: '#262626' }}>
+                    {activeAgeGroup === 'child'
+                      ? tr('Trẻ em', 'Child')
+                      : activeAgeGroup === 'young_adult'
+                        ? tr('Thanh niên (18–35)', 'Young Adult (18–35)')
+                        : activeAgeGroup === 'senior'
+                          ? tr('Cao tuổi', 'Senior')
+                          : tr('Trưởng thành', 'Adult')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Recommended Services */}
+              <div className="space-y-2 pt-0.5">
+                <span className="block text-[10px] uppercase font-semibold" style={{ color: '#8C8C8C' }}>
+                  {tr('Dịch vụ đề xuất theo hồ sơ khách', 'Recommended Hotel Services')}
+                </span>
+                <div className="space-y-2">
+                  {getDemographicRecommendations(activeGender, activeAgeGroup).map((rec, idx) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-lg border flex flex-col gap-1 text-xs transition-colors"
+                      style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-xs leading-tight" style={{ color: '#262626' }}>
+                          {rec.name}
+                        </span>
+                        <span
+                          className="text-[10px] px-2 py-0.5 rounded font-semibold border shrink-0"
+                          style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                        >
+                          {rec.tag}
+                        </span>
+                      </div>
+                      <div className="text-[11px]" style={{ color: '#525252' }}>
+                        {rec.location}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t" style={{ borderColor: '#E9E5DC' }}>
+                        <span
+                          className="text-[10px] font-mono px-1.5 py-0.5 rounded border"
+                          style={{ backgroundColor: '#FFFFFF', color: '#262626', borderColor: '#BFBFBD' }}
+                        >
+                          Fast-Path: "{rec.fastPathQuery}"
+                        </span>
+                        <span
+                          className="text-[10px] font-mono px-1.5 py-0.5 rounded border"
+                          style={{ backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }}
+                        >
+                          POI: {rec.poiKey.toUpperCase()}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Facial Landmark Mesh & Blendshapes Diagnostic Panel (Collapsible) */}
+            {showMeshDiagnostics && (
+              <div
+                className="border rounded-xl p-3.5 bg-white flex flex-col gap-2.5 shrink-0"
+                style={{ borderColor: '#BFBFBD' }}
+              >
+                <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E9E5DC' }}>
+                  <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                    {tr('Chỉ Số Chi Tiết Khuôn Mặt (Blendshapes)', 'Facial Mesh & Blendshapes')}
+                  </h3>
+                  <span className="text-[10px] font-mono font-semibold" style={{ color: '#8C8C8C' }}>
+                    6 PTS
+                  </span>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div
+                    className="p-2.5 rounded-lg border space-y-1.5"
+                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                  >
+                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#262626' }}>
+                      <span>{tr('Khóe miệng cười (Trái / Phải)', 'Mouth Corners (Smile L/R)')}</span>
+                      <span className="font-mono">
+                        {Math.round(blendshapeMetrics.smileLeft * 100)}% | {Math.round(blendshapeMetrics.smileRight * 100)}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#E9E5DC' }}>
+                      <div
+                        className="h-full transition-all duration-200"
+                        style={{ backgroundColor: '#262626', width: `${Math.round(blendshapeMetrics.smileLeft * 50)}%` }}
+                      />
+                      <div
+                        className="h-full transition-all duration-200"
+                        style={{ backgroundColor: '#525252', width: `${Math.round(blendshapeMetrics.smileRight * 50)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    className="p-2.5 rounded-lg border space-y-1.5"
+                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                  >
+                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#262626' }}>
+                      <span>{tr('Hạ chân mày (Trái / Phải)', 'Brow Depression (L/R)')}</span>
+                      <span className="font-mono">
+                        {Math.round(blendshapeMetrics.browDownLeft * 100)}% | {Math.round(blendshapeMetrics.browDownRight * 100)}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#E9E5DC' }}>
+                      <div
+                        className="h-full transition-all duration-200"
+                        style={{ backgroundColor: '#262626', width: `${Math.round(blendshapeMetrics.browDownLeft * 50)}%` }}
+                      />
+                      <div
+                        className="h-full transition-all duration-200"
+                        style={{ backgroundColor: '#525252', width: `${Math.round(blendshapeMetrics.browDownRight * 50)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    className="p-2.5 rounded-lg border space-y-1.5"
+                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                  >
+                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#262626' }}>
+                      <span>{tr('Trễ khóe miệng (Trái / Phải)', 'Mouth Frown (L/R)')}</span>
+                      <span className="font-mono">
+                        {Math.round(blendshapeMetrics.mouthFrownLeft * 100)}% | {Math.round(blendshapeMetrics.mouthFrownRight * 100)}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#E9E5DC' }}>
+                      <div
+                        className="h-full transition-all duration-200"
+                        style={{ backgroundColor: '#262626', width: `${Math.round(blendshapeMetrics.mouthFrownLeft * 50)}%` }}
+                      />
+                      <div
+                        className="h-full transition-all duration-200"
+                        style={{ backgroundColor: '#525252', width: `${Math.round(blendshapeMetrics.mouthFrownRight * 50)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div
+                      className="p-2 rounded-lg border flex flex-col justify-between"
+                      style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                    >
+                      <span className="font-semibold" style={{ color: '#8C8C8C' }}>
+                        {tr('Độ nheo mắt', 'Eye Squint')}
+                      </span>
+                      <span className="text-xs font-mono font-bold mt-0.5" style={{ color: '#262626' }}>
+                        {Math.round(blendshapeMetrics.eyeSquint * 100)}%
+                      </span>
+                    </div>
+                    <div
+                      className="p-2 rounded-lg border flex flex-col justify-between"
+                      style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                    >
+                      <span className="font-semibold" style={{ color: '#8C8C8C' }}>
+                        {tr('Độ mở hàm', 'Jaw Open')}
+                      </span>
+                      <span className="text-xs font-mono font-bold mt-0.5" style={{ color: '#262626' }}>
+                        {Math.round(blendshapeMetrics.jawOpen * 100)}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Snapshot Preview Modal if Captured (System Theme) */}
+      {/* Snapshot Preview Modal */}
       {snapshotUrl && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div
-            className="border rounded-2xl p-5 max-w-xl w-full flex flex-col gap-3 shadow-2xl"
-            style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+            className="border rounded-2xl p-5 max-w-xl w-full flex flex-col gap-3 shadow-2xl bg-white"
+            style={{ borderColor: '#BFBFBD' }}
           >
-            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#BFBFBD' }}>
-              <span
-                className="text-xs font-mono font-bold uppercase"
-                style={{ color: '#262626' }}
-              >
-                Snapshot Captured with Mesh
+            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E9E5DC' }}>
+              <span className="text-xs font-bold uppercase" style={{ color: '#262626' }}>
+                {tr('Ảnh chụp khung hình', 'Captured Snapshot')}
               </span>
               <button
                 type="button"
                 onClick={() => setSnapshotUrl(null)}
-                className="text-xs font-mono font-bold cursor-pointer transition-colors"
+                className="text-xs font-semibold cursor-pointer transition-colors"
                 style={{ color: '#8C8C8C' }}
               >
-                Close
+                {tr('Đóng', 'Close')}
               </button>
             </div>
             <img
@@ -1812,14 +1702,14 @@ export const AdminPhoneCameraTab = ({ currentUser }) => {
               className="rounded-xl w-full object-contain max-h-[400px] border"
               style={{ borderColor: '#BFBFBD' }}
             />
-            <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: '#BFBFBD' }}>
+            <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: '#E9E5DC' }}>
               <a
                 href={snapshotUrl}
                 download={`kiosk-snapshot-${Date.now()}.jpg`}
-                className="px-3.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all shadow-xs"
-                style={{ background: '#262626', color: '#FFFFFF' }}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all"
+                style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
               >
-                Download
+                {tr('Tải ảnh về', 'Download')}
               </a>
             </div>
           </div>

@@ -974,7 +974,7 @@ export const RobotRoomServiceScreen = ({
         </div>
       )}
 
-      {/* MODAL MÃ PIN XÁC THỰC 4 SỐ CUỐI CCCD */}
+      {/* MODAL XÁC THỰC MÃ PIN PHÒNG */}
       <RoomPinModal
         isOpen={isPinModalOpen}
         language={language}

@@ -18,6 +18,8 @@ class UserAuthProfile(BaseModel):
     location: Optional[str] = "Main Hotel"
     status: Optional[str] = "available"
     avatar_url: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -44,6 +46,8 @@ class ProfileUpdateRequest(BaseModel):
     avatar_url: Optional[str] = None
     status: Optional[str] = None
     location: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
 
 
 class LogoutResponse(BaseModel):

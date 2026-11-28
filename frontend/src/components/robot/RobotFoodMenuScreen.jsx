@@ -1534,7 +1534,7 @@ export const RobotFoodMenuScreen = ({
         </div>
       )}
 
-      {/* MODAL MÃ PIN PHÒNG 6 SỐ CẢM ỨNG & CHỌN PHÒNG (100% TOUCH UI NUMPAD) */}
+      {/* MODAL XÁC THỰC MÃ PIN & CHỌN PHÒNG (TOUCH UI NUMPAD) */}
       <RoomPinModal
         isOpen={isPinModalOpen}
         language={language}

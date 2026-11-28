@@ -15,7 +15,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { RoomPinModal } from './RoomPinModal';
+import { RoomPinModal, getRoomPinPrompt } from './RoomPinModal';
 import { MenuVoiceButton, MenuVoiceSubtitle } from './MenuVoiceBar';
 import { useMenuVoiceInteraction } from '../../hooks/useMenuVoiceInteraction';
 import { isMenuConfirmVoice, matchBellmanVoiceCommand } from '../../utils/menuVoiceAssistant';
@@ -265,7 +265,7 @@ export const RobotBellmanMenuScreen = ({
           setPendingLostFoundText(cmd.rawText);
           setPinActionTarget('submit');
           setIsPinModalOpen(true);
-          announce(isEn ? `Please enter the PIN for room ${effectiveRoom} to submit your lost & found report.` : `Quý khách vui lòng nhập mã PIN phòng ${effectiveRoom} để gửi báo cáo thất lạc ạ.`, { relisten: false });
+          announce(getRoomPinPrompt(effectiveRoom, isEn), { relisten: false });
           return true;
         }
         submitLostFoundVoice(effectiveRoom, cmd.rawText);

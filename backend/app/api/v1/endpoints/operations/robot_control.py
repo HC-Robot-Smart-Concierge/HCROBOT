@@ -21,7 +21,7 @@ from app.schemas.robot import (
     RobotProfileUpdate,
 )
 from .robot_hardware import router as hardware_router
-from .shared import TAG_OPS
+from .shared import TAG_OPS, create_department_notification
 
 router = APIRouter(route_class=RouteInterceptor)
 router.include_router(hardware_router)
@@ -144,6 +144,10 @@ async def update_robot_profile(
     if not robot:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy hồ sơ robot '{robot_id}'")
 
+    prev_status = (robot.status or "").upper()
+    prev_battery = robot.battery_level if robot.battery_level is not None else 100
+    prev_online = bool(robot.is_online)
+
     updates = payload.model_dump(exclude_unset=True)
     for field, val in updates.items():
         if field == "status" and isinstance(val, str):
@@ -154,6 +158,40 @@ async def update_robot_profile(
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     robot.last_heartbeat = now
     robot.updated_at = now
+
+    new_status = (robot.status or "").upper()
+    new_battery = robot.battery_level if robot.battery_level is not None else 100
+    if new_status == "ERROR" and prev_status != "ERROR":
+        await create_department_notification(
+            db=repo.db,
+            department="Admin",
+            title=f"[CẢNH BÁO ROBOT] {robot.code} báo lỗi phần cứng / vận hành",
+            description=f"Robot {robot.name} ({robot.code}) tại {robot.current_location} chuyển sang trạng thái ERROR.",
+            request_id=robot.id,
+            request_type="robot_alert",
+            type="UrgentAlert",
+        )
+    elif (new_status == "OFFLINE" and prev_status != "OFFLINE") or (prev_online and not bool(robot.is_online)):
+        await create_department_notification(
+            db=repo.db,
+            department="Admin",
+            title=f"[CẢNH BÁO KẾT NỐI] Robot {robot.code} mất kết nối",
+            description=f"Robot {robot.name} ({robot.code}) đã ngắt kết nối tại {robot.current_location}.",
+            request_id=robot.id,
+            request_type="robot_alert",
+            type="Warning",
+        )
+    if new_battery < 15 and prev_battery >= 15:
+        await create_department_notification(
+            db=repo.db,
+            department="Admin",
+            title=f"[PIN YẾU] Robot {robot.code} còn {new_battery}% pin",
+            description=f"Dung lượng pin của {robot.code} giảm xuống {new_battery}% (< 15%) tại {robot.current_location}. Vui lòng kiểm tra lộ trình về trạm sạc.",
+            request_id=robot.id,
+            request_type="robot_alert",
+            type="Warning",
+        )
+
     await repo.commit()
     await repo.refresh(robot)
 
@@ -218,6 +256,17 @@ async def create_robot_job(
         steps=payload.steps,
         events=payload.events,
     )
+    if str(payload.status or "").upper() == "FAILED":
+        await create_department_notification(
+            db=repo.db,
+            department="Admin",
+            title=f"[JOB THẤT BẠI] Robot {payload.robot_id}: {payload.title}",
+            description=payload.error_message or "Lượt chạy Job của Robot không thành công, cần kiểm tra chi tiết.",
+            request_id=job.id,
+            request_type="robot_alert",
+            type="Warning",
+        )
+        await repo.commit()
     return RobotJobDetailResponse.model_validate(job)
 
 

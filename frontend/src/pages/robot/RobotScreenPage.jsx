@@ -49,7 +49,7 @@ import {
 } from '../../utils/batteryPolicy';
 import { fetchActiveAdvertisements } from '../../services/advertisementApi';
 import { RobotAdPlayer } from '../../components/robot/RobotAdPlayer';
-import { RoomPinModal } from '../../components/robot/RoomPinModal';
+import { RoomPinModal, getRoomPinPrompt } from '../../components/robot/RoomPinModal';
 import { RoomPickerModal } from '../../components/robot/RoomPickerModal';
 import { extractSpokenRoomNumber, isValidHotelRoom } from '../../utils/roomHelper';
 import { isMenuDismissVoice } from '../../utils/menuVoiceAssistant';
@@ -1624,9 +1624,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setIsPinModalOpen(true);
       isPinModalOpenRef.current = true;
       const isEn = languageRef.current === 'English';
-      const msg = isEn
-        ? `Room ${cleanRoom}. Please enter your 4-digit PIN on the screen to verify.`
-        : `Dạ phòng ${cleanRoom}. Quý khách vui lòng nhập mã PIN xác thực trên màn hình ạ.`;
+      const msg = getRoomPinPrompt(cleanRoom, isEn);
       setAiResponseText('');
       setCurrentState('RT-02');
       speak(msg, isEn ? 'en-US' : 'vi-VN');
@@ -1701,9 +1699,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsPinModalOpen(true);
     isPinModalOpenRef.current = true;
     const isEn = languageRef.current === 'English';
-    const msg = isEn
-      ? `To assist with taxi booking for room ${currentRoom}, please enter your PIN on the screen.`
-      : `Dạ để hỗ trợ đặt xe taxi cho phòng ${currentRoom}, quý khách vui lòng nhập mã PIN xác thực trên màn hình ạ.`;
+    const msg = getRoomPinPrompt(currentRoom, isEn);
     setAiResponseText('');
     setCurrentState('RT-02');
     speak(msg, isEn ? 'en-US' : 'vi-VN');
@@ -2127,6 +2123,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         const langCode = chatRes.lang_code || (detectedLang === 'English' ? 'en-US' : 'vi-VN');
         const isEnResp = langCode === 'en-US' || detectedLang === 'English';
         let replyText = chatRes.response || 'Dạ, tôi đã ghi nhận yêu cầu của quý khách.';
+        if (chatRes.require_room_pin && !chatRes.missing_room_number) {
+          const pinPrompt = getRoomPinPrompt(chatRes.target_room_number, isEnResp);
+          if (replyText !== pinPrompt) {
+            chatRes.audio_base64 = null;
+            chatRes.speech_audio = null;
+          }
+          replyText = pinPrompt;
+        }
         const isFoodModalAction =
           chatRes.action === 'room_service' &&
           !isStatusQueryPrompt &&

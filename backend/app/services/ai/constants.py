@@ -1,5 +1,11 @@
 from typing import Dict, List
 
+
+def get_room_pin_prompt(lang_code: str = "vi-VN") -> str:
+    """Use the same guest PIN instruction for every service and response channel."""
+    return "Please enter your PIN." if str(lang_code).lower().startswith("en") else "Vui lòng nhập mã PIN."
+
+
 # Tập trung toàn bộ từ khóa phân loại ý định dịch vụ khách sạn (DRY Principle)
 SERVICE_KEYWORDS: Dict[str, List[str]] = {
     # No bare "huy": the router also substring-matches, and "chuyển" contains "huy".

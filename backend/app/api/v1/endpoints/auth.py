@@ -168,6 +168,8 @@ async def login(
         location=staff.location,
         status=staff.status,
         avatar_url=staff.avatar_url,
+        email=staff.email,
+        phone=staff.phone,
     )
 
     return TokenResponse(
@@ -298,6 +300,10 @@ async def update_profile(
         staff.status = req.status
     if req.location is not None:
         staff.location = req.location
+    if req.email is not None:
+        staff.email = req.email
+    if req.phone is not None:
+        staff.phone = req.phone
 
     await repo.commit()
     await repo.refresh(staff)

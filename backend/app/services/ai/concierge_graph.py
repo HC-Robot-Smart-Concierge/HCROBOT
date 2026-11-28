@@ -22,6 +22,7 @@ from app.services.ai.constants import (
     BELLMAN_MENU_TRIGGER_KEYWORDS,
     MAINTENANCE_MENU_TRIGGER_KEYWORDS,
     contains_keyword,
+    get_room_pin_prompt,
     is_lost_found_text,
 )
 from app.services.ai.ollama_service import ollama_service
@@ -453,10 +454,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 "pending_service_items": items,
             }
     elif action in ["taxi", "book_taxi", "taxi_booking"]:
-        if lang_code == "en-US":
-            confirm_reply = f"To assist with taxi booking for Room {current_room}, please enter your 4-digit room PIN on the touchscreen."
-        else:
-            confirm_reply = f"Dạ để hỗ trợ đặt xe taxi cho Phòng {current_room}, quý khách vui lòng nhập mã PIN phòng gồm 4 số trên màn hình cảm ứng nhé ạ."
+        confirm_reply = get_room_pin_prompt(lang_code)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -468,10 +466,8 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "trigger_video_call": False,
             "pending_service_items": items,
         }
-    elif lang_code == "en-US":
-        confirm_reply = f"To confirm your {dept_name} request for Room {current_room}, please enter your 4-digit room PIN on the touchscreen."
     else:
-        confirm_reply = f"Dạ để xác nhận yêu cầu {dept_name} cho Phòng {current_room}, quý khách vui lòng nhập mã PIN phòng gồm 4 số trên màn hình cảm ứng nhé ạ."
+        confirm_reply = get_room_pin_prompt(lang_code)
 
     return {
         "missing_room_number": False,

@@ -291,9 +291,9 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
 
       const info = MOTION_CONFIG[cmd] || { label: cmd, eng: cmd };
       const nowStr = new Date().toLocaleTimeString('vi-VN', { hour12: false });
-      // Xoay tại chỗ (A/D) dùng thanh "Tốc độ quay", còn lại dùng tốc độ chạy.
+      // Xoay tại chỗ (A/D) hạ nhẹ tốc độ theo tỷ lệ để mượt và an toàn.
       const isSpin = cmd === 'a' || cmd === 'd';
-      const cmdSpeed = isSpin ? turnSpeedRef.current : speedRef.current;
+      const cmdSpeed = isSpin ? Math.max(25, Math.round(speedRef.current * 0.75)) : speedRef.current;
 
       setMovementLogs((prev) => [
         {
@@ -344,7 +344,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
     const intervalId = setInterval(() => {
       if (inFlight) return; // mạng chậm: không dồn request
       inFlight = true;
-      post(activeMotion, isSpin ? turnSpeedRef.current : speedRef.current)
+      post(activeMotion, isSpin ? Math.max(25, Math.round(speedRef.current * 0.75)) : speedRef.current)
         .catch(() => {})
         .finally(() => {
           inFlight = false;
@@ -597,7 +597,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       >
         {/* Stream Controls Overlay - Top Floating HUD */}
         <div className="robot-camera-toolbar flex items-center justify-between gap-2">
-          <span className="robot-camera-title"><Video size={15} /> Camera FPV <small>Pi 5</small></span>
+          <span className="robot-camera-title">Camera FPV <small>Pi 5</small></span>
           {/* Left: Stream Status & Resolution Badges */}
           <div className="flex items-center gap-1.5">
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md text-[10px] font-bold border bg-[#262626]/85 text-[#F2EFE9] border-white/20">
@@ -643,14 +643,10 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
                   startWebRTC();
                 }
               }}
-              className={`px-2 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border backdrop-blur-md ${
-                streamMode === 'webrtc'
-                  ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/70 hover:bg-emerald-900/90'
-                  : 'bg-amber-950/80 text-amber-300 border-amber-700/70 hover:bg-amber-900/90'
-              }`}
-              title={streamMode === 'webrtc' ? 'Che do: WebRTC P2P (click de chuyen sang MJPEG)' : 'Che do: MJPEG (click de chuyen sang WebRTC)'}
+              className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#262626] text-[#F2EFE9] border-[#404040] hover:bg-[#333333]"
+              title={streamMode === 'webrtc' ? 'Mode: WebRTC P2P (click to switch to MJPEG)' : 'Mode: MJPEG (click to switch to WebRTC)'}
             >
-              <Circle className={`w-2 h-2 fill-current ${webrtcStatus === 'connected' && streamMode === 'webrtc' ? 'animate-pulse text-emerald-400' : 'text-amber-400'}`} />
+              <Circle className={`w-2 h-2 fill-current ${webrtcStatus === 'connected' && streamMode === 'webrtc' ? 'text-[#F2EFE9]' : 'text-[#8C8C8C]'}`} />
               <span>{streamMode === 'webrtc' ? 'WebRTC Live' : 'MJPEG'}</span>
             </button>
             <button
@@ -798,81 +794,95 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       onMove={sendControlCommand}
       onStop={() => sendControlCommand('stop')}
       stopOnLeave
-      turnSpeed={turnSpeed}
-      onTurnSpeedChange={(val) => {
-        setTurnSpeed(val);
-        turnSpeedRef.current = val;
-      }}
     />
   );
   const cameraExtras = (
     <div className="robot-camera-extras">
-        {/* Live Movement Logs Panel (Bottom Right, next to D-Pad) */}
-        <div className="robot-camera-logs bg-[#18181B]/85 backdrop-blur-md rounded-2xl border border-white/10 shadow-2xl overflow-hidden transition-all text-xs">
-          {/* Header */}
-          <div className="flex items-center justify-between px-3 py-2 bg-black/40 border-b border-white/10 select-none">
-            <div className="flex items-center gap-2">
-              <span className="text-emerald-400 font-bold text-[10px] flex items-center gap-1.5 font-mono">
-                <span className={`w-2 h-2 rounded-full ${activeMotion !== 'stop' ? 'bg-emerald-400 animate-pulse' : 'bg-stone-500'}`} /> {rc("Movement log")} </span>
-              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold font-mono transition-all ${
-                activeMotion !== 'stop'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  : 'bg-stone-800 text-stone-400'
-              }`}>
-                {activeMotion !== 'stop' ? `${rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)} • ${speed}%` : rc("Stopped")}
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setMovementLogs([])}
-                className="p-1 text-stone-400 hover:text-rose-400 hover:bg-white/5 rounded transition-all cursor-pointer"
-                title={rc("Clear log")}
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
-              <button
-                onClick={() => setShowMoveLogs(!showMoveLogs)}
-                className="p-1 text-stone-400 hover:text-white hover:bg-white/5 rounded transition-all cursor-pointer"
-                title={showMoveLogs ? rc("Collapse") : rc("Expand")}
-              >
-                {showMoveLogs ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-              </button>
-            </div>
+      {/* Live Movement Logs Panel */}
+      <div className="robot-camera-logs rounded-xl border overflow-hidden transition-all text-xs" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
+        {/* Header */}
+        <div className="flex items-center justify-between select-none">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-[11px] flex items-center gap-1.5" style={{ color: '#262626' }}>
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: activeMotion !== 'stop' ? '#262626' : '#8C8C8C' }}
+              />
+              {rc('Movement log')}
+            </span>
+            <span
+              className="px-2 py-0.5 rounded text-[10px] font-semibold font-mono border"
+              style={{
+                backgroundColor: activeMotion !== 'stop' ? '#262626' : '#F2EFE9',
+                color: activeMotion !== 'stop' ? '#F2EFE9' : '#8C8C8C',
+                borderColor: activeMotion !== 'stop' ? '#262626' : '#BFBFBD',
+              }}
+            >
+              {activeMotion !== 'stop'
+                ? `${rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)} • ${speed}%`
+                : rc('Stopped')}
+            </span>
           </div>
-
-          {/* Logs List */}
-          {showMoveLogs && (
-            <div className="p-2 max-h-40 overflow-y-auto space-y-1 font-mono text-[11px] custom-scrollbar">
-              {movementLogs.length === 0 ? (
-                <div className="text-center py-4 text-stone-500 text-[10px]"> {rc("No movement commands yet")} </div>
-              ) : (
-                movementLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className={`flex items-center justify-between px-2 py-1 rounded-lg transition-all ${
-                      log.type === 'stop'
-                        ? 'bg-rose-500/10 text-rose-300'
-                        : log.type === 'speed'
-                        ? 'bg-amber-500/10 text-amber-300'
-                        : 'bg-white/5 text-stone-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[10px] text-stone-500 shrink-0">{log.time}</span>
-                      <span className="font-semibold truncate">{log.label}</span>
-                    </div>
-                    {log.speed && log.type !== 'stop' && (
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-black/40 text-stone-300 shrink-0 border border-white/5">
-                        {log.speed}%
-                      </span>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setMovementLogs([])}
+              className="p-1 rounded hover:bg-[#F2EFE9] transition-all cursor-pointer"
+              style={{ color: '#8C8C8C' }}
+              title={rc('Clear log')}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMoveLogs(!showMoveLogs)}
+              className="p-1 rounded hover:bg-[#F2EFE9] transition-all cursor-pointer"
+              style={{ color: '#8C8C8C' }}
+              title={showMoveLogs ? rc('Collapse') : rc('Expand')}
+            >
+              {showMoveLogs ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
+        {/* Logs List */}
+        {showMoveLogs && (
+          <div className="pt-2.5 mt-2.5 border-t max-h-40 overflow-y-auto space-y-1 font-mono text-[11px] custom-scrollbar" style={{ borderColor: '#E9E5DC' }}>
+            {movementLogs.length === 0 ? (
+              <div className="text-center py-4 text-[10px]" style={{ color: '#8C8C8C' }}>
+                {rc('No movement commands yet')}
+              </div>
+            ) : (
+              movementLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className="flex items-center justify-between px-2.5 py-1 rounded-lg border"
+                  style={{
+                    backgroundColor: '#FAF9F6',
+                    borderColor: '#E9E5DC',
+                    color: '#262626',
+                  }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[10px] shrink-0" style={{ color: '#8C8C8C' }}>
+                      {log.time}
+                    </span>
+                    <span className="font-semibold truncate">{log.label}</span>
+                  </div>
+                  {log.speed && log.type !== 'stop' && (
+                    <span
+                      className="text-[9px] px-1.5 py-0.5 rounded border shrink-0"
+                      style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                    >
+                      {log.speed}%
+                    </span>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 

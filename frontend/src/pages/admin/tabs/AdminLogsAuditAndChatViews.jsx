@@ -1,5 +1,6 @@
 import React from 'react';
-import { RotateCw, MessageSquare } from 'lucide-react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
+import { MessageSquare } from 'lucide-react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 
@@ -46,20 +47,7 @@ export const AdminLogsAuditAndChatViews = ({
               color: '#262626',
             }}
           />
-          <button
-            type="button"
-            onClick={onRefreshChat}
-            disabled={isChatLoading}
-            className="px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#E9E5DC]/80 transition-colors"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${isChatLoading ? 'animate-spin' : ''}`} />
-            <span>{t('logsRefreshTooltip')}</span>
-          </button>
+          <RefreshButton onClick={onRefreshChat} loading={isChatLoading} />
         </div>
 
         <div

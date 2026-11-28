@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
 import {
   UploadCloud,
   Film,
@@ -11,7 +12,6 @@ import {
   Eye,
   CheckCircle2,
   XCircle,
-  RefreshCw,
   Plus,
   Clock,
   Sparkles,
@@ -450,12 +450,9 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
         style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
       >
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Tv className="w-4 h-4 shrink-0" style={{ color: '#262626' }} />
-            <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
-              {t('adsTabTitle')}
-            </h2>
-          </div>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+            {t('adsTabTitle')}
+          </h2>
           <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
             {t('adsTabSubtitle')}
           </p>
@@ -463,14 +460,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
         {/* Action buttons */}
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={loadData}
-            title={t('adsRefreshTooltip')}
-            className="p-1.5 rounded-lg border hover:bg-black/5 transition-all cursor-pointer"
-            style={{ borderColor: '#BFBFBD', backgroundColor: '#FFFFFF', color: '#262626' }}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          <RefreshButton onClick={loadData} loading={loading} iconOnly />
 
           <button
             onClick={() => {
@@ -509,7 +499,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
           <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
             <div className="text-[11px] font-bold" style={{ color: '#8C8C8C' }}>{t('adsCardActive')}</div>
-            <div className="text-xl font-black mt-1 text-emerald-700">{totalActive}</div>
+            <div className="text-xl font-black mt-1" style={{ color: '#262626' }}>{totalActive}</div>
           </div>
 
           <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>

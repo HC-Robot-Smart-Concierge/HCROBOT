@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { RefreshButton } from '../../components/common/RefreshButton';
 import { Pagination } from '../../components/common/Pagination';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import { MaintenanceCatalogModal } from '../../components/dashboard/MaintenanceCatalogModal';
@@ -7,9 +8,10 @@ import {
   updateMaintenanceStatus,
   updateMaintenancePriority,
 } from '../../services/operationsApi';
+import { localizeRequestText } from '../../utils/localizeRequestText';
 import { useLanguage } from '../../context/LanguageContext';
 import { staffStatusLabel, useStaffText } from '../../context/StaffLanguage';
-import { RefreshCw, Wrench } from 'lucide-react';
+
 
 const normalizeRequest = (request) => ({
   ...request,
@@ -214,16 +216,12 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
               {t('mnSubtitle')}
             </p>
           </div>
-          <button type="button" onClick={() => setRefreshKey((value) => value + 1)}
-            className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs flex items-center gap-1.5 cursor-pointer">
-            <RefreshCw className="w-3.5 h-3.5" /> {st('Refresh')}
-          </button>
+          <RefreshButton onClick={() => setRefreshKey((value) => value + 1)} />
           <button
             type="button"
             onClick={() => setIsCatalogModalOpen(true)}
             className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
-            <Wrench className="w-3.5 h-3.5" />
             <span>{language === 'VI' ? 'Danh mục sự cố' : 'Issue Catalog'}</span>
           </button>
         </StaffPageHeader>
@@ -284,14 +282,14 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="text-[13px] font-semibold text-[#3F3B38] break-words">{request.title}</h4>
+                          <h4 className="text-[13px] font-semibold text-[#3F3B38] break-words">{localizeRequestText(request.title, language)}</h4>
                           <span className="text-[10px] text-[#888] font-mono">[{request.id}]</span>
                           {(request.priority || '').toUpperCase() === 'URGENT' && (
                             <span className="rounded bg-rose-50 text-rose-700 px-2 py-0.5 text-[10px] font-semibold">{st('Urgent')}</span>
                           )}
                         </div>
                         <p className="mt-1 text-[12px] leading-relaxed text-[#666] break-words whitespace-pre-line">
-                          {request.location} • {request.description}
+                          {localizeRequestText(request.location, language)} • {request.description}
                         </p>
                       </div>
 
@@ -343,7 +341,7 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
                           <button
                             type="button"
                             onClick={() => handleComplete(request.id)}
-                            className="rounded-lg bg-emerald-600 px-4 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                            className="rounded-lg bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white hover:bg-stone-800 cursor-pointer"
                           >
                             {t('completeTask')}
                           </button>
@@ -351,7 +349,7 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
                       )}
 
                       {isCompleted && (
-                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded border border-emerald-200">
+                        <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300">
                           {t('taskCompleted')}
                         </span>
                       )}

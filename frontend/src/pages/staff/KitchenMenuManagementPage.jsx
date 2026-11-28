@@ -1,10 +1,11 @@
+import { RefreshButton } from '../../components/common/RefreshButton';
+import { useStaffText } from "../../context/StaffLanguage";
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   UtensilsCrossed,
   ChefHat,
   Plus,
   Search,
-  RefreshCw,
   Edit3,
   Trash2,
   CheckCircle2,
@@ -41,6 +42,8 @@ import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import { Pagination } from '../../components/common/Pagination';
 
 export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, onNavigate = () => {} }) => {
+  const st = useStaffText();
+  const foodCategoryLabel = (category) => st({ 'Khai vị': 'Starter', 'Món chính': 'Main course', 'Đồ uống': 'Drinks', 'Tráng miệng': 'Dessert', 'Ăn nhẹ': 'Snack', 'Món phụ': 'Side dish' }[category] || category);
   const staffName = currentUser?.full_name || currentUser?.name || 'Đầu Bếp Trực Ca';
 
   // Active Tab: 'food_items' | 'menus' | 'menu_items'
@@ -129,7 +132,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
       }
     } catch (err) {
       console.error('Error loading kitchen menu data:', err);
-      onNotify('Không thể tải dữ liệu thực đơn từ máy chủ');
+      onNotify(st("Could not load menus."));
     } finally {
       setIsLoading(false);
     }
@@ -284,7 +287,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
   const handleSaveFoodItem = async (e) => {
     e.preventDefault();
     if (!foodForm.name.trim()) {
-      onNotify('Vui lòng nhập tên món ăn');
+      onNotify(st("Enter a dish name."));
       return;
     }
 
@@ -293,17 +296,17 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
         // Update
         const updated = await updateKitchenFoodItem(editingFood.id, foodForm);
         setFoodItems((prev) => prev.map((f) => (f.id === editingFood.id ? { ...f, ...updated } : f)));
-        onNotify(`Đã cập nhật món: ${foodForm.name}`);
+        onNotify(st("Updated dish {0}.", foodForm.name));
       } else {
         // Create
         const created = await createKitchenFoodItem(foodForm);
         setFoodItems((prev) => [created, ...prev]);
-        onNotify(`Đã thêm món mới vào kho gốc: ${foodForm.name}`);
+        onNotify(st("Added {0} to the dish catalog.", foodForm.name));
       }
       setFoodModalOpen(false);
     } catch (err) {
       console.error('Error saving food item:', err);
-      onNotify('Lỗi khi lưu món ăn. Vui lòng thử lại!');
+      onNotify(st("Could not save the dish. Please try again."));
     }
   };
 
@@ -316,7 +319,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
       );
       onNotify(`${nextVal ? 'Mở phục vụ' : 'Tạm ngưng món'}: ${food.name}`);
     } catch {
-      onNotify('Lỗi khi cập nhật trạng thái món ăn');
+      onNotify(st("Could not update dish availability."));
     }
   };
 
@@ -324,10 +327,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
     try {
       await deleteKitchenFoodItem(foodId);
       setFoodItems((prev) => prev.filter((f) => f.id !== foodId));
-      onNotify('Đã xóa món ăn khỏi kho dữ liệu gốc');
+      onNotify(st("Dish removed from the catalog."));
       setDeleteConfirm(null);
     } catch {
-      onNotify('Không thể xóa món ăn');
+      onNotify(st("Could not delete the dish."));
     }
   };
 
@@ -358,7 +361,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
   const handleSaveMenu = async (e) => {
     e.preventDefault();
     if (!menuForm.name.trim()) {
-      onNotify('Vui lòng nhập tên thực đơn');
+      onNotify(st("Enter a menu name."));
       return;
     }
 
@@ -366,16 +369,16 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
       if (editingMenu) {
         const updated = await updateKitchenMenu(editingMenu.id, menuForm);
         setMenus((prev) => prev.map((m) => (m.id === editingMenu.id ? { ...m, ...updated } : m)));
-        onNotify(`Đã cập nhật thực đơn: ${menuForm.name}`);
+        onNotify(st("Updated menu {0}.", menuForm.name));
       } else {
         const created = await createKitchenMenu(menuForm);
         setMenus((prev) => [...prev, created]);
         setSelectedMenuId(created.id);
-        onNotify(`Đã tạo thực đơn mới: ${menuForm.name}`);
+        onNotify(st("Created menu {0}.", menuForm.name));
       }
       setMenuModalOpen(false);
     } catch {
-      onNotify('Lỗi khi lưu thực đơn');
+      onNotify(st("Could not save the menu."));
     }
   };
 
@@ -388,7 +391,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
       );
       onNotify(`${nextVal ? 'Kích hoạt' : 'Tạm dừng thực đơn'}: ${menu.name}`);
     } catch {
-      onNotify('Lỗi khi cập nhật trạng thái thực đơn');
+      onNotify(st("Could not update the menu status."));
     }
   };
 
@@ -400,10 +403,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
       if (selectedMenuId === menuId) {
         setSelectedMenuId(remaining.length > 0 ? remaining[0].id : '');
       }
-      onNotify('Đã xóa thực đơn');
+      onNotify(st("Menu deleted."));
       setDeleteConfirm(null);
     } catch {
-      onNotify('Lỗi khi xóa thực đơn');
+      onNotify(st("Could not delete the menu."));
     }
   };
 
@@ -412,7 +415,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
   // -------------------------------------------------------------
   const handleOpenAssignModal = () => {
     if (!selectedMenuId) {
-      onNotify('Vui lòng chọn một thực đơn trước');
+      onNotify(st("Select a menu first."));
       return;
     }
     setAssignForm({
@@ -428,7 +431,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
   const handleAssignFoodToMenu = async (e) => {
     e.preventDefault();
     if (!assignForm.food_item_id) {
-      onNotify('Vui lòng chọn món ăn từ kho gốc');
+      onNotify(st("Select a dish from the catalog."));
       return;
     }
 
@@ -442,10 +445,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
       // Reload items for current menu
       await loadMenuItemsForCurrentMenu(selectedMenuId);
-      onNotify(`Đã gán món vào thực đơn: ${currentMenu?.name}`);
+      onNotify(st("Added {0} to the menu.", currentMenu?.name));
       setAssignModalOpen(false);
     } catch {
-      onNotify('Lỗi khi gán món vào thực đơn');
+      onNotify(st("Could not add the dish to the menu."));
     }
   };
 
@@ -481,10 +484,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             : it
         )
       );
-      onNotify('Đã cập nhật giá và thông tin món trong thực đơn');
+      onNotify(st("Menu item updated."));
       setEditingMenuItem(null);
     } catch {
-      onNotify('Lỗi khi cập nhật món trong thực đơn');
+      onNotify(st("Could not update the menu item."));
     }
   };
 
@@ -497,7 +500,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
       );
       onNotify(`${nextVal ? 'Mở phục vụ' : 'Tạm dừng phục vụ món'}: ${item.name || item.food_item?.name}`);
     } catch {
-      onNotify('Lỗi cập nhật trạng thái món');
+      onNotify(st("Could not update the menu item status."));
     }
   };
 
@@ -505,10 +508,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
     try {
       await removeKitchenMenuItem(selectedMenuId, menuItemId);
       setMenuItems((prev) => prev.filter((it) => it.id !== menuItemId));
-      onNotify('Đã gỡ món khỏi thực đơn');
+      onNotify(st("Dish removed from the menu."));
       setDeleteConfirm(null);
     } catch {
-      onNotify('Lỗi khi gỡ món khỏi thực đơn');
+      onNotify(st("Could not remove the dish from the menu."));
     }
   };
 
@@ -518,23 +521,12 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
         {/* Top Header */}
         <StaffPageHeader className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="min-w-0">
-            <h1>Quản Lý Thực Đơn &amp; Danh Mục Món Ăn</h1>
-            <p>
-              Quản lý kho món ăn gốc, các bộ thực đơn và phân bổ món ăn vào menu phục vụ khách.
-            </p>
+            <h1>{st("Kitchen Menu Management")}</h1>
+            <p>{st("Manage the dish catalog and assign dishes to guest menus.")}</p>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadData}
-              disabled={isLoading}
-              title="Làm mới dữ liệu"
-              className="inline-flex items-center gap-1.5 rounded border border-[#BFBFBD] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#403D39] hover:bg-[#F0EFEC] cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span>Làm mới</span>
-            </button>
+            <RefreshButton onClick={loadData} loading={isLoading} />
 
             {activeTab === 'food_items' && (
               <button
@@ -543,7 +535,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#262626] hover:bg-[#404040] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Thêm Món Gốc Mới</span>
+                <span>{st("Add dish")}</span>
               </button>
             )}
 
@@ -554,7 +546,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#262626] hover:bg-[#404040] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Tạo Thực Đơn Mới</span>
+                <span>{st("Create menu")}</span>
               </button>
             )}
 
@@ -565,7 +557,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#262626] hover:bg-[#404040] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Gán Món Vào Thực Đơn</span>
+                <span>{st("Add dish to menu")}</span>
               </button>
             )}
           </div>
@@ -574,28 +566,28 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
         {/* KPI Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <article className="bg-white px-5 py-4 rounded-xl border border-[#BFBFBD]">
-            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">Kho Món Ăn Gốc</p>
+            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">{st("Dish catalog")}</p>
             <p className="text-[22px] font-bold text-[#262626] mt-2">
-              {totalFoods} <span className="text-[11px] font-medium text-[#777]">món</span>
+              {totalFoods} <span className="text-[11px] font-medium text-[#777]">{st("dishes")}</span>
             </p>
           </article>
 
           <article className="bg-white px-5 py-4 rounded-xl border border-[#BFBFBD]">
-            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">Bộ Thực Đơn</p>
+            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">{st("Menus")}</p>
             <p className="text-[22px] font-bold text-[#262626] mt-2">
-              {totalMenus} <span className="text-[11px] font-medium text-[#777]">menu</span>
+              {totalMenus} <span className="text-[11px] font-medium text-[#777]">{st("menus")}</span>
             </p>
           </article>
 
           <article className="bg-white px-5 py-4 rounded-xl border border-[#BFBFBD]">
-            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">Menu Đang Áp Dụng</p>
-            <p className="text-[22px] font-bold text-emerald-700 mt-2">
+            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">{st("Active menus")}</p>
+            <p className="text-[22px] font-bold text-stone-700 mt-2">
               {activeMenus} <span className="text-[11px] font-medium text-[#777]">/{totalMenus}</span>
             </p>
           </article>
 
           <article className="bg-white px-5 py-4 rounded-xl border border-[#BFBFBD]">
-            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">Món Sẵn Sàng</p>
+            <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">{st("Available dishes")}</p>
             <p className="text-[22px] font-bold text-[#262626] mt-2">
               {availableFoods} <span className="text-[11px] font-medium text-[#777]">/{totalFoods}</span>
             </p>
@@ -603,22 +595,17 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
         </div>
 
         {/* Tab Selector Bar */}
-        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar border-b border-[#E8E5E0] pb-3">
+        <div className="staff-page-tabs" aria-label={st("Kitchen Menu Management")}>
           <button
             type="button"
             onClick={() => {
               setActiveTab('food_items');
               setSearchQuery('');
             }}
-            className={`py-2 px-3.5 rounded-xl text-[12px] font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer border ${
-              activeTab === 'food_items'
-                ? 'bg-[#262626] text-white border-[#262626]'
-                : 'bg-white text-[#494540] border-[#E8E5E0] hover:bg-[#F4F2EE]'
-            }`}
+            aria-pressed={activeTab === 'food_items'}
           >
-            <ChefHat className="w-4 h-4" />
-            <span>1. Kho Món Ăn Gốc</span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${activeTab === 'food_items' ? 'bg-white/20 text-white' : 'bg-[#F0EEEB] text-[#494540]'}`}>
+            <span>{st("Dish catalog")}</span>
+            <span className="staff-tab-count">
               {totalFoods}
             </span>
           </button>
@@ -629,15 +616,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               setActiveTab('menus');
               setSearchQuery('');
             }}
-            className={`py-2 px-3.5 rounded-xl text-[12px] font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer border ${
-              activeTab === 'menus'
-                ? 'bg-[#262626] text-white border-[#262626]'
-                : 'bg-white text-[#494540] border-[#E8E5E0] hover:bg-[#F4F2EE]'
-            }`}
+            aria-pressed={activeTab === 'menus'}
           >
-            <BookOpen className="w-4 h-4" />
-            <span>2. Danh Sách Thực Đơn</span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${activeTab === 'menus' ? 'bg-white/20 text-white' : 'bg-[#F0EEEB] text-[#494540]'}`}>
+            <span>{st("Menus")}</span>
+            <span className="staff-tab-count">
               {totalMenus}
             </span>
           </button>
@@ -648,15 +630,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               setActiveTab('menu_items');
               setSearchQuery('');
             }}
-            className={`py-2 px-3.5 rounded-xl text-[12px] font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer border ${
-              activeTab === 'menu_items'
-                ? 'bg-[#262626] text-white border-[#262626]'
-                : 'bg-white text-[#494540] border-[#E8E5E0] hover:bg-[#F4F2EE]'
-            }`}
+            aria-pressed={activeTab === 'menu_items'}
           >
-            <Layers className="w-4 h-4" />
-            <span>3. Món Ăn Trong Thực Đơn</span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${activeTab === 'menu_items' ? 'bg-white/20 text-white' : 'bg-[#F0EEEB] text-[#494540]'}`}>
+            <span>{st("Menu items")}</span>
+            <span className="staff-tab-count">
               {menuItems.length}
             </span>
           </button>
@@ -670,10 +647,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               type="text"
               placeholder={
                 activeTab === 'food_items'
-                  ? 'Tìm kiếm theo tên món ăn gốc...'
+                  ? st("Search the dish catalog...")
                   : activeTab === 'menus'
-                  ? 'Tìm kiếm tên thực đơn...'
-                  : 'Tìm món trong thực đơn hiện tại...'
+                  ? st("Search menus...")
+                  : st("Search this menu...")
               }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -685,7 +662,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             <div className="staff-request-filters w-full md:w-auto">
               {FOOD_CATEGORIES.map((cat) => (
                 <button
-                  key={cat}
+                  key={foodCategoryLabel(cat)}
                   type="button"
                   aria-pressed={selectedCategory === cat}
                   onClick={() => setSelectedCategory(cat)}
@@ -698,7 +675,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
           {activeTab === 'menu_items' && (
             <div className="flex items-center gap-2 w-full md:w-auto">
-              <label className="text-xs font-semibold text-[#403D39] shrink-0">Chọn thực đơn:</label>
+              <label className="text-xs font-semibold text-[#403D39] shrink-0">{st("Select menu:")}</label>
               <select
                 value={selectedMenuId}
                 onChange={(e) => setSelectedMenuId(e.target.value)}
@@ -706,8 +683,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               >
                 {menus.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.items?.length || 0} món)
-                  </option>
+                    {m.name} ({m.items?.length || 0}{st("dishes)")}</option>
                 ))}
               </select>
             </div>
@@ -722,13 +698,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             {filteredFoods.length === 0 ? (
               <div className="p-12 text-center bg-white rounded-xl border border-[#BFBFBD] text-xs text-stone-500 space-y-2">
                 <ChefHat className="w-8 h-8 text-stone-300 mx-auto" />
-                <p>Không tìm thấy món ăn nào phù hợp trong danh mục gốc.</p>
+                <p>{st("No dishes match your search.")}</p>
                 <button
                   onClick={() => handleOpenFoodModal()}
                   className="mt-2 px-4 py-1.5 rounded-lg bg-[#262626] text-white text-xs font-bold"
-                >
-                  Thêm món ăn đầu tiên
-                </button>
+                >{st("Add the first dish")}</button>
               </div>
             ) : (
               <div className="bg-white rounded-xl border border-[#BFBFBD] overflow-hidden">
@@ -761,23 +735,23 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                           <div className="flex items-center gap-2 flex-wrap">
                             <h4 className="text-sm font-bold text-stone-900">{food.name}</h4>
                             <span className="px-2 py-0.2 rounded-md bg-stone-100 text-stone-600 text-[10px] font-semibold">
-                              {food.category || 'Món chính'}
+                              {foodCategoryLabel(food.category || 'Món chính')}
                             </span>
                             <span
                               className={`px-2 py-0.2 rounded-md text-[10px] font-bold border ${
                                 food.is_available
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  ? 'bg-stone-100 text-stone-700 border-stone-300'
                                   : 'bg-rose-50 text-rose-800 border-rose-200'
                               }`}
                             >
-                              {food.is_available ? 'Còn phục vụ' : 'Tạm ngưng'}
+                              {food.is_available ? st("Available") : st("Paused")}
                             </span>
                           </div>
 
                           <div className="flex items-center gap-3 text-xs text-stone-500 flex-wrap">
                             <span className="inline-flex items-center gap-1 font-semibold text-[#262626]">
                               <Clock className="w-3.5 h-3.5 text-stone-400" />
-                              <span>{food.prep_time_minutes || 15} phút</span>
+                              <span>{food.prep_time_minutes || 15} {st("min")}</span>
                             </span>
                             <span className="font-mono text-[11px] text-stone-400">• #{food.id}</span>
                             {food.description && (
@@ -794,24 +768,24 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             food.is_available
                               ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
-                              : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
+                              : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
                           }`}
                         >
-                          {food.is_available ? 'Tạm Ngưng' : 'Mở Lại'}
+                          {food.is_available ? st("Pause") : st("Resume")}
                         </button>
 
                         <button
                           onClick={() => handleOpenFoodModal(food)}
-                          title="Chỉnh sửa món"
+                          title={st("Edit dish")}
                           className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-[#BFBFBD] text-stone-800 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          <span>Chỉnh Sửa</span>
+                          <span>{st("Edit")}</span>
                         </button>
 
                         <button
                           onClick={() => setDeleteConfirm({ type: 'food', id: food.id, name: food.name })}
-                          title="Xóa món khỏi kho"
+                          title={st("Delete dish from catalog")}
                           className="p-1.5 rounded-lg bg-white hover:bg-rose-50 border border-[#BFBFBD] text-rose-600 transition-all cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -825,7 +799,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   totalItems={filteredFoods.length}
                   pageSize={listPageSize}
                   onPageChange={setFoodsPage}
-                  itemName="món"
+                  itemName={st("dishes")}
                 />
               </div>
             )}
@@ -840,13 +814,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             {filteredMenus.length === 0 ? (
               <div className="p-12 text-center bg-white rounded-xl border border-[#BFBFBD] text-xs text-stone-500 space-y-2">
                 <BookOpen className="w-8 h-8 text-stone-300 mx-auto" />
-                <p>Chưa có thực đơn nào được tạo.</p>
+                <p>{st("No menus yet.")}</p>
                 <button
                   onClick={() => handleOpenMenuModal()}
                   className="mt-2 px-4 py-1.5 rounded-lg bg-[#262626] text-white text-xs font-bold"
-                >
-                  Tạo thực đơn đầu tiên
-                </button>
+                >{st("Create the first menu")}</button>
               </div>
             ) : (
               <>
@@ -858,18 +830,18 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                     >
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-900 text-[10px] font-bold">
-                          {menu.category || 'Food'}
+                        <span className="px-2.5 py-0.5 rounded-full bg-stone-100 border border-stone-300 text-stone-700 text-[10px] font-bold">
+                          {st(menu.category || 'Food')}
                         </span>
 
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                             menu.is_active
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              ? 'bg-stone-100 text-stone-700 border-stone-300'
                               : 'bg-stone-100 text-stone-600 border-stone-200'
                           }`}
                         >
-                          {menu.is_active ? '● Đang Áp Dụng' : '○ Tạm Dừng'}
+                          {menu.is_active ? st("Active") : st("Inactive")}
                         </span>
                       </div>
 
@@ -880,10 +852,9 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                       )}
 
                       <div className="pt-2 flex items-center justify-between text-xs text-stone-600">
-                        <span className="font-semibold">Món trong thực đơn:</span>
+                        <span className="font-semibold">{st("Dishes in this menu:")}</span>
                         <span className="font-bold text-stone-900 bg-stone-100 px-2 py-0.5 rounded-md">
-                          {menu.items?.length || 0} món
-                        </span>
+                          {menu.items?.length || 0}{st("dishes")}</span>
                       </div>
                     </div>
 
@@ -896,22 +867,22 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                         }}
                         className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
                       >
-                        <span>Quản Lý Món</span>
+                        <span>{st("Manage dishes")}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
 
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => handleToggleMenuStatus(menu)}
-                          title={menu.is_active ? 'Tạm ngưng menu' : 'Kích hoạt menu'}
+                          title={menu.is_active ? st("Pause menu") : st("Activate menu")}
                           className="p-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-stone-700 transition-all cursor-pointer"
                         >
-                          {menu.is_active ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-stone-400" />}
+                          {menu.is_active ? <CheckCircle2 className="w-4 h-4 text-stone-700" /> : <XCircle className="w-4 h-4 text-stone-400" />}
                         </button>
 
                         <button
                           onClick={() => handleOpenMenuModal(menu)}
-                          title="Chỉnh sửa menu"
+                          title={st("Edit menu")}
                           className="p-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-stone-700 transition-all cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4" />
@@ -919,7 +890,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
                         <button
                           onClick={() => setDeleteConfirm({ type: 'menu', id: menu.id, name: menu.name })}
-                          title="Xóa menu"
+                          title={st("Delete menu")}
                           className="p-1.5 rounded-xl bg-white hover:bg-rose-50 border border-stone-200 text-rose-600 transition-all cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -934,7 +905,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   totalItems={filteredMenus.length}
                   pageSize={gridPageSize}
                   onPageChange={setMenusPage}
-                  itemName="thực đơn"
+                  itemName={st("menus")}
                   className="rounded-xl border overflow-hidden"
                 />
               </>
@@ -950,13 +921,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             {filteredMenuItems.length === 0 ? (
               <div className="p-12 text-center bg-white rounded-xl border border-[#BFBFBD] text-xs text-stone-500 space-y-2">
                 <UtensilsCrossed className="w-8 h-8 text-stone-300 mx-auto" />
-                <p>Thực đơn này hiện chưa có món ăn nào.</p>
+                <p>{st("This menu has no dishes.")}</p>
                 <button
                   onClick={handleOpenAssignModal}
                   className="mt-2 px-4 py-1.5 rounded-lg bg-[#262626] text-white text-xs font-bold"
-                >
-                  Gán món từ kho gốc vào thực đơn này
-                </button>
+                >{st("Add a dish from the catalog")}</button>
               </div>
             ) : (
               <div className="bg-white rounded-xl border border-[#BFBFBD] overflow-hidden">
@@ -987,16 +956,16 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                             <div className="flex items-center gap-2 flex-wrap">
                               <h4 className="text-sm font-bold text-stone-900">{name}</h4>
                               <span className="px-2 py-0.2 rounded-md bg-stone-100 text-stone-600 text-[10px] font-semibold">
-                                {category}
+                                {foodCategoryLabel(category)}
                               </span>
                               <span
                                 className={`px-2 py-0.2 rounded-md text-[10px] font-bold border ${
                                   item.is_available
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    ? 'bg-stone-100 text-stone-700 border-stone-300'
                                     : 'bg-rose-50 text-rose-800 border-rose-200'
                                 }`}
                               >
-                                {item.is_available ? 'Đang phục vụ' : 'Tạm ngưng'}
+                                {item.is_available ? st("Available") : st("Paused")}
                               </span>
                             </div>
 
@@ -1004,7 +973,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                               <span className="font-bold text-[#262626] text-sm">
                                 {Number(item.price || 0).toLocaleString('vi-VN')} ₫
                               </span>
-                              <span>• Thứ tự: #{item.display_order || (menuItemsPage - 1) * listPageSize + idx + 1}</span>
+                              <span>{st("• Position #")}{item.display_order || (menuItemsPage - 1) * listPageSize + idx + 1}</span>
                             </div>
                           </div>
                         </div>
@@ -1016,19 +985,19 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                               item.is_available
                                 ? 'bg-stone-100 hover:bg-stone-200 text-stone-700'
-                                : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
+                                : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
                             }`}
                           >
-                            {item.is_available ? 'Tạm Dừng' : 'Mở Lại'}
+                            {item.is_available ? st("Pause") : st("Resume")}
                           </button>
 
                           <button
                             onClick={() => handleOpenEditItemModal(item)}
-                            title="Đổi giá / Thứ tự"
+                            title={st("Edit price or position")}
                             className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-[#BFBFBD] text-stone-800 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
-                            <span>Đổi Giá</span>
+                            <span>{st("Edit price")}</span>
                           </button>
 
                           <button
@@ -1040,7 +1009,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                                 menuId: selectedMenuId,
                               })
                             }
-                            title="Gỡ khỏi thực đơn này (không xóa món gốc)"
+                            title={st("Remove from this menu")}
                             className="p-1.5 rounded-lg bg-white hover:bg-rose-50 border border-[#BFBFBD] text-rose-600 transition-all cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1055,7 +1024,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   totalItems={filteredMenuItems.length}
                   pageSize={listPageSize}
                   onPageChange={setMenuItemsPage}
-                  itemName="món"
+                  itemName={st("dishes")}
                 />
               </div>
             )}
@@ -1073,7 +1042,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               <div className="flex items-center gap-2">
                 <ChefHat className="w-5 h-5 text-amber-300" />
                 <h3 className="text-sm font-bold">
-                  {editingFood ? 'Chỉnh Sửa Món Ăn Gốc' : 'Thêm Món Ăn Mới Vào Kho Gốc'}
+                  {editingFood ? st("Edit dish") : st("Add dish to catalog")}
                 </h3>
               </div>
               <button
@@ -1086,11 +1055,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
             <form onSubmit={handleSaveFoodItem} className="p-6 space-y-4">
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">Tên món ăn (*):</label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Dish name *")}</label>
                 <input
                   type="text"
                   required
-                  placeholder="Ví dụ: Bò Wagyu Nướng Sốt Tiêu Đen"
+                  placeholder={st("For example, Wagyu steak")}
                   value={foodForm.name}
                   onChange={(e) => setFoodForm({ ...foodForm, name: e.target.value })}
                   className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-stone-300 text-xs font-semibold text-stone-900 outline-none focus:border-stone-500"
@@ -1099,23 +1068,23 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-stone-700 block mb-1">Phân loại:</label>
+                  <label className="text-xs font-bold text-stone-700 block mb-1">{st("Category")}</label>
                   <select
                     value={foodForm.category}
                     onChange={(e) => setFoodForm({ ...foodForm, category: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-stone-300 text-xs font-semibold text-stone-900 outline-none"
                   >
-                    <option value="Món chính">Món chính</option>
-                    <option value="Khai vị">Khai vị</option>
-                    <option value="Tráng miệng">Tráng miệng</option>
-                    <option value="Đồ uống">Đồ uống</option>
-                    <option value="Ăn nhẹ">Ăn nhẹ</option>
-                    <option value="Món phụ">Món phụ</option>
+                    <option value="Món chính">{st("Main course")}</option>
+                    <option value="Khai vị">{st("Starter")}</option>
+                    <option value="Tráng miệng">{st("Dessert")}</option>
+                    <option value="Đồ uống">{st("Drinks")}</option>
+                    <option value="Ăn nhẹ">{st("Snack")}</option>
+                    <option value="Món phụ">{st("Side dish")}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-stone-700 block mb-1">Thời gian nấu (phút):</label>
+                  <label className="text-xs font-bold text-stone-700 block mb-1">{st("Preparation time (minutes)")}</label>
                   <input
                     type="number"
                     min="1"
@@ -1129,7 +1098,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               </div>
 
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">Đường dẫn ảnh (URL):</label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Image URL")}</label>
                 <input
                   type="url"
                   placeholder="https://images.unsplash.com/..."
@@ -1140,10 +1109,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               </div>
 
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">Mô tả chi tiết & Thành phần:</label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Description and ingredients")}</label>
                 <textarea
                   rows="3"
-                  placeholder="Mô tả hương vị, nguyên liệu chính hoặc lưu ý dị ứng..."
+                  placeholder={st("Enter ingredients, flavor or allergen information.")}
                   value={foodForm.description}
                   onChange={(e) => setFoodForm({ ...foodForm, description: e.target.value })}
                   className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-stone-300 text-xs font-medium text-stone-900 outline-none"
@@ -1158,9 +1127,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   onChange={(e) => setFoodForm({ ...foodForm, is_available: e.target.checked })}
                   className="w-4 h-4 rounded text-stone-900 cursor-pointer"
                 />
-                <label htmlFor="food_avail" className="text-xs font-bold text-stone-800 cursor-pointer">
-                  Món ăn đang sẵn sàng phục vụ (Available)
-                </label>
+                <label htmlFor="food_avail" className="text-xs font-bold text-stone-800 cursor-pointer">{st("Available to order")}</label>
               </div>
 
               <div className="pt-3 border-t border-stone-200 flex items-center justify-end gap-2">
@@ -1168,14 +1135,12 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   type="button"
                   onClick={() => setFoodModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
-                >
-                  Hủy Bỏ
-                </button>
+                >{st("Cancel")}</button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-[#18181B] hover:bg-black text-white shadow-xs cursor-pointer"
                 >
-                  {editingFood ? 'Lưu Thay Đổi' : 'Thêm Vào Kho Gốc'}
+                  {editingFood ? st("Save changes") : st("Add to catalog")}
                 </button>
               </div>
             </form>
@@ -1193,7 +1158,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               <div className="flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-amber-300" />
                 <h3 className="text-sm font-bold">
-                  {editingMenu ? 'Chỉnh Sửa Bộ Thực Đơn' : 'Tạo Thực Đơn Mới'}
+                  {editingMenu ? st("Edit menu") : st("Create menu")}
                 </h3>
               </div>
               <button
@@ -1206,11 +1171,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
             <form onSubmit={handleSaveMenu} className="p-6 space-y-4">
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">Tên thực đơn (*):</label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Menu name *")}</label>
                 <input
                   type="text"
                   required
-                  placeholder="Ví dụ: Menu Buffet Sáng, Thực Đơn Alacarte..."
+                  placeholder={st("For example, Breakfast Buffet")}
                   value={menuForm.name}
                   onChange={(e) => setMenuForm({ ...menuForm, name: e.target.value })}
                   className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-stone-300 text-xs font-semibold text-stone-900 outline-none focus:border-stone-500"
@@ -1218,7 +1183,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               </div>
 
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">Phân loại menu:</label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Menu type")}</label>
                 <select
                   value={menuForm.category}
                   onChange={(e) => setMenuForm({ ...menuForm, category: e.target.value })}
@@ -1233,10 +1198,10 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               </div>
 
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">Mô tả thực đơn:</label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Menu description")}</label>
                 <textarea
                   rows="3"
-                  placeholder="Ví dụ: Phục vụ từ 6h00 - 10h00 tại nhà hàng chính..."
+                  placeholder={st("For example, served from 06:00 to 10:00 in the main restaurant")}
                   value={menuForm.description}
                   onChange={(e) => setMenuForm({ ...menuForm, description: e.target.value })}
                   className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-stone-300 text-xs font-medium text-stone-900 outline-none"
@@ -1251,9 +1216,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   onChange={(e) => setMenuForm({ ...menuForm, is_active: e.target.checked })}
                   className="w-4 h-4 rounded text-stone-900 cursor-pointer"
                 />
-                <label htmlFor="menu_active" className="text-xs font-bold text-stone-800 cursor-pointer">
-                  Kích hoạt áp dụng thực đơn này (Active)
-                </label>
+                <label htmlFor="menu_active" className="text-xs font-bold text-stone-800 cursor-pointer">{st("Activate this menu")}</label>
               </div>
 
               <div className="pt-3 border-t border-stone-200 flex items-center justify-end gap-2">
@@ -1261,14 +1224,12 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   type="button"
                   onClick={() => setMenuModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
-                >
-                  Hủy Bỏ
-                </button>
+                >{st("Cancel")}</button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-[#18181B] hover:bg-black text-white shadow-xs cursor-pointer"
                 >
-                  {editingMenu ? 'Lưu Thay Đổi' : 'Tạo Thực Đơn'}
+                  {editingMenu ? st("Save changes") : st("Create menu")}
                 </button>
               </div>
             </form>
@@ -1285,7 +1246,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             <div className="px-6 py-4 bg-stone-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Plus className="w-5 h-5 text-amber-300" />
-                <h3 className="text-sm font-bold">Gán Món Vào Thực Đơn: {currentMenu?.name}</h3>
+                <h3 className="text-sm font-bold">{st("Add dish to menu:")} {currentMenu?.name}</h3>
               </div>
               <button
                 onClick={() => setAssignModalOpen(false)}
@@ -1297,19 +1258,17 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
             <form onSubmit={handleAssignFoodToMenu} className="p-6 space-y-4">
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">
-                  Chọn món ăn từ kho gốc (*):
-                </label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Dish from catalog *")}</label>
                 <select
                   required
                   value={assignForm.food_item_id}
                   onChange={(e) => setAssignForm({ ...assignForm, food_item_id: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-300 text-xs font-bold text-stone-900 outline-none"
                 >
-                  <option value="">-- Chọn món ăn --</option>
+                  <option value="">{st("Select dish")}</option>
                   {foodItems.map((f) => (
                     <option key={f.id} value={f.id}>
-                      {f.name} ({f.category})
+                      {f.name} ({foodCategoryLabel(f.category)})
                     </option>
                   ))}
                 </select>
@@ -1317,15 +1276,13 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-stone-700 block mb-1">
-                    Giá bán trong Menu (VNĐ) (*):
-                  </label>
+                  <label className="text-xs font-bold text-stone-700 block mb-1">{st("Menu price (VND) *")}</label>
                   <input
                     type="number"
                     min="0"
                     step="1000"
                     required
-                    placeholder="Ví dụ: 85000"
+                    placeholder={st("For example, 85000")}
                     value={assignForm.price}
                     onKeyDown={(e) => handleNumberInputBlockExponent(e)}
                     onChange={(e) => setAssignForm({ ...assignForm, price: Math.max(0, Number(e.target.value) || 0) })}
@@ -1334,7 +1291,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-stone-700 block mb-1">Thứ tự hiển thị:</label>
+                  <label className="text-xs font-bold text-stone-700 block mb-1">{st("Display order")}</label>
                   <input
                     type="number"
                     min="0"
@@ -1354,9 +1311,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   onChange={(e) => setAssignForm({ ...assignForm, is_available: e.target.checked })}
                   className="w-4 h-4 rounded text-stone-900 cursor-pointer"
                 />
-                <label htmlFor="assign_avail" className="text-xs font-bold text-stone-800 cursor-pointer">
-                  Mở bán món trong thực đơn này
-                </label>
+                <label htmlFor="assign_avail" className="text-xs font-bold text-stone-800 cursor-pointer">{st("Available to order from this menu")}</label>
               </div>
 
               <div className="pt-3 border-t border-stone-200 flex items-center justify-end gap-2">
@@ -1364,15 +1319,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   type="button"
                   onClick={() => setAssignModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
-                >
-                  Hủy Bỏ
-                </button>
+                >{st("Cancel")}</button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-[#18181B] hover:bg-black text-white shadow-xs cursor-pointer"
-                >
-                  Gán Vào Menu
-                </button>
+                >{st("Add to menu")}</button>
               </div>
             </form>
           </div>
@@ -1388,7 +1339,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             <div className="px-6 py-4 bg-stone-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <DollarSign className="w-5 h-5 text-amber-300" />
-                <h3 className="text-sm font-bold">Cập Nhật Giá Món Trong Menu</h3>
+                <h3 className="text-sm font-bold">{st("Edit menu price")}</h3>
               </div>
               <button
                 onClick={() => setEditingMenuItem(null)}
@@ -1399,14 +1350,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
             </div>
 
             <form onSubmit={handleSaveEditMenuItem} className="p-6 space-y-4">
-              <p className="text-xs font-bold text-stone-900">
-                Món: <span className="text-amber-800">{editingMenuItem.name || editingMenuItem.food_item?.name}</span>
+              <p className="text-xs font-bold text-stone-900">{st("Dish:")}<span className="text-amber-800">{editingMenuItem.name || editingMenuItem.food_item?.name}</span>
               </p>
 
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">
-                  Giá bán áp dụng riêng (VNĐ):
-                </label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Price for this menu (VND)")}</label>
                 <input
                   type="number"
                   min="0"
@@ -1420,7 +1368,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               </div>
 
               <div>
-                <label className="text-xs font-bold text-stone-700 block mb-1">Thứ tự hiển thị:</label>
+                <label className="text-xs font-bold text-stone-700 block mb-1">{st("Display order")}</label>
                 <input
                   type="number"
                   min="0"
@@ -1439,9 +1387,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   onChange={(e) => setEditItemForm({ ...editItemForm, is_available: e.target.checked })}
                   className="w-4 h-4 rounded text-stone-900 cursor-pointer"
                 />
-                <label htmlFor="edit_avail" className="text-xs font-bold text-stone-800 cursor-pointer">
-                  Mở bán món trong thực đơn này
-                </label>
+                <label htmlFor="edit_avail" className="text-xs font-bold text-stone-800 cursor-pointer">{st("Available to order from this menu")}</label>
               </div>
 
               <div className="pt-3 border-t border-stone-200 flex items-center justify-end gap-2">
@@ -1449,15 +1395,11 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                   type="button"
                   onClick={() => setEditingMenuItem(null)}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
-                >
-                  Hủy Bỏ
-                </button>
+                >{st("Cancel")}</button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-[#18181B] hover:bg-black text-white shadow-xs cursor-pointer"
-                >
-                  Lưu Giá
-                </button>
+                >{st("Save price")}</button>
               </div>
             </form>
           </div>
@@ -1475,24 +1417,19 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                 <AlertCircle className="w-5 h-5 text-rose-700" />
               </div>
               <h3 className="text-sm font-bold text-stone-900">
-                {deleteConfirm.type === 'menu_item' ? 'Gỡ Món Khỏi Thực Đơn' : 'Xác Nhận Xóa Dữ Liệu'}
+                {deleteConfirm.type === 'menu_item' ? st("Remove dish from menu") : st("Confirm deletion")}
               </h3>
             </div>
 
             <p className="text-xs text-stone-600 leading-relaxed">
               {deleteConfirm.type === 'menu_item' ? (
-                <>
-                  Bạn có chắc chắn muốn gỡ món <strong className="text-stone-900">"{deleteConfirm.name}"</strong> khỏi thực đơn này?{' '}
-                  <span className="block mt-1 text-emerald-700 font-medium">
-                    - Món ăn trong <strong>Kho Món Ăn Gốc</strong> vẫn được giữ nguyên.
-                  </span>
+                <>{st("Remove {0} from this menu?", deleteConfirm.name)}
+                  <span className="block mt-1 text-stone-700 font-medium">{st("The dish will remain in the catalog.")}</span>
                 </>
               ) : (
-                <>
-                  Bạn có chắc chắn muốn xóa{' '}
-                  <strong className="text-stone-900">"{deleteConfirm.name}"</strong>?
-                  {deleteConfirm.type === 'food' && ' Món ăn sẽ bị xóa vĩnh viễn khỏi kho dữ liệu gốc và tự động gỡ khỏi toàn bộ các thực đơn liên quan.'}
-                  {deleteConfirm.type === 'menu' && ' Bộ thực đơn sẽ bị xóa. Các món ăn trong Kho Món Ăn Gốc vẫn được giữ nguyên.'}
+                <>{st("Delete {0}?", deleteConfirm.name)}{' '}
+                  {deleteConfirm.type === 'food' && st("This permanently deletes the dish from the catalog and removes it from all menus.")}
+                  {deleteConfirm.type === 'menu' && st("The menu will be deleted. Its dishes remain in the catalog.")}
                 </>
               )}
             </p>
@@ -1501,9 +1438,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
               <button
                 onClick={() => setDeleteConfirm(null)}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer"
-              >
-                Hủy
-              </button>
+              >{st("Cancel")}</button>
               <button
                 onClick={() => {
                   if (deleteConfirm.type === 'food') handleDeleteFoodItem(deleteConfirm.id);
@@ -1512,7 +1447,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs cursor-pointer"
               >
-                {deleteConfirm.type === 'menu_item' ? 'Gỡ Khỏi Thực Đơn' : 'Xác Nhận Xóa'}
+                {deleteConfirm.type === 'menu_item' ? st("Remove from menu") : st("Delete")}
               </button>
             </div>
           </div>

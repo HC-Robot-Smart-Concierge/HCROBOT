@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { RefreshButton } from '../../components/common/RefreshButton';
 import {
   UtensilsCrossed,
   Flame,
   CheckCircle2,
   AlertTriangle,
   Search,
-  RefreshCw,
   Sparkles,
   Timer,
   SlidersHorizontal,
@@ -120,11 +120,11 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
     orders: [],
     deliveryFleet: INITIAL_ROOM_SERVICE_DATA.deliveryFleet.map(normalizeFleet),
     lowStockAlerts: [
-      { id: 's1', name: 'Bò Wagyu A5 (Thịt tươi)', count: 'Còn 2 phần', level: 'danger' },
-      { id: 's2', name: 'Cá hồi Nauy Fillet', count: 'Còn 3 phần', level: 'danger' },
-      { id: 's3', name: 'Dầu nấm Truffle đen', count: 'Còn 1 chai', level: 'warning' },
-      { id: 's4', name: 'Trứng gà hữu cơ', count: 'Còn 12 quả', level: 'warning' },
-      { id: 's5', name: 'Kem tươi Anchor Culinary', count: 'Còn 2 hộp', level: 'warning' },
+      { id: 's1', name: 'Wagyu A5 beef', count: '2 portions left', level: 'danger' },
+      { id: 's2', name: 'Norwegian salmon fillet', count: '3 portions left', level: 'danger' },
+      { id: 's3', name: 'Black truffle oil', count: '1 bottle left', level: 'warning' },
+      { id: 's4', name: 'Organic eggs', count: '12 eggs left', level: 'warning' },
+      { id: 's5', name: 'Anchor Culinary cream', count: '2 cartons left', level: 'warning' },
     ],
   });
 
@@ -132,7 +132,6 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(new Date().toLocaleTimeString());
 
   // Phân trang (Pagination) tương tự như bên RequestsPage (10 requests/vé mỗi trang)
   const [currentPage, setCurrentPage] = useState(1);
@@ -145,11 +144,11 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
 
   // Tình trạng mở bán nhanh các món bếp
   const [quickDishes, setQuickDishes] = useState([
-    { id: 'd1', name: 'Bò Bít Tết Wagyu Sốt Tiêu', category: 'Món chính', available: true },
-    { id: 'd2', name: 'Cá Hồi Áp Chảo Sốt Bơ Chanh', category: 'Món chính', available: true },
-    { id: 'd3', name: 'Mì Ý Tôm Hùm Sốt Cà Cay', category: 'Món chính', available: true },
-    { id: 'd4', name: 'Súp Nấm Truffle Khai Vị', category: 'Khai vị', available: false },
-    { id: 'd5', name: 'Salad Caesar Lườn Gà', category: 'Khai vị', available: true },
+    { id: 'd1', name: 'Wagyu steak with pepper sauce', category: 'Món chính', available: true },
+    { id: 'd2', name: 'Pan-seared salmon with lemon butter', category: 'Món chính', available: true },
+    { id: 'd3', name: 'Spicy lobster pasta', category: 'Món chính', available: true },
+    { id: 'd4', name: 'Truffle mushroom soup', category: 'Khai vị', available: false },
+    { id: 'd5', name: 'Chicken Caesar salad', category: 'Khai vị', available: true },
   ]);
 
   const loadData = async () => {
@@ -170,7 +169,6 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
             : previous.deliveryFleet,
         }));
       }
-      setLastUpdated(new Date().toLocaleTimeString());
     } catch {
       // Keep existing data gracefully
     } finally {
@@ -319,9 +317,9 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
         est_completion: '15 mins',
         assigned_staff_name: staffName,
       });
-      onNotify(`Bếp đã tiếp nhận đơn #${order.id} và bắt đầu chế biến!`);
+      onNotify(st("The kitchen started preparing order #{0}.", order.id));
     } catch (err) {
-      onNotify(`Không thể cập nhật đơn #${order.id}: ${err?.message || 'Lỗi mạng'}`);
+      onNotify(st("Could not update order #{0}: {1}", order.id, err?.message || 'Lỗi mạng'));
     }
   };
 
@@ -340,9 +338,9 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
         est_completion: 'Đã nấu xong',
         assigned_staff_name: staffName,
       });
-      onNotify(`Món ăn đơn #${order.id} đã hoàn tất, sẵn sàng giao lên phòng!`);
+      onNotify(st("Order #{0} is ready for delivery.", order.id));
     } catch (err) {
-      onNotify(`Không thể cập nhật đơn #${order.id}: ${err?.message || 'Lỗi mạng'}`);
+      onNotify(st("Could not update order #{0}: {1}", order.id, err?.message || 'Lỗi mạng'));
     }
   };
 
@@ -361,9 +359,9 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
         est_completion: '5 mins',
         assigned_staff_name: staffName,
       });
-      onNotify(`Đang giao món đơn #${order.id} lên phòng ${order.room}!`);
+      onNotify(st("Order #{0} is on its way to room {1}.", order.id, order.room));
     } catch (err) {
-      onNotify(`Không thể cập nhật đơn #${order.id}: ${err?.message || 'Lỗi mạng'}`);
+      onNotify(st("Could not update order #{0}: {1}", order.id, err?.message || 'Lỗi mạng'));
     }
   };
 
@@ -382,9 +380,9 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
         est_completion: 'Hoàn tất',
         assigned_staff_name: staffName,
       });
-      onNotify(`Đã giao thành công món ăn đơn #${order.id} lên phòng ${order.room}!`);
+      onNotify(st("Order #{0} was delivered to room {1}.", order.id, order.room));
     } catch (err) {
-      onNotify(`Không thể hoàn tất đơn #${order.id}: ${err?.message || 'Lỗi mạng'}`);
+      onNotify(st("Could not complete order #{0}: {1}", order.id, err?.message || 'Lỗi mạng'));
     }
   };
 
@@ -405,9 +403,9 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
         note: reason,
         reject_reason: reason,
       });
-      onNotify(`Bếp từ chối tiếp nhận đơn #${targetOrder.id}: ${reason}`);
+      onNotify(st("The kitchen declined order #{0}: {1}", targetOrder.id, reason));
     } catch (err) {
-      onNotify(`Không thể từ chối đơn #${targetOrder.id}: ${err?.message || 'Lỗi mạng'}`);
+      onNotify(st("Could not decline order #{0}: {1}", targetOrder.id, err?.message || 'Lỗi mạng'));
     }
   };
 
@@ -418,7 +416,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
     );
     const dish = quickDishes.find((d) => d.id === dishId);
     if (dish) {
-      onNotify(`Đã chuyển trạng thái món '${dish.name}': ${!dish.available ? 'Còn phục vụ' : 'Tạm ngưng phục vụ'}`);
+      onNotify(st("Updated availability for {0}: {1}", st(dish.name), st(!dish.available ? 'Available' : 'Unavailable')));
     }
   };
 
@@ -463,38 +461,26 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
             <p>
               {language === 'EN'
                 ? 'Receive real-time order tickets, manage prep queue and track kitchen stock.'
-                : 'Tiếp nhận vé gọi món từ Room Service & Kiosk, quản lý quy trình chế biến và tồn kho bếp.'}
+                : 'Tiếp nhận đơn món, quản lý hàng đợi chế biến và theo dõi tồn kho bếp.'}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="staff-header-details rounded border border-[#BFBFBD] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#77736E]">
-              {language === 'EN' ? 'Updated:' : 'Cập nhật:'} {lastUpdated}
-            </span>
-            <button
-              type="button"
-              onClick={loadData}
-              disabled={isLoading}
-              title="Làm mới dữ liệu đơn bếp"
-              className="inline-flex items-center gap-1.5 rounded border border-[#BFBFBD] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#403D39] hover:bg-[#F0EFEC] cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span>{isLoading ? (language === 'EN' ? 'Loading...' : 'Đang tải...') : (language === 'EN' ? 'Refresh' : 'Làm Mới')}</span>
-            </button>
+            <RefreshButton onClick={loadData} loading={isLoading} />
           </div>
         </StaffPageHeader>
 
         {/* KPI Cards */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiCard
-            label={language === 'EN' ? 'Pending Orders' : 'Chờ Tiếp Nhận'}
+            label={language === 'EN' ? 'Pending Orders' : st("Pending")}
             value={pendingCount}
             detail={language === 'EN' ? 'needs chef confirmation' : 'chờ bếp tiếp nhận'}
             active={filter === 'Pending'}
             onClick={() => setFilter('Pending')}
           />
           <KpiCard
-            label={language === 'EN' ? 'Cooking Now' : 'Đang Chế Biến'}
+            label={language === 'EN' ? 'Cooking Now' : st("In preparation")}
             value={inProgressCount}
             detail={language === 'EN' ? 'avg 12m prep' : 'bếp đang nấu'}
             active={filter === 'InProgress'}
@@ -566,11 +552,11 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
               {filteredOrders.length === 0 ? (
                 <div className="rounded-xl bg-white px-6 py-10 text-center text-[12px] text-[#777] border border-[#BFBFBD]">
                   <UtensilsCrossed className="w-6 h-6 text-[#A8A29E] mx-auto mb-2" />
-                  <p className="font-semibold text-[#403D39]">Không có đơn đặt món nào</p>
+                  <p className="font-semibold text-[#403D39]">{st("No food orders")}</p>
                   <p className="mt-1 text-[11px] text-[#777]">
                     {searchQuery
-                      ? 'Không tìm thấy đơn hàng nào khớp với từ khóa tìm kiếm.'
-                      : 'Hàng đợi chế biến hiện đang trống. Bếp sẵn sàng nhận order mới.'}
+                      ? st("No orders match your search.")
+                      : st("The kitchen queue is empty.")}
                   </p>
                 </div>
               ) : (
@@ -600,16 +586,13 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                           <span className="font-mono text-[11px] font-bold text-[#1A1917] bg-[#F4F3F0] px-2 py-0.5 rounded border border-[#E2DFD9]">
                             #{order.id}
                           </span>
-                          <span className="rounded bg-[#262626] text-white px-2 py-0.5 text-[11px] font-bold">
-                            Phòng {order.room || 'Khách'}
+                          <span className="rounded bg-[#262626] text-white px-2 py-0.5 text-[11px] font-bold">{st("Room")}{' '}{order.room || st("Guest")}
                           </span>
                           <span className="text-[11px] text-[#777] font-medium">
-                            • {formatTimeAgo(order.created_at || order.orderedAt, 'Vừa đặt', 'vi')}
+                            • {formatTimeAgo(order.created_at || order.orderedAt, st('Just now'), language)}
                           </span>
                           {((order.note || '').includes('Gộp thêm') || order.is_merged) && (
-                            <span className="rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold">
-                              Đơn gộp món (Giao 1 chuyến)
-                            </span>
+                            <span className="rounded-full bg-stone-100 text-stone-700 border border-stone-300 px-2.5 py-0.5 text-[10px] font-bold">{st("Combined delivery")}</span>
                           )}
                         </div>
 
@@ -618,17 +601,17 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                             isPending
                               ? 'bg-amber-100 text-amber-800'
                               : isInProgress
-                              ? 'bg-sky-100 text-sky-800'
-                              : 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-stone-100 text-stone-700'
+                              : 'bg-stone-100 text-stone-700'
                           }`}
                         >
-                          {isInProgress && <Flame className="w-3 h-3 text-sky-700" />}
-                          {isCompleted && <CheckCircle2 className="w-3 h-3 text-emerald-700" />}
+                          {isInProgress && <Flame className="w-3 h-3 text-stone-700" />}
+                          {isCompleted && <CheckCircle2 className="w-3 h-3 text-stone-700" />}
                           {isPending
-                            ? 'Chờ Tiếp Nhận'
+                            ? st("Pending")
                             : isInProgress
-                            ? 'Đang Chế Biến'
-                            : 'Đã Hoàn Tất'}
+                            ? st("In preparation")
+                            : st("Completed")}
                         </span>
                       </div>
 
@@ -637,33 +620,31 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-[#3F3B38] inline-flex items-center gap-1">
                             <User className="w-3.5 h-3.5 text-[#777]" />
-                            <span>{order.guestName || order.guest_name || 'Khách lưu trú'}</span>
+                            <span>{order.guestName || order.guest_name || st("Hotel guest")}</span>
                           </span>
 
                           {(order.guestPhone || order.guest_phone) && (
                             <a
                               href={`tel:${order.guestPhone || order.guest_phone}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer"
-                              title="Bấm để gọi điện thoại trực tiếp cho khách"
+                              className="inline-flex items-center gap-1 bg-stone-100 hover:bg-stone-100 text-stone-700 border border-stone-300 px-2 py-0.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer"
+                              title={st("Call the guest")}
                             >
-                              <Phone className="w-3 h-3 text-emerald-700" />
-                              <span>SĐT: {order.guestPhone || order.guest_phone}</span>
+                              <Phone className="w-3 h-3 text-stone-700" />
+                              <span>{st("Phone:")} {order.guestPhone || order.guest_phone}</span>
                             </a>
                           )}
 
                           <span
                             className="inline-flex items-center gap-1 bg-[#FAF9F6] text-[#403D39] border border-[#E2DFD9] px-2 py-0.5 rounded text-[11px] font-mono font-medium"
-                            title="Số máy nhánh điện thoại bàn trong phòng khách"
+                            title={st("Room phone extension")}
                           >
                             <PhoneCall className="w-3 h-3 text-[#777]" />
-                            <span>{order.roomPhone || order.room_phone || (order.room ? `Ext ${order.room}` : 'Máy nhánh')}</span>
+                            <span>{order.roomPhone || order.room_phone || (order.room ? `Ext ${order.room}` : st("Extension"))}</span>
                           </span>
                         </div>
 
-                        <span className="text-[10px] text-[#8C8C8C] font-medium">
-                          Nhân viên liên lạc trực tiếp
-                        </span>
+                        <span className="text-[10px] text-[#8C8C8C] font-medium">{st("Staff will contact the guest")}</span>
                       </div>
 
                       {/* Dish List */}
@@ -705,8 +686,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                                       {it.name}
                                     </h4>
                                     {it.note && (
-                                      <p className="mt-0.5 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block">
-                                        Ghi chú: {it.note}
+                                      <p className="mt-0.5 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block">{st("Notes:")}{' '}{it.note}
                                       </p>
                                     )}
                                   </div>
@@ -718,7 +698,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                           return (
                             <div className="p-2.5 rounded-lg bg-[#FAF9F6] border border-[#EFECE6] flex items-center justify-between">
                               <span className="text-[12px] font-semibold text-[#2B2927]">
-                                {order.name || 'Set Ăn Room Service & Đồ Uống'}
+                                {order.name || st("Meal and drinks")}
                               </span>
                               <span className="text-[12px] font-bold text-[#555]">
                                 x{order.qty || 1}
@@ -731,7 +711,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                           <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-[12px] text-amber-900 flex items-start gap-2">
                             <Sparkles className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
                             <div>
-                              <span className="font-bold">Yêu cầu từ khách: </span>
+                              <span className="font-bold">{st("Guest request:")} </span>
                               <span>{order.note || order.notes}</span>
                             </div>
                           </div>
@@ -744,10 +724,10 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                           <Timer className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isPending
-                              ? 'Chờ đầu bếp bấm nhận đơn để chuẩn bị nguyên liệu'
+                              ? st("Waiting for the kitchen to accept")
                               : isInProgress
-                              ? 'Bếp đang chế biến món ăn'
-                              : 'Đã hoàn tất chu đáo'}
+                              ? st("The kitchen is preparing the food")
+                              : st("Completed")}
                           </span>
                         </span>
 
@@ -759,7 +739,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                                 onClick={() => handleOpenRejectModal(order)}
                                 className="rounded-lg border border-[#DDD] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#555] hover:bg-[#F7F5F2] cursor-pointer"
                               >
-                                {t('reject') || 'Từ Chối'}
+                                {t('reject') || st("Decline")}
                               </button>
                               <button
                                 type="button"
@@ -767,7 +747,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                                 className="rounded-lg bg-[#262626] px-4 py-1.5 text-[11px] font-bold text-white hover:bg-[#404040] cursor-pointer inline-flex items-center gap-1.5"
                               >
                                 <Flame className="w-3.5 h-3.5" />
-                                <span>Tiếp Nhận & Chế Biến</span>
+                                <span>{st("Accept and prepare")}</span>
                               </button>
                             </>
                           )}
@@ -776,17 +756,17 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                             <button
                               type="button"
                               onClick={() => handleCompleteOrder(order)}
-                              className="rounded-lg bg-emerald-600 px-4 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer inline-flex items-center gap-1.5"
+                              className="rounded-lg bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white hover:bg-stone-800 cursor-pointer inline-flex items-center gap-1.5"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Hoàn Thành</span>
+                              <span>{st("Complete")}</span>
                             </button>
                           )}
 
                           {isCompleted && (
-                            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded border border-emerald-200 inline-flex items-center gap-1">
+                            <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300 inline-flex items-center gap-1">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Đã Hoàn Tất</span>
+                              <span>{st("Completed")}</span>
                             </span>
                           )}
                         </div>
@@ -803,7 +783,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                 totalItems={filteredOrders.length}
                 pageSize={pageSize}
                 onPageChange={setCurrentPage}
-                itemName="đơn"
+                itemName={st("orders")}
                 className="mt-3 rounded-xl border border-[#BFBFBD] bg-white"
               />
             )}
@@ -814,10 +794,9 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
             <section className="rounded-xl bg-white p-4 border border-[#BFBFBD]">
               <div className="flex items-center justify-between">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#403D39] flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Cảnh Báo Tồn Kho Bếp</span>
+                  <span>{st("Kitchen stock alerts")}</span>
                 </h3>
-                <span className="text-[10px] text-[#777] font-semibold">5 mục cần lưu ý</span>
+                <span className="text-[10px] text-[#777] font-semibold">{st("5 items to check")}</span>
               </div>
 
               <div className="mt-3 space-y-2">
@@ -826,7 +805,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                     key={item.id}
                     className="flex items-center justify-between text-[11px] py-1.5 border-b border-[#EFECE6] last:border-0"
                   >
-                    <span className="font-medium text-[#333]">{item.name}</span>
+                    <span className="font-medium text-[#333]">{st(item.name)}</span>
                     <span
                       className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
                         item.level === 'danger'
@@ -844,10 +823,9 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
             <section className="rounded-xl bg-white p-4 border border-[#BFBFBD]">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#403D39] flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#555]" />
-                  <span>Trạng Thái Món Chính</span>
+                  <span>{st("Dish availability")}</span>
                 </h3>
-                <span className="text-[10px] text-[#777] font-semibold">Bếp trưởng</span>
+                <span className="text-[10px] text-[#777] font-semibold">{st("Head chef")}</span>
               </div>
 
               <div className="space-y-2">
@@ -857,19 +835,19 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                     className="flex items-center justify-between p-2.5 rounded-lg bg-[#FAF9F6] border border-[#EFECE6] text-[11px]"
                   >
                     <div className="min-w-0 pr-2">
-                      <p className="font-bold text-[#2B2927] leading-tight truncate">{dish.name}</p>
-                      <p className="text-[10px] text-[#777] mt-0.5">{dish.category}</p>
+                      <p className="font-bold text-[#2B2927] leading-tight truncate">{st(dish.name)}</p>
+                      <p className="text-[10px] text-[#777] mt-0.5">{st(dish.category === 'Khai vị' ? 'Starter' : dish.category === 'Món chính' ? 'Main course' : dish.category)}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => toggleDishAvailability(dish.id)}
                       className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
                         dish.available
-                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                          ? 'bg-stone-100 text-stone-700 hover:bg-stone-200'
                           : 'bg-[#E3E0DC] text-[#555] hover:bg-[#D5D1CC]'
                       }`}
                     >
-                      {dish.available ? 'Còn Món' : 'Tạm Hết'}
+                      {dish.available ? st("Available") : st("Unavailable")}
                     </button>
                   </div>
                 ))}

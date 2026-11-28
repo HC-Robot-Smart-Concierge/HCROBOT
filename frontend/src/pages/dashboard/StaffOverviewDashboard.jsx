@@ -1,3 +1,6 @@
+import { RefreshButton } from '../../components/common/RefreshButton';
+import { useStaffText, staffStatusLabel, staffDepartmentLabel } from "../../context/StaffLanguage";
+import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useEffect, useState } from 'react';
 import {
   Inbox,
@@ -8,7 +11,6 @@ import {
   Wifi,
   BatteryCharging,
   MapPin,
-  RefreshCw,
   Search,
   User,
   Check,
@@ -21,6 +23,7 @@ import {
 import { Pagination } from '../../components/common/Pagination';
 
 export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => {
+  const st = useStaffText();
   const staffName = currentUser?.full_name || currentUser?.name || 'Hotel Staff';
   const staffDept = currentUser?.department || 'Staff';
   const isExecutive = staffDept === 'Executive' || currentUser?.username === 'admin';
@@ -94,7 +97,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
             status: 'Delivering',
             battery_level: 92,
             location: 'Tầng 4 - Hành lang phòng 402',
-            status_color: 'bg-emerald-500',
+            status_color: 'bg-stone-800',
             ip: '192.168.1.120',
           },
           {
@@ -103,7 +106,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
             status: 'Standby / Ready',
             battery_level: 85,
             location: 'Trạm Sạc Tự Động - Sảnh Chính',
-            status_color: 'bg-sky-500',
+            status_color: 'bg-stone-800',
             ip: '192.168.1.121',
           },
           {
@@ -112,7 +115,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
             status: 'Docked & Charging',
             battery_level: 98,
             location: 'Khu Vực Hỗ Trợ Hành Lý Bellman',
-            status_color: 'bg-indigo-500',
+            status_color: 'bg-stone-800',
             ip: '192.168.1.122',
           },
         ]);
@@ -197,31 +200,21 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
       prev.map((r) => (r.id === reqId ? { ...r, status: nextStatus, assignedTo: staffName } : r))
     );
     await updateGenericRequestStatus(reqId, nextStatus, staffName);
-    onNotify(`Đã cập nhật trạng thái phiếu ${reqId} ➔ ${nextStatus}`);
+    onNotify(st("Updated request {0} to {1}.", reqId, nextStatus));
   };
 
   return (
-    <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FCFAF7] font-sans">
-      <div className="max-w-7xl mx-auto space-y-8">
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FCFAF7] font-sans">
+      <div className="staff-page-container max-w-7xl mx-auto space-y-8">
         {/* Title & Refresh Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <StaffPageHeader>
           <div>
-            <h2 className="text-xl font-bold text-[#1A1917]">
-              Tổng Quan Vận Hành & Tình Trạng HCRobot
-            </h2>
-            <p className="text-xs text-[#78716C] mt-1">
-              Bảng điều khiển trung tâm theo dõi chỉ số Yêu Cầu, Cuộc Gọi Hỗ Trợ và Đội Xe Robot Tự Hành.
-            </p>
+            <h2 className="text-xl font-bold text-[#1A1917]">{st("Operations Overview")}</h2>
+            <p className="text-xs text-[#78716C] mt-1">{st("Review service requests, support calls and robot status.")}</p>
           </div>
 
-          <button
-            onClick={loadDashboardData}
-            className="px-4 py-2 rounded-full bg-white border border-[#E8E5E0] text-xs font-bold text-stone-700 hover:bg-[#F5F2EB] transition-all flex items-center gap-2 shadow-sm cursor-pointer self-start sm:self-auto"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Làm Mới Dữ Liệu</span>
-          </button>
-        </div>
+          <RefreshButton onClick={loadDashboardData} loading={isLoading} />
+        </StaffPageHeader>
 
         {/* ========================================================================= */}
         {/* SECTION 1: THỐNG KÊ REQUESTS (REQUEST STATISTICS) */}
@@ -229,61 +222,43 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#211F1D] flex items-center gap-2">
-              <Inbox className="w-4 h-4 text-stone-700" />
-              <span>1. Thống Kê Yêu Cầu Dịch Vụ (Requests)</span>
+              <span>{st("Service requests")}</span>
             </h3>
-            <span className="text-xs text-[#78716C] font-semibold">
-              Bộ phận: <strong className="text-stone-900">{isExecutive ? 'Toàn Khách Sạn' : staffDept}</strong>
+            <span className="text-xs text-[#78716C] font-semibold">{st("Department:")}<strong className="text-stone-900">{isExecutive ? st("All departments") : st(staffDepartmentLabel(staffDept))}</strong>
             </span>
           </div>
 
           {/* KPI Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">
-                Tổng Yêu Cầu
-              </span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Total requests")}</span>
               <div className="flex items-baseline justify-between pt-1">
                 <span className="text-2xl font-black text-[#1A1917]">{totalReqCount}</span>
-                <span className="text-[11px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">
-                  Tất cả phiếu
-                </span>
+                <span className="text-[11px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">{st("All requests")}</span>
               </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-                Chờ Tiếp Nhận
-              </span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">{st("Pending")}</span>
               <div className="flex items-baseline justify-between pt-1">
                 <span className="text-2xl font-black text-amber-900">{pendingReqCount}</span>
-                <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                  Cần xử lý
-                </span>
+                <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">{st("Needs attention")}</span>
               </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-700">
-                Đang Xử Lý
-              </span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-700">{st("In Progress")}</span>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-2xl font-black text-sky-900">{inProgressReqCount}</span>
-                <span className="text-[11px] font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200">
-                  Đang thực hiện
-                </span>
+                <span className="text-2xl font-black text-stone-700">{inProgressReqCount}</span>
+                <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full border border-stone-300">{st("Being handled")}</span>
               </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                Đã Hoàn Thành
-              </span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-700">{st("Completed")}</span>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-2xl font-black text-emerald-900">{completedReqCount}</span>
-                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  Hoàn tất
-                </span>
+                <span className="text-2xl font-black text-stone-700">{completedReqCount}</span>
+                <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full border border-stone-300">{st("Completed")}</span>
               </div>
             </div>
           </div>
@@ -295,31 +270,22 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                 <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Tìm kiếm phiếu..."
+                  placeholder={st("Search requests...")}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs outline-none focus:border-stone-400"
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 bg-[#F4F3F0] p-1 rounded-full border border-[#E0DDD8]">
-                {['All', 'Pending', 'In Progress', 'Completed'].map((st) => (
+              <div className="staff-request-filters">
+                {['All', 'Pending', 'In Progress', 'Completed'].map((status) => (
                   <button
-                    key={st}
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      statusFilter === st
-                        ? 'bg-[#18181B] text-white shadow-sm'
-                        : 'text-stone-600 hover:text-black'
-                    }`}
+                    key={status}
+                    type="button"
+                    onClick={() => setStatusFilter(status)}
+                    aria-pressed={statusFilter === status}
                   >
-                    {st === 'All'
-                      ? 'Tất Cả'
-                      : st === 'Pending'
-                      ? 'Chờ Tiếp Nhận'
-                      : st === 'In Progress'
-                      ? 'Đang Xử Lý'
-                      : 'Hoàn Thành'}
+                    {st(status)}
                   </button>
                 ))}
               </div>
@@ -330,20 +296,18 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-[#E8E5E0] text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">
-                    <th className="py-2.5 px-3">Mã Phiếu</th>
-                    <th className="py-2.5 px-3">Nội Dung Yêu Cầu</th>
-                    <th className="py-2.5 px-3">Vị Trí / Phòng</th>
-                    <th className="py-2.5 px-3">Bộ Phận</th>
-                    <th className="py-2.5 px-3">Trạng Thái</th>
-                    <th className="py-2.5 px-3 text-right">Thao Tác</th>
+                    <th className="py-2.5 px-3">{st("Request ID")}</th>
+                    <th className="py-2.5 px-3">{st("Request")}</th>
+                    <th className="py-2.5 px-3">{st("Location or room")}</th>
+                    <th className="py-2.5 px-3">{st("Department")}</th>
+                    <th className="py-2.5 px-3">{st("Status")}</th>
+                    <th className="py-2.5 px-3 text-right">{st("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F0ECE6]">
                   {filteredRequests.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-stone-400">
-                        Không có yêu cầu nào phù hợp.
-                      </td>
+                      <td colSpan={6} className="py-8 text-center text-stone-400">{st("No requests match your filters.")}</td>
                     </tr>
                   ) : (
                     paginatedRequests.map((r) => {
@@ -363,7 +327,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                           <td className="py-3 px-3 font-semibold text-stone-800">{r.title}</td>
                           <td className="py-3 px-3 font-medium text-stone-700">{r.location}</td>
                           <td className="py-3 px-3 font-medium text-stone-600">
-                            {r.department || staffDept}
+                            {st(staffDepartmentLabel(r.department || staffDept))}
                           </td>
                           <td className="py-3 px-3">
                             <span
@@ -371,11 +335,11 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                                 isPending
                                   ? 'bg-amber-100 text-amber-800'
                                   : isInProgress
-                                  ? 'bg-sky-100 text-sky-800'
-                                  : 'bg-emerald-100 text-emerald-800'
+                                  ? 'bg-stone-100 text-stone-700'
+                                  : 'bg-stone-100 text-stone-700'
                               }`}
                             >
-                              {r.status || 'Pending'}
+                              {st(staffStatusLabel(r.status || 'Pending'))}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-right">
@@ -383,20 +347,16 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                               <button
                                 onClick={() => handleUpdateStatus(r.id, 'In Progress')}
                                 className="px-3 py-1 rounded-lg bg-black text-white text-[11px] font-bold hover:bg-stone-800 cursor-pointer"
-                              >
-                                Nhận Xử Lý
-                              </button>
+                              >{st("Accept request")}</button>
                             )}
                             {isInProgress && (
                               <button
                                 onClick={() => handleUpdateStatus(r.id, 'Completed')}
-                                className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
-                              >
-                                Hoàn Thành
-                              </button>
+                                className="px-3 py-1 rounded-lg bg-stone-800 text-white text-[11px] font-bold hover:bg-stone-800 cursor-pointer"
+                              >{st("Complete")}</button>
                             )}
                             {isCompleted && (
-                              <span className="text-[11px] font-bold text-emerald-700">✓ Xong</span>
+                              <span className="text-[11px] font-bold text-stone-700">{st("Completed")}</span>
                             )}
                           </td>
                         </tr>
@@ -410,9 +370,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
             {/* Ultra-Simple Mobile Cards */}
             <div className="space-y-3 block md:hidden">
               {filteredRequests.length === 0 ? (
-                <div className="py-6 text-center text-stone-400 text-xs">
-                  Không có yêu cầu nào phù hợp.
-                </div>
+                <div className="py-6 text-center text-stone-400 text-xs">{st("No requests match your filters.")}</div>
               ) : (
                 paginatedRequests.map((r) => {
                   const isPending =
@@ -443,11 +401,11 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                             isPending
                               ? 'bg-amber-100 text-amber-800'
                               : isInProgress
-                              ? 'bg-sky-100 text-sky-800'
-                              : 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-stone-100 text-stone-700'
+                              : 'bg-stone-100 text-stone-700'
                           }`}
                         >
-                          {r.status || 'Pending'}
+                          {st(staffStatusLabel(r.status || 'Pending'))}
                         </span>
                       </div>
 
@@ -458,20 +416,16 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                           <button
                             onClick={() => handleUpdateStatus(r.id, 'In Progress')}
                             className="px-3.5 py-1 rounded-full bg-black text-white text-xs font-bold cursor-pointer active:scale-95"
-                          >
-                            Nhận Việc
-                          </button>
+                          >{st("Accept request")}</button>
                         )}
                         {isInProgress && (
                           <button
                             onClick={() => handleUpdateStatus(r.id, 'Completed')}
-                            className="px-3.5 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold cursor-pointer active:scale-95"
-                          >
-                            Hoàn Thành
-                          </button>
+                            className="px-3.5 py-1 rounded-full bg-stone-800 text-white text-xs font-bold cursor-pointer active:scale-95"
+                          >{st("Complete")}</button>
                         )}
                         {isCompleted && (
-                          <span className="text-xs font-bold text-emerald-700">✓ Đã Xong</span>
+                          <span className="text-xs font-bold text-stone-700">{st("Completed")}</span>
                         )}
                       </div>
                     </div>
@@ -487,7 +441,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                 totalItems={filteredRequests.length}
                 pageSize={pageSize}
                 onPageChange={setCurrentPage}
-                itemName="yêu cầu"
+                itemName={st("requests")}
                 className="rounded-2xl border border-[#E5E1D8] shadow-xs bg-white mt-3"
               />
             )}
@@ -500,49 +454,33 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#211F1D] flex items-center gap-2">
-              <PhoneCall className="w-4 h-4 text-stone-700" />
-              <span>2. Thống Kê & Nhật Ký Cuộc Gọi Hỗ Trợ (Voice & Video Calls)</span>
+              <span>{st("Support calls")}</span>
             </h3>
-            <span className="text-xs text-[#78716C] font-semibold">
-              Live Stream & Voice AI Logs
-            </span>
           </div>
 
           {/* Call Stats Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">
-                Tổng Cuộc Gọi Hôm Nay
-              </span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Calls today")}</span>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-xl font-bold text-[#1A1917]">18 cuộc gọi</span>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  +12% so với hôm qua
-                </span>
+                <span className="text-xl font-bold text-[#1A1917]">{st("18 calls")}</span>
+                <span className="text-[10px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full">{st("+12% from yesterday")}</span>
               </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">
-                Thời Gian Đàm Thoại TB
-              </span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Average call duration")}</span>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-xl font-bold text-[#1A1917]">2 phút 10 giây</span>
-                <span className="text-[10px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">
-                  Tối ưu
-                </span>
+                <span className="text-xl font-bold text-[#1A1917]">{st("2 min 10 sec")}</span>
+                <span className="text-[10px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">{st("On target")}</span>
               </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">
-                Tỷ Lệ Kết Nối Thành Công
-              </span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Successful connection rate")}</span>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-xl font-bold text-emerald-800">98.5%</span>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  Hoạt động tốt
-                </span>
+                <span className="text-xl font-bold text-stone-700">98.5%</span>
+                <span className="text-[10px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full">{st("Operating normally")}</span>
               </div>
             </div>
           </div>
@@ -560,11 +498,11 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                         call.status === 'Connected'
-                          ? 'bg-emerald-100 text-emerald-800 animate-pulse'
+                          ? 'bg-stone-100 text-stone-700 animate-pulse'
                           : 'bg-stone-100 text-stone-700'
                       }`}
                     >
-                      ● {call.status === 'Connected' ? 'Đang Kết Nối' : 'Đã Kết Thúc'}
+                      ● {call.status === 'Connected' ? st("Connecting") : st("Ended")}
                     </span>
                   </div>
 
@@ -593,12 +531,8 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#211F1D] flex items-center gap-2">
-              <Bot className="w-4 h-4 text-sky-700" />
-              <span>3. Tình Trạng Chung Của Đội Xe HCRobot (Robot Fleet Status)</span>
+              <span>{st("Robot fleet status")}</span>
             </h3>
-            <span className="text-xs text-[#78716C] font-semibold">
-              SLAM LiDAR & Fleet Manager
-            </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -614,7 +548,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-[#F0ECE6]">
                     <div className="flex items-center gap-2">
-                      <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
+                      <div className="w-3 h-3 rounded-full bg-stone-800 animate-pulse" />
                       <h4 className="text-sm font-bold text-stone-900">{unit.unit_code || unit.id}</h4>
                     </div>
 
@@ -628,12 +562,12 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
                     <div className="flex items-center justify-between">
                       <span className="text-stone-500 font-medium flex items-center gap-1">
                         <BatteryCharging className="w-3.5 h-3.5 text-stone-700" />
-                        <span>Mức Pin Hiện Tại:</span>
+                        <span>{st("Battery level:")}</span>
                       </span>
                       <span
                         className={`font-mono font-bold px-2 py-0.5 rounded ${
                           isHigh
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-stone-100 text-stone-700'
                             : isMed
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-red-100 text-red-800'
@@ -645,28 +579,28 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
 
                     {/* Operational Status */}
                     <div className="flex items-center justify-between">
-                      <span className="text-stone-500 font-medium">Trạng thái:</span>
-                      <span className="font-bold text-stone-900">{unit.status || 'Standby / Ready'}</span>
+                      <span className="text-stone-500 font-medium">{st("Status:")}</span>
+                      <span className="font-bold text-stone-900">{st(staffStatusLabel(unit.status || 'Ready'))}</span>
                     </div>
 
                     {/* Current Location */}
                     <div className="flex items-center justify-between">
                       <span className="text-stone-500 font-medium flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-stone-700" />
-                        <span>Vị trí hiện tại:</span>
+                        <span>{st("Current location:")}</span>
                       </span>
                       <span className="font-semibold text-stone-800 truncate max-w-[160px]">
-                        {unit.location || 'Sảnh Chính'}
+                        {unit.location || st("Main lobby")}
                       </span>
                     </div>
 
                     {/* Sensor & Network */}
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-stone-500 font-medium flex items-center gap-1">
-                        <Wifi className="w-3.5 h-3.5 text-sky-600" />
+                        <Wifi className="w-3.5 h-3.5 text-stone-700" />
                         <span>SLAM LiDAR:</span>
                       </span>
-                      <span className="font-bold text-emerald-700">Đang Định Vị (Active)</span>
+                      <span className="font-bold text-stone-700">{st("Localizing")}</span>
                     </div>
                   </div>
                 </div>

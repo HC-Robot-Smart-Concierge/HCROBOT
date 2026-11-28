@@ -1,3 +1,4 @@
+import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import { Pagination } from '../../components/common/Pagination';
@@ -248,9 +249,7 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
       <StaffPageHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E8E2D9] pb-6">
         <div>
           <div className="flex items-center gap-3">
-            <div className="staff-heading-decoration p-2.5 bg-[#4A3E3D] text-white rounded-xl shadow-sm">
-              <ConciergeBell className="w-6 h-6" />
-            </div>
+
             <div>
               <h1 className="text-2xl font-bold text-[#2C2420] tracking-tight">{st("Service Management")} </h1>
               <p className="text-sm text-[#7D716A]">{st("Manage room amenities, cleaning, spa and laundry services shown on the robot.")} </p>
@@ -259,12 +258,7 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            onClick={loadServices}
-            disabled={isLoading}
-            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-[#DDD5CA] text-[#4A3E3D] rounded-xl hover:bg-[#F5EFEB] transition-all text-sm font-medium shadow-sm disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />{st("Refresh")} </button>
+          <RefreshButton onClick={loadServices} loading={isLoading} />
           <button
             onClick={handleOpenCreateModal}
             className="flex items-center gap-2 px-4 py-2.5 bg-[#4A3E3D] text-white rounded-xl hover:bg-[#382E2D] transition-all text-sm font-semibold shadow-sm"
@@ -280,16 +274,16 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
           <p className="text-3xl font-bold text-[#2C2420] mt-1">{stats.total}</p>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-[#E8E2D9] shadow-sm">
-          <p className="text-xs font-medium text-emerald-600 uppercase tracking-wider">{st("Available services")}</p>
-          <p className="text-3xl font-bold text-emerald-700 mt-1">{stats.available}</p>
+          <p className="text-xs font-medium text-stone-700 uppercase tracking-wider">{st("Available services")}</p>
+          <p className="text-3xl font-bold text-stone-700 mt-1">{stats.available}</p>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-[#E8E2D9] shadow-sm">
           <p className="text-xs font-medium text-amber-600 uppercase tracking-wider">{st("Paused services")}</p>
           <p className="text-3xl font-bold text-amber-700 mt-1">{stats.paused}</p>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-[#E8E2D9] shadow-sm">
-          <p className="text-xs font-medium text-blue-600 uppercase tracking-wider">{st("Complimentary services")}</p>
-          <p className="text-3xl font-bold text-blue-700 mt-1">{stats.free}</p>
+          <p className="text-xs font-medium text-stone-700 uppercase tracking-wider">{st("Complimentary services")}</p>
+          <p className="text-3xl font-bold text-stone-700 mt-1">{stats.free}</p>
         </div>
       </div>
 
@@ -446,7 +440,7 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
                         onClick={() => handleToggleStatus(service)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${
                           service.is_available
-                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                            ? 'bg-stone-100 text-stone-700 hover:bg-stone-100 border border-stone-300'
                             : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
                         }`}
                         title={st("Toggle service availability")}

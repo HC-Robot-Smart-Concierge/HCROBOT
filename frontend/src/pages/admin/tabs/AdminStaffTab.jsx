@@ -1,3 +1,5 @@
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useRef } from 'react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -29,7 +31,7 @@ export const AdminStaffTab = ({ currentUser }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('All');
   const [fallbackFilter, setFallbackFilter] = useState('All');
-  const [notification, setNotification] = useState(null);
+  const [notification, showNotification, dismissToast] = useTemporaryNotification();
 
   const [currentPage, setCurrentPage] = useState(() => {
     try {
@@ -90,11 +92,6 @@ export const AdminStaffTab = ({ currentUser }) => {
     department_id: '',
     is_fallback_agent: false,
   });
-
-  const showNotification = (msg) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(null), 3500);
-  };
 
   const loadData = async () => {
     setIsLoading(true);
@@ -302,19 +299,7 @@ export const AdminStaffTab = ({ currentUser }) => {
 
   return (
     <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
-      {/* Toast Notification */}
-      {notification && (
-        <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-2xl animate-in fade-in slide-in-from-bottom-3"
-          style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {notification}
-        </div>
-      )}
+      <ToastNotification message={notification} onClose={dismissToast} />
 
       {/* Header Bar - seamlessly aligned with sidebar brand header */}
       <div

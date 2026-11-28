@@ -278,7 +278,7 @@ export const ProfilePage = ({
               <span
                 className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full ring-2 ring-white ${
                   shiftStatus === 'available'
-                    ? 'bg-emerald-500'
+                    ? 'bg-stone-800'
                     : shiftStatus === 'busy'
                     ? 'bg-amber-500'
                     : 'bg-stone-400'
@@ -320,7 +320,7 @@ export const ProfilePage = ({
             <span
               className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 ${
                 shiftStatus === 'available'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                  ? 'bg-stone-100 text-stone-700 border border-stone-300/70'
                   : shiftStatus === 'busy'
                   ? 'bg-amber-50 text-amber-700 border border-amber-200/70'
                   : 'bg-stone-100 text-stone-700 border border-stone-200/70'
@@ -329,7 +329,7 @@ export const ProfilePage = ({
               <span
                 className={`w-2 h-2 rounded-full ${
                   shiftStatus === 'available'
-                    ? 'bg-emerald-500 animate-pulse'
+                    ? 'bg-stone-800 animate-pulse'
                     : shiftStatus === 'busy'
                     ? 'bg-amber-500'
                     : 'bg-stone-400'
@@ -467,7 +467,7 @@ export const ProfilePage = ({
                         {avatarUrl ? (
                           <img
                             src={avatarUrl}
-                            alt="Avatar Preview"
+                            alt={st("Avatar Preview")}
                             className="w-16 h-16 rounded-xl object-cover border border-stone-200 shadow-xs"
                           />
                         ) : (
@@ -634,7 +634,7 @@ export const ProfilePage = ({
               </div>
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("Service rating:")}</span>
-                <span className="font-semibold text-emerald-700 text-right shrink-0 whitespace-nowrap">
+                <span className="font-semibold text-stone-700 text-right shrink-0 whitespace-nowrap">
                   ★★★★★ 4.95 / 5.0
                 </span>
               </div>
@@ -644,7 +644,7 @@ export const ProfilePage = ({
           {/* Card 2: Robot Clearance */}
           <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5 pb-3 border-b border-stone-100">
-              <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
                 <Bot className="w-4 h-4" />
               </div>
               <h3 className="font-semibold text-zinc-900 text-sm sm:text-base">{st("Robot & system permissions")} </h3>
@@ -653,11 +653,11 @@ export const ProfilePage = ({
             <div className="divide-y divide-stone-100 text-sm">
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("HCRobot dispatch:")}</span>
-                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-xs font-semibold">{st("Authorized")} </span>
+                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-300/70 text-xs font-semibold">{st("Authorized")} </span>
               </div>
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("LiDAR SLAM map access:")}</span>
-                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200/70 text-xs font-semibold">{st("Full viewing access")} </span>
+                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-300/70 text-xs font-semibold">{st("Full viewing access")} </span>
               </div>
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("Emergency commands:")}</span>

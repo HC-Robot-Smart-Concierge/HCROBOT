@@ -34,8 +34,10 @@ controller_server:
       # Release path-alignment rotation below the engage angle (hysteresis).
       angular_disengage_threshold: 0.15
       # Conservative indoor profile; both Nav2 and bridge PWM cap must agree.
-      max_vel_x: 0.15
-      max_speed_xy: 0.15
+      max_vel_x: 0.20
+      max_speed_xy: 0.20
+    FollowDrawnPath:
+      desired_linear_vel: 0.20
 local_costmap:
   local_costmap:
     ros__parameters:

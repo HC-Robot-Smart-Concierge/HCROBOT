@@ -95,6 +95,16 @@ class WorkflowGuestReport(BaseModel):
     idle_ms: int = Field(default=0, ge=0, le=600000)
 
 
+class WorkflowScreenReport(BaseModel):
+    screen_id: str = Field(min_length=1, max_length=80)
+    source: Literal["kiosk", "phone_test"]
+    sequence: int = Field(ge=1)
+    workflow_id: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    workflow_name: Optional[str] = Field(default=None, max_length=200)
+    step_title: Optional[str] = Field(default=None, max_length=250)
+    step_index: Optional[int] = Field(default=None, ge=0)
+
+
 class WorkflowExecutionConfig(BaseModel):
     execution_mode: Literal["SCREEN", "ROBOT"] = "SCREEN"
     robot_id: Literal["RC-001"] = "RC-001"
@@ -176,6 +186,7 @@ class WorkflowRouteBindingRequest(BaseModel):
     route_id: str = Field(min_length=1, max_length=100)
     map_id: str = Field(min_length=1, max_length=100)
     expected_route_id: Optional[str] = None
+    repeat_count: Optional[int] = Field(default=None, ge=1, le=100, strict=True)
 
 
 class WorkflowExecuteResponse(BaseModel):

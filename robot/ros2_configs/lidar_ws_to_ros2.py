@@ -11,8 +11,9 @@ import rclpy
 from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
 from sensor_msgs.msg import LaserScan, JointState
-from nav_msgs.msg import Odometry, Path
+from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from nav2_msgs.srv import ClearEntireCostmap
 from nav2_msgs.msg import SpeedLimit
 from geometry_msgs.msg import TransformStamped, PoseStamped, PoseWithCovarianceStamped, Twist
@@ -22,7 +23,7 @@ from visualization_msgs.msg import Marker, MarkerArray
 from slam_toolbox.srv import Reset, SaveMap, Pause
 from action_msgs.msg import GoalStatusArray
 from action_msgs.srv import CancelGoal
-from tf2_ros import TransformBroadcaster
+from tf2_ros import Buffer, TransformBroadcaster, TransformException, TransformListener
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
 
 import sys
@@ -34,7 +35,7 @@ from nav_result_tracker import NavResultTracker  # noqa: E402
 from encoder_guard import PARTNER, EncoderSampleGuard, side_tick_deltas  # noqa: E402
 from sonar_escape import pi_sonar_snapshot  # noqa: E402
 from localization_support import LocalizationWarmup, sensor_frame_is_fresh  # noqa: E402
-from speed_zone_logic import limit_wheel_pwm  # noqa: E402
+from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at  # noqa: E402
 from vision_udp_link import VisionUdpLink  # noqa: E402
 from robot_geometry import BODY_LENGTH_M, BODY_WIDTH_M, HALF_LENGTH_M, LIDAR_X_M  # noqa: E402
 from robot_status import (  # noqa: E402
@@ -150,6 +151,13 @@ class LidarWsToRos2Bridge(Node):
             10
         )
         self.zone_speed_limit = None
+        self.nav2_speed_limit = None
+        self.speed_mask = None
+        self.speed_zone_tf = Buffer()
+        self.speed_zone_tf_listener = TransformListener(self.speed_zone_tf, self)
+        self.speed_mask_sub = self.create_subscription(
+            OccupancyGrid, '/speed_filter_mask', self.on_speed_mask, model_qos
+        )
         self.zone_speed_blocked = False
         self.manual_cmd_sub = self.create_subscription(Twist, '/robot/manual_cmd_vel', self.on_manual_cmd_vel, 10)
         self.speed_limit_sub = self.create_subscription(SpeedLimit, '/speed_limit', self.on_speed_limit, 10)
@@ -194,6 +202,7 @@ class LidarWsToRos2Bridge(Node):
         # controller van phat lenh 10 Hz va xe chay tiep.
         self.nav_cancel_client = self.create_client(CancelGoal, '/navigate_to_pose/_action/cancel_goal')
         self.route_cancel_client = self.create_client(CancelGoal, '/navigate_through_poses/_action/cancel_goal')
+        self.follow_cancel_client = self.create_client(CancelGoal, '/follow_path/_action/cancel_goal')
         self.nav_cancel_sub = self.create_subscription(Empty, '/robot/nav_cancel', self.on_nav_cancel, 10)
 
         # Service Clients kết nối tới SLAM Toolbox
@@ -386,6 +395,7 @@ class LidarWsToRos2Bridge(Node):
 
     def publish_sensor_health(self):
         """Publish truthful end-to-end mapping health, not just socket state."""
+        self._refresh_zone_speed_limit()
         now = time.monotonic()
         scan_age = None if self.last_scan_time <= 0.0 else max(0.0, now - self.last_scan_time)
         published_age = None if self.last_published_scan_time <= 0 else now - self.last_published_scan_time
@@ -604,6 +614,8 @@ class LidarWsToRos2Bridge(Node):
             self.measured_vx, self.measured_wz, self.last_clearances, self.pi_status, pi_age,
         )
         warn = threshold_warnings(self.last_clearances, fresh_pi)
+        if self.zone_speed_limit is not None:
+            line += f" | vùng {self.zone_speed_limit:.2f} m/s"
         self.get_logger().info("🩺 " + line + (f" | ⚠ {warn}" if warn else ""))
         if stuck_for >= 2.0:
             encoder_fresh = self.has_prev_encoder_ticks and (now - self.last_encoder_time) < 0.5
@@ -621,6 +633,8 @@ class LidarWsToRos2Bridge(Node):
             self.get_logger().warn("⚠️ Nav2 chưa chạy (không có cancel_goal), chỉ dừng motor")
         if self.route_cancel_client.service_is_ready():
             self.route_cancel_client.call_async(CancelGoal.Request())
+        if self.follow_cancel_client.service_is_ready():
+            self.follow_cancel_client.call_async(CancelGoal.Request())
         self.current_vx = 0.0
         self.current_wz = 0.0
         self.desired_motion = "stop"
@@ -922,24 +936,51 @@ class LidarWsToRos2Bridge(Node):
     def on_speed_limit(self, msg):
         value = float(msg.speed_limit)
         if not math.isfinite(value) or value < 0:
-            self.zone_speed_limit = 0.0
+            self.nav2_speed_limit = 0.0
             return
         # Nav2 uses zero to restore the normal controller speed.
         reference = float(os.getenv('HCROBOT_NAV_MAX_LINEAR_SPEED', '0.15'))
-        self.zone_speed_limit = None if value == 0 else (reference * value / 100 if msg.percentage else value)
-        self.zone_speed_blocked = False
+        self.nav2_speed_limit = None if value == 0 else (reference * value / 100 if msg.percentage else value)
+
+    def on_speed_mask(self, msg):
+        info = msg.info
+        origin = info.origin.position
+        if (msg.header.frame_id and info.width > 0 and info.height > 0 and info.resolution > 0
+                and all(math.isfinite(v) for v in (info.resolution, origin.x, origin.y))
+                and len(msg.data) == info.width * info.height):
+            self.speed_mask = msg
+
+    def _refresh_zone_speed_limit(self):
+        limit = self.nav2_speed_limit
+        mask = self.speed_mask
+        if mask is not None:
+            # If TF is temporarily unavailable, keep any stricter limit already applied.
+            previous_limit = self.zone_speed_limit
+            if previous_limit is not None:
+                limit = previous_limit if limit is None else min(limit, previous_limit)
+            try:
+                transform = self.speed_zone_tf.lookup_transform(mask.header.frame_id, 'base_link', Time())
+                pose = transform.transform.translation
+                if math.isfinite(pose.x) and math.isfinite(pose.y):
+                    limit = speed_mask_limit_at(mask, pose.x, pose.y)
+            except TransformException:
+                pass
+        if limit != self.zone_speed_limit:
+            self.zone_speed_blocked = False
+        self.zone_speed_limit = limit
 
     def _limit_zone_pwm(self, left, right, config):
+        self._refresh_zone_speed_limit()
         limited = limit_wheel_pwm(left, right, self.zone_speed_limit,
                                  config.mps_per_pct, config.min_pwm)
-        # Gioi han vung thap hon toc do cham nhat xe chay duoc (san PWM): xe bo o san (khong dung
-        # han), bao Web qua speed_limit_below_motor_floor. Dung sai 5 mm/s: 0.12 vs san 0.1225 = OK.
-        floor_mps = config.min_pwm * config.mps_per_pct
-        self.zone_speed_blocked = (
-            (left != 0 or right != 0) and self.zone_speed_limit is not None
-            and self.zone_speed_limit + 0.005 < floor_mps
-        )
-        return limited
+        self.zone_speed_blocked = limited == (0, 0) and (left != 0 or right != 0)
+        if self.zone_speed_limit is None or sum(limited) == 0:
+            return limited
+
+        with self._pose_lock:
+            encoder_ready = (self.has_prev_encoder_ticks and self.encoder_guard.valid
+                             and self.last_cmd_time - self.last_encoder_time < 0.5)
+        return limited if encoder_ready else (0, 0)
 
     def _freeze_invalid_encoder(self):
         with self._pose_lock:
@@ -978,6 +1019,7 @@ class LidarWsToRos2Bridge(Node):
         self._apply_cmd_vel(msg)
 
     def _apply_cmd_vel(self, msg: Twist):
+        self.zone_speed_blocked = False
         now = time.monotonic()
         was_active = (now - self.last_cmd_time) < 0.8 and (
             abs(self.current_vx) > 0.02 or abs(self.current_wz) > 0.1
@@ -1056,20 +1098,33 @@ class LidarWsToRos2Bridge(Node):
         self._send_udp_to_pi5(self._gate_turn_pulse(motion, self.last_cmd_time))
 
     def _gate_turn_pulse(self, motion: str, now: float) -> str:
-        """Cắt lệnh xoay tại chỗ thành chuỗi xung quay/dừng (MAPPING).
-
-        Trả về lệnh thực sự gửi cho Pi ở thời điểm `now`. Lệnh khác left/right,
-        hoặc khi tắt xung (on/off <= 0), được giữ nguyên.
-        """
+        """Giữ nhịp xoay lớn và giảm độ dài xung khi Nav2 đảo chiều để chỉnh hướng."""
         on_sec = self.turn_pulse_on_sec
         off_sec = self.turn_pulse_off_sec
-        if motion not in ("left", "right") or on_sec <= 0.0 or off_sec <= 0.0:
-            self._turn_pulse_started = None
+        autonomous = self.robot_mode == 'NAVIGATION' and now >= self.manual_active_until
+        if on_sec <= 0.0 or off_sec <= 0.0 or motion not in ('left', 'right'):
+            if not autonomous or motion != 'stop':
+                self._turn_pulse_started = None
             return motion
-        if self._turn_pulse_started is None:
+        period = on_sec + off_sec
+        if self._turn_pulse_started is None or now - self._turn_pulse_requested_at >= 2 * period:
             self._turn_pulse_started = now
-        phase = (now - self._turn_pulse_started) % (on_sec + off_sec)
-        return motion if phase < on_sec else "stop"
+            self._turn_pulse_motion = self._turn_pulse_direction = motion
+            self._turn_pulse_correcting = False
+        self._turn_pulse_requested_at = now
+        if autonomous and motion != self._turn_pulse_direction:
+            self._turn_pulse_direction = motion
+            self._turn_pulse_motion = 'stop'
+            self._turn_pulse_correcting = True
+        if now - self._turn_pulse_started >= period:
+            self._turn_pulse_started = now
+            self._turn_pulse_motion = motion
+        if autonomous:
+            if motion != self._turn_pulse_motion:
+                return 'stop'
+            if self._turn_pulse_correcting:
+                on_sec *= 0.5
+        return motion if now - self._turn_pulse_started < on_sec else 'stop'
 
     def _is_straight_command(self) -> bool:
         motion = self.last_sent_udp_motion

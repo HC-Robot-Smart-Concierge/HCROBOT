@@ -265,6 +265,9 @@ def _read_map_layout(yaml_path: str) -> Optional[dict]:
         stats = Ros2RuntimeService._read_pgm_stats(Path(pgm_path))
         resolution = float(meta.get("resolution", 0.05))
         origin = meta.get("origin") or [0.0, 0.0, 0.0]
+        origin_yaw = float(origin[2]) if len(origin) > 2 else 0.0
+        free_thresh = float(meta.get("free_thresh", 0.196))
+        occupied_thresh = float(meta.get("occupied_thresh", 0.65))
     except Exception as exc:
         logger.warning("Bỏ qua map lỗi %s: %s", yaml_path, exc)
         return None
@@ -278,6 +281,10 @@ def _read_map_layout(yaml_path: str) -> Optional[dict]:
         "resolution": resolution,
         "origin_x": float(origin[0]),
         "origin_y": float(origin[1]),
+        "origin_yaw": origin_yaw,
+        "free_thresh": free_thresh,
+        "occupied_thresh": occupied_thresh,
+        "negate": bool(meta.get("negate", 0)),
         "width_m": round(stats["width"] * resolution, 3),
         "height_m": round(stats["height"] * resolution, 3),
         "image_file": os.path.basename(pgm_path),

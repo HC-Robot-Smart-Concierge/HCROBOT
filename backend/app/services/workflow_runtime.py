@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models.workflow import RobotWorkflow
 from app.models.workflow_run import WorkflowRun
 from app.repositories.workflow_repository import WorkflowRepository
-from app.schemas.workflow import WorkflowExecutionConfig
+from app.schemas.workflow import WorkflowExecutionConfig, WorkflowScreenReport
 from app.services.workflow_guest_hold import (
     apply_guest_report, clear_guest_hold, guest_control_fields, new_guest_state, run_phase, status_payload,
 )
@@ -23,6 +23,8 @@ from app.services.workflow_schedule import ZONE_OFFSETS
 
 logger = logging.getLogger(__name__)
 TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "SKIPPED"}
+SCREEN_STATUS_TTL = 18
+MAX_SCREEN_REPORTS = 128
 LEASE_SECONDS = 10.0
 CONTROL_INTERVAL_SECONDS = 1.0
 # Stop before the database's 25 s stale-owner recovery can release the robot.
@@ -85,6 +87,7 @@ class WorkflowRuntime:
         self.directory = self.root / 'output/runtime/workflow-runs'
         self.owner = uuid.uuid4().hex
         self.running = {}
+        self.screen_reports = {}
         self._can_execute = False
         self._can_execute_at = float('-inf')
         self.task = None
@@ -140,6 +143,56 @@ class WorkflowRuntime:
             if workflow_id:
                 query = query.where(WorkflowRun.workflow_id == workflow_id)
             return [run_view(r) for r in (await db.scalars(query)).all()]
+
+    def expire_screen_reports(self, now):
+        self.screen_reports = {
+            key: report for key, report in self.screen_reports.items()
+            if now - report[0] < SCREEN_STATUS_TTL
+        }
+
+    def report_screen(self, report: WorkflowScreenReport):
+        now = time.monotonic()
+        self.expire_screen_reports(now)
+        key = (report.source, report.screen_id)
+        previous = self.screen_reports.get(key)
+        if previous and report.sequence <= previous[1].sequence:
+            return
+        if previous is None and len(self.screen_reports) >= MAX_SCREEN_REPORTS:
+            oldest = min(self.screen_reports, key=lambda key: self.screen_reports[key][0])
+            del self.screen_reports[oldest]
+        self.screen_reports[key] = (now, report)
+
+    async def current_workflows(self):
+        async with self.sessions() as db:
+            run = await db.scalar(select(WorkflowRun).where(
+                WorkflowRun.active_robot_id == 'RC-001',
+                WorkflowRun.status.in_(['PENDING', 'RUNNING', 'CANCELLING']),
+            ))
+        robot = None
+        if run:
+            steps = run.payload.get('steps') or []
+            index = run.current_step_index if run.status != 'PENDING' else None
+            step = steps[index] if index is not None and 0 <= index < len(steps) else {}
+            robot = {
+                'workflow_id': run.workflow_id, 'workflow_name': run.name, 'status': run.status,
+                'step_index': index, 'step_title': step.get('title'),
+            }
+
+        self.expire_screen_reports(time.monotonic())
+        result = {'robot': robot}
+        for source in ('kiosk', 'phone_test'):
+            reports = (entry for entry in self.screen_reports.values() if entry[1].source == source)
+            latest = max(reports, key=lambda entry: (bool(entry[1].workflow_id), entry[0]), default=None)
+            if latest is None:
+                result[source] = None
+            else:
+                report = latest[1]
+                result[source] = {
+                    'workflow_id': report.workflow_id, 'workflow_name': report.workflow_name,
+                    'status': 'RUNNING' if report.workflow_id else 'IDLE',
+                    'step_index': report.step_index, 'step_title': report.step_title,
+                }
+        return result
 
     async def cancel(self, run_id):
         item = self.running.get(run_id)

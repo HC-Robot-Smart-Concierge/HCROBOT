@@ -1,12 +1,21 @@
 """Exact drawn-route following: samples stay on the admin's segments, progress is monotonic."""
 
+import ast
 import math
 import os
 import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ros2_configs"))
 
-from drawn_route import advance, densify, reached_end, samples_ahead  # noqa: E402
+from drawn_route import (  # noqa: E402
+    WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end,
+)
+from workflow_navigation_logic import route_pose_targets  # noqa: E402
 
 
 def pts(*xy, last_yaw=None):
@@ -74,3 +83,122 @@ def test_samples_ahead_window_and_end_check():
     assert ahead and all(0.25 - 1e-9 <= s[0] <= 0.75 + 1e-9 for s in ahead)
     assert reached_end(samples, (1.0, 0.8))
     assert not reached_end(samples, (1.0, 0.5))
+
+
+def executor_methods(clock):
+    source = Path(__file__).resolve().parents[1] / 'ros2_configs' / 'workflow_executor.py'
+    tree = ast.parse(source.read_text(encoding='utf-8'))
+    executor = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Executor')
+    methods = [node for node in executor.body if isinstance(node, ast.FunctionDef) and node.name in (
+        '_follow_drawn_route', '_wait_drawn_path_clear', 'on_collision_wait_cancel',
+    )]
+    scope = dict(globals(), time=SimpleNamespace(monotonic=clock),
+                 GoalStatus=SimpleNamespace(STATUS_SUCCEEDED=4, STATUS_CANCELED=5),
+                 goal_cell_allowed=lambda *_: True, ROUTE_ENTRY_TOLERANCE_M=.25,
+                 INVALID_CONTROLLER=101, NO_VALID_CONTROL=106, FAILED_TO_MAKE_PROGRESS=105,
+                 BLOCKED_WAIT_SEC=20, ROUTE_RESUMED_DISTANCE_M=.06, MAX_ABORTS_WITHOUT_PROGRESS=3)
+    exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), 'exec'), scope)
+    return scope
+
+
+@pytest.mark.parametrize('start_away', [False, True])
+def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_return(start_away):
+    points = [(0, 0), (.8, 0), (.8, .95), (0, .95), (0, 0)] * 2
+    steps = [{'params': point} for point in pts(*points, last_yaw=0)]
+    targets = route_pose_targets(steps)
+    samples = densify(targets)
+    robot_index = 0
+    windows = []
+    at_entry = not start_away
+
+    def move_to_entry(target):
+        nonlocal at_entry
+        assert not windows
+        assert (target['target_x'], target['target_y'], target['target_yaw']) == (0, 0, 0)
+        at_entry = True
+
+    def drive_one_sample():
+        nonlocal robot_index
+        robot_index += 1
+
+    def send_path(path, deadline):
+        assert at_entry
+        if windows:
+            assert robot_index < windows[-1], 'extend the path while the prior goal is still running'
+        assert path[0] == samples[robot_index]
+        goal_index = samples.index(path[-1])
+        windows.append(goal_index)
+        return SimpleNamespace(done=lambda: robot_index == goal_index,
+                               result=lambda: SimpleNamespace(status=4))
+
+    scope = executor_methods(lambda: 100)
+    worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
+                             index=0, goal=None, _wait_action_server=Mock(),
+                             _route_robot_xy=lambda: samples[robot_index][:2] if at_entry else (-1.16, 0),
+                             move=Mock(side_effect=move_to_entry), emit=Mock(),
+                             _send_follow_path=send_path, spin_checked=drive_one_sample,
+                             _advance_route_progress=Mock(), _refresh_active_goals=Mock())
+
+    scope['_follow_drawn_route'](worker, steps)
+
+    assert worker.move.call_count == int(start_away)
+    assert windows == sorted(set(windows))
+    assert windows[0] < next(i for i, sample in enumerate(samples) if sample[3] >= 4)
+    assert robot_index == windows[-1] == len(samples) - 1
+    completed = [call.args[0] for call in worker._advance_route_progress.call_args_list]
+    assert completed == sorted(completed)
+    assert completed[-1] == len(steps) - 1
+
+
+@pytest.mark.parametrize('blocked_for, stopped_at', [(6, None), (30, None), (30, 2.5)])
+def test_collision_retries_share_one_wait_budget_and_resume_same_route(blocked_for, stopped_at):
+    steps = [{'params': point} for point in pts((0, 0), (.75, 0), last_yaw=0)]
+    samples = densify(route_pose_targets(steps))
+    now, robot_index = 100.0, 0
+    sent_at = []
+    driving = False
+    scope = executor_methods(lambda: now)
+
+    def spin():
+        nonlocal now, robot_index
+        now += .25
+        worker.costmap_at = now
+        if stopped_at is not None and now >= 100 + stopped_at:
+            scope['on_collision_wait_cancel'](worker, None)
+        if worker.interrupted:
+            raise RuntimeError('Đã nhận yêu cầu dừng')
+        if driving:
+            robot_index += 1
+
+    def send_path(path, _deadline):
+        nonlocal driving
+        sent_at.append(now)
+        assert path == samples
+        if now < 100 + blocked_for:
+            failure = SimpleNamespace(status=6, result=SimpleNamespace(error_code=106, error_msg=''))
+            return SimpleNamespace(done=lambda: True, result=lambda: failure)
+        driving = True
+        return SimpleNamespace(done=lambda: robot_index == len(samples) - 1,
+                               result=lambda: SimpleNamespace(status=4))
+
+    worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
+                             index=0, goal=None, interrupted=False, _wait_action_server=Mock(),
+                             _route_robot_xy=lambda: samples[robot_index][:2], emit=Mock(),
+                             _send_follow_path=send_path, spin_checked=spin,
+                             _advance_route_progress=Mock(), _refresh_active_goals=Mock())
+    worker._wait_drawn_path_clear = lambda *args: scope['_wait_drawn_path_clear'](worker, *args)
+
+    if stopped_at is not None:
+        with pytest.raises(RuntimeError, match='yêu cầu dừng'):
+            scope['_follow_drawn_route'](worker, steps)
+        assert sent_at[-1] < 100 + stopped_at
+    elif blocked_for > 20:
+        with pytest.raises(RuntimeError, match='sau 20 giây'):
+            scope['_follow_drawn_route'](worker, steps)
+        assert now == 120 and len(sent_at) == 20
+    else:
+        scope['_follow_drawn_route'](worker, steps)
+        assert sent_at[-1] == 106 and len(sent_at) > 4
+        assert robot_index == len(samples) - 1
+    assert [call.args[0] for call in worker.emit.call_args_list].count('STEP_RETRY') == 1
+    assert not worker.route_collision_waiting

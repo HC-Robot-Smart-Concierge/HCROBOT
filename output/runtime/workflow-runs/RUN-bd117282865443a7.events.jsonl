@@ -1,0 +1,3 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1795863481.6240923}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1795863481.6302063}
+{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 0, "round_index": 0, "at": 1795863519.752467}

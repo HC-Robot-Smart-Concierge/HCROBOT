@@ -1,0 +1,5 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1795974212.7728472}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1795974212.8076115}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1795974212.8107984}
+{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 0, "round_index": 0, "at": 1795974256.4234197}
+{"type": "FAILED", "message": "Các nhánh của đường vẽ quá sát nhau để phân biệt chặng. Giãn tuyến rồi chạy lại.", "step_index": 0, "round_index": 0, "at": 1795974257.4444838}

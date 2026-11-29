@@ -15,6 +15,7 @@ from app.models.workflow import RobotWorkflow
 from app.models.workflow_run import WorkflowRun
 from app.models.map import Zone
 from app.repositories.workflow_repository import WorkflowRepository
+from app.schemas.workflow import WorkflowScreenReport
 from app.services.workflow_runtime import WorkflowRuntime, due_slot, atomic_json
 from app.services.workflow_plan import physical_plan
 
@@ -66,6 +67,50 @@ async def enqueue(runtime, slot=None):
     async with runtime.sessions() as db:
         repo = WorkflowRepository(db)
         return await runtime.enqueue(await repo.get_by_id('patrol'), repo, slot=slot)
+
+
+@pytest.mark.asyncio
+async def test_current_workflows_tracks_the_active_robot_run(runtime):
+    assert (await runtime.current_workflows())['robot'] is None
+    queued = await enqueue(runtime)
+    pending = (await runtime.current_workflows())['robot']
+    assert pending == {
+        'workflow_id': 'patrol', 'workflow_name': 'Patrol', 'status': 'PENDING',
+        'step_index': None, 'step_title': None,
+    }
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, queued['id'])
+        run.status = 'RUNNING'
+        await db.commit()
+    active = (await runtime.current_workflows())['robot']
+    assert active == {**pending, 'status': 'RUNNING', 'step_index': 0, 'step_title': 'A'}
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, queued['id'])
+        run.status = 'COMPLETED'
+        run.active_robot_id = None
+        await db.commit()
+    assert (await runtime.current_workflows())['robot'] is None
+
+
+@pytest.mark.asyncio
+async def test_screen_workflows_distinguish_phone_tests_and_expire(runtime, monkeypatch):
+    import app.services.workflow_runtime as module
+    monotonic = Mock(return_value=100)
+    monkeypatch.setattr(module, 'time', SimpleNamespace(monotonic=monotonic))
+    live = WorkflowScreenReport(screen_id='kiosk-1', source='kiosk', sequence=1, workflow_id='ads', step_index=0)
+    runtime.report_screen(live)
+    runtime.report_screen(WorkflowScreenReport(screen_id='kiosk-2', source='kiosk', sequence=1))
+    runtime.report_screen(WorkflowScreenReport(screen_id='test-1', source='phone_test', sequence=1, workflow_id='phone'))
+    current = await runtime.current_workflows()
+    assert current['robot'] is None
+    assert current['kiosk']['workflow_id'] == 'ads'
+    assert current['kiosk']['step_index'] == 0
+    assert current['phone_test']['workflow_id'] == 'phone'
+    runtime.report_screen(WorkflowScreenReport(screen_id='kiosk-1', source='kiosk', sequence=2))
+    runtime.report_screen(live)
+    assert (await runtime.current_workflows())['kiosk']['status'] == 'IDLE'
+    monotonic.return_value += module.SCREEN_STATUS_TTL
+    assert await runtime.current_workflows() == {'robot': None, 'kiosk': None, 'phone_test': None}
 
 
 def supervised_item(runtime):

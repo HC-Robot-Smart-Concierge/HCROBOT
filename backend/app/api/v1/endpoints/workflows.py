@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from typing import List
@@ -5,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.models.workflow import RobotWorkflow
-from app.repositories import WorkflowRepository, get_workflow_repository
+from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
 from app.schemas.workflow import (
     WorkflowResponse,
     WorkflowCreate,
@@ -15,6 +16,7 @@ from app.schemas.workflow import (
     WorkflowSchedulePreviewRequest,
     WorkflowExecutionConfig,
     WorkflowGuestReport,
+    WorkflowScreenReport,
     WorkflowRouteBindingRequest,
 )
 
@@ -24,6 +26,25 @@ router = APIRouter()
 from app.api.v1.endpoints.default_workflows import CORE_WORKFLOWS, upgrade_legacy_move_step, upgrade_guest_service_steps
 
 _workflows_seeded = False
+
+
+async def validate_route_geometry(route, repo):
+    from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
+    from app.services.physical_route_geometry import lock_route_geometry, route_keepout_overlap, validate_route_wall_clearance
+
+    try:
+        map_id = ros2_runtime_service.normalize_map_name(route.map_id)
+        await asyncio.to_thread(validate_route_wall_clearance, route.points, ros2_runtime_service.maps_dir / f'{map_id}.yaml')
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (OSError, KeyError, TypeError, Ros2RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail='Chưa đọc được bản đồ đã lưu để kiểm tra điểm tuyến.') from exc
+
+    await lock_route_geometry(repo.db, map_id)
+    for zone in await MapRepository(repo.db).list_zones(map_id):
+        overlap = route_keepout_overlap(route.points, zone)
+        if overlap:
+            raise HTTPException(status_code=422, detail=f'Không thể lưu tuyến: {overlap} chạm vùng cấm “{zone.name}”.')
 
 
 async def validated_route_steps(steps, repo):
@@ -104,6 +125,8 @@ async def create_or_save_workflow(
     # Convert steps models to plain dicts for JSON column
     steps_data = [s.model_dump() if hasattr(s, "model_dump") else s for s in payload.steps]
     await validate_saved_steps(steps_data, payload.execution_config, payload.is_active, repo)
+    if payload.execution_config.route:
+        await validate_route_geometry(payload.execution_config.route, repo)
 
     if existing:
         existing.name = payload.name
@@ -149,6 +172,8 @@ async def update_workflow(
         [s.model_dump() for s in payload.steps] if payload.steps is not None else existing.steps or [],
         effective_config, effective_active, repo,
     )
+    if payload.execution_config and effective_config.route:
+        await validate_route_geometry(effective_config.route, repo)
 
     if payload.name is not None:
         existing.name = payload.name
@@ -194,6 +219,8 @@ async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRoute
     if route.map_id != payload.map_id:
         raise HTTPException(status_code=422, detail="Tuyến không thuộc map đang cấu hình")
     step['params'] = {**(step.get('params') or {}), 'route_id': template.id, 'map_id': route.map_id}
+    if payload.repeat_count is not None:
+        step['params']['repeat_count'] = payload.repeat_count
     config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
     await validate_saved_steps(steps, config, workflow.is_active, repo)
     workflow.steps = steps
@@ -229,6 +256,19 @@ from app.services.notification_manager import notification_manager
 async def recent_workflow_runs(workflow_id: str = None):
     from app.services.workflow_runtime import workflow_runtime
     return await workflow_runtime.list_runs(workflow_id)
+
+
+@router.get("/runs/current", summary="Workflow hiện tại trên xe và màn hình robot")
+async def current_workflows():
+    from app.services.workflow_runtime import workflow_runtime
+    return await workflow_runtime.current_workflows()
+
+
+@router.post("/runs/screen-status", summary="Màn hình robot cập nhật bước workflow hiện tại")
+async def report_screen_workflow(payload: WorkflowScreenReport):
+    from app.services.workflow_runtime import workflow_runtime
+    workflow_runtime.report_screen(payload)
+    return {"status": "ok"}
 
 
 @router.post("/runs/guest", summary="Màn hình robot báo khách: dừng xe, giữ xe, hoặc cho xe đi tiếp")

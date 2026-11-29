@@ -67,6 +67,32 @@ export function laserPointToMap(point, pose) {
 // TURN_CLEARANCE_RADIUS_M, frontier_explorer goal_clearance_m) cho ca sai so o costmap.
 export const TURN_CLEARANCE_M = 0.25;
 
+export function routePointWallViolation(point, map, image) {
+  if (!image) return 'Chờ tải bản đồ đã lưu để kiểm tra khoảng hở với tường.';
+  const yaw = map.originYaw ?? 0;
+  const dx = point.x - map.originX, dy = point.y - map.originY;
+  const x = (dx * Math.cos(yaw) + dy * Math.sin(yaw)) / map.resolution;
+  const y = (-dx * Math.sin(yaw) + dy * Math.cos(yaw)) / map.resolution;
+  const col = Math.floor(x), row = Math.floor(y);
+  const occupancy = (cx, cy) => {
+    const value = image.data[4 * ((image.height - 1 - cy) * image.width + cx)] / 255;
+    return map.negate ? value : 1 - value;
+  };
+  if (col < 0 || row < 0 || col >= image.width || row >= image.height
+    || occupancy(col, row) >= (map.freeThreshold ?? 0.196)) {
+    return 'Chọn điểm tuyến trong ô trống đã quét trên bản đồ.';
+  }
+  const radius = TURN_CLEARANCE_M / map.resolution;
+  for (let gy = Math.max(0, Math.floor(y - radius)); gy < Math.min(image.height, Math.floor(y + radius) + 1); gy += 1) {
+    for (let gx = Math.max(0, Math.floor(x - radius)); gx < Math.min(image.width, Math.floor(x + radius) + 1); gx += 1) {
+      if (occupancy(gx, gy) <= (map.occupiedThreshold ?? 0.65)) continue;
+      const gap = Math.hypot(Math.max(gx - x, x - gx - 1, 0), Math.max(gy - y, y - gy - 1, 0));
+      if (gap < radius) return 'Điểm tuyến quá sát tường hoặc vật cản. Chừa ít nhất 25 cm.';
+    }
+  }
+  return null;
+}
+
 // Khoang cach (m) tu (x, y) toi TAM o vat can that (100 = tuong / vung cam han) gan nhat trong
 // ban kinh radiusM; khong co o nao (hoac khong co costmap) => Infinity. O 1..99 (dem inflation)
 // khong tinh: do chi la chi phi, khong phai vat can.

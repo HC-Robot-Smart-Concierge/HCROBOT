@@ -7,8 +7,12 @@ controller as-is; the executor waits when an obstacle sits on it instead of re-r
 """
 
 import math
+from bisect import bisect_right
 
 SPACING_M = 0.05
+WINDOW_HANDOFF_M = 0.55
+WINDOW_LENGTH_M = 1.4
+GOAL_CLEARANCE_M = 0.35
 
 
 def densify(targets, spacing=SPACING_M, start=None):
@@ -65,6 +69,37 @@ def advance(samples, robot, current, lookahead=40, max_offset=0.5):
         if d < best_d:
             best, best_d = i, d
     return best if best_d <= max_offset else current
+
+
+def arc_lengths(samples):
+    lengths = [0.0]
+    for a, b in zip(samples, samples[1:]):
+        lengths.append(lengths[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    return lengths
+
+
+def tracking_window_end(samples, lengths, start, robot):
+    """Exclusive end of a short path whose goal is clear of earlier passes.
+
+    Nav2 checks position/yaw against the path's last pose, even if that pose
+    occurs again later in a loop. Leave room to replace temporary goals before
+    the controller starts slowing down or aligning to their headings.
+    """
+    if len(samples) == 1:
+        return 1
+    limit = bisect_right(lengths, lengths[start] + WINDOW_LENGTH_M)
+    for end in range(limit - 1, start, -1):
+        remaining = lengths[end] - lengths[start]
+        x, y = samples[end][:2]
+        if end < len(samples) - 1 and remaining <= WINDOW_HANDOFF_M:
+            break
+        if remaining > WINDOW_HANDOFF_M and math.hypot(x - robot[0], y - robot[1]) <= GOAL_CLEARANCE_M:
+            continue
+        prior_end = bisect_right(lengths, lengths[end] - WINDOW_HANDOFF_M, lo=start)
+        if all(math.hypot(x - samples[i][0], y - samples[i][1]) > GOAL_CLEARANCE_M
+               for i in range(start, prior_end)):
+            return end + 1
+    return start
 
 
 def samples_ahead(samples, current, near_m=0.25, far_m=0.75):

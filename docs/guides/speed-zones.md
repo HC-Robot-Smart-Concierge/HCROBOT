@@ -8,7 +8,7 @@
    **Lưu**. Giá trị hợp lệ: 0.01–1.00 m/s, độ phân giải 0.01 m/s. Vùng mới mặc định
    0.18 m/s. Các vùng chồng nhau áp dụng mức thấp nhất.
 4. Vùng hiện màu vàng/cam, nhãn luôn có `≤ … m/s`, kể cả khi vùng có tên riêng.
-   Phần telemetry hiển thị giới hạn Nav2 đã phát và tốc độ odometry đo được.
+   Phần telemetry hiển thị giới hạn bridge đang áp dụng và tốc độ odometry đo được.
 5. Trong Foxglove, chọn frame `map` và bật `/speed_zone_markers` ở panel 3D.
    Marker màu vàng và nhãn m/s được tạo từ **mask Nav2 đã nạp**, không từ hình vẽ
    chưa lưu trên frontend. Có thể xem thêm `/speed_filter_mask`, `/speed_limit`,
@@ -25,19 +25,22 @@ Nav2 SpeedFilter xét **tâm robot** trong mask. Mã hóa mask raw: `18` tương
 trở lại giới hạn bình thường của controller.
 [Tài liệu SpeedFilter của Nav2 Jazzy](https://docs.nav2.org/jazzy/configuration_and_development/configuration_guide/core_servers/costmap_2d/costmap_filters/speed_filter/).
 
-Bridge xe thật đọc `/speed_limit` và giới hạn PWM sau khi chuyển đổi lệnh Nav2,
-để sàn PWM không tự nâng tốc độ vượt mức đặt. Với cấu hình hiện tại, sàn chạy thẳng
-35% × 0.0048 m/s/% tương đương khoảng **0.168 m/s**. Đặt 0.12 m/s sẽ làm bridge
-gửi **stop**, thay vì tự chạy ở sàn motor. Giao diện cảnh báo khi nhận trạng thái
-`speed_limit_below_motor_floor`. Khi cua, nếu không thể giữ tỷ lệ tốc độ hai bánh
-mà vẫn đạt sàn motor và giới hạn vùng, bridge cũng dừng. Xoay tại chỗ không có
-vận tốc tịnh tiến nên không bị giới hạn bởi phần cap PWM này.
+Bridge xe thật dùng vị trí `base_link` trên mask `/speed_filter_mask` để giới hạn
+PWM sau khi chuyển đổi lệnh Nav2. Giới hạn có hiệu lực ngay cả khi xe đã đứng
+trong vùng lúc bridge kết nối. Khi chưa đọc được vị trí trên mask, bridge dùng
+`/speed_limit` và giữ giới hạn chặt hơn đã áp dụng nếu TF tạm thời gián đoạn.
+Với cấu hình Navigation mặc định, sàn chạy thẳng 35% × 0.0035 m/s/% tương đương
+khoảng **0.1225 m/s**. Mức này làm tròn thành 0.12 m/s theo độ phân giải của mask.
+Nếu cặp PWM thấp nhất giữ được tỷ lệ tốc độ hai bánh vẫn cao hơn giới hạn sau khi
+làm tròn, bridge gửi **stop** và giao diện hiển thị cảnh báo từ
+`speed_limit_below_motor_floor`. Xoay tại chỗ có vận tốc tịnh tiến bằng 0.
 
-Đây là giới hạn **lệnh PWM dựa trên hệ số hiệu chỉnh**, chưa phải điều khiển tốc độ
-vòng kín bằng encoder. Tốc độ thật phụ thuộc pin, tải và mặt sàn; cần xác minh trên
-xe trước khi kết luận giới hạn vận tốc thực tế. Mô phỏng tiếp tục dùng SpeedFilter
-của Nav2, không đi qua bridge PWM. Điều khiển trực tiếp Pi ngoài ROS2 không đi qua
-giới hạn này.
+Trong vùng, bridge gửi liên tục cặp PWM đã giới hạn khi nhận lệnh di chuyển.
+Giới hạn PWM dựa trên hệ số hiệu chuẩn motor. Tốc độ thực tế đo bằng odometry
+có thể thay đổi theo tải và mặt sàn. Bridge giữ xe dừng nếu thiếu mẫu encoder
+hợp lệ.
+Mô phỏng tiếp tục dùng SpeedFilter của Nav2. Điều khiển trực tiếp Pi ngoài ROS2
+không đi qua giới hạn này.
 
 ## Kiểm chứng
 

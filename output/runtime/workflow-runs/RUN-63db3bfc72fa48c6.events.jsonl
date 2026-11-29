@@ -1,0 +1,9 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1795974970.7117612}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1795974970.722076}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1795974970.7255259}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1795974980.4438708}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1795974980.4452558}
+{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 1, "round_index": 0, "at": 1795974997.4448833}
+{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 1, "round_index": 0, "at": 1795974999.770304}
+{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 1, "round_index": 0, "at": 1795975033.9817874}
+{"type": "FAILED", "message": "Không đi tiếp được trên đường vẽ sau nhiều lần thử. Nav2 status=4", "step_index": 1, "round_index": 0, "at": 1795975039.4188192}

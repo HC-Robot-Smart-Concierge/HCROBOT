@@ -1,4 +1,4 @@
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -12,6 +12,12 @@ class ChatRequest(BaseModel):
     room_number: Optional[str] = Field(None, description="Số phòng khai báo nếu có")
     age_group: Optional[str] = Field("adult", description="Độ tuổi ước tính của khách: child, teen, young_adult, middle_aged, senior")
     gender: Optional[str] = Field("unknown", description="Giới tính ước tính của khách: male, female, unknown")
+
+
+class ServiceRecommendationsRequest(BaseModel):
+    language: Literal["vi-VN", "en-US"] = "vi-VN"
+    age_group: Literal["unknown", "child", "teen", "young_adult", "adult", "middle_aged", "senior"] = "unknown"
+    gender: Literal["unknown", "male", "female"] = "unknown"
 
 
 class ChatResponse(BaseModel):

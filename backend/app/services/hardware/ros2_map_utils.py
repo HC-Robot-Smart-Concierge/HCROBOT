@@ -220,20 +220,20 @@ def build_speed_pixels(
     pixels = bytearray(grid[0] * grid[1])
     count = 0
     for z in zones:
-        if str(z.get("type", "")).upper() != "SPEED_ZONE":
+        if str(z.get("type", "")).upper() not in {"SPEED_ZONE", "SLOW_SPEED"}:
             continue
         try:
             limit = float(z.get("speed_limit") or 0.0)
         except (TypeError, ValueError):
             limit = 0.0
-        if limit <= 0.0:
+        if not math.isfinite(limit) or not 0.01 <= limit <= 1.0:
             logger.warning(
                 "Bỏ vùng giới hạn tốc độ '%s': speed_limit=%r không hợp lệ",
                 z.get("name") or z.get("id"),
                 z.get("speed_limit"),
             )
             continue
-        value = max(1, min(100, round(limit * 100)))
+        value = math.floor(limit * 100 + 1e-9)
         count += 1
         for i, _d in zone_cells(z, margin_m, grid):
             if pixels[i] == 0 or value < pixels[i]:

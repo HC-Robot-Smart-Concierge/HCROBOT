@@ -12,3 +12,5 @@ point_in_zone = _geometry.point_in_zone
 zone_points = _geometry.zone_points
 points_bounds = _geometry.points_bounds
 distance_to_polygon = _geometry.distance_to_polygon
+segment_distance = _geometry.segment_distance
+segments_intersect = _geometry.segments_intersect

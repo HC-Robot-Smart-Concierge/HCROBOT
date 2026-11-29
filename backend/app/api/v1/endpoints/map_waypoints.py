@@ -5,9 +5,12 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.repositories import MapRepository, get_map_repository
+from app.repositories import MapRepository, WorkflowRepository, get_map_repository
+from app.repositories.map_repository import LEGACY_MAP_ALIASES, LEGACY_MAP_ID
 from app.schemas.map import Waypoint, ZoneSchema
-from app.services.zone_geometry import point_in_zone
+from app.schemas.workflow import WorkflowRoute
+from app.services.physical_route_geometry import lock_route_geometry, route_keepout_overlap
+from app.services.zone_geometry import point_in_zone, zone_points
 
 from .map_world_sync import ensure_default_zones, sync_all_waypoints_from_db_to_world_and_sim
 
@@ -115,6 +118,25 @@ async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository)
     conflict = await _zone_endpoint_conflict(zone, repo)
     if conflict:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=conflict)
+
+    if (zone.type or 'KEEP_OUT') == 'KEEP_OUT':
+        existing = await repo.get_zone_by_id(zone_id)
+        stored_map = (existing.map_id if existing else None) or LEGACY_MAP_ID
+        map_id = zone.map_id or stored_map
+        if map_id in LEGACY_MAP_ALIASES:
+            map_id = LEGACY_MAP_ID
+        await lock_route_geometry(repo.db, map_id)
+        if stored_map in LEGACY_MAP_ALIASES:
+            stored_map = LEGACY_MAP_ID
+        if not (existing and stored_map == map_id and (existing.type or 'KEEP_OUT') == 'KEEP_OUT'
+                and zone_points(existing) == zone_points(zone)):
+            for workflow in await WorkflowRepository(repo.db).list_routes_for_map(map_id):
+                route = WorkflowRoute.model_validate(workflow.execution_config['route'])
+                overlap = route_keepout_overlap(route.points, zone)
+                if overlap:
+                    raise HTTPException(status_code=409, detail=(
+                        f'Vùng cấm “{zone.name}” chạm {overlap} của tuyến “{workflow.name}”. '
+                        'Hãy chỉnh vị trí vùng hoặc sửa tuyến trước.'))
 
     saved = await repo.save_or_update_zone(
         id=zone_id,

@@ -107,6 +107,28 @@ export function polygonEdgeDistance(point, vertices) {
   return Math.min(...vertices.map((a, i) => segmentDistance(point, a, vertices[(i + 1) % vertices.length])));
 }
 
+const KEEPOUT_HARD_MARGIN_M = 0.05; // same padding as the Nav2 keepout mask
+
+export function routeKeepoutOverlap(points, zone) {
+  if (zone?.type !== 'KEEP_OUT') return null;
+  const { nw, ne, se, sw } = zoneCorners(zone);
+  const polygon = isPolygonZone(zone) ? zone.vertices : [nw, ne, se, sw];
+  const pointIndex = points.findIndex((p) => isPointInZone(p.x, p.y, zone)
+    || polygonEdgeDistance(p, polygon) <= KEEPOUT_HARD_MARGIN_M);
+  if (pointIndex >= 0) return `điểm ${pointIndex + 1}`;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1], b = points[i];
+    const touches = polygon.some((c, index) => {
+      const d = polygon[(index + 1) % polygon.length];
+      return segmentsIntersect(a, b, c, d) || Math.min(
+        segmentDistance(c, a, b), segmentDistance(d, a, b), segmentDistance(a, c, d), segmentDistance(b, c, d),
+      ) <= KEEPOUT_HARD_MARGIN_M;
+    });
+    if (touches) return `chặng ${i}–${i + 1}`;
+  }
+  return null;
+}
+
 const round2 = (v) => Math.round(v * 100) / 100;
 export const normalizeZoneYaw = (value) => ((Number(value) || 0) % 360 + 540) % 360 - 180;
 

@@ -18,7 +18,7 @@ export async function fetchWaypoints(mapId = null) {
 async function errorFromResponse(res, fallback) {
   const body = await res.json().catch(() => null);
   const detail = typeof body?.detail === 'string' ? body.detail : null;
-  return new Error(detail || fallback);
+  return Object.assign(new Error(detail || fallback), { status: res.status });
 }
 
 export async function saveWaypoint(waypoint) {
@@ -164,11 +164,11 @@ export async function cancelWorkflowRun(runId) {
   return res.json();
 }
 
-export async function bindWorkflowRoute(workflowId, stepId, route, expectedRouteId) {
+export async function bindWorkflowRoute(workflowId, stepId, route, expectedRouteId, repeatCount) {
   const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepId)}/route`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ route_id: route.id, map_id: route.execution_config.route.map_id,
-      expected_route_id: expectedRouteId || null }),
+      expected_route_id: expectedRouteId || null, repeat_count: repeatCount ?? undefined }),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không gán được tuyến vào bước workflow');
   return res.json();

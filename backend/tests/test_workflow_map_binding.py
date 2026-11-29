@@ -1,11 +1,31 @@
 """Workflow-first setup: save a template, then assign map parameters to its steps."""
 from copy import deepcopy
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
+from app.api.v1.endpoints import map_waypoints, workflows
 from app.api.v1.endpoints.workflows import router, get_workflow_repository
 from app.models.workflow import RobotWorkflow
+from app.repositories import get_map_repository
+from app.services import physical_route_geometry
+from app.services.hardware.ros2_map_utils import build_speed_pixels
+from app.services.hardware.ros2_runtime_service import ros2_runtime_service
+
+
+def test_speed_mask_covers_legacy_zones_and_keeps_strictest_limit():
+    area = {'x': 1.5, 'y': 1.5, 'width': 1.0, 'height': 1.0}
+    grid = (3, 3, 1, 0, 0)
+    zones = [
+        {**area, 'type': 'SLOW_SPEED', 'speed_limit': .129},
+        {**area, 'type': 'SPEED_ZONE', 'speed_limit': .24},
+        {**area, 'type': 'SPEED_ZONE', 'speed_limit': float('nan')},
+    ]
+    pixels, count = build_speed_pixels(zones, grid, margin_m=0)
+    assert count == 2
+    assert list(pixels) == [0, 0, 0, 0, 12, 0, 0, 0, 0]
 
 
 class MemoryRepository:
@@ -73,6 +93,17 @@ async def test_save_template_first_bind_each_step_then_activate(setup):
         assert body['is_active'] is False
         assert (await client.put('/workflows/template', json={'is_active': True})).status_code == 422
 
+        binding = {'route_id': 'route-a', 'map_id': 'map_a', 'expected_route_id': 'route-a'}
+        for invalid_count in (0, 101, '4'):
+            invalid = await client.put('/workflows/template/steps/outbound/route',
+                                       json={**binding, 'repeat_count': invalid_count})
+            assert invalid.status_code == 422
+        updated = await client.put('/workflows/template/steps/outbound/route',
+                                   json={**binding, 'repeat_count': 4})
+        assert updated.status_code == 200, updated.text
+        assert updated.json()['steps'][0]['params']['repeat_count'] == 4
+        assert updated.json()['execution_config']['repeat_count'] == 3
+
         second = await client.put('/workflows/template/steps/return/route', json={
             'route_id': 'route-a', 'map_id': 'map_a', 'expected_route_id': None})
         assert second.status_code == 200, second.text
@@ -120,3 +151,50 @@ async def test_active_template_is_rejected_but_disabled_schedule_can_be_drafted_
         data['execution_config']['schedules'] = []
         assert (await client.post('/workflows', json=data)).status_code == 200
         assert (await client.put('/workflows/template', json={'is_active': True})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_route_and_keepout_saves_reject_conflicts_in_both_directions(setup, tmp_path, monkeypatch):
+    app, repo = setup
+    repo.db = object()
+    repo.list_routes_for_map = AsyncMock(side_effect=lambda name: [item for item in repo.items.values()
+        if ((item.execution_config or {}).get('route') or {}).get('map_id') == name])
+    zone = dict(id='wall', name='Khu kỹ thuật', type='KEEP_OUT', map_id='lab',
+                x=1.5, y=1.5, width=.4, height=.4)
+    zones = [SimpleNamespace(**zone)]
+    map_repo = SimpleNamespace(db=repo.db, list_zones=AsyncMock(return_value=zones),
+                               list_waypoints=AsyncMock(return_value=[]), get_zone_by_id=AsyncMock(return_value=None),
+                               save_or_update_zone=AsyncMock())
+    lock = AsyncMock()
+    monkeypatch.setattr(physical_route_geometry, 'lock_route_geometry', lock)
+    monkeypatch.setattr(map_waypoints, 'lock_route_geometry', lock)
+    monkeypatch.setattr(map_waypoints, 'WorkflowRepository', lambda _: repo)
+    monkeypatch.setattr(workflows, 'MapRepository', lambda _: map_repo)
+    monkeypatch.setattr(ros2_runtime_service, 'maps_dir', tmp_path)
+    (tmp_path / 'lab.yaml').write_text('image: lab.pgm\nresolution: .1\norigin: [0, 0, 0]\n')
+    pixels = bytearray([254] * 900)
+    pixels[(29 - 4) * 30 + 5] = 0  # occupied cell at x=0.5..0.6, y=0.4..0.5
+    (tmp_path / 'lab.pgm').write_bytes(b'P5\n30 30\n255\n' + pixels)
+    app.include_router(map_waypoints.router, prefix='/map')
+    app.dependency_overrides[get_map_repository] = lambda: map_repo
+
+    def payload(a, b):
+        points = [dict(id=str(i), name=str(i), x=x, y=y) for i, (x, y) in enumerate((a, b), 1)]
+        return dict(id='my-route', name='Tuyến kiểm tra', trigger_type='MANUAL', steps=[],
+                    execution_config={'route': {'map_id': 'lab', 'points': points}})
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        near_wall = await client.post('/workflows', json=payload((.7, .45), (2.3, .8)))
+        assert near_wall.status_code == 422 and '25 cm' in near_wall.json()['detail']
+        inside = await client.post('/workflows', json=payload((1.5, 1.5), (2.3, 1.5)))
+        assert inside.status_code == 422 and 'điểm 1' in inside.json()['detail']
+        crossing = await client.post('/workflows', json=payload((.7, 1.5), (2.3, 1.5)))
+        assert crossing.status_code == 422 and 'chặng 1–2' in crossing.json()['detail']
+        zones.clear()
+        saved = await client.post('/workflows', json=payload((.7, 1.5), (2.3, 1.5)))
+        assert saved.status_code == 200, saved.text
+        cover_point = await client.post('/map/zones', json={**zone, 'x': .7})
+        assert cover_point.status_code == 409 and 'điểm 1' in cover_point.json()['detail']
+        cover_leg = await client.post('/map/zones', json=zone)
+        assert cover_leg.status_code == 409 and 'chặng 1–2' in cover_leg.json()['detail']
+        map_repo.save_or_update_zone.assert_not_awaited()

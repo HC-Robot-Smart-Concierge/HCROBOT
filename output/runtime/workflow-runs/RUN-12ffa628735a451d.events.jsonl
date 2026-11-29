@@ -1,0 +1,12 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1795977527.8966582}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1795977527.9059758}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1795977527.9118943}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1795977535.25657}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1795977544.4415338}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1795977544.4437423}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1795977553.9215488}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1795977553.9231522}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1795977560.8430822}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1795977560.845212}
+{"type": "STEP_RETRY", "message": "Xe dừng vì phát hiện vật cản. Chờ tối đa 20 giây để đi tiếp trên tuyến.", "step_index": 3, "round_index": 0, "at": 1795977562.4931674}
+{"type": "FAILED", "message": "Đường vẽ vẫn bị chắn sau 20 giây. Dọn đường rồi chạy lại.", "step_index": 3, "round_index": 0, "at": 1795977582.5184312}

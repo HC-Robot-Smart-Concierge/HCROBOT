@@ -35,6 +35,30 @@ cleanup() {
     kill $RSP_PID $BRIDGE_PID $FOXGLOVE_PID $LIDAR_PID $ZONE_PID 2>/dev/null || true
     stop_robot
 }
+
+start_zone_filters() {
+    local map_name="$(basename "${MAP_YAML%.yaml}")"
+    local attempt probe
+    for attempt in 1 2; do
+        ros2 launch "$SCRIPT_DIR/nav2/zone_filters_launch.py" \
+          map_name:="$map_name" use_sim_time:=False &
+        ZONE_PID=$!
+        sleep 1
+        for probe in 1 2; do
+            if timeout 4s ros2 service call /lifecycle_manager_costmap_filters/is_active \
+                std_srvs/srv/Trigger '{}' | grep 'success=True' >/dev/null; then
+                return 0
+            fi
+            sleep 0.5
+        done
+        echo "Zone filters chua active (lan $attempt): $map_name" >&2
+        kill -INT "$ZONE_PID" 2>/dev/null || true
+        wait "$ZONE_PID" 2>/dev/null || true
+        ZONE_PID=""
+    done
+    echo "ERROR: Khong khoi dong Navigation vi zone filters chua active." >&2
+    return 1
+}
 trap cleanup EXIT INT TERM
 
 echo "=== [0/6] DON STACK MAPPING/NAVIGATION CU ==="
@@ -54,6 +78,11 @@ pkill -f "lifecycle_manager_costmap_filters" 2>/dev/null || true
 fuser -k 9090/tcp 2>/dev/null || true
 fuser -k 8765/tcp 2>/dev/null || true
 sleep 1
+
+echo "=== NAP VUNG CAM VA VUNG GIAM TOC ==="
+# Chờ các mask server active trước khi mở Navigation. Thử lại nếu DDS
+# làm mất phản hồi lifecycle lúc khởi động.
+start_zone_filters
 
 echo "=== [1/6] ROBOT STATE PUBLISHER ==="
 URDF_PATH="$SCRIPT_DIR/../description/robot.urdf"
@@ -77,15 +106,15 @@ echo "=== [4/6] LIDAR + ENCODER/IMU ODOM BRIDGE ==="
 # lan) -> doi lenh Nav2 thanh xoay/di thang, giong che do tu quet (xem diff_drive.py).
 # Scan khong deskew tung tia: cat xung xoay de AMCL/costmap co vong quet dung yen,
 # bo cac vong thu trong luc gyro quay nhanh (giong mapping).
-# Toc do trong phong: Nav2 toi da 0.15 m/s, bridge tran PWM 43%.
+# Toc do trong phong: Nav2 toi da 0.20 m/s, bridge tran PWM 57% (~0.20 m/s).
 # He so PWM->m/s 0.0035 duoc giu tu cau hinh cu; day la gioi han lenh,
 # khong phai cam ket toc do do thuc te. Can do lai sau khi odom on dinh.
 HCROBOT_MODE=NAVIGATION \
 HCROBOT_DIFF_MPS_PER_PCT="${HCROBOT_DIFF_MPS_PER_PCT:-0.0035}" \
-HCROBOT_DIFF_MAX_PWM="${HCROBOT_DIFF_MAX_PWM:-43}" \
-HCROBOT_NAV_MAX_LINEAR_SPEED="${HCROBOT_NAV_MAX_LINEAR_SPEED:-0.15}" \
+HCROBOT_DIFF_MAX_PWM="${HCROBOT_DIFF_MAX_PWM:-57}" \
+HCROBOT_NAV_MAX_LINEAR_SPEED="${HCROBOT_NAV_MAX_LINEAR_SPEED:-0.20}" \
 HCROBOT_CMD_VEL_MODE="${HCROBOT_CMD_VEL_MODE:-straight}" \
-HCROBOT_TURN_PULSE_ON_SEC="${HCROBOT_TURN_PULSE_ON_SEC:-0.20}" \
+HCROBOT_TURN_PULSE_ON_SEC="${HCROBOT_TURN_PULSE_ON_SEC:-0.25}" \
 HCROBOT_TURN_PULSE_OFF_SEC="${HCROBOT_TURN_PULSE_OFF_SEC:-0.50}" \
 HCROBOT_SCAN_MAX_TURN_DPS="${HCROBOT_SCAN_MAX_TURN_DPS:-15}" \
 HCROBOT_ENCODER_EXCLUDE="${HCROBOT_ENCODER_EXCLUDE-m1,m3}" \
@@ -93,14 +122,6 @@ HCROBOT_MAP_DIR="$MAPS_DIR" \
 python3 "$SCRIPT_DIR/lidar_ws_to_ros2.py" &
 LIDAR_PID=$!
 sleep 2
-
-echo "=== [4b/6] VUNG TU WEB ADMIN: CAM VAO (KEEPOUT) + GIOI HAN TOC DO (SPEED) ==="
-# Mask do backend tao tu CSDL (luu/xoa vung tren Web, hoac bat Navigation tu Web). Chua co mask
-# thi server cho load_map: ve vung tren Web luc Nav2 dang chay van ap dung ngay.
-ros2 launch "$SCRIPT_DIR/nav2/zone_filters_launch.py" \
-  map_name:="$(basename "${MAP_YAML%.yaml}")" use_sim_time:=False &
-ZONE_PID=$!
-sleep 1
 
 echo "=== [4c/6] LOCALIZATION MANAGER (KHOA TU HANH TOI KHI LIDAR KHOP BAN DO) ==="
 # Chay TRUOC Nav2: AMCL vua active la thu ngay vi tri luu lan truoc (robot/maps/last_pose/)

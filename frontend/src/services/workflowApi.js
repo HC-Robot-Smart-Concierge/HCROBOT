@@ -1,12 +1,13 @@
 const API_BASE = '/api/v1';
+export const SIMULATOR_MAP_ID = 'simulator-lobby';
 
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 
 /**
  * Fetch persistent LiDAR waypoints from database (only those of mapId when given)
  */
-export async function fetchWaypoints(mapId = null) {
-  const res = await fetch(`${API_BASE}/map/waypoints${mapQuery(mapId)}`);
+export async function fetchWaypoints(mapId = null, signal) {
+  const res = await fetch(`${API_BASE}/map/waypoints${mapQuery(mapId)}`, { signal });
   if (!res.ok) throw new Error('Không thể tải danh sách Waypoints');
   return res.json();
 }
@@ -163,8 +164,8 @@ export async function bindWorkflowRoute(workflowId, stepId, route, expectedRoute
 /**
  * Fetch all persistent functional zones from database
  */
-export async function fetchZones(mapId = null) {
-  const res = await fetch(`${API_BASE}/map/zones${mapQuery(mapId)}`);
+export async function fetchZones(mapId = null, signal) {
+  const res = await fetch(`${API_BASE}/map/zones${mapQuery(mapId)}`, { signal });
   if (!res.ok) throw new Error('Không thể tải danh sách Vùng Chức Năng');
   return res.json();
 }

@@ -210,11 +210,11 @@ export const RobotQuickFeedbackModal = ({
             <p className={`text-xs ${submitError ? 'text-red-300' : 'text-stone-400'}`}>
               {submitError
                 ? (isEn
-                    ? 'The server did not confirm your rating.'
-                    : 'Máy chủ chưa xác nhận đã lưu đánh giá.')
-                : isEn
-                  ? `Your ${rating}-star rating has been recorded.`
-                  : `Đánh giá ${rating} sao của quý khách đã được ghi nhận.`}
+                We could not save your rating. Please try again or contact hotel staffating.'
+              : ' chưa xác nhận đã lưu đán Vui lòng thử lại hoặc liên hệ nhân viên khách sạn.')
+              : isEn
+              ? `Your ${rating}-star rating has been recorded.`
+              : `Đánh giá ${rating} sao của quý khách đã được ghi nhận.`}
             </p>
           </div>
         ) : (
@@ -255,11 +255,10 @@ export const RobotQuickFeedbackModal = ({
                   title={isEn ? `${star} ${star === 1 ? 'star' : 'stars'}` : `${star} sao`}
                 >
                   <Star
-                    className={`w-10 h-10 transition-colors ${
-                      star <= rating
-                        ? 'text-amber-400 fill-amber-400'
-                        : 'text-stone-600 hover:text-stone-500'
-                    }`}
+                    className={`w-10 h-10 transition-colors ${star <= rating
+                      ? 'text-amber-400 fill-amber-400'
+                      : 'text-stone-600 hover:text-stone-500'
+                      }`}
                   />
                 </button>
               ))}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { AudioWave } from './AudioWave';
 import { RobotFace } from './RobotFace';
-import { FloorMap, HOTEL_DESTINATIONS } from './FloorMap';
+import { FloorMap, getLocalizedDestination } from './FloorMap';
 import {
   Clock,
   Menu,
@@ -209,15 +209,7 @@ export const MobileRobotScreen = ({
   const displayText = aiResponseText || spokenSubtitle;
   const isNavigating = currentState === 'RT-05' || isMapManualOpen;
 
-  const currentDestination = HOTEL_DESTINATIONS[navigationDestinationKey] || HOTEL_DESTINATIONS.restroom_ground || {
-    name: 'Điểm Đến Khách Sạn',
-    floorLevel: 'TẦNG TRỆT',
-    time: '2 Phút',
-    distance: '50m',
-    step1Text: 'Đi theo chỉ dẫn hành lang.',
-    step2Text: 'Đến nơi.',
-    isDifferentFloor: false,
-  };
+  const currentDestination = getLocalizedDestination(navigationDestinationKey || 'restroom_ground', isEn);
 
   // Secret Multi-Tap Gesture (Chạm 5 lần liên tiếp trong 2s để mở đăng xuất chuẩn Kiosk)
   const tapCountRef = useRef(0);
@@ -480,7 +472,7 @@ export const MobileRobotScreen = ({
                     <>
                       <span className="w-2 h-2 rounded-full bg-stone-400 animate-pulse shrink-0" />
                       <span className="text-[11px] font-medium text-stone-500 truncate">
-                        {isEn ? 'Listening... Please speak' : 'Listening... · Đang lắng nghe...'}
+                        {isEn ? 'Listening... Please speak' : 'Đang lắng nghe... Mời quý khách nói'}
                       </span>
                     </>
                   ) : isSpeaking ? (
@@ -544,7 +536,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Hotel Facilities & Amenities' : 'Cơ sở vật chất & Tiện ích'}
                       </p>
                       <p className="text-[10px] sm:text-[11px] text-stone-600 font-medium group-hover:text-stone-800 transition-colors truncate mt-0.5">
-                        {isEn ? 'Infinity Pool, Spa, Gym, Sky Bar' : 'Hồ bơi vô cực, Spa, Gym, Sky Bar'}
+                        {isEn ? 'Infinity Pool, Spa, Gym, Sky Bar' : 'Hồ bơi vô cực, Spa, phòng tập, quầy bar'}
                       </p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
@@ -614,7 +606,7 @@ export const MobileRobotScreen = ({
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs sm:text-sm font-extrabold text-stone-900 group-hover:text-black transition-colors truncate">
-                        {isEn ? 'In-Room Services & Amenities' : 'Dịch vụ phòng (Room Service)'}
+                        {isEn ? 'In-Room Services & Amenities' : 'Dịch vụ buồng phòng'}
                       </p>
                       <p className="text-[10px] sm:text-[11px] text-stone-600 font-medium group-hover:text-stone-800 transition-colors truncate mt-0.5">
                         {isEn ? 'Towels, extra bedding, in-room spa massage' : 'Thêm khăn tắm, gối chăn, massage tại phòng'}
@@ -639,7 +631,7 @@ export const MobileRobotScreen = ({
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs sm:text-sm font-extrabold text-stone-900 group-hover:text-black transition-colors truncate">
-                        {isEn ? 'Luggage & Bellman' : 'Hành lý & Bellman'}
+                        {isEn ? 'Luggage & Bell Services' : 'Hỗ trợ hành lý'}
                       </p>
                       <p className="text-[10px] sm:text-[11px] text-stone-600 font-medium group-hover:text-stone-800 transition-colors truncate mt-0.5">
                         {isEn ? 'Bring, store & retrieve bags, room moves' : 'Mang, gửi giữ hành lý & chuyển đồ sang phòng mới'}
@@ -692,7 +684,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Book Taxi & Lobby Ride' : 'Đặt xe & Gọi taxi'}
                       </p>
                       <p className="text-[10px] sm:text-[11px] text-stone-600 font-medium group-hover:text-stone-800 transition-colors truncate mt-0.5">
-                        {isEn ? '4 - 7 seater cars, hotlines & airport shuttle' : 'Xe 4 - 7 chỗ, hotline & đưa đón sân bay'}
+                        {isEn ? '4 - 7 seater cars, hotlines & airport shuttle' : 'Xe 4 - 7 chỗ, tổng đài & đưa đón sân bay'}
                       </p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
@@ -803,7 +795,9 @@ export const MobileRobotScreen = ({
 
             {/* Footer: Thông tin khách sạn & gợi ý chạm */}
             <div className="pt-2 border-t border-[#E3DFD5] flex items-center justify-between text-[10px] text-stone-600 shrink-0">
-              <span className="font-bold text-stone-700">Aurora Grand Hotel · 5-Star Concierge</span>
+              <span className="font-bold text-stone-700">
+                {isEn ? 'Aurora Grand Hotel · 5-Star Concierge' : 'Aurora Grand Hotel · Dịch vụ 5 sao'}
+              </span>
               <span className="text-stone-600 font-medium">
                 {isEn ? 'Tap any card or speak directly to command' : 'Chạm vào thẻ hoặc nói để điều khiển'}
               </span>
@@ -817,6 +811,7 @@ export const MobileRobotScreen = ({
             <div className="w-full h-full relative rounded-2xl overflow-hidden border border-[#E3DFD5] shadow-sm bg-white">
               <FloorMap
                 destinationKey={navigationDestinationKey}
+                language={language}
                 onSelectDestination={onSelectDestination}
                 onClose={handleDismissMap}
                 showQrModalExternal={showQrModalExternal}
@@ -836,9 +831,9 @@ export const MobileRobotScreen = ({
                   <span className="text-xs font-semibold text-stone-100 truncate">
                     {currentDestination.isDifferentFloor
                       ? (navActiveStep === 1
-                        ? `${currentDestination.step1Text || 'Chặng 1: Đi tới Thang máy A và bấm lên tầng mục tiêu.'}`
-                        : `${currentDestination.step2Text || `Chặng 2: Ra khỏi thang máy tới ${currentDestination.name}.`}`)
-                      : `${currentDestination.step1Text || `Đi theo hành lang tới ${currentDestination.name}`}`}
+                        ? `${currentDestination.step1Text || (isEn ? 'Step 1: Go to Elevator A and press the target floor.' : 'Chặng 1: Đi tới Thang máy A và bấm lên tầng mục tiêu.')}`
+                        : `${currentDestination.step2Text || (isEn ? `Step 2: Exit the elevator to ${currentDestination.name}.` : `Chặng 2: Ra khỏi thang máy tới ${currentDestination.name}.`)}`)
+                      : `${currentDestination.step1Text || (isEn ? `Follow the corridor to ${currentDestination.name}` : `Đi theo hành lang tới ${currentDestination.name}`)}`}
                   </span>
                 </div>
 

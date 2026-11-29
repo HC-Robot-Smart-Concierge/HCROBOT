@@ -62,7 +62,7 @@ export const RobotQuickFeedbackModal = ({
   language = 'Tiếng Việt',
   onCompleted,
 }) => {
-  const isEn = language === 'English';
+  const isEn = language === 'English' || language === 'EN';
   const [rating, setRating] = useState(5);
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -252,7 +252,7 @@ export const RobotQuickFeedbackModal = ({
                   disabled={isSubmitting}
                   onClick={() => handleSelectStar(star)}
                   className="p-1.5 transition-transform hover:scale-120 active:scale-90 cursor-pointer rounded-xl hover:bg-stone-800/60 disabled:cursor-not-allowed"
-                  title={`${star} sao`}
+                  title={isEn ? `${star} ${star === 1 ? 'star' : 'stars'}` : `${star} sao`}
                 >
                   <Star
                     className={`w-10 h-10 transition-colors ${
@@ -266,7 +266,7 @@ export const RobotQuickFeedbackModal = ({
             </div>
 
             <div className="text-xs font-mono font-semibold text-stone-300">
-              {rating} / 5 Sao
+              {isEn ? `${rating} / 5 Stars` : `${rating} / 5 Sao`}
             </div>
           </>
         )}

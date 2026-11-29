@@ -2756,7 +2756,7 @@ export const MessengerVideoCallModal = ({
             <button
               onClick={toggleFullscreen}
               className="w-8 h-8 rounded-full bg-[#141413] hover:bg-[#262523] text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
-              title="Toàn màn hình"
+              title={role === 'guest' && translateMode === 'auto' ? 'Fullscreen' : 'Toàn màn hình'}
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" /> : <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />}
             </button>
@@ -2793,7 +2793,11 @@ export const MessengerVideoCallModal = ({
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs sm:text-sm shadow-2xl border border-amber-300 cursor-pointer"
             >
               <Volume2 className="w-4 h-4 text-stone-950" />
-              <span>Nhấn để bật tiếng loa phiên dịch (Autoplay Unlock)</span>
+              <span>
+                {role === 'guest' && translateMode === 'auto'
+                  ? 'Tap to enable speaker audio'
+                  : 'Nhấn để bật âm thanh loa'}
+              </span>
             </button>
           </div>
         )}
@@ -2906,7 +2910,9 @@ export const MessengerVideoCallModal = ({
               </div>
 
               <h2 className="text-white text-sm sm:text-base font-medium">
-                Đang kết nối với nhân viên...
+                {role === 'guest' && translateMode === 'auto'
+                  ? 'Connecting to support staff...'
+                  : 'Đang kết nối với nhân viên...'}
               </h2>
 
               {errorMessage && (
@@ -2923,7 +2929,11 @@ export const MessengerVideoCallModal = ({
               <div className="w-12 h-12 rounded-full bg-stone-800 border border-stone-700 flex items-center justify-center text-stone-300 mb-3 shadow-lg">
                 <PhoneOff className="w-5 h-5 text-red-400" />
               </div>
-              <h3 className="text-white text-sm sm:text-base font-semibold">Cuộc gọi đã kết thúc</h3>
+              <h3 className="text-white text-sm sm:text-base font-semibold">
+                {role === 'guest' && translateMode === 'auto'
+                  ? 'Call ended'
+                  : 'Cuộc gọi đã kết thúc'}
+              </h3>
             </div>
           )}
 
@@ -2998,10 +3008,14 @@ export const MessengerVideoCallModal = ({
                   <Mic className={`w-5 h-5 ${isMicMuted ? 'text-red-400' : 'text-emerald-400 animate-pulse'}`} />
                 </div>
                 <span className="text-[10px] sm:text-[11px] font-semibold text-white">
-                  {role === 'guest' ? 'Robot Kiosk' : 'Nhân viên'}
+                  {role === 'guest'
+                    ? (translateMode === 'auto' ? 'Guest Kiosk' : 'Màn hình khách')
+                    : 'Nhân viên'}
                 </span>
                 <span className="text-[9px] text-stone-400 leading-tight">
-                  {isMicMuted ? 'Micro đã tắt' : 'Đang bật Micro'}
+                  {isMicMuted
+                    ? (role === 'guest' && translateMode === 'auto' ? 'Mic muted' : 'Đã tắt micro')
+                    : (role === 'guest' && translateMode === 'auto' ? 'Mic active' : 'Đang bật micro')}
                 </span>
               </div>
             ) : (
@@ -3031,8 +3045,8 @@ export const MessengerVideoCallModal = ({
             <button
               type="button"
               onClick={toggleMic}
-              title={isMicMuted ? 'Bật mic' : 'Tắt mic'}
-              aria-label={isMicMuted ? 'Bật micro' : 'Tắt micro'}
+              title={isMicMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute mic' : 'Bật micro') : (role === 'guest' && translateMode === 'auto' ? 'Mute mic' : 'Tắt micro')}
+              aria-label={isMicMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute microphone' : 'Bật micro') : (role === 'guest' && translateMode === 'auto' ? 'Mute microphone' : 'Tắt micro')}
               className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                 isMicMuted
                   ? 'bg-[#141413] border-red-500 text-red-400'
@@ -3063,8 +3077,8 @@ export const MessengerVideoCallModal = ({
             <button
               type="button"
               onClick={toggleSpeaker}
-              title={isSpeakerMuted ? 'Bật loa' : 'Tắt loa'}
-              aria-label={isSpeakerMuted ? 'Bật loa' : 'Tắt loa'}
+              title={isSpeakerMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute speaker' : 'Bật loa') : (role === 'guest' && translateMode === 'auto' ? 'Mute speaker' : 'Tắt loa')}
+              aria-label={isSpeakerMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute speaker' : 'Bật loa') : (role === 'guest' && translateMode === 'auto' ? 'Mute speaker' : 'Tắt loa')}
               className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                 isSpeakerMuted
                   ? 'bg-[#141413] border-red-500 text-red-400'
@@ -3081,8 +3095,8 @@ export const MessengerVideoCallModal = ({
             <button
               type="button"
               onClick={() => handleEndCall(true)}
-              title="Rời khỏi cuộc gọi"
-              aria-label="Rời khỏi cuộc gọi"
+              title={role === 'guest' && translateMode === 'auto' ? 'End call' : 'Rời khỏi cuộc gọi'}
+              aria-label={role === 'guest' && translateMode === 'auto' ? 'End call' : 'Rời khỏi cuộc gọi'}
               className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-red-600 hover:bg-red-500 active:bg-red-700 text-white flex items-center justify-center shadow-lg shadow-red-600/30 transition-all cursor-pointer active:scale-95"
             >
               <PhoneOff className="w-4 h-4 sm:w-5 sm:h-5 text-white" />

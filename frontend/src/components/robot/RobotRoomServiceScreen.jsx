@@ -198,12 +198,131 @@ export const ROOM_SERVICE_CATALOG = [
 ];
 
 export const SERVICE_CATEGORIES = [
-  { id: 'bath', name: 'Khăn & Tiện Ích', icon: Bath },
-  { id: 'spa', name: 'Massage Tại Phòng', icon: HeartHandshake },
-  { id: 'bedding', name: 'Gối & Chăn Ấm', icon: BedDouble },
-  { id: 'housekeeping', name: 'Dọn Phòng Nhanh', icon: ConciergeBell },
-  { id: 'laundry', name: 'Giặt Ủi', icon: Shirt },
+  { id: 'bath', name: 'Khăn & Tiện Ích', nameEn: 'Towels & Bath', icon: Bath },
+  { id: 'spa', name: 'Massage Tại Phòng', nameEn: 'In-Room Massage', icon: HeartHandshake },
+  { id: 'bedding', name: 'Gối & Chăn Ấm', nameEn: 'Pillows & Bedding', icon: BedDouble },
+  { id: 'housekeeping', name: 'Dọn Phòng Nhanh', nameEn: 'Quick Housekeeping', icon: ConciergeBell },
+  { id: 'laundry', name: 'Giặt Ủi', nameEn: 'Laundry & Ironing', icon: Shirt },
 ];
+
+const ROOM_SERVICE_EN_BY_ID = {
+  'AMENITY-01': {
+    nameEn: 'Large Luxury Bath Towel',
+    unitEn: 'Piece',
+    badgeEn: 'Complimentary',
+    descriptionEn: '100% long-staple cotton hotel bath towel, ultra-soft and absorbent.',
+  },
+  'AMENITY-02': {
+    nameEn: 'Bath & Face Towel Set',
+    unitEn: 'Set (2 bath + 2 face towels)',
+    badgeEn: 'Popular',
+    descriptionEn: 'Complete sanitized set with 2 large bath towels and 2 pure cotton face towels.',
+  },
+  'AMENITY-03': {
+    nameEn: 'Extra Feather Pillow',
+    unitEn: 'Piece',
+    badgeEn: 'Complimentary',
+    descriptionEn: 'Plush down pillow for neck and shoulder comfort with breathable silk pillowcase.',
+  },
+  'AMENITY-04': {
+    nameEn: 'Extra Warm Duvet Blanket',
+    unitEn: 'Piece',
+    badgeEn: 'Complimentary',
+    descriptionEn: 'Lightweight premium microfiber duvet for cozy warmth and deep sleep.',
+  },
+  'AMENITY-05': {
+    nameEn: 'Premium Dental & Grooming Kit',
+    unitEn: 'Set (Toothbrush, razor, shower cap)',
+    badgeEn: 'Complimentary',
+    descriptionEn: 'Charcoal toothbrush, herbal toothpaste, twin-blade razor, and wooden comb.',
+  },
+  'SPA-01': {
+    nameEn: 'Swedish Full-Body Massage',
+    unitEn: '60-min session / In-room therapist',
+    badgeEn: 'Favorite',
+    descriptionEn: 'Long flowing strokes with French lavender essential oil to relieve full-body tension.',
+  },
+  'SPA-02': {
+    nameEn: 'Neck & Shoulder Acupressure',
+    unitEn: '45-min session / In-room therapist',
+    badgeEn: 'Deep Relief',
+    descriptionEn: 'Focused acupressure therapy for stiff neck, shoulders, and upper back after travel.',
+  },
+  'SPA-03': {
+    nameEn: 'Herbal Foot Soak & Reflexology',
+    unitEn: '45-min session / In-room therapist',
+    badgeEn: 'Relaxing',
+    descriptionEn: 'Warm ginger-cinnamon herbal foot bath paired with soothing foot reflexology.',
+  },
+  'SPA-04': {
+    nameEn: 'Volcanic Hot Stone Therapy',
+    unitEn: '75-min session / In-room therapist',
+    badgeEn: 'Signature',
+    descriptionEn: 'Heated basalt stones and full-body acupressure to boost circulation and recovery.',
+  },
+  'HK-01': {
+    nameEn: 'Express Room Cleaning & Fresh Linens',
+    unitEn: 'Service visit',
+    badgeEn: 'Complimentary',
+    descriptionEn: 'Housekeeping refreshes all pillowcases, bed sheets, and tidies your room.',
+  },
+  'HK-02': {
+    nameEn: 'Quick Trash Removal & Tidy-Up',
+    unitEn: 'Service visit',
+    badgeEn: 'Complimentary',
+    descriptionEn: 'Trash collection, tea table wipe-down, and fresh liner replacement within 10 minutes.',
+  },
+  'HK-03': {
+    nameEn: 'Essential Oil Room Refresh',
+    unitEn: 'Service visit',
+    badgeEn: 'Soothing',
+    descriptionEn: 'Natural lemongrass or ylang-ylang aroma diffuser setup for a calm room ambiance.',
+  },
+  'LAUNDRY-01': {
+    nameEn: 'Express Garment Steam Pressing',
+    unitEn: '2 garments',
+    badgeEn: 'Express',
+    descriptionEn: 'Professional steam pressing for shirts, dresses, or suits delivered crisp to your room.',
+  },
+  'LAUNDRY-02': {
+    nameEn: 'Same-Day Wash & Fold',
+    unitEn: '3kg basket',
+    badgeEn: 'Doorstep Delivery',
+    descriptionEn: 'Freshly washed, tumble-dried, and neatly folded everyday wear within 3–4 hours.',
+  },
+  'LAUNDRY-03': {
+    nameEn: 'In-Room Iron & Ironing Board Loan',
+    unitEn: 'Equipment set',
+    badgeEn: 'Complimentary',
+    descriptionEn: 'Steam iron and full ironing board delivered to your room for personal use.',
+  },
+};
+
+const ROOM_SERVICE_EN_BY_NAME = Object.fromEntries(
+  ROOM_SERVICE_CATALOG.map((it) => [
+    String(it.name || '').trim().toLowerCase(),
+    ROOM_SERVICE_EN_BY_ID[it.id],
+  ]).filter(([, v]) => Boolean(v))
+);
+
+const getLocalizedRoomServiceItem = (item, isEn = false) => {
+  if (!item || !isEn) return item;
+  const mapped =
+    ROOM_SERVICE_EN_BY_ID[item.id] ||
+    ROOM_SERVICE_EN_BY_NAME[String(item.name || '').trim().toLowerCase()];
+  return {
+    ...item,
+    name: item.name_en || mapped?.nameEn || item.name,
+    unit: item.unit_en || mapped?.unitEn || item.unit,
+    badge: item.badge_en || mapped?.badgeEn || (item.badge === 'Miễn phí' ? 'Complimentary' : item.badge),
+    description: item.description_en || mapped?.descriptionEn || item.description,
+  };
+};
+
+export const getRoomServiceItemDisplayName = (item, isEn = false) => {
+  if (!item) return '';
+  return getLocalizedRoomServiceItem(item, isEn)?.name || item.name || '';
+};
 
 export const RobotRoomServiceScreen = ({
   language = 'Tiếng Việt',
@@ -225,6 +344,7 @@ export const RobotRoomServiceScreen = ({
   onStopSpeaking = null,
   onUnhandledVoice = null,
 }) => {
+  const isEn = language === 'English' || language === 'EN';
   const [activeCategory, setActiveCategory] = useState(SERVICE_CATEGORIES[0].id);
   const [catalogItems, setCatalogItems] = useState(() =>
     ROOM_SERVICE_CATALOG.filter(
@@ -412,7 +532,7 @@ export const RobotRoomServiceScreen = ({
   };
 
   const formatCurrency = (val) => {
-    if (val === 0) return 'Miễn phí';
+    if (val === 0) return isEn ? 'Complimentary' : 'Miễn phí';
     return new Intl.NumberFormat('vi-VN').format(val) + ' đ';
   };
 
@@ -471,7 +591,12 @@ export const RobotRoomServiceScreen = ({
         });
       }
     } catch (err) {
-      setSubmitError(err?.message || 'Chưa thể gửi yêu cầu tới Room Service lúc này. Quý khách vui lòng thử lại ạ.');
+      setSubmitError(
+        err?.message ||
+          (isEn
+            ? 'Could not submit your Room Service request right now. Please try again.'
+            : 'Chưa thể gửi yêu cầu tới bộ phận Buồng phòng lúc này. Quý khách vui lòng thử lại ạ.')
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -517,7 +642,7 @@ export const RobotRoomServiceScreen = ({
     onStartTalk,
     onStopSpeaking,
     isSpeaking,
-    isEn: false,
+    isEn,
     onUnhandledVoice,
     onVoiceCommand: (text) => {
       usedVoiceRef.current = true;
@@ -541,11 +666,17 @@ export const RobotRoomServiceScreen = ({
           return next;
         });
         setIsReviewModalOpen(true);
-        const summary = matched.map((m) => `${m.qty} ${m.item.name}`).join(', ');
+        const summary = matched
+          .map((m) => `${m.qty} ${getRoomServiceItemDisplayName(m.item, isEn)}`)
+          .join(', ');
         if (isConfirm) {
           setVoiceConfirmTick((n) => n + 1);
         } else {
-          announce(`Dạ em đã chọn ${summary}. Quý khách nói Xác nhận hoặc chạm Gửi yêu cầu để chuyển bộ phận Room Service nhé ạ.`);
+          announce(
+            isEn
+              ? `Selected ${summary}. Say Confirm or tap Send Request to dispatch Room Service.`
+              : `Dạ em đã chọn ${summary}. Quý khách nói Xác nhận hoặc chạm Gửi yêu cầu để chuyển bộ phận Buồng phòng nhé ạ.`
+          );
         }
         return true;
       }
@@ -554,7 +685,11 @@ export const RobotRoomServiceScreen = ({
         if (totalItemsCount > 0) {
           setVoiceConfirmTick((n) => n + 1);
         } else {
-          announce('Quý khách chưa chọn dịch vụ nào. Quý khách cần khăn tắm, dọn phòng, giặt ủi hay massage ạ?');
+          announce(
+            isEn
+              ? 'No service selected yet. Would you like towels, housekeeping, laundry, or an in-room massage?'
+              : 'Quý khách chưa chọn dịch vụ nào. Quý khách cần khăn tắm, dọn phòng, giặt ủi hay massage ạ?'
+          );
         }
         return true;
       }
@@ -568,11 +703,15 @@ export const RobotRoomServiceScreen = ({
       usedVoiceRef.current = false;
       announce(
         successData.isMerged
-          ? `Dạ yêu cầu cho Phòng ${successData.room} đã được gộp chung vào đơn Room Service #${successData.orderCode} ạ.`
-          : `Dạ yêu cầu dịch vụ #${successData.orderCode} cho Phòng ${successData.room} đã được lưu và gửi tới bộ phận Room Service rồi ạ.`
+          ? (isEn
+              ? `Your request for Room ${successData.room} has been merged into active Room Service request #${successData.orderCode}.`
+              : `Dạ yêu cầu cho Phòng ${successData.room} đã được gộp chung vào phiếu phục vụ phòng #${successData.orderCode} ạ.`)
+          : (isEn
+              ? `Your service request #${successData.orderCode} for Room ${successData.room} has been sent to Room Service.`
+              : `Dạ yêu cầu dịch vụ #${successData.orderCode} cho Phòng ${successData.room} đã được lưu và gửi tới bộ phận Buồng phòng rồi ạ.`)
       );
     }
-  }, [successData, announce]);
+  }, [successData, isEn, announce]);
 
   useEffect(() => {
     if (submitError && usedVoiceRef.current) {
@@ -586,7 +725,7 @@ export const RobotRoomServiceScreen = ({
       <aside className="w-[calc(10rem+env(safe-area-inset-left,0px))] sm:w-[calc(11.5rem+env(safe-area-inset-left,0px))] shrink-0 bg-[#EFECE4] border-r border-[#E3DFD5] flex flex-col h-full select-none overscroll-contain touch-none pl-[max(0.75rem,env(safe-area-inset-left,0px))]">
         <div className="h-11 sm:h-12 shrink-0 px-2 sm:px-3 border-b border-[#E3DFD5] flex items-center bg-white/40 touch-none">
           <span className="text-[10px] sm:text-[11px] font-black uppercase text-stone-700 tracking-wider truncate">
-            Dịch Vụ Phòng
+            {isEn ? 'Room Services' : 'Dịch Vụ Phòng'}
           </span>
         </div>
 
@@ -611,7 +750,7 @@ export const RobotRoomServiceScreen = ({
                 }`}
               >
                 <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-stone-500'}`} />
-                <span className="block truncate">{cat.name}</span>
+                <span className="block truncate">{isEn && cat.nameEn ? cat.nameEn : cat.name}</span>
               </button>
             );
           })}
@@ -624,7 +763,7 @@ export const RobotRoomServiceScreen = ({
         <header className="h-11 sm:h-12 shrink-0 border-b border-[#E3DFD5] px-3 sm:px-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] flex items-center justify-between gap-2 bg-white/80 backdrop-blur-md touch-none">
           <div className="min-w-0 flex-1 flex items-center">
             <h1 className="text-xs sm:text-sm font-black text-stone-900 tracking-tight truncate">
-              Tiện Ích & Dịch Vụ Phục Vụ Tại Phòng
+              {isEn ? 'In-Room Amenities & Services' : 'Tiện Ích & Dịch Vụ Phục Vụ Tại Phòng'}
             </h1>
           </div>
 
@@ -633,7 +772,7 @@ export const RobotRoomServiceScreen = ({
             <MenuVoiceButton
               isListening={isListening}
               isSpeaking={isSpeaking}
-              isEn={false}
+              isEn={isEn}
               onToggle={() => {
                 usedVoiceRef.current = true;
                 toggleVoice();
@@ -647,10 +786,10 @@ export const RobotRoomServiceScreen = ({
                 setIsPinModalOpen(true);
               }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 text-[11px] font-bold text-stone-800 shadow-sm transition-all cursor-pointer active:scale-95 group shrink-0 whitespace-nowrap"
-              title="Bấm để chọn hoặc đổi số phòng"
+              title={isEn ? 'Tap to select or change your room' : 'Bấm để chọn hoặc đổi số phòng'}
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${targetRoom ? 'bg-emerald-500' : 'bg-stone-400'}`} />
-              <span>{targetRoom ? `Phòng ${targetRoom}` : 'Chọn số phòng'}</span>
+              <span>{targetRoom ? (isEn ? `Room ${targetRoom}` : `Phòng ${targetRoom}`) : (isEn ? 'Select Room' : 'Chọn số phòng')}</span>
               <Edit3 className="w-3 h-3 text-stone-400 group-hover:text-stone-700 transition-colors ml-0.5 shrink-0" />
             </button>
 
@@ -659,10 +798,10 @@ export const RobotRoomServiceScreen = ({
               type="button"
               onClick={onClose}
               className="h-8 px-3.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm shrink-0 whitespace-nowrap"
-              title="Quay lại giao diện Robot"
+              title={isEn ? 'Back to Robot' : 'Quay lại giao diện Robot'}
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-              <span>Quay lại Robot</span>
+              <span>{isEn ? 'Back to Robot' : 'Quay lại Robot'}</span>
             </button>
           </div>
         </header>
@@ -689,7 +828,7 @@ export const RobotRoomServiceScreen = ({
                   <div className="flex items-center gap-2 mb-2.5 pt-1">
                     <span className="text-stone-900 text-sm font-black leading-none select-none">•</span>
                     <h2 className="text-xs sm:text-sm font-black text-stone-900 uppercase tracking-wider">
-                      {group.category.name}
+                      {isEn && group.category.nameEn ? group.category.nameEn : group.category.name}
                     </h2>
                   </div>
 
@@ -697,6 +836,7 @@ export const RobotRoomServiceScreen = ({
                   <div className="flex flex-col gap-3 sm:gap-3.5">
                     {group.items.map((item) => {
                       const inCartQty = cart[item.id]?.qty || 0;
+                      const localizedItem = getLocalizedRoomServiceItem(item, isEn);
 
                       return (
                         <div
@@ -707,13 +847,13 @@ export const RobotRoomServiceScreen = ({
                           <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-2xl overflow-hidden bg-stone-100 shadow-xs">
                             <img
                               src={item.image_url}
-                              alt={item.name}
+                              alt={localizedItem.name}
                               loading="lazy"
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
-                            {item.badge && (
+                            {localizedItem.badge && (
                               <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 bg-black/70 backdrop-blur-xs text-white text-[9px] font-bold rounded-md">
-                                {item.badge}
+                                {localizedItem.badge}
                               </span>
                             )}
                           </div>
@@ -721,17 +861,17 @@ export const RobotRoomServiceScreen = ({
                           {/* Thông tin dịch vụ ở giữa */}
                           <div className="flex-1 min-w-0 flex flex-col justify-center pr-2">
                             <h3 className="text-sm sm:text-base font-black text-stone-900 truncate group-hover:text-black leading-snug">
-                              {item.name}
+                              {localizedItem.name}
                             </h3>
                             <p className="text-xs sm:text-[13px] text-stone-600 line-clamp-2 mt-1 leading-relaxed">
-                              {item.description}
+                              {localizedItem.description}
                             </p>
                             <div className="mt-1.5 flex items-center gap-3 text-[10px] sm:text-[11px] text-stone-400 font-medium">
-                              <span className="truncate">Quy cách: {item.unit}</span>
+                              <span className="truncate">{isEn ? 'Unit:' : 'Quy cách:'} {localizedItem.unit}</span>
                               {item.prep_time ? (
                                 <span className="flex items-center gap-1 shrink-0 text-stone-500">
                                   <Clock className="w-3 h-3 shrink-0" />
-                                  <span>~{item.prep_time}p</span>
+                                  <span>~{item.prep_time}{isEn ? ' min' : 'p'}</span>
                                 </span>
                               ) : null}
                             </div>
@@ -752,9 +892,9 @@ export const RobotRoomServiceScreen = ({
                                 type="button"
                                 onClick={() => handleAddToCart(item)}
                                 className="h-8 sm:h-8.5 px-3.5 sm:px-4 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-                                title="Thêm vào danh sách yêu cầu"
+                                title={isEn ? 'Add to request list' : 'Thêm vào danh sách yêu cầu'}
                               >
-                                + Yêu cầu
+                                {isEn ? '+ Request' : '+ Yêu cầu'}
                               </button>
                             ) : (
                               <div className="flex items-center gap-1 bg-stone-100 rounded-full p-1 border border-stone-200">
@@ -762,7 +902,7 @@ export const RobotRoomServiceScreen = ({
                                   type="button"
                                   onClick={() => handleRemoveFromCart(item.id)}
                                   className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-white hover:bg-stone-200 text-stone-800 font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
-                                  title="Bớt 1 dịch vụ"
+                                  title={isEn ? 'Decrease quantity' : 'Bớt 1 dịch vụ'}
                                 >
                                   -
                                 </button>
@@ -773,7 +913,7 @@ export const RobotRoomServiceScreen = ({
                                   type="button"
                                   onClick={() => handleAddToCart(item)}
                                   className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
-                                  title="Thêm 1 dịch vụ"
+                                  title={isEn ? 'Increase quantity' : 'Thêm 1 dịch vụ'}
                                 >
                                   +
                                 </button>
@@ -794,7 +934,7 @@ export const RobotRoomServiceScreen = ({
         <footer className="h-11 sm:h-12 shrink-0 bg-white border-t border-[#E3DFD5] px-4 sm:px-6 pr-[max(1rem,env(safe-area-inset-right,0px))] flex items-center justify-between gap-2 shadow-lg z-10 touch-none pb-[env(safe-area-inset-bottom,0px)]">
           <div className="flex items-baseline gap-2 min-w-0">
             <span className="text-[10px] sm:text-xs font-bold text-stone-500 uppercase tracking-wider shrink-0">
-              Tổng cộng:
+              {isEn ? 'Total:' : 'Tổng cộng:'}
             </span>
             <span className="text-base sm:text-xl font-black text-stone-900 tracking-tight truncate">
               {totalItemsCount === 0 ? '0 đ' : formatCurrency(totalPrice)}
@@ -813,10 +953,10 @@ export const RobotRoomServiceScreen = ({
               }`}
             >
               <ConciergeBell className="w-3.5 h-3.5 shrink-0" />
-              <span>Xem lại yêu cầu</span>
+              <span>{isEn ? 'Review Request' : 'Xem lại yêu cầu'}</span>
               <span
                 className={`px-1.5 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black min-w-4 text-center ${
-                  totalItemsCount > 0 ? 'bg-amber-400 text-stone-950' : 'bg-stone-300 text-stone-500'
+                  totalItemsCount > 0 ? 'bg-white text-stone-950' : 'bg-stone-300 text-stone-500'
                 }`}
               >
                 {totalItemsCount}
@@ -841,14 +981,14 @@ export const RobotRoomServiceScreen = ({
               <div className="flex items-center gap-2 min-w-0">
                 <ConciergeBell className="w-4 h-4 text-stone-700 shrink-0" />
                 <h3 className="text-sm sm:text-base font-extrabold text-stone-900 truncate">
-                  Xác Nhận Dịch Vụ Phòng
+                  {isEn ? 'Confirm Room Services' : 'Xác Nhận Dịch Vụ Phòng'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsReviewModalOpen(false)}
                 className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 transition-colors flex items-center justify-center cursor-pointer shrink-0"
-                title="Đóng"
+                title={isEn ? 'Close' : 'Đóng'}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -860,7 +1000,7 @@ export const RobotRoomServiceScreen = ({
               <div className="flex justify-between items-center gap-2 text-xs p-2.5 sm:p-3 bg-white rounded-2xl border border-[#E3DFD5] shadow-2xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className={`w-2 h-2 rounded-full shrink-0 ${targetRoom ? 'bg-emerald-500' : 'bg-stone-400'}`} />
-                  <span className="text-stone-600 font-medium truncate">Phục vụ tới phòng:</span>
+                  <span className="text-stone-600 font-medium truncate">{isEn ? 'Deliver to room:' : 'Phục vụ tới phòng:'}</span>
                 </div>
                 <button
                   type="button"
@@ -870,55 +1010,58 @@ export const RobotRoomServiceScreen = ({
                     setIsPinModalOpen(true);
                   }}
                   className="font-bold text-stone-900 hover:text-stone-700 flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-200 shadow-2xs cursor-pointer transition-colors active:scale-95 shrink-0 whitespace-nowrap"
-                  title="Bấm để chọn hoặc đổi số phòng"
+                  title={isEn ? 'Tap to select or change room' : 'Bấm để chọn hoặc đổi số phòng'}
                 >
-                  <span>{targetRoom ? `Phòng ${targetRoom}` : 'Chưa chọn phòng'}</span>
+                  <span>{targetRoom ? (isEn ? `Room ${targetRoom}` : `Phòng ${targetRoom}`) : (isEn ? 'Not selected' : 'Chưa chọn phòng')}</span>
                   <Edit3 className="w-3.5 h-3.5 text-stone-500 shrink-0" />
                 </button>
               </div>
 
               {Object.values(cart).length === 0 ? (
                 <div className="h-32 flex items-center justify-center text-xs text-stone-400 bg-white rounded-2xl border border-[#E3DFD5]">
-                  Chưa có dịch vụ nào được chọn.
+                  {isEn ? 'No services selected yet.' : 'Chưa có dịch vụ nào được chọn.'}
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {Object.values(cart).map(({ item, qty }) => (
-                    <div
-                      key={item.id}
-                      className="p-3 rounded-2xl bg-white border border-[#E3DFD5] flex items-center justify-between gap-2.5 text-xs shadow-2xs"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-stone-900 truncate">{item.name}</p>
-                        <p className="text-[10px] text-stone-500 truncate">{item.unit}</p>
-                        <p className={`text-[11px] font-bold mt-0.5 ${item.price > 0 ? 'text-stone-900' : 'text-emerald-700'}`}>
-                          {item.price > 0 ? formatCurrency(item.price * qty) : 'Miễn phí'}
-                        </p>
-                      </div>
+                  {Object.values(cart).map(({ item, qty }) => {
+                    const localizedCartItem = getLocalizedRoomServiceItem(item, isEn);
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-2xl bg-white border border-[#E3DFD5] flex items-center justify-between gap-2.5 text-xs shadow-2xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-stone-900 truncate">{localizedCartItem.name}</p>
+                          <p className="text-[10px] text-stone-500 truncate">{localizedCartItem.unit}</p>
+                          <p className={`text-[11px] font-bold mt-0.5 ${item.price > 0 ? 'text-stone-900' : 'text-emerald-700'}`}>
+                            {item.price > 0 ? formatCurrency(item.price * qty) : (isEn ? 'Complimentary' : 'Miễn phí')}
+                          </p>
+                        </div>
 
-                      <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-stone-200 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFromCart(item.id)}
-                          className="w-6 h-6 rounded-full bg-white hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
-                          title="Giảm số lượng"
-                        >
-                          -
-                        </button>
-                        <span className="text-xs font-black text-stone-900 min-w-4 text-center">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleAddToCart(item)}
-                          className="w-6 h-6 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
-                          title="Tăng số lượng"
-                        >
-                          +
-                        </button>
+                        <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-stone-200 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFromCart(item.id)}
+                            className="w-6 h-6 rounded-full bg-white hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
+                            title={isEn ? 'Decrease quantity' : 'Giảm số lượng'}
+                          >
+                            -
+                          </button>
+                          <span className="text-xs font-black text-stone-900 min-w-4 text-center">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddToCart(item)}
+                            className="w-6 h-6 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
+                            title={isEn ? 'Increase quantity' : 'Tăng số lượng'}
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -927,11 +1070,13 @@ export const RobotRoomServiceScreen = ({
             <div className="shrink-0 p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] border-t border-[#E3DFD5] bg-white space-y-2.5 touch-none">
               <div className="p-2.5 sm:p-3 rounded-2xl bg-[#EFECE4]/60 border border-[#E3DFD5] text-[11px] text-stone-700 space-y-0.5">
                 <div className="flex justify-between font-extrabold text-xs text-stone-900 gap-2">
-                  <span>Tổng chi phí phát sinh:</span>
+                  <span>{isEn ? 'Estimated charge:' : 'Tổng chi phí phát sinh:'}</span>
                   <span className="shrink-0">{formatCurrency(totalPrice)}</span>
                 </div>
                 <p className="text-[10px] text-stone-500 leading-snug">
-                  Chi phí (nếu có) được ghi nhận vào hóa đơn phòng khi trả phòng tại Lễ tân.
+                  {isEn
+                    ? 'Any applicable charges will be posted to your room folio for settlement at check-out.'
+                    : 'Chi phí (nếu có) được ghi nhận vào hóa đơn phòng khi trả phòng tại Lễ tân.'}
                 </p>
               </div>
 
@@ -947,7 +1092,7 @@ export const RobotRoomServiceScreen = ({
                   onClick={() => setIsReviewModalOpen(false)}
                   className="px-3.5 sm:px-4 py-2.5 rounded-2xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  Chọn thêm
+                  {isEn ? 'Add more' : 'Chọn thêm'}
                 </button>
                 <button
                   type="button"
@@ -956,14 +1101,16 @@ export const RobotRoomServiceScreen = ({
                   className="flex-1 py-2.5 px-3 rounded-2xl bg-[#1A1917] hover:bg-stone-800 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   {isSubmitting ? (
-                    <span>Đang gửi...</span>
+                    <span>{isEn ? 'Sending...' : 'Đang gửi...'}</span>
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4 text-stone-300 shrink-0" />
                       <span>
                         {targetRoom || activeRoomNumber
-                          ? `Gửi Yêu Cầu (Phòng ${targetRoom || activeRoomNumber})`
-                          : 'Tiếp Tục'}
+                          ? (isEn
+                              ? `Send Request (Room ${targetRoom || activeRoomNumber})`
+                              : `Gửi Yêu Cầu (Phòng ${targetRoom || activeRoomNumber})`)
+                          : (isEn ? 'Continue' : 'Tiếp Tục')}
                       </span>
                     </>
                   )}
@@ -1028,59 +1175,85 @@ export const RobotRoomServiceScreen = ({
           if (onNotCheckedIn) {
             onNotCheckedIn({
               destination_key: 'front_desk',
-              message: 'Dạ vì lý do an toàn và bảo mật thông tin phòng, Robot không thể cấp lại mã PIN phòng. Quý khách vui lòng đến quầy Lễ tân tại sảnh chính để được nhân viên hỗ trợ nhé ạ.',
+              message: isEn
+                ? 'For your room security, the robot cannot provide or reset room PINs. Please visit the Front Desk in the main lobby for assistance.'
+                : 'Dạ vì lý do an toàn và bảo mật thông tin phòng, Robot không thể cấp lại mã PIN phòng. Quý khách vui lòng đến quầy Lễ tân tại sảnh chính để được nhân viên hỗ trợ nhé ạ.',
               roomNumber: info?.roomNumber || targetRoom,
             });
           }
         }}
       />
 
-      {/* POPUP THÔNG BÁO YÊU CẦU DỊCH VỤ THÀNH CÔNG */}
+      {/* POPUP THÔNG BÁO YÊU CẦU DỊCH VỤ THÀNH CÔNG (KIOSK LIGHT THEME) */}
       {successData && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="bg-stone-900 border border-stone-800 text-stone-100 rounded-2xl p-4 sm:p-5 max-w-sm w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain touch-pan-y shadow-2xl text-center space-y-3.5 custom-scrollbar">
-            <div className="w-12 h-12 rounded-xl bg-stone-800 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto">
-              <Check className="w-6 h-6" />
+          <div className="bg-white border border-[#E3DFD5] text-stone-900 rounded-3xl p-5 sm:p-6 max-w-sm w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain touch-pan-y shadow-2xl text-center space-y-4 custom-scrollbar">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-6 h-6" />
             </div>
 
             <div>
               {successData.isMerged ? (
                 <>
-                  <span className="inline-block px-3 py-0.5 rounded-full bg-indigo-900/60 text-indigo-300 border border-indigo-700/60 text-[11px] font-bold mb-1.5">
-                    Đã Tự Động Gộp Vào Yêu Cầu Hiện Tại
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[11px] font-bold mb-1.5">
+                    {isEn ? 'Merged Into Open Request' : 'Đã Tự Động Gộp Vào Yêu Cầu Hiện Tại'}
                   </span>
-                  <h3 className="text-base font-bold text-stone-100">Gộp Yêu Cầu Thành Công!</h3>
-                  <p className="text-xs text-stone-400 mt-1">
-                    Mã yêu cầu: <span className="font-mono font-bold text-stone-200">{successData.orderCode}</span>
+                  <h3 className="text-base font-extrabold text-stone-900">
+                    {isEn ? 'Request Updated!' : 'Gộp Yêu Cầu Thành Công!'}
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-1">
+                    {isEn ? 'Ticket code:' : 'Mã yêu cầu:'}{' '}
+                    <span className="font-mono font-bold text-stone-900">{successData.orderCode}</span>
                   </p>
-                  <p className="text-xs text-stone-300 mt-2 leading-relaxed">
-                    Phòng <strong>{successData.room}</strong> đang có yêu cầu chờ xử lý. Hệ thống đã tự động gộp các dịch vụ này vào chung đơn để phục vụ cùng một chuyến duy nhất.
+                  <p className="text-xs text-stone-600 mt-2 leading-relaxed">
+                    {isEn ? (
+                      <>
+                        Room <strong className="text-stone-900">{successData.room}</strong> already has an active request. Your items have been combined into the same delivery trip.
+                      </>
+                    ) : (
+                      <>
+                        Phòng <strong className="text-stone-900">{successData.room}</strong> đang có yêu cầu chờ xử lý. Hệ thống đã tự động gộp các dịch vụ này vào chung đơn để phục vụ cùng một chuyến duy nhất.
+                      </>
+                    )}
                   </p>
                 </>
               ) : (
                 <>
-                  <h3 className="text-base font-bold text-stone-100">Yêu Cầu Dịch Vụ Thành Công!</h3>
-                  <p className="text-xs text-stone-400 mt-1">
-                    Mã yêu cầu: <span className="font-mono font-bold text-stone-200">{successData.orderCode}</span>
+                  <h3 className="text-base font-extrabold text-stone-900">
+                    {isEn ? 'Service Request Sent!' : 'Yêu Cầu Dịch Vụ Thành Công!'}
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-1">
+                    {isEn ? 'Ticket code:' : 'Mã yêu cầu:'}{' '}
+                    <span className="font-mono font-bold text-stone-900">{successData.orderCode}</span>
                   </p>
-                  <p className="text-xs text-stone-300 mt-2 leading-relaxed">
-                    Yêu cầu đã được chuyển tới bộ phận <strong>Room Service</strong> để phục vụ đến{' '}
-                    <strong>phòng {successData.room}</strong> trong ít phút tới.
+                  <p className="text-xs text-stone-600 mt-2 leading-relaxed">
+                    {isEn ? (
+                      <>
+                        Your request has been dispatched to <strong className="text-stone-900">Room Service</strong> and will be delivered to <strong className="text-stone-900">Room {successData.room}</strong> shortly.
+                      </>
+                    ) : (
+                      <>
+                        Yêu cầu đã được chuyển tới bộ phận <strong className="text-stone-900">Buồng phòng</strong> để phục vụ đến{' '}
+                        <strong className="text-stone-900">phòng {successData.room}</strong> trong ít phút tới.
+                      </>
+                    )}
                   </p>
                 </>
               )}
             </div>
 
-            <div className="p-3 bg-stone-800/80 rounded-xl border border-stone-700/50 text-xs flex flex-col gap-1 text-left">
+            <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#E3DFD5] text-xs flex flex-col gap-1 text-left">
               <div className="flex justify-between font-bold">
-                <span className="text-stone-400">Ghi vào hóa đơn phòng:</span>
-                <span className="text-stone-100">{formatCurrency(successData.totalAmount)}</span>
+                <span className="text-stone-500">{isEn ? 'Room folio charge:' : 'Ghi vào hóa đơn phòng:'}</span>
+                <span className="text-stone-900">{formatCurrency(successData.totalAmount)}</span>
               </div>
-              <p className="text-[11px] text-stone-400 font-normal">
-                Hóa đơn đã được gửi về quầy Lễ tân để thanh toán khi trả phòng (không thanh toán tại chỗ).
+              <p className="text-[11px] text-stone-500 font-normal leading-snug">
+                {isEn
+                  ? 'Charges are recorded at Reception for settlement upon check-out (no immediate payment needed).'
+                  : 'Hóa đơn đã được gửi về quầy Lễ tân để thanh toán khi trả phòng (không thanh toán tại chỗ).'}
               </p>
             </div>
 
@@ -1088,9 +1261,9 @@ export const RobotRoomServiceScreen = ({
               <button
                 type="button"
                 onClick={() => setSuccessData(null)}
-                className="flex-1 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold transition-all cursor-pointer"
               >
-                Tiếp tục xem dịch vụ
+                {isEn ? 'Browse Services' : 'Tiếp tục xem dịch vụ'}
               </button>
               <button
                 type="button"
@@ -1098,9 +1271,9 @@ export const RobotRoomServiceScreen = ({
                   setSuccessData(null);
                   onClose();
                 }}
-                className="flex-1 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-900 text-xs font-bold transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold transition-all cursor-pointer"
               >
-                Về Robot
+                {isEn ? 'Back to Robot' : 'Về Robot'}
               </button>
             </div>
           </div>
@@ -1111,7 +1284,7 @@ export const RobotRoomServiceScreen = ({
         message={voiceReply}
         transcript={transcript}
         isListening={isListening}
-        isEn={false}
+        isEn={isEn}
         onClear={clearVoiceReply}
       />
     </div>

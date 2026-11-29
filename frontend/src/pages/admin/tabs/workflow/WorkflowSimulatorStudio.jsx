@@ -60,11 +60,10 @@ import {
   executeWorkflow,
   fetchZones,
   saveZone,
-  updateZone,
   deleteZone,
   fetchWaypoints,
+  SIMULATOR_MAP_ID,
   saveWaypoint,
-  updateWaypoint,
   deleteWaypoint,
 } from '../../../../services/workflowApi';
 import {
@@ -102,6 +101,8 @@ import { useLowBatteryGuard } from '../../../../hooks/useLowBatteryGuard';
 import { useWorkflowZoomPan } from './useWorkflowZoomPan';
 import { useSimulatedGuest } from './useSimulatedGuest';
 import { SimulatorGuestControls, SimulatorGuestMarker } from './SimulatorGuest';
+import { SimulatorGuestJourney } from './SimulatorGuestJourney';
+import { buildGuestJourneys } from './simulatorGuestJourneys';
 import { simulatorRobotStatus } from './workflowSimulatorPresentation';
 import { SimulatorMapMode } from './SimulatorMapMode';
 import { simulatorGoalViolation, planSimulatorRoute, buildSimulatorMotion, sampleSimulatorMotion } from './simulatorNavigation';
@@ -124,6 +125,7 @@ export const WorkflowSimulatorStudio = ({
   const [localWorkflows, setLocalWorkflows] = useState(() =>
     Array.isArray(workflows) && workflows.length > 0 ? workflows : []
   );
+  const availableWorkflows = useMemo(() => [...localWorkflows, ...buildGuestJourneys(language)], [localWorkflows, language]);
 
   // Chon workflow dang duoc mo phong
   const [selectedWorkflowId, setSelectedWorkflowId] = useState(() => {
@@ -148,21 +150,23 @@ export const WorkflowSimulatorStudio = ({
 
   // Cap nhat selectedWorkflowId ngay lap tuc khi initialWorkflowId hoac localWorkflows thay doi
   useEffect(() => {
-    if (initialWorkflowId && localWorkflows.some((w) => w.id === initialWorkflowId)) {
+    if (initialWorkflowId) {
       setSelectedWorkflowId(initialWorkflowId);
-    } else if (
-      localWorkflows.length > 0 &&
-      (!selectedWorkflowId || !localWorkflows.some((w) => w.id === selectedWorkflowId))
-    ) {
-      setSelectedWorkflowId(localWorkflows[0].id);
     }
-  }, [initialWorkflowId, localWorkflows]);
+  }, [initialWorkflowId]);
+
+  useEffect(() => {
+    setSelectedWorkflowId((id) => availableWorkflows.some((w) => w.id === id) ? id : availableWorkflows[0]?.id);
+  }, [availableWorkflows]);
 
   const activeWorkflow =
-    localWorkflows.find((w) => w.id === selectedWorkflowId) ||
-    localWorkflows[0] ||
+    availableWorkflows.find((w) => w.id === selectedWorkflowId) ||
+    availableWorkflows[0] ||
     null;
   const steps = activeWorkflow?.steps || [];
+  const isGuestDemo = Boolean(activeWorkflow?.guestDemo);
+  const isGuestDemoRef = useRef(isGuestDemo);
+  isGuestDemoRef.current = isGuestDemo;
 
   // Tu dong bat che do Lap lai neu kich ban co kieu kich hoat la PATROL_LOOP
   useEffect(() => {
@@ -341,13 +345,14 @@ export const WorkflowSimulatorStudio = ({
   const [interactionMode, setInteractionMode] = useState('CONTROL');
   const interactionModeRef = useRef(interactionMode);
   interactionModeRef.current = interactionMode;
-  const isMapEditing = interactionMode === 'EDIT' && !isPlaying && (!currentPath || currentPath.preview);
+  const [mapLoadStatus, setMapLoadStatus] = useState('loading');
+  const isMapEditing = mapLoadStatus === 'saved' && interactionMode === 'EDIT' && !isPlaying && (!currentPath || currentPath.preview);
   const [linearSpeed, setLinearSpeed] = useState(0);
-  const navigationContextRef = useRef({ language });
-  navigationContextRef.current = { language };
+  const navigationContextRef = useRef({ language, mapLoadStatus });
+  navigationContextRef.current = { language, mapLoadStatus };
 
   // Quan ly 3 Vung Chuc Nang: Keep-Out, Speed Zone, No-Stop
-  const [zones, setZones] = useState(SIMULATOR_HOTEL_ZONES);
+  const [zones, setZones] = useState([]);
   const [showZones, setShowZones] = useState(true);
   const [selectedZone, setSelectedZone] = useState(null);
   const [zoneAlert, setZoneAlert] = useState(null);
@@ -408,6 +413,7 @@ export const WorkflowSimulatorStudio = ({
 
   // Dropdown menu Workflow, Ban do, Tien trinh kịch bản & Menu Tuy chon mo phong
   const [isWorkflowMenuOpen, setIsWorkflowMenuOpen] = useState(false);
+  const [showGuestJourneys, setShowGuestJourneys] = useState(false);
   const [isMapMenuOpen, setIsMapMenuOpen] = useState(false);
   const [mapMenuTab, setMapMenuTab] = useState('ZONES'); // 'ZONES' | 'ENDPOINTS'
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
@@ -436,23 +442,6 @@ export const WorkflowSimulatorStudio = ({
     document.addEventListener('pointerdown', handleClickOutside);
     return () => {
       document.removeEventListener('pointerdown', handleClickOutside);
-    };
-  }, []);
-
-  // Tai danh sach Vung tu backend CSDL neu co, fallback la 3 vung mac dinh
-  useEffect(() => {
-    let isMounted = true;
-    fetchZones()
-      .then((data) => {
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          setZones(data);
-        }
-      })
-      .catch(() => {
-        // Fallback giu nguyen SIMULATOR_HOTEL_ZONES
-      });
-    return () => {
-      isMounted = false;
     };
   }, []);
 
@@ -505,13 +494,6 @@ export const WorkflowSimulatorStudio = ({
     setShowZones(true);
     setHasUnsavedZones(true);
 
-    if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-      rosClientRef.current.publish(
-        '/hotel_zones',
-        'std_msgs/String',
-        createZoneSyncMsg(updatedZones)
-      );
-    }
 
     onNotify(`Đã thêm ${name}. Hãy kéo thân để di chuyển hoặc kéo 4 góc để co giãn.`, 'success');
   };
@@ -605,27 +587,17 @@ export const WorkflowSimulatorStudio = ({
   const handleDeleteZone = async (zoneId) => {
     if (!isMapEditing) return;
     if (!zoneId) return;
-    const target = zones.find((z) => z.id === zoneId);
-    const updatedZones = zones.filter((z) => z.id !== zoneId);
-    setZones(updatedZones);
-    setSelectedZone(null);
-    setHasUnsavedZones(true);
-
+    const target = zones.find((zone) => zone.id === zoneId);
     try {
-      await deleteZone(zoneId);
-    } catch {
-      // Bỏ qua lỗi nếu zone chỉ tồn tại client-side
+      if (savedZonesRef.current.some((zone) => zone.id === zoneId)) await deleteZone(zoneId);
+      savedZonesRef.current = savedZonesRef.current.filter((zone) => zone.id !== zoneId);
+      setZones((current) => current.filter((zone) => zone.id !== zoneId));
+      setSelectedZone(null);
+      publishSavedZones();
+      onNotify(`Đã xóa vùng "${target?.name || zoneId}" khỏi bản đồ.`, 'info');
+    } catch (error) {
+      onNotify(error.message, 'warning');
     }
-
-    if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-      rosClientRef.current.publish(
-        '/hotel_zones',
-        'std_msgs/String',
-        createZoneSyncMsg(updatedZones)
-      );
-    }
-
-    onNotify(`Đã xóa vùng "${target?.name || zoneId}" khỏi bản đồ.`, 'info');
   };
 
   // Cap nhat thuoc tinh cua Vung dang chon (Edit Zone attributes)
@@ -651,15 +623,9 @@ export const WorkflowSimulatorStudio = ({
     }
     setIsSavingZones(true);
     try {
-      for (const z of zones) {
-        await saveZone(z);
-      }
-      if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-        rosClientRef.current.publish(
-          '/hotel_zones',
-          'std_msgs/String',
-          createZoneSyncMsg(zones)
-        );
+      for (const zone of zones) {
+        const previous = savedZonesRef.current.find((saved) => saved.id === zone.id);
+        if (JSON.stringify(previous) !== JSON.stringify(zone)) await persistZone(zone);
       }
       setHasUnsavedZones(false);
       onNotify('Đã lưu cấu hình vị trí & kích thước Vùng thành công.', 'success');
@@ -677,20 +643,13 @@ export const WorkflowSimulatorStudio = ({
     setZones(SIMULATOR_HOTEL_ZONES);
     setSelectedZone(null);
     setHasUnsavedZones(true);
-    if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-      rosClientRef.current.publish(
-        '/hotel_zones',
-        'std_msgs/String',
-        createZoneSyncMsg(SIMULATOR_HOTEL_ZONES)
-      );
-    }
     onNotify('Đã khôi phục 3 Vùng Chức Năng về thông số chuẩn sảnh 10m x 6m.', 'info');
   };
 
   // ========================================================
   // QUAN LY ENDPOINTS (3 LOAI CHUAN: WAYPOINT, CHARGER, PARK)
   // ========================================================
-  const [endpoints, setEndpoints] = useState(STANDARD_LOBBY_WAYPOINTS);
+  const [endpoints, setEndpoints] = useState([]);
   const endpointsRef = useRef(endpoints);
   endpointsRef.current = endpoints;
 
@@ -699,29 +658,47 @@ export const WorkflowSimulatorStudio = ({
   const [isEndpointEditMode, setIsEndpointEditMode] = useState(false);
   const [dragEndpointState, setDragEndpointState] = useState(null);
   const [isEndpointMenuOpen, setIsEndpointMenuOpen] = useState(false);
-  const [hasUnsavedEndpoints, setHasUnsavedEndpoints] = useState(false);
+  const [dirtyEndpointIds, setDirtyEndpointIds] = useState(new Set());
+  const hasUnsavedEndpoints = dirtyEndpointIds.size > 0;
   const [isSavingEndpoints, setIsSavingEndpoints] = useState(false);
+  const endpointWriteRef = useRef(false);
+  const savedEndpointsRef = useRef([]);
+  const savedZonesRef = useRef([]);
 
-  // Tai danh sach Endpoints tu backend CSDL
   useEffect(() => {
-    let isMounted = true;
-    fetchWaypoints()
-      .then((data) => {
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          setEndpoints(data);
-        }
-      })
-      .catch(() => {
-        // Fallback giu nguyen STANDARD_LOBBY_WAYPOINTS
-      });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    let active = true;
+    Promise.allSettled([
+      fetchWaypoints(SIMULATOR_MAP_ID, controller.signal),
+      fetchZones(SIMULATOR_MAP_ID, controller.signal),
+    ]).then(([points, areas]) => {
+      window.clearTimeout(timeout);
+      if (!active) return;
+      const hasPoints = points.status === 'fulfilled' && Array.isArray(points.value);
+      const hasZones = areas.status === 'fulfilled' && Array.isArray(areas.value);
+      savedEndpointsRef.current = hasPoints ? points.value : STANDARD_LOBBY_WAYPOINTS;
+      savedZonesRef.current = hasZones ? areas.value : SIMULATOR_HOTEL_ZONES;
+      setEndpoints(savedEndpointsRef.current);
+      setZones(savedZonesRef.current);
+      setMapLoadStatus(hasPoints && hasZones ? 'saved' : 'offline');
+    });
     return () => {
-      isMounted = false;
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
     };
   }, []);
 
+  useEffect(() => {
+    if (mapLoadStatus !== 'saved' || !isRosConnected) return;
+    rosClientRef.current?.publish('/simulator/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(savedEndpointsRef.current));
+    rosClientRef.current?.publish('/simulator/hotel_zones', 'std_msgs/String', createZoneSyncMsg(savedZonesRef.current));
+  }, [mapLoadStatus, isRosConnected]);
+
   // Them Endpoint moi (Add Endpoint)
   const handleAddEndpoint = (type = 'WAYPOINT', customCoords = null) => {
-    if (!isMapEditing) return;
+    if (!isMapEditing || endpointWriteRef.current) return;
     setIsEndpointMenuOpen(false);
     setIsMapMenuOpen(false);
     const count = endpoints.filter((e) => (e.type || 'WAYPOINT') === type).length + 1;
@@ -745,6 +722,7 @@ export const WorkflowSimulatorStudio = ({
       yaw: 0,
       floor: 'Sảnh Tầng 1',
       description: typeInfo.description,
+      map_id: SIMULATOR_MAP_ID,
     };
 
     const placementError = endpointZoneViolation(newEndpoint, zones);
@@ -754,117 +732,110 @@ export const WorkflowSimulatorStudio = ({
     setSelectedEndpoint(newEndpoint);
     setSelectedZone(null);
     setIsEndpointEditMode(true);
-    setHasUnsavedEndpoints(true);
-    onNotify(`Đã thêm mới ${typeInfo.label.split('(')[0].trim()}: "${newEndpoint.name}"`, 'success');
-
-    saveWaypoint(newEndpoint).catch((err) => {
-      console.warn('Lỗi lưu endpoint vào backend:', err.message);
-    });
-
-    if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-      rosClientRef.current.publish(
-        '/hotel_waypoints',
-        'std_msgs/String',
-        createWaypointSyncMsg([...endpoints, newEndpoint])
-      );
-    }
+    setDirtyEndpointIds((ids) => new Set(ids).add(newEndpoint.id));
+    void handleSaveEndpoints([newEndpoint]);
   };
 
   // Cap nhat thong tin Endpoint (ten, loai)
-  const handleUpdateSelectedEndpoint = (field, value) => {
-    if (!isMapEditing) return;
-    if (!selectedEndpoint) return;
+  const handleUpdateSelectedEndpoint = (field, value, saveImmediately = false) => {
+    if (!isMapEditing || endpointWriteRef.current || !selectedEndpoint) return;
     const updated = { ...selectedEndpoint, [field]: value };
     setSelectedEndpoint(updated);
     const nextEndpoints = endpoints.map((e) => (e.id === updated.id ? updated : e));
     setEndpoints(nextEndpoints);
-    setHasUnsavedEndpoints(true);
+    setDirtyEndpointIds((ids) => new Set(ids).add(updated.id));
+    if (saveImmediately) void handleSaveEndpoints([updated]);
+  };
+
+  const publishSavedZones = () => {
     if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-      rosClientRef.current.publish(
-        '/hotel_waypoints',
-        'std_msgs/String',
-        createWaypointSyncMsg(nextEndpoints)
-      );
+      rosClientRef.current.publish('/simulator/hotel_zones', 'std_msgs/String', createZoneSyncMsg(savedZonesRef.current));
     }
   };
 
-  // Luu endpoint vao CSDL
-  const handleSaveEndpointToDb = async (endpoint) => {
-    if (!isMapEditing) return;
-    if (!endpoint || !endpoint.name?.trim()) return;
-    const placementError = endpointZoneViolation(endpoint, zonesRef.current);
-    if (placementError) { onNotify(placementError, 'warning'); return; }
+  const persistZone = async (zone) => {
+    const saved = await saveZone({ ...zone, map_id: SIMULATOR_MAP_ID });
+    const next = new Map(savedZonesRef.current.map((item) => [item.id, item]));
+    next.set(saved.id, saved);
+    savedZonesRef.current = [...next.values()];
+    setZones((items) => items.map((item) => item === zone ? saved : item));
+    setSelectedZone((item) => item === zone ? saved : item);
+    publishSavedZones();
+  };
+
+  const publishSavedEndpoints = () => {
+    if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
+      rosClientRef.current.publish('/simulator/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(savedEndpointsRef.current));
+    }
+  };
+
+  const handleSaveEndpoints = async (updates) => {
+    if (!isMapEditing || endpointWriteRef.current) return false;
+    if (!updates.length) return true;
+    endpointWriteRef.current = true;
+    setIsSavingEndpoints(true);
+    const savedUpdates = new Map();
     try {
-      setIsSavingEndpoints(true);
-      await saveWaypoint({
-        ...endpoint,
-        name: endpoint.name.trim(),
-        x: Number(endpoint.x),
-        y: Number(endpoint.y),
-        type: endpoint.type || 'WAYPOINT',
-        floor: endpoint.floor || 'Sảnh Tầng 1',
-      });
-      setHasUnsavedEndpoints(false);
-      if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-        rosClientRef.current.publish(
-          '/hotel_waypoints',
-          'std_msgs/String',
-          createWaypointSyncMsg(endpointsRef.current)
-        );
+      for (const endpoint of updates) {
+        if (!endpoint.name?.trim()) throw new Error(language === 'VI' ? 'Vui lòng nhập tên điểm.' : 'Enter a waypoint name.');
+        const placementError = endpointZoneViolation(endpoint, zonesRef.current);
+        if (placementError) throw new Error(placementError);
+        const saved = await saveWaypoint({ ...endpoint, name: endpoint.name.trim(), map_id: SIMULATOR_MAP_ID });
+        savedUpdates.set(saved.id, saved);
       }
-      onNotify(`Đã lưu Endpoint "${endpoint.name}" vào CSDL.`, 'success');
+      return true;
     } catch (err) {
-      onNotify('Lỗi khi lưu Endpoint: ' + err.message, 'warning');
+      onNotify(language === 'VI' ? `Chưa lưu được điểm: ${err.message}` : `Waypoint not saved: ${err.message}`, 'warning');
+      return false;
     } finally {
+      if (savedUpdates.size) {
+        const savedById = new Map(savedEndpointsRef.current.map((point) => [point.id, point]));
+        for (const [id, point] of savedUpdates) savedById.set(id, point);
+        savedEndpointsRef.current = [...savedById.values()];
+        setEndpoints((points) => points.map((point) => savedUpdates.get(point.id) || point));
+        setSelectedEndpoint((point) => savedUpdates.get(point?.id) || point);
+        setDirtyEndpointIds((ids) => new Set([...ids].filter((id) => !savedUpdates.has(id))));
+        publishSavedEndpoints();
+      }
+      endpointWriteRef.current = false;
       setIsSavingEndpoints(false);
     }
   };
 
-  // Xoa Endpoint
   const handleDeleteEndpoint = async (endpointId) => {
-    if (!isMapEditing) return;
-    const target = endpoints.find((e) => e.id === endpointId);
-    const name = target?.name || 'Endpoint';
-    setEndpoints((prev) => prev.filter((e) => e.id !== endpointId));
-    if (selectedEndpoint?.id === endpointId) {
+    if (!isMapEditing || endpointWriteRef.current) return;
+    endpointWriteRef.current = true;
+    setIsSavingEndpoints(true);
+    try {
+      if (savedEndpointsRef.current.some((point) => point.id === endpointId)) await deleteWaypoint(endpointId);
+      savedEndpointsRef.current = savedEndpointsRef.current.filter((point) => point.id !== endpointId);
+      setEndpoints((points) => points.filter((point) => point.id !== endpointId));
+      setDirtyEndpointIds((ids) => new Set([...ids].filter((id) => id !== endpointId)));
       setSelectedEndpoint(null);
       setIsEndpointEditMode(false);
-    }
-    onNotify(`Đã xóa "${name}" khỏi bản đồ.`, 'info');
-    const remaining = endpoints.filter((e) => e.id !== endpointId);
-    if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-      rosClientRef.current.publish(
-        '/hotel_waypoints',
-        'std_msgs/String',
-        createWaypointSyncMsg(remaining)
-      );
-    }
-    try {
-      await deleteWaypoint(endpointId);
-    } catch {
-      // local state already updated
+      publishSavedEndpoints();
+    } catch (error) {
+      onNotify(language === 'VI' ? `Chưa xóa được điểm: ${error.message}` : `Waypoint not deleted: ${error.message}`, 'warning');
+    } finally {
+      endpointWriteRef.current = false;
+      setIsSavingEndpoints(false);
     }
   };
 
-  // Dat lai danh sach Endpoints chuan ban dau
   const handleResetDefaultEndpoints = () => {
-    if (!isMapEditing) return;
-    setEndpoints(STANDARD_LOBBY_WAYPOINTS);
+    if (!isMapEditing || endpointWriteRef.current) return;
+    const defaults = STANDARD_LOBBY_WAYPOINTS.filter((point) => !endpointZoneViolation(point, zonesRef.current));
+    const points = new Map(endpoints.map((point) => [point.id, point]));
+    for (const point of defaults) points.set(point.id, point);
+    setEndpoints([...points.values()]);
     setSelectedEndpoint(null);
-    setHasUnsavedEndpoints(true);
-    if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-      rosClientRef.current.publish(
-        '/hotel_waypoints',
-        'std_msgs/String',
-        createWaypointSyncMsg(STANDARD_LOBBY_WAYPOINTS)
-      );
-    }
-    onNotify('Đã khôi phục danh sách Điểm Đích về thông số chuẩn sảnh 10m x 6m.', 'info');
+    setDirtyEndpointIds((ids) => new Set([...ids, ...defaults.map((point) => point.id)]));
+    void handleSaveEndpoints(defaults);
   };
 
   // PointerDown de keo tha Endpoint tren SVG Map
   const handleEndpointPointerDown = (e, ep) => {
-    if (!isMapEditing || zoneDrawType || e.shiftKey) return;
+    if (!isMapEditing || endpointWriteRef.current || zoneDrawType || e.shiftKey) return;
     if (e.button !== 0) return;
     e.stopPropagation();
     setSelectedEndpoint(ep);
@@ -1010,7 +981,6 @@ export const WorkflowSimulatorStudio = ({
           ? { ...prev, x: clampedX, y: clampedY }
           : prev
       );
-      setHasUnsavedEndpoints(true);
       return;
     }
 
@@ -1090,14 +1060,8 @@ export const WorkflowSimulatorStudio = ({
         setSelectedEndpoint(dragEndpointState.initialEndpoint);
         onNotify(placementError, 'warning');
       } else if (curEp && wasDraggingRef.current) {
-        saveWaypoint(curEp).catch(() => { });
-        if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
-          rosClientRef.current.publish(
-            '/hotel_waypoints',
-            'std_msgs/String',
-            createWaypointSyncMsg(endpointsRef.current)
-          );
-        }
+        setDirtyEndpointIds((ids) => new Set(ids).add(curEp.id));
+        void handleSaveEndpoints([curEp]);
       }
       setDragEndpointState(null);
     }
@@ -1116,14 +1080,7 @@ export const WorkflowSimulatorStudio = ({
         setSelectedZone(dragState.initialZone);
         onNotify(zoneError, 'warning');
       } else if (curZone && wasDraggingRef.current) {
-        saveZone(curZone).catch((error) => onNotify(error.message, 'warning'));
-      }
-      if (!zoneError && isRosEnabledRef.current && rosClientRef.current?.isConnected && wasDraggingRef.current) {
-        rosClientRef.current.publish(
-          '/hotel_zones',
-          'std_msgs/String',
-          createZoneSyncMsg(zonesRef.current)
-        );
+        persistZone(curZone).catch((error) => onNotify(error.message, 'warning'));
       }
       setDragState(null);
     }
@@ -1257,6 +1214,7 @@ export const WorkflowSimulatorStudio = ({
   }, []);
 
   const activeStep = isPlaying && currentStepIndex < steps.length ? steps[currentStepIndex] : null;
+  const guestScene = activeStep?.params?.guest_scene;
   const showingIdlePromo = activeWorkflow?.id === 'wf-06-idle-promo' && activeStep?.type === 'SHOW';
   const promotionInterrupted = showingIdlePromo && simGuestPresent;
   const requestPhase = guestRequestPhase(activeWorkflow?.id, activeStep);
@@ -1280,7 +1238,7 @@ export const WorkflowSimulatorStudio = ({
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     if (stopSpeakingRef.current) stopSpeakingRef.current();
 
-    if (rosClientRef.current?.isConnected) {
+    if (!isGuestDemoRef.current && rosClientRef.current?.isConnected) {
       rosClientRef.current.publishCmdVel(0.0, 0.0);
     }
 
@@ -1295,7 +1253,7 @@ export const WorkflowSimulatorStudio = ({
       const nextIdx = resolveNextStepIndex(stepsRef.current, prev, outcome);
       if (nextIdx >= 0) {
         return nextIdx;
-      } else if (isLoopModeRef.current && totalSteps > 0) {
+      } else if (!isGuestDemoRef.current && isLoopModeRef.current && totalSteps > 0) {
         onNotify?.('Đã hết chu trình, tự động lặp lại hành trình tuần tra', 'info');
         return 0;
       } else {
@@ -1309,9 +1267,14 @@ export const WorkflowSimulatorStudio = ({
 
   // Ket noi ROS 2 Bridge ngam (Co autoReconnect de luon dong bo voi Gazebo)
   useEffect(() => {
-    if (!isRosEnabled) {
-      setIsRosConnected(false);
+    let receivedWorldPose = false;
+    const resetTelemetry = () => {
+      receivedWorldPose = false;
       targetTelemetryPoseRef.current = null;
+      setIsRosConnected(false);
+    };
+    if (!isRosEnabled) {
+      resetTelemetry();
       if (rosClientRef.current) {
         rosClientRef.current.disconnect();
       }
@@ -1322,8 +1285,8 @@ export const WorkflowSimulatorStudio = ({
     const client = new RosbridgeClient(rosUrl, {
       autoReconnect: true,
       onOpen: () => setIsRosConnected(true),
-      onClose: () => setIsRosConnected(false),
-      onError: () => setIsRosConnected(false),
+      onClose: resetTelemetry,
+      onError: resetTelemetry,
     });
     rosClientRef.current = client;
     client.connect();
@@ -1335,7 +1298,8 @@ export const WorkflowSimulatorStudio = ({
       (msg) => {
         const pos = msg?.pose?.position;
         const orient = msg?.pose?.orientation;
-        if (pos) {
+        if (Number.isFinite(pos?.x) && Number.isFinite(pos?.y)) {
+          receivedWorldPose = true;
           const yaw = orient ? quaternionToYaw(orient.z, orient.w) : 0.0;
           targetTelemetryPoseRef.current = {
             x: Number(pos.x.toFixed(3)),
@@ -1375,14 +1339,12 @@ export const WorkflowSimulatorStudio = ({
       setLinearSpeed(Math.abs(Number(msg?.twist?.twist?.linear?.x) || 0));
       const pos = msg?.pose?.pose?.position;
       const orient = msg?.pose?.pose?.orientation;
-      if (pos && !targetTelemetryPoseRef.current) {
+      if (!receivedWorldPose && Number.isFinite(pos?.x) && Number.isFinite(pos?.y)) {
         const rawOdomYaw = orient ? quaternionToYaw(orient.z, orient.w) : 0.0;
-        const isRelative = Math.abs(pos.x) < 2.5 && Math.abs(pos.y) < 2.5;
-        // Chuyen doi tu Odom frame (spawn yaw: -PI/2) sang World frame
-        const worldX = isRelative ? 3.7 + pos.y : pos.x;
-        const worldY = isRelative ? 5.0 - pos.x : pos.y;
-        let worldYaw = isRelative ? -Math.PI / 2 + rawOdomYaw : rawOdomYaw;
-        worldYaw = Math.atan2(Math.sin(worldYaw), Math.cos(worldYaw));
+        const { x, y, yaw } = ROBOT_INITIAL_POSE;
+        const worldX = x + pos.x * Math.cos(yaw) - pos.y * Math.sin(yaw);
+        const worldY = y + pos.x * Math.sin(yaw) + pos.y * Math.cos(yaw);
+        const worldYaw = Math.atan2(Math.sin(yaw + rawOdomYaw), Math.cos(yaw + rawOdomYaw));
 
         targetTelemetryPoseRef.current = {
           x: Number(worldX.toFixed(3)),
@@ -1436,11 +1398,13 @@ export const WorkflowSimulatorStudio = ({
   // Both manual goals and workflow moves use the same zone rules.
   const handleNavigateToGoal = useCallback(
     (targetX, targetY, targetName = 'Destination', fromWorkflow = false, startPoseOverride = null) => {
-      const { language } = navigationContextRef.current;
+      const { language, mapLoadStatus } = navigationContextRef.current;
+      if (mapLoadStatus === 'loading') return;
       if (!fromWorkflow && (interactionModeRef.current !== 'CONTROL' || isPlayingRef.current)) return;
-      const startPoint = startPoseOverride
-        ? { x: Number(startPoseOverride.x), y: Number(startPoseOverride.y) }
-        : { x: robotPoseRef.current.x, y: robotPoseRef.current.y };
+      const gazeboConnected = isRosEnabledRef.current && rosClientRef.current?.isConnected;
+      const localStartPose = gazeboConnected ? null : startPoseOverride;
+      const startPose = localStartPose || targetTelemetryPoseRef.current || robotPoseRef.current;
+      const startPoint = { x: Number(startPose.x), y: Number(startPose.y) };
       const goalPoint = { x: Number(Number(targetX).toFixed(2)), y: Number(Number(targetY).toFixed(2)) };
       const violation = simulatorGoalViolation(goalPoint, zonesRef.current, language);
       const waypoints = violation ? null : planSimulatorRoute(startPoint, goalPoint, zonesRef.current);
@@ -1456,8 +1420,8 @@ export const WorkflowSimulatorStudio = ({
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       stopSpeakingRef.current?.();
       setZoneAlert(null);
-      if (startPoseOverride) {
-        const pose = { ...startPoint, yaw: startPoseOverride.yaw ?? robotPoseRef.current.yaw };
+      if (localStartPose) {
+        const pose = { ...startPoint, yaw: localStartPose.yaw ?? robotPoseRef.current.yaw };
         robotPoseRef.current = pose;
         setRobotPose(pose);
       }
@@ -1470,7 +1434,7 @@ export const WorkflowSimulatorStudio = ({
       if (!fromWorkflow) setManualNavLabel(`${language === 'VI' ? 'Tới' : 'To'}: ${targetName}`);
 
       // Gazebo owns its actual motion. Web-only simulation uses physical distance / speed.
-      if (isRosEnabledRef.current && rosClientRef.current?.isConnected) {
+      if (gazeboConnected) {
         rosClientRef.current.publishGoal(goalPoint.x, goalPoint.y, 0.0);
         return;
       }
@@ -1507,6 +1471,15 @@ export const WorkflowSimulatorStudio = ({
 
     if (timerRef.current) clearTimeout(timerRef.current);
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+
+    if (guestScene) {
+      setStepProgress(0);
+      setVisitedSteps((prev) => new Set(prev).add(currentStepIndex));
+      if (guestScene.actor === 'robot' && !isMutedRef.current) {
+        speakRef.current?.(guestScene.text, language === 'VI' ? 'vi-VN' : 'en-US');
+      }
+      return;
+    }
 
     // Kiem tra an toan Vung chuc nang truoc khi thuc thi buoc
     const stepValidation = validateWorkflowStepZone(activeStep, zonesRef.current, endpointsRef.current, robotPoseRef.current);
@@ -1637,7 +1610,7 @@ export const WorkflowSimulatorStudio = ({
       if (timerRef.current) clearTimeout(timerRef.current);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isPlaying, isPaused, currentStepIndex, stepRun, selectedWorkflowId, handleStepFinish, handleNavigateToGoal, promotionInterrupted, showingIdlePromo, guestRunId]);
+  }, [isPlaying, isPaused, currentStepIndex, stepRun, selectedWorkflowId, handleStepFinish, handleNavigateToGoal, promotionInterrupted, showingIdlePromo, guestRunId, guestScene, language]);
 
   // PIN YEU: tu chay kich ban ve tram sac theo utils/batteryPolicy (giong man hinh robot)
   const chargeRoutine = useMemo(() => findChargeRoutine(localWorkflows), [localWorkflows]);
@@ -1650,7 +1623,7 @@ export const WorkflowSimulatorStudio = ({
     if (timerRef.current) clearTimeout(timerRef.current);
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     if (stopSpeakingRef.current) stopSpeakingRef.current();
-    if (rosClientRef.current?.isConnected) rosClientRef.current.publishCmdVel(0.0, 0.0);
+    if (!isGuestDemoRef.current && rosClientRef.current?.isConnected) rosClientRef.current.publishCmdVel(0.0, 0.0);
     setIsPlaying(false);
     setIsPaused(false);
     setCurrentPath(null);
@@ -1658,14 +1631,14 @@ export const WorkflowSimulatorStudio = ({
   }, []);
 
   const startChargeRoutine = useCallback((routine) => {
-    if (!routine) return;
+    if (!routine || isGuestDemoRef.current) return;
     setLocalWorkflows((prev) => (prev.some((w) => w.id === routine.id) ? prev : [...prev, routine]));
     pendingAutoStartRef.current = routine.id;
     setSelectedWorkflowId(routine.id);
   }, []);
 
   const batteryGuard = useLowBatteryGuard({
-    percent: simBatteryPercent,
+    percent: isGuestDemo ? 100 : simBatteryPercent,
     routine: chargeRoutine,
     isRoutineRunning: isChargeRoutineRunning,
     isServingGuest: isServingGuestInSim,
@@ -1693,12 +1666,13 @@ export const WorkflowSimulatorStudio = ({
   // Bo dieu khien
   // options.keepPose: bat dau tu vi tri hien tai (kich ban ve tram sac tu chay)
   const handleStartSim = (options = {}) => {
+    if (mapLoadStatus === 'loading') return;
     const keepPose = options?.keepPose === true;
     if (!steps || steps.length === 0) {
       onNotify('Kịch bản hiện tại chưa có bước thực thi nào', 'warning');
       return;
     }
-    if (!batteryGuard.canStartGuestSession && activeWorkflow?.id !== chargeRoutine.id) {
+    if (!isGuestDemo && !batteryGuard.canStartGuestSession && activeWorkflow?.id !== chargeRoutine.id) {
       onNotify(
         `Pin giả lập còn ${simBatteryPercent}%. Robot không nhận kịch bản phục vụ mới cho tới khi pin đạt ${BATTERY_RESUME_PERCENT}%.`,
         'warning'
@@ -1741,7 +1715,7 @@ export const WorkflowSimulatorStudio = ({
       }
     }
 
-    if (!keepPose) {
+    if (!keepPose && !rosClientRef.current?.isConnected) {
       robotPoseRef.current = initialPose;
       setRobotPose(initialPose);
     }
@@ -1766,7 +1740,7 @@ export const WorkflowSimulatorStudio = ({
     setIsPaused((prev) => !prev);
     if (!isPaused) {
       setLinearSpeed(0);
-      if (rosClientRef.current?.isConnected) {
+      if (!isGuestDemo && rosClientRef.current?.isConnected) {
         rosClientRef.current.publish('/nav_mode', 'std_msgs/String', { data: 'STOP' });
         rosClientRef.current.publishCmdVel(0, 0);
       }
@@ -1779,7 +1753,7 @@ export const WorkflowSimulatorStudio = ({
   const handleStopSim = () => {
     setLinearSpeed(0);
     currentPathRef.current = null;
-    if (rosClientRef.current?.isConnected) {
+    if (!isGuestDemo && rosClientRef.current?.isConnected) {
       rosClientRef.current.publish('/nav_mode', 'std_msgs/String', { data: 'STOP' });
       rosClientRef.current.publishCmdVel(0, 0);
     }
@@ -1857,6 +1831,7 @@ export const WorkflowSimulatorStudio = ({
   };
 
   const handleDispatchToRobot = async () => {
+    if (isGuestDemo) return;
     try {
       await executeWorkflow(selectedWorkflowId);
       onNotify('Đã phát lệnh kích hoạt kịch bản tới Robot thành công.', 'success');
@@ -1895,7 +1870,7 @@ export const WorkflowSimulatorStudio = ({
               title={activeWorkflow?.name || rc('Select workflow')}
             >
               <span>
-                Workflow {localWorkflows.findIndex((w) => w.id === selectedWorkflowId) >= 0 ? localWorkflows.findIndex((w) => w.id === selectedWorkflowId) + 1 : 1}
+                {isGuestDemo ? (language === 'VI' ? 'Tương tác khách' : 'Guest interactions') : `Workflow ${localWorkflows.findIndex((w) => w.id === selectedWorkflowId) + 1}`}
               </span>
               <ChevronDown className={`w-3 h-3 transition-transform opacity-70 ${isWorkflowMenuOpen ? 'rotate-180' : ''}`} />
             </button>
@@ -1908,7 +1883,7 @@ export const WorkflowSimulatorStudio = ({
               >
                 <div className="flex items-center justify-between pb-2 border-b px-1" style={{ borderColor: '#E9E5DC' }}>
                   <span className="font-bold text-xs uppercase tracking-wider text-[#8C8C8C]">
-                    Danh sách kịch bản ({localWorkflows.length})
+                    {language === 'VI' ? 'Danh sách kịch bản' : 'Scenario list'} ({availableWorkflows.length})
                   </span>
                   <button
                     type="button"
@@ -1919,8 +1894,20 @@ export const WorkflowSimulatorStudio = ({
                   </button>
                 </div>
 
+                <div className="flex gap-1 border-b border-stone-200 pb-2">
+                  {[
+                    [false, 'Workflow'],
+                    [true, language === 'VI' ? 'Tương tác với khách' : 'Guest interactions'],
+                  ].map(([guest, label]) => (
+                    <button key={label} type="button" aria-pressed={showGuestJourneys === guest}
+                      onClick={() => setShowGuestJourneys(guest)}
+                      className={`rounded-md px-2 py-1 font-semibold ${showGuestJourneys === guest ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <div className="max-h-72 overflow-y-auto space-y-1 pr-1">
-                  {localWorkflows.map((wf, idx) => {
+                  {availableWorkflows.filter((wf) => Boolean(wf.guestDemo) === showGuestJourneys).map((wf, idx) => {
                     const isSelected = wf.id === selectedWorkflowId;
                     return (
                       <button
@@ -2230,7 +2217,7 @@ export const WorkflowSimulatorStudio = ({
                       <button
                         type="button"
                         onClick={() => {
-                          endpoints.forEach((ep) => handleSaveEndpointToDb(ep));
+                          void handleSaveEndpoints(endpoints.filter((point) => dirtyEndpointIds.has(point.id)));
                           setIsMapMenuOpen(false);
                         }}
                         disabled={isSavingEndpoints || !hasUnsavedEndpoints}
@@ -2244,6 +2231,7 @@ export const WorkflowSimulatorStudio = ({
 
                       <button
                         type="button"
+                        disabled={isSavingEndpoints}
                         onClick={() => {
                           handleResetDefaultEndpoints();
                           setIsMapMenuOpen(false);
@@ -2778,7 +2766,7 @@ export const WorkflowSimulatorStudio = ({
           </div>
 
           {/* NÚT PHÁT: ICON BUTTON CAO CẤP */}
-          <button
+          {!isGuestDemo && <button
             type="button"
             onClick={handleDispatchToRobot}
             className="h-8 w-8 rounded-lg text-white flex items-center justify-center shadow-xs transition-all cursor-pointer shrink-0 hover:bg-[#363636]"
@@ -2786,7 +2774,7 @@ export const WorkflowSimulatorStudio = ({
             title={rc('Send workflow to robot')}
           >
             <Send className="w-3.5 h-3.5" />
-          </button>
+          </button>}
 
           {/* NÚT ĐÓNG: ICON X GỌN GÀNG */}
           {onClose && (
@@ -2805,10 +2793,14 @@ export const WorkflowSimulatorStudio = ({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-300 px-3 py-1.5 shrink-0">
         <SimulatorMapMode mode={interactionMode} onChange={handleInteractionModeChange}
-          busy={isPlaying || Boolean(currentPath && !currentPath.preview)} language={language} showZones={showZones}
+          busy={mapLoadStatus !== 'saved' || isPlaying || Boolean(currentPath && !currentPath.preview)} language={language} showZones={showZones}
           onToggleZones={() => setShowZones((value) => !value)} />
         <span className="text-[11px] text-stone-500">
-          {language === 'VI'
+          {mapLoadStatus === 'loading'
+            ? (language === 'VI' ? 'Đang tải điểm và vùng đã lưu…' : 'Loading saved waypoints and zones…')
+            : mapLoadStatus === 'offline'
+              ? (language === 'VI' ? 'Không tải được bản đồ đã lưu. Mở lại Simulator để thử lại.' : 'Saved map unavailable. Reopen Simulator to retry.')
+              : language === 'VI'
             ? (isMapEditing ? 'Chọn hoặc kéo vùng/điểm để sửa. Click sàn không di chuyển robot.' : 'Click sàn hoặc endpoint để điều hướng. Vùng và điểm đã khóa chỉnh sửa.')
             : (isMapEditing ? 'Select or drag a zone/endpoint to edit. Floor clicks do not move the robot.' : 'Click the floor or an endpoint to navigate. Zone and endpoint editing is locked.')}
         </span>
@@ -3007,6 +2999,13 @@ export const WorkflowSimulatorStudio = ({
             )}
           </div>
 
+          {guestScene && !isPaused && (
+            <SimulatorGuestJourney key={activeStep.step_id + ':' + stepRun} scene={guestScene}
+              workflowName={activeWorkflow.name} index={currentStepIndex} total={steps.length}
+              choices={activeStep.params.options} language={language}
+              onChoose={(optionId) => handleStepFinish({ type: OUTCOME.CHOSEN, optionId })}
+              onNext={() => handleStepFinish()} />
+          )}
           {requestPhase && !isPaused && (
             <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 w-[min(440px,94%)] max-h-[90%] overflow-y-auto rounded-xl border bg-white p-4 shadow-xl">
               <WorkflowGuestRequestPanel key={activeStep.step_id + ':' + stepRun} workflowId={activeWorkflow.id} step={activeStep}
@@ -3016,7 +3015,7 @@ export const WorkflowSimulatorStudio = ({
             </div>
           )}
           {/* KHUNG LUA CHON CUA KHACH (BUOC CHOICE) - dung chung voi man hinh robot */}
-          {activeStep?.type === 'CHOICE' && (
+          {!guestScene && activeStep?.type === 'CHOICE' && (
             <div
               className="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 w-[min(520px,92%)] rounded-2xl border shadow-2xl p-3 bg-white/95 backdrop-blur-xs"
               style={{ borderColor: '#BFBFBD' }}
@@ -3975,7 +3974,8 @@ export const WorkflowSimulatorStudio = ({
                 />
                 <select
                   value={selectedEndpoint.type || 'WAYPOINT'}
-                  onChange={(e) => handleUpdateSelectedEndpoint('type', e.target.value)}
+                  onChange={(e) => handleUpdateSelectedEndpoint('type', e.target.value, true)}
+                  disabled={isSavingEndpoints}
                   className="px-2 py-1 rounded-lg font-bold text-[11px] border focus:outline-none cursor-pointer"
                   style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
                 >
@@ -3993,7 +3993,12 @@ export const WorkflowSimulatorStudio = ({
                   type="text"
                   value={selectedEndpoint.name || ''}
                   onChange={(e) => handleUpdateSelectedEndpoint('name', e.target.value)}
-                  onBlur={() => handleSaveEndpointToDb(selectedEndpoint)}
+                  onBlur={(event) => {
+                    if (!event.relatedTarget?.closest('[data-endpoint-action]') && dirtyEndpointIds.has(selectedEndpoint.id)) {
+                      void handleSaveEndpoints([selectedEndpoint]);
+                    }
+                  }}
+                  disabled={isSavingEndpoints}
                   placeholder="Đặt tên cho chỗ này..."
                   className="w-40 sm:w-56 px-2 py-1 rounded-lg text-xs font-semibold border focus:outline-none"
                   style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
@@ -4014,6 +4019,8 @@ export const WorkflowSimulatorStudio = ({
               {/* 5. Nut Xoa Endpoint */}
               <button
                 type="button"
+                data-endpoint-action
+                disabled={isSavingEndpoints}
                 onClick={() => handleDeleteEndpoint(selectedEndpoint.id)}
                 className="p-1.5 rounded-lg border text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border-red-200 cursor-pointer transition-colors shrink-0"
                 title="Xóa Endpoint này khỏi bản đồ"
@@ -4024,10 +4031,14 @@ export const WorkflowSimulatorStudio = ({
               {/* 6. Nut Hoan tat / Dong che do sua */}
               <button
                 type="button"
-                onClick={() => {
-                  handleSaveEndpointToDb(selectedEndpoint);
-                  setSelectedEndpoint(null);
-                  setIsEndpointEditMode(false);
+                data-endpoint-action
+                disabled={isSavingEndpoints}
+                onClick={async () => {
+                  const updates = dirtyEndpointIds.has(selectedEndpoint.id) ? [selectedEndpoint] : [];
+                  if (await handleSaveEndpoints(updates)) {
+                    setSelectedEndpoint(null);
+                    setIsEndpointEditMode(false);
+                  }
                 }}
                 className="p-1.5 rounded-lg border text-[#8C8C8C] hover:text-[#262626] hover:bg-[#F2EFE9] border-transparent hover:border-[#BFBFBD] cursor-pointer transition-colors shrink-0"
                 title="Hoàn tất và đóng thanh chỉnh sửa"

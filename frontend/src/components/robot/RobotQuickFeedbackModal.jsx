@@ -210,8 +210,8 @@ export const RobotQuickFeedbackModal = ({
             <p className={`text-xs ${submitError ? 'text-red-300' : 'text-stone-400'}`}>
               {submitError
                 ? (isEn
-                We could not save your rating. Please try again or contact hotel staffating.'
-              : ' chưa xác nhận đã lưu đán Vui lòng thử lại hoặc liên hệ nhân viên khách sạn.')
+                    ? 'We could not save your rating. Please try again or contact hotel staff.'
+                    : 'Chưa lưu được đánh giá. Vui lòng thử lại hoặc liên hệ nhân viên khách sạn.')
               : isEn
               ? `Your ${rating}-star rating has been recorded.`
               : `Đánh giá ${rating} sao của quý khách đã được ghi nhận.`}

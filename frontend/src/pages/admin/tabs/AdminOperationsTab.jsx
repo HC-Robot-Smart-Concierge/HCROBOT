@@ -24,20 +24,14 @@ import {
   fetchAdminTaskDetail,
   fetchStaffRoster,
 } from '../../../services/operationsApi';
-import { AdminHumanSupportView } from './AdminHumanSupportView';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 
 export const AdminOperationsTab = ({
   currentUser,
   onNotify = () => {},
-  subTabProp,
-  onSelectSubTab,
 }) => {
   const { t, language } = useLanguage();
-  const [localSubTab, setLocalSubTab] = useState('requests');
-  const subTab = subTabProp || localSubTab;
-  const setSubTab = onSelectSubTab || setLocalSubTab;
 
   const [tasks, setTasks] = useState([]);
   const [staffList, setStaffList] = useState([]);
@@ -236,14 +230,6 @@ export const AdminOperationsTab = ({
     { key: 'In Progress', label: t('inProgress') },
     { key: 'Completed', label: t('completed') },
   ];
-
-  if (subTab === 'support') {
-    return (
-      <div className="w-full h-full overflow-hidden">
-        <AdminHumanSupportView />
-      </div>
-    );
-  }
 
   return (
     <div className="w-full min-h-full flex flex-col pb-4" style={{ color: '#262626' }}>

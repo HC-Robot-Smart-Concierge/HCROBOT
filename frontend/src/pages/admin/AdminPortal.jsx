@@ -42,6 +42,7 @@ export const AdminPortal = ({ currentUser, onLogout = () => {}, onNotify = () =>
         'Settings',
       ];
       if (tab === 'Analytics') return 'Dashboard';
+      if (tab === 'Service Requests') return 'Operations';
       if (tab === 'Staff') return 'Account';
       if (tab === 'Hotel Content') return 'Advertisements';
       return validTabs.includes(tab) ? tab : 'Dashboard';
@@ -52,7 +53,6 @@ export const AdminPortal = ({ currentUser, onLogout = () => {}, onNotify = () =>
 
   const [activeMenu, setActiveMenu] = useState(getInitialTab);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [operationsSubTab, setOperationsSubTab] = useState('requests');
   const [robotSubTab, setRobotSubTab] = useState('lidar');
   const [manageRobotSubTab, setManageRobotSubTab] = useState('robot_profile');
   const [knowledgeSubTab, setKnowledgeSubTab] = useState('sources');
@@ -225,22 +225,6 @@ export const AdminPortal = ({ currentUser, onLogout = () => {}, onNotify = () =>
                   >
                     {item.label}
                   </button>
-
-                  {/* Operations sub-items */}
-                  {item.id === 'Operations' && activeMenu === 'Operations' && (
-                    <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#262626' }}>
-                      <button
-                        onClick={() => setOperationsSubTab('support')}
-                        className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                        style={{
-                          background: operationsSubTab === 'support' || operationsSubTab === 'requests' ? '#262626' : 'transparent',
-                          color: operationsSubTab === 'support' || operationsSubTab === 'requests' ? '#FFFFFF' : '#8C8C8C',
-                        }}
-                      >
-                        {t('adminSubTechSupport')}
-                      </button>
-                    </div>
-                  )}
 
                   {/* Robot Control sub-items */}
                   {item.id === 'Robot Control' && activeMenu === 'Robot Control' && (
@@ -502,8 +486,6 @@ export const AdminPortal = ({ currentUser, onLogout = () => {}, onNotify = () =>
             <AdminOperationsTab
               currentUser={currentUser}
               onNotify={onNotify}
-              subTabProp={operationsSubTab}
-              onSelectSubTab={setOperationsSubTab}
             />
           )}
 

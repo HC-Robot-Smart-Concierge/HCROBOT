@@ -2,20 +2,9 @@ import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth, resolveStaffDashboard, isRobotUser } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
-import { ProtectedRoute } from './ProtectedRoute';
+import { useLanguage } from '../context/LanguageContext';
+import { ProtectedRoute, PageLoadingScreen } from './ProtectedRoute';
 import { StaffLayout } from '../layouts/StaffLayout';
-
-// Loading fallback spinner with smooth pulse
-const PageLoadingFallback = () => (
-  <div className="min-h-screen bg-palette-cream/40 flex items-center justify-center p-6">
-    <div className="flex flex-col items-center gap-3">
-      <div className="w-9 h-9 border-3 border-palette-charcoal/20 border-t-palette-charcoal rounded-full animate-spin" />
-      <span className="text-xs font-mono font-medium text-palette-slate tracking-wide">
-        Đang tải giao diện...
-      </span>
-    </div>
-  </div>
-);
 
 // Public & Top-Level Pages (Lazy-loaded for optimal initial bundle size)
 const LandingHomePage = lazy(() => import('../pages/home/LandingHomePage').then(m => ({ default: m.LandingHomePage })));
@@ -72,6 +61,7 @@ function StaffIndexRedirect() {
 
 export const AppRoutes = () => {
   const { currentUser, isAdmin, isRobot, login, logout, setCurrentUser } = useAuth();
+  const { language } = useLanguage();
   const {
     notifications,
     showNotification,
@@ -81,6 +71,30 @@ export const AppRoutes = () => {
   } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Preload lazy route chunk in parallel with AuthContext session check so F5 reloads without a second loading stage
+  React.useEffect(() => {
+    const p = location.pathname;
+    if (p.startsWith('/admin/portal')) {
+      import('../pages/admin/AdminPortal').catch(() => {});
+    } else if (p.startsWith('/admin/map')) {
+      import('../pages/admin/AdminLidarPage').catch(() => {});
+    } else if (p.startsWith('/robot')) {
+      import('../pages/robot/RobotScreenPage').catch(() => {});
+    } else if (p.startsWith('/staff/reception')) {
+      import('../pages/dashboard/ReceptionDashboard').catch(() => {});
+    } else if (p.startsWith('/staff/room-service') || p.startsWith('/staff/housekeeping')) {
+      import('../pages/dashboard/RoomServiceDashboard').catch(() => {});
+    } else if (p.startsWith('/staff/bell-services')) {
+      import('../pages/dashboard/BellServicesDashboard').catch(() => {});
+    } else if (p.startsWith('/staff/maintenance')) {
+      import('../pages/dashboard/MaintenanceDashboard').catch(() => {});
+    } else if (p.startsWith('/staff/kitchen') || p.startsWith('/staff/restaurant')) {
+      import('../pages/dashboard/KitchenDashboard').catch(() => {});
+    } else if (p.startsWith('/staff/concierge')) {
+      import('../pages/dashboard/ConciergeDashboard').catch(() => {});
+    }
+  }, [location.pathname]);
 
   // Dynamic PWA Manifest switcher: Chuyển giữa manifest-login.json (Nhân viên) và manifest.json (Robot)
   React.useEffect(() => {
@@ -132,7 +146,7 @@ export const AppRoutes = () => {
     (location.pathname === '/' && hasGuestMapTicket)
   ) {
     return (
-      <Suspense fallback={<PageLoadingFallback />}>
+      <Suspense fallback={<PageLoadingScreen />}>
         <GuestMapPage />
       </Suspense>
     );
@@ -150,7 +164,11 @@ export const AppRoutes = () => {
       showNotification(res.message);
       return;
     }
-    showNotification(`Đăng nhập thành công! Vai trò: ${user.role || user.department}`);
+    showNotification(
+      language === 'VI'
+        ? `Đăng nhập thành công! Vai trò: ${user.role || user.department}`
+        : `Signed in successfully (${user.role || user.department})`
+    );
     if (res.resolvedDashboard === 'robot_display' || isRobotUser(user)) {
       navigate('/robot');
     } else if (res.resolvedDashboard === 'admin_portal') {
@@ -163,12 +181,12 @@ export const AppRoutes = () => {
 
   const handleLogout = async () => {
     await logout();
-    showNotification('Đã đăng xuất khỏi phiên làm việc.');
+    showNotification(language === 'VI' ? 'Đã đăng xuất khỏi phiên làm việc.' : 'Signed out successfully.');
     navigate('/');
   };
 
   return (
-    <Suspense fallback={<PageLoadingFallback />}>
+    <Suspense fallback={<PageLoadingScreen />}>
       <Routes>
       {/* 1. Landing Page */}
       <Route
@@ -198,7 +216,11 @@ export const AppRoutes = () => {
                 navigate('/admin/map');
               } else {
                 navigate('/login');
-                showNotification('Vui lòng đăng nhập quyền Quản trị viên để truy cập LiDAR Map.');
+                showNotification(
+                  language === 'VI'
+                    ? 'Vui lòng đăng nhập quyền Quản trị viên để truy cập LiDAR Map.'
+                    : 'Please sign in as an Administrator to access the LiDAR Map.'
+                );
               }
             }}
           />

@@ -4,6 +4,9 @@ import { STEP_SCRATCH_THEMES, WAYFINDING_DESTINATIONS } from './workflowConstant
 import { STANDARD_LOBBY_WAYPOINTS } from './workflowSimulatorUtils';
 import { fetchActiveAdvertisements } from '../../../../services/advertisementApi';
 import { FLOW_END, getChoiceOptions } from '../../../../utils/workflowFlow';
+import { useLanguage } from '../../../../context/LanguageContext';
+import { useRobotControlText } from '../../../../context/RobotControlLanguage';
+import { workflowStepLabel } from '../../../../utils/workflowExecution';
 
 const FLOW_SELECT_CLASS =
   'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs max-w-[260px]';
@@ -11,7 +14,8 @@ const FLOW_INPUT_CLASS =
   'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs';
 
 // Chon buoc dich cho lien ket re nhanh: '' = buoc ke tiep theo thu tu, FLOW_END = ket thuc phien
-const FlowTargetSelect = ({ value, onChange, targets, sequentialLabel = null }) => {
+export const FlowTargetSelect = ({ value, onChange, targets, sequentialLabel = null }) => {
+  const rc = useRobotControlText();
   const isDangling = Boolean(value) && value !== FLOW_END && !targets.some((t) => t.value === value);
   return (
     <select value={value || ''} onChange={(e) => onChange(e.target.value)} className={FLOW_SELECT_CLASS}>
@@ -21,8 +25,8 @@ const FlowTargetSelect = ({ value, onChange, targets, sequentialLabel = null }) 
           {t.label}
         </option>
       ))}
-      <option value={FLOW_END}>Kết thúc phiên phục vụ</option>
-      {isDangling && <option value={value}>Bước đã bị xóa, cần chọn lại</option>}
+      <option value={FLOW_END}>{rc('End session')}</option>
+      {isDangling && <option value={value}>{rc('The target step was deleted')}</option>}
     </select>
   );
 };
@@ -39,7 +43,11 @@ export const WorkflowStepBlock = ({
   onMoveUp,
   onMoveDown,
   onRemove,
+  guestContent,
 }) => {
+  const rc = useRobotControlText();
+  const { language } = useLanguage();
+  const isGuest = Boolean(guestContent);
   const theme = STEP_SCRATCH_THEMES[step.type] || STEP_SCRATCH_THEMES.MOVE;
   const Icon = theme.icon;
   const params = step.params || {};
@@ -47,6 +55,7 @@ export const WorkflowStepBlock = ({
   const [availableAds, setAvailableAds] = useState([]);
 
   useEffect(() => {
+    if (isGuest) return;
     let isMounted = true;
     fetchActiveAdvertisements()
       .then((data) => {
@@ -58,7 +67,7 @@ export const WorkflowStepBlock = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isGuest]);
 
   const effectiveWaypoints =
     Array.isArray(waypoints) && waypoints.length > 0 ? waypoints : STANDARD_LOBBY_WAYPOINTS;
@@ -68,7 +77,7 @@ export const WorkflowStepBlock = ({
   };
 
   const flowTargets = allSteps
-    .map((s, i) => ({ value: s.step_id, label: `Bước ${i + 1}: ${(s.title || s.type || '').replace(/^\d+\.\s*/, '')}` }))
+    .map((s, i) => ({ value: s.step_id, label: `${rc('Step')} ${i + 1} · ${(s.title || workflowStepLabel(s.type, language)).replace(/^\d+\.\s*/, '')}` }))
     .filter((t) => t.value && t.value !== step.step_id);
 
   const choiceOptions = step.type === 'CHOICE' ? getChoiceOptions(step) : [];
@@ -91,7 +100,7 @@ export const WorkflowStepBlock = ({
             </span>
             <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-stone-100 text-stone-800 border border-stone-300 flex items-center gap-1 shrink-0">
               <Icon className="w-3 h-3 text-stone-700" />
-              <span>{step.type}</span>
+              <span>{workflowStepLabel(step.type, language)}</span>
             </span>
             <span className="text-xs font-bold text-stone-800 truncate" title={step.title}>
               {step.title}
@@ -104,7 +113,7 @@ export const WorkflowStepBlock = ({
               onClick={() => onMoveUp(index)}
               disabled={index === 0}
               className="p-1 rounded-md text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-20 cursor-pointer transition-colors"
-              title="Di chuyển lên"
+              title={rc('Move earlier')}
             >
               <ChevronUp className="w-3.5 h-3.5" />
             </button>
@@ -113,7 +122,7 @@ export const WorkflowStepBlock = ({
               onClick={() => onMoveDown(index)}
               disabled={index === totalSteps - 1}
               className="p-1 rounded-md text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-20 cursor-pointer transition-colors"
-              title="Di chuyển xuống"
+              title={rc('Move later')}
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
@@ -121,7 +130,7 @@ export const WorkflowStepBlock = ({
               type="button"
               onClick={() => onRemove(index)}
               className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
-              title="Xóa bước này"
+              title={rc('Delete step')}
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -129,7 +138,7 @@ export const WorkflowStepBlock = ({
         </div>
 
         {/* Inline Parameter Inputs */}
-        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-stone-600 leading-relaxed">
+        {isGuest ? guestContent(flowTargets) : <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-stone-600 leading-relaxed">
           {step.type === 'WAIT' && <label className="space-y-1"><span className="block font-bold">Thời gian chờ (giây)</span><input aria-label="Thời gian chờ" type="number" min="1" max="3600" value={params.duration_sec ?? 5} onChange={(e) => handleFieldChange('duration_sec', Number(e.target.value))} className={FLOW_INPUT_CLASS} /></label>}
           {step.type === 'FOLLOW_ROUTE' && <div className="w-full space-y-3">
             <div className="flex flex-wrap gap-2 items-center">
@@ -732,17 +741,17 @@ export const WorkflowStepBlock = ({
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
-        {step.type !== 'CHOICE' && flowTargets.length > 0 && (
+        {step.type !== 'CHOICE' && (isGuest || flowTargets.length > 0) && (
           <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-stone-200 text-xs text-stone-600">
             <CornerDownRight className="w-3.5 h-3.5 text-stone-400" />
-            <span className="font-semibold text-stone-700">Sau bước này</span>
+            <span className="font-semibold text-stone-700">{rc('After this step')}</span>
             <FlowTargetSelect
               value={params.next_step_id}
               onChange={(v) => handleFieldChange('next_step_id', v)}
               targets={flowTargets}
-              sequentialLabel="Bước kế tiếp theo thứ tự"
+              sequentialLabel={rc('Next step in order')}
             />
           </div>
         )}

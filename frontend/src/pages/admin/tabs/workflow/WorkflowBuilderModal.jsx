@@ -89,6 +89,7 @@ export const WorkflowBuilderModal = ({
             {pendingRoute && <p className="mt-1 text-xs text-amber-800">Có thể lưu bản nháp trước, rồi sang Physical Map → Tuyến đường chọn workflow và bước để gán tuyến.</p>}
           </div>
           <div className="flex items-center gap-2">
+            {guestEditor && <span className="max-w-52 truncate text-xs font-semibold" title={workflow.name}>{workflow.name}</span>}
             {guestEditor?.languagePicker}
             {onSelectWorkflow && <select aria-label="Chọn workflow để cấu hình" value={workflow.id || ''} onChange={(e) => {
               const id = e.target.value;
@@ -122,14 +123,12 @@ export const WorkflowBuilderModal = ({
             <aside aria-label={rc('Step settings')} className="nokey lg:w-[400px] shrink-0 min-h-0 overflow-y-auto p-4 space-y-4">
               {batterySelected && <BatteryBranchPanel workflow={workflow} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}
               {laneSelected && <ParallelLanePanel workflow={workflow} selectedId={selectedId} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}
-              {active && guestEditor && <>
-                <h4 className="text-base font-bold text-stone-900">{rc('Step')} {activeIndex + 1}</h4>
-                {guestEditor.renderStep(active)}
-              </>}
-              {active && !guestEditor && <>
-                <div><h4 className="text-base font-bold text-stone-900">Cấu hình bước {activeIndex + 1}: {active.title}</h4>
-                  <p className="text-xs text-stone-500 mt-1">{OTTO_STEP_TYPES.find((item) => item.type === active.type)?.desc}</p></div>
-                {!status.ready && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><p className="font-bold mb-1">Cần hoàn thiện</p><ul className="list-disc pl-4 space-y-1">{status.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div>}
+              {active && <>
+                <div><h4 className="text-base font-bold text-stone-900">{rc('Configure step {0}', [activeIndex + 1])} · {active.title}</h4>
+                  <p className="text-xs text-stone-500 mt-1">{guestEditor
+                    ? rc('Set what this step displays or asks the guest to do.')
+                    : OTTO_STEP_TYPES.find((item) => item.type === active.type)?.desc}</p></div>
+                {status && !status.ready && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><p className="font-bold mb-1">Cần hoàn thiện</p><ul className="list-disc pl-4 space-y-1">{status.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div>}
                 {isChargerMove(active) ? <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-3 text-xs">
                   <p className="text-emerald-900">Trạm sạc gần nhất được chọn lúc chạy (điểm Trạm sạc cùng map, gần xe nhất).</p>
                   <button type="button" onClick={() => { setSelectedId(null); onRemoveStep(activeIndex); }}
@@ -144,10 +143,11 @@ export const WorkflowBuilderModal = ({
                   waypoints={waypoints}
                   routes={routes}
                   onConfigureRoute={() => setRouteStepId(active.step_id)}
-                  onParamChange={onStepParamChange}
-                  onMoveUp={noop}
-                  onMoveDown={noop}
-                  onRemove={(index) => { setSelectedId(null); onRemoveStep(index); }}
+                  onParamChange={guestEditor?.onParamChange || onStepParamChange}
+                  onMoveUp={guestEditor ? (index) => guestEditor.moveStep(index, -1) : noop}
+                  onMoveDown={guestEditor ? (index) => guestEditor.moveStep(index, 1) : noop}
+                  onRemove={(index) => { setSelectedId(null); (guestEditor?.removeStep || onRemoveStep)(index); }}
+                  guestContent={guestEditor && ((targets) => guestEditor.renderStep(active, targets))}
                 />}
               </>}
               {!batterySelected && !laneSelected && !active && <div className="p-8 text-center text-stone-400 border-2 border-dashed border-stone-300 rounded-2xl text-xs font-semibold">

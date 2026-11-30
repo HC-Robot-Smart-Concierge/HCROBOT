@@ -181,8 +181,20 @@ class GuestScenarioPosition(BaseModel):
     y: FiniteFloat
 
 
+class GuestScenarioStepSettings(BaseModel):
+    action: Literal["message", "greet", "dialogue", "room", "pin", "directory", "directions", "ticket", "rating", "choice"] = "message"
+    actor: Literal["system", "robot", "guest", "staff"] = "system"
+    room: str = Field(default="302", pattern=r"^[0-9]{1,5}$")
+    pin: Literal["correct", "wrong"] = "correct"
+    ticket: str = Field(default="DEMO-01", min_length=1, max_length=50)
+    destination: str = Field(default="spa", pattern=r"^[a-z0-9_]+$", max_length=80)
+    timeout_sec: int = Field(default=0, ge=0, le=300)
+
+
 class GuestScenarioStepCopy(BaseModel):
     text: GuestScenarioText
+    title: Optional[GuestScenarioText] = None
+    settings: Optional[GuestScenarioStepSettings] = None
     choices: Dict[str, GuestScenarioText] = Field(default_factory=dict, max_length=20)
     next_step_id: Optional[str] = None
     timeout_next_step_id: Optional[str] = None

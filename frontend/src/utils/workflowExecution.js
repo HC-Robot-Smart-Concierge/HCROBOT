@@ -49,6 +49,15 @@ export function workflowName(workflow, language) {
     : workflow.name;
 }
 
+const LEGACY_TEMPLATE_IDS = new Set([
+  'wf-01-welcome', 'wf-02-recommend', 'wf-03-room-service', 'wf-04-call-staff', 'wf-05-feedback',
+  'wf-06-idle-promo', 'wf-07-guide-tour', 'wf-08-wakeup', 'wf-09-dinner-guide', 'wf-10-low-battery',
+]);
+
+export function isLegacyWorkflowTemplate(workflow) {
+  return LEGACY_TEMPLATE_IDS.has(workflow.id) && /^Workflow\s+\d+\s*:/i.test(workflow.name || '');
+}
+
 const STEP_LABELS = {
   MOVE: ['Move', 'Di chuyển'],
   GREET: ['Greet', 'Chào khách'],

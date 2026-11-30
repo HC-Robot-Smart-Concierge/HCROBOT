@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Background, Controls, MarkerType, MiniMap, ReactFlow, applyEdgeChanges, applyNodeChanges } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -8,7 +8,7 @@ import { laneIssues, parallelOf } from '../../../../../utils/workflowLanes';
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
 import { BATTERY_COLOR, ERROR_COLOR, GUEST_COLOR, NODE_TYPES, OK_COLOR, SCREEN_COLOR } from './WorkflowCanvasNodes';
 import { NodePalette, createStep } from './NodePalette';
-import { Plus } from 'lucide-react';
+import { Plus, LayoutGrid } from 'lucide-react';
 import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
 import { useLanguage } from '../../../../../context/LanguageContext';
 
@@ -71,7 +71,15 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
   }, [workflow, routes, robotMode, guestDemo, onChange, rc, language]);
 
   const [nodes, setNodes] = useState(() => markSelected(graph.nodes, selectedId));
-  useEffect(() => { setNodes(markSelected(graph.nodes, selectedId)); }, [graph, selectedId]);
+  const flow = useRef(null);
+  const fitAfterLayout = useRef(false);
+  useEffect(() => {
+    setNodes(markSelected(graph.nodes, selectedId));
+    if (!fitAfterLayout.current) return;
+    fitAfterLayout.current = false;
+    const frame = requestAnimationFrame(() => flow.current?.fitView({ padding: 0.2 }));
+    return () => cancelAnimationFrame(frame);
+  }, [graph, selectedId]);
 
   const [edges, setEdges] = useState(graph.edges);
   useEffect(() => { setEdges(graph.edges); }, [graph]);
@@ -94,15 +102,26 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
 
   return <div className="relative h-full w-full bg-stone-50" aria-label={rc('Diagram')}>
     {guestDemo ? (
-      <button type="button"
-        onClick={() => addStep(createStep('SHOW', { title: rc('New scenario step'), params: { guest_scene: { activity: 'viewing' } } }))}
-        className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-2 text-xs font-bold text-white shadow">
-        <Plus className="h-3.5 w-3.5" />{rc('Add step')}
-      </button>
+      <div className="absolute left-3 top-3 z-10 flex gap-2">
+        <button type="button"
+          onClick={() => addStep(createStep('SHOW', { title: rc('New scenario step'), params: { guest_scene: { activity: 'viewing' } } }))}
+          className="flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-2 text-xs font-bold text-white shadow">
+          <Plus className="h-3.5 w-3.5" />{rc('Add step')}
+        </button>
+        <button type="button" onClick={() => {
+          fitAfterLayout.current = true;
+          onChange({ ...workflow, steps: workflow.steps.map((step) => ({
+            ...step, params: { ...step.params, ui_position: undefined },
+          })) });
+        }} className="flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-bold shadow">
+          <LayoutGrid className="h-3.5 w-3.5" />{rc('Auto arrange')}
+        </button>
+      </div>
     ) : <NodePalette robotMode={robotMode} hasBatteryBranch={hasBatteryBranch} hasParallel={hasParallel} onAdd={addStep}
       onAddBattery={() => { commit((wf) => addBatteryBranch(wf)); onSelect(BATTERY); }}
       onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(SCREEN_LANE); }} />}
     <ReactFlow
+      onInit={(instance) => { flow.current = instance; }}
       nodes={nodes}
       edges={edges}
       onEdgesChange={onEdgesChange}

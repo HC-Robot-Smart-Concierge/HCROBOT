@@ -27,7 +27,7 @@ import { GuestScenarioEditor } from './workflow/GuestScenarioEditor';
 
 import { useLanguage } from '../../../context/LanguageContext';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
-import { executionError, executionSummary, workflowName, workflowStepLabel } from '../../../utils/workflowExecution';
+import { executionError, executionSummary, isLegacyWorkflowTemplate, workflowName, workflowStepLabel } from '../../../utils/workflowExecution';
 import { explicitLinks } from '../../../utils/workflowGraph';
 import { useWorkflowEditing } from './workflow/useWorkflowEditing';
 import { expandWorkflowRoutes, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
@@ -43,7 +43,6 @@ const triggerLabels = {
   SCHEDULE: 'Scheduled',
   PATROL_LOOP: 'Patrol loop',
 };
-const olderGuestTemplateIds = new Set(['wf-03-room-service', 'wf-04-call-staff', 'wf-08-wakeup']);
 
 export const AdminWorkflowTab = () => {
   const rc = useRobotControlText();
@@ -52,7 +51,6 @@ export const AdminWorkflowTab = () => {
   const guestScenarios = useMemo(() => buildGuestJourneys(language, guestCopies || {}), [language, guestCopies]);
   const [editingGuest, setEditingGuest] = useState(null);
   const [workflows, setWorkflows] = useState([]);
-  const [showOlderTemplates, setShowOlderTemplates] = useState(false);
   const [routes, setRoutes] = useState([]);
   const [waypoints, setWaypoints] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -81,7 +79,7 @@ export const AdminWorkflowTab = () => {
       const errors = [];
       if (workflowResult.status === 'fulfilled') {
         const wfList = workflowResult.value || [];
-        setWorkflows(wfList.filter((wf) => !wf.execution_config?.route));
+        setWorkflows(wfList.filter((wf) => !wf.execution_config?.route && !isLegacyWorkflowTemplate(wf)));
         setRoutes(wfList.filter((wf) => wf.is_active && wf.execution_config?.route));
       } else errors.push(`Không tải được workflow: ${workflowResult.reason.message}`);
       if (waypointResult.status === 'fulfilled') setWaypoints(waypointResult.value || []);
@@ -216,10 +214,7 @@ export const AdminWorkflowTab = () => {
     }
   };
 
-  const olderTemplates = workflows.filter((workflow) =>
-    !workflow.is_active && Boolean(workflow.name_en) && olderGuestTemplateIds.has(workflow.id));
-  const currentWorkflows = workflows.filter((workflow) => !olderTemplates.includes(workflow));
-  const listedWorkflows = [...currentWorkflows, ...guestScenarios, ...(showOlderTemplates ? olderTemplates : [])];
+  const listedWorkflows = [...workflows, ...guestScenarios];
 
   return (
     <div
@@ -435,13 +430,6 @@ export const AdminWorkflowTab = () => {
               );
             })}
         </div>
-        {olderTemplates.length > 0 && (
-          <button type="button" aria-expanded={showOlderTemplates}
-            onClick={() => setShowOlderTemplates((visible) => !visible)}
-            className="rounded-lg border border-[#BFBFBD] bg-[#FAF8F5] px-3 py-2 text-xs font-bold">
-            {rc('Older workflow templates')} ({olderTemplates.length})
-          </button>
-        )}
       </div>
       )}
 

@@ -3,7 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { getMobileGuestMapUrl } from '../../../../components/robot/FloorMap';
 import { TAXI_PARTNERS } from '../../../../utils/taxiAssistance';
 
-export function SimulatorGuestJourney({ workflowName, scene, choices, index, total, language, onNext, onChoose }) {
+export function SimulatorGuestJourney({ workflowName, scene, choices, index, total, language, onNext, onChoose, onCancel }) {
   const [entry, setEntry] = useState('');
   const en = language !== 'VI';
   const t = (vi, english) => en ? english : vi;
@@ -34,6 +34,11 @@ export function SimulatorGuestJourney({ workflowName, scene, choices, index, tot
         <p className="text-xs font-semibold">{actor}</p>
         <p className="mt-1 text-sm">{scene.text}</p>
       </div>
+      {scene.ticket && (
+        <p className="mt-2 text-xs text-stone-600">
+          {t('Mã phiếu mô phỏng', 'Demo ticket code')} <span className="font-mono font-semibold">{scene.ticket}</span>
+        </p>
+      )}
       {scene.directory && (
         <dl className="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-200 px-3">
           {TAXI_PARTNERS.map((partner) => (
@@ -73,6 +78,11 @@ export function SimulatorGuestJourney({ workflowName, scene, choices, index, tot
               {option.label}
             </button>
           ))}
+          {choices?.length > 0 && (
+            <button type="button" onClick={onCancel} className="rounded-md border border-stone-300 px-3 py-1.5 text-xs">
+              {t('Hủy', 'Cancel')}
+            </button>
+          )}
           {scene.rating && [1, 2, 3, 4, 5].map((value) => (
             <button key={value} type="button" onClick={() => onNext()} aria-label={t(`${value} sao`, `${value} stars`)}
               className="rounded-md border border-stone-300 px-2 py-1 text-xs hover:bg-stone-100">

@@ -1,6 +1,8 @@
 import { BELL_SERVICE_OPTIONS } from '../../../../components/robot/RobotBellmanMenuScreen';
 import { FALLBACK_MAINTENANCE_CATALOG, MAINTENANCE_CATEGORIES } from '../../../../components/robot/RobotMaintenanceMenuScreen';
 import { explicitLinks } from '../../../../utils/workflowGraph';
+import { formatRobotControlText } from '../../../../context/RobotControlLanguage';
+import { configureGuestScene, GUEST_ACTIONS, guestStepName, guestStepSettings } from './guestScenarioSteps';
 
 // Each pair contains the Vietnamese and English text for a single simulation event.
 const scene = (activity, vi, en, options = {}) => ({ activity, text: [vi, en], ...options });
@@ -9,7 +11,7 @@ const robot = (vi, en, options) => scene('listening', vi, en, { actor: 'robot', 
 const system = (vi, en, options) => scene('viewing', vi, en, options);
 const staff = (vi, en, options) => scene('waiting', vi, en, { actor: 'staff', ...options });
 const arrival = system('Khách đến gần robot. Robot phát hiện khách và mở giao diện nói hoặc chạm.', 'A guest approaches. The robot detects the guest and opens the voice or touch interface.', { activity: 'approaching' });
-const greeting = robot('Xin chào, tôi có thể giúp gì cho quý khách?', 'Hello, how may I help you?');
+const greeting = robot('Xin chào, tôi có thể giúp gì cho quý khách?', 'Hello, how may I help you?', { greeting: true });
 const askMore = robot('Quý khách có cần tôi hỗ trợ gì thêm không?', 'Is there anything else I can help you with?');
 const finish = [
   askMore,
@@ -190,27 +192,37 @@ export function buildGuestJourneys(language, copies = {}) {
       steps: (copy?.order || [...defaultsById.keys()]).map((stepId) => {
         const defaults = defaultsById.get(stepId);
         const edited = copy?.steps?.[stepId];
-        const line = edited?.text?.[locale] || defaults?.title || '';
+        const line = edited?.text?.[locale] || defaults?.params.guest_scene.text || '';
         const params = defaults?.params || {};
+        const settings = edited?.settings || guestStepSettings(params.guest_scene, Boolean(params.options));
+        const scene = configureGuestScene(settings, params.guest_scene, line);
+        const title = edited?.title?.[locale] || guestStepName(settings, scene, (key) => formatRobotControlText(language, key));
         const links = copy?.order && edited ? {
           next_step_id: edited.next_step_id,
           timeout_next_step_id: edited.timeout_next_step_id,
           cancel_next_step_id: edited.cancel_next_step_id,
           ui_position: edited.position,
         } : {};
+        const optionIds = settings.action !== 'choice' ? [] : edited?.settings
+          ? Object.keys(edited.choices || {}) : (params.options || []).map((option) => option.id);
         return {
           step_id: stepId,
-          type: defaults?.type || 'SHOW',
-          title: line,
+          type: GUEST_ACTIONS[settings.action].type,
+          title,
           params: {
             ...params,
             ...links,
-            ...(params.options && { options: params.options.map((option) => ({
-              ...option,
-              label: edited?.choices?.[option.id]?.[locale] || option.label,
-              next_step_id: copy?.order ? edited?.choice_targets?.[option.id] || 'END' : option.next_step_id,
-            })) }),
-            guest_scene: { activity: 'viewing', ...params.guest_scene, text: line },
+            options: optionIds.map((id) => {
+              const option = params.options?.find((item) => item.id === id);
+              return {
+                id,
+                label: edited?.choices?.[id]?.[locale] || option?.label || id,
+                next_step_id: copy?.order ? edited?.choice_targets?.[id] || 'END' : option?.next_step_id,
+              };
+            }),
+            timeout_sec: settings.timeout_sec,
+            guest_settings: settings,
+            guest_scene: scene,
           },
         };
       }),
@@ -222,7 +234,8 @@ export function guestScenarioCopy(vi, en) {
   return {
     name: { vi: vi.name, en: en.name },
     steps: Object.fromEntries(vi.steps.map((step, index) => [step.step_id, {
-      text: { vi: step.title, en: en.steps[index].title },
+      title: { vi: step.title, en: en.steps[index].title },
+      text: { vi: step.params.guest_scene.text, en: en.steps[index].params.guest_scene.text },
       choices: Object.fromEntries((step.params.options || []).map((option, optionIndex) => [
         option.id, { vi: option.label, en: en.steps[index].params.options[optionIndex].label },
       ])),
@@ -237,6 +250,7 @@ export function serializeGuestScenario(workflow, copy) {
     order: steps.map((step) => step.step_id),
     steps: Object.fromEntries(steps.map(({ step_id: id, params }) => [id, {
       ...copy.steps[id],
+      settings: params.guest_settings,
       next_step_id: params.next_step_id,
       timeout_next_step_id: params.timeout_next_step_id,
       cancel_next_step_id: params.cancel_next_step_id,

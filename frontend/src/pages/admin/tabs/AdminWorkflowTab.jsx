@@ -22,7 +22,7 @@ import { WorkflowSimulatorStudio } from './workflow/WorkflowSimulatorStudio';
 
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { executionError, executionSummary } from '../../../utils/workflowExecution';
-import { explicitLinks } from '../../../utils/workflowGraph';
+import { repairLinks } from '../../../utils/workflowGraph';
 import { useWorkflowEditing } from './workflow/useWorkflowEditing';
 import { expandWorkflowRoutes, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { stepSetup } from '../../../utils/workflowStepSetup';
@@ -37,6 +37,8 @@ export const AdminWorkflowTab = () => {
   const [routes, setRoutes] = useState([]);
   const [waypoints, setWaypoints] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [notification, setNotification] = useState(null);
   const [startedRunId, setStartedRunId] = useState(null);
   const currentWorkflows = useCurrentWorkflows();
@@ -48,6 +50,8 @@ export const AdminWorkflowTab = () => {
   const [editingWorkflow, setEditingWorkflow] = useState(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const editing = useWorkflowEditing(setEditingWorkflow, setIsEditorOpen);
+
+  useEffect(() => { setSaveError(''); }, [editingWorkflow]);
 
   // Simulation State
   const [simulatingWorkflow, setSimulatingWorkflow] = useState(null);
@@ -100,36 +104,39 @@ export const AdminWorkflowTab = () => {
   }, []);
 
   const handleSaveWorkflow = async () => {
+    setSaveError('');
+    // Canvas links are explicit so steps reached only by a branch never fall through.
+    const toSave = repairLinks(editingWorkflow);
+    // A toast would be hidden behind the editor, so the reason is shown inside it.
+    const refuse = (message) => setSaveError(message);
     const pendingRoutes = unconfiguredRouteSteps(editingWorkflow);
     for (const step of editingWorkflow.steps || []) {
       if (step.type !== 'FOLLOW_ROUTE') continue;
-      if (step.params?.route_id && !routes.some((r) => r.id === step.params.route_id)) { showNotification('Tuyến đã chọn không còn khả dụng. Chọn lại hoặc để trống để cấu hình sau trên Map.'); return; }
-      if (!Number.isInteger(step.params.repeat_count) || step.params.repeat_count < 1 || step.params.repeat_count > 100) { showNotification('Số vòng của bước Đi theo tuyến phải từ 1 đến 100.'); return; }
+      if (step.params?.route_id && !routes.some((r) => r.id === step.params.route_id)) { refuse('Tuyến đã chọn không còn khả dụng. Chọn lại hoặc để trống để cấu hình sau trên Map.'); return; }
+      if (step.params.repeat_forever !== true && (!Number.isInteger(step.params.repeat_count) || step.params.repeat_count < 1 || step.params.repeat_count > 100)) { refuse('Số vòng của bước Đi theo tuyến phải từ 1 đến 100.'); return; }
     }
-    const configError = executionError(editingWorkflow, { allowDraft: pendingRoutes.length > 0 || !editingWorkflow.is_active, forSave: true });
+    const configError = executionError(toSave, { allowDraft: pendingRoutes.length > 0 || !editingWorkflow.is_active, forSave: true });
     if (configError) {
-      showNotification(configError);
+      refuse(configError);
       return;
     }
     if (!editingWorkflow.name.trim()) {
-      showNotification('Vui lòng nhập tên kịch bản workflow');
+      refuse('Vui lòng nhập tên kịch bản workflow');
       return;
     }
     try {
-      setIsLoading(true);
-      // Canvas links are explicit so steps reached only by a branch never fall through.
-      const toSave = explicitLinks(editingWorkflow);
+      setIsSaving(true);
       await saveWorkflow(pendingRoutes.length ? { ...toSave, is_active: false } : toSave);
       showNotification(pendingRoutes.length
         ? `Đã lưu bản nháp "${editingWorkflow.name}". Sang Physical Map → Tuyến đường, chọn workflow và bước để gán tuyến.`
         : `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`);
       setIsEditorOpen(false);
       setEditingWorkflow(null);
-      await loadData();
+      loadData();
     } catch (err) {
-      showNotification('Lỗi khi lưu: ' + err.message);
+      refuse('Lỗi khi lưu: ' + err.message);
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
@@ -248,7 +255,6 @@ export const AdminWorkflowTab = () => {
 
         {activeView === 'list' && (
           <div className="flex items-center gap-2">
-          <button type="button" onClick={editing.openRouteWorkflow} className="rounded-lg border border-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-900">Tạo workflow chạy tuyến</button>
           <button
             type="button"
             onClick={editing.openCreate} title={rc('New workflow')} aria-label={rc('New workflow')}
@@ -437,7 +443,8 @@ export const AdminWorkflowTab = () => {
         waypoints={waypoints}
         routes={routes}
         onRouteSaved={(route) => setRoutes((previous) => [...previous.filter((r) => r.id !== route.id), route])}
-        isLoading={isLoading}
+        isLoading={isSaving}
+        saveError={saveError}
         onClose={() => {
           setIsEditorOpen(false);
           setEditingWorkflow(null);

@@ -203,6 +203,8 @@ class LidarWsToRos2Bridge(Node):
         self.nav_cancel_client = self.create_client(CancelGoal, '/navigate_to_pose/_action/cancel_goal')
         self.route_cancel_client = self.create_client(CancelGoal, '/navigate_through_poses/_action/cancel_goal')
         self.follow_cancel_client = self.create_client(CancelGoal, '/follow_path/_action/cancel_goal')
+        self.sonar_keepalive_sub = self.create_subscription(
+            Empty, '/robot/sonar_keepalive', self.on_sonar_keepalive, 10)
         self.nav_cancel_sub = self.create_subscription(Empty, '/robot/nav_cancel', self.on_nav_cancel, 10)
 
         # Service Clients kết nối tới SLAM Toolbox
@@ -548,6 +550,14 @@ class LidarWsToRos2Bridge(Node):
             )
             return
         self.get_logger().info(f"🎯 [NAV2 GOAL] /goal_pose X={tx:.2f}m, Y={ty:.2f}m (bt_navigator xử lý)")
+
+    def on_sonar_keepalive(self, _msg):
+        """Workflow dang cho vat can: gui lai 'stop' de Pi tiep tuc bao sonar (chi bao 10 s sau lenh cuoi)."""
+        if time.monotonic() - self.last_cmd_time > 0.8:
+            try:
+                self.udp_sock.sendto(b"stop", (self.pi5_ip, self.pi5_port))
+            except OSError:
+                pass
 
     def _handle_pi_status(self, raw: str) -> bool:
         """Goi JSON 'pi_status' tu main.py tren Pi. True neu da xu ly (khong phai lenh chu)."""

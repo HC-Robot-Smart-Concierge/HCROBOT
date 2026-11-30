@@ -1,0 +1,4 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796065194.117959}
+{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 0, "round_index": 0, "at": 1796065194.1274161}
+{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 100, "round_index": 0, "at": 1796065194.1423032}
+{"type": "FAILED", "message": "Điểm đến ngoài map, chưa biết hoặc nằm trong vật cản/vùng cấm.", "step_index": 100, "round_index": 0, "at": 1796065194.1434736}

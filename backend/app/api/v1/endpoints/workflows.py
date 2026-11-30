@@ -15,6 +15,7 @@ from app.schemas.workflow import (
     WorkflowExecuteResponse,
     WorkflowSchedulePreviewRequest,
     WorkflowExecutionConfig,
+    WorkflowBatterySimulation,
     WorkflowGuestReport,
     WorkflowScreenReport,
     WorkflowRouteBindingRequest,
@@ -221,6 +222,8 @@ async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRoute
     step['params'] = {**(step.get('params') or {}), 'route_id': template.id, 'map_id': route.map_id}
     if payload.repeat_count is not None:
         step['params']['repeat_count'] = payload.repeat_count
+    if payload.repeat_forever is not None:
+        step['params']['repeat_forever'] = payload.repeat_forever
     config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
     await validate_saved_steps(steps, config, workflow.is_active, repo)
     workflow.steps = steps
@@ -275,6 +278,23 @@ async def report_screen_workflow(payload: WorkflowScreenReport):
 async def report_run_guest(payload: WorkflowGuestReport):
     from app.services.workflow_runtime import workflow_runtime
     return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms)
+
+
+async def battery_simulation_state():
+    from app.services.workflow_battery import read_battery, simulation
+    return {"simulated_percent": simulation.percent, "real_percent": await read_battery()}
+
+
+@router.get("/runs/battery-simulation", summary="Pin thật (ước tính) và pin giả lập")
+async def get_battery_simulation():
+    return await battery_simulation_state()
+
+
+@router.put("/runs/battery-simulation", summary="Giả lập % pin để thử nhánh pin yếu (null: tắt)")
+async def put_battery_simulation(payload: WorkflowBatterySimulation):
+    from app.services.workflow_runtime import workflow_runtime
+    workflow_runtime.simulate_battery(payload.percent)
+    return await battery_simulation_state()
 
 
 @router.post("/runs/{run_id}/cancel", summary="Dừng lượt chạy xe thật")

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { reportGuest } from '../services/robotRunApi';
 import {
-  GUEST_PING_MS, activeParallelRun, adPlaylist, isGuestTalkStep, laneOfWorkflow, laneWorkflow, nextLaneAction, showsAds,
+  GUEST_PING_MS, activeParallelRun, adPlaylist, isGuestTalkStep, laneOfWorkflow, laneWorkflow, nextLaneAction, resumeScreenIndex, showsAds,
 } from '../utils/workflowParallelRun';
 
 const NEW_HOLD = Object.freeze({ started: false, done: false });
@@ -65,7 +65,7 @@ export function useParallelWorkflowRun({
       checkpointRef.current = 0;
       startWorkflow(laneWorkflow(current, 'screen'), index);
     } else if (action === 'START_GUEST') {
-      if (lane === 'screen') checkpointRef.current = currentStepIndex;
+      checkpointRef.current = resumeScreenIndex(current, lane === 'screen' ? currentStepIndex : checkpointRef.current);
       hold.started = true;
       startWorkflow(laneWorkflow(current, 'guest'));
     } else if (action === 'REPORT_DONE') {

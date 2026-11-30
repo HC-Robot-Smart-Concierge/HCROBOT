@@ -1,0 +1,20 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - button "← Trang Chủ" [ref=e5] [cursor=pointer]
+    - generic [ref=e6]: Aurora OS Staff
+  - generic [ref=e8]:
+    - generic [ref=e9]:
+      - img "HC-Robot Logo" [ref=e12]
+      - heading "Đăng Nhập Hệ Thống" [level=2] [ref=e13]
+      - paragraph [ref=e14]: Cổng làm việc dành cho Nhân viên & Trợ lý HCRobot
+    - generic [ref=e15]:
+      - generic [ref=e16]:
+        - generic [ref=e17]: Tên đăng nhập (Username)
+        - 'textbox "Ví dụ: reception, housekeeping, admin" [ref=e18]': reception
+      - generic [ref=e19]:
+        - generic [ref=e20]: Mật khẩu (Password)
+        - generic [ref=e21]:
+          - 'textbox "Nhập mật khẩu (Mặc định: 123456)" [ref=e22]': "123456"
+          - button "Hiện mật khẩu" [ref=e23] [cursor=pointer]
+      - button "Đăng Nhập Hệ Thống" [ref=e27] [cursor=pointer]
+  - generic [ref=e28]: Aurora Grand Hotel • Secure JWT Authentication

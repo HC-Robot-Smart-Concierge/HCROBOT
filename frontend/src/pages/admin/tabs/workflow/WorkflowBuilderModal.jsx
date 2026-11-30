@@ -7,11 +7,13 @@ import { WorkflowMetaPanel } from './WorkflowMetaPanel';
 import { WorkflowTriggerPanel } from './WorkflowTriggerPanel';
 import { WorkflowCurrentStatus } from './WorkflowCurrentStatus';
 import { WorkflowCanvas } from './canvas/WorkflowCanvas';
+import { DriveAndAdsPanel } from './DriveAndAdsPanel';
 import { ParallelLanePanel } from './ParallelLanePanel';
 import { AdminPhysicalMapTab } from '../AdminPhysicalMapTab';
 import { selectedStepIndex, stepSetup } from '../../../../utils/workflowStepSetup';
 import { isChargerMove } from '../../../../utils/workflowExecution';
 import { BATTERY, GUEST_EVENT, SCREEN_LANE, START, eventBranch, removeBatteryBranch, setBatteryThreshold } from '../../../../utils/workflowGraph';
+import { linkFields, setLink } from '../../../../utils/workflowLinks';
 import { parallelOf } from '../../../../utils/workflowLanes';
 import { liveStepsForWorkflow } from '../../../../utils/workflowLiveStatus';
 
@@ -34,7 +36,7 @@ function BatteryBranchPanel({ workflow, onWorkflowChange, onSelect }) {
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5" /></label>
     <p className="text-amber-800">Nối dây từ node ⚡ tới node <b>Về trạm sạc gần nhất</b> (Thêm node → Xe thật).</p>
-    <p className="text-amber-800">Đợt này mới vẽ và lưu được nhánh; xe thật sẽ chạy nhánh này ở đợt 2.</p>
+    <p className="text-amber-800">Map cần có điểm Trạm sạc. Không đọc được pin từ Pi thì nhánh không kích hoạt.</p>
     <button type="button" onClick={() => { onWorkflowChange(removeBatteryBranch(workflow)); onSelect(null); }}
       className="flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 font-bold text-rose-800 hover:bg-rose-50">
       <Trash2 className="w-3.5 h-3.5" />Xóa nhánh pin yếu</button>
@@ -51,6 +53,7 @@ export const WorkflowBuilderModal = ({
   routes = [],
   onRouteSaved,
   isLoading = false,
+  saveError = '',
   onClose,
   onSave,
   onWorkflowChange = noop,
@@ -125,6 +128,7 @@ export const WorkflowBuilderModal = ({
                 onSelect={setSelectedId} onChange={onWorkflowChange} liveSteps={liveSteps} />
             </div>
             <aside aria-label="Cấu hình mục đang chọn" className="nokey flex-1 lg:flex-none lg:w-[400px] min-h-0 overflow-y-auto p-4 space-y-4">
+              <DriveAndAdsPanel workflow={workflow} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />
               {triggerSelected && <WorkflowTriggerPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}
               {batterySelected && <BatteryBranchPanel workflow={workflow} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}
               {laneSelected && <ParallelLanePanel workflow={workflow} selectedId={selectedId} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}
@@ -148,6 +152,8 @@ export const WorkflowBuilderModal = ({
                   allowGuestWait={workflow.execution_config?.execution_mode !== 'ROBOT'}
                   onConfigureRoute={() => setRouteStepId(active.step_id)}
                   onParamChange={onStepParamChange}
+                  linkFields={linkFields(workflow, active.step_id)}
+                  onLinkChange={(key, value) => onWorkflowChange(setLink(workflow, active.step_id, key, value))}
                   onMoveUp={noop}
                   onMoveDown={noop}
                   onRemove={(index) => { setSelectedId(null); onRemoveStep(index); }}
@@ -160,6 +166,7 @@ export const WorkflowBuilderModal = ({
           </>}
           {panel !== 'steps' && <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
             {panel === 'workflow' && <WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}
+            {panel === 'execution' && <DriveAndAdsPanel workflow={workflow} onWorkflowChange={onWorkflowChange} />}
             {panel === 'execution' && <WorkflowExecutionSettings workflow={workflow} onChange={onWorkflowMetaChange} />}
           </div>}
         </div>
@@ -183,6 +190,7 @@ export const WorkflowBuilderModal = ({
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-xs font-bold border shadow-xs hover:bg-[#FAF8F5]" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}>
             Hủy Bỏ
           </button>
+          {saveError && <p role="alert" className="mx-3 min-w-0 flex-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">Chưa lưu được: {saveError}</p>}
           <button type="button" onClick={onSave} disabled={isLoading} className="px-5 py-2 rounded-lg text-xs font-bold shadow-xs disabled:opacity-50 hover:bg-[#363636]" style={{ backgroundColor: '#262626', color: '#FFFFFF' }}>
             {isLoading ? 'Đang lưu...' : pendingRoute ? 'Lưu bản nháp · cấu hình tuyến sau' : 'Lưu workflow'}
           </button>

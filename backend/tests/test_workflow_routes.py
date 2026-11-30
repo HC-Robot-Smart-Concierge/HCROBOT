@@ -89,3 +89,20 @@ async def test_api_validates_references_and_guards_in_use_route_deletion():
             {"step_id": "a", "type": "FOLLOW_ROUTE", "title": "Route", "params": {"route_id": "missing"}},
         ]})
         assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_endless_route_is_a_marked_batch_of_laps_and_must_be_last():
+    repo = SimpleNamespace(get_by_id=AsyncMock(return_value=template()))
+    endless = {"step_id": "a", "type": "FOLLOW_ROUTE",
+               "params": {"route_id": "route-1", "repeat_count": 3, "repeat_forever": True}}
+    steps = await resolve_route_steps([endless], repo)
+    assert len(steps) == 40 and all(s["params"]["route_forever"] for s in steps)
+    wait = {"step_id": "w", "type": "WAIT", "params": {}}
+    with pytest.raises(ValueError, match="bước cuối"):
+        await resolve_route_steps([endless, wait], repo)
+    endless["params"]["next_step_id"] = "END"
+    assert len(await resolve_route_steps([endless, wait], repo)) == 41
+    endless["params"].update(repeat_forever=False)
+    steps = await resolve_route_steps([endless], repo)
+    assert len(steps) == 6 and not any("route_forever" in s["params"] for s in steps)

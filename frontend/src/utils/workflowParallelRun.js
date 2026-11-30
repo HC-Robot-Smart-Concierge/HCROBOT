@@ -45,6 +45,13 @@ export function laneWorkflow(run, lane) {
   };
 }
 
+/** Screen step to resume after a talk: the one the guest branch is wired back to, else the interrupted one. */
+export function resumeScreenIndex(run, interrupted) {
+  const target = run.guest_steps?.find((s) => s.params?.return_step_id)?.params.return_step_id;
+  const index = (run.screen_steps || []).findIndex((s) => s.step_id === target);
+  return index < 0 ? interrupted : index;
+}
+
 export function isAdStep(step) {
   if (step?.type !== 'SHOW') return false;
   const p = step.params || {};

@@ -37,6 +37,8 @@ export const WorkflowStepBlock = ({
   allowGuestWait = false,
   onConfigureRoute,
   onParamChange,
+  linkFields = [],
+  onLinkChange = () => {},
   onMoveUp,
   onMoveDown,
   onRemove,
@@ -144,11 +146,16 @@ export const WorkflowStepBlock = ({
                   {params.route_id && !routes.some((r) => r.id === params.route_id) && <option value={params.route_id}>Tuyến không còn khả dụng — chọn lại</option>}
                 </select>
               </label>
-              <label className="space-y-1"><span className="block font-bold">Lặp riêng tuyến (vòng)</span><input aria-label="Số vòng của bước đi theo tuyến" type="number" min="1" max="100" step="1" value={params.repeat_count ?? 1} onChange={(e) => handleFieldChange('repeat_count', e.target.value === '' ? '' : Number(e.target.value))} className={`${FLOW_INPUT_CLASS} w-20`} /></label>
+              <label className="space-y-1"><span className="block font-bold">Lặp riêng tuyến (vòng)</span><input aria-label="Số vòng của bước đi theo tuyến" type="number" min="1" max="100" step="1" disabled={params.repeat_forever === true} value={params.repeat_count ?? 1} onChange={(e) => handleFieldChange('repeat_count', e.target.value === '' ? '' : Number(e.target.value))} className={`${FLOW_INPUT_CLASS} w-20`} /></label>
+              <label className="self-end flex items-center gap-2 py-2 font-bold cursor-pointer">
+                <input type="checkbox" role="switch" checked={params.repeat_forever === true} onChange={(e) => handleFieldChange('repeat_forever', e.target.checked)} />
+                Lặp vô hạn
+              </label>
               <button type="button" onClick={() => onConfigureRoute?.(index)} className="self-end px-3 py-2 rounded-lg bg-cyan-800 text-white font-bold">Cấu hình tuyến trên map</button>
             </div>
             {routes.find((route) => route.id === params.route_id) && <p className="text-stone-500">{routes.find((route) => route.id === params.route_id).execution_config.route.points.map((point) => point.name).join(' → ')}</p>}
             <p className="text-stone-500">Có thể lưu workflow trước, rồi sang Physical Map chọn workflow và bước này để gán tuyến như một tham số. Chưa có tuyến thì workflow được lưu dưới dạng bản nháp tạm tắt.</p>
+            {params.repeat_forever === true && <p className="text-amber-800 font-semibold">Xe chạy tuyến này liên tục đến khi bấm Dừng. Phải là bước cuối của Làn Xe.</p>}
             <p className="text-stone-500">Số vòng ở đây chỉ lặp bước này. Lịch và số vòng của cả workflow được đặt ở cấu hình chạy.</p>
             <p className="text-stone-500">Xe thật đi xuyên suốt tuyến qua các điểm trung gian; chỉ dừng căn hướng ở cuối tuyến hoặc tại bước Chờ.</p>
           </div>}
@@ -740,18 +747,15 @@ export const WorkflowStepBlock = ({
           )}
         </div>
 
-        {step.type !== 'CHOICE' && flowTargets.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-stone-200 text-xs text-stone-600">
+        {flowTargets.length > 0 && linkFields.map((field) => (
+          <label key={field.key} className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-stone-200 text-xs text-stone-600">
             <CornerDownRight className="w-3.5 h-3.5 text-stone-400" />
-            <span className="font-semibold text-stone-700">Sau bước này</span>
-            <FlowTargetSelect
-              value={params.next_step_id}
-              onChange={(v) => handleFieldChange('next_step_id', v)}
-              targets={flowTargets}
-              sequentialLabel="Bước kế tiếp theo thứ tự"
-            />
-          </div>
-        )}
+            <span className="font-semibold text-stone-700">{field.label}</span>
+            <select value={field.value} onChange={(e) => onLinkChange(field.key, e.target.value)} className={FLOW_SELECT_CLASS}>
+              {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+        ))}
       </div>
     </div>
   );

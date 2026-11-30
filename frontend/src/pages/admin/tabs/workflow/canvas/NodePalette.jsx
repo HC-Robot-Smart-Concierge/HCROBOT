@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { BatteryCharging, BatteryLow, Columns2, Plus, X } from 'lucide-react';
 import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES, STEP_SCRATCH_THEMES } from '../workflowConstants';
 
-const ROBOT_TYPES = new Set(['MOVE', 'FOLLOW_ROUTE', 'WAIT']);
+// Where a step runs, shown after its name.
+const RUNS_ON = { MOVE: 'Robot', FOLLOW_ROUTE: 'Robot', WAIT: 'Robot, Màn hình' };
 
 export function createStep(type, overrides = {}) {
   const def = OTTO_STEP_TYPES.find((item) => item.type === type);
@@ -50,11 +51,11 @@ export function NodePalette({ robotMode, hasBatteryBranch, hasParallel = false, 
       </>}
       {ADDABLE_OTTO_STEP_TYPES.map((item) => {
         const Icon = (STEP_SCRATCH_THEMES[item.type] || STEP_SCRATCH_THEMES.WAIT).icon;
-        const unsupported = robotMode && !ROBOT_TYPES.has(item.type);
         return <button key={item.type} type="button" role="menuitem" onClick={() => pick(() => onAdd(createStep(item.type)))}
-          title={unsupported ? 'Xe thật chưa chạy được loại bước này' : item.desc}
-          className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-stone-100 ${unsupported ? 'opacity-50' : ''}`}>
-          <Icon className="w-4 h-4 text-stone-600" /><span className="truncate">{item.label}</span>
+          title={item.desc}
+          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-stone-100">
+          <Icon className="w-4 h-4 shrink-0 text-stone-600" />
+          <span>{item.label} <span className="whitespace-nowrap text-stone-500">({RUNS_ON[item.type] || 'Màn hình'})</span></span>
         </button>;
       })}
     </div>}

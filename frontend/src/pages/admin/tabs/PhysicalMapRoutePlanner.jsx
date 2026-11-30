@@ -3,9 +3,10 @@ import { ArrowUp, ArrowDown, Plus, Save, Trash2, MousePointer2 } from 'lucide-re
 import { fetchWorkflows, saveWorkflow, deleteWorkflow, bindWorkflowRoute, activatePhysicalWorkflow, executeWorkflow } from '../../../services/workflowApi';
 import { newMapRoute, routePoint, routeWorkflow, moveRoutePoint, workflowRouteTargets, routeStepOnMap, routeIsClosed, closeRoutePoints, routePointRole, physicalWorkflowForMap } from '../../../utils/physicalMapRoute';
 import { PhysicalMapWorkflowRunControls } from './PhysicalMapWorkflowRunControls';
+import { PhysicalMapBatterySimulator } from './PhysicalMapBatterySimulator';
 import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 
-export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, onRouteSaved, binding, onBindingChange }) {
+export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, onRouteSaved, binding, onBindingChange, unsavedEndpoints = false }) {
   const [routes, setRoutes] = useState([]);
   const [allRoutes, setAllRoutes] = useState([]);
   const [workflows, setWorkflows] = useState([]);
@@ -13,6 +14,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
   const [message, setMessage] = useState('');
   const [selectedEndpoint, setSelectedEndpoint] = useState('');
   const [editedRepeatCount, setEditedRepeatCount] = useState(null);
+  const [editedForever, setEditedForever] = useState(null);
   const [startedRun, setStartedRun] = useState(null);
   const points = draft?.execution_config?.route?.points || [];
   const closed = routeIsClosed(points);
@@ -22,14 +24,18 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
   const selectedStep = routeSteps.find((step) => step.step_id === binding?.stepId);
   const savedRepeatCount = selectedStep?.params?.repeat_count ?? 1;
   const repeatCount = editedRepeatCount ?? savedRepeatCount;
+  const savedForever = selectedStep?.params?.repeat_forever === true;
+  const forever = editedForever ?? savedForever;
   const savedDraft = routes.find((route) => route.id === draft?.id);
   const needsSave = !draft?.id || selectedStep?.params?.route_id !== draft.id
-    || JSON.stringify(savedDraft) !== JSON.stringify(draft) || repeatCount !== savedRepeatCount;
+    || JSON.stringify(savedDraft) !== JSON.stringify(draft) || repeatCount !== savedRepeatCount || forever !== savedForever;
   let runIssue = '';
   if (workflow) {
     try { physicalWorkflowForMap(workflow, allRoutes, mapId); }
     catch (err) { runIssue = err.message; }
   }
+
+  if (unsavedEndpoints) runIssue = 'Điểm mốc trên map (trạm sạc, điểm đỗ) chưa lưu xong. Đợi một giây hoặc bấm Lưu rồi chạy lại.';
 
   const runAction = async (activate) => {
     if (busy || needsSave) return;
@@ -58,7 +64,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
 
   useEffect(() => {
     let current = true;
-    setEditedRepeatCount(null);
+    setEditedRepeatCount(null); setEditedForever(null);
     fetchWorkflows().then((list) => {
       if (current) {
         setRoutes(list.filter((wf) => wf.execution_config?.route?.map_id === mapId));
@@ -71,7 +77,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
 
   const selectStep = (wf, stepId) => {
     if (draft && points.length && !window.confirm('Đổi bước cần cấu hình? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.')) return;
-    setEditedRepeatCount(null);
+    setEditedRepeatCount(null); setEditedForever(null);
     if (!wf || !stepId) {
       onBindingChange?.({ workflowId: '', stepId: '', expectedRouteId: null });
       setMessage(''); return;
@@ -121,7 +127,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       const payload = routeWorkflow({ ...draft, trigger_type: 'MANUAL' });
       if (payload.execution_config.route.map_id !== mapId) throw new Error('Tuyến đang sửa thuộc map khác. Tạo hoặc chọn tuyến trên map hiện tại.');
       if (binding?.workflowId && (!workflow || !selectedStep)) throw new Error('Chọn lại workflow và bước cần cấu hình.');
-      if (selectedStep && (!Number.isInteger(repeatCount) || repeatCount < 1 || repeatCount > 100)) {
+      if (selectedStep && !forever && (!Number.isInteger(repeatCount) || repeatCount < 1 || repeatCount > 100)) {
         throw new Error('Số vòng của tuyến phải từ 1 đến 100.');
       }
       const invalid = points.map(validatePoint).find(Boolean)
@@ -136,9 +142,10 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
         const expectedRouteId = Object.prototype.hasOwnProperty.call(binding || {}, 'expectedRouteId')
           ? binding.expectedRouteId : selectedStep.params?.route_id;
         const updated = await bindWorkflowRoute(workflow.id, selectedStep.step_id, saved, expectedRouteId,
-          repeatCount === savedRepeatCount ? undefined : repeatCount);
+          forever || repeatCount === savedRepeatCount ? undefined : repeatCount,
+          forever === savedForever ? undefined : forever);
         setWorkflows((list) => list.map((wf) => wf.id === updated.id ? updated : wf));
-        setEditedRepeatCount(null);
+        setEditedRepeatCount(null); setEditedForever(null);
         onBindingChange?.({ ...binding, expectedRouteId: saved.id });
         setMessage(`Đã lưu và gán tuyến cho “${updated.name}” → “${selectedStep.title}”. ${updated.is_active && updated.execution_config?.execution_mode === 'ROBOT' ? 'Bấm “Bắt đầu workflow” bên dưới để chạy.' : 'Cấu hình đủ các bước rồi bấm “Kích hoạt workflow trên xe thật” bên dưới.'}`);
       } else setMessage('Đã lưu tuyến. Chọn workflow và bước ở trên để gán tuyến, hoặc dùng tuyến từ trình dựng workflow.');
@@ -201,9 +208,14 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       </div>
       {selectedStep && <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 p-2">
         <span className="font-bold">Số vòng của bước này</span>
-        <input type="number" min="1" max="100" step="1" value={repeatCount}
+        <input type="number" min="1" max="100" step="1" value={repeatCount} disabled={forever}
           onChange={(e) => setEditedRepeatCount(e.target.value === '' ? '' : Number(e.target.value))}
-          className="w-20 rounded border border-slate-700 bg-slate-800 px-2 py-1" />
+          className="w-20 rounded border border-slate-700 bg-slate-800 px-2 py-1 disabled:opacity-40" />
+      </label>}
+      {selectedStep && <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 p-2 cursor-pointer">
+        <span><span className="block font-bold">Lặp vô hạn</span><span className="block text-slate-400 text-[11px]">Xe chạy tuyến này liên tục đến khi bấm Dừng.</span></span>
+        <input type="checkbox" role="switch" aria-label="Lặp vô hạn tuyến này" checked={forever}
+          onChange={(e) => setEditedForever(e.target.checked)} className="w-5 h-5 accent-cyan-600" />
       </label>}
       <div className="flex gap-2"><select disabled={closed} aria-label="Thêm điểm mốc vào tuyến" value={selectedEndpoint} onChange={(e) => setSelectedEndpoint(e.target.value)} className="min-w-0 flex-1 p-2 rounded-lg bg-slate-800 border border-slate-700"><option value="">Chọn điểm mốc…</option>{endpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.name}</option>)}</select><button type="button" disabled={closed || !selectedEndpoint || points.length >= 200} onClick={addEndpoint} className="px-3 rounded-lg border border-slate-600 disabled:opacity-40">Thêm</button></div>
       <ol className="space-y-2 max-h-64 overflow-y-auto">
@@ -221,6 +233,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       <p className="text-[11px] text-slate-400">Tuyến dùng chung: khi sửa tuyến, các workflow tham chiếu tuyến sẽ dùng nội dung mới.</p>
       <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2} onClick={save} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-emerald-700 disabled:opacity-40 font-bold"><Save className="w-4 h-4" />{busy ? 'Đang xử lý…' : selectedStep ? 'Lưu tuyến & gán vào bước' : onRouteSaved ? 'Lưu & dùng tuyến này' : 'Lưu tuyến'}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label="Xóa tuyến" className="px-3 rounded-lg border border-rose-800 text-rose-400"><Trash2 className="w-4 h-4" /></button>}</div>
     </fieldset>}
+    {!onRouteSaved && <PhysicalMapBatterySimulator workflow={workflow} />}
     {workflow && selectedStep && <>
       <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave} busy={busy} feedback={message}
         onActivate={() => runAction(true)} onStart={() => runAction(false)} />

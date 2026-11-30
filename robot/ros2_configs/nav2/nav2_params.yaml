@@ -236,7 +236,9 @@ local_costmap:
           marking: true
           data_type: LaserScan
           raytrace_max_range: 3.5
-          raytrace_min_range: 0.12
+          # Phai la 0: Nav2 lam tron diem dau tia khi min > 0, tia xoa truot qua o vat can cu
+          # -> "vat can ma" con mai khi xe dung yen. Than xe da duoc loc boi obstacle_min_range.
+          raytrace_min_range: 0.0
           obstacle_max_range: 3.0
           obstacle_min_range: 0.12
           inf_is_valid: true
@@ -288,7 +290,9 @@ global_costmap:
           marking: true
           data_type: LaserScan
           raytrace_max_range: 3.5
-          raytrace_min_range: 0.12
+          # Phai la 0: Nav2 lam tron diem dau tia khi min > 0, tia xoa truot qua o vat can cu
+          # -> "vat can ma" con mai khi xe dung yen. Than xe da duoc loc boi obstacle_min_range.
+          raytrace_min_range: 0.0
           obstacle_max_range: 3.0
           obstacle_min_range: 0.12
           inf_is_valid: true

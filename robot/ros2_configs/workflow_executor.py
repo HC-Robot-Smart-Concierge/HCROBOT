@@ -23,7 +23,9 @@ from nav_msgs.msg import OccupancyGrid, Path as RosPath
 from std_msgs.msg import Empty, String
 from tf2_ros import Buffer, TransformListener
 from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end
+from workflow_battery import BatteryBranchMixin, LowBattery, nearest_charger
 from workflow_guest_hold import GuestHoldMixin
+from workflow_obstacle_detour import ObstacleDetourMixin
 from workflow_navigation_logic import (
     ReadinessDebouncer, readiness_reason, goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end,
     WAITABLE_PATH_HEALTH_REASONS,
@@ -46,11 +48,12 @@ class RunCancelled(Exception):
     pass
 
 
-class Executor(GuestHoldMixin, Node):
+class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
     def __init__(self, plan, control, events):
         super().__init__('workflow_executor')
         self.plan, self.control = plan, control
         self.setup_guest_hold(plan)
+        self.setup_battery_branch(plan)
         self.events = open(events, 'a', encoding='utf-8')
         self.localization, self.health = {}, {}
         self.loc_at = self.health_at = self.costmap_at = 0
@@ -76,8 +79,9 @@ class Executor(GuestHoldMixin, Node):
         self.create_subscription(GoalStatusArray, '/navigate_to_pose/_action/status', self.on_status, latched)
         self.create_subscription(GoalStatusArray, '/navigate_through_poses/_action/status',
                                  lambda msg: self.on_status(msg, 'route'), latched)
-        if self.parallel:
+        if self.face_enabled:
             self.create_subscription(String, '/robot/person_detections', self.on_person_detections, 10)
+        self.sonar_keepalive_pub = self.create_publisher(Empty, '/robot/sonar_keepalive', 10)
         self.stop_pub = self.create_publisher(Empty, '/robot/nav_cancel', 10)
         self.create_subscription(Empty, '/robot/nav_cancel', self.on_collision_wait_cancel, 10)
         self.client = ActionClient(self, NavigateToPose, '/navigate_to_pose')
@@ -152,6 +156,7 @@ class Executor(GuestHoldMixin, Node):
     def spin_checked(self, *, waiting_for_path=False):
         rclpy.spin_once(self, timeout_sec=0.1)
         self.check_control()
+        self.check_battery()
         self.check_guest_interrupt()
         raw = self.reason()
         if waiting_for_path and raw in WAITABLE_PATH_HEALTH_REASONS:
@@ -281,6 +286,14 @@ class Executor(GuestHoldMixin, Node):
         except Exception as exc:
             raise RuntimeError('Chưa có vị trí robot trên map để bắt đầu tuyến.') from exc
 
+    def _route_robot_pose(self):
+        x, y = self._route_robot_xy()
+        q = self.tf_buffer.lookup_transform('map', 'base_link', rclpy.time.Time()).transform.rotation
+        return x, y, math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+
+    def request_sonar(self):
+        self.sonar_keepalive_pub.publish(Empty())
+
     def _send_route_window(self, start, end, deadline):
         context = self.route_context
         goal = NavigateThroughPoses.Goal()
@@ -327,8 +340,11 @@ class Executor(GuestHoldMixin, Node):
         if self.costmap is None or time.monotonic() - self.costmap_at > 3:
             raise RuntimeError('Chưa có costmap Nav2 mới.')
         targets = route_pose_targets(steps)
+        # These points were valid when the run began; one that is covered now has an obstacle
+        # on it, so wait for it there instead of failing the run.
+        started = self.route_resuming or self.round > 0
         for target in targets:
-            if not goal_cell_allowed(self.costmap, target['target_x'], target['target_y']):
+            if not started and not goal_cell_allowed(self.costmap, target['target_x'], target['target_y']):
                 raise RuntimeError('Điểm tuyến ngoài map, chưa biết hoặc nằm trong vật cản/vùng cấm.')
         context = dict(start=self.index, steps=steps, targets=targets, completed=0)
         self.route_context = context
@@ -336,7 +352,8 @@ class Executor(GuestHoldMixin, Node):
         try:
             first = targets[0]
             entry = (first['target_x'], first['target_y'])
-            if math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M:
+            if not self.route_resuming and math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M:
+                deadline += self._wait_point_free(first)
                 self.emit('ROUTE_APPROACH', 'Nav2 đang đưa xe tới điểm đầu của tuyến.')
                 try:
                     self.move(first)
@@ -344,11 +361,13 @@ class Executor(GuestHoldMixin, Node):
                     raise RuntimeError(f'Xe chưa tới được điểm đầu tuyến. {exc}') from exc
                 if math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M + 0.05:
                     raise RuntimeError('Nav2 đã kết thúc chặng vào tuyến nhưng xe còn ngoài phạm vi điểm đầu.')
-            samples = densify(targets)
+            # After a guest hold the robot stands on the drawn line: drive on along it.
+            samples = densify(targets, start=self._route_robot_xy() if self.route_resuming else None)
             lengths = arc_lengths(samples)
             self.emit('ROUTE_TRACKING', 'Xe bắt đầu bám tuyến đã vẽ.')
             progress, aborts, abort_progress = 0, 0, -1
             blocked_at_distance = None
+            self._clear_blocked()
             while True:
                 window_start = max(0, min(progress, len(samples) - 2))
                 window_end = tracking_window_end(samples, lengths, window_start, self._route_robot_xy())
@@ -363,6 +382,7 @@ class Executor(GuestHoldMixin, Node):
                     if blocked_at_distance is not None and lengths[progress] - blocked_at_distance >= ROUTE_RESUMED_DISTANCE_M:
                         blocked_at_distance = None
                         self.route_collision_waiting = False
+                        self._clear_blocked()
                     if samples[progress][3] >= 0:
                         self._advance_route_progress(samples[progress][3])
                     if time.monotonic() >= deadline:
@@ -402,7 +422,9 @@ class Executor(GuestHoldMixin, Node):
                         blocked_at_distance = lengths[progress]
                         self.route_collision_waiting = True
                         self.emit('STEP_RETRY', 'Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.')
-                    deadline += self._wait_drawn_path_clear(samples, progress)
+                    self._mark_blocked()
+                    waited, progress = self._wait_or_detour(samples, lengths, progress, deadline)
+                    deadline += waited
                     continue
                 if error_code == FAILED_TO_MAKE_PROGRESS and self.health.get('speed_limit_below_motor_floor'):
                     limit = self.health.get('speed_limit_mps')
@@ -410,13 +432,17 @@ class Executor(GuestHoldMixin, Node):
                         raise RuntimeError(f'Xe dừng vì motor không giữ được mức {limit:.2f} m/s với độ cong của chặng này.')
                 aborts = aborts + 1 if progress == abort_progress else 1
                 abort_progress = progress
-                if aborts > MAX_ABORTS_WITHOUT_PROGRESS:
+                # A sonar obstacle, or one not yet driven round, is a reason to wait, not a fault.
+                if aborts > MAX_ABORTS_WITHOUT_PROGRESS and self.detour_tried and not self._sonar_front_blocked():
                     detail = getattr(payload, 'error_msg', '') or f'Nav2 status={result.status}, error_code={error_code}'
                     raise RuntimeError(f'Không đi tiếp được trên đường vẽ sau nhiều lần thử. {detail}')
-                self.emit('STEP_RETRY', 'Xe dừng. Chờ xác nhận đường thông để thử đi tiếp trên tuyến.')
+                if blocked_at_distance is None:
+                    blocked_at_distance = lengths[progress]
+                    self.emit('STEP_RETRY', 'Xe dừng. Chờ xác nhận đường thông để thử đi tiếp trên tuyến.')
                 self.route_collision_waiting = True
-                deadline += self._wait_drawn_path_clear(samples, progress)
-                self.route_collision_waiting = blocked_at_distance is not None
+                self._mark_blocked()
+                waited, progress = self._wait_or_detour(samples, lengths, progress, deadline)
+                deadline += waited
             self._advance_route_progress(len(steps) - 1)
         finally:
             self.route_collision_waiting = False
@@ -453,13 +479,29 @@ class Executor(GuestHoldMixin, Node):
             self.finished_goal_ids.add(bytes(previous.goal_id.uuid))
         return handle.get_result_async()
 
-    def _wait_drawn_path_clear(self, samples, progress):
-        """Wait for a new, clear costmap while continuing to check navigation readiness and cancellation."""
+    def _wait_point_free(self, target):
+        """Wait while an obstacle stands on the first point of a later round."""
+        since = time.monotonic()
+        if self.round > 0:
+            blocked = False
+            while not goal_cell_allowed(self.costmap, target['target_x'], target['target_y']):
+                if not blocked:
+                    self.emit('STEP_RETRY', 'Điểm đầu tuyến bị chắn. Chờ đường thông để đi tiếp.')
+                    blocked = True
+                self.spin_checked()
+        return time.monotonic() - since
+
+    def _wait_drawn_path_clear(self, samples, progress, until):
+        """True once a new costmap and the front sonar are clear; False if still blocked at `until`.
+
+        Readiness and cancellation are checked throughout; lost sensors never start a detour.
+        """
         since = time.monotonic()
         ahead = samples_ahead(samples, progress) or samples[progress + 1:] or samples[-1:]
         ready_since = since
         waiting_reason = None
         while True:
+            self._keep_sonar_alive()
             reason = self.spin_checked(waiting_for_path=True)
             now = time.monotonic()
             if reason:
@@ -471,10 +513,13 @@ class Executor(GuestHoldMixin, Node):
             if ready_since is None:
                 ready_since = now
                 waiting_reason = None
-            clear = (self.costmap is not None and self.costmap_at > ready_since and now - self.costmap_at <= 3
-                     and all(goal_cell_allowed(self.costmap, x, y) for x, y, _, _ in ahead))
-            if clear and now - ready_since >= 1.0:
-                return now - since
+            fresh = self.costmap is not None and self.costmap_at > ready_since and now - self.costmap_at <= 3
+            if not fresh or now - ready_since < 1.0:
+                continue
+            if now >= until:
+                return False
+            if not self._sonar_front_blocked() and all(goal_cell_allowed(self.costmap, x, y) for x, y, _, _ in ahead):
+                return True
 
     def _follow_route_planner(self, steps):
         if self.active_goals:
@@ -557,37 +602,59 @@ class Executor(GuestHoldMixin, Node):
             while not future.done() and time.monotonic() < until:
                 rclpy.spin_once(self, timeout_sec=0.1)
 
+    def run_route_laps(self, steps, end):
+        """Drive a route stretch once, or again and again until stopped when it is endless."""
+        start = self.index
+        self.run_route(steps, end)
+        while steps[end - 1]['params'].get('route_forever'):
+            self.index = end - 1
+            self.emit('STEP_COMPLETED')
+            self.index = start
+            self.emit('STEP_STARTED', steps[start].get('title'))
+            # Go on along the drawn line from where the last lap ended.
+            self.run_route(steps, end, continuing=True)
+
+    def run_steps(self, steps, ids, start):
+        """Run from steps[start], following each step's link, until the flow ends."""
+        self.index = start
+        visits = 0
+        while self.index < len(steps):
+            self.run_guarded(self.spin_checked)
+            visits += 1
+            if visits > 10000:
+                raise RuntimeError('Vượt 10000 lần chuyển bước trong một vòng; kiểm tra nhánh lặp.')
+            step = steps[self.index]
+            self.emit('STEP_STARTED', step.get('title'))
+            if step['type'] == 'MOVE':
+                end = route_segment_end(steps, self.index)
+                if end > self.index:
+                    self.run_route_laps(steps, end)
+                    self.index = end - 1
+                    step = steps[self.index]
+                else:
+                    self.run_guarded(lambda: self.move(nearest_charger(step['params'], self._route_robot_xy())))
+            elif step['type'] == 'WAIT':
+                self.run_guarded(lambda: self.wait(step['params'].get('duration_sec', 5)))
+            else:
+                raise RuntimeError(f"Loại bước chưa được hỗ trợ: {step['type']}")
+            self.emit('STEP_COMPLETED')
+            next_id = step.get('params', {}).get('next_step_id')
+            self.index = len(steps) if next_id == 'END' else ids[next_id] if next_id else self.index + 1
+
     def execute(self):
+        try:
+            self._execute_rounds()
+        except LowBattery as low:
+            self.run_battery_branch(low)
+
+    def _execute_rounds(self):
         # Collect real readiness data before sending any action.
         self._wait_navigation_ready()
         config, steps = self.plan['config'], self.plan['steps']
         ids = {step['step_id']: i for i, step in enumerate(steps)}
         self.emit('STARTED')
         while config['repeat_mode'] == 'CONTINUOUS' or self.round < config['repeat_count']:
-            self.index = 0
-            visits = 0
-            while self.index < len(steps):
-                self.run_guarded(self.spin_checked)
-                visits += 1
-                if visits > 10000:
-                    raise RuntimeError('Vượt 10000 lần chuyển bước trong một vòng; kiểm tra nhánh lặp.')
-                step = steps[self.index]
-                self.emit('STEP_STARTED', step.get('title'))
-                if step['type'] == 'MOVE':
-                    end = route_segment_end(steps, self.index)
-                    if end > self.index:
-                        self.run_route(steps, end)
-                        self.index = end - 1
-                        step = steps[self.index]
-                    else:
-                        self.run_guarded(lambda: self.move(step['params']))
-                elif step['type'] == 'WAIT':
-                    self.run_guarded(lambda: self.wait(step['params'].get('duration_sec', 5)))
-                else:
-                    raise RuntimeError(f"Loại bước chưa được hỗ trợ: {step['type']}")
-                self.emit('STEP_COMPLETED')
-                next_id = step.get('params', {}).get('next_step_id')
-                self.index = len(steps) if next_id == 'END' else ids[next_id] if next_id else self.index + 1
+            self.run_steps(steps, ids, 0)
             self.round += 1
             self.emit('ROUND_COMPLETED')
             if config['repeat_mode'] == 'CONTINUOUS' or self.round < config['repeat_count']:

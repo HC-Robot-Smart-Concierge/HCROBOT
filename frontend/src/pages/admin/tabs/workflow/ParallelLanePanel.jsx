@@ -9,18 +9,19 @@ const SETTINGS = [
   ['cooldown_sec', 'Khoảng cách giữa hai lần tự động chào khách (giây)', 0, 300, 30],
 ];
 
-/** Settings of the parallel run, shown when the screen-lane or guest node is selected. */
+/** Settings of the parallel run, shown when the "Có khách" wire is selected. */
 export function ParallelLanePanel({ workflow, selectedId, onWorkflowChange, onSelect }) {
   const parallel = parallelOf(workflow);
   if (!parallel) return null;
   const guest = selectedId === GUEST_EVENT;
   return <section className="rounded-xl border border-blue-300 bg-blue-50 p-4 space-y-3 text-xs">
     <h4 className="flex items-center gap-1.5 text-sm font-bold text-blue-900">
-      <Columns2 className="w-4 h-4" />{guest ? 'Có khách qua camera Pi' : 'Làn Màn hình'}
+      <Columns2 className="w-4 h-4" />{guest ? 'Dây Có khách' : 'Làn Màn hình'}
     </h4>
     <p className="text-blue-900">{guest
-      ? 'Camera Pi phát hiện khuôn mặt ở gần thì xe dừng và chạy các bước nối từ node này. Khách cũng có thể chạm màn hình để yêu cầu hỗ trợ.'
+      ? 'Camera Pi phát hiện khuôn mặt ở gần thì xe dừng và chạy các bước sau dây này. Nối bước cuối về quảng cáo để phát tiếp. Khách cũng có thể chạm màn hình để yêu cầu hỗ trợ.'
       : 'Các bước nối từ node này chạy trên màn hình cùng lúc với Làn Xe và lặp lại đến khi xe xong. Làn này chỉ nhận Hiển thị, Phát lời và Chờ.'}</p>
+    {guest && <p className="text-blue-900">Nhánh này không bắt buộc. Chỉ khi nhánh có bước Giao tiếp, xe mới dùng camera nhận diện khách; nếu không, người trên tuyến được coi là vật cản.</p>}
     {guest && <p className="text-blue-900">Vật cản trên tuyến làm xe dừng chờ. Quảng cáo vẫn tiếp tục nếu camera Pi chưa phát hiện khách.</p>}
     {SETTINGS.map(([key, label, min, max, fallback]) => <label key={key} className="block space-y-1">
       <span className="font-semibold text-blue-950">{label}</span>

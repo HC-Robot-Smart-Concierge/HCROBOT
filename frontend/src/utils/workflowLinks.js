@@ -1,0 +1,61 @@
+/**
+ * "What comes after this step" fields of the step panel. They read and write the same links as
+ * the wires on the canvas, so the panel can never disagree with the drawing.
+ */
+import { FLOW_END } from './workflowFlow';
+import { END_NODE, connect, disconnect, explicitLinks, workflowToGraph } from './workflowGraph';
+import { laneMap, parallelOf, batteryIds } from './workflowLanes';
+
+export const LINK_NONE = '';
+export const LINK_OPEN = '__open';
+
+const END_LABELS = {
+  screen: 'Phát lặp lại', guest: 'Nói chuyện xong, quay lại quảng cáo', battery: 'Kết thúc lượt chạy',
+};
+
+const guestEdge = (workflow, stepId) =>
+  workflowToGraph(workflow).edges.find((edge) => edge.source === stepId && edge.data?.guestEntry);
+
+/** Link fields of one step: [{ key, label, value, options: [{ value, label }] }]. */
+export function linkFields(workflow, stepId) {
+  const wf = explicitLinks(workflow);
+  const step = wf.steps.find((s) => s.step_id === stepId);
+  if (!step || step.type === 'CHOICE') return [];
+  const lanes = laneMap(wf);
+  const lane = batteryIds(wf).includes(stepId) ? 'battery' : lanes[stepId];
+  const targets = wf.steps.map((s, i) => ({
+    value: s.step_id, lane: lanes[s.step_id], label: `Bước ${i + 1}: ${(s.title || s.type || '').replace(/^\d+\.\s*/, '')}`,
+  })).filter((t) => t.value !== stepId);
+  if (lane === 'screen' && parallelOf(wf)) {
+    const entry = guestEdge(wf, stepId);
+    const guests = targets.filter((t) => t.lane === 'guest' || !t.lane);
+    return [
+      { key: 'guest', label: 'Khi có khách', value: entry?.target || LINK_NONE,
+        options: [...guests, { value: LINK_NONE, label: 'Không nối từ bước này' }] },
+      { key: 'next', label: 'Khi phát xong', value: step.params.next_step_id,
+        options: [...targets.filter((t) => t.lane === 'screen' || !t.lane), { value: FLOW_END, label: END_LABELS.screen }] },
+    ];
+  }
+  const drives = wf.execution_config?.execution_mode === 'ROBOT' && (!lane || lane === 'robot');
+  const ended = step.params.next_step_id === FLOW_END;
+  const open = drives && ended && (step.params.repeat_forever === true || step.params.open_end === true);
+  return [{
+    key: 'next', label: 'Sau bước này', value: open ? LINK_OPEN : step.params.next_step_id,
+    options: [...targets, { value: FLOW_END, label: END_LABELS[lane] || 'Kết thúc' },
+      ...(drives ? [{ value: LINK_OPEN, label: 'Không nối Kết thúc (chạy hoài)' }] : [])],
+  }];
+}
+
+/** Apply a choice made in the panel exactly as if the wire were drawn or deleted. */
+export function setLink(workflow, stepId, key, value) {
+  if (key === 'guest') {
+    const entry = guestEdge(workflow, stepId);
+    if (value !== LINK_NONE) return connect(workflow, { source: stepId, sourceHandle: 'ok', target: value });
+    return entry ? disconnect(workflow, entry) : workflow;
+  }
+  const edge = { source: stepId, sourceHandle: 'ok' };
+  // Not drawn as a wire: an ad that loops and a talk that ends simply have no wire to End.
+  const lane = laneMap(explicitLinks(workflow))[stepId];
+  if (value === LINK_OPEN || (value === FLOW_END && ['screen', 'guest'].includes(lane))) return disconnect(workflow, edge);
+  return connect(workflow, { ...edge, target: value === FLOW_END ? END_NODE : value });
+}

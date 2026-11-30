@@ -1,4 +1,4 @@
-import { executionConfig, executionError } from './workflowExecution';
+import { executionConfig, executionError, isChargerMove } from './workflowExecution';
 
 export function unconfiguredRouteSteps(workflow) {
   return (workflow.steps || []).filter((step) => step.type === 'FOLLOW_ROUTE' && !step.params?.route_id);
@@ -16,7 +16,7 @@ export function physicalWorkflowForMap(workflow, routes, mapId) {
   const error = executionError(candidate);
   if (error) throw new Error(error);
   const expanded = expandWorkflowRoutes(candidate, routes.filter((route) => route.is_active));
-  const moves = expanded.steps.filter((step) => step.type === 'MOVE');
+  const moves = expanded.steps.filter((step) => step.type === 'MOVE' && !isChargerMove(step)); // a charger is picked at run time
   if (!moves.length) throw new Error('Workflow cần ít nhất một bước di chuyển.');
   if (moves.some((step) => step.params?.map_id !== mapId)) throw new Error('Các bước di chuyển phải dùng cùng bản đồ đang mở.');
   return candidate;
@@ -113,7 +113,7 @@ export function expandWorkflowRoutes(workflow, routes) {
     if (step.type !== 'FOLLOW_ROUTE') return [step];
     const route = routes.find((r) => r.id === step.params?.route_id && r.is_active);
     if (!route?.execution_config?.route) throw new Error('Tuyến không còn khả dụng. Chọn lại tuyến trong workflow.');
-    const count = step.params.repeat_count ?? 1;
+    const count = step.params.repeat_forever === true ? 1 : step.params.repeat_count ?? 1; // preview shows one lap
     if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error('Số vòng của tuyến phải từ 1 đến 100.');
     const moves = routeWorkflow({ ...route, trigger_type: 'MANUAL' }).steps;
     const expanded = Array.from({ length: count }, (_, round) => moves.map((move, index) => ({

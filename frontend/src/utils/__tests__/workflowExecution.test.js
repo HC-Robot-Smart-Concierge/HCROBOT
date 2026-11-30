@@ -108,15 +108,13 @@ describe('Workflow execution settings', () => {
   });
 });
 
-it('blocks real-robot runs with a low-battery branch or a charger step (phase 2)', () => {
+it('real-robot runs accept a low-battery branch that does not share steps with the route', () => {
   const charger = { step_id: 'go', type: 'MOVE', params: { target_type: 'CHARGER', target_value: 'NEAREST_CHARGER' } };
   const branch = [{ event: 'LOW_BATTERY', threshold_percent: 20, next_step_id: 'go' }];
-  const wf = (config) => ({ execution_config: config, steps: [{ step_id: 'w', type: 'WAIT', params: { duration_sec: 5 } }, charger] });
-  expect(executionError(wf({ execution_mode: 'ROBOT', event_branches: branch })))
-    .toBe('Nhánh pin yếu chưa chạy được trên xe thật (đợt 2). Gỡ nhánh để chạy.');
-  expect(executionError(wf({ execution_mode: 'ROBOT' })))
-    .toBe('Bước Về trạm sạc gần nhất chưa chạy được trên xe thật (đợt 2). Gỡ bước để chạy.');
-  expect(executionError(wf({ execution_mode: 'SCREEN', event_branches: branch }))).toBe('');
+  const wf = (next) => ({ execution_config: { execution_mode: 'ROBOT', event_branches: branch },
+    steps: [{ step_id: 'w', type: 'WAIT', params: { duration_sec: 5, next_step_id: next } }, charger] });
+  expect(executionError(wf('END'))).toBe('');
+  expect(executionError(wf('go'))).toContain('không được dùng chung');
 });
 
 it('isChargerMove only matches charger moves without coordinates', () => {

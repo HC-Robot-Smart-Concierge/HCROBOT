@@ -14,8 +14,9 @@ export function stepSetup(step, routes = []) {
       const route = routes.find((r) => r.id === p.route_id && r.is_active);
       if (!route?.execution_config?.route) issues.push('Chọn tuyến đường còn khả dụng.');
       const count = p.repeat_count ?? 1;
-      if (!Number.isInteger(count) || count < 1 || count > 100) issues.push('Số vòng của tuyến phải từ 1 đến 100.');
-      summary = route ? `${route.name} · ${count} vòng` : 'Chưa chọn tuyến đường';
+      const forever = p.repeat_forever === true;
+      if (!forever && (!Number.isInteger(count) || count < 1 || count > 100)) issues.push('Số vòng của tuyến phải từ 1 đến 100.');
+      summary = route ? `${route.name} · ${forever ? 'lặp vô hạn' : `${count} vòng`}` : 'Chưa chọn tuyến đường';
       break;
     }
     case 'MOVE':

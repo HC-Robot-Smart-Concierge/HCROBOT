@@ -15,6 +15,7 @@ from app.models.workflow import RobotWorkflow
 from app.models.workflow_run import WorkflowRun
 from app.repositories.workflow_repository import WorkflowRepository
 from app.schemas.workflow import WorkflowExecutionConfig, WorkflowScreenReport
+from app.services.workflow_battery import POLL_SECONDS, has_battery_branch, run_percent, simulation
 from app.services.workflow_guest_hold import (
     apply_guest_report, clear_guest_hold, guest_control_fields, new_guest_state, run_phase, status_payload,
 )
@@ -93,6 +94,7 @@ class WorkflowRuntime:
         self._can_execute_at = float('-inf')
         self.task = None
         self.control_task = None
+        self.battery_task = None
 
     async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None):
         plan = await physical_plan(workflow, repo)
@@ -219,10 +221,11 @@ class WorkflowRuntime:
     def start(self):
         self.directory.mkdir(parents=True, exist_ok=True)
         self.control_task = asyncio.create_task(self.control_loop())
+        self.battery_task = asyncio.create_task(self.battery_loop())
         self.task = asyncio.create_task(self.loop())
 
     async def close(self):
-        tasks = [task for task in (self.task, self.control_task) if task is not None]
+        tasks = [task for task in (self.task, self.control_task, self.battery_task) if task is not None]
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -255,6 +258,8 @@ class WorkflowRuntime:
         }
         if item.get('parallel'):
             control.update(guest_control_fields(item['guest']))
+        if item.get('battery'):
+            control['battery_percent'], control['battery_at'] = item['battery']
         atomic_json(item['control'], control)
 
     def report_guest(self, robot_id, state, idle_ms):
@@ -265,6 +270,8 @@ class WorkflowRuntime:
         if found is None:
             return {'accepted': False, 'run_id': None}
         run_id, item = found
+        if item.get('lanes') is not None and not item['lanes'].get('guest'):
+            return {'accepted': False, 'run_id': run_id}  # nobody would talk to the guest
         accepted = apply_guest_report(item['guest'], item.get('phase'), state, idle_ms,
                                       item['parallel'].get('no_interaction_sec', 20), time.time())
         if accepted:
@@ -297,6 +304,25 @@ class WorkflowRuntime:
                     # Failed file writes do not extend the worker's previous lease.
                     logger.exception('Cannot renew workflow control %s', run_id)
             await asyncio.sleep(CONTROL_INTERVAL_SECONDS)
+
+    async def battery_loop(self):
+        while True:
+            items = [item for item in list(self.running.values()) if item.get('battery_branch')]
+            if items:
+                percent = await run_percent()
+                for item in items:
+                    if percent is not None:
+                        item['battery'] = (percent, time.time())
+            await asyncio.sleep(POLL_SECONDS)
+
+    def simulate_battery(self, percent):
+        """Pretend the battery is at percent (None: back to the Pi's estimate) for the active runs."""
+        simulation.set(percent)
+        for item in list(self.running.values()):
+            if item.get('battery_branch'):
+                # Never leave a pretended value behind: without one the branch does not trigger.
+                item['battery'] = None if percent is None else (percent, time.time())
+                self.refresh_control(item)
 
     async def can_execute(self):
         """Claim runs only where the robot's Navigation stack runs (or WORKFLOW_WORKER=1/0 forces it)."""
@@ -389,6 +415,7 @@ class WorkflowRuntime:
             self.running[run.id] = dict(process=process, control=control, events=events, offset=0, terminal=None,
                                        db_confirmed_at=time.monotonic(), cancel_requested=False,
                                        robot_id=run.robot_id, parallel=parallel, lanes=run.payload.get('lanes'),
+                                       battery_branch=has_battery_branch(run.payload.get('config')),
                                        phase='MOVING', guest=new_guest_state())
         except OSError as exc:
             await self.finish(run.id, 'FAILED', str(exc))

@@ -100,6 +100,7 @@ import {
 import { PANEL_SECTIONS, fitCanvasSize, loadPanelState, nextPanelState, savePanelState } from './physicalMapPanel';
 import PhysicalMapPopup from './PhysicalMapPopup';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
+import { useCurrentWorkflows } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints } from '../../../utils/physicalMapRoute';
 import {
   DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, wheelZoomFactor, zoomViewAt,
@@ -272,6 +273,9 @@ export const transformCanvasToWorld = (canvasX, canvasY, canvasWidth, canvasHeig
 
 export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, initialRoute = null, onRouteSaved }) => {
   const { t } = useLanguage();
+  const { data: currentWorkflows } = useCurrentWorkflows({ enabled: !routeLibraryMode, includeRoute: true });
+  const runningRobot = currentWorkflows?.robot;
+  const activeRoute = runningRobot?.route;
   const canvasRef = useRef(null);
   const rosClientRef = useRef(null);
   const pi5WsRef = useRef(null);
@@ -362,6 +366,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   const deleteZoneVertexRef = useRef(null);
   useEffect(() => { setSelectedZoneVertex(null); setZoneEdgeHover(null); }, [selectedZone?.id]);
   const [hasUnsavedEndpoints, setHasUnsavedEndpoints] = useState(false);
+  const dirtyEndpointsRef = useRef(new Set());
+  const markEndpointDirty = (id) => {
+    dirtyEndpointsRef.current.add(id);
+    setHasUnsavedEndpoints(true);
+  };
   const [hasUnsavedZones, setHasUnsavedZones] = useState(false);
   const [isZoneSpeedValid, setIsZoneSpeedValid] = useState(true);
   const [isSavingEndpoints, setIsSavingEndpoints] = useState(false);
@@ -413,6 +422,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   // Ban do dang chon (thong so tu .yaml) va anh map (.pgm giai ma thanh canvas)
   const [mapLayouts, setMapLayouts] = useState([]);
   const [mapConfig, setMapConfig] = useState(LAYOUT2_CONFIG);
+  const followRunningMapOnOpen = useRef(!routeLibraryMode);
+  const activeRouteOnMap = activeRoute?.map_id === mapConfig.mapId ? activeRoute : null;
   // Zoom/keo map (lan chuot, keo vung trong / chuot phai, nut goc duoi phai). Doi map => ve "vua khung".
   const [mapView, setMapView] = useState(DEFAULT_VIEW);
   const viewConfig = useMemo(() => ({ ...mapConfig, view: mapView }), [mapConfig, mapView]);
@@ -459,7 +470,16 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     };
   }, []);
 
+  useEffect(() => {
+    if (!followRunningMapOnOpen.current || !activeRoute?.map_id) return;
+    const layout = mapLayouts.find((map) => map.map_id === activeRoute.map_id);
+    if (!layout) return;
+    followRunningMapOnOpen.current = false;
+    setMapConfig((current) => current.mapId === layout.map_id ? current : layoutToMapConfig(layout));
+  }, [activeRoute?.map_id, mapLayouts]);
+
   const handleSelectMap = (mapId) => {
+    followRunningMapOnOpen.current = false;
     if (mapId === mapConfig.mapId) return;
     if (
       (hasUnsavedEndpoints || hasUnsavedZones || routeDraft) &&
@@ -483,6 +503,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     setIsAddEndpointMode(false);
     setNavPath([]);
     setPoseDraft(null);
+    dirtyEndpointsRef.current.clear();
     setHasUnsavedEndpoints(false);
     setHasUnsavedZones(false);
     setNavStatus(`Đã chuyển sang bản đồ "${layout.name}"`);
@@ -961,7 +982,9 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     const tmpl = getEndpointTemplateInfo(type);
     const count = endpoints.length + 1;
     const typeLabel = type === 'CHARGER' ? 'Trạm Sạc' : type === 'PARK' ? 'Điểm Đỗ' : 'Điểm Mốc';
-    const placement = endpointPlacementViolation(customCoords || { x: 1.5, y: 0.0 }, zones);
+    // Nut "+": dat tai vi tri robot (chac chan di duoc), khong dat mot toa do co dinh co the nam trong tuong.
+    const spot = customCoords || (localizationReady ? { x: robotPose.x, y: robotPose.y } : { x: 1.5, y: 0.0 });
+    const placement = endpointPlacementViolation(spot, zones);
     if (placement) {
       rejectZoneRule(placement);
       return;
@@ -970,8 +993,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       id: `wp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name: `${typeLabel} #${count}`,
       type,
-      x: customCoords ? Number(customCoords.x.toFixed(2)) : 1.50,
-      y: customCoords ? Number(customCoords.y.toFixed(2)) : 0.00,
+      x: Number(spot.x.toFixed(2)),
+      y: Number(spot.y.toFixed(2)),
       yaw: 0.0,
       color: tmpl.color || '#3B82F6',
       map_id: mapConfig.mapId,
@@ -980,13 +1003,9 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     setEndpoints(nextList);
     setSelectedEndpoint(newEp);
     setSelectedZone(null);
-    setHasUnsavedEndpoints(true);
+    markEndpointDirty(newEp.id); // luu tu dong, xem effect ben duoi
     openPanelSection('WAYPOINTS');
     setNavStatus(`Đã tạo ${newEp.name} tại (${newEp.x}m, ${newEp.y}m)`);
-
-    saveWaypoint(newEp).catch((err) => {
-      console.warn('Lỗi lưu endpoint vào backend:', err.message);
-    });
 
     if (rosClientRef.current?.isConnected) {
       rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(nextList));
@@ -1021,7 +1040,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     setSelectedEndpoint(updated);
     const nextList = endpoints.map((ep) => (ep.id === updated.id ? updated : ep));
     setEndpoints(nextList);
-    setHasUnsavedEndpoints(true);
+    markEndpointDirty(updated.id);
 
     if (rosClientRef.current?.isConnected) {
       rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(nextList));
@@ -1034,6 +1053,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       for (const ep of endpoints) {
         await saveWaypoint({ ...ep, map_id: mapConfig.mapId });
       }
+      dirtyEndpointsRef.current.clear();
       setHasUnsavedEndpoints(false);
       setNavStatus('Đã lưu toàn bộ điểm mốc vào CSDL');
 
@@ -1051,6 +1071,30 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     }
   };
 
+  // Keo / sua / them diem moc thi tu luu: workflow chay theo toa do trong CSDL, khong theo hinh ve tren map.
+  useEffect(() => {
+    if (!hasUnsavedEndpoints || dragState) return undefined;
+    const timer = setTimeout(async () => {
+      const pending = endpoints.filter((ep) => dirtyEndpointsRef.current.has(ep.id));
+      dirtyEndpointsRef.current.clear();
+      const failed = [];
+      for (const ep of pending) {
+        try {
+          await saveWaypoint({ ...ep, map_id: ep.map_id || mapConfig.mapId });
+        } catch (err) {
+          failed.push(`${ep.name}: ${err.message}`);
+        }
+      }
+      if (failed.length) {
+        setNavStatus(`⛔ Chưa lưu được điểm mốc (bấm Lưu để thử lại): ${failed.join(' · ')}`);
+      } else if (dirtyEndpointsRef.current.size === 0) {
+        setHasUnsavedEndpoints(false);
+        if (pending.length) setNavStatus(`Đã lưu ${pending.map((ep) => `${ep.name} (${Number(ep.x).toFixed(2)}, ${Number(ep.y).toFixed(2)})`).join(', ')}`);
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [endpoints, hasUnsavedEndpoints, dragState, mapConfig.mapId]);
+
   const handleDeleteEndpoint = (id) => {
     const target = endpoints.find((ep) => ep.id === id);
     const nextList = endpoints.filter((ep) => ep.id !== id);
@@ -1063,7 +1107,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       setIsNavigating(false);
       setSelectedGoal(null);
     }
-    setHasUnsavedEndpoints(true);
+    dirtyEndpointsRef.current.delete(id);
+    setHasUnsavedEndpoints(dirtyEndpointsRef.current.size > 0);
 
     deleteWaypoint(id).catch((err) => {
       console.warn('Lỗi khi xóa endpoint ở backend:', err.message);
@@ -1653,6 +1698,30 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       ctx.restore();
     }
 
+    if (activeRouteOnMap?.points?.length) {
+      const points = activeRouteOnMap.points.map((point) => worldToCanvas(point.x, point.y, width, height));
+      const target = points[activeRouteOnMap.point_index];
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#16A34A';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
+      ctx.stroke();
+      if (target) {
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#16A34A';
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     const route = routeDraft?.execution_config?.route;
     const routeOnMap = route?.map_id === mapConfig.mapId ? route : null;
     const routeCanvasPoints = routeOnMap ? routeOnMap.points.map((p) => worldToCanvas(p.x, p.y, width, height)) : [];
@@ -1831,6 +1900,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     hoveredEndpointId,
     zoneDraft,
     routeDraft,
+    activeRouteOnMap,
     canvasSize,
     viewConfig,
   ]);
@@ -2230,7 +2300,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       const updated = { ...selectedEndpoint, x: newX, y: newY };
       setSelectedEndpoint(updated);
       setEndpoints((prev) => prev.map((ep) => (ep.id === dragState.id ? updated : ep)));
-      setHasUnsavedEndpoints(true);
+      markEndpointDirty(dragState.id);
     } else if (dragState.type === 'ZONE') {
       const newX = Number((dragState.initX + dxMeters).toFixed(2));
       const newY = Number((dragState.initY + dyMeters).toFixed(2));
@@ -3066,6 +3136,12 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
             <p role="status" aria-live="polite" className="min-w-0 flex-1 truncate text-[11px] text-cyan-300" title={navStatus}>
               {navStatus}
             </p>
+            {activeRouteOnMap && (
+              <span className="shrink-0 rounded border border-emerald-800 bg-emerald-950 px-2 py-1 text-[11px] font-semibold text-emerald-300"
+                title={runningRobot?.workflow_name}>
+                {runningRobot?.status === 'CANCELLING' ? 'Tuyến đang dừng' : 'Tuyến đang chạy'}
+              </span>
+            )}
             {isNavigating && (
               <button
                 type="button"
@@ -3083,6 +3159,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         {panel.open && (
           <PhysicalMapPopup key={panel.section} title={popupTitle} onClose={closePopup}>
             {panel.section === 'ROUTES' && <PhysicalMapRoutePlanner
+              unsavedEndpoints={hasUnsavedEndpoints}
               key={mapConfig.mapId}
               mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
               onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}

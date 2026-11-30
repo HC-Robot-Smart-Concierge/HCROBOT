@@ -15,6 +15,8 @@ CANCEL_SETTLE_SEC = 1.0
 # A DONE written for the previous hold is cleared by the backend within about a second.
 IGNORE_DONE_SEC = 2.0
 FACE_MAX_GAP_SEC = 1.0
+# The robot leaves this long after the last sight of the person it was talking to.
+FACE_LEAVE_SEC = 10.0
 
 
 class GuestHold(Exception):
@@ -22,9 +24,17 @@ class GuestHold(Exception):
 
 
 class GuestHoldMixin:
+    in_battery_branch = False  # see workflow_battery.py
+    route_resuming = False  # continue the drawn route from the robot, not from its first point
+
     def setup_guest_hold(self, plan):
         config = (plan.get('config') or {}).get('parallel') or {}
         self.parallel = config if config.get('enabled') else None
+        # Only a guest lane that talks (COMMUNICATE) uses the camera; otherwise a person is
+        # just an obstacle: wait, then drive round.
+        guest_lane = (plan.get('lanes') or {}).get('guest') or []
+        self.face_enabled = bool(self.parallel) and any(step.get('type') == 'COMMUNICATE' for step in guest_lane)
+        self.last_face_at = self.last_vision_at = None
         self.guest_holding = False
         self.guest_cooldown_until = 0.0
         self.guest_seq_seen = 0
@@ -35,6 +45,8 @@ class GuestHoldMixin:
         self.last_control = {}
 
     def on_person_detections(self, msg):
+        if not self.face_enabled:
+            return
         try:
             payload = json.loads(msg.data)
         except (TypeError, ValueError):
@@ -48,19 +60,22 @@ class GuestHoldMixin:
             self.face_confirmed = False
             return
         now = time.monotonic()
+        self.last_vision_at = now
+        if detected:
+            self.last_face_at = now
         self.face_confirmed = self.face_present.update(detected, now)
         if self.face_absent.update(not detected, now):
             self.face_reported = False
 
     def check_guest_interrupt(self):
-        if not self.parallel or self.guest_holding:
+        if not self.parallel or self.guest_holding or self.in_battery_branch:
             return
         sequence = self.last_control.get('guest_request_seq') or 0
         if sequence > self.guest_seq_seen:
             self.guest_seq_seen = sequence
             raise GuestHold('Khách chạm màn hình')
         now = time.monotonic()
-        if (self.on_route and not self.face_reported and self.face_confirmed
+        if (self.face_enabled and self.on_route and not self.face_reported and self.face_confirmed
                 and now - self.face_present.last <= FACE_MAX_GAP_SEC and now >= self.guest_cooldown_until):
             self.face_reported = True
             raise GuestHold('Camera Pi phát hiện khuôn mặt khách')
@@ -73,9 +88,9 @@ class GuestHoldMixin:
             except GuestHold as hold:
                 self._pause_for_guest(str(hold))
 
-    def run_route(self, steps, end):
+    def run_route(self, steps, end, continuing=False):
         """Drive steps[index:end]; a guest hold resumes at the first point not yet passed."""
-        self.on_route = True
+        self.on_route, self.route_resuming = True, continuing
         resumed = False
         try:
             while True:
@@ -86,9 +101,9 @@ class GuestHoldMixin:
                     return
                 except GuestHold as hold:
                     self._pause_for_guest(str(hold))
-                    resumed = True
+                    resumed = self.route_resuming = True
         finally:
-            self.on_route = False
+            self.on_route = self.route_resuming = False
 
     def _skip_reached_points(self, steps, end):
         """True when the last point is already within reach, so the route is complete."""
@@ -139,21 +154,38 @@ class GuestHoldMixin:
                 self.check_control()
 
     def _hold_for_guest(self, cause):
-        """Stand still while the screen renews the hold. Cancel and lease checks still apply."""
+        """Stand still for a guest. Cancel and lease checks still apply.
+
+        Once a face was seen, the robot leaves 10 s after the face is gone (or after the talk
+        ends). If none was seen, or the camera feed dies, the screen's renewals decide.
+        """
         limit = self.parallel.get('max_hold_sec', 600)
         idle = self.parallel.get('no_interaction_sec', 20)
         self.emit('GUEST_HOLD', cause)
         started = time.monotonic()
         first_deadline = time.time() + idle
+        face_seen = self.last_face_at is not None and started - self.last_face_at <= FACE_MAX_GAP_SEC
+        done_at = None
         while True:
             self.spin_idle()
             self.check_control()
-            elapsed = time.monotonic() - started
-            if self.last_control.get('guest_done') and elapsed >= IGNORE_DONE_SEC:
-                return 'Kết thúc trò chuyện'
+            now = time.monotonic()
+            elapsed = now - started
+            face_seen = face_seen or (self.last_face_at is not None and self.last_face_at >= started)
+            if elapsed >= limit:
+                return f'Hết thời gian giữ tối đa {limit} giây'
+            if done_at is None and self.last_control.get('guest_done') and elapsed >= IGNORE_DONE_SEC:
+                done_at = now
+            if done_at is not None:
+                if now - done_at >= (FACE_LEAVE_SEC if face_seen else 0):
+                    return 'Kết thúc trò chuyện'
+                continue
+            vision_live = self.last_vision_at is not None and now - self.last_vision_at <= 2 * FACE_MAX_GAP_SEC
+            if face_seen and vision_live:
+                if now - self.last_face_at >= FACE_LEAVE_SEC:
+                    return f'{FACE_LEAVE_SEC:.0f} giây không còn thấy khuôn mặt'
+                continue
             renewed = self.last_control.get('guest_hold_until')
             renewed = renewed if isinstance(renewed, (int, float)) and not isinstance(renewed, bool) else 0
             if time.time() >= max(first_deadline, renewed):
                 return f'Hết {idle} giây không tương tác'
-            if elapsed >= limit:
-                return f'Hết thời gian giữ tối đa {limit} giây'

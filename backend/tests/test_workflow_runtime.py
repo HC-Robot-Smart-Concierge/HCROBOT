@@ -82,13 +82,32 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
         run = await db.get(WorkflowRun, queued['id'])
         run.status = 'RUNNING'
         first, *rest = run.payload['steps']
+        map_id = run.payload['map_id']
+        route_start = {**first, 'params': {**first.get('params', {}), 'source_route_step_id': 'route'}}
+        route_end = {
+            **route_start, 'step_id': 'route-end',
+            'params': {**route_start['params'], 'target_x': 1.5, 'target_y': 2.0},
+        }
         run.payload = {
             **run.payload,
-            'steps': [{**first, 'params': {**first.get('params', {}), 'source_route_step_id': 'route'}}, *rest],
+            'steps': [route_start, route_end, *rest],
         }
         await db.commit()
     active = (await runtime.current_workflows())['robot']
     assert active == {**pending, 'status': 'RUNNING', 'step_index': 0, 'step_title': 'A', 'step_id': 'route'}
+    overlay = (await runtime.current_workflows(include_route=True))['robot']['route']
+    assert overlay == {
+        'map_id': map_id, 'point_index': 0,
+        'points': [
+            {'x': first['params']['target_x'], 'y': first['params']['target_y']},
+            {'x': 1.5, 'y': 2.0},
+        ],
+    }
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, queued['id'])
+        run.current_step_index = 1
+        await db.commit()
+    assert (await runtime.current_workflows(include_route=True))['robot']['route'] == {**overlay, 'point_index': 1}
     async with runtime.sessions() as db:
         run = await db.get(WorkflowRun, queued['id'])
         run.status = 'COMPLETED'

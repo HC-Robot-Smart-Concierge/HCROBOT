@@ -165,11 +165,27 @@ export async function cancelWorkflowRun(runId) {
   return res.json();
 }
 
-export async function bindWorkflowRoute(workflowId, stepId, route, expectedRouteId, repeatCount) {
+export async function fetchBatterySimulation() {
+  const res = await fetch(`${API_BASE}/workflows/runs/battery-simulation`, { cache: 'no-store' });
+  if (!res.ok) throw await errorFromResponse(res, 'Không đọc được trạng thái giả lập pin');
+  return res.json();
+}
+
+/** percent null turns the simulation off. */
+export async function setBatterySimulation(percent) {
+  const res = await fetch(`${API_BASE}/workflows/runs/battery-simulation`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ percent }),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'Không đổi được giả lập pin');
+  return res.json();
+}
+
+export async function bindWorkflowRoute(workflowId, stepId, route, expectedRouteId, repeatCount, repeatForever) {
   const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepId)}/route`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ route_id: route.id, map_id: route.execution_config.route.map_id,
-      expected_route_id: expectedRouteId || null, repeat_count: repeatCount ?? undefined }),
+      expected_route_id: expectedRouteId || null, repeat_count: repeatCount ?? undefined,
+      repeat_forever: repeatForever ?? undefined }),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không gán được tuyến vào bước workflow');
   return res.json();

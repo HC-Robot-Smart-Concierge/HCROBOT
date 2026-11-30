@@ -9,7 +9,8 @@ export const LANE_TYPES = {
   screen: new Set(['SHOW', 'SPEAK', 'WAIT']),
   guest: new Set(['GREET', 'SPEAK', 'COMMUNICATE', 'LISTEN', 'CHOICE', 'SHOW', 'RECOMMEND', 'CREATE_REQUEST', 'FEEDBACK', 'WAIT']),
 };
-export const LANE_NAMES = { robot: 'Làn Xe', screen: 'Làn Màn hình', guest: 'Nhánh gặp khách' };
+LANE_TYPES.battery = LANE_TYPES.robot;
+export const LANE_NAMES = { battery: 'Nhánh pin yếu', robot: 'Làn Xe', screen: 'Làn Màn hình', guest: 'Nhánh gặp khách' };
 
 export const parallelOf = (workflow) => {
   const parallel = workflow?.execution_config?.parallel;
@@ -26,28 +27,41 @@ function nextIndexes(steps, index) {
   ];
 }
 
-function reach(steps, entryId) {
+function reach(steps, entryId, stop = []) {
   const start = steps.findIndex((s) => s.step_id === entryId);
   if (start < 0) return [];
   const seen = new Set([start]);
   const queue = [start];
   while (queue.length) {
     nextIndexes(steps, queue.shift()).forEach((next) => {
-      if (next >= 0 && !seen.has(next)) { seen.add(next); queue.push(next); }
+      if (next >= 0 && !seen.has(next) && !stop.includes(steps[next].step_id)) { seen.add(next); queue.push(next); }
     });
   }
   return [...seen].map((i) => steps[i].step_id);
 }
+
+/** Steps the robot drives normally, and the ones it drives instead when the battery is low. */
+export const robotIds = (workflow) => {
+  const steps = workflow?.steps || [];
+  return steps.length ? reach(steps, steps[0].step_id) : [];
+};
+export const batteryIds = (workflow) => {
+  const branch = (workflow?.execution_config?.event_branches || []).find((b) => b.event === 'LOW_BATTERY');
+  return branch ? reach(workflow.steps || [], branch.next_step_id) : [];
+};
 
 /** Step ids of each lane; a step reached from two lanes is listed in both. */
 export function laneMembers(workflow) {
   const parallel = parallelOf(workflow);
   const steps = workflow?.steps || [];
   if (!parallel || !steps.length) return { robot: [], screen: [], guest: [] };
+  const screen = parallel.screen_step_id ? reach(steps, parallel.screen_step_id) : [];
   return {
     robot: reach(steps, steps[0].step_id),
-    screen: parallel.screen_step_id ? reach(steps, parallel.screen_step_id) : [],
-    guest: parallel.guest_step_id ? reach(steps, parallel.guest_step_id) : [],
+    screen,
+    // A guest step wired back to the ads ends the talk and resumes the ads there.
+    guest: parallel.guest_step_id ? reach(steps, parallel.guest_step_id, screen) : [],
+    ...(batteryIds(workflow).length ? { battery: batteryIds(workflow) } : {}),
   };
 }
 
@@ -75,6 +89,24 @@ export function laneIssues(workflow) {
   return issues;
 }
 
+/** A vehicle branch that never reaches the End node: the run goes on until it is stopped. */
+export function runsForever(workflow) {
+  if (workflow?.execution_config?.execution_mode !== 'ROBOT') return false;
+  const steps = workflow.steps || [];
+  const driven = new Set(robotIds(workflow));
+  return steps.some((step, index) => driven.has(step.step_id)
+    && (step.params?.repeat_forever === true || step.params?.open_end === true)
+    && resolveNextStepIndex(steps, index, { type: OUTCOME.DONE }) < 0);
+}
+
+/** An endless route never finishes, so nothing may come after it. */
+export function endlessRouteError(workflow) {
+  const steps = workflow?.steps || [];
+  const followed = steps.some((step, index) => step.type === 'FOLLOW_ROUTE' && step.params?.repeat_forever === true
+    && resolveNextStepIndex(steps, index, { type: OUTCOME.DONE }) >= 0);
+  return followed ? 'Tuyến lặp vô hạn phải là bước cuối của Làn Xe, vì các bước sau nó không bao giờ chạy tới.' : '';
+}
+
 /** Why a parallel workflow cannot be saved (forSave) or run; empty when it can. */
 export function parallelError(workflow, { forSave = false } = {}) {
   const parallel = parallelOf(workflow);
@@ -84,8 +116,9 @@ export function parallelError(workflow, { forSave = false } = {}) {
   const blocking = Object.values(issues).flat().find((text) => !text.startsWith('Bước chưa nối'));
   if (blocking) return blocking;
   if (forSave) return '';
-  if (!parallel.screen_step_id) return 'Làn Màn hình chưa có bước nào. Nối node Làn Màn hình tới bước phát quảng cáo.';
-  if (!parallel.guest_step_id) return 'Nhánh gặp khách chưa có bước nào. Nối node Khi gặp khách tới bước nói chuyện.';
+  if (!parallel.screen_step_id) return 'Nhánh màn hình chưa có bước nào. Kéo dây từ Trigger tới bước phát quảng cáo.';
+  const endless = endlessRouteError(workflow);
+  if (endless) return endless;
   const unwired = Object.values(issues).flat().find((text) => text.startsWith('Bước chưa nối'));
   if (unwired) return 'Còn bước chưa nối vào làn nào.';
   const robot = new Set(laneMembers(workflow).robot);

@@ -95,6 +95,10 @@ class WorkflowGuestReport(BaseModel):
     idle_ms: int = Field(default=0, ge=0, le=600000)
 
 
+class WorkflowBatterySimulation(BaseModel):
+    percent: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
 class WorkflowScreenReport(BaseModel):
     screen_id: str = Field(min_length=1, max_length=80)
     source: Literal["kiosk", "phone_test"]
@@ -193,6 +197,7 @@ class WorkflowRouteBindingRequest(BaseModel):
     map_id: str = Field(min_length=1, max_length=100)
     expected_route_id: Optional[str] = None
     repeat_count: Optional[int] = Field(default=None, ge=1, le=100, strict=True)
+    repeat_forever: Optional[bool] = None
 
 
 class WorkflowExecuteResponse(BaseModel):

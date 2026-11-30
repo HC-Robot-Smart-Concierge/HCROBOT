@@ -43,16 +43,30 @@ def current_route_snapshot(steps, index, map_id):
     return {'map_id': map_id, 'points': points, 'point_index': index - start}
 
 
+# An endless route is sent as a batch of laps that the robot repeats until it is stopped.
+# Laps inside one batch join without stopping, so the batch is made long where it can be.
+FOREVER_LAPS = 20
+FOREVER_POINTS = 200
+
+
+def _check_forever_is_last(steps, index):
+    target = (steps[index].get("params") or {}).get("next_step_id")
+    if target == "END" or (target in (None, "") and index == len(steps) - 1):
+        return
+    raise ValueError("Tuyến lặp vô hạn phải là bước cuối của Làn Xe, vì các bước sau nó không bao giờ chạy tới")
+
+
 async def resolve_route_steps(steps, repo):
     result = []
     cache = {}
-    for step in steps:
+    for position, step in enumerate(steps):
         if step.get("type") != "FOLLOW_ROUTE":
             result.append(deepcopy(step))
             continue
         params = step.get("params") or {}
         route_id = params.get("route_id")
-        count = params.get("repeat_count", 1)
+        forever = params.get("repeat_forever") is True
+        count = 1 if forever else params.get("repeat_count", 1)
         if not isinstance(route_id, str) or not route_id.strip():
             raise ValueError("Chọn tuyến cho mỗi bước Đi theo tuyến")
         if type(count) is not int or not 1 <= count <= 100:
@@ -63,6 +77,9 @@ async def resolve_route_steps(steps, repo):
         if not template or not template.is_active or not (template.execution_config or {}).get("route"):
             raise ValueError(f"Tuyến {route_id} không còn khả dụng; chọn lại tuyến")
         route = WorkflowRoute.model_validate(template.execution_config["route"])
+        if forever:
+            _check_forever_is_last(steps, position)
+            count = max(1, min(FOREVER_LAPS, FOREVER_POINTS // len(route.points)))
         if len(result) + count * len(route.points) > 2000:
             raise ValueError("Workflow sau khi mở tuyến vượt 2000 bước; giảm số vòng")
         for round_index in range(count):
@@ -77,6 +94,7 @@ async def resolve_route_steps(steps, repo):
                         "target_waypoint_id": point.endpoint_id, "target_value": point.endpoint_id or point.id,
                         "waypoint_name": point.name, "target_x": point.x, "target_y": point.y,
                         "target_yaw": point.yaw, "speed": 0.12, "timeout_sec": 120,
+                        **({"route_forever": True} if forever else {}),
                     },
                 })
         if params.get("next_step_id"):

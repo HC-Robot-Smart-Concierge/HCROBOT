@@ -1,6 +1,6 @@
 import React from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Monitor, Repeat, RotateCw, UserRound, Zap } from 'lucide-react';
+import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Infinity as InfinityIcon, Repeat, RotateCw, Zap } from 'lucide-react';
 import { isChargerMove } from '../../../../../utils/workflowExecution';
 import { CONVERSATION_ACTIVITY_LABELS, WORKFLOW_DEVICE_LABELS } from '../../../../../utils/workflowLiveStatus';
 import { STEP_SCRATCH_THEMES, OTTO_STEP_TYPES } from '../workflowConstants';
@@ -29,22 +29,6 @@ function StartNode({ data, selected }) {
   </div>;
 }
 
-function ScreenLaneNode({ selected }) {
-  return <div className={`rounded-xl border-2 bg-blue-50 px-3 py-2 text-xs shadow min-w-[190px] ${selected ? 'border-blue-600 ring-2 ring-blue-300' : 'border-blue-400'}`}>
-    <div className="flex items-center gap-1.5 font-bold text-blue-900"><Monitor className="w-4 h-4" />Làn Màn hình</div>
-    <p className="mt-0.5 text-[10px] text-blue-700">Chạy cùng lúc với Làn Xe, lặp đến khi xe xong</p>
-    <Handle type="source" id="ok" position={Position.Right} style={handleStyle(SCREEN_COLOR)} />
-  </div>;
-}
-
-function GuestEventNode({ selected }) {
-  return <div className={`rounded-xl border-2 bg-purple-50 px-3 py-2 text-xs shadow min-w-[190px] ${selected ? 'border-purple-600 ring-2 ring-purple-300' : 'border-purple-400'}`}>
-    <div className="flex items-center gap-1.5 font-bold text-purple-900"><UserRound className="w-4 h-4" />Có khách qua camera Pi</div>
-    <p className="mt-0.5 text-[10px] text-purple-700">Dừng xe, tạm dừng quảng cáo, xong thì đi tiếp</p>
-    <Handle type="source" id="ok" position={Position.Right} style={handleStyle(GUEST_COLOR)} />
-  </div>;
-}
-
 function EndNode() {
   return <div className="flex items-center gap-1.5 rounded-full bg-white border-2 border-stone-800 text-stone-800 px-4 py-2 text-xs font-bold shadow">
     <Handle type="target" position={Position.Left} style={handleStyle('#57534e')} />
@@ -65,6 +49,7 @@ function BatteryNode({ data, selected }) {
       />%
       <span className="text-[10px] text-amber-700">· bỏ dở tuyến</span>
     </label>
+    <Handle type="target" position={Position.Left} isConnectable={false} style={handleStyle(BATTERY_COLOR)} />
     <Handle type="source" id="ok" position={Position.Right} style={handleStyle(BATTERY_COLOR)} />
   </div>;
 }
@@ -92,6 +77,7 @@ function StepNode({ data, selected }) {
       </div>
     </div>
     <div className="flex flex-wrap gap-1 px-3 pb-2 pt-1">
+      {data.forever && <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-900"><InfinityIcon className="w-3 h-3" />Chạy hoài</span>}
       {lane === 'screen' && <span className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1 text-[10px] text-blue-800"><Repeat className="w-3 h-3" />Màn hình</span>}
       {lane === 'guest' && <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 px-1 text-[10px] text-purple-800"><CornerDownLeft className="w-3 h-3" />Gặp khách</span>}
       {retries > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[10px] text-sky-800"><RotateCw className="w-3 h-3" />{retries}</span>}
@@ -122,5 +108,4 @@ function StepNode({ data, selected }) {
 
 export const NODE_TYPES = {
   start: StartNode, end: EndNode, battery: BatteryNode, step: StepNode,
-  screenLane: ScreenLaneNode, guestEvent: GuestEventNode,
 };

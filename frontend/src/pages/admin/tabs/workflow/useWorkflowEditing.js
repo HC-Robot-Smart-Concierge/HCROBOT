@@ -1,30 +1,14 @@
 import { useCallback } from 'react';
-import { OTTO_STEP_TYPES } from './workflowConstants';
+import { createStep } from './canvas/NodePalette';
 import { executionConfig } from '../../../../utils/workflowExecution';
 import { removeStep as removeGraphStep } from '../../../../utils/workflowGraph';
 
+/** One starting point; branches, loops and the execution mode are all set inside the editor. */
 const newWorkflow = () => ({
-  id: `wf-${Date.now().toString(36)}`,
-  name: 'Kịch bản phục vụ khách mới',
-  description: 'Mô tả chu trình hoạt động của robot...',
-  trigger_type: 'MANUAL',
-  execution_config: executionConfig(),
-  is_active: true,
-  steps: [
-    { step_id: `step-${Date.now()}-1`, type: 'MOVE', title: 'Di chuyển lại gần khách tại Sảnh', params: { ...OTTO_STEP_TYPES[0].defaultParams } },
-    { step_id: `step-${Date.now()}-2`, type: 'GREET', title: 'Chào hỏi và biểu cảm', params: { ...OTTO_STEP_TYPES[1].defaultParams } },
-    { step_id: `step-${Date.now()}-3`, type: 'COMMUNICATE', title: 'Giao tiếp với khách', params: { ...OTTO_STEP_TYPES[2].defaultParams, initial_prompt: '' } },
-  ],
-});
-
-const newRouteWorkflow = () => ({
-  id: `wf-${Date.now().toString(36)}`, name: 'Chạy tuyến trên xe thật', description: '',
-  trigger_type: 'MANUAL', is_active: false,
+  id: `wf-${Date.now().toString(36)}`, name: 'Workflow mới', description: '',
+  trigger_type: 'MANUAL', is_active: true,
   execution_config: { ...executionConfig(), execution_mode: 'ROBOT' },
-  steps: [
-    { step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi theo tuyến', params: { route_id: '', repeat_count: 1 } },
-    { step_id: 'wait', type: 'WAIT', title: 'Chờ tại điểm cuối', params: { duration_sec: 5 } },
-  ],
+  steps: [{ ...createStep('FOLLOW_ROUTE', { title: 'Đi theo tuyến' }) }],
 });
 
 /** Editor actions of the workflow tab (moved out of AdminWorkflowTab, same behavior). */
@@ -32,7 +16,6 @@ export function useWorkflowEditing(setEditingWorkflow, setIsEditorOpen) {
   const open = useCallback((workflow) => { setEditingWorkflow(workflow); setIsEditorOpen(true); }, [setEditingWorkflow, setIsEditorOpen]);
   const openCreate = useCallback(() => open(newWorkflow()), [open]);
   const openEdit = useCallback((wf) => open(JSON.parse(JSON.stringify(wf))), [open]);
-  const openRouteWorkflow = useCallback(() => open(newRouteWorkflow()), [open]);
 
   const replaceWorkflow = useCallback((next) => setEditingWorkflow(next), [setEditingWorkflow]);
 
@@ -49,5 +32,5 @@ export function useWorkflowEditing(setEditingWorkflow, setIsEditorOpen) {
 
   const changeMeta = useCallback((key, val) => setEditingWorkflow((prev) => ({ ...prev, [key]: val })), [setEditingWorkflow]);
 
-  return { openCreate, openEdit, openRouteWorkflow, replaceWorkflow, removeStep, changeStepParam, changeMeta };
+  return { openCreate, openEdit, replaceWorkflow, removeStep, changeStepParam, changeMeta };
 }

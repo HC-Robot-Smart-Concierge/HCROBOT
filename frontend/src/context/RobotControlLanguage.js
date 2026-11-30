@@ -7,6 +7,8 @@ const vietnamese = {
   "Guest left · resume promotion": "Khách rời đi · tiếp tục quảng cáo",
   "Workflow views": "Chế độ xem kịch bản",
   "Workflow list": "Danh sách kịch bản",
+  "Guest interactions": "Tương tác với khách",
+  "Guest scenarios run in the simulator.": "Các kịch bản này chạy ở chế độ giả lập.",
   "Simulator": "Giả lập",
   "New workflow": "Tạo kịch bản mới",
   "Select workflow": "Chọn kịch bản",

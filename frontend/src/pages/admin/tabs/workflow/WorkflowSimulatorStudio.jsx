@@ -1858,7 +1858,8 @@ export const WorkflowSimulatorStudio = ({
             <button
               type="button"
               onClick={() => {
-                setIsWorkflowMenuOpen((prev) => !prev);
+                if (!isWorkflowMenuOpen) setShowGuestJourneys(isGuestDemo);
+                setIsWorkflowMenuOpen(!isWorkflowMenuOpen);
                 setIsMapMenuOpen(false);
                 setIsSettingsMenuOpen(false);
               }}
@@ -1869,8 +1870,8 @@ export const WorkflowSimulatorStudio = ({
               style={!isWorkflowMenuOpen ? { backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' } : {}}
               title={activeWorkflow?.name || rc('Select workflow')}
             >
-              <span>
-                {isGuestDemo ? (language === 'VI' ? 'Tương tác khách' : 'Guest interactions') : `Workflow ${localWorkflows.findIndex((w) => w.id === selectedWorkflowId) + 1}`}
+              <span className="max-w-44 truncate">
+                {isGuestDemo ? activeWorkflow.name : `Workflow ${localWorkflows.findIndex((w) => w.id === selectedWorkflowId) + 1}`}
               </span>
               <ChevronDown className={`w-3 h-3 transition-transform opacity-70 ${isWorkflowMenuOpen ? 'rotate-180' : ''}`} />
             </button>
@@ -1897,7 +1898,7 @@ export const WorkflowSimulatorStudio = ({
                 <div className="flex gap-1 border-b border-stone-200 pb-2">
                   {[
                     [false, 'Workflow'],
-                    [true, language === 'VI' ? 'Tương tác với khách' : 'Guest interactions'],
+                    [true, rc('Guest interactions')],
                   ].map(([guest, label]) => (
                     <button key={label} type="button" aria-pressed={showGuestJourneys === guest}
                       onClick={() => setShowGuestJourneys(guest)}

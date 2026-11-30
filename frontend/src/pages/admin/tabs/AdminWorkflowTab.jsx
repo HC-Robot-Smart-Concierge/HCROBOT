@@ -1,6 +1,6 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Play,
   Send,
@@ -21,7 +21,9 @@ import { OTTO_STEP_TYPES } from './workflow/workflowConstants';
 import { WorkflowBuilderModal } from './workflow/WorkflowBuilderModal';
 import { WorkflowSimulatorModal } from './workflow/WorkflowSimulatorModal';
 import { WorkflowSimulatorStudio } from './workflow/WorkflowSimulatorStudio';
+import { buildGuestJourneys } from './workflow/simulatorGuestJourneys';
 
+import { useLanguage } from '../../../context/LanguageContext';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { executionError, executionSummary } from '../../../utils/workflowExecution';
 import { explicitLinks } from '../../../utils/workflowGraph';
@@ -34,6 +36,8 @@ export { OTTO_STEP_TYPES };
 
 export const AdminWorkflowTab = () => {
   const rc = useRobotControlText();
+  const { language } = useLanguage();
+  const guestScenarios = useMemo(() => buildGuestJourneys(language), [language]);
   const [workflows, setWorkflows] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [waypoints, setWaypoints] = useState([]);
@@ -41,7 +45,6 @@ export const AdminWorkflowTab = () => {
   const [notification, showTemporaryMessage, dismissToast] = useTemporaryNotification();
   const [startedRunId, setStartedRunId] = useState(null);
 
-  // View state: 'list' (Quản lý kịch bản) | 'simulator' (Phòng giả lập Gazebo & Kiosk)
   const [activeView, setActiveView] = useState('list');
 
   // Editor State
@@ -177,6 +180,11 @@ export const AdminWorkflowTab = () => {
     catch (err) { showNotification(err.message); }
   };
 
+  const handlePreviewGuestScenario = (scenario) => {
+    setSimulatingWorkflow(scenario);
+    setActiveView('simulator');
+  };
+
   const handleDispatchToRobot = async (wf) => {
     if (!hasRunConfiguration(wf)) return;
     try {
@@ -195,46 +203,40 @@ export const AdminWorkflowTab = () => {
     >
       <ToastNotification message={notification} onClose={dismissToast} />
 
-      {/* Thanh Điều Hướng 2 Tab: Danh Sách Kịch Bản & Giả Lập */}
       <div
-        className="px-3 sm:px-5 border-b flex items-center justify-between gap-2 shrink-0 select-none"
-        style={{ height: 'var(--admin-header-height, 4rem)', backgroundColor: '#F2EFE9', borderColor: 'var(--admin-header-border, #BFBFBD)' }}
+        className="px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"
+        style={{ minHeight: 'var(--admin-header-height, 4rem)', backgroundColor: '#F2EFE9', borderColor: 'var(--admin-header-border, #BFBFBD)' }}
       >
-        <div role="group" aria-label={rc('Workflow views')} className="flex items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={activeView === 'list'}
-            onClick={() => setActiveView('list')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
-              activeView === 'list'
-                ? 'bg-[#262626] text-white shadow-xs'
-                : 'text-[#262626] hover:bg-[#F2EFE9] border border-transparent hover:border-[#BFBFBD]'
-            }`}
-          >
-            <span>{rc('Workflow list')}</span>
-            <span
-              className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                activeView === 'list'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]'
-              }`}
-            >
-              {workflows.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={activeView === 'simulator'}
-            onClick={() => setActiveView('simulator')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeView === 'simulator'
-                ? 'bg-[#262626] text-white shadow-xs'
-                : 'text-[#262626] hover:bg-[#F2EFE9] border border-transparent hover:border-[#BFBFBD]'
-            }`}
-          >
-            <span>{rc('Simulator')}</span>
-          </button>
+        <div role="group" aria-label={rc('Workflow views')} className="flex flex-wrap items-center gap-1.5">
+          {[
+            { view: 'list', label: 'Workflow list', count: workflows.length },
+            { view: 'guest', label: 'Guest interactions', count: guestScenarios.length },
+            { view: 'simulator', label: 'Simulator' },
+          ].map(({ view, label, count }) => {
+            const active = activeView === view;
+            return (
+              <button
+                key={view}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActiveView(view)}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                  active
+                    ? 'bg-[#262626] text-white shadow-xs'
+                    : 'text-[#262626] hover:bg-[#F2EFE9] border border-transparent hover:border-[#BFBFBD]'
+                }`}
+              >
+                <span>{rc(label)}</span>
+                {count != null && (
+                  <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                    active ? 'bg-white/20 text-white' : 'bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]'
+                  }`}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {activeView === 'list' && (
@@ -260,6 +262,10 @@ export const AdminWorkflowTab = () => {
             workflows={workflows}
             initialWorkflowId={simulatingWorkflow?.id || (workflows.length > 0 ? workflows[0].id : null)}
             onClose={() => {
+              if (simulatingWorkflow?.guestDemo) {
+                setActiveView('guest');
+                return;
+              }
               setActiveView('list');
               loadData();
             }}
@@ -272,6 +278,29 @@ export const AdminWorkflowTab = () => {
             }}
           />
         </div>
+      ) : activeView === 'guest' ? (
+        <section aria-label={rc('Guest interactions')} className="flex-1 min-h-0 overflow-y-auto bg-[#F2EFE9] p-4 sm:p-5">
+          <p className="mb-4 text-xs text-stone-600">{rc('Guest scenarios run in the simulator.')}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {guestScenarios.map((scenario) => (
+              <article key={scenario.id} className="flex flex-col justify-between gap-3 rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-4">
+                <h3 className="text-sm font-bold">{scenario.name}</h3>
+                <div className="flex items-center justify-between gap-2 border-t border-[#BFBFBD] pt-3">
+                  <span className="text-xs text-stone-600">{scenario.steps.length} {rc('steps')}</span>
+                  <button
+                    type="button"
+                    onClick={() => handlePreviewGuestScenario(scenario)}
+                    aria-label={`${rc('Simulator')} · ${scenario.name}`}
+                    className="flex items-center gap-1.5 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9] px-2.5 py-1.5 text-xs font-bold transition-colors hover:bg-[#FAF8F5]"
+                  >
+                    <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                    {rc('Simulator')}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4" style={{ backgroundColor: '#F2EFE9' }}>
         <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />

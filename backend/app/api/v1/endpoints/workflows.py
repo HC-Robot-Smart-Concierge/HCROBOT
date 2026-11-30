@@ -259,9 +259,9 @@ async def recent_workflow_runs(workflow_id: str = None):
 
 
 @router.get("/runs/current", summary="Workflow hiện tại trên xe và màn hình robot")
-async def current_workflows():
+async def current_workflows(include_route: bool = False):
     from app.services.workflow_runtime import workflow_runtime
-    return await workflow_runtime.current_workflows()
+    return await workflow_runtime.current_workflows(include_route=include_route)
 
 
 @router.post("/runs/screen-status", summary="Màn hình robot cập nhật bước workflow hiện tại")

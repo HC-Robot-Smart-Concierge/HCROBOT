@@ -15,7 +15,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ros2_configs")
 from drawn_route import (  # noqa: E402
     WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end,
 )
-from workflow_navigation_logic import route_pose_targets  # noqa: E402
+from workflow_navigation_logic import (  # noqa: E402
+    HEALTH_UNAVAILABLE_REASON, LIDAR_UNAVAILABLE_REASON, ReadinessDebouncer,
+    WAITABLE_PATH_HEALTH_REASONS, WRONG_MAP_REASON, route_pose_targets,
+)
 
 
 def pts(*xy, last_yaw=None):
@@ -90,7 +93,7 @@ def executor_methods(clock):
     tree = ast.parse(source.read_text(encoding='utf-8'))
     executor = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Executor')
     methods = [node for node in executor.body if isinstance(node, ast.FunctionDef) and node.name in (
-        '_follow_drawn_route', '_wait_drawn_path_clear', 'on_collision_wait_cancel',
+        '_follow_drawn_route', '_wait_drawn_path_clear', 'on_collision_wait_cancel', 'spin_checked',
     )]
     scope = dict(globals(), time=SimpleNamespace(monotonic=clock),
                  GoalStatus=SimpleNamespace(STATUS_SUCCEEDED=4, STATUS_CANCELED=5),
@@ -150,16 +153,18 @@ def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_
     assert completed[-1] == len(steps) - 1
 
 
-@pytest.mark.parametrize('blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, lidar_resumes_at', [
-    (6, None, True, 0, 0),
-    (300, None, True, 0, 0),
-    (300, 75, True, 0, 0),
-    (75, None, False, 0, 0),
-    (6, None, True, 12, 0),
-    (6, None, True, 0, 10),
+@pytest.mark.parametrize('blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, outage_until, outage_reason', [
+    (6, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (300, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (300, 75, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (75, None, False, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (6, None, True, 12, 0, LIDAR_UNAVAILABLE_REASON),
+    (6, None, True, 0, 10, LIDAR_UNAVAILABLE_REASON),
+    (6, None, True, 12, 10, HEALTH_UNAVAILABLE_REASON),
+    (300, 75, True, 0, 90, LIDAR_UNAVAILABLE_REASON),
 ])
 def test_wait_for_obstacle_clear_and_resume_same_route(
-    blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, lidar_resumes_at,
+    blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, outage_until, outage_reason,
 ):
     steps = [{'params': point} for point in pts((0, 0), (.75, 0), last_yaw=0)]
     samples = densify(route_pose_targets(steps))
@@ -194,10 +199,13 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
 
     worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
                              index=0, goal=None, interrupted=False, _wait_action_server=Mock(),
-                             reason=lambda: 'LiDAR chưa sẵn sàng' if now < 100 + lidar_resumes_at else None,
+                             reason=lambda: outage_reason if now < 100 + outage_until else None,
                              _route_robot_xy=lambda: samples[robot_index][:2], emit=Mock(),
-                             _send_follow_path=send_path, spin_checked=spin,
+                             _send_follow_path=send_path, readiness=ReadinessDebouncer(),
+                             check_control=Mock(), check_guest_interrupt=Mock(), get_logger=Mock(),
                              _advance_route_progress=Mock(), _refresh_active_goals=Mock())
+    scope['rclpy'] = SimpleNamespace(spin_once=lambda *_args, **_kwargs: spin())
+    worker.spin_checked = lambda **kwargs: scope['spin_checked'](worker, **kwargs)
     worker._wait_drawn_path_clear = lambda *args: scope['_wait_drawn_path_clear'](worker, *args)
 
     if stopped_at is not None:
@@ -207,12 +215,29 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
         assert now == 100 + stopped_at
     else:
         scope['_follow_drawn_route'](worker, steps)
-        resumed_at = 100 + max(blocked_for, costmap_resumes_at, lidar_resumes_at)
+        sensor_ready_at = outage_until + 1 if outage_until else 0
+        resumed_at = 100 + max(blocked_for, costmap_resumes_at, sensor_ready_at)
         assert sent_at[-1] == resumed_at
         if visible_in_costmap:
             assert sent_at == [100, resumed_at]
         else:
             assert len(sent_at) > 2
         assert robot_index == len(samples) - 1
-    assert [call.args[0] for call in worker.emit.call_args_list].count('STEP_RETRY') == 1
+    assert [call.args[0] for call in worker.emit.call_args_list].count('STEP_RETRY') == 1 + bool(outage_until)
     assert not worker.route_collision_waiting
+
+
+@pytest.mark.parametrize('waiting_for_path, reason', [
+    (False, LIDAR_UNAVAILABLE_REASON),
+    (True, WRONG_MAP_REASON),
+])
+def test_readiness_still_stops_motion_or_wrong_map(waiting_for_path, reason):
+    now = 0.0
+    scope = executor_methods(lambda: now)
+    scope['rclpy'] = SimpleNamespace(spin_once=Mock())
+    worker = SimpleNamespace(reason=lambda: reason, readiness=ReadinessDebouncer(),
+                             check_control=Mock(), check_guest_interrupt=Mock(), get_logger=Mock())
+    with pytest.raises(RuntimeError, match=reason):
+        scope['spin_checked'](worker, waiting_for_path=waiting_for_path)
+        now = 3.0
+        scope['spin_checked'](worker, waiting_for_path=waiting_for_path)

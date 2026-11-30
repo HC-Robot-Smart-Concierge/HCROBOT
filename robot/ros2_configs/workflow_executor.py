@@ -26,6 +26,7 @@ from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached
 from workflow_guest_hold import GuestHoldMixin
 from workflow_navigation_logic import (
     ReadinessDebouncer, readiness_reason, goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end,
+    WAITABLE_PATH_HEALTH_REASONS,
 )
 
 # 'drawn' (default): track exactly the polyline the admin drew, controller only, wait on
@@ -148,17 +149,21 @@ class Executor(GuestHoldMixin, Node):
     def spin_idle(self):
         rclpy.spin_once(self, timeout_sec=0.1)
 
-    def spin_checked(self):
+    def spin_checked(self, *, waiting_for_path=False):
         rclpy.spin_once(self, timeout_sec=0.1)
         self.check_control()
         self.check_guest_interrupt()
         raw = self.reason()
+        if waiting_for_path and raw in WAITABLE_PATH_HEALTH_REASONS:
+            self.readiness.update(None, time.monotonic())
+            return raw
         if raw and self.readiness.since is None:
             self.get_logger().warn(
                 f'Xe tạm chưa sẵn sàng: {raw} (chờ tối đa {self.readiness.grace_sec:.0f} s rồi mới hủy lượt)')
         reason = self.readiness.update(raw, time.monotonic())
         if reason:
             raise RuntimeError(reason)
+        return raw
 
     def wait(self, seconds):
         until = time.monotonic() + seconds
@@ -452,12 +457,23 @@ class Executor(GuestHoldMixin, Node):
         """Wait for a new, clear costmap while continuing to check navigation readiness and cancellation."""
         since = time.monotonic()
         ahead = samples_ahead(samples, progress) or samples[progress + 1:] or samples[-1:]
+        ready_since = since
+        waiting_reason = None
         while True:
-            self.spin_checked()
+            reason = self.spin_checked(waiting_for_path=True)
             now = time.monotonic()
-            clear = (self.costmap is not None and self.costmap_at > since and now - self.costmap_at <= 3
+            if reason:
+                ready_since = None
+                if reason in WAITABLE_PATH_HEALTH_REASONS and reason != waiting_reason:
+                    self.emit('STEP_RETRY', f'{reason} Xe tiếp tục đứng chờ tín hiệu và đường thông.')
+                waiting_reason = reason
+                continue
+            if ready_since is None:
+                ready_since = now
+                waiting_reason = None
+            clear = (self.costmap is not None and self.costmap_at > ready_since and now - self.costmap_at <= 3
                      and all(goal_cell_allowed(self.costmap, x, y) for x, y, _, _ in ahead))
-            if clear and now - since >= 1.0 and not self.reason():
+            if clear and now - ready_since >= 1.0:
                 return now - since
 
     def _follow_route_planner(self, steps):

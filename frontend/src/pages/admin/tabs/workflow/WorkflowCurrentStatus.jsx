@@ -11,15 +11,16 @@ const DEVICES = [
 
 const STATUS_LABELS = { PENDING: 'Chờ khởi chạy', RUNNING: 'Đang chạy', CANCELLING: 'Đang dừng' };
 
-export function useCurrentWorkflows() {
+export function useCurrentWorkflows({ enabled = true, includeRoute = false } = {}) {
   const [current, setCurrent] = useState({ data: null, error: '' });
 
   useEffect(() => {
+    if (!enabled) return undefined;
     const controller = new AbortController();
     let timer;
     const refresh = async () => {
       try {
-        const data = await fetchCurrentWorkflows(controller.signal);
+        const data = await fetchCurrentWorkflows(controller.signal, { includeRoute });
         if (!controller.signal.aborted) setCurrent({ data, error: '' });
       } catch (error) {
         if (!controller.signal.aborted) setCurrent({ data: null, error: error.message });
@@ -32,7 +33,7 @@ export function useCurrentWorkflows() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, []);
+  }, [enabled, includeRoute]);
 
   return current;
 }

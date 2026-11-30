@@ -19,6 +19,7 @@ from app.services.workflow_guest_hold import (
     apply_guest_report, clear_guest_hold, guest_control_fields, new_guest_state, run_phase, status_payload,
 )
 from app.services.workflow_plan import physical_plan
+from app.services.workflow_routes import current_route_snapshot
 from app.services.workflow_schedule import ZONE_OFFSETS
 
 logger = logging.getLogger(__name__)
@@ -162,7 +163,7 @@ class WorkflowRuntime:
             del self.screen_reports[oldest]
         self.screen_reports[key] = (now, report)
 
-    async def current_workflows(self):
+    async def current_workflows(self, include_route=False):
         async with self.sessions() as db:
             run = await db.scalar(select(WorkflowRun).where(
                 WorkflowRun.active_robot_id == 'RC-001',
@@ -178,6 +179,8 @@ class WorkflowRuntime:
                 'step_index': index, 'step_title': step.get('title'),
                 'step_id': (step.get('params') or {}).get('source_route_step_id') or step.get('step_id'),
             }
+            if include_route:
+                robot['route'] = current_route_snapshot(steps, index, run.payload.get('map_id'))
 
         self.expire_screen_reports(time.monotonic())
         result = {'robot': robot}

@@ -145,8 +145,9 @@ export async function fetchWorkflowRuns(signal) {
   return res.json();
 }
 
-export async function fetchCurrentWorkflows(signal) {
-  const res = await fetch(`${API_BASE}/workflows/runs/current`, { signal, cache: 'no-store' });
+export async function fetchCurrentWorkflows(signal, { includeRoute = false } = {}) {
+  const query = includeRoute ? '?include_route=true' : '';
+  const res = await fetch(`${API_BASE}/workflows/runs/current${query}`, { signal, cache: 'no-store' });
   if (!res.ok) throw await errorFromResponse(res, 'Không tải được workflow đang chạy');
   return res.json();
 }

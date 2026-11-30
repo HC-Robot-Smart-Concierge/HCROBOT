@@ -8,10 +8,11 @@ import {
   Trash2,
   Plus,
   Power,
-  Layers,
 } from 'lucide-react';
 import {
   fetchWorkflows,
+  fetchGuestScenarioCopies,
+  saveGuestScenarioCopy,
   saveWorkflow,
   deleteWorkflow,
   fetchWaypoints,
@@ -21,11 +22,12 @@ import { OTTO_STEP_TYPES } from './workflow/workflowConstants';
 import { WorkflowBuilderModal } from './workflow/WorkflowBuilderModal';
 import { WorkflowSimulatorModal } from './workflow/WorkflowSimulatorModal';
 import { WorkflowSimulatorStudio } from './workflow/WorkflowSimulatorStudio';
-import { buildGuestJourneys } from './workflow/simulatorGuestJourneys';
+import { buildGuestJourneys, guestScenarioCopy } from './workflow/simulatorGuestJourneys';
+import { GuestScenarioEditor } from './workflow/GuestScenarioEditor';
 
 import { useLanguage } from '../../../context/LanguageContext';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
-import { executionError, executionSummary } from '../../../utils/workflowExecution';
+import { executionError, executionSummary, workflowName, workflowStepLabel } from '../../../utils/workflowExecution';
 import { explicitLinks } from '../../../utils/workflowGraph';
 import { useWorkflowEditing } from './workflow/useWorkflowEditing';
 import { expandWorkflowRoutes, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
@@ -34,11 +36,23 @@ import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 
 export { OTTO_STEP_TYPES };
 
+const triggerLabels = {
+  AUTO_DETECT: 'Automatic detection',
+  GUEST_TAP: 'Guest touch',
+  KIOSK_TOUCH: 'Kiosk touch',
+  SCHEDULE: 'Scheduled',
+  PATROL_LOOP: 'Patrol loop',
+};
+const olderGuestTemplateIds = new Set(['wf-03-room-service', 'wf-04-call-staff', 'wf-08-wakeup']);
+
 export const AdminWorkflowTab = () => {
   const rc = useRobotControlText();
   const { language } = useLanguage();
-  const guestScenarios = useMemo(() => buildGuestJourneys(language), [language]);
+  const [guestCopies, setGuestCopies] = useState(null);
+  const guestScenarios = useMemo(() => buildGuestJourneys(language, guestCopies || {}), [language, guestCopies]);
+  const [editingGuest, setEditingGuest] = useState(null);
   const [workflows, setWorkflows] = useState([]);
+  const [showOlderTemplates, setShowOlderTemplates] = useState(false);
   const [routes, setRoutes] = useState([]);
   const [waypoints, setWaypoints] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -58,29 +72,12 @@ export const AdminWorkflowTab = () => {
 
   const showNotification = (msg) => showTemporaryMessage(msg);
 
-  const getTriggerLabel = (type) => {
-    switch (type) {
-      case 'AUTO_DETECT':
-        return 'Tự Động Nhận Diện';
-      case 'GUEST_TAP':
-        return 'Chạm Màn Hình';
-      case 'KIOSK_TOUCH':
-        return 'Chạm Màn Hình Kiosk';
-      case 'SCHEDULE':
-        return 'Lịch Định Kỳ';
-      case 'PATROL_LOOP':
-        return 'Tuần Tra Lặp Lại';
-      case 'MANUAL':
-      case 'MANUAL_DISPATCH':
-      default:
-        return 'Thủ Công';
-    }
-  };
-
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [workflowResult, waypointResult] = await Promise.allSettled([fetchWorkflows(), fetchWaypoints()]);
+      const [workflowResult, waypointResult, guestResult] = await Promise.allSettled([
+        fetchWorkflows(), fetchWaypoints(), fetchGuestScenarioCopies(),
+      ]);
       const errors = [];
       if (workflowResult.status === 'fulfilled') {
         const wfList = workflowResult.value || [];
@@ -89,6 +86,8 @@ export const AdminWorkflowTab = () => {
       } else errors.push(`Không tải được workflow: ${workflowResult.reason.message}`);
       if (waypointResult.status === 'fulfilled') setWaypoints(waypointResult.value || []);
       else errors.push(`Không tải được điểm mốc: ${waypointResult.reason.message}`);
+      if (guestResult.status === 'fulfilled') setGuestCopies(guestResult.value);
+      else errors.push(rc('Could not load saved guest scenario edits.'));
       if (errors.length) showNotification(errors.join(' · '));
     } catch (err) {
       showNotification(`Lỗi tải dữ liệu: ${err.message}`);
@@ -175,14 +174,35 @@ export const AdminWorkflowTab = () => {
   };
 
   const handleTestRun = (wf) => {
+    if (wf.guestDemo) {
+      setSimulatingWorkflow(wf);
+      setActiveView('simulator');
+      return;
+    }
     if (!hasRunConfiguration(wf)) return;
     try { setSimulatingWorkflow(expandWorkflowRoutes(wf, routes)); setActiveView('simulator'); }
     catch (err) { showNotification(err.message); }
   };
 
-  const handlePreviewGuestScenario = (scenario) => {
-    setSimulatingWorkflow(scenario);
-    setActiveView('simulator');
+  const handleEdit = (workflow) => {
+    if (!workflow.guestDemo) {
+      editing.openEdit(workflow);
+      return;
+    }
+    if (!guestCopies) {
+      showNotification(rc('Could not load saved guest scenario edits.'));
+      return;
+    }
+    const vi = buildGuestJourneys('VI', guestCopies).find((item) => item.id === workflow.id);
+    const en = buildGuestJourneys('EN', guestCopies).find((item) => item.id === workflow.id);
+    setEditingGuest({ scenario: workflow, copy: guestScenarioCopy(vi, en) });
+  };
+
+  const handleSaveGuest = async (id, copy) => {
+    const saved = await saveGuestScenarioCopy(id, copy);
+    setGuestCopies((previous) => ({ ...previous, [id]: saved }));
+    setEditingGuest(null);
+    showNotification(rc('Guest scenario saved.'));
   };
 
   const handleDispatchToRobot = async (wf) => {
@@ -195,6 +215,11 @@ export const AdminWorkflowTab = () => {
       showNotification(`Không gửi được workflow: ${err.message}`);
     }
   };
+
+  const olderTemplates = workflows.filter((workflow) =>
+    !workflow.is_active && Boolean(workflow.name_en) && olderGuestTemplateIds.has(workflow.id));
+  const currentWorkflows = workflows.filter((workflow) => !olderTemplates.includes(workflow));
+  const listedWorkflows = [...currentWorkflows, ...guestScenarios, ...(showOlderTemplates ? olderTemplates : [])];
 
   return (
     <div
@@ -209,8 +234,7 @@ export const AdminWorkflowTab = () => {
       >
         <div role="group" aria-label={rc('Workflow views')} className="flex flex-wrap items-center gap-1.5">
           {[
-            { view: 'list', label: 'Workflow list', count: workflows.length },
-            { view: 'guest', label: 'Guest interactions', count: guestScenarios.length },
+            { view: 'list', label: 'Workflow list', count: listedWorkflows.length },
             { view: 'simulator', label: 'Simulator' },
           ].map(({ view, label, count }) => {
             const active = activeView === view;
@@ -241,7 +265,7 @@ export const AdminWorkflowTab = () => {
 
         {activeView === 'list' && (
           <div className="flex items-center gap-2">
-          <button type="button" onClick={editing.openRouteWorkflow} className="rounded-lg border border-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-900">Tạo workflow chạy tuyến</button>
+          <button type="button" onClick={editing.openRouteWorkflow} className="rounded-lg border border-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-900">{rc('New route workflow')}</button>
           <button
             type="button"
             onClick={editing.openCreate} title={rc('New workflow')} aria-label={rc('New workflow')}
@@ -260,14 +284,11 @@ export const AdminWorkflowTab = () => {
         <div className="flex-1 min-h-0 overflow-hidden">
           <WorkflowSimulatorStudio
             workflows={workflows}
+            guestScenarios={guestScenarios}
             initialWorkflowId={simulatingWorkflow?.id || (workflows.length > 0 ? workflows[0].id : null)}
             onClose={() => {
-              if (simulatingWorkflow?.guestDemo) {
-                setActiveView('guest');
-                return;
-              }
               setActiveView('list');
-              loadData();
+              if (!simulatingWorkflow?.guestDemo) loadData();
             }}
             onNotify={showNotification}
             onWorkflowUpdated={(updatedWf) => {
@@ -278,46 +299,18 @@ export const AdminWorkflowTab = () => {
             }}
           />
         </div>
-      ) : activeView === 'guest' ? (
-        <section aria-label={rc('Guest interactions')} className="flex-1 min-h-0 overflow-y-auto bg-[#F2EFE9] p-4 sm:p-5">
-          <p className="mb-4 text-xs text-stone-600">{rc('Guest scenarios run in the simulator.')}</p>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {guestScenarios.map((scenario) => (
-              <article key={scenario.id} className="flex flex-col justify-between gap-3 rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-4">
-                <h3 className="text-sm font-bold">{scenario.name}</h3>
-                <div className="flex items-center justify-between gap-2 border-t border-[#BFBFBD] pt-3">
-                  <span className="text-xs text-stone-600">{scenario.steps.length} {rc('steps')}</span>
-                  <button
-                    type="button"
-                    onClick={() => handlePreviewGuestScenario(scenario)}
-                    aria-label={`${rc('Simulator')} · ${scenario.name}`}
-                    className="flex items-center gap-1.5 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9] px-2.5 py-1.5 text-xs font-bold transition-colors hover:bg-[#FAF8F5]"
-                  >
-                    <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                    {rc('Simulator')}
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4" style={{ backgroundColor: '#F2EFE9' }}>
         <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />
         {/* Workflow Cards Grid - 2 Cột rộng rãi, màu xám #E9E5DC đồng bộ */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {workflows.length === 0 ? (
-            <div
-              className="col-span-full p-8 text-center rounded-xl border text-xs"
-              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#8C8C8C' }}
-            >
-              Chưa có kịch bản nào. Nhấn "+ Tạo kịch bản mới" để bắt đầu cấu hình.
-            </div>
-          ) : (
-            workflows.map((wf) => {
+            {listedWorkflows.map((wf) => {
               const stepCount = wf.steps?.length || 0;
+              const displayName = workflowName(wf, language);
+              const draftSteps = wf.guestDemo ? 0 : unconfiguredRouteSteps(wf).length;
+              const dispatchLabel = rc(wf.execution_config?.execution_mode === 'ROBOT' ? 'Run on robot' : 'Send to screen');
               return (
-                <div
+                <article
                   key={wf.id}
                   className="p-5 rounded-xl border flex flex-col justify-between space-y-3.5 transition-all hover:shadow-md"
                   style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
@@ -337,27 +330,30 @@ export const AdminWorkflowTab = () => {
                           className="w-1.5 h-1.5 rounded-full"
                           style={{ backgroundColor: wf.is_active ? '#262626' : '#BFBFBD' }}
                         />
-                        {wf.is_active ? 'ĐANG KÍCH HOẠT' : 'TẠM TẮT'}
+                        {rc(wf.guestDemo ? 'Simulation only' : wf.is_active ? 'Active' : 'Inactive')}
                       </span>
                       <span className="text-[10px] font-mono font-medium" style={{ color: '#8C8C8C' }}>
-                        {getTriggerLabel(wf.trigger_type)}
+                        {!wf.guestDemo && rc(triggerLabels[wf.trigger_type] || 'Manual')}
                       </span>
                     </div>
 
                     {/* Workflow Title & Description */}
                     <h3 className="font-bold text-sm leading-snug line-clamp-2" style={{ color: '#262626' }}>
-                      {wf.name}
+                      {displayName}
                     </h3>
                     <p className="text-[11px] line-clamp-2 min-h-[32px] mt-1.5 leading-relaxed" style={{ color: '#8C8C8C' }}>
-                      {wf.description || 'Chưa có mô tả chi tiết'}
+                      {(language === 'EN' ? wf.description_en || wf.description : wf.description) || rc('No description')}
                     </p>
-                    <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf)}</p>
-                    {unconfiguredRouteSteps(wf).length > 0 && <p className="mt-1 text-[11px] text-amber-800">Bản nháp · Chờ gán tuyến cho {unconfiguredRouteSteps(wf).length} bước tại Physical Map.</p>}
+                    {!wf.guestDemo && <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf, language)}</p>}
+                    {draftSteps > 0 && <p className="mt-1 text-[11px] text-amber-800">
+                      {language === 'VI' ? `Bản nháp · Chờ gán tuyến cho ${draftSteps} bước trên bản đồ xe thật.`
+                        : `Draft · Assign a route to ${draftSteps} ${draftSteps === 1 ? 'step' : 'steps'} on the physical map.`}
+                    </p>}
 
                     {/* Steps Pipeline Preview */}
                     <div className="mt-3 pt-2.5 border-t flex items-center justify-between text-xs" style={{ borderColor: '#BFBFBD' }}>
                       <span className="text-[11px] font-medium" style={{ color: '#8C8C8C' }}>
-                        Quy trình: <strong style={{ color: '#262626' }}>{stepCount} bước</strong>
+                        {rc('Steps')} <strong style={{ color: '#262626' }}>{stepCount}</strong>
                       </span>
                       <div className="flex items-center gap-1.5 flex-wrap justify-end">
                         {(wf.steps || []).slice(0, 6).map((s, idx) => (
@@ -366,7 +362,7 @@ export const AdminWorkflowTab = () => {
                             className="px-2 py-0.5 rounded text-[9.5px] font-mono font-bold border"
                             style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
                           >
-                            {s.type}
+                            {workflowStepLabel(s.type, language)}
                           </span>
                         ))}
                         {stepCount > 6 && (
@@ -387,60 +383,71 @@ export const AdminWorkflowTab = () => {
                         onClick={() => handleTestRun(wf)}
                         className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#F2EFE9] transition-colors flex items-center gap-1.5 shadow-2xs"
                         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
-                        title="Chạy thử mô phỏng kịch bản"
+                        aria-label={`${rc('Simulator')} · ${displayName}`}
                       >
                         <Play className="w-3 h-3 fill-[#262626] text-[#262626]" />
                         <span>{rc('Simulator')}</span>
                       </button>
-                      <button
+                      {!wf.guestDemo && <button
                         type="button"
                         onClick={() => handleDispatchToRobot(wf)}
                         className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs"
                         style={{ backgroundColor: '#262626', borderColor: '#262626', color: '#FFFFFF' }}
-                        title={wf.execution_config?.execution_mode === 'ROBOT' ? 'Tạo lượt chạy trên xe thật' : 'Gửi kịch bản tới màn hình Robot'}
+                        title={dispatchLabel}
                       >
                         <Send className="w-3 h-3" />
-                        <span>{wf.execution_config?.execution_mode === 'ROBOT' ? 'Chạy xe thật' : 'Gửi màn hình'}</span>
-                      </button>
+                        <span>{dispatchLabel}</span>
+                      </button>}
                     </div>
 
                     {/* Right: Management Controls */}
                     <div className="flex items-center gap-1">
-                      <button
+                      {!wf.guestDemo && <button
                         type="button"
                         onClick={() => handleToggleActive(wf)}
                         className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2EFE9] transition-colors"
                         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}
-                        title={wf.is_active ? 'Tắt kịch bản' : 'Kích hoạt kịch bản'}
+                        title={rc(wf.is_active ? 'Disable workflow' : 'Enable workflow')}
                       >
                         <Power className={`w-3.5 h-3.5 ${wf.is_active ? 'text-emerald-700' : 'text-[#8C8C8C]'}`} />
-                      </button>
+                      </button>}
                       <button
                         type="button"
-                        onClick={() => editing.openEdit(wf)}
+                        onClick={() => handleEdit(wf)}
                         className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2EFE9] transition-colors"
                         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
-                        title="Chỉnh sửa kịch bản"
+                        title={rc(wf.guestDemo ? 'Edit guest scenario' : 'Edit workflow')}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
-                      <button
+                      {!wf.guestDemo && <button
                         type="button"
                         onClick={() => handleDeleteWorkflow(wf.id, wf.name)}
                         className="p-1.5 rounded-lg border cursor-pointer hover:bg-red-100 hover:border-red-300 hover:text-red-700 transition-colors"
                         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#8C8C8C' }}
-                        title="Xóa kịch bản"
+                        title={rc('Delete workflow')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </button>}
                     </div>
                   </div>
-                </div>
+                </article>
               );
-            })
-          )}
+            })}
         </div>
+        {olderTemplates.length > 0 && (
+          <button type="button" aria-expanded={showOlderTemplates}
+            onClick={() => setShowOlderTemplates((visible) => !visible)}
+            className="rounded-lg border border-[#BFBFBD] bg-[#FAF8F5] px-3 py-2 text-xs font-bold">
+            {rc('Older workflow templates')} ({olderTemplates.length})
+          </button>
+        )}
       </div>
+      )}
+
+      {editingGuest && (
+        <GuestScenarioEditor scenario={editingGuest.scenario} initialCopy={editingGuest.copy} language={language}
+          onSave={handleSaveGuest} onClose={() => setEditingGuest(null)} />
       )}
 
       {/* MODAL 1: WORKFLOW BUILDER (Scratch-style block editor) */}

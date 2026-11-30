@@ -1,5 +1,6 @@
 import { BELL_SERVICE_OPTIONS } from '../../../../components/robot/RobotBellmanMenuScreen';
 import { FALLBACK_MAINTENANCE_CATALOG, MAINTENANCE_CATEGORIES } from '../../../../components/robot/RobotMaintenanceMenuScreen';
+import { explicitLinks } from '../../../../utils/workflowGraph';
 
 // Each pair contains the Vietnamese and English text for a single simulation event.
 const scene = (activity, vi, en, options = {}) => ({ activity, text: [vi, en], ...options });
@@ -159,24 +160,88 @@ const journeys = [
     demoTicket(...maintenance, 'DEMO-02'), claim(...maintenance), ...finish] },
 ];
 
-export function buildGuestJourneys(language) {
+export function buildGuestJourneys(language, copies = {}) {
   const index = language === 'VI' ? 0 : 1;
-  return journeys.map(({ key, label, stages }) => ({
-    id: `guest-demo-${key}`,
-    name: label[index],
-    description: index ? 'Guest interaction simulation' : 'Mô phỏng tương tác với khách',
-    guestDemo: true,
-    steps: stages.map(({ key: stageKey, text, choices, next, ...stage }, stepIndex) => ({
-      step_id: `${key}-${stageKey || stepIndex + 1}`,
-      type: choices ? 'CHOICE' : 'SHOW',
-      title: text[index],
-      params: {
-        ...(next && { next_step_id: `${key}-${next}` }),
-        ...(choices && { options: choices.map(({ id, label }) => ({
-          id, label: label[index], next_step_id: `${key}-${id}`,
-        })) }),
-        guest_scene: { ...stage, text: text[index] },
-      },
-    })),
-  }));
+  const locale = index ? 'en' : 'vi';
+  return journeys.map(({ key, label, stages }) => {
+    const id = `guest-demo-${key}`;
+    const copy = copies[id];
+    const defaultSteps = stages.map(({ key: stageKey, text, choices, next, ...stage }, stepIndex) => {
+      const stepId = `${key}-${stageKey || stepIndex + 1}`;
+      return {
+        step_id: stepId,
+        type: choices ? 'CHOICE' : 'SHOW',
+        title: text[index],
+        params: {
+          ...(next && { next_step_id: `${key}-${next}` }),
+          ...(choices && { options: choices.map(({ id: optionId, label: choiceLabel }) => ({
+            id: optionId, label: choiceLabel[index], next_step_id: `${key}-${optionId}`,
+          })) }),
+          guest_scene: { ...stage, text: text[index] },
+        },
+      };
+    });
+    const defaultsById = new Map(defaultSteps.map((step) => [step.step_id, step]));
+    return {
+      id,
+      name: copy?.name?.[locale] || label[index],
+      description: index ? 'Guest interaction simulation' : 'Mô phỏng tương tác với khách',
+      guestDemo: true,
+      steps: (copy?.order || [...defaultsById.keys()]).map((stepId) => {
+        const defaults = defaultsById.get(stepId);
+        const edited = copy?.steps?.[stepId];
+        const line = edited?.text?.[locale] || defaults?.title || '';
+        const params = defaults?.params || {};
+        const links = copy?.order && edited ? {
+          next_step_id: edited.next_step_id,
+          timeout_next_step_id: edited.timeout_next_step_id,
+          cancel_next_step_id: edited.cancel_next_step_id,
+          ui_position: edited.position,
+        } : {};
+        return {
+          step_id: stepId,
+          type: defaults?.type || 'SHOW',
+          title: line,
+          params: {
+            ...params,
+            ...links,
+            ...(params.options && { options: params.options.map((option) => ({
+              ...option,
+              label: edited?.choices?.[option.id]?.[locale] || option.label,
+              next_step_id: copy?.order ? edited?.choice_targets?.[option.id] || 'END' : option.next_step_id,
+            })) }),
+            guest_scene: { activity: 'viewing', ...params.guest_scene, text: line },
+          },
+        };
+      }),
+    };
+  });
+}
+
+export function guestScenarioCopy(vi, en) {
+  return {
+    name: { vi: vi.name, en: en.name },
+    steps: Object.fromEntries(vi.steps.map((step, index) => [step.step_id, {
+      text: { vi: step.title, en: en.steps[index].title },
+      choices: Object.fromEntries((step.params.options || []).map((option, optionIndex) => [
+        option.id, { vi: option.label, en: en.steps[index].params.options[optionIndex].label },
+      ])),
+    }])),
+  };
+}
+
+export function serializeGuestScenario(workflow, copy) {
+  const { steps } = explicitLinks(workflow);
+  return {
+    name: copy.name,
+    order: steps.map((step) => step.step_id),
+    steps: Object.fromEntries(steps.map(({ step_id: id, params }) => [id, {
+      ...copy.steps[id],
+      next_step_id: params.next_step_id,
+      timeout_next_step_id: params.timeout_next_step_id,
+      cancel_next_step_id: params.cancel_next_step_id,
+      choice_targets: Object.fromEntries((params.options || []).map((option) => [option.id, option.next_step_id])),
+      position: params.ui_position,
+    }])),
+  };
 }

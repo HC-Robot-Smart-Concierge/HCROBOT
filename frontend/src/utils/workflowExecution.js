@@ -42,10 +42,44 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
   return '';
 }
 
-export function executionSummary(workflow) {
+export function workflowName(workflow, language) {
+  if (language !== 'VI') return workflow.name_en || workflow.name;
+  return workflow.name_en
+    ? workflow.name.replace(/^Workflow (\d+):/, 'Kịch bản $1:').replace(/\s*\((?:Room Service|Front Desk|Elevator)\)/g, '')
+    : workflow.name;
+}
+
+const STEP_LABELS = {
+  MOVE: ['Move', 'Di chuyển'],
+  GREET: ['Greet', 'Chào khách'],
+  SPEAK: ['Speak', 'Phát lời thoại'],
+  LISTEN: ['Listen', 'Lắng nghe'],
+  SHOW: ['Show', 'Hiển thị'],
+  COMMUNICATE: ['Converse', 'Trò chuyện'],
+  RECOMMEND: ['Recommend', 'Gợi ý'],
+  CREATE_REQUEST: ['Create request', 'Tạo yêu cầu'],
+  FEEDBACK: ['Feedback', 'Đánh giá'],
+  WAIT: ['Wait', 'Chờ'],
+  CHOICE: ['Choice', 'Lựa chọn'],
+  FOLLOW_ROUTE: ['Follow route', 'Đi theo tuyến'],
+};
+
+export function workflowStepLabel(type, language) {
+  return STEP_LABELS[type]?.[language === 'VI' ? 1 : 0] || type;
+}
+
+export function executionSummary(workflow, language = 'VI') {
   const config = executionConfig(workflow.execution_config);
-  const rounds = config.repeat_mode === 'CONTINUOUS' ? 'Lặp liên tục' : `${config.repeat_count} vòng / lượt`;
-  const mode = config.execution_mode === 'ROBOT' ? 'Xe thật' : 'Màn hình';
+  const vi = language === 'VI';
+  const rounds = config.repeat_mode === 'CONTINUOUS'
+    ? (vi ? 'Lặp liên tục' : 'Continuous')
+    : (vi ? `${config.repeat_count} vòng / lượt` : `${config.repeat_count} ${config.repeat_count === 1 ? 'round' : 'rounds'} per run`);
+  const robot = config.execution_mode === 'ROBOT';
+  const mode = robot ? (vi ? 'Xe thật' : 'Physical robot') : (vi ? 'Màn hình' : 'Screen');
   if (workflow.trigger_type !== 'SCHEDULE') return `${mode} · ${rounds}`;
-  return `${mode} · ${rounds} · ${config.schedules.filter((s) => s.enabled).length} lịch bật · ${config.execution_mode === 'ROBOT' ? 'Tự chạy khi backend hoạt động' : 'Chỉ xem lịch dự kiến'}`;
+  const enabled = config.schedules.filter((s) => s.enabled).length;
+  const schedule = vi ? `${enabled} lịch bật` : `${enabled} enabled ${enabled === 1 ? 'schedule' : 'schedules'}`;
+  const behavior = robot ? (vi ? 'Tự chạy khi backend hoạt động' : 'Runs while backend is online')
+    : (vi ? 'Chỉ xem lịch dự kiến' : 'Schedule preview only');
+  return `${mode} · ${rounds} · ${schedule} · ${behavior}`;
 }

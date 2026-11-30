@@ -113,6 +113,7 @@ const BASE_VB_HEIGHT = 321;
 
 export const WorkflowSimulatorStudio = ({
   workflows = [],
+  guestScenarios,
   initialWorkflowId = null,
   onClose = null,
   onNotify = () => { },
@@ -125,7 +126,7 @@ export const WorkflowSimulatorStudio = ({
   const [localWorkflows, setLocalWorkflows] = useState(() =>
     Array.isArray(workflows) && workflows.length > 0 ? workflows : []
   );
-  const availableWorkflows = useMemo(() => [...localWorkflows, ...buildGuestJourneys(language)], [localWorkflows, language]);
+  const availableWorkflows = useMemo(() => [...localWorkflows, ...(guestScenarios || buildGuestJourneys(language))], [localWorkflows, guestScenarios, language]);
 
   // Chon workflow dang duoc mo phong
   const [selectedWorkflowId, setSelectedWorkflowId] = useState(() => {

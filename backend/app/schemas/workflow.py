@@ -161,10 +161,53 @@ class WorkflowUpdate(BaseModel):
 
 class WorkflowResponse(WorkflowBase):
     id: str
+    name_en: Optional[str] = None
+    description_en: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class GuestScenarioText(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    vi: str = Field(min_length=1, max_length=2000)
+    en: str = Field(min_length=1, max_length=2000)
+
+
+class GuestScenarioPosition(BaseModel):
+    x: FiniteFloat
+    y: FiniteFloat
+
+
+class GuestScenarioStepCopy(BaseModel):
+    text: GuestScenarioText
+    choices: Dict[str, GuestScenarioText] = Field(default_factory=dict, max_length=20)
+    next_step_id: Optional[str] = None
+    timeout_next_step_id: Optional[str] = None
+    cancel_next_step_id: Optional[str] = None
+    choice_targets: Dict[str, str] = Field(default_factory=dict, max_length=20)
+    position: Optional[GuestScenarioPosition] = None
+
+
+class GuestScenarioCopy(BaseModel):
+    name: GuestScenarioText
+    steps: Dict[str, GuestScenarioStepCopy] = Field(max_length=100)
+    order: Optional[List[str]] = Field(default=None, min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def graph_links_exist(self):
+        if self.order is None:
+            return self
+        ids = set(self.order)
+        if len(ids) != len(self.order) or ids != self.steps.keys():
+            raise ValueError("Scenario step IDs must match the graph order.")
+        for step in self.steps.values():
+            links = [step.next_step_id, step.timeout_next_step_id, step.cancel_next_step_id, *step.choice_targets.values()]
+            if any(link and link != "END" and link not in ids for link in links):
+                raise ValueError("A scenario link points to a missing step.")
+        return self
 
 
 class WorkflowExecuteRequest(BaseModel):

@@ -65,6 +65,22 @@ export async function fetchWorkflows() {
   return res.json();
 }
 
+export async function fetchGuestScenarioCopies() {
+  const response = await fetch(`${API_BASE}/workflows/guest-scenarios`);
+  if (!response.ok) throw new Error('Could not load saved guest scenario edits.');
+  return response.json();
+}
+
+export async function saveGuestScenarioCopy(scenarioId, copy) {
+  const response = await fetch(`${API_BASE}/workflows/guest-scenarios/${encodeURIComponent(scenarioId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(copy),
+  });
+  if (!response.ok) throw await errorFromResponse(response, 'Could not save the guest scenario.');
+  return response.json();
+}
+
 /**
  * Fetch a single workflow by ID
  */

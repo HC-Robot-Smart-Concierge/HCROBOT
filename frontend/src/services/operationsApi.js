@@ -598,8 +598,10 @@ export const fetchAdminSummary = async () => {
 
 export const fetchAdminTasks = async (params = {}) => {
   const query = new URLSearchParams();
-  if (params.department && params.department !== 'All') query.append('department', params.department);
-  if (params.status && params.status !== 'All') query.append('status', params.status);
+  const deptParam = Array.isArray(params.department) ? params.department.join(',') : params.department;
+  const statusParam = Array.isArray(params.status) ? params.status.join(',') : params.status;
+  if (deptParam && deptParam !== 'All') query.append('department', deptParam);
+  if (statusParam && statusParam !== 'All') query.append('status', statusParam);
   if (params.search) query.append('search', params.search);
   if (params.limit) query.append('limit', params.limit);
   if (params.offset) query.append('offset', params.offset);
@@ -1109,8 +1111,10 @@ export const fetchAdminConversationDetail = async (sessionId) => {
             export const fetchRobotJobs = async (params = {}) => {
               const query = new URLSearchParams();
               query.append('robot_id', params.robotId || 'RC-001');
-              if (params.status && params.status !== 'ALL') query.append('status', params.status);
-              if (params.triggerType && params.triggerType !== 'ALL') query.append('trigger_type', params.triggerType);
+              const statusParam = Array.isArray(params.status) ? params.status.join(',') : params.status;
+              const triggerParam = Array.isArray(params.triggerType) ? params.triggerType.join(',') : params.triggerType;
+              if (statusParam && statusParam !== 'ALL') query.append('status', statusParam);
+              if (triggerParam && triggerParam !== 'ALL') query.append('trigger_type', triggerParam);
               if (params.limit) query.append('limit', String(params.limit));
               if (params.offset) query.append('offset', String(params.offset));
               return await requestRobotJson(`${BASE_URL}/robot/jobs?${query.toString()}`);
@@ -1130,8 +1134,10 @@ export const fetchAdminConversationDetail = async (sessionId) => {
             export const fetchRobotMaintenance = async (params = {}) => {
               const query = new URLSearchParams();
               query.append('robot_id', params.robotId || 'RC-001');
-              if (params.status && params.status !== 'all') query.append('status', params.status);
-              if (params.component && params.component !== 'all') query.append('component', params.component);
+              const statusParam = Array.isArray(params.status) ? params.status.join(',') : params.status;
+              const compParam = Array.isArray(params.component) ? params.component.join(',') : params.component;
+              if (statusParam && statusParam !== 'all') query.append('status', statusParam);
+              if (compParam && compParam !== 'all') query.append('component', compParam);
               return await requestRobotJson(`${BASE_URL}/robot/maintenance?${query.toString()}`);
             };
 

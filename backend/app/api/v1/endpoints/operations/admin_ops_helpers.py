@@ -110,24 +110,53 @@ async def fetch_and_filter_admin_tasks(
             or clean_rn in str(item.get("location") or "").upper().strip()
         ]
 
-    if isinstance(department, str) and department.strip().lower() != "all":
-        dept_q = department.strip().lower()
-        matcher = _DEPT_FILTERS.get(dept_q)
-        tasks = [
-            item for item in tasks
-            if (matcher((item.get("department") or "").lower(), item) if matcher else dept_q in (item.get("department") or "").lower())
+    if isinstance(department, str) and department.strip():
+        dept_parts = [
+            d.strip().lower()
+            for d in department.split(",")
+            if d.strip() and d.strip().lower() != "all"
         ]
+        if dept_parts:
+            def _matches_any_dept(item: dict) -> bool:
+                item_dept = (item.get("department") or "").lower()
+                for dept_q in dept_parts:
+                    matcher = _DEPT_FILTERS.get(dept_q)
+                    if matcher(item_dept, item) if matcher else (dept_q in item_dept):
+                        return True
+                return False
 
-    if isinstance(status, str) and status.strip().lower() != "all":
-        st_q = status.strip().lower()
-        if st_q == "pending":
-            tasks = [i for i in tasks if (s := (i.get("status") or "").lower()) in ("pending", "unassigned", "waiting", "pending action", "chờ tiếp nhận", "chờ xử lý") or "pending" in s or "unassigned" in s]
-        elif st_q in ("in progress", "in_progress", "progress"):
-            tasks = [i for i in tasks if (s := (i.get("status") or "").lower()) in ("in progress", "in_progress", "sent to kitchen", "ready", "cooking", "delivering", "đang xử lý", "đang giao") or any(k in s for k in ("progress", "kitchen", "ready", "cooking", "delivering"))]
-        elif st_q in ("completed", "done"):
-            tasks = [i for i in tasks if (s := (i.get("status") or "").lower()) in ("completed", "closed", "delivered", "done", "hoàn tất", "hoàn thành") or "completed" in s]
-        else:
-            tasks = [i for i in tasks if st_q in (i.get("status") or "").lower()]
+            tasks = [item for item in tasks if _matches_any_dept(item)]
+
+    if isinstance(status, str) and status.strip():
+        st_parts = [
+            s.strip().lower()
+            for s in status.split(",")
+            if s.strip() and s.strip().lower() != "all"
+        ]
+        if st_parts:
+            def _matches_single_status(s: str, st_q: str) -> bool:
+                if st_q == "pending":
+                    return (
+                        s in ("pending", "unassigned", "waiting", "pending action", "chờ tiếp nhận", "chờ xử lý")
+                        or "pending" in s
+                        or "unassigned" in s
+                    )
+                if st_q in ("in progress", "in_progress", "progress"):
+                    return (
+                        s in ("in progress", "in_progress", "sent to kitchen", "ready", "cooking", "delivering", "đang xử lý", "đang giao")
+                        or any(k in s for k in ("progress", "kitchen", "ready", "cooking", "delivering"))
+                    )
+                if st_q in ("completed", "done"):
+                    return (
+                        s in ("completed", "closed", "delivered", "done", "hoàn tất", "hoàn thành")
+                        or "completed" in s
+                    )
+                return st_q in s
+
+            tasks = [
+                i for i in tasks
+                if any(_matches_single_status((i.get("status") or "").lower(), st_q) for st_q in st_parts)
+            ]
 
     if isinstance(search, str) and search.strip():
         sq = search.strip().lower()

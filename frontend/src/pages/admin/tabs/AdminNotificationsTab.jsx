@@ -1,4 +1,10 @@
-import { FilterBar, FilterButton, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterMultiSelect,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
 import { RefreshButton } from '../../../components/common/RefreshButton';
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
@@ -79,8 +85,8 @@ export const AdminNotificationsTab = ({
   const { language } = useLanguage();
   const isEN = language === 'EN';
 
-  const [viewFilter, setViewFilter] = useState('All'); // 'All' | 'Unread' | 'Alerts' | 'Robot'
-  const [deptFilter, setDeptFilter] = useState('ALL');
+  const [viewFilters, setViewFilters] = useState([]); // [] = All | ['Unread', 'Alerts', 'Robot']
+  const [deptFilters, setDeptFilters] = useState([]); // [] = ALL
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -93,7 +99,7 @@ export const AdminNotificationsTab = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [viewFilter, deptFilter, searchQuery]);
+  }, [viewFilters, deptFilters, searchQuery]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -130,18 +136,28 @@ export const AdminNotificationsTab = ({
   const filtered = useMemo(() => {
     return notifications.filter((n) => {
       const isUnread = !n.is_read && n.isRead !== true;
-      if (viewFilter === 'Unread' && !isUnread) return false;
-      if (viewFilter === 'Alerts' && !isAlertNotification(n)) return false;
-      if (viewFilter === 'Robot' && !isRobotNotification(n)) return false;
-
-      if (deptFilter !== 'ALL') {
-        const itemDept = String(n.department || '').trim().toLowerCase();
-        const target = deptFilter.toLowerCase();
-        if (target === 'admin') {
-          if (itemDept !== 'admin' && itemDept !== 'all') return false;
-        } else if (!itemDept.includes(target) && !target.includes(itemDept)) {
-          return false;
+      if (viewFilters.length > 0) {
+        const wantUnread = viewFilters.includes('Unread');
+        const catPicks = viewFilters.filter((v) => v !== 'Unread');
+        if (wantUnread && !isUnread) return false;
+        if (catPicks.length > 0) {
+          const matchedCat =
+            (catPicks.includes('Robot') && isRobotNotification(n)) ||
+            (catPicks.includes('Alerts') && isAlertNotification(n));
+          if (!matchedCat) return false;
         }
+      }
+
+      if (deptFilters.length > 0) {
+        const itemDept = String(n.department || '').trim().toLowerCase();
+        const matchedDept = deptFilters.some((d) => {
+          const target = d.toLowerCase();
+          if (target === 'admin') {
+            return itemDept === 'admin' || itemDept === 'all';
+          }
+          return itemDept.includes(target) || target.includes(itemDept);
+        });
+        if (!matchedDept) return false;
       }
 
       if (searchQuery.trim()) {
@@ -152,7 +168,17 @@ export const AdminNotificationsTab = ({
 
       return true;
     });
-  }, [notifications, viewFilter, deptFilter, searchQuery]);
+  }, [notifications, viewFilters, deptFilters, searchQuery]);
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || viewFilters.length > 0 || deptFilters.length > 0
+  );
+
+  const handleClearFilters = () => {
+    setSearchQuery('');
+    setViewFilters([]);
+    setDeptFilters([]);
+  };
 
   const paginated = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -289,24 +315,41 @@ export const AdminNotificationsTab = ({
         </div>
 
         <FilterBar search={
-          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'} />
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery('')}
+            clearLabel={isEN ? 'Clear search' : 'Xóa từ khóa'}
+            placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'}
+          />
         }>
-          {[
-            { id: 'All', label: isEN ? 'All' : 'Tất cả' },
-            { id: 'Unread', label: isEN ? `Unread (${metrics.unread})` : `Chưa đọc (${metrics.unread})` },
-            { id: 'Robot', label: isEN ? 'Robot & System' : 'Robot & Hệ thống' },
-            { id: 'Alerts', label: isEN ? 'Alerts & Warnings' : 'Cảnh báo khẩn' },
-          ].map(({ id, label }) => (
-            <FilterButton key={id} active={viewFilter === id} onClick={() => setViewFilter(id)}>
-              {label}
-            </FilterButton>
-          ))}
-          <FilterSelect label={isEN ? 'Department' : 'Bộ phận'} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-            {DEPARTMENT_OPTIONS.map(({ value, en, vi }) => (
-              <option key={value} value={value}>{isEN ? en : vi}</option>
-            ))}
-          </FilterSelect>
+          <FilterMultiChoices
+            label={isEN ? 'Notification filter' : 'Loại thông báo'}
+            allLabel={isEN ? 'All' : 'Tất cả'}
+            values={viewFilters}
+            options={[
+              { value: 'Unread', label: isEN ? `Unread (${metrics.unread})` : `Chưa đọc (${metrics.unread})` },
+              { value: 'Robot', label: isEN ? 'Robot & System' : 'Robot & Hệ thống' },
+              { value: 'Alerts', label: isEN ? 'Alerts & Warnings' : 'Cảnh báo khẩn' },
+            ]}
+            onChange={setViewFilters}
+          />
+          <FilterMultiSelect
+            label={isEN ? 'Department' : 'Bộ phận'}
+            allLabel={isEN ? 'All Departments' : 'Tất cả bộ phận'}
+            selectedLabel={(n) => (isEN ? `${n} Departments` : `${n} bộ phận`)}
+            values={deptFilters}
+            options={DEPARTMENT_OPTIONS.filter((o) => o.value !== 'ALL').map(({ value, en, vi }) => ({
+              value,
+              label: isEN ? en : vi,
+            }))}
+            onChange={setDeptFilters}
+          />
+          {hasActiveFilters && (
+            <FilterClearButton onClick={handleClearFilters}>
+              {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+            </FilterClearButton>
+          )}
         </FilterBar>
 
         {/* Notifications List */}

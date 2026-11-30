@@ -1,4 +1,4 @@
-from typing import Optional, Sequence, Tuple
+from typing import Any, Optional, Sequence, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 
@@ -21,7 +21,7 @@ class AuditLogRepository(BaseRepository[AuditLog]):
         action: Optional[str] = None,
         actor_id: Optional[str] = None,
         resource_type: Optional[str] = None,
-        actor_type: Optional[ActorTypeEnum] = None,
+        actor_type: Optional[Any] = None,
         search: Optional[str] = None,
     ) -> Tuple[int, Sequence[AuditLog]]:
         """Paginated search for AuditLog entries."""
@@ -33,7 +33,20 @@ class AuditLogRepository(BaseRepository[AuditLog]):
         if resource_type:
             query = query.where(AuditLog.resource_type == resource_type.upper())
         if actor_type:
-            query = query.where(AuditLog.actor_type == actor_type)
+            if isinstance(actor_type, ActorTypeEnum):
+                query = query.where(AuditLog.actor_type == actor_type)
+            else:
+                valid_actors = []
+                for raw_act in str(actor_type).split(","):
+                    act_clean = raw_act.strip().upper()
+                    if not act_clean or act_clean == "ALL":
+                        continue
+                    try:
+                        valid_actors.append(ActorTypeEnum(act_clean))
+                    except ValueError:
+                        pass
+                if valid_actors:
+                    query = query.where(AuditLog.actor_type.in_(valid_actors))
         keyword = search.strip() if search else ""
         if keyword:
             columns = (

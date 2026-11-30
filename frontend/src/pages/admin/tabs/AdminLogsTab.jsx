@@ -14,7 +14,12 @@ import {
 } from '../../../services/logsApi';
 import { fetchChatSessions, fetchSessionMessages } from '../../../services/aiApi';
 import { AdminLogsAuditAndChatViews, AdminChatTranscriptModal } from './AdminLogsAuditAndChatViews';
-import { FilterBar, FilterButton, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiSelect,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
 
 const auditActorTypes = {
   ADMIN: 'logsAuditActorAdmin',
@@ -36,7 +41,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   const [auditError, setAuditError] = useState(false);
   const [auditSearchInput, setAuditSearchInput] = useState('');
   const [auditSearch, setAuditSearch] = useState('');
-  const [auditActorType, setAuditActorType] = useState('');
+  const [auditActorTypesSelected, setAuditActorTypesSelected] = useState([]);
   const [auditReload, setAuditReload] = useState(0);
   const [chatSessions, setChatSessions] = useState([]);
   const [isChatLoading, setIsChatLoading] = useState(false);
@@ -110,9 +115,9 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   }, []);
 
   // Filters
-  const [selectedLevel, setSelectedLevel] = useState('ALL');
-  const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [selectedDepartment, setSelectedDepartment] = useState('ALL');
+  const [selectedLevels, setSelectedLevels] = useState([]);
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [selectedDepartments, setSelectedDepartments] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Selected Log Modal
@@ -236,16 +241,20 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
               .replace(/token:[a-zA-Z0-9_\-\.]+/gi, '***');
   };
 
-  const loadLogsData = async () => {
+  const loadLogsData = async (overrides = {}) => {
     if (activeView === 'operational') {
+      const levels = overrides.levels !== undefined ? overrides.levels : selectedLevels;
+      const categories = overrides.categories !== undefined ? overrides.categories : selectedCategories;
+      const departments = overrides.departments !== undefined ? overrides.departments : selectedDepartments;
+      const searchVal = overrides.search !== undefined ? overrides.search : searchQuery;
       try {
         const res = await fetchLogs({
-          page: currentPage,
+          page: overrides.page !== undefined ? overrides.page : currentPage,
           limit: pageSize,
-          level: selectedLevel,
-          category: selectedCategory,
-          department: selectedDepartment,
-          search: searchQuery,
+          level: levels.length > 0 ? levels : 'ALL',
+          category: categories.length > 0 ? categories : 'ALL',
+          department: departments.length > 0 ? departments : 'ALL',
+          search: searchVal,
         });
         if (res && res.status === 'success') {
           setLogs(res.items || []);
@@ -278,7 +287,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       page: currentPage,
       limit: pageSize,
       search: auditSearch,
-      actor_type: auditActorType,
+      actor_type: auditActorTypesSelected,
     }, { signal: controller.signal }).then((res) => {
       if (controller.signal.aborted) return;
       const succeeded = res?.status === 'success';
@@ -288,7 +297,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       setIsAuditLoading(false);
     });
     return () => controller.abort();
-  }, [activeView, currentPage, auditSearch, auditActorType, auditReload]);
+  }, [activeView, currentPage, auditSearch, auditActorTypesSelected, auditReload]);
 
   const loadStats = async () => {
     try {
@@ -320,7 +329,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       setIsLoading(false);
     };
     loadAll();
-  }, [activeView, currentPage, selectedLevel, selectedCategory, selectedDepartment]);
+  }, [activeView, currentPage, selectedLevels, selectedCategories, selectedDepartments]);
 
   useEffect(() => {
     let interval = null;
@@ -333,7 +342,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isLiveStreaming, activeView, currentPage, selectedLevel, selectedCategory, selectedDepartment]);
+  }, [isLiveStreaming, activeView, currentPage, selectedLevels, selectedCategories, selectedDepartments]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -341,9 +350,33 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
     else handlePageChange(1);
   };
 
-  const updateFilter = (setter) => (e) => {
-    setter(e.target.value);
+  const updateMultiFilter = (setter) => (nextValues) => {
+    setter(nextValues);
     if (currentPage !== 1) handlePageChange(1);
+  };
+
+  const hasOperationalFilters = Boolean(
+    searchQuery.trim() ||
+      selectedLevels.length > 0 ||
+      selectedCategories.length > 0 ||
+      selectedDepartments.length > 0
+  );
+
+  const clearOperationalFilters = () => {
+    const onlySearchActive =
+      selectedLevels.length === 0 &&
+      selectedCategories.length === 0 &&
+      selectedDepartments.length === 0 &&
+      Boolean(searchQuery);
+    setSearchQuery('');
+    setSelectedLevels([]);
+    setSelectedCategories([]);
+    setSelectedDepartments([]);
+    if (currentPage !== 1) {
+      handlePageChange(1);
+    } else if (onlySearchActive) {
+      loadLogsData({ levels: [], categories: [], departments: [], search: '', page: 1 });
+    }
   };
 
   const handleAuditSearch = (e) => {
@@ -355,15 +388,15 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   const clearAuditFilters = () => {
     setAuditSearchInput('');
     setAuditSearch('');
-    setAuditActorType('');
+    setAuditActorTypesSelected([]);
     if (currentPage !== 1) handlePageChange(1);
   };
 
   const handleExportLogs = (format = 'csv') => {
     const url = getLogExportUrl(format, {
-      level: selectedLevel,
-      category: selectedCategory,
-      department: selectedDepartment,
+      level: selectedLevels.length > 0 ? selectedLevels : 'ALL',
+      category: selectedCategories.length > 0 ? selectedCategories : 'ALL',
+      department: selectedDepartments.length > 0 ? selectedDepartments : 'ALL',
       search: searchQuery,
     });
     window.open(url, '_blank');
@@ -545,17 +578,35 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
       {activeView === 'audit' && (
         <FilterBar search={
-          <FilterSearch value={auditSearchInput} onChange={(e) => setAuditSearchInput(e.target.value)}
-            onSubmit={handleAuditSearch} placeholder={t('logsAuditSearchPlaceholder')} maxLength={200} />
+          <FilterSearch
+            value={auditSearchInput}
+            onChange={(e) => setAuditSearchInput(e.target.value)}
+            onSubmit={handleAuditSearch}
+            onClear={() => {
+              setAuditSearchInput('');
+              setAuditSearch('');
+              if (currentPage !== 1) handlePageChange(1);
+            }}
+            clearLabel={language === 'EN' ? 'Clear search' : 'Xóa từ khóa'}
+            placeholder={t('logsAuditSearchPlaceholder')}
+            maxLength={200}
+          />
         }>
-          <FilterSelect label={t('logsAuditActorType')} value={auditActorType} onChange={updateFilter(setAuditActorType)}>
-            <option value="">{t('logsAuditAllActors')}</option>
-            {Object.entries(auditActorTypes).map(([value, label]) => (
-              <option key={value} value={value}>{t(label)}</option>
-            ))}
-          </FilterSelect>
-          {(auditActorType || auditSearchInput || auditSearch) && (
-            <FilterButton onClick={clearAuditFilters}>{t('logsAuditClearFilters')}</FilterButton>
+          <FilterMultiSelect
+            label={t('logsAuditActorType')}
+            allLabel={t('logsAuditAllActors')}
+            selectedLabel={(n) => (language === 'EN' ? `${n} Actor Types` : `${n} loại tác nhân`)}
+            values={auditActorTypesSelected}
+            options={Object.entries(auditActorTypes).map(([value, labelKey]) => ({
+              value,
+              label: t(labelKey),
+            }))}
+            onChange={updateMultiFilter(setAuditActorTypesSelected)}
+          />
+          {(auditActorTypesSelected.length > 0 || auditSearchInput || auditSearch) && (
+            <FilterClearButton onClick={clearAuditFilters}>
+              {t('logsAuditClearFilters')}
+            </FilterClearButton>
           )}
           <RefreshButton onClick={() => setAuditReload((value) => value + 1)} loading={isAuditLoading} iconOnly />
         </FilterBar>
@@ -564,31 +615,64 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       {activeView === 'operational' ? (
         <>
           <FilterBar search={
-            <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              onSubmit={handleSearchSubmit} placeholder={t('logsSearchPlaceholder')} />
+            <FilterSearch
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onSubmit={handleSearchSubmit}
+              onClear={() => {
+                setSearchQuery('');
+                if (currentPage !== 1) handlePageChange(1);
+                else loadLogsData({ search: '' });
+              }}
+              clearLabel={language === 'EN' ? 'Clear search' : 'Xóa từ khóa'}
+              placeholder={t('logsSearchPlaceholder')}
+            />
           }>
-            <FilterSelect label={t('logsAllLevels')} value={selectedLevel} onChange={updateFilter(setSelectedLevel)}>
-              <option value="ALL">{t('logsAllLevels')}</option>
-              <option value="INFO">INFO</option>
-              <option value="WARNING">WARNING</option>
-              <option value="ERROR">ERROR</option>
-              <option value="CRITICAL">CRITICAL</option>
-            </FilterSelect>
-            <FilterSelect label={t('logsAllCategories')} value={selectedCategory} onChange={updateFilter(setSelectedCategory)}>
-              <option value="ALL">{t('logsAllCategories')}</option>
-              <option value="AUDIT">{t('logsCatAudit')}</option>
-              <option value="SYSTEM">{t('logsCatSystem')}</option>
-              <option value="ROBOT">{t('logsCatRobot')}</option>
-              <option value="AI">{t('logsCatAi')}</option>
-              <option value="SERVICE">{t('logsCatService')}</option>
-            </FilterSelect>
-            <FilterSelect label={t('logsAllDepartments')} value={selectedDepartment} onChange={updateFilter(setSelectedDepartment)}>
-              <option value="ALL">{t('logsAllDepartments')}</option>
-              <option value="reception">{t('deptReception')}</option>
-              <option value="room_service">{t('deptFB')}</option>
-              <option value="bell_services">{t('deptBell')}</option>
-              <option value="maintenance">{t('deptMaintenance')}</option>
-            </FilterSelect>
+            <FilterMultiSelect
+              label={t('logsAllLevels')}
+              allLabel={t('logsAllLevels')}
+              selectedLabel={(n) => (language === 'EN' ? `${n} Levels` : `${n} mức độ`)}
+              values={selectedLevels}
+              options={[
+                { value: 'INFO', label: 'INFO' },
+                { value: 'WARNING', label: 'WARNING' },
+                { value: 'ERROR', label: 'ERROR' },
+                { value: 'CRITICAL', label: 'CRITICAL' },
+              ]}
+              onChange={updateMultiFilter(setSelectedLevels)}
+            />
+            <FilterMultiSelect
+              label={t('logsAllCategories')}
+              allLabel={t('logsAllCategories')}
+              selectedLabel={(n) => (language === 'EN' ? `${n} Categories` : `${n} phân loại`)}
+              values={selectedCategories}
+              options={[
+                { value: 'AUDIT', label: t('logsCatAudit') },
+                { value: 'SYSTEM', label: t('logsCatSystem') },
+                { value: 'ROBOT', label: t('logsCatRobot') },
+                { value: 'AI', label: t('logsCatAi') },
+                { value: 'SERVICE', label: t('logsCatService') },
+              ]}
+              onChange={updateMultiFilter(setSelectedCategories)}
+            />
+            <FilterMultiSelect
+              label={t('logsAllDepartments')}
+              allLabel={t('logsAllDepartments')}
+              selectedLabel={(n) => (language === 'EN' ? `${n} Departments` : `${n} phòng ban`)}
+              values={selectedDepartments}
+              options={[
+                { value: 'reception', label: t('deptReception') },
+                { value: 'room_service', label: t('deptFB') },
+                { value: 'bell_services', label: t('deptBell') },
+                { value: 'maintenance', label: t('deptMaintenance') },
+              ]}
+              onChange={updateMultiFilter(setSelectedDepartments)}
+            />
+            {hasOperationalFilters && (
+              <FilterClearButton onClick={clearOperationalFilters}>
+                {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+              </FilterClearButton>
+            )}
             <RefreshButton onClick={handleManualRefresh} loading={isLoading} iconOnly />
           </FilterBar>
 

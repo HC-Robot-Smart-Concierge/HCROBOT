@@ -1,5 +1,5 @@
-import React from 'react';
-import { Search, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 
 const control = 'min-h-[30px] max-w-full rounded-lg border border-[#BFBFBD] bg-white text-xs text-[#262626] focus-within:border-[#626262]';
 
@@ -71,6 +71,174 @@ export function FilterChoices({ label, value, options, onChange }) {
         </FilterButton>
       ))}
     </div>
+  );
+}
+
+export function FilterMultiChoices({ label, allLabel, values = [], options = [], onChange }) {
+  const isAllActive = !Array.isArray(values) || values.length === 0;
+
+  const handleToggle = (optValue) => {
+    const current = Array.isArray(values) ? values : [];
+    if (current.includes(optValue)) {
+      onChange(current.filter((v) => v !== optValue));
+    } else {
+      onChange([...current, optValue]);
+    }
+  };
+
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-center gap-2">
+      {allLabel && (
+        <FilterButton active={isAllActive} onClick={() => { if (!isAllActive) onChange([]); }}>
+          {allLabel}
+        </FilterButton>
+      )}
+      {options.map((option) => {
+        const isSelected = Array.isArray(values) && values.includes(option.value);
+        return (
+          <FilterButton key={option.value} active={isSelected} onClick={() => handleToggle(option.value)}>
+            {option.label}
+          </FilterButton>
+        );
+      })}
+    </div>
+  );
+}
+
+export function FilterMultiSelect({
+  label,
+  allLabel,
+  selectedLabel,
+  values = [],
+  options = [],
+  onChange,
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+  const selected = Array.isArray(values) ? values : [];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const handlePointerDown = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const toggleOption = (optValue) => {
+    if (selected.includes(optValue)) {
+      onChange(selected.filter((v) => v !== optValue));
+    } else {
+      onChange([...selected, optValue]);
+    }
+  };
+
+  let displayText = allLabel;
+  if (selected.length === 1) {
+    const matched = options.find((o) => o.value === selected[0]);
+    if (matched) {
+      displayText = matched.count !== undefined ? `${matched.label} (${matched.count})` : matched.label;
+    }
+  } else if (selected.length > 1) {
+    displayText = typeof selectedLabel === 'function'
+      ? selectedLabel(selected.length)
+      : `${selected.length}`;
+  }
+
+  const hasSelection = selected.length > 0;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className={`min-h-[30px] max-w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors ${
+          hasSelection
+            ? 'border-[#262626] bg-[#262626] text-white'
+            : 'border-[#BFBFBD] bg-white text-[#262626] hover:bg-[#F2EFE9]'
+        }`}
+      >
+        <span className="truncate max-w-[180px]">{displayText}</span>
+        <ChevronDown size={13} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          className="absolute right-0 mt-1.5 min-w-[215px] max-w-[280px] max-h-64 overflow-y-auto rounded-xl border border-[#BFBFBD] bg-white p-1.5 shadow-lg z-30"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onChange([]);
+              setOpen(false);
+            }}
+            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold cursor-pointer transition-colors ${
+              !hasSelection ? 'bg-[#F2EFE9] text-[#262626]' : 'text-[#262626] hover:bg-[#FAF8F5]'
+            }`}
+          >
+            <span className="truncate">{allLabel}</span>
+            {!hasSelection && <Check size={13} className="shrink-0 text-[#262626]" />}
+          </button>
+
+          <div className="my-1 border-t border-[#E9E5DC]" />
+
+          {options.map((opt) => {
+            const checked = selected.includes(opt.value);
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={checked}
+                onClick={() => toggleOption(opt.value)}
+                className="w-full flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#262626] hover:bg-[#F2EFE9] cursor-pointer transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                      checked ? 'border-[#262626] bg-[#262626] text-white' : 'border-[#BFBFBD] bg-white'
+                    }`}
+                  >
+                    {checked && <Check size={10} strokeWidth={3} />}
+                  </span>
+                  <span className={`truncate ${checked ? 'font-semibold' : 'font-normal'}`}>{opt.label}</span>
+                </span>
+                {opt.count !== undefined && (
+                  <span className="text-[11px] font-mono text-stone-500 shrink-0">{opt.count}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FilterClearButton({ onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="min-h-[30px] rounded-lg border border-[#BFBFBD] bg-[#FAF8F5] px-2.5 py-1.5 text-xs font-semibold text-[#262626] inline-flex items-center gap-1 cursor-pointer hover:bg-white hover:border-[#262626] transition-colors"
+    >
+      <X size={13} aria-hidden="true" />
+      <span>{children}</span>
+    </button>
   );
 }
 

@@ -165,7 +165,7 @@ async def get_audit_trail(
     actor_id: Optional[str] = None,
     resource_type: Optional[str] = None,
     repo: AuditLogRepository = Depends(get_audit_log_repository),
-    actor_type: Optional[ActorTypeEnum] = None,
+    actor_type: Optional[str] = None,
     search: Optional[str] = Query(None, max_length=200),
 ):
     """

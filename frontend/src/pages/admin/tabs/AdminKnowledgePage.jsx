@@ -63,7 +63,13 @@ import {
 } from 'lucide-react';
 import { KnowledgeTableEditor } from '../../../components/admin/KnowledgeTableEditor';
 import { AdminKnowledgePersonaTab } from './knowledge/AdminKnowledgePersonaTab';
-import { FilterBar, FilterButton, FilterSearch } from '../../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterButton,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
 
 const CATEGORY_MAP = {
   facility: { labelVI: 'Tiện ích', labelEN: 'Amenities', bg: '#EDE9FE', text: '#6D28D9', border: '#DDD6FE' },
@@ -158,7 +164,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   // =========================================================================
   const [scenarios, setScenarios] = useState([]);
   const [isLoadingScenarios, setIsLoadingScenarios] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [categoryFilters, setCategoryFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [fastPathOnly, setFastPathOnly] = useState(false);
 
@@ -293,7 +299,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
     setIsLoadingScenarios(true);
     try {
       const res = await fetchScenarios({
-        category: categoryFilter,
+        category: 'All',
         search: searchQuery,
       });
       setScenarios(res.items || []);
@@ -311,11 +317,11 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
 
   useEffect(() => {
     loadScenariosData();
-  }, [categoryFilter, searchQuery]);
+  }, [searchQuery]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [categoryFilter, searchQuery, fastPathOnly]);
+  }, [categoryFilters, searchQuery, fastPathOnly]);
 
   // =========================================================================
   // RAG VAULT HANDLERS
@@ -704,9 +710,20 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
   };
 
   const displayScenarios = scenarios.filter((scn) => {
+    if (categoryFilters.length > 0 && !categoryFilters.includes(scn.category)) return false;
     if (fastPathOnly && !scn.is_fast_path) return false;
     return true;
   });
+
+  const hasScenarioFilters = Boolean(
+    searchQuery.trim() || categoryFilters.length > 0 || fastPathOnly
+  );
+
+  const handleClearScenarioFilters = () => {
+    setSearchQuery('');
+    setCategoryFilters([]);
+    setFastPathOnly(false);
+  };
 
   const paginatedScenarios = displayScenarios.slice(
     (currentPage - 1) * scenarioPageSize,
@@ -1267,17 +1284,32 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
         <div className="p-5 space-y-3.5">
           {/* SEARCH & CATEGORY FILTERS TOOLBAR */}
           <FilterBar search={
-            <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('knowledgeSearchScenarioPlaceholder')} />
+            <FilterSearch
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
+              clearLabel={isEN ? 'Clear search' : 'Xóa từ khóa'}
+              placeholder={t('knowledgeSearchScenarioPlaceholder')}
+            />
           }>
-            {['All', 'facility', 'faq', 'greeting', 'service', 'chitchat'].map((cat) => (
-              <FilterButton key={cat} active={categoryFilter === cat} onClick={() => setCategoryFilter(cat)}>
-                {cat === 'All' ? t('all') : getCategoryLabel(cat, isEN)}
-              </FilterButton>
-            ))}
+            <FilterMultiChoices
+              label={t('knowledgeLabelCategory')}
+              allLabel={t('all')}
+              values={categoryFilters}
+              options={['facility', 'faq', 'greeting', 'service', 'chitchat'].map((cat) => ({
+                value: cat,
+                label: getCategoryLabel(cat, isEN),
+              }))}
+              onChange={setCategoryFilters}
+            />
             <FilterButton active={fastPathOnly} onClick={() => setFastPathOnly(!fastPathOnly)}>
               {t('knowledgeFastPathOnly')}
             </FilterButton>
+            {hasScenarioFilters && (
+              <FilterClearButton onClick={handleClearScenarioFilters}>
+                {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+              </FilterClearButton>
+            )}
           </FilterBar>
 
           {/* SCENARIOS TABLE */}

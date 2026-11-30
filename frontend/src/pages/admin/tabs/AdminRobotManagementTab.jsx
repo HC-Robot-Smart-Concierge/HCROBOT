@@ -1,5 +1,10 @@
 import { RefreshButton } from '../../../components/common/RefreshButton';
-import { FilterBar, FilterChoices, FilterSelect } from '../../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterMultiSelect,
+} from '../../../components/common/FilterBar';
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -122,15 +127,15 @@ export const AdminRobotManagementTab = ({
 
   // Job History
   const [jobsData, setJobsData] = useState({ total: 0, completed: 0, running: 0, failed: 0, items: [] });
-  const [jobStatusFilter, setJobStatusFilter] = useState('ALL');
-  const [jobTriggerFilter, setJobTriggerFilter] = useState('ALL');
+  const [jobStatusFilters, setJobStatusFilters] = useState([]);
+  const [jobTriggerFilters, setJobTriggerFilters] = useState([]);
   const [selectedJob, setSelectedJob] = useState(null);
   const [isLoadingJobDetail, setIsLoadingJobDetail] = useState(false);
 
   // Maintenance Schedules
   const [maintData, setMaintData] = useState({ total: 0, scheduled: 0, in_progress: 0, completed: 0, overdue: 0, items: [] });
-  const [maintStatusFilter, setMaintStatusFilter] = useState('all');
-  const [maintComponentFilter, setMaintComponentFilter] = useState('all');
+  const [maintStatusFilters, setMaintStatusFilters] = useState([]);
+  const [maintComponentFilters, setMaintComponentFilters] = useState([]);
   const [isMaintModalOpen, setIsMaintModalOpen] = useState(false);
   const [editingMaint, setEditingMaint] = useState(null);
   const [maintForm, setMaintForm] = useState({
@@ -179,21 +184,21 @@ export const AdminRobotManagementTab = ({
   const loadJobs = useCallback(async () => {
     const res = await fetchRobotJobs({
       robotId: 'RC-001',
-      status: jobStatusFilter,
-      triggerType: jobTriggerFilter,
+      status: jobStatusFilters.length > 0 ? jobStatusFilters : 'ALL',
+      triggerType: jobTriggerFilters.length > 0 ? jobTriggerFilters : 'ALL',
       limit: 100,
     });
     setJobsData(res);
-  }, [jobStatusFilter, jobTriggerFilter]);
+  }, [jobStatusFilters, jobTriggerFilters]);
 
   const loadMaintenance = useCallback(async () => {
     const res = await fetchRobotMaintenance({
       robotId: 'RC-001',
-      status: maintStatusFilter,
-      component: maintComponentFilter,
+      status: maintStatusFilters.length > 0 ? maintStatusFilters : 'all',
+      component: maintComponentFilters.length > 0 ? maintComponentFilters : 'all',
     });
     setMaintData(res);
-  }, [maintStatusFilter, maintComponentFilter]);
+  }, [maintStatusFilters, maintComponentFilters]);
 
   const loadAll = useCallback(async () => {
     setIsLoading(true);
@@ -745,24 +750,43 @@ export const AdminRobotManagementTab = ({
               </p>
             </div>
             <FilterBar>
-              <FilterChoices label={isEN ? 'Job status' : 'Trạng thái nhiệm vụ'} value={jobStatusFilter} onChange={setJobStatusFilter}
+              <FilterMultiChoices
+                label={isEN ? 'Job status' : 'Trạng thái nhiệm vụ'}
+                allLabel={isEN ? 'All Statuses' : 'Tất cả trạng thái'}
+                values={jobStatusFilters}
                 options={[
-                  { value: 'ALL', label: isEN ? 'All Statuses' : 'Tất cả trạng thái' },
                   { value: 'PENDING', label: isEN ? 'Pending' : 'Đang chờ' },
                   { value: 'RUNNING', label: isEN ? 'Running' : 'Đang chạy' },
                   { value: 'COMPLETED', label: isEN ? 'Completed' : 'Hoàn tất' },
                   { value: 'FAILED', label: isEN ? 'Failed' : 'Thất bại' },
                   { value: 'CANCELLED', label: isEN ? 'Cancelled' : 'Đã hủy' },
-                ]} />
-              <FilterSelect label={isEN ? 'Trigger' : 'Nguồn'} value={jobTriggerFilter}
-                onChange={(e) => setJobTriggerFilter(e.target.value)}>
-                <option value="ALL">{isEN ? 'All Triggers' : 'Tất cả nguồn'}</option>
-                <option value="MANUAL">MANUAL</option>
-                <option value="AUTO_DETECT">AUTO_DETECT</option>
-                <option value="SCHEDULE">SCHEDULE</option>
-                <option value="VOICE">VOICE</option>
-                <option value="GUEST_TAP">GUEST_TAP</option>
-              </FilterSelect>
+                ]}
+                onChange={setJobStatusFilters}
+              />
+              <FilterMultiSelect
+                label={isEN ? 'Trigger' : 'Nguồn'}
+                allLabel={isEN ? 'All Triggers' : 'Tất cả nguồn'}
+                selectedLabel={(n) => (isEN ? `${n} Triggers` : `${n} nguồn`)}
+                values={jobTriggerFilters}
+                options={[
+                  { value: 'MANUAL', label: 'MANUAL' },
+                  { value: 'AUTO_DETECT', label: 'AUTO_DETECT' },
+                  { value: 'SCHEDULE', label: 'SCHEDULE' },
+                  { value: 'VOICE', label: 'VOICE' },
+                  { value: 'GUEST_TAP', label: 'GUEST_TAP' },
+                ]}
+                onChange={setJobTriggerFilters}
+              />
+              {(jobStatusFilters.length > 0 || jobTriggerFilters.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setJobStatusFilters([]);
+                    setJobTriggerFilters([]);
+                  }}
+                >
+                  {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+                </FilterClearButton>
+              )}
             </FilterBar>
 
             <div className="overflow-x-auto">
@@ -851,21 +875,39 @@ export const AdminRobotManagementTab = ({
               </p>
             </div>
             <FilterBar>
-              <FilterChoices label={isEN ? 'Maintenance status' : 'Trạng thái bảo trì'} value={maintStatusFilter} onChange={setMaintStatusFilter}
+              <FilterMultiChoices
+                label={isEN ? 'Maintenance status' : 'Trạng thái bảo trì'}
+                allLabel={isEN ? 'All Statuses' : 'Tất cả trạng thái'}
+                values={maintStatusFilters}
                 options={[
-                  { value: 'all', label: isEN ? 'All Statuses' : 'Tất cả trạng thái' },
                   { value: 'Scheduled', label: isEN ? 'Scheduled' : 'Đã lên lịch' },
                   { value: 'In Progress', label: isEN ? 'In Progress' : 'Đang thực hiện' },
                   { value: 'Overdue', label: isEN ? 'Overdue' : 'Quá hạn' },
                   { value: 'Completed', label: isEN ? 'Completed' : 'Hoàn tất' },
-                ]} />
-              <FilterSelect label={isEN ? 'Component' : 'Bộ phận'} value={maintComponentFilter}
-                onChange={(e) => setMaintComponentFilter(e.target.value)}>
-                <option value="all">{isEN ? 'All Components' : 'Tất cả bộ phận'}</option>
-                {COMPONENT_OPTIONS.map((c) => (
-                  <option key={c.value} value={c.value}>{isEN ? c.en : c.vi}</option>
-                ))}
-              </FilterSelect>
+                ]}
+                onChange={setMaintStatusFilters}
+              />
+              <FilterMultiSelect
+                label={isEN ? 'Component' : 'Bộ phận'}
+                allLabel={isEN ? 'All Components' : 'Tất cả bộ phận'}
+                selectedLabel={(n) => (isEN ? `${n} Components` : `${n} bộ phận`)}
+                values={maintComponentFilters}
+                options={COMPONENT_OPTIONS.map((c) => ({
+                  value: c.value,
+                  label: isEN ? c.en : c.vi,
+                }))}
+                onChange={setMaintComponentFilters}
+              />
+              {(maintStatusFilters.length > 0 || maintComponentFilters.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setMaintStatusFilters([]);
+                    setMaintComponentFilters([]);
+                  }}
+                >
+                  {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+                </FilterClearButton>
+              )}
               <button
                 type="button"
                 onClick={openCreateMaintModal}

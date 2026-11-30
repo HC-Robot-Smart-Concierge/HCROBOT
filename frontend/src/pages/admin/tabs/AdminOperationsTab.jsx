@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { RefreshButton } from '../../../components/common/RefreshButton';
-import { FilterBar, FilterChoices, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterMultiSelect,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
 import {
   PlusCircle,
   Clock,
@@ -47,8 +53,8 @@ export const AdminOperationsTab = ({
     taxi_count: 0,
   });
 
-  const [deptFilter, setDeptFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [deptFilters, setDeptFilters] = useState([]);
+  const [statusFilters, setStatusFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -67,7 +73,7 @@ export const AdminOperationsTab = ({
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [deptFilter, statusFilter, searchQuery]);
+  }, [deptFilters, statusFilters, searchQuery]);
 
   const paginatedTasks = tasks.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
@@ -83,14 +89,17 @@ export const AdminOperationsTab = ({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const loadData = async () => {
+  const loadData = async (overrides = {}) => {
     setIsLoading(true);
+    const effectiveDepts = overrides.department !== undefined ? overrides.department : deptFilters;
+    const effectiveStatuses = overrides.status !== undefined ? overrides.status : statusFilters;
+    const effectiveSearch = overrides.search !== undefined ? overrides.search : searchQuery;
     try {
       const [tasksData, summaryData, rosterData] = await Promise.all([
         fetchAdminTasks({
-          department: deptFilter,
-          status: statusFilter,
-          search: searchQuery,
+          department: effectiveDepts.length > 0 ? effectiveDepts : 'All',
+          status: effectiveStatuses.length > 0 ? effectiveStatuses : 'All',
+          search: effectiveSearch,
         }),
         fetchAdminSummary(),
         fetchStaffRoster(),
@@ -114,11 +123,25 @@ export const AdminOperationsTab = ({
 
   useEffect(() => {
     loadData();
-  }, [deptFilter, statusFilter]);
+  }, [deptFilters, statusFilters]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     loadData();
+  };
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || statusFilters.length > 0 || deptFilters.length > 0
+  );
+
+  const handleClearFilters = () => {
+    const onlySearchChanged = deptFilters.length === 0 && statusFilters.length === 0 && Boolean(searchQuery);
+    setSearchQuery('');
+    setStatusFilters([]);
+    setDeptFilters([]);
+    if (onlySearchChanged) {
+      loadData({ department: [], status: [], search: '' });
+    }
   };
 
   const handleStatusChange = async (ticketId, nextStatus) => {
@@ -212,18 +235,16 @@ export const AdminOperationsTab = ({
     }
   };
 
-  const deptList = [
-    { id: 'All', label: language === 'VI' ? 'Tất cả' : 'All', count: summary.all_count },
-    { id: 'Reception', label: language === 'VI' ? 'Lễ tân' : 'Reception', count: summary.reception_count },
-    { id: 'F&B', label: language === 'VI' ? 'Phục vụ phòng' : 'Room Service', count: summary.room_service_count },
-    { id: 'Bell Services', label: language === 'VI' ? 'Hành lý' : 'Bell Services', count: summary.bell_services_count },
-    { id: 'Maintenance', label: language === 'VI' ? 'Kỹ thuật' : 'Maintenance', count: summary.maintenance_count },
-    { id: 'Concierge', label: language === 'VI' ? 'Trợ lý Concierge' : 'Concierge Assistant', count: summary.concierge_count || 0 },
-    { id: 'Taxi', label: language === 'VI' ? 'Đặt xe & Taxi' : 'Taxi & Transport', count: summary.taxi_count || 0 },
+  const deptOptions = [
+    { value: 'Reception', label: language === 'VI' ? 'Lễ tân' : 'Reception', count: summary.reception_count },
+    { value: 'F&B', label: language === 'VI' ? 'Phục vụ phòng' : 'Room Service', count: summary.room_service_count },
+    { value: 'Bell Services', label: language === 'VI' ? 'Hành lý' : 'Bell Services', count: summary.bell_services_count },
+    { value: 'Maintenance', label: language === 'VI' ? 'Kỹ thuật' : 'Maintenance', count: summary.maintenance_count },
+    { value: 'Concierge', label: language === 'VI' ? 'Trợ lý Concierge' : 'Concierge Assistant', count: summary.concierge_count || 0 },
+    { value: 'Taxi', label: language === 'VI' ? 'Đặt xe & Taxi' : 'Taxi & Transport', count: summary.taxi_count || 0 },
   ];
 
   const statusOptions = [
-    { value: 'All', label: t('opsFilterAllStatus') },
     { value: 'Pending', label: t('pending') },
     { value: 'In Progress', label: t('inProgress') },
     { value: 'Completed', label: t('completed') },
@@ -264,19 +285,39 @@ export const AdminOperationsTab = ({
       {/* SERVICE REQUESTS LIST */}
       <div className="space-y-6">
         <FilterBar search={
-          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            onSubmit={handleSearchSubmit} placeholder={t('searchPlaceholder')} />
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onSubmit={handleSearchSubmit}
+            onClear={() => {
+              setSearchQuery('');
+              loadData({ search: '' });
+            }}
+            clearLabel={language === 'VI' ? 'Xóa từ khóa' : 'Clear search'}
+            placeholder={t('searchPlaceholder')}
+          />
         }>
-          <FilterChoices label={language === 'VI' ? 'Trạng thái' : 'Status'} value={statusFilter}
-            options={statusOptions} onChange={setStatusFilter} />
-          <FilterSelect label={t('logsAllDepartments')} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-            {deptList.map(({ id, label, count }) => (
-              <option key={id} value={id}>
-                {id === 'All' ? t('logsAllDepartments') : label} ({count})
-              </option>
-            ))}
-          </FilterSelect>
-          <RefreshButton onClick={loadData} loading={isLoading} iconOnly />
+          <FilterMultiChoices
+            label={language === 'VI' ? 'Trạng thái' : 'Status'}
+            allLabel={t('opsFilterAllStatus')}
+            values={statusFilters}
+            options={statusOptions}
+            onChange={setStatusFilters}
+          />
+          <FilterMultiSelect
+            label={t('logsAllDepartments')}
+            allLabel={`${t('logsAllDepartments')} (${summary.all_count || 0})`}
+            selectedLabel={(n) => (language === 'VI' ? `${n} phòng ban` : `${n} Departments`)}
+            values={deptFilters}
+            options={deptOptions}
+            onChange={setDeptFilters}
+          />
+          {hasActiveFilters && (
+            <FilterClearButton onClick={handleClearFilters}>
+              {language === 'VI' ? 'Xóa bộ lọc' : 'Clear filters'}
+            </FilterClearButton>
+          )}
+          <RefreshButton onClick={() => loadData()} loading={isLoading} iconOnly />
         </FilterBar>
 
         {/* Cards List */}

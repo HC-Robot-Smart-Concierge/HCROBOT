@@ -3,7 +3,13 @@ import { useTemporaryNotification } from '../../../hooks/useTemporaryNotificatio
 import React, { useState, useEffect, useRef } from 'react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
-import { FilterBar, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiSelect,
+  FilterSearch,
+  FilterSelect,
+} from '../../../components/common/FilterBar';
 import {
   fetchStaffRoster,
   fetchDepartments,
@@ -30,7 +36,7 @@ export const AdminStaffTab = ({ currentUser }) => {
   const [departments, setDepartments] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState('All');
+  const [departmentFilters, setDepartmentFilters] = useState([]);
   const [fallbackFilter, setFallbackFilter] = useState('All');
   const [notification, showNotification, dismissToast] = useTemporaryNotification();
 
@@ -271,13 +277,18 @@ export const AdminStaffTab = ({ currentUser }) => {
 
     const staffDept = (s.department || '').toLowerCase();
     const staffDeptId = (s.department_id || '').toLowerCase();
-    const filterDept = departmentFilter.toLowerCase();
+    const staffDeptRel = (s.department_rel?.name || '').toLowerCase();
     const matchesDept =
-      departmentFilter === 'All' ||
-      staffDeptId === filterDept ||
-      staffDept === filterDept ||
-      (s.department_rel?.name || '').toLowerCase() === filterDept ||
-      (filterDept.length > 3 && (staffDept.includes(filterDept) || filterDept.includes(staffDept)));
+      departmentFilters.length === 0 ||
+      departmentFilters.some((rawDept) => {
+        const filterDept = String(rawDept || '').toLowerCase();
+        return (
+          staffDeptId === filterDept ||
+          staffDept === filterDept ||
+          staffDeptRel === filterDept ||
+          (filterDept.length > 3 && (staffDept.includes(filterDept) || filterDept.includes(staffDept)))
+        );
+      });
 
     const matchesFallback =
       fallbackFilter === 'All' ||
@@ -287,6 +298,16 @@ export const AdminStaffTab = ({ currentUser }) => {
     return matchesSearch && matchesDept && matchesFallback;
   });
 
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || departmentFilters.length > 0 || fallbackFilter !== 'All'
+  );
+
+  const handleClearFilters = () => {
+    setSearchQuery('');
+    setDepartmentFilters([]);
+    setFallbackFilter('All');
+  };
+
   const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) {
@@ -294,7 +315,7 @@ export const AdminStaffTab = ({ currentUser }) => {
       return;
     }
     handlePageChange(1);
-  }, [searchQuery, departmentFilter, fallbackFilter]);
+  }, [searchQuery, departmentFilters, fallbackFilter]);
 
   const paginatedStaff = filteredStaff.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
@@ -333,22 +354,35 @@ export const AdminStaffTab = ({ currentUser }) => {
       <div className="p-4 space-y-3">
 
       <FilterBar search={
-        <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t('staffSearchPlaceholder')} />
+        <FilterSearch
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+          clearLabel={language === 'EN' ? 'Clear search' : 'Xóa từ khóa'}
+          placeholder={t('staffSearchPlaceholder')}
+        />
       }>
-        <FilterSelect label={t('staffFilterAllDepts')} value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
-          <option value="All">{t('staffFilterAllDepts')}</option>
-          {deptOptions.map((dept) => (
-            <option key={dept.id || dept.name} value={dept.id || dept.name}>
-              {dept.name}
-            </option>
-          ))}
-        </FilterSelect>
+        <FilterMultiSelect
+          label={t('staffFilterAllDepts')}
+          allLabel={t('staffFilterAllDepts')}
+          selectedLabel={(n) => (language === 'EN' ? `${n} Departments` : `${n} phòng ban`)}
+          values={departmentFilters}
+          options={deptOptions.map((dept) => ({
+            value: dept.id || dept.name,
+            label: dept.name,
+          }))}
+          onChange={setDepartmentFilters}
+        />
         <FilterSelect label={t('staffFilterAllTypes')} value={fallbackFilter} onChange={(e) => setFallbackFilter(e.target.value)}>
           <option value="All">{t('staffFilterAllTypes')}</option>
           <option value="fallback">{t('staffFilterFallback')}</option>
           <option value="standard">{t('staffFilterStandard')}</option>
         </FilterSelect>
+        {hasActiveFilters && (
+          <FilterClearButton onClick={handleClearFilters}>
+            {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+          </FilterClearButton>
+        )}
       </FilterBar>
 
       {/* Staff Table */}

@@ -20,7 +20,13 @@ import {
 } from '../../../services/conciergeApi';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
-import { FilterBar, FilterButton, FilterChoices, FilterDate, FilterSearch } from '../../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterDate,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
 
 export const AdminVideoCallsTab = () => {
   const { language } = useLanguage();
@@ -36,7 +42,7 @@ export const AdminVideoCallsTab = () => {
   // Filters
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [recordingStatusFilter, setRecordingStatusFilter] = useState('all');
+  const [recordingStatusFilters, setRecordingStatusFilters] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
 
   // Metrics
@@ -144,7 +150,7 @@ export const AdminVideoCallsTab = () => {
       }
 
       const effectiveStatus = getEffectiveRecordingStatus(session);
-      if (recordingStatusFilter !== 'all' && effectiveStatus !== recordingStatusFilter) {
+      if (recordingStatusFilters.length > 0 && !recordingStatusFilters.includes(effectiveStatus)) {
         return false;
       }
 
@@ -168,7 +174,7 @@ export const AdminVideoCallsTab = () => {
       const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
       return tB - tA;
     });
-  }, [sessions, startDate, endDate, recordingStatusFilter, searchTerm]);
+  }, [sessions, startDate, endDate, recordingStatusFilters, searchTerm]);
 
   const paginatedSessions = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -178,7 +184,7 @@ export const AdminVideoCallsTab = () => {
   const handleResetFilters = () => {
     setStartDate('');
     setEndDate('');
-    setRecordingStatusFilter('all');
+    setRecordingStatusFilters([]);
     setSearchTerm('');
     handlePageChange(1);
   };
@@ -346,7 +352,9 @@ export const AdminVideoCallsTab = () => {
     };
   };
 
-  const hasActiveFilters = Boolean(startDate || endDate || recordingStatusFilter !== 'all' || searchTerm);
+  const hasActiveFilters = Boolean(
+    startDate || endDate || recordingStatusFilters.length > 0 || searchTerm.trim()
+  );
 
   return (
     <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
@@ -463,24 +471,34 @@ export const AdminVideoCallsTab = () => {
         </div>
 
         <FilterBar search={
-          <FilterSearch value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); handlePageChange(1); }}
-            placeholder={tr('Tìm theo mã phiên, mã robot, mã phiếu...', 'Search session ID, robot code, ticket...')} />
+          <FilterSearch
+            value={searchTerm}
+            onChange={(e) => { setSearchTerm(e.target.value); handlePageChange(1); }}
+            onClear={() => { setSearchTerm(''); handlePageChange(1); }}
+            clearLabel={tr('Xóa từ khóa', 'Clear search')}
+            placeholder={tr('Tìm theo mã phiên, mã robot, mã phiếu...', 'Search session ID, robot code, ticket...')}
+          />
         }>
           <FilterDate label={tr('Từ ngày', 'From')} value={startDate}
             onChange={(e) => { setStartDate(e.target.value); handlePageChange(1); }} />
           <FilterDate label={tr('Đến ngày', 'To')} value={endDate}
             onChange={(e) => { setEndDate(e.target.value); handlePageChange(1); }} />
-          <FilterChoices label={tr('Trạng thái bản ghi', 'Recording status')} value={recordingStatusFilter}
+          <FilterMultiChoices
+            label={tr('Trạng thái bản ghi', 'Recording status')}
+            allLabel={tr('Tất cả trạng thái', 'All Statuses')}
+            values={recordingStatusFilters}
             options={[
-              { value: 'all', label: tr('Tất cả trạng thái', 'All Statuses') },
               { value: 'ready', label: tr('Có thể xem', 'Available') },
               { value: 'saving', label: tr('Đang lưu', 'Processing') },
               { value: 'failed', label: tr('Lưu thất bại', 'Failed') },
               { value: 'none', label: tr('Không có bản ghi', 'No Recording') },
             ]}
-            onChange={(value) => { setRecordingStatusFilter(value); handlePageChange(1); }} />
+            onChange={(nextValues) => { setRecordingStatusFilters(nextValues); handlePageChange(1); }}
+          />
           {hasActiveFilters && (
-            <FilterButton onClick={handleResetFilters}>{tr('Xóa bộ lọc', 'Clear filters')}</FilterButton>
+            <FilterClearButton onClick={handleResetFilters}>
+              {tr('Xóa bộ lọc', 'Clear filters')}
+            </FilterClearButton>
           )}
         </FilterBar>
 

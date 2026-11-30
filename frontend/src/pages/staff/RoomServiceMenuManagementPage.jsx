@@ -1,31 +1,17 @@
 import {
   FilterBar,
   FilterClearButton,
-  FilterMultiSelect,
+  FilterMultiChoices,
   FilterSearch,
 } from '../../components/common/FilterBar';
-import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from '../../context/StaffLanguage';
-import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
+import {
+  CatalogConfirmDialog, CatalogDialog, CatalogFormActions, CatalogIdentity,
+  CatalogRowActions, CatalogStats, CatalogStatus, CatalogTable, CatalogTag, StaffCatalog,
+} from '../../components/dashboard/StaffCatalog';
 import { Pagination } from '../../components/common/Pagination';
 import { handleNumberInputBlockExponent } from '../../utils/numberInputHelper';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  ConciergeBell,
-  Plus,
-  RefreshCw,
-  Edit3,
-  Trash2,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  DollarSign,
-  Image as ImageIcon,
-  Tag,
-  AlertCircle,
-  Check,
-  X,
-} from 'lucide-react';
 import {
   fetchRoomServiceCatalog,
   createRoomServiceCatalogItem,
@@ -34,9 +20,8 @@ import {
   toggleRoomServiceCatalogItem,
 } from '../../services/operationsApi';
 
-export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {} }) => {
+export const RoomServiceMenuManagementPage = ({ onNotify = () => {} }) => {
   const st = useStaffText();
-  const staffName = currentUser?.full_name || currentUser?.name || 'Nhân Viên Phục Vụ Phòng';
 
   const [isLoading, setIsLoading] = useState(false);
   const [services, setServices] = useState([]);
@@ -244,426 +229,196 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
   };
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar min-h-0 bg-[#FAF8F5] p-6 lg:p-8 space-y-6 pb-28 md:pb-12">
-      {/* Top Header */}
-      <StaffPageHeader className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E8E2D9] pb-6">
-        <div>
-          <div className="flex items-center gap-3">
+    <StaffCatalog
+      title={st('Service Management')}
+      description={st('Manage room amenities, cleaning, spa and laundry services shown on the robot.')}
+      loading={isLoading}
+      onRefresh={loadServices}
+      primary={{ label: st('Add service'), onClick: handleOpenCreateModal }}
+    >
+      <CatalogStats items={[
+        { label: st('Total services'), value: stats.total },
+        { label: st('Available services'), value: stats.available },
+        { label: st('Paused services'), value: stats.paused },
+        { label: st('Complimentary services'), value: stats.free },
+      ]} />
 
-            <div>
-              <h1 className="text-2xl font-bold text-[#2C2420] tracking-tight">{st("Service Management")} </h1>
-              <p className="text-sm text-[#7D716A]">{st("Manage room amenities, cleaning, spa and laundry services shown on the robot.")} </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <RefreshButton onClick={loadServices} loading={isLoading} />
-          <button
-            onClick={handleOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[#4A3E3D] text-white rounded-xl hover:bg-[#382E2D] transition-all text-sm font-semibold shadow-sm"
-          >
-            <Plus className="w-4 h-4" />{st("New service")} </button>
-        </div>
-      </StaffPageHeader>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E2D9] shadow-sm">
-          <p className="text-xs font-medium text-[#7D716A] uppercase tracking-wider">{st("Total services")}</p>
-          <p className="text-3xl font-bold text-[#2C2420] mt-1">{stats.total}</p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E2D9] shadow-sm">
-          <p className="text-xs font-medium text-stone-700 uppercase tracking-wider">{st("Available services")}</p>
-          <p className="text-3xl font-bold text-stone-700 mt-1">{stats.available}</p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E2D9] shadow-sm">
-          <p className="text-xs font-medium text-amber-600 uppercase tracking-wider">{st("Paused services")}</p>
-          <p className="text-3xl font-bold text-amber-700 mt-1">{stats.paused}</p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E2D9] shadow-sm">
-          <p className="text-xs font-medium text-stone-700 uppercase tracking-wider">{st("Complimentary services")}</p>
-          <p className="text-3xl font-bold text-stone-700 mt-1">{stats.free}</p>
-        </div>
-      </div>
-
-      <FilterBar search={
-        <FilterSearch
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onClear={() => setSearchQuery('')}
-          clearLabel={st("Clear search")}
-          placeholder={st("Search services or descriptions...")}
-        />
-      }>
-        <FilterMultiSelect
-          label={st("Category:")}
-          allLabel={st("All categories")}
-          selectedLabel={(n) => st("{0} categories", n)}
+      <FilterBar search={<FilterSearch
+        value={searchQuery}
+        onChange={(event) => setSearchQuery(event.target.value)}
+        onClear={() => setSearchQuery('')}
+        clearLabel={st('Clear search')}
+        placeholder={st('Search services or descriptions...')}
+      />}>
+        <FilterMultiChoices
+          label={st('Category')}
+          allLabel={st('All')}
           values={selectedCategories}
-          options={CATEGORY_OPTIONS.filter((o) => o.id !== 'all').map(({ id, name }) => ({
-            value: id,
-            label: name,
-          }))}
+          options={CATEGORY_OPTIONS.filter((option) => option.id !== 'all').map(({ id, name }) => ({ value: id, label: name }))}
           onChange={setSelectedCategories}
         />
-        {(searchQuery.trim() || selectedCategories.length > 0) && (
-          <FilterClearButton
-            onClick={() => {
-              setSearchQuery('');
-              setSelectedCategories([]);
-            }}
-          >
-            {st("Clear filters")}
+        {selectedCategories.length > 0 && (
+          <FilterClearButton onClick={() => { setSearchQuery(''); setSelectedCategories([]); }}>
+            {st('Clear filters')}
           </FilterClearButton>
         )}
-        <span className="text-xs text-stone-600">{st("Showing")} {filteredServices.length} / {services.length} {st("services")}</span>
       </FilterBar>
 
-      {/* Services Table */}
-      <div className="bg-white rounded-2xl border border-[#E8E2D9] shadow-sm overflow-hidden">
-        {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center space-y-3">
-            <RefreshCw className="w-8 h-8 text-[#7D716A] animate-spin" />
-            <p className="text-sm text-[#7D716A]">{st("Loading service catalog...")}</p>
-          </div>
-        ) : filteredServices.length === 0 ? (
-          <div className="py-16 text-center space-y-3">
-            <div className="w-12 h-12 bg-[#F5EFEB] text-[#7D716A] rounded-2xl flex items-center justify-center mx-auto">
-              <ConciergeBell className="w-6 h-6" />
-            </div>
-            <p className="text-base font-semibold text-[#2C2420]">{st("No services found")}</p>
-            <p className="text-xs text-[#7D716A] max-w-sm mx-auto">{st("No services match your filters, or the catalog is empty.")} </p>
-          </div>
-        ) : (
-          <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[#E8E2D9] bg-[#FAF8F5] text-xs font-semibold text-[#7D716A] uppercase tracking-wider">
-                  <th className="py-3.5 px-4">{st("Service & description")}</th>
-                  <th className="py-3.5 px-4">{st("Category")}</th>
-                  <th className="py-3.5 px-4">{st("Price & unit")}</th>
-                  <th className="py-3.5 px-4">{st("Service time")}</th>
-                  <th className="py-3.5 px-4 text-center">{st("Status")}</th>
-                  <th className="py-3.5 px-4 text-right">{st("Actions")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E8E2D9]">
-                {paginatedServices.map((service) => (
-                  <tr key={service.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
-                    <td className="py-4 px-4">
-                      <div className="flex items-center gap-3">
-                        {service.image_url ? (
-                          <img
-                            src={service.image_url}
-                            alt={service.name}
-                            className="w-12 h-12 rounded-xl object-cover border border-[#E8E2D9] flex-shrink-0"
-                            onError={(e) => {
-                              e.target.src = 'https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?w=500&auto=format&fit=crop&q=80';
-                            }}
-                          />
-                        ) : (
-                          <div className="w-12 h-12 rounded-xl bg-[#F5EFEB] flex items-center justify-center text-[#7D716A] border border-[#E8E2D9] flex-shrink-0">
-                            <ConciergeBell className="w-5 h-5" />
-                          </div>
-                        )}
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-[#2C2420]">{service.name}</span>
-                            {service.badge && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#EAE2D8] text-[#4A3E3D] font-medium">
-                                {service.badge}
-                              </span>
-                            )}
-                          </div>
-                          {service.description && (
-                            <p className="text-xs text-[#7D716A] line-clamp-1 mt-0.5 max-w-md">
-                              {service.description}
-                            </p>
-                          )}
-                          <span className="text-[10px] font-mono text-[#A89F97] mt-0.5 block">{st("ID:")} {service.id}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
+      <CatalogTable label={st('Service Management')}
+        columns={[st('Service'), st('Category'), st('Price & unit'), st('Service time'), st('Status')]}
+        loading={isLoading} emptyMessage={st('No services match your filters, or the catalog is empty.')}
+        pagination={filteredServices.length > 0 && <Pagination currentPage={currentPage} onPageChange={setCurrentPage}
+          totalItems={filteredServices.length} pageSize={pageSize} itemName={st('services')} />}>
+        {paginatedServices.map((service) => (
+          <tr key={service.id}>
+            <th scope="row"><CatalogIdentity name={service.name} details={service.description} identifier={service.id}
+              imageUrl={service.image_url} badge={service.badge} showImage /></th>
+            <td><CatalogTag>{CATEGORY_OPTIONS.find(({ id }) => id === service.category)?.name || service.category}</CatalogTag></td>
+            <td>
+              <strong className="whitespace-nowrap">{formatCurrency(service.price)}</strong>
+              {service.unit && <div className="staff-catalog-detail">{service.unit}</div>}
+            </td>
+            <td>{service.prep_time} {st('min')}</td>
+            <td><CatalogStatus active={service.is_available} /></td>
+            <td><CatalogRowActions active={service.is_available} onToggle={() => handleToggleStatus(service)}
+              onEdit={() => handleOpenEditModal(service)} onRemove={() => setDeleteConfirm(service)} /></td>
+          </tr>
+        ))}
+      </CatalogTable>
 
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5EFEB] text-xs font-medium text-[#4A3E3D]">
-                        {service.category === 'bath' && st("Towels & amenities")}
-                        {service.category === 'spa' && st("In-room massage")}
-                        {service.category === 'bedding' && st("Pillows & blankets")}
-                        {service.category === 'housekeeping' && st("Room cleaning")}
-                        {service.category === 'laundry' && st("Laundry")}
-                        {!['bath', 'spa', 'bedding', 'housekeeping', 'laundry'].includes(service.category) && service.category}
-                      </span>
-                    </td>
-
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <div className="font-semibold text-[#2C2420]">
-                        {formatCurrency(service.price)}
-                      </div>
-                      <div className="text-xs text-[#7D716A]">{service.unit}</div>
-                    </td>
-
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 text-xs text-[#635750]">
-                        <Clock className="w-3.5 h-3.5 text-[#7D716A]" />
-                        <span>{service.prep_time} {st("min")}</span>
-                      </div>
-                    </td>
-
-                    <td className="py-4 px-4 text-center whitespace-nowrap">
-                      <button
-                        onClick={() => handleToggleStatus(service)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                          service.is_available
-                            ? 'bg-stone-100 text-stone-700 hover:bg-stone-100 border border-stone-300'
-                            : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                        }`}
-                        title={st("Toggle service availability")}
-                      >
-                        {service.is_available ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5" />{st("Available")} </>
-                        ) : (
-                          <>
-                            <XCircle className="w-3.5 h-3.5" />{st("Paused")} </>
-                        )}
-                      </button>
-                    </td>
-
-                    <td className="py-4 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleOpenEditModal(service)}
-                          className="p-1.5 rounded-lg text-[#635750] hover:text-[#2C2420] hover:bg-[#F5EFEB] transition-all"
-                          title={st("Edit service")}
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setDeleteConfirm(service)}
-                          className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-all"
-                          title={st("Delete service")}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pagination
-            currentPage={currentPage}
-            totalItems={filteredServices.length}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            itemName={st('services')}
-          />
-          </>
-        )}
-      </div>
-
-      {/* Modal: Thêm / Sửa Dịch Vụ */}
       {serviceModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E8E2D9] max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between p-6 border-b border-[#E8E2D9]">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-[#F5EFEB] text-[#4A3E3D] rounded-xl">
-                  <ConciergeBell className="w-5 h-5" />
-                </div>
-                <h2 className="text-lg font-bold text-[#2C2420]">
-                  {editingService ? st("Edit room service") : st("Add room service")}
-                </h2>
-              </div>
-              <button
-                onClick={() => setServiceModalOpen(false)}
-                className="p-1 text-[#7D716A] hover:text-[#2C2420] rounded-lg hover:bg-[#F5EFEB] transition-all"
-              >
-                <X className="w-5 h-5" />
-              </button>
+        <CatalogDialog title={st(editingService ? "Edit room service" : "Add service")}
+          onClose={() => setServiceModalOpen(false)} busy={isSubmitting}>
+          <form onSubmit={handleSaveService} className="staff-catalog-form space-y-4">
+            <div>
+              <label htmlFor="room-service-formData-name" className="block mb-1">{st("Service / amenity name")} <span className="text-rose-500">*</span>
+              </label>
+              <input id="room-service-formData-name"
+                type="text"
+                required
+                placeholder={st("e.g. Premium bath towel, Swedish full-body massage...")}
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
             </div>
 
-            <form onSubmit={handleSaveService} className="p-6 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Service / amenity name")} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder={st("e.g. Premium bath towel, Swedish full-body massage...")}
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Service category")} </label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                  >
-                    <option value="bath">{st("Room towels & amenities")}</option>
-                    <option value="spa">{st("In-room massage & treatments")}</option>
-                    <option value="bedding">{st("Extra pillows & blankets")}</option>
-                    <option value="housekeeping">{st("Room cleaning & freshening")}</option>
-                    <option value="laundry">{st("Laundry & garment care")}</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Unit")} </label>
-                  <input
-                    type="text"
-                    placeholder={st("Item, set, 60-minute session, visit...")}
-                    value={formData.unit}
-                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Unit price (VND)")} <span className="text-xs text-[#7D716A]">{st("(0 = Complimentary)")}</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1000"
-                    value={formData.price}
-                    onKeyDown={(e) => handleNumberInputBlockExponent(e)}
-                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Preparation time (minutes)")} </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="300"
-                    value={formData.prep_time}
-                    onKeyDown={(e) => handleNumberInputBlockExponent(e, { allowDecimal: false })}
-                    onChange={(e) => setFormData({ ...formData, prep_time: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Badge")} </label>
-                  <input
-                    type="text"
-                    placeholder={st("Complimentary, Popular, Recommended, Premium...")}
-                    value={formData.badge}
-                    onChange={(e) => setFormData({ ...formData, badge: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Display order")} </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.display_order}
-                    onKeyDown={(e) => handleNumberInputBlockExponent(e, { allowDecimal: false })}
-                    onChange={(e) => setFormData({ ...formData, display_order: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Image URL")} </label>
-                <input
-                  type="url"
-                  placeholder="https://images.unsplash.com/..."
-                  value={formData.image_url}
-                  onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#4A3E3D] mb-1">{st("Description")} </label>
-                <textarea
-                  rows="3"
-                  placeholder={st("Describe the service, materials or preparation process...")}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full px-3.5 py-2 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420] resize-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="modal_is_available"
-                  checked={formData.is_available}
-                  onChange={(e) => setFormData({ ...formData, is_available: e.target.checked })}
-                  className="w-4 h-4 text-[#4A3E3D] rounded border-[#DDD5CA] focus:ring-[#4A3E3D]"
-                />
-                <label htmlFor="modal_is_available" className="text-sm font-medium text-[#2C2420] select-none cursor-pointer">{st("Make this service available to guests")} </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E8E2D9]">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setServiceModalOpen(false)}
-                  className="px-4 py-2 border border-[#DDD5CA] rounded-xl text-sm font-medium text-[#635750] hover:bg-[#F5EFEB] transition-all disabled:opacity-50"
-                >{st("Cancel")} </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 bg-[#4A3E3D] text-white rounded-xl text-sm font-semibold hover:bg-[#382E2D] transition-all shadow-sm disabled:opacity-50 flex items-center gap-2"
+                <label htmlFor="room-service-formData-category" className="block mb-1">{st("Service category")} </label>
+                <select id="room-service-formData-category"
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 >
-                  {isSubmitting && <RefreshCw className="w-4 h-4 animate-spin" />}
-                  {editingService ? (isSubmitting ? st("Saving...") : st("Save changes")) : (isSubmitting ? st("Adding...") : st("Add service"))}
-                </button>
+                  <option value="bath">{st("Room towels & amenities")}</option>
+                  <option value="spa">{st("In-room massage & treatments")}</option>
+                  <option value="bedding">{st("Extra pillows & blankets")}</option>
+                  <option value="housekeeping">{st("Room cleaning & freshening")}</option>
+                  <option value="laundry">{st("Laundry & garment care")}</option>
+                </select>
               </div>
-            </form>
-          </div>
-        </div>
+
+              <div>
+                <label htmlFor="room-service-formData-unit" className="block mb-1">{st("Unit")} </label>
+                <input id="room-service-formData-unit"
+                  type="text"
+                  placeholder={st("Item, set, 60-minute session, visit...")}
+                  value={formData.unit}
+                  onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="room-service-formData-price" className="block mb-1">{st("Unit price (VND)")} <span className="text-xs text-stone-600">{st("(0 = Complimentary)")}</span>
+                </label>
+                <input id="room-service-formData-price"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  value={formData.price}
+                  onKeyDown={(e) => handleNumberInputBlockExponent(e)}
+                  onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="room-service-formData-prep_time" className="block mb-1">{st("Preparation time (minutes)")} </label>
+                <input id="room-service-formData-prep_time"
+                  type="number"
+                  min="1"
+                  max="300"
+                  value={formData.prep_time}
+                  onKeyDown={(e) => handleNumberInputBlockExponent(e, { allowDecimal: false })}
+                  onChange={(e) => setFormData({ ...formData, prep_time: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="room-service-formData-badge" className="block mb-1">{st("Badge")} </label>
+                <input id="room-service-formData-badge"
+                  type="text"
+                  placeholder={st("Complimentary, Popular, Recommended, Premium...")}
+                  value={formData.badge}
+                  onChange={(e) => setFormData({ ...formData, badge: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="room-service-formData-display_order" className="block mb-1">{st("Display order")} </label>
+                <input id="room-service-formData-display_order"
+                  type="number"
+                  min="1"
+                  value={formData.display_order}
+                  onKeyDown={(e) => handleNumberInputBlockExponent(e, { allowDecimal: false })}
+                  onChange={(e) => setFormData({ ...formData, display_order: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="room-service-formData-image_url" className="block mb-1">{st("Image URL")} </label>
+              <input id="room-service-formData-image_url"
+                type="url"
+                placeholder="https://images.unsplash.com/..."
+                value={formData.image_url}
+                onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="room-service-formData-description" className="block mb-1">{st("Description")} </label>
+              <textarea id="room-service-formData-description"
+                rows="3"
+                placeholder={st("Describe the service, materials or preparation process...")}
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="checkbox"
+                id="modal_is_available"
+                checked={formData.is_available}
+                onChange={(e) => setFormData({ ...formData, is_available: e.target.checked })}
+                className="h-4 w-4"
+              />
+              <label htmlFor="modal_is_available" className="select-none cursor-pointer">{st("Make this service available to guests")} </label>
+            </div>
+            <CatalogFormActions onCancel={() => setServiceModalOpen(false)} busy={isSubmitting}
+              saveLabel={editingService ? undefined : st("Add service")} />
+          </form>
+        </CatalogDialog>
       )}
 
-      {/* Modal: Xác Nhận Xóa */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E8E2D9] max-w-md w-full p-6 space-y-4 shadow-2xl animate-in fade-in zoom-in-95">
-            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
-              <Trash2 className="w-6 h-6" />
-            </div>
-            <div className="text-center space-y-1">
-              <h3 className="text-lg font-bold text-[#2C2420]">{st("Delete room service")}</h3>
-              <p className="text-sm text-[#7D716A]">{st("Are you sure you want to delete")}{' '}
-                <span className="font-semibold text-[#2C2420]">"{deleteConfirm.name}"</span>{st("? This service will no longer appear on the robot or guest app.")} </p>
-            </div>
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="px-4 py-2 border border-[#DDD5CA] rounded-xl text-sm font-medium text-[#635750] hover:bg-[#F5EFEB] transition-all"
-              >{st("Cancel")} </button>
-              <button
-                onClick={handleDeleteService}
-                className="px-5 py-2 bg-rose-600 text-white rounded-xl text-sm font-semibold hover:bg-rose-700 transition-all shadow-sm"
-              >{st("Confirm deletion")} </button>
-            </div>
-          </div>
-        </div>
+        <CatalogConfirmDialog title={st("Delete {0}?", deleteConfirm.name)}
+          message={st("This service will no longer appear on the robot or guest app.")}
+          onClose={() => setDeleteConfirm(null)} onConfirm={handleDeleteService} />
       )}
-    </div>
+    </StaffCatalog>
   );
 };
-

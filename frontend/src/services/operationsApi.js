@@ -338,17 +338,11 @@ export const createMaintenanceRequest = async (requestData) => {
   return result;
 };
 
-export const updateMaintenanceStatus = async (requestId, status, assignedTo = null) => {
-  return await fetchWithFallback(
+export const updateMaintenanceStatus = (requestId, status) => {
+  return fetchWithFallback(
     `${BASE_URL}/maintenance/requests/${encodeURIComponent(requestId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status,
-        assigned_to: assignedTo,
-      }),
-    },
-    { id: requestId, status, assigned_to: assignedTo }
+    { method: 'PATCH', body: JSON.stringify({ status }) },
+    null
   );
 };
 
@@ -374,82 +368,33 @@ export const fetchMaintenanceRequestById = async (requestId) => {
   );
 };
 
-export const fetchMaintenanceCatalog = async ({ category = null, is_active = null } = {}) => {
-  try {
-    const params = new URLSearchParams();
-    if (category) params.append('category', category);
-    if (is_active !== null && is_active !== undefined) params.append('is_active', is_active);
-    const qs = params.toString() ? `?${params.toString()}` : '';
-    return await fetchWithFallback(`${BASE_URL}/maintenance/catalog${qs}`, {}, []);
-  } catch (error) {
-    console.warn('[OperationsAPI] Error fetching maintenance catalog:', error.message);
-    return [];
-  }
+export const fetchMaintenanceCatalog = ({ category = null, is_active = null } = {}) => {
+  const query = new URLSearchParams();
+  if (category) query.set('category', category);
+  if (is_active != null) query.set('is_active', is_active);
+  const qs = query.toString();
+  return fetchWithFallback(`${BASE_URL}/maintenance/catalog${qs ? '?' + qs : ''}`);
 };
 
-export const createMaintenanceCatalogItem = async (itemData) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(itemData),
-      },
-      { id: `MNT-${Date.now()}`, ...itemData, is_active: true }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error creating maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const createMaintenanceCatalogItem = (itemData) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog`,
+  { method: 'POST', body: JSON.stringify(itemData) }
+);
 
-export const updateMaintenanceCatalogItem = async (itemId, updateData) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updateData),
-      },
-      { id: itemId, ...updateData }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error updating maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const updateMaintenanceCatalogItem = (itemId, itemData) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
+  { method: 'PUT', body: JSON.stringify(itemData) }
+);
 
-export const deleteMaintenanceCatalogItem = async (itemId) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
-      {
-        method: 'DELETE',
-      },
-      { message: 'Deleted', id: itemId }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error deleting maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const deleteMaintenanceCatalogItem = (itemId) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
+  { method: 'DELETE' }
+);
 
-export const toggleMaintenanceCatalogItem = async (itemId) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}/toggle`,
-      {
-        method: 'PATCH',
-      },
-      { id: itemId, is_active: true }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error toggling maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const toggleMaintenanceCatalogItem = (itemId) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}/toggle`,
+  { method: 'PATCH' }
+);
 
 export const fetchRoomMaintenanceStatus = async (roomNumber) => {
   try {
@@ -514,10 +459,10 @@ export const updateGenericRequestStatus = async (ticketId, status, assignedTo = 
       method: 'PATCH',
       body: JSON.stringify({
         status,
-        assigned_to: assignedTo,
+        ...(assignedTo != null && { assigned_to: assignedTo }),
       }),
     },
-    { success: true, id: ticketId, status }
+    null
   );
 };
 

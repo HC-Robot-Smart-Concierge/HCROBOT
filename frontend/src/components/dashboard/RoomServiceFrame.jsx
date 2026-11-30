@@ -106,6 +106,7 @@ export function RoomServiceFrame({ activeMenu, onSelectMenu, currentUser, onLogo
               </div>}
               {portal === 'room_service' && navButton('RoomServiceMenu', t('menuRoomServiceMenu'))}
               {portal === 'kitchen' && navButton('KitchenMenu', t('menuKitchenMenu'))}
+              {portal === 'maintenance' && navButton('MaintenanceCatalog', t('menuMaintenanceCatalog'))}
             </>
           )}
         </nav>

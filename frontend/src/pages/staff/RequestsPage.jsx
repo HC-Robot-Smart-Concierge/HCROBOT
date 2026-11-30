@@ -26,9 +26,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
   const st = useStaffText();
   const { t, language } = useLanguage();
   const lt = (value) => localizeRequestText(value, language);
-  const staffName = currentUser?.full_name || currentUser?.name || 'Elena Rossi';
   const staffDept = currentUser?.department || 'F&B';
-  const staffId = currentUser?.id || currentUser?.username || 'user';
 
   const [statusFilters, setStatusFilters] = useState([]);
   const [deptFilters, setDeptFilters] = useState([]);
@@ -39,60 +37,14 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  // Consolidated initial hotel requests
-  const [requests, setRequests] = useState([
-    {
-      id: 'REQ-1042',
-      department: 'F&B',
-      title: 'Club Sandwich & Truffle Fries (x2), Artisan Cola (x2)',
-      location: 'ROOM 412',
-      guestName: 'Mr. John Smith',
-      status: 'Pending',
-      time: '4 mins ago',
-      assignedTo: null,
-      notes: 'No mayo on one sandwich, please.',
-    },
-    {
-      id: 'REQ-RS-1042',
-      department: 'Room Service',
-      title: 'Spill cleanup required (Wine spill on carpet)',
-      location: 'ROOM 502',
-      guestName: 'Mr. John Smith',
-      status: 'Pending',
-      time: '10:15 AM',
-      assignedTo: null,
-      notes: 'Guest requested carpet cleaning.',
-    },
-    {
-      id: 'REQ-BS-501',
-      department: 'Bell Services',
-      title: 'Luggage Pickup',
-      location: 'ROOM 402',
-      guestName: 'Mr. Aris Thorne',
-      status: 'Pending',
-      time: '09:30 AM',
-      assignedTo: null,
-      notes: '4 large suitcases + 2 garment bags.',
-    },
-    {
-      id: 'REQ-MN-401',
-      department: 'Maintenance',
-      title: 'Plumbing Leak near bathroom sink',
-      location: 'ROOM 412',
-      guestName: 'Guest in 412',
-      status: 'Pending',
-      time: '10 mins ago',
-      assignedTo: null,
-      notes: 'Water pooling on bathroom tile.',
-    },
-  ]);
+  const [requests, setRequests] = useState([]);
 
   // Load from database on mount
   const loadRequestsFromDb = async () => {
     setIsLoading(true);
     try {
       const data = await fetchUnifiedRequests();
-      if (data && Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setRequests(data);
       }
     } catch (err) {
@@ -126,9 +78,6 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
               ...r,
               status: updated.status || r.status,
               progress: updated.progress !== undefined ? updated.progress : r.progress,
-              assignedTo: updated.assigned_to || updated.assigned_staff_name || r.assignedTo,
-              assigned_to: updated.assigned_to || updated.assigned_staff_name || r.assigned_to,
-              assigned_staff_name: updated.assigned_staff_name || r.assigned_staff_name,
             };
           }
           return r;
@@ -195,38 +144,6 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     userFullNameLower.includes('phục vụ phòng') ||
     userFullNameLower.includes('room service');
 
-  // Phân quyền chặt chẽ theo từng giai đoạn (Stage-based Authorization):
-  // - Bước 1 (Khách đặt -> Chuyển sang bếp): CHỈ Room Service (hoặc Executive/Admin)
-  // - Bước 2 (Đã chuyển bếp -> Bếp nhận nấu): CHỈ Kitchen / Đầu Bếp (hoặc Executive/Admin)
-  // - Bước 3 (Bếp đang nấu -> Món đã nấu xong): CHỈ Kitchen / Đầu Bếp (hoặc Executive/Admin)
-  // - Bước 4 (Món đã nấu xong -> Lấy món & giao phòng): CHỈ Room Service (hoặc Executive/Admin)
-  // Helper to check if task is assigned to current user
-  const isTaskAssignedToMe = (r) => {
-    if (!r) return false;
-    const assigned =
-      r.assignedTo ||
-      r.assigned_to ||
-      r.assigned_staff_name ||
-      r.assignedStaff ||
-      r.staffName ||
-      r.staff_name;
-    if (!assigned) return false;
-    const assignedNorm = String(assigned).toLowerCase().trim();
-    const staffNameNorm = String(staffName || '').toLowerCase().trim();
-    const curNameNorm = String(currentUser?.name || '').toLowerCase().trim();
-    const curFullNameNorm = String(currentUser?.full_name || '').toLowerCase().trim();
-    const curUserNorm = String(currentUser?.username || '').toLowerCase().trim();
-
-    return (
-      assignedNorm === staffNameNorm ||
-      (curNameNorm && assignedNorm === curNameNorm) ||
-      (curFullNameNorm && assignedNorm === curFullNameNorm) ||
-      (curUserNorm && assignedNorm === curUserNorm)
-    );
-  };
-
-  // Helper to determine if a request is a direct Room Service request (Towels, Amenities, Massage, Cleaning, etc.)
-  // Direct Room Service does NOT go through Kitchen!
   const isDirectServiceOrder = (r) => {
     if (!r) return false;
     if (r.is_service_request === true || r.extra_data?.is_service_request === true) return true;
@@ -263,33 +180,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     );
   };
 
-  // Helper to get unified handler name for both list view and detail modal
-  const getTaskHandlerName = (r) => {
-    if (!r) return staffName;
-    return (
-      r.assignedTo ||
-      r.assigned_to ||
-      r.assigned_staff_name ||
-      r.assignedStaff ||
-      r.staffName ||
-      r.staff_name ||
-      r.completedBy ||
-      r.completed_by ||
-      staffName
-    );
-  };
-
-  // Phân quyền chặt chẽ theo từng giai đoạn (Stage-based Authorization):
-  // - Đơn Dịch Vụ Phòng Trực Tiếp (4 bước):
-  //   + Bước 1 (Chờ Tiếp Nhận -> Tiếp Nhận): Room Service
-  //   + Bước 2 (Đang Chuẩn Bị -> Giao Lên Phòng): Room Service
-  //   + Bước 3 (Đang Giao Phòng -> Xác Nhận Đã Giao): Room Service
-  // - Đơn Món Ăn Bếp (6 bước):
-  //   + Bước 1 (Khách đặt -> Chuyển sang bếp): CHỈ Room Service (hoặc Executive/Admin)
-  //   + Bước 2 (Đã chuyển bếp -> Bếp nhận nấu): CHỈ Kitchen / Đầu Bếp (hoặc Executive/Admin)
-  //   + Bước 3 (Bếp đang nấu -> Món đã nấu xong): CHỈ người nhận request (đầu bếp phụ trách) mới được bấm!
-  //   + Bước 4 (Món đã nấu xong -> Lấy món & giao phòng): CHỈ Room Service (hoặc Executive/Admin)
-  //   + Bước 5 (Đang giao phòng -> Xác nhận đã giao): CHỈ Room Service (hoặc Executive/Admin)
+  // The department owns each stage of the service workflow.
   const canUserActOnStage = (step, req = null, isDirectSvc = false) => {
     if (isExecutive) return true; // Quản lý khách sạn có quyền can thiệp/kiểm thử toàn trình
 
@@ -317,8 +208,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return isKitchenStaff || isRoomServiceStaff;
     }
     if (step === 3) {
-      // Bếp nấu xong -> Món đã nấu xong: CHỈ người nhận request mới được bấm!
-      return isKitchenStaff && isTaskAssignedToMe(req);
+        return isKitchenStaff;
     }
     if (step === 4 || step === 5) {
       // Bếp nấu xong -> Bếp hoặc Room Service lấy món đi giao và xác nhận hoàn tất
@@ -529,7 +419,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       nextIcon: null,
       actionBtnClass: '',
       deptNote: st("Order fulfilled"),
-      roleBadge: st("Complete task"),
+      roleBadge: st("Room Service"),
     };
   };
 
@@ -610,7 +500,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       nextIcon: null,
       actionBtnClass: '',
       deptNote: st("Room service completed"),
-      roleBadge: st("Complete task"),
+      roleBadge: st("Room Service"),
     };
   };
 
@@ -638,61 +528,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     return false;
   };
 
-  // Base list scoped to department & task visibility rules:
-  // - Phương án 2 (Tách biệt hàng đợi Bếp & Room Service):
-  //   + Đơn Dịch Vụ Phòng Trực Tiếp (Khăn tắm, Massage, Dọn phòng...):
-  //     * Bếp (isKitchenStaff): ẨN HOÀN TOÀN khỏi hàng đợi của Bếp!
-  //     * Room Service: Tiếp nhận (step 1), Chuẩn bị & Giao phòng (step 2, 3), Hoàn tất (step 4).
-  //   + Đơn Món Ăn Bếp (Kitchen):
-  //     * Bước 1 (Khách Đặt): Chưa chuyển bếp -> Bếp không thấy.
-  //     * Bước 2 (Đã Chuyển Bếp): Chờ nhận nấu -> Hiển thị cho tất cả đầu bếp để nhận việc.
-  //     * Bước 3 (Bếp Đang Nấu): Đã có người nhận -> Ẩn đối với người khác (!isTaskAssignedToMe), chỉ người nhận mới thấy.
-  //     * Bước 4, 5 (Món Xong / Đang Giao): Ẩn đối với người khác, người nấu vẫn có thể theo dõi.
-  //     * Bước 6 (Đã Hoàn Tất): Hiển thị bình thường trong lịch sử đơn hàng.
-  //   + Room Service: Quản lý tiếp nhận (step 1) và giao phòng (step 4, 5).
-  const deptScopedRequests = requests.filter((r) => {
-    if (!isExecutive && !isDeptMatch(r.department, staffDept)) {
-      return false;
-    }
-
-    if (!isExecutive) {
-      // 1. Đơn dịch vụ buồng phòng trực tiếp (Không qua Bếp)
-      if (isDirectServiceOrder(r)) {
-        if (isKitchenStaff) {
-          return false; // Bếp không nhận và không thấy đơn dịch vụ phòng!
-        }
-        const stage = getDirectServiceStage(r.status);
-        if ((stage.step === 2 || stage.step === 3) && !isTaskAssignedToMe(r)) {
-          return false;
-        }
-        return true;
-      }
-
-      // 2. Đơn món ăn ẩm thực (Qua Bếp)
-      if (isFoodOrder(r)) {
-        if (!isKitchenStaff) {
-          // Room Service hoặc các bộ phận khác TUYỆT ĐỐI KHÔNG nhận và KHÔNG thấy đơn món ăn của Bếp!
-          return false;
-        }
-        const stage = getFoodOrderStage(r.status);
-        // Bước 3: Bếp đang nấu -> Đã có người nhận, ẩn khỏi người KHÁC (!isTaskAssignedToMe)
-        if (stage.step === 3 && !isTaskAssignedToMe(r)) {
-          return false;
-        }
-        // Bước 4, 5: Món xong / Giao phòng -> Ẩn khỏi người KHÁC (!isTaskAssignedToMe)
-        if ((stage.step === 4 || stage.step === 5) && !isTaskAssignedToMe(r)) {
-          return false;
-        }
-      } else {
-        // Đơn thông thường (Non-Food, Housekeeping, Bell, MNT...):
-        // Khi task đã có người nhận (In Progress) mà KHÔNG PHẢI TÔI NHẬN -> Ẩn khỏi Requests!
-        if (isTaskInProgress(r) && !isTaskAssignedToMe(r)) {
-          return false;
-        }
-      }
-    }
-
-    return true;
+  const deptScopedRequests = requests.filter((request) => {
+    if (isExecutive) return true;
+    if (!isDeptMatch(request.department, staffDept)) return false;
+    if (isDirectServiceOrder(request)) return !isKitchenStaff;
+    return !isFoodOrder(request) || isKitchenStaff;
   });
 
   // Helper phân loại trạng thái theo vai trò người dùng (Bếp vs Room Service/Khác)
@@ -809,66 +649,16 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     currentPage * pageSize
   );
 
-  // Giới hạn nhiệm vụ đang xử lý (Cho phép nhận tối đa 3 đơn cùng lúc)
-  const MAX_CONCURRENT_TASKS = 3;
-  const myActiveTasks = requests.filter((r) => {
-    if (!isTaskAssignedToMe(r)) return false;
-    if (isTaskCompleted(r)) return false;
-    if ((isKitchenStaff || r?.department === 'Kitchen' || r?.department === 'DEP-KITCHEN') && isFoodOrder(r)) {
-      const stage = getKitchenOrderStage(r.status);
-      return stage.step === 2;
-    }
-    if (isDirectServiceOrder(r)) {
-      const stage = getDirectServiceStage(r.status);
-      return stage.step === 2 || stage.step === 3;
-    }
-    return isTaskInProgress(r);
-  });
-  const activeTaskCount = myActiveTasks.length;
-  const isTaskLimitReached = activeTaskCount >= MAX_CONCURRENT_TASKS;
-
-  // Action: Transition task to next status in workflow -> Persists to Database
   const handleUpdateTaskStatus = async (reqId, nextStatus) => {
-    const targetReq = requests.find((r) => r.id === reqId);
-    // Nếu là bước nhận đơn mới (từ Chờ Tiếp Nhận) và đã đạt giới hạn 3 đơn
-    if (targetReq && isTaskPending(targetReq) && isTaskLimitReached) {
-      onNotify(
-        st("You have {0}/{1} active orders ({2}). Complete or deliver an order before accepting more.", activeTaskCount, MAX_CONCURRENT_TASKS, myActiveTasks.map((t) => '#' + t.id).join(', '))
-      );
+    const response = await updateGenericRequestStatus(reqId, nextStatus);
+    if (!response?.success) {
+      onNotify(st('Could not update the request. Please try again.'));
       return;
     }
-
-    const isCompletedStatus =
-      nextStatus.toLowerCase() === 'completed' ||
-      nextStatus.toLowerCase() === 'delivered' ||
-      nextStatus.toLowerCase() === 'done';
-
-    // Khi nhận việc mới (chuyển sang Cooking, Delivering, hoặc In Progress), gán chính xác người thực hiện
-    const isNewClaimOrAssign =
-      nextStatus.toLowerCase() === 'cooking' ||
-      nextStatus.toLowerCase() === 'delivering' ||
-      nextStatus.toLowerCase() === 'in progress';
-
-    const finalAssignedTo = isNewClaimOrAssign ? staffName : (targetReq?.assignedTo || staffName);
-
-    // 1. Optimistic UI update
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id === reqId
-          ? {
-              ...r,
-              status: nextStatus,
-              assignedTo: finalAssignedTo,
-              assigned_to: finalAssignedTo,
-              assigned_staff_name: finalAssignedTo,
-              completed_by: isCompletedStatus ? staffName : r.completed_by,
-            }
-          : r
-      )
-    );
-
-    // 2. Call backend API to persist in PostgreSQL database
-    await updateGenericRequestStatus(reqId, nextStatus, finalAssignedTo);
+    setRequests((previous) => previous.map((request) =>
+      request.id === reqId ? { ...request, status: nextStatus } : request
+    ));
+    setSelectedDetailReq((previous) => previous?.id === reqId ? { ...previous, status: nextStatus } : previous);
 
     const statusMessages = {
       'Sent to Kitchen': st("Request #{0} sent to the kitchen.", reqId),
@@ -881,15 +671,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     onNotify(statusMessages[nextStatus] || st("Request #{0} updated: {1}", reqId, nextStatus));
   };
 
-  // Action: Self-Claim Request -> Persists to Database with Max-3 Tasks Guard
   const handleClaim = async (reqId) => {
-    if (isTaskLimitReached) {
-      onNotify(
-        st("You have {0}/{1} active requests ({2}). Complete a task before accepting more.", activeTaskCount, MAX_CONCURRENT_TASKS, myActiveTasks.map((t) => '#' + t.id).join(', '))
-      );
-      return;
-    }
-
     const req = requests.find((r) => r.id === reqId);
     if (isFoodOrder(req)) {
       await handleUpdateTaskStatus(reqId, 'Sent to Kitchen');
@@ -913,7 +695,6 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       guestName: 'Guest / Staff Reported',
       status: 'Pending',
       time: 'Just now',
-      assignedTo: null,
       notes: newReq.notes || '',
     };
     setRequests([created, ...requests]);
@@ -963,18 +744,6 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="staff-header-details flex items-center gap-2 text-xs font-bold text-stone-700 bg-white px-4 py-2 rounded-full border border-[#DDD8CE] shadow-sm">
-              <span>{st("On duty:")} {staffName}</span>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  isTaskLimitReached
-                    ? 'bg-[#262626] text-white border border-[#262626]'
-                    : 'bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]'
-                }`}
-              >{st("Active:")} {activeTaskCount}/{MAX_CONCURRENT_TASKS}
-              </span>
-            </div>
-
             {isExecutive && (
               <button
                 onClick={() => setIsNewModalOpen(true)}
@@ -1048,8 +817,6 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                 const isPending = isTaskPending(req);
                 const isInProgress = isTaskInProgress(req);
                 const isCompleted = isTaskCompleted(req);
-                const isMine = isTaskAssignedToMe(req);
-                const handlerName = getTaskHandlerName(req);
                 const isDirectSvc = isDirectServiceOrder(req);
                 const isFood = !isDirectSvc && isFoodOrder(req);
                 const isKitchenOrder = (isKitchenStaff || req.department === 'Kitchen' || req.department === 'DEP-KITCHEN') && isFood;
@@ -1121,7 +888,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                               {stage.label}
                             </span>
                             {stage.roleBadge && stage.step < currentSteps.length && (
-                              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold border border-stone-200">{st("Assigned to:")} {stage.roleBadge}
+                              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold border border-stone-200">{st("Department:")} {stage.roleBadge}
                               </span>
                             )}
                           </>
@@ -1262,9 +1029,9 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         ) : isPending ? (
                           st("Awaiting acceptance")
                         ) : isInProgress ? (
-                          st("In progress: {0}", handlerName)
+                          st("In Progress")
                         ) : (
-                          st("Completed by: {0}", handlerName)
+                          st("Completed")
                         )}
                       </span>
 
@@ -1274,33 +1041,12 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                           canUserActOnStage(stage.step, req, isDirectSvc) ? (
                             <div className="flex items-center gap-1.5">
                               <button
-                                onClick={() => {
-                                  if (stage.step === 1 && isTaskLimitReached) {
-                                    onNotify(
-                                      st("You have {0}/{1} active orders ({2}). Complete or deliver an order before accepting more.", activeTaskCount, MAX_CONCURRENT_TASKS, myActiveTasks.map((t) => '#' + t.id).join(', '))
-                                    );
-                                    return;
-                                  }
-                                  handleUpdateTaskStatus(req.id, stage.nextStatus);
-                                }}
-                                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer active:scale-95 flex items-center gap-1.5 ${
-                                  stage.step === 1 && isTaskLimitReached
-                                    ? 'bg-stone-200 text-stone-500 hover:bg-stone-300 border border-stone-300'
-                                    : stage.actionBtnClass
-                                }`}
-                                title={
-                                  stage.step === 1 && isTaskLimitReached
-                                    ? st("Maximum of {0} concurrent orders reached ({1}/{2})", MAX_CONCURRENT_TASKS, activeTaskCount, MAX_CONCURRENT_TASKS)
-                                    : stage.deptNote
-                                }
+                                onClick={() => handleUpdateTaskStatus(req.id, stage.nextStatus)}
+                                className={'px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ' + stage.actionBtnClass}
+                                title={stage.deptNote}
                               >
                                 {stage.nextIcon && <stage.nextIcon className="w-3.5 h-3.5" />}
                                 <span>{stage.nextActionName}</span>
-                                {stage.step === 1 && isTaskLimitReached && (
-                                  <span className="text-[10px] ml-1 bg-stone-300/80 px-1.5 py-0.2 rounded-full text-stone-700">
-                                    {activeTaskCount}/{MAX_CONCURRENT_TASKS}
-                                  </span>
-                                )}
                               </button>
                             </div>
                           ) : (
@@ -1319,13 +1065,9 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                               ) : stage.step === 3 ? (
                                 <span
                                   className="px-3 py-1.5 rounded-full bg-[#F2EFE9] text-[#262626] text-[11px] font-bold border border-[#BFBFBD] flex items-center gap-1.5 select-none shadow-2xs"
-                                  title={
-                                    isKitchenStaff
-                                      ? st("This order is assigned to {0}. Only {1} can mark it ready.", handlerName, handlerName)
-                                      : st("The kitchen is preparing the food and will notify Room Service when it is ready.")
-                                  }
+                                  title={st("The kitchen is preparing the food and will notify Room Service when it is ready.")}
                                 >
-                                  <span>{isKitchenStaff ? st("Prepared by: {0}", handlerName) : st("Kitchen is cooking...")}</span>
+                                  <span>{st("Kitchen is cooking...")}</span>
                                 </span>
                               ) : stage.step === 4 ? (
                                 <span
@@ -1360,28 +1102,14 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         {!isMultiStep && isPending && (
                           <button
                             onClick={() => handleClaim(req.id)}
-                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer active:scale-95 ${
-                              isTaskLimitReached
-                                ? 'bg-stone-200 text-stone-500 hover:bg-stone-300 border border-stone-300'
-                                : 'bg-[#18181B] hover:bg-black text-white'
-                            }`}
-                            title={
-                              isTaskLimitReached
-                                ? st("You have {0}/{1} active tasks ({2}). Complete one before accepting more.", activeTaskCount, MAX_CONCURRENT_TASKS, myActiveTasks.map((t) => '#' + t.id).join(', '))
-                                : st("Claim this request")
-                            }
+                            className="rounded-lg bg-[#262626] px-4 py-1.5 text-xs font-semibold text-white hover:bg-black"
                           >
-                            <span>{st("Claim task")}</span>
-                            {isTaskLimitReached && (
-                              <span className="text-[10px] ml-1 bg-stone-300 px-1.5 py-0.2 rounded-full text-stone-700">
-                                {activeTaskCount}/{MAX_CONCURRENT_TASKS}
-                              </span>
-                            )}
+                            {st("Accept request")}
                           </button>
                         )}
 
                         {/* 3. Standard Non-Food: Complete button */}
-                        {!isMultiStep && isInProgress && (isMine || isExecutive) && (
+                        {!isMultiStep && isInProgress && (
                           <button
                             onClick={() => handleMarkCompleted(req.id)}
                             className="px-4 py-1.5 rounded-full bg-[#262626] hover:bg-black text-white text-xs font-bold transition-all shadow-sm cursor-pointer active:scale-95"
@@ -1518,7 +1246,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         {modalStage.label}
                       </span>
                       {modalStage.roleBadge && (
-                        <span className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 font-semibold text-[11px] border border-stone-200">{st("Assigned to:")} {modalStage.roleBadge}
+                        <span className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 font-semibold text-[11px] border border-stone-200">{st("Department:")} {modalStage.roleBadge}
                         </span>
                       )}
                     </>
@@ -1672,12 +1400,6 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-stone-700">
                     <div>
-                      <span className="text-stone-500 text-[11px] block">{st("Assigned staff:")}</span>
-                      <span className="font-bold text-stone-900 text-xs">
-                        {getTaskHandlerName(selectedDetailReq)}
-                      </span>
-                    </div>
-                    <div>
                       <span className="text-stone-500 text-[11px] block">{st("Time:")}</span>
                       <span className="font-bold text-stone-900 text-xs">
                         {selectedDetailReq.time || st("Just completed")}
@@ -1724,17 +1446,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={async () => {
-                            await handleUpdateTaskStatus(
-                              selectedDetailReq.id,
-                              modalStage.nextStatus
-                            );
-                            setSelectedDetailReq((prev) => ({
-                              ...prev,
-                              status: modalStage.nextStatus,
-                              assignedTo: prev.assignedTo || staffName,
-                            }));
-                          }}
+                          onClick={() => handleUpdateTaskStatus(selectedDetailReq.id, modalStage.nextStatus)}
                           className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm flex items-center gap-2 ${modalStage.actionBtnClass}`}
                         >
                           {modalStage.nextIcon && <modalStage.nextIcon className="w-4 h-4" />}
@@ -1750,29 +1462,15 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                   {!isModalMultiStep && isModalPending && (
                     <button
                       type="button"
-                      onClick={async () => {
-                        await handleClaim(selectedDetailReq.id);
-                        setSelectedDetailReq((prev) => ({
-                          ...prev,
-                          status: 'In Progress',
-                          assignedTo: staffName,
-                        }));
-                      }}
+                      onClick={() => handleClaim(selectedDetailReq.id)}
                       className="px-5 py-2 rounded-xl text-xs font-bold bg-[#18181B] hover:bg-black text-white transition-all cursor-pointer shadow-sm"
-                    >{st("Claim task")} </button>
+                    >{st("Accept request")} </button>
                   )}
 
                   {!isModalMultiStep && isModalInProgress && (
                     <button
                       type="button"
-                      onClick={async () => {
-                        await handleMarkCompleted(selectedDetailReq.id);
-                        setSelectedDetailReq((prev) => ({
-                          ...prev,
-                          status: 'Completed',
-                          completed_by: staffName,
-                        }));
-                      }}
+                      onClick={() => handleMarkCompleted(selectedDetailReq.id)}
                       className="px-5 py-2 rounded-xl text-xs font-bold bg-[#262626] hover:bg-black text-white transition-all cursor-pointer shadow-sm"
                     >{st("Complete task")} </button>
                   )}

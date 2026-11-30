@@ -29,6 +29,7 @@ const RequestsPage = lazy(() => import('../pages/staff/RequestsPage').then(m => 
 const MyTasksPage = lazy(() => import('../pages/staff/MyTasksPage').then(m => ({ default: m.MyTasksPage })));
 const KitchenMenuManagementPage = lazy(() => import('../pages/staff/KitchenMenuManagementPage').then(m => ({ default: m.KitchenMenuManagementPage })));
 const RoomServiceMenuManagementPage = lazy(() => import('../pages/staff/RoomServiceMenuManagementPage').then(m => ({ default: m.RoomServiceMenuManagementPage })));
+const MaintenanceCatalogPage = lazy(() => import('../pages/staff/MaintenanceCatalogPage').then(m => ({ default: m.MaintenanceCatalogPage })));
 const HistoryPage = lazy(() => import('../pages/staff/HistoryPage').then(m => ({ default: m.HistoryPage })));
 const NotificationsPage = lazy(() => import('../pages/staff/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const ProfilePage = lazy(() => import('../pages/staff/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -315,6 +316,7 @@ export const AppRoutes = () => {
             <RoomServiceDashboard
               currentUser={currentUser}
               onNotify={showNotification}
+              onNavigate={(menu) => navigate('/staff/' + menu.toLowerCase())}
             />
           }
         />
@@ -329,6 +331,7 @@ export const AppRoutes = () => {
             <BellServicesDashboard
               currentUser={currentUser}
               onNotify={showNotification}
+              onNavigate={(menu) => navigate('/staff/' + menu.toLowerCase())}
             />
           }
         />
@@ -338,6 +341,7 @@ export const AppRoutes = () => {
             <MaintenanceDashboard
               currentUser={currentUser}
               onNotify={showNotification}
+              onNavigate={(menu) => navigate('/staff/' + menu.toLowerCase())}
             />
           }
         />
@@ -347,6 +351,7 @@ export const AppRoutes = () => {
             <KitchenDashboard
               currentUser={currentUser}
               onNotify={showNotification}
+              onNavigate={(menu) => navigate('/staff/' + menu.toLowerCase())}
             />
           }
         />
@@ -364,6 +369,7 @@ export const AppRoutes = () => {
             <StaffOverviewDashboard
               currentUser={currentUser}
               onNotify={showNotification}
+              onNavigate={(menu) => navigate('/staff/' + menu.toLowerCase())}
             />
           }
         />
@@ -379,6 +385,12 @@ export const AppRoutes = () => {
           }
         />
         <Route path="my-tasks" element={<Navigate to="/staff/requests" replace />} />
+        <Route
+          path="maintenance-catalog"
+          element={isAdmin || resolveStaffDashboard(currentUser) === 'maintenance'
+            ? <MaintenanceCatalogPage onNotify={showNotification} />
+            : <Navigate to="/staff" replace />}
+        />
         <Route
           path="kitchen-menu"
           element={

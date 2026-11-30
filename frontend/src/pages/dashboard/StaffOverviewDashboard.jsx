@@ -1,10 +1,3 @@
-import {
-  FilterBar,
-  FilterClearButton,
-  FilterMultiChoices,
-  FilterSearch,
-} from '../../components/common/FilterBar';
-import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffStatusLabel, staffDepartmentLabel } from "../../context/StaffLanguage";
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useEffect, useState } from 'react';
@@ -25,25 +18,16 @@ import {
   fetchRobotFleet,
   updateGenericRequestStatus,
 } from '../../services/operationsApi';
-import { Pagination } from '../../components/common/Pagination';
+import { isOpenStaffRequest, StaffRequestQueue, StaffRequestTab } from '../../components/dashboard/StaffRequestQueue';
 
-export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => {
+export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNavigate }) => {
   const st = useStaffText();
-  const staffName = currentUser?.full_name || currentUser?.name || 'Hotel Staff';
   const staffDept = currentUser?.department || 'Staff';
   const isExecutive = staffDept === 'Executive' || currentUser?.username === 'admin';
 
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [requests, setRequests] = useState([]);
   const [robotFleet, setRobotFleet] = useState([]);
-  const [statusFilters, setStatusFilters] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [statusFilters, searchQuery]);
 
   // Voice & Support Calls Mock Data (Synchronized with Backend API calls)
   const [supportCalls, setSupportCalls] = useState([
@@ -154,60 +138,42 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
 
   const scopedRequests = requests.filter((r) => isDeptMatch(r.department));
 
-  // Request Statistics
-  const totalReqCount = scopedRequests.length;
-  const pendingReqCount = scopedRequests.filter((r) => {
-    const s = (r.status || '').toLowerCase();
-    return s === 'pending' || s === 'unassigned' || s === 'waiting';
-  }).length;
-  const inProgressReqCount = scopedRequests.filter((r) => {
-    const s = (r.status || '').toLowerCase();
-    return s === 'in progress' || s === 'in_progress' || s === 'cooking' || s === 'delivering';
-  }).length;
-  const completedReqCount = scopedRequests.filter((r) => {
-    const s = (r.status || '').toLowerCase();
-    return s === 'completed' || s === 'ready' || s === 'delivered';
-  }).length;
-
-  // Filtered list for table
-  const filteredRequests = scopedRequests.filter((r) => {
-    const matchStatus = (() => {
-      if (statusFilters.length === 0) return true;
-      const s = (r.status || '').toLowerCase();
-      return statusFilters.some((sf) => {
-        if (sf === 'Pending') return s === 'pending' || s === 'unassigned' || s === 'waiting';
-        if (sf === 'In Progress') return s === 'in progress' || s === 'in_progress' || s === 'cooking' || s === 'delivering';
-        if (sf === 'Completed') return s === 'completed' || s === 'ready' || s === 'delivered';
-        return true;
-      });
-    })();
-
-    const matchSearch =
-      (r.id || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (r.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (r.location || '').toLowerCase().includes(searchQuery.toLowerCase());
-
-    return matchStatus && matchSearch;
-  });
-
-  const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
-
-  const paginatedRequests = React.useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredRequests.slice(start, start + pageSize);
-  }, [filteredRequests, currentPage, pageSize]);
-
   const handleUpdateStatus = async (reqId, nextStatus) => {
+    const response = await updateGenericRequestStatus(reqId, nextStatus);
+    if (!response?.success) {
+      onNotify(st('Could not update the request. Please try again.'));
+      return;
+    }
     setRequests((prev) =>
-      prev.map((r) => (r.id === reqId ? { ...r, status: nextStatus, assignedTo: staffName } : r))
+      prev.map((r) => (r.id === reqId ? { ...r, status: nextStatus } : r))
     );
-    await updateGenericRequestStatus(reqId, nextStatus, staffName);
+
     onNotify(st("Updated request {0} to {1}.", reqId, nextStatus));
+  };
+
+  const onViewAll = onNavigate && (() => onNavigate('Requests'));
+  const renderRequest = (request) => {
+    const status = staffStatusLabel(request.status || 'Pending');
+    const canAccept = ['pending', 'unassigned', 'waiting'].includes(String(request.status || 'pending').toLowerCase());
+    return (
+      <article className="reception-panel rounded-2xl border border-stone-200 bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold text-stone-600">{request.ticket_code || request.id} · {st(staffDepartmentLabel(request.department))}</p>
+            <h3 className="mt-1 text-base font-bold">{request.title}</h3>
+            <p className="mt-1 text-xs text-stone-600">{request.location || request.room_number}</p>
+            {request.notes && <p className="mt-1 text-xs">{request.notes}</p>}
+          </div>
+          <span className="rounded-full border border-[#BFBFBD] bg-[#F2EFE9] px-2.5 py-1 text-[10px] font-bold">{st(status)}</span>
+        </div>
+        {isOpenStaffRequest(request) && <div className="mt-3 flex justify-end border-t border-[#F0ECE6] pt-3">
+          <button type="button" className="rounded-lg bg-[#262626] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-black"
+            onClick={() => handleUpdateStatus(request.id, canAccept ? 'In Progress' : 'Completed')}>
+            {st(canAccept ? 'Accept request' : 'Complete task')}
+          </button>
+        </div>}
+      </article>
+    );
   };
 
   return (
@@ -219,246 +185,17 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
             <h2 className="text-xl font-bold text-[#1A1917]">{st("Operations Overview")}</h2>
             <p className="text-xs text-[#78716C] mt-1">{st("Review service requests, support calls and robot status.")}</p>
           </div>
-
-          <RefreshButton onClick={loadDashboardData} loading={isLoading} />
         </StaffPageHeader>
 
-        {/* ========================================================================= */}
-        {/* SECTION 1: THỐNG KÊ REQUESTS (REQUEST STATISTICS) */}
-        {/* ========================================================================= */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#211F1D] flex items-center gap-2">
-              <span>{st("Service requests")}</span>
-            </h3>
-            <span className="text-xs text-[#78716C] font-semibold">{st("Department:")}<strong className="text-stone-900">{isExecutive ? st("All departments") : st(staffDepartmentLabel(staffDept))}</strong>
-            </span>
-          </div>
-
-          {/* KPI Stat Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Total requests")}</span>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-2xl font-black text-[#1A1917]">{totalReqCount}</span>
-                <span className="text-[11px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">{st("All requests")}</span>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">{st("Pending")}</span>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-2xl font-black text-amber-900">{pendingReqCount}</span>
-                <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">{st("Needs attention")}</span>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-700">{st("In Progress")}</span>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-2xl font-black text-stone-700">{inProgressReqCount}</span>
-                <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full border border-stone-300">{st("Being handled")}</span>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-700">{st("Completed")}</span>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-2xl font-black text-stone-700">{completedReqCount}</span>
-                <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full border border-stone-300">{st("Completed")}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Filter & Requests Table */}
-          <div className="rounded-2xl bg-white border border-[#E8E5E0] p-5 shadow-sm space-y-4">
-            <FilterBar search={
-              <FilterSearch
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onClear={() => setSearchQuery('')}
-                clearLabel={st("Clear search")}
-                placeholder={st("Search requests...")}
-              />
-            }>
-              <FilterMultiChoices
-                label={st("Status")}
-                allLabel={st("All")}
-                values={statusFilters}
-                options={['Pending', 'In Progress', 'Completed'].map((status) => ({
-                  value: status,
-                  label: st(status),
-                }))}
-                onChange={setStatusFilters}
-              />
-              {(searchQuery.trim() || statusFilters.length > 0) && (
-                <FilterClearButton
-                  onClick={() => {
-                    setSearchQuery('');
-                    setStatusFilters([]);
-                  }}
-                >
-                  {st("Clear filters")}
-                </FilterClearButton>
-              )}
-            </FilterBar>
-
-            {/* Desktop Table & Mobile Ultra-Simple Cards */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-[#E8E5E0] text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">
-                    <th className="py-2.5 px-3">{st("Request ID")}</th>
-                    <th className="py-2.5 px-3">{st("Request")}</th>
-                    <th className="py-2.5 px-3">{st("Location or room")}</th>
-                    <th className="py-2.5 px-3">{st("Department")}</th>
-                    <th className="py-2.5 px-3">{st("Status")}</th>
-                    <th className="py-2.5 px-3 text-right">{st("Actions")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F0ECE6]">
-                  {filteredRequests.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="py-8 text-center text-stone-400">{st("No requests match your filters.")}</td>
-                    </tr>
-                  ) : (
-                    paginatedRequests.map((r) => {
-                      const isPending =
-                        (r.status || '').toLowerCase() === 'pending' ||
-                        (r.status || '').toLowerCase() === 'unassigned';
-                      const isInProgress =
-                        (r.status || '').toLowerCase() === 'in progress' ||
-                        (r.status || '').toLowerCase() === 'cooking';
-                      const isCompleted =
-                        (r.status || '').toLowerCase() === 'completed' ||
-                        (r.status || '').toLowerCase() === 'ready';
-
-                      return (
-                        <tr key={r.id} className="hover:bg-[#FAF8F5] transition-colors">
-                          <td className="py-3 px-3 font-mono font-bold text-stone-900">{r.id}</td>
-                          <td className="py-3 px-3 font-semibold text-stone-800">{r.title}</td>
-                          <td className="py-3 px-3 font-medium text-stone-700">{r.location}</td>
-                          <td className="py-3 px-3 font-medium text-stone-600">
-                            {st(staffDepartmentLabel(r.department || staffDept))}
-                          </td>
-                          <td className="py-3 px-3">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                isPending
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : isInProgress
-                                  ? 'bg-stone-100 text-stone-700'
-                                  : 'bg-stone-100 text-stone-700'
-                              }`}
-                            >
-                              {st(staffStatusLabel(r.status || 'Pending'))}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-right">
-                            {isPending && (
-                              <button
-                                onClick={() => handleUpdateStatus(r.id, 'In Progress')}
-                                className="px-3 py-1 rounded-lg bg-black text-white text-[11px] font-bold hover:bg-stone-800 cursor-pointer"
-                              >{st("Accept request")}</button>
-                            )}
-                            {isInProgress && (
-                              <button
-                                onClick={() => handleUpdateStatus(r.id, 'Completed')}
-                                className="px-3 py-1 rounded-lg bg-stone-800 text-white text-[11px] font-bold hover:bg-stone-800 cursor-pointer"
-                              >{st("Complete")}</button>
-                            )}
-                            {isCompleted && (
-                              <span className="text-[11px] font-bold text-stone-700">{st("Completed")}</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Ultra-Simple Mobile Cards */}
-            <div className="space-y-3 block md:hidden">
-              {filteredRequests.length === 0 ? (
-                <div className="py-6 text-center text-stone-400 text-xs">{st("No requests match your filters.")}</div>
-              ) : (
-                paginatedRequests.map((r) => {
-                  const isPending =
-                    (r.status || '').toLowerCase() === 'pending' ||
-                    (r.status || '').toLowerCase() === 'unassigned';
-                  const isInProgress =
-                    (r.status || '').toLowerCase() === 'in progress' ||
-                    (r.status || '').toLowerCase() === 'cooking';
-                  const isCompleted =
-                    (r.status || '').toLowerCase() === 'completed' ||
-                    (r.status || '').toLowerCase() === 'ready';
-
-                  return (
-                    <div
-                      key={r.id}
-                      className="p-3.5 rounded-2xl bg-white border border-[#E5E1D8] space-y-2 shadow-sm"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-stone-900">{r.id}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#18181B] text-white text-[10px] font-bold">
-                            {r.location}
-                          </span>
-                        </div>
-
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            isPending
-                              ? 'bg-amber-100 text-amber-800'
-                              : isInProgress
-                              ? 'bg-stone-100 text-stone-700'
-                              : 'bg-stone-100 text-stone-700'
-                          }`}
-                        >
-                          {st(staffStatusLabel(r.status || 'Pending'))}
-                        </span>
-                      </div>
-
-                      <h4 className="text-xs font-bold text-stone-900 leading-snug">{r.title}</h4>
-
-                      <div className="pt-2 border-t border-[#F5F2EB] flex items-center justify-end gap-2">
-                        {isPending && (
-                          <button
-                            onClick={() => handleUpdateStatus(r.id, 'In Progress')}
-                            className="px-3.5 py-1 rounded-full bg-black text-white text-xs font-bold cursor-pointer active:scale-95"
-                          >{st("Accept request")}</button>
-                        )}
-                        {isInProgress && (
-                          <button
-                            onClick={() => handleUpdateStatus(r.id, 'Completed')}
-                            className="px-3.5 py-1 rounded-full bg-stone-800 text-white text-xs font-bold cursor-pointer active:scale-95"
-                          >{st("Complete")}</button>
-                        )}
-                        {isCompleted && (
-                          <span className="text-xs font-bold text-stone-700">{st("Completed")}</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Pagination Footer */}
-            {!isLoading && filteredRequests.length > 0 && (
-              <Pagination
-                currentPage={currentPage}
-                totalItems={filteredRequests.length}
-                pageSize={pageSize}
-                onPageChange={setCurrentPage}
-                itemName={st("requests")}
-                className="rounded-2xl border border-[#E5E1D8] shadow-xs bg-white mt-3"
-              />
-            )}
-          </div>
-        </section>
+        <StaffRequestTab count={scopedRequests.length} />
+        <StaffRequestQueue
+          activeRequest={scopedRequests.find(isOpenStaffRequest)}
+          requests={scopedRequests}
+          renderRequest={renderRequest}
+          loading={isLoading}
+          onRefresh={loadDashboardData}
+          onViewAll={onViewAll}
+        />
 
         {/* ========================================================================= */}
         {/* SECTION 2: THỐNG KÊ & NHẬT KÝ CUỘC GỌI (SUPPORT & VOICE CALLS) */}

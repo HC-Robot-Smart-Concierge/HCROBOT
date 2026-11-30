@@ -1,9 +1,4 @@
-import {
-  FilterBar,
-  FilterButton,
-  FilterClearButton,
-  FilterMultiChoices,
-} from '../../components/common/FilterBar';
+import { FilterBar, FilterButton } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffStatusLabel } from "../../context/StaffLanguage";
 import React, { useState, useEffect, useMemo } from 'react';
@@ -52,6 +47,7 @@ import { ConciergeTaxiArrangeModal } from '../../components/dashboard/concierge/
 import { ConciergeTestCallModal } from '../../components/dashboard/concierge/ConciergeTestCallModal';
 import { handleNumericKeyDown, handleNumberInputBlockExponent, sanitizeDigitsOnly } from '../../utils/numberInputHelper';
 import { Pagination } from '../../components/common/Pagination';
+import { StaffRequestQueue, StaffRequestTab } from '../../components/dashboard/StaffRequestQueue';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import {
   fetchTaxiDashboard,
@@ -73,7 +69,7 @@ export const ConciergeDashboard = ({
   const [internalSubTab, setInternalSubTab] = useState('live_call');
   const activeSubTab = propActiveSubTab || internalSubTab;
   const isManagedFromSidebar = Boolean(propActiveSubTab);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Feedback & Service Recovery states
   const [feedbacks, setFeedbacks] = useState([]);
@@ -113,8 +109,6 @@ export const ConciergeDashboard = ({
 
   // Emotion Alerts (Xử lý khách có biểu cảm khó chịu) states
   const [emotionAlerts, setEmotionAlerts] = useState([]);
-  const [emotionFilters, setEmotionFilters] = useState([]);
-  const [emotionAlertsPage, setEmotionAlertsPage] = useState(1);
   const [isEmotionModalOpen, setIsEmotionModalOpen] = useState(false);
   const [isSavingEmotion, setIsSavingEmotion] = useState(false);
   const [emotionForm, setEmotionForm] = useState({
@@ -127,14 +121,12 @@ export const ConciergeDashboard = ({
   // Pagination states (10 items/page standard across dashboards)
   const pageSize = 10;
   const [recordingsPage, setRecordingsPage] = useState(1);
-  const [taxiPage, setTaxiPage] = useState(1);
   const [feedbackPage, setFeedbackPage] = useState(1);
 
   // Guest Feedback filter states
   const [feedbackRatingFilter, setFeedbackRatingFilter] = useState('all');
 
   const totalRecordingsPages = Math.max(1, Math.ceil(recordedSessions.length / pageSize));
-  const totalTaxiPages = Math.max(1, Math.ceil(taxiRequests.length / pageSize));
 
   const normalizeEmotionStatus = (statusStr) => {
     const lower = (statusStr || 'Pending').toLowerCase();
@@ -146,34 +138,6 @@ export const ConciergeDashboard = ({
   const activeEmotionAlerts = useMemo(() => {
     return emotionAlerts.filter((a) => normalizeEmotionStatus(a.status) !== 'Completed');
   }, [emotionAlerts]);
-
-  const toggleEmotionFilter = (statusVal) => {
-    setEmotionFilters((prev) =>
-      prev.includes(statusVal) ? prev.filter((s) => s !== statusVal) : [...prev, statusVal]
-    );
-  };
-
-  const filteredEmotionAlerts = useMemo(() => {
-    return emotionAlerts.filter((a) => {
-      if (emotionFilters.length === 0) return true;
-      return emotionFilters.includes(normalizeEmotionStatus(a.status));
-    });
-  }, [emotionAlerts, emotionFilters]);
-
-  const totalEmotionAlertsPages = Math.max(1, Math.ceil(filteredEmotionAlerts.length / pageSize));
-
-  useEffect(() => {
-    setEmotionAlertsPage(1);
-  }, [emotionFilters]);
-
-  useEffect(() => {
-    if (emotionAlertsPage > totalEmotionAlertsPages) setEmotionAlertsPage(totalEmotionAlertsPages);
-  }, [emotionAlertsPage, totalEmotionAlertsPages]);
-
-  const paginatedEmotionAlerts = useMemo(() => {
-    const start = (emotionAlertsPage - 1) * pageSize;
-    return filteredEmotionAlerts.slice(start, start + pageSize);
-  }, [filteredEmotionAlerts, emotionAlertsPage, pageSize]);
 
   // Filter feedbacks by 3 rating tabs (Tất cả, Cần can thiệp <= 3 sao, Hài lòng >= 4 sao)
   const filteredFeedbacks = useMemo(() => {
@@ -199,9 +163,6 @@ export const ConciergeDashboard = ({
     if (recordingsPage > totalRecordingsPages) setRecordingsPage(totalRecordingsPages);
   }, [recordingsPage, totalRecordingsPages]);
 
-  useEffect(() => {
-    if (taxiPage > totalTaxiPages) setTaxiPage(totalTaxiPages);
-  }, [taxiPage, totalTaxiPages]);
 
   useEffect(() => {
     if (feedbackPage > totalFeedbackPages) setFeedbackPage(totalFeedbackPages);
@@ -212,10 +173,17 @@ export const ConciergeDashboard = ({
     return recordedSessions.slice(start, start + pageSize);
   }, [recordedSessions, recordingsPage, pageSize]);
 
-  const paginatedTaxiRequests = useMemo(() => {
-    const start = (taxiPage - 1) * pageSize;
-    return taxiRequests.slice(start, start + pageSize);
-  }, [taxiRequests, taxiPage, pageSize]);
+  const taxiQueue = taxiRequests.map((trip) => {
+    const status = (trip.status || '').trim().toLowerCase();
+    const inProgress = ['calling', 'in progress', 'đang gọi', 'driver assigned', 'on the way'];
+    const completed = ['completed', 'thành công', 'success', 'done', 'closed'];
+    const cancelled = ['cancelled', 'canceled', 'đã hủy', 'rejected'];
+    let queueStatus = 'Pending';
+    if (inProgress.includes(status)) queueStatus = 'In Progress';
+    if (completed.includes(status)) queueStatus = 'Completed';
+    if (cancelled.includes(status)) queueStatus = 'Cancelled';
+    return { ...trip, title: trip.guest_name || st('Taxi assistance requests'), queueStatus, closed: status === 'closed' };
+  });
 
   const paginatedFeedbacks = useMemo(() => {
     const start = (feedbackPage - 1) * pageSize;
@@ -313,7 +281,6 @@ export const ConciergeDashboard = ({
     if (reqId) {
       updateConciergeRequest(reqId, {
         status: 'Connected',
-        assigned_staff_name: currentUser?.full_name || 'Concierge Specialist',
       }).catch(() => {});
     }
   };
@@ -327,7 +294,6 @@ export const ConciergeDashboard = ({
     if (targetId) {
       await updateConciergeRequest(targetId, {
         status: 'Closed',
-        assigned_staff_name: currentUser?.full_name || 'Concierge Specialist',
       }).catch(() => {});
     }
     await loadData();
@@ -345,7 +311,6 @@ export const ConciergeDashboard = ({
 
     const result = await updateConciergeRequest(reqId, {
       status,
-      assigned_staff_name: currentUser?.full_name || 'Concierge Specialist',
     });
     if (result) {
       onNotify(st("Call status updated to {0}.", status));
@@ -418,44 +383,20 @@ export const ConciergeDashboard = ({
     }
   };
 
-  // --- EMOTION ALERT HANDLERS (XỬ LÝ KHÁCH HÀNG KHÓ CHỊU) ---
-  const staffDisplayName = currentUser?.full_name || currentUser?.name || 'Concierge Specialist';
-
-  const handleAcceptEmotionAlert = async (alertId) => {
-    setEmotionAlerts((prev) =>
-      prev.map((a) =>
-        a.id === alertId || a.ticket_code === alertId
-          ? { ...a, status: 'In Progress', assigned_to: staffDisplayName }
-          : a
-      )
-    );
-    const res = await updateConciergeEmotionAlertStatus(alertId, {
-      status: 'In Progress',
-      assigned_to: staffDisplayName,
-    });
-    if (res) {
-      onNotify(st("Accepted assistance alert {0}.", alertId));
-      loadData();
+  const updateEmotionAlert = async (alertId, status, message) => {
+    const response = await updateConciergeEmotionAlertStatus(alertId, { status });
+    if (!response) {
+      onNotify(st('Could not update the request. Please try again.'));
+      return;
     }
+    setEmotionAlerts((previous) => previous.map((alert) =>
+      alert.id === alertId || alert.ticket_code === alertId ? { ...alert, status } : alert
+    ));
+    onNotify(st(message, alertId));
   };
 
-  const handleCompleteEmotionAlert = async (alertId) => {
-    setEmotionAlerts((prev) =>
-      prev.map((a) =>
-        a.id === alertId || a.ticket_code === alertId
-          ? { ...a, status: 'Completed', assigned_to: staffDisplayName }
-          : a
-      )
-    );
-    const res = await updateConciergeEmotionAlertStatus(alertId, {
-      status: 'Completed',
-      assigned_to: staffDisplayName,
-    });
-    if (res) {
-      onNotify(st("Completed guest assistance for alert {0}.", alertId));
-      loadData();
-    }
-  };
+  const handleAcceptEmotionAlert = (id) => updateEmotionAlert(id, 'In Progress', 'Accepted assistance alert {0}.');
+  const handleCompleteEmotionAlert = (id) => updateEmotionAlert(id, 'Completed', 'Completed guest assistance for alert {0}.');
 
   const handleCreateEmotionAlert = async (e) => {
     e.preventDefault();
@@ -467,7 +408,7 @@ export const ConciergeDashboard = ({
         title: `Cảnh báo khách có biểu cảm khó chịu (${emotionForm.emotionType})`,
         location: loc,
         guest_name: guest,
-        reporter: `HCRobot Emotion AI / Concierge (${staffDisplayName})`,
+        reporter: 'HCRobot Emotion AI / Concierge',
         description:
           emotionForm.description.trim() ||
           `Phát hiện khách hàng có biểu cảm ${emotionForm.emotionType} tại ${loc}. Cần nhân viên Concierge tiếp cận hỏi thăm, xoa dịu và hỗ trợ trực tiếp ngay.`,
@@ -487,6 +428,226 @@ export const ConciergeDashboard = ({
     } finally {
       setIsSavingEmotion(false);
     }
+  };
+
+  const renderEmotionAlert = (alert) => {
+    const stNorm = normalizeEmotionStatus(alert.status);
+    const isPending = stNorm === 'Pending';
+    const isInProgress = stNorm === 'In Progress';
+    const alertKey = alert.id || alert.ticket_code;
+    return (
+      <div
+        key={alertKey}
+        className="reception-panel rounded-2xl p-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="space-y-1.5 flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px] font-bold text-[#1A1917] bg-[#F4F3F0] px-2 py-0.5 rounded border border-[#E2DFD9]">
+                #{alert.ticket_code || alert.id}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                <AlertTriangle className="w-3 h-3" />
+                <span>{st("Guest may need assistance")}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#555]">
+                <MapPin className="w-3 h-3 text-[#888]" />
+                <span>{alert.location || st('Main lobby kiosk')}</span>
+              </span>
+            </div>
+
+            <h4 className="text-[14px] font-bold text-[#2B2927] break-words">
+              {alert.title}
+            </h4>
+
+            <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#666]">
+              <span className="inline-flex items-center gap-1 font-medium text-[#3F3B38]">
+                <User className="w-3.5 h-3.5 text-[#777]" />
+                <span>{alert.guest_name || st("Guest at the lobby kiosk")}</span>
+              </span>
+              {alert.reporter && <span className="text-[#888]">{st("• Source:")} {alert.reporter}</span>}
+            </div>
+
+            {alert.description && (
+              <p className="text-[12px] text-[#444] bg-[#FAF9F6] border border-[#EFECE6] rounded-lg p-2.5 mt-1">
+                {alert.description}
+              </p>
+            )}
+          </div>
+
+          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+            <span
+              className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                stNorm === 'Completed'
+                  ? 'bg-stone-100 text-stone-700'
+                  : isInProgress
+                  ? 'bg-stone-100 text-stone-700'
+                  : 'bg-rose-100 text-rose-800'
+              }`}
+            >
+              {stNorm === 'Completed'
+                ? st("Completed")
+                : isInProgress
+                ? st("In Progress")
+                : st("Awaiting assistance")}
+            </span>
+            <span className="text-[11px] font-mono text-[#777] flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              {alert.created_at
+                ? new Date(alert.created_at).toLocaleString(taxiIsEn ? 'en-US' : 'vi-VN')
+                : st("Just now")}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-3 pt-3 border-t border-[#E9E5DC] flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-[#777]">
+            {isPending
+              ? st("Staff should assist the guest in person.")
+              : isInProgress
+              ? st("Staff are assisting the guest at the kiosk.")
+              : st("Guest assistance is complete.")}
+          </span>
+
+          <div className="flex items-center gap-2">
+            {isPending && (
+              <button
+                type="button"
+                onClick={() => handleAcceptEmotionAlert(alertKey)}
+                className="rounded-lg bg-[#262626] hover:bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+              >{st("Accept and assist")}</button>
+            )}
+            {isInProgress && (
+              <button
+                type="button"
+                onClick={() => handleCompleteEmotionAlert(alertKey)}
+                className="rounded-lg bg-stone-800 hover:bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+              >{st("Mark resolved")}</button>
+            )}
+            {stNorm === 'Completed' && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300">
+                <CheckCircle2 className="w-3.5 h-3.5" />{st("Completed")}</span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderTaxiRequest = (trip) => {
+    const status = trip.queueStatus;
+    const isPending = status === 'Pending';
+    const isCalling = status === 'In Progress';
+    const isCompleted = status === 'Completed';
+    const isCancelled = status === 'Cancelled';
+    const isClosed = trip.closed;
+
+    return (
+      <div
+        key={trip.id}
+        className="reception-panel flex flex-col gap-3 rounded-2xl p-5 md:flex-row md:items-center md:justify-between"
+      >
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-mono font-bold text-[#1A1917] bg-[#F4F3F0] border border-[#E2DFD9] px-2 py-0.5 rounded">
+              {trip.ticket_code || trip.id}
+            </span>
+            <span className="text-[13px] font-bold text-[#262626]">{trip.guest_name}</span>
+            {trip.room_number && (
+              <span className="text-[11px] text-[#777]">({taxiText('Phòng', 'Room')} {trip.room_number})</span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#666] mt-2">
+            <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />
+              {trip.party_size ? `${trip.party_size} ${taxiText('khách', 'passengers')}` : taxiText('Số khách chưa xác định', 'Passenger count not specified')}
+            </span>
+            <span className="flex items-center gap-1"><Car className="w-3.5 h-3.5" />{taxiVehicleLabel(trip.vehicle_type, taxiIsEn)}</span>
+            {trip.guest_phone && <a href={`tel:${trip.guest_phone}`} className="flex items-center gap-1 text-stone-700"><PhoneCall className="w-3.5 h-3.5" />{taxiText('Điện thoại khách:', 'Guest phone:')} {trip.guest_phone}</a>}
+            {trip.room_phone && <span className="flex items-center gap-1"><PhoneCall className="w-3.5 h-3.5" />{taxiText('Máy nhánh:', 'Room extension:')} {trip.room_phone}</span>}
+          </div>
+          <div className="mt-2 text-[12px] text-[#555] whitespace-pre-line break-words">
+            <strong>{taxiText('Nhu cầu / ghi chú: ', 'Guest requirements / notes: ')}</strong>
+            {trip.notes || taxiText('Không có ghi chú thêm.', 'No additional notes.')}
+          </div>
+          {(trip.taxi_company || trip.arranged_vehicle_type || trip.arrangement_note) && (
+            <div className="mt-2 rounded-lg border border-stone-300 bg-stone-100/60 px-3 py-2 text-[12px] text-stone-700 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {trip.taxi_company && <span className="flex items-center gap-1 font-semibold"><Car className="w-3.5 h-3.5" />{trip.taxi_company}</span>}
+                {trip.arranged_vehicle_type && <span>• {taxiVehicleLabel(trip.arranged_vehicle_type, taxiIsEn)}</span>}
+              </div>
+              {trip.arrangement_note && <p className="whitespace-pre-line break-words">{trip.arrangement_note}</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 self-start md:self-center shrink-0">
+          {/* Status Badge */}
+          <span
+            className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+              isCompleted
+                ? 'bg-stone-100 text-stone-700 border-stone-300'
+                : isCalling
+                ? 'bg-stone-100 text-stone-700 border-stone-300'
+                : isCancelled
+                ? 'bg-neutral-100 text-neutral-700 border-neutral-200'
+                : 'bg-amber-50 text-amber-800 border-amber-200'
+            }`}
+          >
+            {isCompleted
+              ? (isClosed ? taxiText('Đã đóng', 'Closed') : taxiText('Thành công', 'Arranged'))
+              : isCalling
+              ? taxiText('Đang gọi', 'Arranging')
+              : isCancelled
+              ? taxiText('Đã hủy', 'Cancelled')
+              : taxiText('Chờ tiếp nhận', 'Pending')}
+          </span>
+
+          {/* Action Button 1: Khi còn Pending hoặc Missed -> Concierge nhận yêu cầu và chuyển sang Đang gọi */}
+          {isPending && (
+            <button
+              type="button"
+              onClick={() => handleUpdateTaxiStatus(trip.id, 'Calling')}
+              className="px-3.5 py-2 text-[11px] font-bold rounded-lg bg-stone-800 hover:bg-stone-800 text-white transition-all flex items-center gap-1.5 cursor-pointer"
+              title={taxiText('Concierge tiếp nhận và gọi xe cho khách', 'Accept the request and arrange a taxi')}
+            >
+              <PhoneCall className="w-3.5 h-3.5" />
+              {taxiText('Nhận yêu cầu', 'Accept request')}
+            </button>
+          )}
+
+          {/* Action Button 2: Khi đang Gọi -> mở bảng nhập thông tin xe đã đặt, lưu xong mới Thành công */}
+          {isCalling && (
+            <button
+              type="button"
+              onClick={() => setArrangeTrip(trip)}
+              className="px-3.5 py-2 text-[11px] font-bold rounded-lg bg-stone-800 hover:bg-stone-800 text-white transition-all flex items-center gap-1.5 cursor-pointer"
+              title={taxiText('Nhập thông tin xe đã đặt cho khách', 'Enter the booked taxi details')}
+            >
+              <Car className="w-3.5 h-3.5" />
+              {taxiText('Nhập thông tin xe', 'Arrange taxi')}
+            </button>
+          )}
+
+          {isCompleted && (
+            <span className="text-[11px] font-semibold text-stone-700 flex items-center gap-1">
+              <Check className="w-3.5 h-3.5" />
+              {taxiText('Đã gọi xong', 'Taxi arranged')}
+            </span>
+          )}
+          {isCompleted && !isClosed && (
+            <button
+              type="button"
+              onClick={() => setArrangeTrip(trip)}
+              className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-[#E2DFD9] text-[#403D39] hover:bg-[#F4F3F0] cursor-pointer"
+              title={taxiText('Xem / sửa thông tin xe đã đặt', 'View or edit the booked taxi details')}
+            >
+              {trip.taxi_company ? taxiText('Sửa thông tin xe', 'Edit details') : taxiText('Nhập thông tin xe', 'Add details')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -519,7 +680,9 @@ export const ConciergeDashboard = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <RefreshButton onClick={loadData} loading={isLoading} />
+            {(activeSubTab === 'live_call' || activeSubTab === 'feedback') && (
+              <RefreshButton onClick={loadData} loading={isLoading} />
+            )}
             {activeSubTab === 'live_call' && (
               <button
                 type="button"
@@ -669,225 +832,15 @@ export const ConciergeDashboard = ({
 
         {/* SUBTAB: EMOTION ALERTS (XỬ LÝ KHÁCH CÓ BIỂU CẢM KHÓ CHỊU) */}
         {activeSubTab === 'emotion_alerts' && (
-          <div className="space-y-5">
-            {/* KPI Summary Cards */}
-            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <article
-                onClick={() => setEmotionFilters([])}
-                className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilters.length === 0
-                    ? 'border-[#1A1917] ring-1 ring-[#1A1917]/20'
-                    : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
-                }`}
-              >
-                <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">{st("Total alerts")}</p>
-                <p className="text-[22px] font-bold text-[#262626] mt-2">{emotionAlerts.length}</p>
-              </article>
-
-              <article
-                onClick={() => toggleEmotionFilter('Pending')}
-                className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilters.includes('Pending')
-                    ? 'border-rose-600 ring-1 ring-rose-500/20'
-                    : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold uppercase text-rose-700">{st("Awaiting assistance")}</p>
-                  {emotionAlerts.filter((a) => normalizeEmotionStatus(a.status) === 'Pending').length > 0 && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">{st("Urgent")}</span>
-                  )}
-                </div>
-                <p className="text-[22px] font-bold text-rose-600 mt-2">
-                  {emotionAlerts.filter((a) => normalizeEmotionStatus(a.status) === 'Pending').length}
-                </p>
-              </article>
-
-              <article
-                onClick={() => toggleEmotionFilter('In Progress')}
-                className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilters.includes('In Progress')
-                    ? 'border-stone-500 ring-1 ring-stone-500/20'
-                    : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
-                }`}
-              >
-                <p className="text-[11px] font-semibold uppercase text-stone-700">{st("Assistance in progress")}</p>
-                <p className="text-[22px] font-bold text-stone-700 mt-2">
-                  {emotionAlerts.filter((a) => normalizeEmotionStatus(a.status) === 'In Progress').length}
-                </p>
-              </article>
-
-              <article
-                onClick={() => toggleEmotionFilter('Completed')}
-                className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilters.includes('Completed')
-                    ? 'border-stone-500 ring-1 ring-stone-500/20'
-                    : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
-                }`}
-              >
-                <p className="text-[11px] font-semibold uppercase text-stone-700">{st("Resolved")}</p>
-                <p className="text-[22px] font-bold text-stone-700 mt-2">
-                  {emotionAlerts.filter((a) => normalizeEmotionStatus(a.status) === 'Completed').length}
-                </p>
-              </article>
-            </section>
-
-            {/* Alert List */}
-            <div className="bg-white rounded-xl border border-[#BFBFBD] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#E9E5DC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-[13px] font-semibold text-[#403D39]">{st("Guest assistance alerts")}</h3>
-                  <p className="text-[11px] text-[#77736E] mt-0.5">{st("Most recent kiosk alerts first.")}</p>
-                </div>
-
-                <FilterBar label={st("Filter alerts")}>
-                  <FilterMultiChoices
-                    label={st("Filter alerts")}
-                    allLabel={st('All')}
-                    values={emotionFilters}
-                    options={[
-                      { value: 'Pending', label: st('Awaiting assistance') },
-                      { value: 'In Progress', label: st('In Progress') },
-                      { value: 'Completed', label: st('Completed') },
-                    ]}
-                    onChange={setEmotionFilters}
-                  />
-                  {emotionFilters.length > 0 && (
-                    <FilterClearButton onClick={() => setEmotionFilters([])}>
-                      {st("Clear filters")}
-                    </FilterClearButton>
-                  )}
-                </FilterBar>
-              </div>
-
-              {filteredEmotionAlerts.length === 0 ? (
-                <div className="p-10 text-center text-[12px] text-[#777] space-y-2">
-                  <CheckCircle2 className="w-8 h-8 text-stone-700/50 mx-auto" />
-                  <p className="font-semibold text-[#403D39]">{st("No alerts in this view.")}</p>
-                  <p className="text-[11px]">{st("New alerts from the robot kiosk will appear here.")}</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-[#EFECE6]">
-                  {paginatedEmotionAlerts.map((alert) => {
-                    const stNorm = normalizeEmotionStatus(alert.status);
-                    const isPending = stNorm === 'Pending';
-                    const isInProgress = stNorm === 'In Progress';
-                    const alertKey = alert.id || alert.ticket_code;
-                    return (
-                      <div
-                        key={alertKey}
-                        className="px-5 py-4 hover:bg-[#FAF9F6] transition-all"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                          <div className="space-y-1.5 flex-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-[11px] font-bold text-[#1A1917] bg-[#F4F3F0] px-2 py-0.5 rounded border border-[#E2DFD9]">
-                                #{alert.ticket_code || alert.id}
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
-                                <AlertTriangle className="w-3 h-3" />
-                                <span>{st("Guest may need assistance")}</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#555]">
-                                <MapPin className="w-3 h-3 text-[#888]" />
-                                <span>{alert.location || st('Main lobby kiosk')}</span>
-                              </span>
-                            </div>
-
-                            <h4 className="text-[14px] font-bold text-[#2B2927] break-words">
-                              {alert.title}
-                            </h4>
-
-                            <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#666]">
-                              <span className="inline-flex items-center gap-1 font-medium text-[#3F3B38]">
-                                <User className="w-3.5 h-3.5 text-[#777]" />
-                                <span>{alert.guest_name || st("Guest at the lobby kiosk")}</span>
-                              </span>
-                              {alert.reporter && <span className="text-[#888]">{st("• Source:")} {alert.reporter}</span>}
-                              {alert.assigned_to && (
-                                <span className="text-stone-700 font-semibold">{st("• Assigned to:")}{alert.assigned_to}
-                                </span>
-                              )}
-                            </div>
-
-                            {alert.description && (
-                              <p className="text-[12px] text-[#444] bg-[#FAF9F6] border border-[#EFECE6] rounded-lg p-2.5 mt-1">
-                                {alert.description}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                                stNorm === 'Completed'
-                                  ? 'bg-stone-100 text-stone-700'
-                                  : isInProgress
-                                  ? 'bg-stone-100 text-stone-700'
-                                  : 'bg-rose-100 text-rose-800'
-                              }`}
-                            >
-                              {stNorm === 'Completed'
-                                ? st("Completed")
-                                : isInProgress
-                                ? st("In Progress")
-                                : st("Awaiting assistance")}
-                            </span>
-                            <span className="text-[11px] font-mono text-[#777] flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {alert.created_at
-                                ? new Date(alert.created_at).toLocaleString('vi-VN')
-                                : st("Just now")}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 pt-3 border-t border-[#E9E5DC] flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] text-[#777]">
-                            {isPending
-                              ? st("Staff should assist the guest in person.")
-                              : isInProgress
-                              ? st("Staff are assisting the guest at the kiosk.")
-                              : st("Guest assistance is complete.")}
-                          </span>
-
-                          <div className="flex items-center gap-2">
-                            {isPending && (
-                              <button
-                                type="button"
-                                onClick={() => handleAcceptEmotionAlert(alertKey)}
-                                className="rounded-lg bg-[#262626] hover:bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-                              >{st("Accept and assist")}</button>
-                            )}
-                            {isInProgress && (
-                              <button
-                                type="button"
-                                onClick={() => handleCompleteEmotionAlert(alertKey)}
-                                className="rounded-lg bg-stone-800 hover:bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-                              >{st("Mark resolved")}</button>
-                            )}
-                            {stNorm === 'Completed' && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300">
-                                <CheckCircle2 className="w-3.5 h-3.5" />{st("Completed")}</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {filteredEmotionAlerts.length > 0 && (
-                <Pagination
-                  currentPage={emotionAlertsPage}
-                  totalItems={filteredEmotionAlerts.length}
-                  pageSize={pageSize}
-                  onPageChange={setEmotionAlertsPage}
-                  itemName={st("alerts")}
-                />
-              )}
-            </div>
+          <div className="space-y-4">
+            <StaffRequestTab count={emotionAlerts.length} />
+            <StaffRequestQueue
+              activeRequest={activeEmotionAlerts[0]}
+              requests={emotionAlerts}
+              renderRequest={renderEmotionAlert}
+              loading={isLoading}
+              onRefresh={loadData}
+            />
           </div>
         )}
 
@@ -1127,211 +1080,12 @@ export const ConciergeDashboard = ({
 
         {/* SUBTAB 2: TAXI & TRANSPORTATION */}
         {activeSubTab === 'taxi' && (
-          <div className="space-y-5">
-            {/* Metric KPI Cards */}
-            <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <article className="bg-white rounded-xl border border-[#E8E5E0] px-5 py-4">
-                <p className="text-[11px] font-semibold uppercase text-[#8C8C8C]">{taxiText('Tổng yêu cầu', 'Total requests')}</p>
-                <p className="text-[22px] font-bold text-[#262626] mt-2">
-                  {taxiRequests.length || taxiKpis.totalRequests}
-                </p>
-              </article>
-              <article className="bg-white rounded-xl border border-[#E8E5E0] px-5 py-4">
-                <p className="text-[11px] font-semibold uppercase text-amber-700">{taxiText('Chờ tiếp nhận', 'Pending')}</p>
-                <p className="text-[22px] font-bold text-[#262626] mt-2">
-                  {taxiRequests.filter((r) => {
-                    const st = (r.status || '').toLowerCase();
-                    return st === 'pending' || st === 'unassigned' || st === 'chờ tiếp nhận' || st === 'missed';
-                  }).length || taxiKpis.pendingRequests}
-                </p>
-              </article>
-              <article className="bg-white rounded-xl border border-[#E8E5E0] px-5 py-4">
-                <p className="text-[11px] font-semibold uppercase text-stone-700">{taxiText('Đang gọi xe', 'Arranging taxi')}</p>
-                <p className="text-[22px] font-bold text-stone-700 mt-2">
-                  {taxiRequests.filter((r) => {
-                    const st = (r.status || '').toLowerCase();
-                    return (
-                      st === 'calling' ||
-                      st === 'in progress' ||
-                      st === 'đang gọi' ||
-                      st === 'driver assigned' ||
-                      st === 'on the way'
-                    );
-                  }).length || taxiKpis.callingRequests || taxiKpis.activeTrips}
-                </p>
-              </article>
-              <article className="bg-white rounded-xl border border-[#E8E5E0] px-5 py-4">
-                <p className="text-[11px] font-semibold uppercase text-stone-700">{taxiText('Gọi thành công', 'Arranged')}</p>
-                <p className="text-[22px] font-bold text-stone-700 mt-2">
-                  {taxiRequests.filter((r) => {
-                    const st = (r.status || '').toLowerCase();
-                    return st === 'completed' || st === 'thành công' || st === 'success' || st === 'done' || st === 'closed';
-                  }).length || taxiKpis.completedTrips}
-                </p>
-              </article>
-            </section>
-
-            {/* Taxi Request List */}
-            <div className="bg-white rounded-xl border border-[#BFBFBD] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#E9E5DC] flex items-center justify-between gap-3">
-                <span className="text-[13px] font-semibold text-[#403D39]">{taxiText('Danh Sách Yêu Cầu Gọi Xe Taxi', 'Taxi assistance requests')}</span>
-                <span className="text-[11px] text-[#77736E]">{taxiText('Hiển thị', 'Showing')} {taxiRequests.length} {taxiText('yêu cầu', 'requests')}</span>
-              </div>
-
-              {taxiRequests.length === 0 ? (
-                <div className="p-10 text-center text-[12px] text-[#777]">
-                  {taxiText('Hiện chưa có yêu cầu gọi taxi nào trong hệ thống.', 'No taxi assistance requests yet.')}
-                </div>
-              ) : (
-                <div className="divide-y divide-[#EFECE6]">
-                  {paginatedTaxiRequests.map((trip) => {
-                    const stLower = (trip.status || '').toLowerCase();
-                    const isPending =
-                      stLower === 'pending' ||
-                      stLower === 'unassigned' ||
-                      stLower === 'chờ tiếp nhận' ||
-                      stLower === 'missed';
-                    const isCalling =
-                      stLower === 'calling' ||
-                      stLower === 'in progress' ||
-                      stLower === 'đang gọi' ||
-                      stLower === 'driver assigned' ||
-                      stLower === 'on the way';
-                    const isCompleted =
-                      stLower === 'completed' ||
-                      stLower === 'thành công' ||
-                      stLower === 'success' ||
-                      stLower === 'done' ||
-                      stLower === 'closed';
-                    const isCancelled =
-                      stLower === 'cancelled' || stLower === 'đã hủy' || stLower === 'rejected';
-
-                    return (
-                      <div
-                        key={trip.id}
-                        className="px-5 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3 hover:bg-[#FAF9F6] transition-all"
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[11px] font-mono font-bold text-[#1A1917] bg-[#F4F3F0] border border-[#E2DFD9] px-2 py-0.5 rounded">
-                              {trip.ticket_code || trip.id}
-                            </span>
-                            <span className="text-[13px] font-bold text-[#262626]">{trip.guest_name}</span>
-                            {trip.room_number && (
-                              <span className="text-[11px] text-[#777]">({taxiText('Phòng', 'Room')} {trip.room_number})</span>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#666] mt-2">
-                            <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />
-                              {trip.party_size ? `${trip.party_size} ${taxiText('khách', 'passengers')}` : taxiText('Số khách chưa xác định', 'Passenger count not specified')}
-                            </span>
-                            <span className="flex items-center gap-1"><Car className="w-3.5 h-3.5" />{taxiVehicleLabel(trip.vehicle_type, taxiIsEn)}</span>
-                            {trip.guest_phone && <a href={`tel:${trip.guest_phone}`} className="flex items-center gap-1 text-stone-700"><PhoneCall className="w-3.5 h-3.5" />{taxiText('Điện thoại khách:', 'Guest phone:')} {trip.guest_phone}</a>}
-                            {trip.room_phone && <span className="flex items-center gap-1"><PhoneCall className="w-3.5 h-3.5" />{taxiText('Máy nhánh:', 'Room extension:')} {trip.room_phone}</span>}
-                          </div>
-                          <div className="mt-2 text-[12px] text-[#555] whitespace-pre-line break-words">
-                            <strong>{taxiText('Nhu cầu / ghi chú: ', 'Guest requirements / notes: ')}</strong>
-                            {trip.notes || taxiText('Không có ghi chú thêm.', 'No additional notes.')}
-                          </div>
-                          {(trip.taxi_company || trip.arranged_vehicle_type || trip.arrangement_note) && (
-                            <div className="mt-2 rounded-lg border border-stone-300 bg-stone-100/60 px-3 py-2 text-[12px] text-stone-700 space-y-1">
-                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                                {trip.taxi_company && <span className="flex items-center gap-1 font-semibold"><Car className="w-3.5 h-3.5" />{trip.taxi_company}</span>}
-                                {trip.arranged_vehicle_type && <span>• {taxiVehicleLabel(trip.arranged_vehicle_type, taxiIsEn)}</span>}
-                              </div>
-                              {trip.arrangement_note && <p className="whitespace-pre-line break-words">{trip.arrangement_note}</p>}
-                              {trip.arranged_by && <p className="text-[11px] text-stone-700">{taxiText('Nhân viên đặt:', 'Booked by:')} {trip.arranged_by}</p>}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 self-start md:self-center shrink-0">
-                          {/* Status Badge */}
-                          <span
-                            className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
-                              isCompleted
-                                ? 'bg-stone-100 text-stone-700 border-stone-300'
-                                : isCalling
-                                ? 'bg-stone-100 text-stone-700 border-stone-300'
-                                : isCancelled
-                                ? 'bg-neutral-100 text-neutral-700 border-neutral-200'
-                                : stLower === 'missed'
-                                ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                          >
-                            {isCompleted
-                              ? (stLower === 'closed' ? taxiText('Đã đóng', 'Closed') : taxiText('Thành công', 'Arranged'))
-                              : isCalling
-                              ? taxiText('Đang gọi', 'Arranging')
-                              : isCancelled
-                              ? taxiText('Đã hủy', 'Cancelled')
-                              : stLower === 'missed'
-                              ? taxiText('Chờ tiếp nhận', 'Pending')
-                              : taxiText('Chờ tiếp nhận', 'Pending')}
-                          </span>
-
-                          {/* Action Button 1: Khi còn Pending hoặc Missed -> Concierge nhận yêu cầu và chuyển sang Đang gọi */}
-                          {isPending && (
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateTaxiStatus(trip.id, 'Calling')}
-                              className="px-3.5 py-2 text-[11px] font-bold rounded-lg bg-stone-800 hover:bg-stone-800 text-white transition-all flex items-center gap-1.5 cursor-pointer"
-                              title={taxiText('Concierge tiếp nhận và gọi xe cho khách', 'Accept the request and arrange a taxi')}
-                            >
-                              <PhoneCall className="w-3.5 h-3.5" />
-                              {taxiText('Nhận yêu cầu', 'Accept request')}
-                            </button>
-                          )}
-
-                          {/* Action Button 2: Khi đang Gọi -> mở bảng nhập thông tin xe đã đặt, lưu xong mới Thành công */}
-                          {isCalling && (
-                            <button
-                              type="button"
-                              onClick={() => setArrangeTrip(trip)}
-                              className="px-3.5 py-2 text-[11px] font-bold rounded-lg bg-stone-800 hover:bg-stone-800 text-white transition-all flex items-center gap-1.5 cursor-pointer"
-                              title={taxiText('Nhập thông tin xe đã đặt cho khách', 'Enter the booked taxi details')}
-                            >
-                              <Car className="w-3.5 h-3.5" />
-                              {taxiText('Nhập thông tin xe', 'Arrange taxi')}
-                            </button>
-                          )}
-
-                          {isCompleted && (
-                            <span className="text-[11px] font-semibold text-stone-700 flex items-center gap-1">
-                              <Check className="w-3.5 h-3.5" />
-                              {taxiText('Đã gọi xong', 'Taxi arranged')}
-                            </span>
-                          )}
-                          {isCompleted && stLower !== 'closed' && (
-                            <button
-                              type="button"
-                              onClick={() => setArrangeTrip(trip)}
-                              className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-[#E2DFD9] text-[#403D39] hover:bg-[#F4F3F0] cursor-pointer"
-                              title={taxiText('Xem / sửa thông tin xe đã đặt', 'View or edit the booked taxi details')}
-                            >
-                              {trip.taxi_company ? taxiText('Sửa thông tin xe', 'Edit details') : taxiText('Nhập thông tin xe', 'Add details')}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Pagination Footer */}
-              {taxiRequests.length > 0 && (
-                <Pagination
-                  currentPage={taxiPage}
-                  totalItems={taxiRequests.length}
-                  pageSize={pageSize}
-                  onPageChange={setTaxiPage}
-                  itemName={taxiText('yêu cầu', 'requests')}
-                />
-              )}
-            </div>
+          <div className="space-y-4">
+            <StaffRequestTab count={taxiQueue.length} />
+            <StaffRequestQueue
+              activeRequest={taxiQueue.find((trip) => trip.queueStatus === 'Pending' || trip.queueStatus === 'In Progress')}
+              requests={taxiQueue} renderRequest={renderTaxiRequest} loading={isLoading} onRefresh={loadData}
+            />
           </div>
         )}
 

@@ -1,3 +1,4 @@
+import { StaffRequestEmpty } from '../../components/dashboard/StaffRequestQueue';
 import {
   FilterBar,
   FilterButton,
@@ -93,18 +94,15 @@ const normalizeRequest = (request = {}) => ({
   attachedMedia: request.attached_media || request.attachedMedia || [],
   transcript: request.transcript || [],
   assistanceStatus: request.assistance_status || request.assistanceStatus || 'Connected',
-  assignedTo: request.assigned_to || request.assignedTo || request.assigned_staff_name || '',
-  assignedRole: request.assigned_role || request.assignedRole || 'Lễ tân trực ca',
   activityLog: request.activity_log || request.activityLog || [],
   status: request.status || 'Pending',
 });
 
-export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigate }) => {
+export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
   const st = useStaffText();
   const { language } = useLanguage();
   const lt = (value) => localizeRequestText(value, language);
   const displayFloor = (floor) => st('Floor {0}', String(floor || '—').replace(/^(tầng|floor)\s*/i, ''));
-  const staffName = currentUser?.full_name || currentUser?.name || 'Reception Staff';
 
   const [activeTab, setActiveTab] = useState('requests'); // 'requests' | 'rooms' | 'bills'
 
@@ -285,10 +283,10 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
     if (!target) return;
     const currentTicket = target.ticketCode || target.ticket_code || target.id;
     if (!targetRequest || (activeRequest && activeRequest.ticketCode === currentTicket)) {
-      setActiveRequest((prev) => (prev ? { ...prev, status: targetStatus, assignedTo: staffName } : null));
+      setActiveRequest((prev) => (prev ? { ...prev, status: targetStatus } : null));
     }
 
-    await updateReceptionRequest(currentTicket, { status: targetStatus, assigned_to: staffName });
+    await updateReceptionRequest(currentTicket, { status: targetStatus });
     onNotify(
       targetStatus === 'Completed'
         ? st("Completed request {0}.", currentTicket)
@@ -453,25 +451,17 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
             <p>{st('Manage guest requests, room occupancy and check-in details.')}</p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <RefreshButton
-              onClick={() => {
-                if (activeTab === 'requests') loadData();
-                else if (activeTab === 'bills') loadServiceBills();
-                else loadRooms();
-              }}
-              loading={isLoading || isLoadingRooms || isLoadingBills}
-            />
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('Requests')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#262626] bg-[#E9E5DC] border border-[#BFBFBD] rounded-lg hover:bg-[#DDD8CE] transition-colors cursor-pointer"
-              >
-                <span>{st("View all requests")}</span>
-              </button>
-            )}
-          </div>
+          {activeTab !== 'requests' && (
+            <div className="flex items-center gap-2">
+              <RefreshButton
+                onClick={() => {
+                  if (activeTab === 'bills') loadServiceBills();
+                  else loadRooms();
+                }}
+                loading={isLoadingRooms || isLoadingBills}
+              />
+            </div>
+          )}
         </StaffPageHeader>
 
         {/* Tab switchers */}
@@ -651,28 +641,8 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                 )}
               </div>
             ) : (
-              <div className="reception-panel rounded-2xl border border-stone-200 bg-white p-10 text-center shadow-xs">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]">
-                  <CheckCircle2 className="h-8 w-8" />
-                </div>
-                <h3 className="mt-4 text-base font-bold text-stone-900">{st("No pending requests")} </h3>
-                <p className="mx-auto mt-1.5 max-w-md text-xs text-stone-500 leading-relaxed">{st("All Reception requests have been completed. Ready to receive new requests from guests and HCRobot.")} </p>
-                <div className="reception-request-actions">
-                  <button
-                    type="button"
-                    onClick={loadData}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#262626] px-4 py-2 text-xs font-semibold text-white hover:bg-black transition-colors cursor-pointer"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />{st("Check for new requests")} </button>
-                  {onNavigate && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('Requests')}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] px-4 py-2 text-xs font-semibold text-[#262626] hover:bg-[#DDD8CE] transition-colors cursor-pointer"
-                    >{st("View request history")} </button>
-                  )}
-                </div>
-              </div>
+              <StaffRequestEmpty description={st('All Reception requests have been completed. Ready to receive new requests from guests and HCRobot.')}
+                onRefresh={loadData} onViewAll={onNavigate && (() => onNavigate('Requests'))} />
             )}
 
             {/* Danh sách các yêu cầu gần đây */}

@@ -326,7 +326,7 @@ export function setBatteryThreshold(workflow, threshold) {
   return wf;
 }
 
-/** Turn on parallel mode with a ready lane: ads on the screen, greet then talk for a guest. */
+/** Turn on parallel mode with ads and a guest branch for the standard AI conversation. */
 export function enableParallel(workflow, createStep) {
   const wf = explicitLinks(workflow);
   if (parallelOf(wf)) return wf;

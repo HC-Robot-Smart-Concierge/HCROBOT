@@ -27,6 +27,8 @@ export function useWorkflowRunner({
   // Bước COMMUNICATE do luồng hội thoại AI của màn hình xử lý; bộ chạy chỉ đợi nextStep()
   isExternalTalkStep = () => false,
   isWaitingForGuest = () => false,
+  waitForSpeechEnd = () => false,
+  beforeFeedbackAdvance = () => false,
 }) {
   const [activeWorkflow, setActiveWorkflow] = useState(null);
   const [isWorkflowRunning, setIsWorkflowRunning] = useState(false);
@@ -40,6 +42,7 @@ export function useWorkflowRunner({
   const speechEndDebounceRef = useRef(null);
   const savedFeedbackFromShowRef = useRef(null);
   const feedbackSubmittingRef = useRef(false);
+  const feedbackEndingRunRef = useRef(null);
 
   const [silenceRemaining, setSilenceRemaining] = useState(30);
   const [choiceRemaining, setChoiceRemaining] = useState(null);
@@ -48,8 +51,11 @@ export function useWorkflowRunner({
   const steps = activeWorkflow?.steps || [];
   const activeStep = isWorkflowRunning && currentStepIndex < steps.length ? steps[currentStepIndex] : null;
 
-  const flowRef = useRef({ steps, index: currentStepIndex, stepRun, sessionId, roomNumber, activeStep, isWorkflowRunning });
-  flowRef.current = { steps, index: currentStepIndex, stepRun, sessionId, roomNumber, activeStep, isWorkflowRunning };
+  const flowRef = useRef(null);
+  flowRef.current = {
+    steps, index: currentStepIndex, stepRun, sessionId, roomNumber, activeStep, isWorkflowRunning,
+    workflowId: activeWorkflow?.id,
+  };
 
   const cleanupTimers = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -90,21 +96,36 @@ export function useWorkflowRunner({
   };
 
   const finishStep = (outcome = { type: OUTCOME.DONE }) => {
+    const { steps: list, index, stepRun: run, activeStep: step, isWorkflowRunning: running, workflowId } = flowRef.current;
+    if (!running || feedbackEndingRunRef.current === run) return;
     cleanupTimers();
     if (stopSpeaking) stopSpeaking();
     if (stopListening) stopListening();
 
-    const { steps: list, index } = flowRef.current;
     const nextIdx = resolveNextStepIndex(list, index, outcome);
-    if (nextIdx >= 0) {
-      setCurrentStepIndex(nextIdx);
-      setStepRun((n) => n + 1);
-    } else {
-      stopWorkflow();
+    const advance = () => {
+      if (!flowRef.current.isWorkflowRunning || flowRef.current.stepRun !== run) return;
+      if (nextIdx >= 0) {
+        setCurrentStepIndex(nextIdx);
+        setStepRun((n) => n + 1);
+      } else {
+        stopWorkflow();
+      }
+    };
+    if (step?.type === 'FEEDBACK' && beforeFeedbackAdvance(step, list[nextIdx], advance, workflowId)) {
+      feedbackEndingRunRef.current = run;
+      setFeedbackState((state) => state?.stepRun === run ? { ...state, status: 'closing' } : state);
+      return;
     }
+    advance();
   };
 
-  const nextStep = () => finishStep({ type: OUTCOME.DONE });
+  const nextStep = (outcome) => finishStep(
+    outcome?.type === OUTCOME.SKIP_FEEDBACK ? outcome : { type: OUTCOME.DONE },
+  );
+  const skipFeedback = () => {
+    if (flowRef.current.activeStep?.type === 'FEEDBACK' && !feedbackSubmittingRef.current) nextStep();
+  };
   const chooseOption = (optionId) => finishStep({ type: OUTCOME.CHOSEN, optionId });
   const cancelChoice = () => finishStep({ type: OUTCOME.CANCEL });
 
@@ -118,7 +139,7 @@ export function useWorkflowRunner({
     } = flowRef.current;
 
     if (!running || !currentStep || !isFeedbackWorkflowStep(currentStep)) return null;
-    if (feedbackSubmittingRef.current) return null;
+    if (feedbackSubmittingRef.current || feedbackEndingRunRef.current === targetRun) return null;
 
     feedbackSubmittingRef.current = true;
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -348,7 +369,13 @@ export function useWorkflowRunner({
     const voiceSpeed = parseFloat(activeStep.params?.voice_speed) || 1.0;
 
     if (voiceText && voiceText.trim() && speak) {
-      speak(voiceText, activeStep.params?.language || 'vi-VN', null, null, null, voiceSpeed);
+      const advanceAfterSpeech = activeStep.type === 'SPEAK' && waitForSpeechEnd(activeWorkflow, activeStep);
+      if (advanceAfterSpeech) durationMs = null;
+      speak(voiceText, activeStep.params?.language || 'vi-VN', advanceAfterSpeech
+        ? () => {
+          if (!cancelled && flowRef.current.stepRun === stepRun) finishStep({ type: OUTCOME.DONE });
+        }
+        : null, null, null, voiceSpeed);
     }
 
     if (durationMs !== null) {
@@ -366,7 +393,7 @@ export function useWorkflowRunner({
 
   return {
     stepRun, guestRequest, setGuestRequest, systemRequestState,
-    feedbackState, submitWorkflowStepFeedback,
+    feedbackState, submitWorkflowStepFeedback, skipFeedback,
     activeWorkflow,
     isWorkflowRunning,
     currentStepIndex,

@@ -27,6 +27,7 @@ export const OUTCOME = {
   CHOSEN: 'CHOSEN',
   TIMEOUT: 'TIMEOUT',
   CANCEL: 'CANCEL',
+  SKIP_FEEDBACK: 'SKIP_FEEDBACK',
 };
 
 const CANCEL_PHRASES = ['huy bo', 'cancel', 'khong can nua', 'thoi khong can'];
@@ -76,7 +77,14 @@ export function resolveNextStepIndex(steps, currentIndex, outcome) {
   const type = outcome && typeof outcome === 'object' ? outcome.type : OUTCOME.DONE;
   const sequential = currentIndex + 1;
 
-  if (step.type !== 'CHOICE') return followLink(list, params.next_step_id, sequential);
+  if (step.type !== 'CHOICE') {
+    const next = followLink(list, params.next_step_id, sequential);
+    if (type !== OUTCOME.SKIP_FEEDBACK || step.type !== 'COMMUNICATE' || list[next]?.type !== 'FEEDBACK') {
+      return next;
+    }
+    const afterFeedback = followLink(list, list[next].params?.next_step_id, next + 1);
+    return afterFeedback === next || afterFeedback === currentIndex ? -1 : afterFeedback;
+  }
 
   if (type === OUTCOME.CHOSEN) {
     const option = getChoiceOptions(step).find((o) => o.id === outcome.optionId);

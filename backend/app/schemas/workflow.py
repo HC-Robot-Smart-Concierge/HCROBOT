@@ -102,6 +102,12 @@ class WorkflowScreenReport(BaseModel):
     workflow_id: Optional[str] = Field(default=None, min_length=1, max_length=80)
     workflow_name: Optional[str] = Field(default=None, max_length=200)
     step_title: Optional[str] = Field(default=None, max_length=250)
+    step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    conversation_activity: Optional[Literal[
+        "LISTENING", "THINKING", "RESPONDING", "RECOMMENDING", "VERIFYING_ROOM",
+        "REQUESTING", "REQUEST_SENT", "REQUEST_FAILED", "DIRECTIONS", "VIDEO_CALL",
+        "FEEDBACK", "FAREWELL",
+    ]] = None
     step_index: Optional[int] = Field(default=None, ge=0)
 
 

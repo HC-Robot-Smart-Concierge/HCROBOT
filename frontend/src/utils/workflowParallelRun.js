@@ -2,14 +2,23 @@
  * Robot-screen decisions for a parallel run. The vehicle lane runs in the ROS worker; the
  * backend streams its phase (ROBOT_RUN_STATUS) and this screen plays the other two lanes.
  */
-import { foldText } from './workflowFlow';
+import { foldText, OUTCOME, resolveNextStepIndex } from './workflowFlow';
+import { isNoFurtherHelpOrThankYou } from './robotFeedbackFlow';
 
 export const RUN_STALE_MS = 25000;
 export const GUEST_PING_MS = 3000;
 const AD_MODES = new Set(['ACTIVE_ADS', 'PROMO_VIDEO', 'PROMO_IMAGE']);
-const GOODBYES = ['tam biet', 'bye', 'xong roi', 'het roi', 'khong can nua', 'khong can gi nua'];
-const THANKS = ['cam on', 'thank you', 'thanks'];
-const SHORT_THANKS_WORDS = 5;
+const GOODBYE = /\b(tam biet|hen gap lai|bye|goodbye|ket thuc phien)\b/;
+const DONE = new Set([
+  'khong', 'ko', 'thoi', 'xong roi', 'het roi', 'du roi', 'duoc roi', 'ket thuc',
+  'khong can', 'khong can them', 'khong can nua', 'khong can gi them', 'khong can gi nua',
+  'khong con gi', 'khong con gi nua', 'khong can ho tro', 'khong can ho tro them', 'khong can ho tro nua',
+  'no', 'nope', 'no more', 'nothing', 'nothing else', "that's all", 'thats all', 'that is all',
+  'all good', 'done', "i'm good", 'im good', "don't need anything",
+]);
+const THANKS = new Set(['cam on', 'cam on em', 'cam on rora', 'cam on nhieu', 'thank you', 'thanks']);
+const LEADING_THANKS = /^(?:cam on(?: em| rora| nhieu)?|thank you|thanks) /;
+const TRAILING_THANKS = / (?:cam on(?: em| rora| nhieu)?|thank you|thanks)$/;
 
 export const laneWorkflowId = (runId, lane) => `parallel-${lane}:${runId}`;
 
@@ -69,10 +78,30 @@ export function nextLaneAction({ phase, isRunning, lane, guestStarted, doneRepor
   return canStart ? 'START_GUEST' : 'NONE';
 }
 
-export function isGuestFarewell(text) {
-  const heard = foldText(text);
-  if (!heard) return false;
-  if (GOODBYES.some((phrase) => heard.includes(phrase))) return true;
-  // "Cảm ơn em" ends the talk; "cảm ơn, cho hỏi hồ bơi ở đâu" is still a question.
-  return THANKS.some((phrase) => heard.includes(phrase)) && heard.split(' ').length <= SHORT_THANKS_WORDS;
+export function guestTalkEndIntent(text) {
+  if (!isNoFurtherHelpOrThankYou(text) || String(text).trim().endsWith('?')) return null;
+  const heard = foldText(text).replace(/[.,!?:;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (GOODBYE.test(heard)) return 'leave';
+  const content = heard.replace(/^(?:da|vang|ok) /, '').replace(/ (?:a|nhe)$/, '');
+  const intent = content.replace(LEADING_THANKS, '').replace(TRAILING_THANKS, '').replace(/ (?:a|nhe)$/, '');
+  return DONE.has(intent) || THANKS.has(content) ? 'done' : null;
+}
+
+export function guestTalkExit(steps, index, intent, interacted) {
+  const forward = steps[resolveNextStepIndex(steps, index)];
+  const feedback = forward?.type === 'FEEDBACK' ? forward : null;
+  const inviteFeedback = Boolean(feedback && intent === 'done' && interacted);
+  const outcome = { type: feedback && !inviteFeedback ? OUTCOME.SKIP_FEEDBACK : OUTCOME.DONE };
+  const closing = steps[resolveNextStepIndex(steps, index, { type: OUTCOME.SKIP_FEEDBACK })];
+  const hasClosingSpeech = closing?.type === 'SPEAK' && Boolean(
+    (closing.params?.speech_text || closing.params?.text)?.trim(),
+  );
+  return {
+    outcome,
+    speech: inviteFeedback ? 'invite' : intent !== 'idle' && !hasClosingSpeech ? 'goodbye' : null,
+    wrapUpSteps: [
+      ...(inviteFeedback ? [feedback.step_id] : []),
+      ...(hasClosingSpeech ? [closing.step_id] : []),
+    ],
+  };
 }

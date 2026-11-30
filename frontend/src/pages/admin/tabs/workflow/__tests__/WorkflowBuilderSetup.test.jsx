@@ -5,15 +5,48 @@ import { WorkflowBuilderModal } from '../WorkflowBuilderModal';
 import { WorkflowMetaPanel } from '../WorkflowMetaPanel';
 import { WorkflowTriggerPanel } from '../WorkflowTriggerPanel';
 import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES } from '../workflowConstants';
+import { ReactFlowProvider } from '@xyflow/react';
+import { NODE_TYPES } from '../canvas/WorkflowCanvasNodes';
+import { currentConversationActivity, liveStepsForWorkflow } from '../../../../../utils/workflowLiveStatus';
 import { PhoneCameraWorkflowTest, supportsPhoneCameraWorkflow } from '../../../../../components/robot/PhoneCameraWorkflowTest';
 
 describe('Workflow builder selected-step layout', () => {
+  it('annotates the live conversation on its saved node even when the lane has a different step index', () => {
+    const live = liveStepsForWorkflow({
+      kiosk: { workflow_id: 'patrol', step_id: 'talk', step_index: 0, status: 'RUNNING', conversation_activity: 'FEEDBACK' },
+      robot: { workflow_id: 'patrol', step_id: 'route', status: 'RUNNING' },
+      phone_test: { workflow_id: 'other', step_id: 'talk', status: 'RUNNING', conversation_activity: 'REQUEST_SENT' },
+    }, 'patrol');
+    const markup = (step) => renderToStaticMarkup(
+      <ReactFlowProvider>
+        <NODE_TYPES.step data={{ step, index: 3, outputs: [], live: live[step.step_id] }} selected={false} />
+      </ReactFlowProvider>,
+    );
+
+    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).toContain('Đang mời khách đánh giá');
+    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Điện thoại thử');
+    expect(markup({ step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi tuyến' })).toContain('Đang chạy');
+    expect(markup({ step_id: 'another-talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Đang mời khách đánh giá');
+  });
+
+  it('reports actual conversation state, including request progress and open feedback', () => {
+    expect(currentConversationActivity({ thinking: true })).toBe('THINKING');
+    expect(currentConversationActivity({ recommendations: true })).toBe('RECOMMENDING');
+    expect(currentConversationActivity({ thinking: true, turn: 'REQUESTING' })).toBe('REQUESTING');
+    expect(currentConversationActivity({ speaking: true, turn: 'REQUEST_SENT' })).toBe('REQUEST_SENT');
+    expect(currentConversationActivity({ feedback: true, closing: true, turn: 'REQUEST_SENT' })).toBe('FEEDBACK');
+    expect(currentConversationActivity({ closing: true })).toBe('FAREWELL');
+    expect(currentConversationActivity({ turn: 'RECOMMENDING' })).toBe('LISTENING');
+  });
+
   it('offers conversation while retaining definitions for saved interaction steps', () => {
     const addable = ADDABLE_OTTO_STEP_TYPES.map(({ type }) => type);
     const known = OTTO_STEP_TYPES.map(({ type }) => type);
 
     expect(addable).toContain('COMMUNICATE');
-    for (const type of ['CREATE_REQUEST', 'CHOICE', 'LISTEN', 'SPEAK']) {
+    expect(addable).toContain('FEEDBACK');
+    expect(addable).toContain('SPEAK');
+    for (const type of ['CREATE_REQUEST', 'CHOICE', 'LISTEN']) {
       expect(addable).not.toContain(type);
       expect(known).toContain(type);
     }

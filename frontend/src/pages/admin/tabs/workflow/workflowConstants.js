@@ -60,8 +60,8 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'SPEAK',
-    label: 'SPEAK (Phát âm thanh / Thông báo đơn - Kế thừa)',
-    desc: 'Xuất phản hồi dạng giọng nói TTS qua loa thông báo (Khuyến nghị dùng COMMUNICATE)',
+    label: 'SPEAK (Phát lời)',
+    desc: 'Đọc nội dung đã cấu hình, ví dụ lời cảm ơn hoặc chào tạm biệt',
     defaultParams: {
       speech_text: 'Em là Robot Concierge. Em có thể giúp quý khách kiểm tra tiện ích và đặt dịch vụ.',
       voice_speed: 1.0,
@@ -135,7 +135,7 @@ export const OTTO_STEP_TYPES = [
   },
 ];
 
-const LEGACY_STEP_TYPES = new Set(['CREATE_REQUEST', 'CHOICE', 'LISTEN', 'SPEAK']);
+const LEGACY_STEP_TYPES = new Set(['CREATE_REQUEST', 'CHOICE', 'LISTEN']);
 export const ADDABLE_OTTO_STEP_TYPES = OTTO_STEP_TYPES.filter(({ type }) => !LEGACY_STEP_TYPES.has(type));
 
 /**

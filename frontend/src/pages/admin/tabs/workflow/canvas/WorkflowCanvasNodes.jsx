@@ -2,6 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Monitor, Repeat, RotateCw, UserRound, Zap } from 'lucide-react';
 import { isChargerMove } from '../../../../../utils/workflowExecution';
+import { CONVERSATION_ACTIVITY_LABELS, WORKFLOW_DEVICE_LABELS } from '../../../../../utils/workflowLiveStatus';
 import { STEP_SCRATCH_THEMES, OTTO_STEP_TYPES } from '../workflowConstants';
 import { triggerLabel } from '../WorkflowTriggerPanel';
 
@@ -69,13 +70,13 @@ function BatteryNode({ data, selected }) {
 }
 
 function StepNode({ data, selected }) {
-  const { step, index, outputs, issues = [], lane } = data;
+  const { step, index, outputs, issues = [], lane, live = [] } = data;
   const theme = STEP_SCRATCH_THEMES[step.type] || STEP_SCRATCH_THEMES.WAIT;
   const Icon = theme.icon;
   const typeLabel = OTTO_STEP_TYPES.find((t) => t.type === step.type)?.label || step.type;
   const retries = step.params?.on_error?.retry_count || 0;
   const charger = isChargerMove(step);
-  const border = issues.length ? '#f59e0b' : selected ? theme.accent : theme.border;
+  const border = live.length ? OK_COLOR : issues.length ? '#f59e0b' : selected ? theme.accent : theme.border;
   const height = HEADER + Math.max(0, outputs.length - 1) * OUTPUT_ROW;
   return <div
     title={issues.join('\n') || undefined}
@@ -96,6 +97,18 @@ function StepNode({ data, selected }) {
       {retries > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[10px] text-sky-800"><RotateCw className="w-3 h-3" />{retries}</span>}
       {issues.length > 0 && <span className="inline-flex items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] text-amber-800"><AlertTriangle className="w-3 h-3" />Cần sửa</span>}
     </div>
+    {live.length > 0 && (
+      <div role="status" className="mt-1 space-y-1 rounded-b-lg border-t border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] text-emerald-950">
+        {live.map(({ source, activity }) => (
+          <div key={source}>
+            <p className="font-semibold">{WORKFLOW_DEVICE_LABELS[source] || 'Robot'} · Đang chạy</p>
+            {step.type === 'COMMUNICATE' && CONVERSATION_ACTIVITY_LABELS[activity] && (
+              <p>{CONVERSATION_ACTIVITY_LABELS[activity]}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    )}
     {outputs.map((out, i) => {
       const top = 24 + i * OUTPUT_ROW;
       const color = out.error ? ERROR_COLOR : OK_COLOR;

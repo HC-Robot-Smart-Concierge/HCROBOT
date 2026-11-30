@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BatteryLow, Layers, Repeat, Settings2, Trash2, Workflow, X } from 'lucide-react';
 import { OTTO_STEP_TYPES } from './workflowConstants';
 import { WorkflowStepBlock } from './WorkflowStepBlock';
@@ -13,6 +13,7 @@ import { selectedStepIndex, stepSetup } from '../../../../utils/workflowStepSetu
 import { isChargerMove } from '../../../../utils/workflowExecution';
 import { BATTERY, GUEST_EVENT, SCREEN_LANE, START, eventBranch, removeBatteryBranch, setBatteryThreshold } from '../../../../utils/workflowGraph';
 import { parallelOf } from '../../../../utils/workflowLanes';
+import { liveStepsForWorkflow } from '../../../../utils/workflowLiveStatus';
 
 const TABS = [
   ['steps', 'Sơ đồ', Workflow],
@@ -61,6 +62,10 @@ export const WorkflowBuilderModal = ({
   const [selectedId, setSelectedId] = useState(null);
   const [panel, setPanel] = useState('steps');
   const steps = workflow?.steps || [];
+  const liveSteps = useMemo(
+    () => liveStepsForWorkflow(currentWorkflows?.data, workflow?.id),
+    [currentWorkflows?.data, workflow?.id],
+  );
 
   useEffect(() => {
     setSelectedId(null); setPanel('steps'); setRouteStepId(null);
@@ -117,7 +122,7 @@ export const WorkflowBuilderModal = ({
           {panel === 'steps' && <>
             <div className="flex-1 min-h-[45vh] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-stone-300">
               <WorkflowCanvas workflow={workflow} routes={routes} selectedId={selectedId}
-                onSelect={setSelectedId} onChange={onWorkflowChange} />
+                onSelect={setSelectedId} onChange={onWorkflowChange} liveSteps={liveSteps} />
             </div>
             <aside aria-label="Cấu hình mục đang chọn" className="nokey flex-1 lg:flex-none lg:w-[400px] min-h-0 overflow-y-auto p-4 space-y-4">
               {triggerSelected && <WorkflowTriggerPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}

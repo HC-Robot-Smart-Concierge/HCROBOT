@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Activity } from 'lucide-react';
 import { fetchCurrentWorkflows } from '../../../../services/workflowApi';
+import { CONVERSATION_ACTIVITY_LABELS, WORKFLOW_DEVICE_LABELS } from '../../../../utils/workflowLiveStatus';
 
 const DEVICES = [
-  ['robot', 'Xe thật RC-001', 'Chưa có lượt chạy'],
-  ['kiosk', 'Màn hình robot', 'Chưa nhận được tín hiệu'],
-  ['phone_test', 'Điện thoại thử', 'Chưa nhận được tín hiệu'],
+  ['robot', 'Chưa có lượt chạy'],
+  ['kiosk', 'Chưa nhận được tín hiệu'],
+  ['phone_test', 'Chưa nhận được tín hiệu'],
 ];
 
 const STATUS_LABELS = { PENDING: 'Chờ khởi chạy', RUNNING: 'Đang chạy', CANCELLING: 'Đang dừng' };
@@ -43,7 +44,7 @@ export function WorkflowCurrentStatus({ current, compact = false }) {
   if (compact) {
     const active = data ? DEVICES.filter(([key]) => data[key]?.workflow_id) : [];
     return <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-stone-700" aria-label="Trạng thái workflow">
-      {active.map(([key, label]) => <span key={key}>{label} · <strong>{data[key].workflow_name || data[key].workflow_id}</strong></span>)}
+      {active.map(([key]) => <span key={key}>{WORKFLOW_DEVICE_LABELS[key]} · <strong>{data[key].workflow_name || data[key].workflow_id}</strong></span>)}
       {active.length === 0 && <span>{error || (data ? 'Chưa có workflow đang chạy' : 'Đang tải trạng thái workflow…')}</span>}
     </div>;
   }
@@ -54,10 +55,10 @@ export function WorkflowCurrentStatus({ current, compact = false }) {
     </h3>
     {!data ? <p className="mt-2 text-xs text-stone-600">{error || 'Đang tải trạng thái workflow…'}</p> :
       <dl className="mt-3 grid gap-2 sm:grid-cols-3">
-        {DEVICES.map(([key, label, empty]) => {
+        {DEVICES.map(([key, empty]) => {
           const device = data[key];
           return <div key={key} className="min-w-0 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs">
-            <dt className="font-semibold text-stone-600">{label}</dt>
+            <dt className="font-semibold text-stone-600">{WORKFLOW_DEVICE_LABELS[key]}</dt>
             {device?.workflow_id ? <dd className="mt-1 space-y-1">
               <p className="break-words font-bold text-stone-900">{device.workflow_name || device.workflow_id}</p>
               <p className="break-words text-emerald-800">
@@ -65,6 +66,9 @@ export function WorkflowCurrentStatus({ current, compact = false }) {
                 {Number.isInteger(device.step_index) && ` · Bước ${device.step_index + 1}`}
                 {device.step_title && ` · ${device.step_title}`}
               </p>
+              {CONVERSATION_ACTIVITY_LABELS[device.conversation_activity] && (
+                <p className="text-stone-700">{CONVERSATION_ACTIVITY_LABELS[device.conversation_activity]}</p>
+              )}
             </dd> : <dd className="mt-1 text-stone-600">{device ? 'Đang chờ workflow' : empty}</dd>}
           </div>;
         })}

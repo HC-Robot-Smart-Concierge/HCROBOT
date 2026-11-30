@@ -12,8 +12,8 @@ const NEW_HOLD = Object.freeze({ started: false, done: false });
  */
 export function useParallelWorkflowRun({
   activeWorkflow, activeStep, isWorkflowRunning, currentStepIndex, stepRun,
-  startWorkflow, stopWorkflow, nextStep, canStart, busy, activeAds, lastInteractionRef,
-  onEnterPatrol, onBeginTalk, onEndTalk,
+  startWorkflow, stopWorkflow, canStart, busy, activeAds, lastInteractionRef,
+  onEnterPatrol, onBeginTalk, onEndTalk, onIdleTalk,
 }) {
   const [run, setRun] = useState(null);
   const [now, setNow] = useState(() => Date.now());
@@ -30,7 +30,7 @@ export function useParallelWorkflowRun({
   // Timers and late callbacks always read the newest values without restarting.
   const latest = useRef({});
   latest.current = {
-    run, current, phase, lane, isTalking, busy, nextStep, onEnterPatrol, onBeginTalk, onEndTalk,
+    run, current, phase, lane, isTalking, busy, onEnterPatrol, onBeginTalk, onEndTalk, onIdleTalk,
   };
 
   const handleRunStatus = useCallback((payload) => {
@@ -93,12 +93,13 @@ export function useParallelWorkflowRun({
       const idleMs = state.isTalking && !state.busy ? Math.max(0, at - (lastInteractionRef?.current || at)) : 0;
       const limitMs = (state.current?.no_interaction_sec ?? 20) * 1000;
       if (state.isTalking && idleMs >= limitMs) {
-        state.nextStep();
+        state.onIdleTalk?.();
         return;
       }
       if (state.phase === 'GUEST_HOLD' && state.lane === 'guest' && !holdRef.current.done && at - lastPing >= GUEST_PING_MS) {
         lastPing = at;
-        reportGuest('ENGAGED', idleMs, state.current.robot_id).catch(() => {});
+        // The kiosk ends an idle talk locally, including any closing speech.
+        reportGuest('ENGAGED', 0, state.current.robot_id).catch(() => {});
       }
     }, 1000);
     return () => clearInterval(timer);
@@ -109,10 +110,6 @@ export function useParallelWorkflowRun({
     if (state.phase === 'MOVING') reportGuest('REQUEST', 0, state.current.robot_id).catch(() => {});
   }, []);
 
-  const finishTalk = useCallback(() => {
-    if (latest.current.isTalking) latest.current.nextStep();
-  }, []);
-
   const playlistStep = lane === 'screen' ? activeStep : null;
   const ads = useMemo(() => adPlaylist(playlistStep, activeAds),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,8 +117,9 @@ export function useParallelWorkflowRun({
 
   return {
     active: Boolean(current), phase, lane, isTalking,
+    runId: current?.run_id,
     workflowId: current?.workflow_id, workflowName: current?.workflow_name,
     showAds: Boolean(current) && showsAds(phase, playlistStep),
-    ads, handleRunStatus, requestGuest, finishTalk,
+    ads, handleRunStatus, requestGuest,
   };
 }

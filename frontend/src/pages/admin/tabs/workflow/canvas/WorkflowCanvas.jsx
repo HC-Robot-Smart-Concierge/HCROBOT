@@ -38,7 +38,7 @@ function freezePositions(workflow, nodes) {
  * n8n-style editor. The parent owns the workflow; every edit returns a whole new
  * workflow through onChange. Links are explicit, so branch-only steps never fall through.
  */
-export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange }) {
+export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange, liveSteps }) {
   const robotMode = workflow.execution_config?.execution_mode === 'ROBOT';
   const hasBatteryBranch = Boolean(eventBranch(workflow, 'LOW_BATTERY'));
   const hasParallel = Boolean(parallelOf(workflow));
@@ -65,6 +65,10 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
 
   const [nodes, setNodes] = useState(() => markSelected(graph.nodes, selectedId));
   useEffect(() => { setNodes(markSelected(graph.nodes, selectedId)); }, [graph, selectedId]);
+  const liveNodes = useMemo(() => nodes.map((node) => {
+    const live = liveSteps?.[node.id];
+    return node.type === 'step' && live ? { ...node, data: { ...node.data, live } } : node;
+  }), [nodes, liveSteps]);
 
   const [edges, setEdges] = useState(graph.edges);
   useEffect(() => { setEdges(graph.edges); }, [graph]);
@@ -90,7 +94,7 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       onAddBattery={() => { commit((wf) => addBatteryBranch(wf)); onSelect(BATTERY); }}
       onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(SCREEN_LANE); }} />
     <ReactFlow
-      nodes={nodes}
+      nodes={liveNodes}
       edges={edges}
       onEdgesChange={onEdgesChange}
       isValidConnection={(c) => c.source !== c.target}

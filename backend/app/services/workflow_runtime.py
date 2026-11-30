@@ -176,6 +176,7 @@ class WorkflowRuntime:
             robot = {
                 'workflow_id': run.workflow_id, 'workflow_name': run.name, 'status': run.status,
                 'step_index': index, 'step_title': step.get('title'),
+                'step_id': (step.get('params') or {}).get('source_route_step_id') or step.get('step_id'),
             }
 
         self.expire_screen_reports(time.monotonic())
@@ -191,6 +192,8 @@ class WorkflowRuntime:
                     'workflow_id': report.workflow_id, 'workflow_name': report.workflow_name,
                     'status': 'RUNNING' if report.workflow_id else 'IDLE',
                     'step_index': report.step_index, 'step_title': report.step_title,
+                    'step_id': report.step_id,
+                    'conversation_activity': report.conversation_activity,
                 }
         return result
 

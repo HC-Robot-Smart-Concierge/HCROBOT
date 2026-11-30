@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { executionConfig, executionError, executionSummary, isChargerMove } from '../workflowExecution';
-import { isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd } from '../workflowFlow';
+import { isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex } from '../workflowFlow';
+import { enableParallel } from '../workflowGraph';
+import { guestTalkEndIntent, guestTalkExit } from '../workflowParallelRun';
+import { laneMembers } from '../workflowLanes';
 
 describe('Workflow execution settings', () => {
   it('keeps legacy workflows manual with one round and independent schedules', () => {
@@ -128,4 +131,40 @@ it('saving a real-robot workflow keeps the low-battery branch and charger step (
     steps: [{ step_id: 'w', type: 'WAIT', params: { duration_sec: 5 } }, charger] };
   expect(executionError(wf, { forSave: true })).toBe('');
   expect(executionError({ ...wf, steps: [{ step_id: 'm', type: 'MOVE', params: { target_x: 1, target_y: 2 } }] }, { forSave: true })).toMatch('gắn map');
+});
+
+it('uses a single conversation by default and supports separately linked feedback and farewell', () => {
+  const route = { step_id: 'route', type: 'FOLLOW_ROUTE', params: {} };
+  const createStep = (type, { title }) => ({ type, title, step_id: type, params: {} });
+  const workflow = enableParallel({ steps: [route] }, createStep);
+  const getSteps = (lane) => laneMembers(workflow)[lane].map((id) => workflow.steps.find((step) => step.step_id === id));
+  expect(getSteps('robot').map((step) => step.type)).toEqual(['FOLLOW_ROUTE']);
+  expect(getSteps('screen').map((step) => step.type)).toEqual(['SHOW']);
+  expect(getSteps('guest').map((step) => step.type)).toEqual(['GREET', 'COMMUNICATE']);
+
+  getSteps('guest')[1].params.next_step_id = 'rate';
+  workflow.steps.push(
+    { step_id: 'rate', type: 'FEEDBACK', params: { next_step_id: 'bye' } },
+    { step_id: 'bye', type: 'SPEAK', params: { speech_text: 'Tạm biệt', next_step_id: 'END' } },
+  );
+  const guestSteps = getSteps('guest');
+  expect(guestSteps.map((step) => step.type)).toEqual(['GREET', 'COMMUNICATE', 'FEEDBACK', 'SPEAK']);
+
+  const take = (utterance, interacted) => guestTalkExit(guestSteps, 1, guestTalkEndIntent(utterance), interacted);
+  expect(take('Cảm ơn, không cần gì thêm ạ.', true).speech).toBe('invite');
+  expect(resolveNextStepIndex(guestSteps, 1, take('Xong rồi', true).outcome)).toBe(2);
+  expect(resolveNextStepIndex(guestSteps, 2)).toBe(3);
+  expect(resolveNextStepIndex(guestSteps, 1, take('Tạm biệt', true).outcome)).toBe(3);
+  expect(resolveNextStepIndex(guestSteps, 1, take('Xong rồi', false).outcome)).toBe(3);
+  expect(guestTalkEndIntent('Cảm ơn, cho hỏi bể bơi ở đâu?')).toBeNull();
+});
+
+it('keeps standalone step links when there is no feedback to bypass', () => {
+  const talk = { step_id: 'talk', type: 'COMMUNICATE', params: { next_step_id: 'speech' } };
+  const speech = { step_id: 'speech', type: 'SPEAK', params: { speech_text: 'Tạm biệt' } };
+  const feedback = { step_id: 'feedback', type: 'FEEDBACK', params: { next_step_id: 'speech' } };
+  const skip = { type: OUTCOME.SKIP_FEEDBACK };
+  expect(resolveNextStepIndex([talk, speech], 0, skip)).toBe(1);
+  expect(resolveNextStepIndex([feedback, speech], 0, skip)).toBe(1);
+  expect(resolveNextStepIndex([speech], 0)).toBe(-1);
 });

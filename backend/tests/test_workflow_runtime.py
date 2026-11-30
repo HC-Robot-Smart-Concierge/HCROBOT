@@ -76,14 +76,19 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
     pending = (await runtime.current_workflows())['robot']
     assert pending == {
         'workflow_id': 'patrol', 'workflow_name': 'Patrol', 'status': 'PENDING',
-        'step_index': None, 'step_title': None,
+        'step_index': None, 'step_title': None, 'step_id': None,
     }
     async with runtime.sessions() as db:
         run = await db.get(WorkflowRun, queued['id'])
         run.status = 'RUNNING'
+        first, *rest = run.payload['steps']
+        run.payload = {
+            **run.payload,
+            'steps': [{**first, 'params': {**first.get('params', {}), 'source_route_step_id': 'route'}}, *rest],
+        }
         await db.commit()
     active = (await runtime.current_workflows())['robot']
-    assert active == {**pending, 'status': 'RUNNING', 'step_index': 0, 'step_title': 'A'}
+    assert active == {**pending, 'status': 'RUNNING', 'step_index': 0, 'step_title': 'A', 'step_id': 'route'}
     async with runtime.sessions() as db:
         run = await db.get(WorkflowRun, queued['id'])
         run.status = 'COMPLETED'
@@ -97,7 +102,10 @@ async def test_screen_workflows_distinguish_phone_tests_and_expire(runtime, monk
     import app.services.workflow_runtime as module
     monotonic = Mock(return_value=100)
     monkeypatch.setattr(module, 'time', SimpleNamespace(monotonic=monotonic))
-    live = WorkflowScreenReport(screen_id='kiosk-1', source='kiosk', sequence=1, workflow_id='ads', step_index=0)
+    live = WorkflowScreenReport(
+        screen_id='kiosk-1', source='kiosk', sequence=1, workflow_id='ads',
+        step_index=0, step_id='talk', conversation_activity='FEEDBACK',
+    )
     runtime.report_screen(live)
     runtime.report_screen(WorkflowScreenReport(screen_id='kiosk-2', source='kiosk', sequence=1))
     runtime.report_screen(WorkflowScreenReport(screen_id='test-1', source='phone_test', sequence=1, workflow_id='phone'))
@@ -105,10 +113,14 @@ async def test_screen_workflows_distinguish_phone_tests_and_expire(runtime, monk
     assert current['robot'] is None
     assert current['kiosk']['workflow_id'] == 'ads'
     assert current['kiosk']['step_index'] == 0
+    assert current['kiosk']['step_id'] == 'talk'
+    assert current['kiosk']['conversation_activity'] == 'FEEDBACK'
     assert current['phone_test']['workflow_id'] == 'phone'
+    assert current['phone_test']['conversation_activity'] is None
     runtime.report_screen(WorkflowScreenReport(screen_id='kiosk-1', source='kiosk', sequence=2))
     runtime.report_screen(live)
     assert (await runtime.current_workflows())['kiosk']['status'] == 'IDLE'
+    assert (await runtime.current_workflows())['kiosk']['conversation_activity'] is None
     monotonic.return_value += module.SCREEN_STATUS_TTL
     assert await runtime.current_workflows() == {'robot': None, 'kiosk': None, 'phone_test': None}
 

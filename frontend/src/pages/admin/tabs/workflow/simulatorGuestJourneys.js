@@ -1,6 +1,7 @@
 import { BELL_SERVICE_OPTIONS } from '../../../../components/robot/RobotBellmanMenuScreen';
 import { FALLBACK_MAINTENANCE_CATALOG, MAINTENANCE_CATEGORIES } from '../../../../components/robot/RobotMaintenanceMenuScreen';
 import { explicitLinks } from '../../../../utils/workflowGraph';
+import { FLOW_END } from '../../../../utils/workflowFlow';
 import { formatRobotControlText } from '../../../../context/RobotControlLanguage';
 import { configureGuestScene, GUEST_ACTIONS, guestStepName, guestStepSettings } from './guestScenarioSteps';
 
@@ -16,13 +17,13 @@ const askMore = robot('Quý khách có cần tôi hỗ trợ gì thêm không?',
 const finish = [
   askMore,
   guest('Không, cảm ơn.', 'No, thank you.'),
-  scene('rating', 'Khách đánh giá trải nghiệm trên màn hình.', 'The guest rates the experience on the screen.', { actor: 'guest', rating: true }),
+  scene('rating', 'Robot mở màn hình đánh giá trải nghiệm.', 'The robot opens the feedback screen.', { rating: true }),
   robot('Cảm ơn quý khách. Chúc quý khách có một kỳ nghỉ vui vẻ!', 'Thank you. Enjoy your stay!'),
 ];
-const roomPrompt = robot('Quý khách vui lòng cho biết số phòng.', 'Please tell me your room number.');
+const roomPrompt = robot('Quý khách vui lòng cho biết số phòng.', 'Please tell me your room number.', { stepTitle: 'Ask for room number' });
 const roomEntry = scene('requesting', 'Khách nói hoặc nhập số phòng của mình.', 'The guest says or enters their room number.', { actor: 'guest', room: '302' });
 const pin = (wrong = false) => scene('requesting', 'Vui lòng nhập mã PIN.', 'Please enter your PIN.', { actor: 'robot', pin: wrong ? 'wrong' : 'correct' });
-const verified = system('Phòng 302 đã được xác minh.', 'Room 302 is verified.');
+const verified = system('Phòng 302 đã được xác minh.', 'Room 302 is verified.', { stepTitle: 'Verify room' });
 const verifyRoom = [roomPrompt, roomEntry, pin(), verified];
 const demoTicket = (vi, en, code = 'DEMO-01') => system(
   `Robot tạo phiếu ${code}, gửi thông báo đến ${vi}. Phiếu đang chờ tiếp nhận.`,
@@ -41,7 +42,7 @@ function ticketJourney(key, label, request, details, department, afterClaim = []
   return {
     key, label,
     stages: [arrival, greeting, guest(...request), ...verifyRoom,
-      system(...details), demoTicket(...department), claim(...department), ...afterClaim, ...finish],
+      system(...details, { stepTitle: 'Show request details' }), demoTicket(...department), claim(...department), ...afterClaim, ...finish],
   };
 }
 
@@ -87,13 +88,13 @@ const taxiChoice = robot(
   ] },
 );
 const waitForCall = [
-  system('Robot báo bộ phận Concierge và hiện màn hình chờ người nhận cuộc gọi.', 'The robot alerts Concierge and shows the waiting screen.'),
+  system('Robot báo bộ phận Concierge và hiện màn hình chờ người nhận cuộc gọi.', 'The robot alerts Concierge and shows the waiting screen.', { stepTitle: 'Connect to staff' }),
   staff('Nhân viên nhận cuộc gọi. Khách và nhân viên nói chuyện qua màn hình robot.', 'A staff member accepts. The guest and staff speak through the robot screen.'),
 ];
 const bilingualCall = [
   guest('Khách nói (EN): I need help finding my bag. Nhân viên nhận phụ đề: Tôi cần giúp tìm hành lý.', 'Guest says: I need help finding my bag. Staff sees: Tôi cần giúp tìm hành lý.'),
   staff('Nhân viên nói: Xin quý khách cho biết đã để hành lý ở đâu. Khách nhận: Where did you last see your bag?', 'Staff says: Xin quý khách cho biết đã để hành lý ở đâu. The guest hears: Where did you last see your bag?'),
-  system('Khách kết thúc cuộc gọi. Robot quay lại phiên hỗ trợ.', 'The guest ends the call. The robot returns to the assistance session.'),
+  system('Khách kết thúc cuộc gọi. Robot quay lại phiên hỗ trợ.', 'The guest ends the call. The robot returns to the assistance session.', { stepTitle: 'Resume assistance' }),
 ];
 
 const journeys = [
@@ -113,7 +114,7 @@ const journeys = [
       { key: 'directory', directory: true, next: 'finish' }),
     robot('Quý khách đi bao nhiêu người hoặc muốn xe mấy chỗ?', 'How many passengers are travelling, or how many seats do you need?', { key: 'concierge' }),
     guest('Bốn khách, xe bảy chỗ, có hai vali lớn.', 'Four passengers, a seven-seater, and two large suitcases.'),
-    system('Khách xác nhận gửi phòng 302, bốn khách, xe bảy chỗ và ghi chú hai vali lớn. Concierge liên hệ theo thông tin của phòng.', 'The guest confirms room 302, four passengers, a seven-seater, and two large suitcases. Concierge uses the contact details linked to the room.'),
+    system('Khách xác nhận gửi phòng 302, bốn khách, xe bảy chỗ và ghi chú hai vali lớn. Concierge liên hệ theo thông tin của phòng.', 'The guest confirms room 302, four passengers, a seven-seater, and two large suitcases. Concierge uses the contact details linked to the room.', { stepTitle: 'Confirm taxi request' }),
     demoTicket('Concierge', 'Concierge', 'DEMO-TAXI'),
     staff('Concierge tiếp nhận và chuyển sang Đang gọi xe.', 'Concierge accepts the request and changes its status to Calling.'),
     staff('Sau khi có xe, Concierge cập nhật Gọi thành công và báo lại khách.', 'Once a car is arranged, Concierge records the successful booking and updates the guest.'),
@@ -121,7 +122,7 @@ const journeys = [
   { key: 'taxi-seats', label: ['Taxi · Khách chỉ nêu số chỗ và yêu cầu thêm', 'Taxi · Seats and special requirements only'], stages: [...taxiStart,
     guest('Nhờ nhân viên đặt giúp một xe bảy chỗ có ghế trẻ em.', 'Could staff arrange a seven-seater with a child seat?'),
     system('Khách xác nhận yêu cầu xe bảy chỗ và ghế trẻ em cho phòng 302. Số khách để trống để Concierge xác nhận nếu cần.',
-      'The guest confirms a seven-seater with a child seat for room 302. Passenger count is left open for Concierge to confirm if needed.'),
+      'The guest confirms a seven-seater with a child seat for room 302. Passenger count is left open for Concierge to confirm if needed.', { stepTitle: 'Confirm taxi request' }),
     demoTicket('Concierge', 'Concierge', 'DEMO-TAXI'),
     staff('Concierge tiếp nhận và tìm xe phù hợp với yêu cầu.', 'Concierge accepts and looks for a car that meets the requirements.'), ...finish] },
   { key: 'hotel-information', label: ['Hỏi thông tin khách sạn', 'Hotel information'], stages: [arrival, greeting,
@@ -141,7 +142,7 @@ const journeys = [
     guest('Tôi cần nói chuyện với nhân viên.', 'I would like to speak to a staff member.'), ...waitForCall, ...bilingualCall, ...finish] },
   { key: 'staff-expression', label: ['Robot nhận thấy khách không hài lòng', 'Robot detects dissatisfaction'], stages: [arrival, greeting,
     guest('Tôi vẫn chưa tìm thấy đồ của mình.', 'I still cannot find my bag.'),
-    system('Robot phát hiện nét mặt không hài lòng trong phiên tương tác.', 'The robot detects a dissatisfied expression during the conversation.'),
+    system('Robot phát hiện nét mặt không hài lòng trong phiên tương tác.', 'The robot detects a dissatisfied expression during the conversation.', { stepTitle: 'Detect dissatisfaction' }),
     robot('Quý khách có muốn tôi kết nối với nhân viên để hỗ trợ thêm không?', 'Would you like me to connect you with staff for more help?'),
     guest('Có, kết nối giúp tôi.', 'Yes, please.'), ...waitForCall, ...bilingualCall, ...finish] },
   { key: 'pin-retry', label: ['Nhập sai PIN và thử lại', 'Incorrect PIN and retry'], stages: [arrival, greeting,
@@ -158,13 +159,79 @@ const journeys = [
     guest('Mang thêm hai khăn tắm lên cho tôi.', 'Can you send up two extra towels?'), ...verifyRoom,
     demoTicket(...roomService, 'DEMO-01'), claim(...roomService), askMore,
     guest('Cửa ban công phòng tôi khó đóng, báo kỹ thuật giúp tôi.', 'My balcony door is hard to close. Could you let Maintenance know?'),
-    system('Robot dùng phiên phòng 302 còn hiệu lực và xác nhận nội dung sự cố.', 'The robot uses the still-valid session for room 302 and confirms the issue.'),
+    system('Robot dùng phiên phòng 302 còn hiệu lực và xác nhận nội dung sự cố.', 'The robot uses the still-valid session for room 302 and confirms the issue.', { stepTitle: 'Confirm request details' }),
     demoTicket(...maintenance, 'DEMO-02'), claim(...maintenance), ...finish] },
 ];
+
+// Older saved scenarios use individual guest/staff nodes. Move them onto the
+// robot step's outgoing link so dialogue plays only on the branch that uses it.
+function groupGuestConversation(workflow, language) {
+  const { steps } = explicitLinks(workflow);
+  const byId = new Map(steps.map((step) => [step.step_id, step]));
+  const isConversation = ({ params: { guest_settings: { actor, action } } }) =>
+    (actor === 'guest' && ['dialogue', 'message', 'room'].includes(action))
+    || (actor === 'staff' && ['dialogue', 'message'].includes(action));
+  const retained = steps.filter((step) => !isConversation(step));
+  const follow = (target) => {
+    const lines = [];
+    const seen = new Set();
+    while (byId.has(target) && isConversation(byId.get(target))) {
+      if (seen.has(target)) return { target: FLOW_END, lines };
+      seen.add(target);
+      const { guest_scene: { actor, text, room }, next_step_id } = byId.get(target).params;
+      lines.push({ actor, text, ...(room && { room }) });
+      target = next_step_id;
+    }
+    return { target, lines };
+  };
+  const entry = follow(steps[0]?.step_id);
+  if (!retained.length && steps.length) {
+    const first = steps[0];
+    return { ...workflow, steps: [{
+      ...first, type: 'COMMUNICATE', title: formatRobotControlText(language, 'Receive guest input'), params: {
+        guest_settings: { ...first.params.guest_settings, action: 'dialogue', actor: 'system', timeout_sec: 0 },
+        guest_scene: { actor: 'system', activity: 'listening', text: formatRobotControlText(language, 'The robot listens to the guest.') },
+        guest_conversation: { next: entry.lines }, next_step_id: FLOW_END,
+      },
+    }] };
+  }
+  return {
+    ...workflow,
+    steps: retained.map((step) => {
+      const params = { ...step.params };
+      const conversation = { ...params.guest_conversation };
+      if (step.step_id === entry.target && entry.lines.length) {
+        conversation.before = [...entry.lines, ...(conversation.before || [])];
+      }
+      const rewrite = (key, target) => {
+        const link = follow(target);
+        if (link.lines.length) conversation[key] = [...(conversation[key] || []), ...link.lines];
+        return link.target;
+      };
+      if (step.type === 'CHOICE') {
+        params.options = params.options.map((option) => ({
+          ...option, next_step_id: rewrite(`option:${option.id}`, option.next_step_id),
+        }));
+        params.timeout_next_step_id = rewrite('timeout', params.timeout_next_step_id);
+        params.cancel_next_step_id = rewrite('cancel', params.cancel_next_step_id);
+      } else {
+        params.next_step_id = rewrite('next', params.next_step_id);
+      }
+      // A previously saved feedback step may still identify its actor as the guest.
+      if (['guest', 'staff'].includes(params.guest_settings.actor)) {
+        params.guest_settings = { ...params.guest_settings, actor: 'system' };
+        params.guest_scene = { ...params.guest_scene, actor: 'system' };
+      }
+      params.guest_conversation = conversation;
+      return { ...step, params };
+    }).sort((a, b) => Number(b.step_id === entry.target) - Number(a.step_id === entry.target)),
+  };
+}
 
 export function buildGuestJourneys(language, copies = {}) {
   const index = language === 'VI' ? 0 : 1;
   const locale = index ? 'en' : 'vi';
+  const translate = (key) => formatRobotControlText(language, key);
   return journeys.map(({ key, label, stages }) => {
     const id = `guest-demo-${key}`;
     const copy = copies[id];
@@ -184,7 +251,7 @@ export function buildGuestJourneys(language, copies = {}) {
       };
     });
     const defaultsById = new Map(defaultSteps.map((step) => [step.step_id, step]));
-    return {
+    return groupGuestConversation({
       id,
       name: copy?.name?.[locale] || label[index],
       description: index ? 'Guest interaction simulation' : 'Mô phỏng tương tác với khách',
@@ -194,9 +261,16 @@ export function buildGuestJourneys(language, copies = {}) {
         const edited = copy?.steps?.[stepId];
         const line = edited?.text?.[locale] || defaults?.params.guest_scene.text || '';
         const params = defaults?.params || {};
-        const settings = edited?.settings || guestStepSettings(params.guest_scene, Boolean(params.options));
+        const defaultSettings = guestStepSettings(params.guest_scene, Boolean(params.options));
+        const settings = edited?.settings || defaultSettings;
         const scene = configureGuestScene(settings, params.guest_scene, line);
-        const title = edited?.title?.[locale] || guestStepName(settings, scene, (key) => formatRobotControlText(language, key));
+        const savedTitle = edited?.title?.[locale];
+        const defaultTitle = guestStepName(settings, {
+          ...scene, stepTitle: settings.action === defaultSettings.action ? params.guest_scene?.stepTitle : undefined,
+        }, translate);
+        const legacyArrivalTitle = scene.activity === 'approaching' && savedTitle === translate('Guest approaches');
+        const legacyPinTitle = settings.action === 'pin' && savedTitle === translate('Enter demo PIN');
+        const title = !savedTitle || legacyArrivalTitle || legacyPinTitle ? defaultTitle : savedTitle;
         const links = copy?.order && edited ? {
           next_step_id: edited.next_step_id,
           timeout_next_step_id: edited.timeout_next_step_id,
@@ -223,10 +297,13 @@ export function buildGuestJourneys(language, copies = {}) {
             timeout_sec: settings.timeout_sec,
             guest_settings: settings,
             guest_scene: scene,
+            guest_conversation: Object.fromEntries(Object.entries(edited?.conversation || {}).map(([key, lines]) => [
+              key, lines.map((entry) => ({ ...entry, text: entry.text[locale] })),
+            ])),
           },
         };
       }),
-    };
+    }, language);
   });
 }
 
@@ -239,6 +316,11 @@ export function guestScenarioCopy(vi, en) {
       choices: Object.fromEntries((step.params.options || []).map((option, optionIndex) => [
         option.id, { vi: option.label, en: en.steps[index].params.options[optionIndex].label },
       ])),
+      conversation: Object.fromEntries(Object.entries(step.params.guest_conversation).map(([key, lines]) => [
+        key, lines.map((line, lineIndex) => ({
+          ...line, text: { vi: line.text, en: en.steps[index].params.guest_conversation[key][lineIndex].text },
+        })),
+      ])),
     }])),
   };
 }
@@ -250,6 +332,9 @@ export function serializeGuestScenario(workflow, copy) {
     order: steps.map((step) => step.step_id),
     steps: Object.fromEntries(steps.map(({ step_id: id, params }) => [id, {
       ...copy.steps[id],
+      conversation: Object.fromEntries(Object.entries(copy.steps[id].conversation || {}).map(([key, lines]) => [
+        key, lines.map((line) => ({ ...line, room: line.room || undefined })),
+      ])),
       settings: params.guest_settings,
       next_step_id: params.next_step_id,
       timeout_next_step_id: params.timeout_next_step_id,

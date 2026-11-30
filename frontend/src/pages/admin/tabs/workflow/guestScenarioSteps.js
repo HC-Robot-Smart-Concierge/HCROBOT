@@ -2,8 +2,8 @@ export const GUEST_ACTIONS = {
   message: { label: 'Show message', type: 'SHOW' },
   greet: { label: 'Greet guest', type: 'GREET' },
   dialogue: { label: 'Dialogue', type: 'COMMUNICATE' },
-  room: { label: 'Enter room number', type: 'LISTEN' },
-  pin: { label: 'Enter demo PIN', type: 'SHOW' },
+  room: { label: 'Collect room number', type: 'LISTEN' },
+  pin: { label: 'Show PIN prompt', type: 'SHOW' },
   directory: { label: 'Show taxi directory', type: 'SHOW' },
   directions: { label: 'Show directions QR', type: 'SHOW' },
   ticket: { label: 'Show demo ticket', type: 'CREATE_REQUEST' },
@@ -54,10 +54,7 @@ export function configureGuestScene(settings, original, text) {
 }
 
 export function guestStepName(settings, scene, translate) {
-  if (settings.action === 'message' && scene?.activity === 'approaching') return translate('Guest approaches');
-  if (settings.action === 'dialogue') {
-    const roles = { robot: 'Robot reply', guest: 'Guest reply', staff: 'Staff action' };
-    return translate(roles[settings.actor] || 'Dialogue');
-  }
-  return translate(GUEST_ACTIONS[settings.action].label);
+  if (scene?.activity === 'approaching') return translate('Detect guest');
+  if (scene?.stepTitle) return translate(scene.stepTitle);
+  return translate(settings.action === 'dialogue' ? 'Robot reply' : GUEST_ACTIONS[settings.action].label);
 }

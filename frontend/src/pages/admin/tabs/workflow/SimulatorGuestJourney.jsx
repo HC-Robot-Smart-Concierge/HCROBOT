@@ -1,25 +1,21 @@
-import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { getMobileGuestMapUrl } from '../../../../components/robot/FloorMap';
 import { TAXI_PARTNERS } from '../../../../utils/taxiAssistance';
 
-export function SimulatorGuestJourney({ workflowName, scene, choices, index, total, language, onNext, onChoose, onCancel }) {
-  const [entry, setEntry] = useState('');
+export function SimulatorGuestJourney({ workflowName, scene, playback, index, total, language, paused, onChoose, onCancel }) {
   const en = language !== 'VI';
   const t = (vi, english) => en ? english : vi;
-  const actor = {
+  const actors = {
     guest: t('Khách', 'Guest'),
     robot: 'Rora',
     staff: t('Nhân viên', 'Staff'),
-  }[scene.actor] || t('Hệ thống', 'System');
-  const example = scene.pin ? (scene.pin === 'wrong' ? '0000' : '2468') : scene.room;
-  const qrUrl = scene.destination ? getMobileGuestMapUrl(scene.destination) : null;
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    if (example && entry !== example) return;
-    onNext();
-  }
+    system: t('Hệ thống', 'System'),
+  };
+  const { moments, index: momentIndex, mainIndex, choices } = playback;
+  const visibleLines = moments.slice(0, momentIndex + 1).slice(-3);
+  const showScreen = momentIndex >= mainIndex;
+  const showChoices = momentIndex === mainIndex && choices.length > 0;
+  const qrUrl = showScreen && scene.destination ? getMobileGuestMapUrl(scene.destination) : null;
 
   return (
     <section className="absolute bottom-5 left-1/2 z-30 max-h-[91%] w-[min(490px,94%)] -translate-x-1/2 overflow-auto rounded-xl border border-stone-300 bg-white p-4 text-stone-900 shadow-xl">
@@ -30,16 +26,25 @@ export function SimulatorGuestJourney({ workflowName, scene, choices, index, tot
         </div>
         <span className="shrink-0 text-xs tabular-nums text-stone-500">{index + 1}/{total}</span>
       </div>
-      <div className="mt-3 rounded-lg border border-stone-200 bg-stone-50 p-3" aria-live="polite">
-        <p className="text-xs font-semibold">{actor}</p>
-        <p className="mt-1 text-sm">{scene.text}</p>
+      <div className="mt-3 space-y-2" role="log" aria-label={t('Hội thoại', 'Conversation')}>
+        {visibleLines.map((line, offset) => (
+          <div key={momentIndex - visibleLines.length + 1 + offset}
+            className={`rounded-lg border border-stone-200 p-2.5 ${line.actor === 'guest' ? 'ml-5 bg-[#F4F1EB]' : 'mr-5 bg-stone-50'}`}>
+            <p className="text-xs font-semibold">{actors[line.actor]}</p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm">{line.text}</p>
+            {(line.pin || line.room) && (
+              <p className="mt-1 font-mono text-xs font-semibold">{line.pin ? (line.pin === 'wrong' ? '0000' : '2468') : line.room}</p>
+            )}
+            {line.rating && <p aria-label={t('5 sao', '5 stars')} className="mt-1 text-sm">★★★★★</p>}
+          </div>
+        ))}
       </div>
-      {scene.ticket && (
+      {showScreen && scene.ticket && (
         <p className="mt-2 text-xs text-stone-600">
           {t('Mã phiếu mô phỏng', 'Demo ticket code')} <span className="font-mono font-semibold">{scene.ticket}</span>
         </p>
       )}
-      {scene.directory && (
+      {showScreen && scene.directory && (
         <dl className="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-200 px-3">
           {TAXI_PARTNERS.map((partner) => (
             <div key={partner.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
@@ -55,46 +60,18 @@ export function SimulatorGuestJourney({ workflowName, scene, choices, index, tot
           {t('Mở chỉ đường trên điện thoại', 'Open directions on a phone')}
         </a>
       )}
-      <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-        {example && (
-          <label className="block text-xs">
-            {scene.pin ? t('Mã PIN mô phỏng', 'Demo PIN') : t('Số phòng mẫu', 'Demo room')}{' '}
-            <span className="font-mono font-semibold">{example}</span>
-            <input
-              type={scene.pin ? 'password' : 'text'}
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={example.length}
-              value={entry}
-              onChange={(event) => setEntry(event.target.value.replace(/\D/g, ''))}
-              className="mt-1 block w-28 rounded-md border border-stone-300 px-2 py-1 font-mono"
-            />
-          </label>
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
-          {choices?.map((option) => (
-            <button key={option.id} type="button" onClick={() => onChoose(option.id)}
-              className="rounded-md border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:bg-stone-100">
+      {showChoices && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {choices.map((option) => (
+            <button key={option.id} type="button" disabled={paused} onClick={() => onChoose(option.id)}
+              className="rounded-md border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:bg-stone-100 disabled:opacity-50">
               {option.label}
             </button>
           ))}
-          {choices?.length > 0 && (
-            <button type="button" onClick={onCancel} className="rounded-md border border-stone-300 px-3 py-1.5 text-xs">
-              {t('Hủy', 'Cancel')}
-            </button>
-          )}
-          {scene.rating && [1, 2, 3, 4, 5].map((value) => (
-            <button key={value} type="button" onClick={() => onNext()} aria-label={t(`${value} sao`, `${value} stars`)}
-              className="rounded-md border border-stone-300 px-2 py-1 text-xs hover:bg-stone-100">
-              {value} ★
-            </button>
-          ))}
-          {!choices?.length && <button type="submit" disabled={Boolean(example) && entry !== example}
-            className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
-            {scene.pin ? t('Xác minh', 'Verify') : scene.rating ? t('Bỏ qua', 'Skip') : index === total - 1 ? t('Kết thúc', 'Finish') : t('Tiếp theo', 'Next')}
-          </button>}
+          <button type="button" disabled={paused} onClick={onCancel}
+            className="rounded-md border border-stone-300 px-3 py-1.5 text-xs disabled:opacity-50">{t('Hủy', 'Cancel')}</button>
         </div>
-      </form>
+      )}
     </section>
   );
 }

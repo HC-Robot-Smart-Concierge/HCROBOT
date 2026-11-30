@@ -191,6 +191,12 @@ class GuestScenarioStepSettings(BaseModel):
     timeout_sec: int = Field(default=0, ge=0, le=300)
 
 
+class GuestScenarioConversationLine(BaseModel):
+    actor: Literal["guest", "staff"]
+    text: GuestScenarioText
+    room: Optional[str] = Field(default=None, pattern=r"^[0-9]{1,5}$")
+
+
 class GuestScenarioStepCopy(BaseModel):
     text: GuestScenarioText
     title: Optional[GuestScenarioText] = None
@@ -201,6 +207,7 @@ class GuestScenarioStepCopy(BaseModel):
     cancel_next_step_id: Optional[str] = None
     choice_targets: Dict[str, str] = Field(default_factory=dict, max_length=20)
     position: Optional[GuestScenarioPosition] = None
+    conversation: Dict[str, List[GuestScenarioConversationLine]] = Field(default_factory=dict, max_length=24)
 
 
 class GuestScenarioCopy(BaseModel):

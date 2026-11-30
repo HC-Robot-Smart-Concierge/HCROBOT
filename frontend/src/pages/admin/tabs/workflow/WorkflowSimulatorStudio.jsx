@@ -94,6 +94,7 @@ import {
 import { useWorkflowZoomPan } from './useWorkflowZoomPan';
 import { useSimulatedGuest } from './useSimulatedGuest';
 import { SimulatorGuestControls, SimulatorGuestMarker } from './SimulatorGuest';
+import { useGuestScenarioPlayback } from './useGuestScenarioPlayback';
 import { SimulatorGuestJourney } from './SimulatorGuestJourney';
 import { buildGuestJourneys } from './simulatorGuestJourneys';
 import { simulatorRobotStatus } from './workflowSimulatorPresentation';
@@ -1433,23 +1434,13 @@ export const WorkflowSimulatorStudio = ({
       return;
     }
 
-    if (timerRef.current) clearTimeout(timerRef.current);
-    if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-
     if (guestScene) {
-      setStepProgress(0);
       setVisitedSteps((prev) => new Set(prev).add(currentStepIndex));
-      if (guestScene.actor === 'robot') {
-        speakRef.current?.(guestScene.text, language === 'VI' ? 'vi-VN' : 'en-US');
-      }
-      if (activeStep.type === 'CHOICE' && activeStep.params.timeout_sec > 0) {
-        const timeout = setTimeout(() => handleStepFinish({ type: OUTCOME.TIMEOUT }),
-          activeStep.params.timeout_sec * 1000);
-        timerRef.current = timeout;
-        return () => clearTimeout(timeout);
-      }
       return;
     }
+
+    if (timerRef.current) clearTimeout(timerRef.current);
+    if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
 
     // Kiem tra an toan Vung chuc nang truoc khi thuc thi buoc
     const stepValidation = validateWorkflowStepZone(activeStep, zonesRef.current, endpointsRef.current, robotPoseRef.current);
@@ -1580,10 +1571,18 @@ export const WorkflowSimulatorStudio = ({
     };
   }, [isPlaying, isPaused, currentStepIndex, stepRun, selectedWorkflowId, handleStepFinish, handleNavigateToGoal, promotionInterrupted, showingIdlePromo, guestRunId, guestScene, language]);
 
+  const guestPlayback = useGuestScenarioPlayback({
+    step: guestScene ? activeStep : null, runKey: `${selectedWorkflowId}:${guestRunId}:${stepRun}`,
+    paused: isPaused, language, speakRef, stopSpeakingRef, onFinish: handleStepFinish, onProgress: setStepProgress,
+  });
+  const guestMoment = guestPlayback.view?.moments[guestPlayback.view.index];
+  const guestMapStep = guestMoment?.actor === 'guest' && !guestMoment.room && !guestMoment.pin && !guestMoment.rating
+    ? { ...activeStep, params: { ...activeStep.params, guest_scene: { ...guestScene, activity: 'talking' } } }
+    : activeStep;
   const chargeRoutineId = useMemo(() => findChargeRoutine(localWorkflows).id, [localWorkflows]);
   const isChargeRoutineRunning = isPlaying && activeWorkflow?.id === chargeRoutineId;
   const simulatedGuest = useSimulatedGuest({
-    workflow: activeWorkflow, step: activeStep, stepRun, runId: guestRunId,
+    workflow: activeWorkflow, step: guestMapStep, stepRun, runId: guestRunId,
     isPlaying, isPaused, isCharging: isChargeRoutineRunning, chargeRoutineId,
     robot: robotPose, endpoints, simSpeed: 1, onPresenceChange: setSimGuestPresent,
   });
@@ -1676,7 +1675,8 @@ export const WorkflowSimulatorStudio = ({
   };
 
   const handleNextStep = () => {
-    handleStepFinish();
+    if (guestScene) guestPlayback.skip();
+    else handleStepFinish();
   };
 
   const handleReset = () => {
@@ -2509,7 +2509,7 @@ export const WorkflowSimulatorStudio = ({
 
       <SimulatorGuestControls simulation={simulatedGuest} language={language} isPlaying={isPlaying}
         isPaused={isPaused} isCharging={isChargeRoutineRunning} promotionInterrupted={promotionInterrupted}
-        ticket={guestRequest.ticket} />
+        ticket={guestRequest.ticket} scripted={isGuestDemo} />
 
       {/* KHONG GIAN SA BAN 2D TOAN MAN HINH (FULL-WIDTH GROUND FLOOR VIEWPORT) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -2676,13 +2676,12 @@ export const WorkflowSimulatorStudio = ({
             )}
           </div>
 
-          {guestScene && !isPaused && (
-            <SimulatorGuestJourney key={activeStep.step_id + ':' + stepRun} scene={guestScene}
+          {guestScene && guestPlayback.view && (
+            <SimulatorGuestJourney scene={guestScene} playback={guestPlayback.view} paused={isPaused}
               workflowName={activeWorkflow.name} index={currentStepIndex} total={steps.length}
-              choices={activeStep.params.options} language={language}
-              onChoose={(optionId) => handleStepFinish({ type: OUTCOME.CHOSEN, optionId })}
-              onCancel={() => handleStepFinish({ type: OUTCOME.CANCEL })}
-              onNext={() => handleStepFinish()} />
+              language={language}
+              onChoose={(optionId) => guestPlayback.choose({ type: OUTCOME.CHOSEN, optionId })}
+              onCancel={() => guestPlayback.choose({ type: OUTCOME.CANCEL })} />
           )}
           {requestPhase && !isPaused && (
             <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 w-[min(440px,94%)] max-h-[90%] overflow-y-auto rounded-xl border bg-white p-4 shadow-xl">
@@ -3367,7 +3366,7 @@ export const WorkflowSimulatorStudio = ({
               );
             })()}
 
-            <SimulatorGuestMarker guest={simulatedGuest.guest} language={language} ticket={guestRequest.ticket} />
+            <SimulatorGuestMarker guest={simulatedGuest.guest} language={language} ticket={guestRequest.ticket} scripted={isGuestDemo} />
 
             {/* ROBOT MARKER KEM BONG BONG ACTION HUD THONG MINH TREN DAU ROBOT */}
             {(() => {

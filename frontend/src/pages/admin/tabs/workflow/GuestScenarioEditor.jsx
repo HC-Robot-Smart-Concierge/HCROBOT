@@ -32,6 +32,7 @@ export function GuestScenarioEditor({ scenario, initialCopy, language, onSave, o
         return [id, {
           title: existing?.title || bilingual('New scenario step'),
           text: existing?.text || { en: '', vi: '' },
+          conversation: existing?.conversation || {},
           choices: Object.fromEntries((params.options || []).map((option, index) => [
             option.id, existing?.choices[option.id] || { en: `Option ${index + 1}`, vi: `Lựa chọn ${index + 1}` },
           ])),
@@ -49,6 +50,14 @@ export function GuestScenarioEditor({ scenario, initialCopy, language, onSave, o
       return { ...previous, steps: { ...previous.steps, [id]: edited } };
     });
   };
+
+  const changeConversation = (id, placement, lines) => setCopy((previous) => {
+    const step = previous.steps[id];
+    const conversation = { ...step.conversation };
+    if (lines.length) conversation[placement] = lines;
+    else delete conversation[placement];
+    return { ...previous, steps: { ...previous.steps, [id]: { ...step, conversation } } };
+  });
 
   const displayWorkflow = {
     ...workflow,
@@ -104,6 +113,11 @@ export function GuestScenarioEditor({ scenario, initialCopy, language, onSave, o
       setError('Enter a valid demo room number or ticket code.');
       return;
     }
+    if (workflow.steps.some(({ step_id: id }) => Object.values(copy.steps[id].conversation || {})
+      .some((lines) => lines.some((line) => !complete(line.text))))) {
+      setError('Enter conversation text in both languages.');
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
@@ -141,18 +155,34 @@ export function GuestScenarioEditor({ scenario, initialCopy, language, onSave, o
       onParamChange: setParam,
       moveStep,
       removeStep: (index) => changeGraph(removeStep(displayWorkflow, displayWorkflow.steps[index].step_id)),
-      renderStep: (step, targets) => <GuestStepFields step={step} targets={targets} copy={copy.steps[step.step_id]} locale={locale}
+      renderStep: (step, targets) => <GuestStepFields key={step.step_id} step={step} targets={targets} copy={copy.steps[step.step_id]} locale={locale}
         onText={(field, value, optionId) => changeLine(step.step_id, field, value, optionId)}
+        onConversation={(placement, lines) => changeConversation(step.step_id, placement, lines)}
         onSetting={(key, value) => setStepSettings(step.step_id, key, value)}
         onParam={(key, value) => patchStep(step.step_id, (item) => ({ ...item, params: { ...item.params, [key]: value } }))} />,
     }}
   />;
 }
 
-function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onParam }) {
+function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onParam, onConversation }) {
   const rc = useRobotControlText();
+  const [selectedPlacement, setSelectedPlacement] = useState('next');
   const { params } = step;
   const settings = params.guest_settings || guestStepSettings();
+  const placements = {
+    next: rc('After the robot action'),
+    before: rc('Before the robot action'),
+    ...(settings.action === 'choice' && {
+      ...Object.fromEntries(params.options.map((option, index) => [
+        `option:${option.id}`, copy.choices[option.id][locale] || `${rc('Option')} ${index + 1}`,
+      ])),
+      timeout: rc('On timeout'),
+      cancel: rc('When the guest cancels'),
+    }),
+  };
+  const placement = Object.hasOwn(placements, selectedPlacement) ? selectedPlacement : 'next';
+  const lines = copy.conversation?.[placement] || [];
+  const updateReply = (index, update) => onConversation(placement, lines.map((line, i) => i === index ? { ...line, ...update } : line));
   const setOptions = (options) => onParam('options', options);
   const updateLink = (id, link) => setOptions(params.options.map((option) =>
     option.id === id ? { ...option, next_step_id: link } : option));
@@ -173,7 +203,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
         <label className="block space-y-1 font-semibold">
           <span>{rc('Speaker')}</span>
           <select className={inputClass} value={settings.actor} onChange={(event) => onSetting('actor', event.target.value)}>
-            {Object.entries(GUEST_ROLES).map(([id, label]) => <option key={id} value={id}>{rc(label)}</option>)}
+            {['robot', 'system'].map((id) => <option key={id} value={id}>{rc(GUEST_ROLES[id])}</option>)}
           </select>
         </label>
       </div>
@@ -227,7 +257,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
         <button type="button" disabled={params.options.length >= 20} className="rounded-md border border-stone-300 px-2 py-1.5 font-semibold disabled:opacity-40"
           onClick={() => setOptions([...params.options, createOption()])}>{rc('Add option')}</button>
         <label className="block space-y-1 font-semibold">
-          <span>{rc('Timeout in seconds (0 waits for the guest)')}</span>
+          <span>{rc('Choice timeout in seconds (0 uses automatic reply)')}</span>
           <input className={inputClass} type="number" min="0" max="300" step="1" value={settings.timeout_sec}
             onChange={(event) => onSetting('timeout_sec', Math.max(0, Math.min(300, Math.trunc(Number(event.target.value) || 0))))} />
         </label>
@@ -241,6 +271,39 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
           </label>
         ))}
       </div>}
+      <fieldset className="space-y-2 border-t border-stone-200 pt-3">
+        <legend className="sr-only">{rc('Conversation')}</legend>
+        <label className="block space-y-1 font-semibold">
+          <span>{rc('Conversation')}</span>
+          <select className={inputClass} value={placement} onChange={(event) => setSelectedPlacement(event.target.value)}>
+            {Object.entries(placements).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        {lines.map((line, index) => (
+          <div key={index} className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2">
+            <div className="flex items-center justify-between gap-2">
+              <select className="rounded-md border border-stone-300 bg-white px-2 py-1"
+                aria-label={rc('Speaker')} value={line.actor} onChange={(event) => updateReply(index, { actor: event.target.value })}>
+                {['guest', 'staff'].map((id) => <option key={id} value={id}>{rc(GUEST_ROLES[id])}</option>)}
+              </select>
+              <button type="button" className="text-rose-700" onClick={() => onConversation(placement, lines.filter((_, i) => i !== index))}>
+                {rc('Remove reply')}
+              </button>
+            </div>
+            <textarea aria-label={rc('Step content')} className={inputClass} rows={2} maxLength={2000} value={line.text[locale]}
+              onChange={(event) => updateReply(index, { text: { ...line.text, [locale]: event.target.value } })} />
+            {line.room != null && <label className="block space-y-1 font-semibold">
+              <span>{rc('Demo room number')}</span>
+              <input className={inputClass} inputMode="numeric" maxLength={5} value={line.room}
+                onChange={(event) => updateReply(index, { room: event.target.value.replace(/\D/g, '') })} />
+            </label>}
+          </div>
+        ))}
+        <button type="button" className="rounded-md border border-stone-300 px-2 py-1.5 font-semibold"
+          onClick={() => onConversation(placement, [...lines, { actor: 'guest', text: { vi: '', en: '' } }])}>
+          {rc('Add reply')}
+        </button>
+      </fieldset>
     </div>
   );
 }

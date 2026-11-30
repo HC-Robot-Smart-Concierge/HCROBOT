@@ -1,4 +1,5 @@
 import { RefreshButton } from '../../../components/common/RefreshButton';
+import { FilterBar, FilterChoices, FilterSelect } from '../../../components/common/FilterBar';
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -733,46 +734,36 @@ export const AdminRobotManagementTab = ({
            ============================================================ */}
         {activeView === 'history' && (
           <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#BFBFBD' }}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold">
-                  {isEN ? 'Real Job Execution History (RC-001)' : 'Lịch sử Job Chạy Thực Tế của Robot RC-001'}
-                </h3>
-                <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
-                  {isEN
-                    ? 'Automatically recorded whenever workflows or missions are dispatched to RC-001.'
-                    : 'Tự động ghi nhận mỗi lần phát lệnh quy trình (Workflow) hoặc nhiệm vụ tới RC-001.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select
-                  value={jobStatusFilter}
-                  onChange={(e) => setJobStatusFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="ALL">{isEN ? 'All Statuses' : 'Tất cả trạng thái'}</option>
-                  <option value="COMPLETED">COMPLETED</option>
-                  <option value="RUNNING">RUNNING</option>
-                  <option value="PENDING">PENDING</option>
-                  <option value="FAILED">FAILED</option>
-                  <option value="CANCELLED">CANCELLED</option>
-                </select>
-                <select
-                  value={jobTriggerFilter}
-                  onChange={(e) => setJobTriggerFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="ALL">{isEN ? 'All Triggers' : 'Tất cả nguồn'}</option>
-                  <option value="MANUAL">MANUAL</option>
-                  <option value="AUTO_DETECT">AUTO_DETECT</option>
-                  <option value="SCHEDULE">SCHEDULE</option>
-                  <option value="VOICE">VOICE</option>
-                  <option value="GUEST_TAP">GUEST_TAP</option>
-                </select>
-              </div>
+            <div>
+              <h3 className="text-sm font-bold">
+                {isEN ? 'Real Job Execution History (RC-001)' : 'Lịch sử Job Chạy Thực Tế của Robot RC-001'}
+              </h3>
+              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                {isEN
+                  ? 'Automatically recorded whenever workflows or missions are dispatched to RC-001.'
+                  : 'Tự động ghi nhận mỗi lần phát lệnh quy trình (Workflow) hoặc nhiệm vụ tới RC-001.'}
+              </p>
             </div>
+            <FilterBar>
+              <FilterChoices label={isEN ? 'Job status' : 'Trạng thái nhiệm vụ'} value={jobStatusFilter} onChange={setJobStatusFilter}
+                options={[
+                  { value: 'ALL', label: isEN ? 'All Statuses' : 'Tất cả trạng thái' },
+                  { value: 'PENDING', label: isEN ? 'Pending' : 'Đang chờ' },
+                  { value: 'RUNNING', label: isEN ? 'Running' : 'Đang chạy' },
+                  { value: 'COMPLETED', label: isEN ? 'Completed' : 'Hoàn tất' },
+                  { value: 'FAILED', label: isEN ? 'Failed' : 'Thất bại' },
+                  { value: 'CANCELLED', label: isEN ? 'Cancelled' : 'Đã hủy' },
+                ]} />
+              <FilterSelect label={isEN ? 'Trigger' : 'Nguồn'} value={jobTriggerFilter}
+                onChange={(e) => setJobTriggerFilter(e.target.value)}>
+                <option value="ALL">{isEN ? 'All Triggers' : 'Tất cả nguồn'}</option>
+                <option value="MANUAL">MANUAL</option>
+                <option value="AUTO_DETECT">AUTO_DETECT</option>
+                <option value="SCHEDULE">SCHEDULE</option>
+                <option value="VOICE">VOICE</option>
+                <option value="GUEST_TAP">GUEST_TAP</option>
+              </FilterSelect>
+            </FilterBar>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -849,51 +840,41 @@ export const AdminRobotManagementTab = ({
            ============================================================ */}
         {activeView === 'maintenance' && (
           <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#BFBFBD' }}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold">
-                  {isEN ? 'Robot Hardware & Software Maintenance Schedule' : 'Lịch Bảo Trì & Kiểm Tra Định Kỳ RC-001'}
-                </h3>
-                <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
-                  {isEN
-                    ? 'Track preventive checks, calibration & repairs; recurring items auto-schedule upon completion.'
-                    : 'Theo dõi lịch kiểm tra LiDAR, hiệu chỉnh pin, cơ khí; tự động lên lịch kỳ tiếp theo khi hoàn tất.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select
-                  value={maintStatusFilter}
-                  onChange={(e) => setMaintStatusFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="all">{isEN ? 'All Statuses' : 'Tất cả trạng thái'}</option>
-                  <option value="Scheduled">Scheduled</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Overdue">Overdue</option>
-                  <option value="Completed">Completed</option>
-                </select>
-                <select
-                  value={maintComponentFilter}
-                  onChange={(e) => setMaintComponentFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="all">{isEN ? 'All Components' : 'Tất cả bộ phận'}</option>
-                  {COMPONENT_OPTIONS.map((c) => (
-                    <option key={c.value} value={c.value}>{isEN ? c.en : c.vi}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={openCreateMaintModal}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#262626] text-white hover:bg-black cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isEN ? 'Schedule Maintenance' : 'Thêm lịch bảo trì'}</span>
-                </button>
-              </div>
+            <div>
+              <h3 className="text-sm font-bold">
+                {isEN ? 'Robot Hardware & Software Maintenance Schedule' : 'Lịch Bảo Trì & Kiểm Tra Định Kỳ RC-001'}
+              </h3>
+              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                {isEN
+                  ? 'Track preventive checks, calibration & repairs; recurring items auto-schedule upon completion.'
+                  : 'Theo dõi lịch kiểm tra LiDAR, hiệu chỉnh pin, cơ khí; tự động lên lịch kỳ tiếp theo khi hoàn tất.'}
+              </p>
             </div>
+            <FilterBar>
+              <FilterChoices label={isEN ? 'Maintenance status' : 'Trạng thái bảo trì'} value={maintStatusFilter} onChange={setMaintStatusFilter}
+                options={[
+                  { value: 'all', label: isEN ? 'All Statuses' : 'Tất cả trạng thái' },
+                  { value: 'Scheduled', label: isEN ? 'Scheduled' : 'Đã lên lịch' },
+                  { value: 'In Progress', label: isEN ? 'In Progress' : 'Đang thực hiện' },
+                  { value: 'Overdue', label: isEN ? 'Overdue' : 'Quá hạn' },
+                  { value: 'Completed', label: isEN ? 'Completed' : 'Hoàn tất' },
+                ]} />
+              <FilterSelect label={isEN ? 'Component' : 'Bộ phận'} value={maintComponentFilter}
+                onChange={(e) => setMaintComponentFilter(e.target.value)}>
+                <option value="all">{isEN ? 'All Components' : 'Tất cả bộ phận'}</option>
+                {COMPONENT_OPTIONS.map((c) => (
+                  <option key={c.value} value={c.value}>{isEN ? c.en : c.vi}</option>
+                ))}
+              </FilterSelect>
+              <button
+                type="button"
+                onClick={openCreateMaintModal}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#262626] text-white hover:bg-black cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isEN ? 'Schedule Maintenance' : 'Thêm lịch bảo trì'}</span>
+              </button>
+            </FilterBar>
 
             <div className="space-y-2.5">
               {maintData.items.length === 0 ? (

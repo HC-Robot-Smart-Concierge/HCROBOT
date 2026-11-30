@@ -1,4 +1,5 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { FilterBar, FilterChoices, FilterSearch } from '../../../components/common/FilterBar';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useRef } from 'react';
 import { Pagination } from '../../../components/common/Pagination';
@@ -317,48 +318,17 @@ export const AdminDepartmentTab = ({ currentUser }) => {
 
       {/* Content Body */}
       <div className="p-4 space-y-3">
-        {/* Controls: Search & Filters */}
-        <div
-          className="p-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-2.5"
-          style={{
-            backgroundColor: '#E9E5DC',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {/* Search */}
-          <div className="w-full sm:w-72">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('deptSearchPlaceholder')}
-              className="w-full px-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
-              }}
-            />
-          </div>
-
-          {/* Filters */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
-              }}
-            >
-              <option value="All">{t('deptFilterAllStatus')}</option>
-              <option value="active">{t('deptFilterActive')}</option>
-              <option value="inactive">{t('deptFilterInactive')}</option>
-            </select>
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('deptSearchPlaceholder')} />
+        }>
+          <FilterChoices label={isEN ? 'Department status' : 'Trạng thái bộ phận'} value={statusFilter} onChange={setStatusFilter}
+            options={[
+              { value: 'All', label: t('deptFilterAllStatus') },
+              { value: 'active', label: t('deptFilterActive') },
+              { value: 'inactive', label: t('deptFilterInactive') },
+            ]} />
+        </FilterBar>
 
         {/* Department Table */}
         <div

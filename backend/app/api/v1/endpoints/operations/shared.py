@@ -44,6 +44,25 @@ TAG_OPS: List[Union[str, Enum]] = ["14. Quản lý Chung & Điều phối Nghi�
 TAG_ADMIN: List[Union[str, Enum]] = ["15. Trung tâm Điều hành & Quản trị (Admin & Human Support)"]
 TAG_NOTIF: List[Union[str, Enum]] = ["16. Thông báo Hệ thống (Notifications)"]
 
+COMPLETED_REQUEST_STATUSES = frozenset({
+    "completed", "delivered", "done", "resolved", "closed", "hoàn tất", "hoàn thành",
+})
+_REQUEST_DEPARTMENTS = {
+    "RECEPTION": "Reception",
+    "ROOMSERVICE": "Room Service",
+    "ROOM-SERVICE": "Room Service",
+    "HOUSEKEEPING": "Room Service",
+    "FB": "Room Service",
+    "KITCHEN": "Kitchen",
+    "BELL": "Bell Services",
+    "BELL-SERVICES": "Bell Services",
+    "LUGGAGE": "Bell Services",
+    "MAINTENANCE": "Maintenance",
+    "TAXI": "Taxi",
+    "CONCIERGE": "Concierge",
+    "EXECUTIVE": "Executive",
+}
+
 
 
 async def create_department_notification(
@@ -87,6 +106,37 @@ async def create_department_notification(
         notification_manager.broadcast_notification(notif_data, department=department)
     )
     return notif
+
+
+async def notify_request_completion(
+    db: AsyncSession, request: SupportRequest, previous_status: Optional[str]
+) -> None:
+    status = (request.status or "").strip().lower()
+    if status not in COMPLETED_REQUEST_STATUSES or (previous_status or "").strip().lower() in COMPLETED_REQUEST_STATUSES:
+        return
+
+    department_id = request.department_id
+    department_code = (department_id or "").removeprefix("DEP-").upper()
+    department = _REQUEST_DEPARTMENTS.get(department_code)
+    if not department and department_id:
+        record = await db.get(Department, department_id)
+        if record:
+            department = _REQUEST_DEPARTMENTS.get(record.code.upper(), record.name)
+    if not department:
+        service_code = (request.service_type_id or "").removeprefix("ST-").upper()
+        department = _REQUEST_DEPARTMENTS.get(service_code, "Admin")
+
+    room = (request.room_number or "").strip()
+    location = f"Phòng {room}" if room.isdigit() else room
+    description = " · ".join(value for value in (request.title, location) if value)
+    await create_department_notification(
+        db,
+        department=department,
+        title=f"Yêu cầu #{request.ticket_code or request.id} đã hoàn tất",
+        description=description,
+        request_id=request.id,
+        request_type=department,
+    )
 
 
 async def _fetch_all_raw_requests(db: AsyncSession) -> List[Dict[str, Any]]:

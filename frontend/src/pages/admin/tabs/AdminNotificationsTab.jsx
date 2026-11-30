@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
 import { RefreshButton } from '../../../components/common/RefreshButton';
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
@@ -10,7 +11,6 @@ import {
   Briefcase,
   Wrench,
   Inbox,
-  Search,
   Trash2,
   Utensils,
   PhoneCall,
@@ -288,71 +288,26 @@ export const AdminNotificationsTab = ({
           </div>
         </div>
 
-        {/* Filter & Search Toolbar (Synchronized with Staff NotificationsPage) */}
-        <div
-          className="p-2.5 rounded-xl border flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5"
-          style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
-        >
-          <div className="flex items-center gap-1 overflow-x-auto">
-            {[
-              { id: 'All', label: isEN ? 'All' : 'Tất cả' },
-              { id: 'Unread', label: isEN ? `Unread (${metrics.unread})` : `Chưa đọc (${metrics.unread})` },
-              { id: 'Robot', label: isEN ? 'Robot & System' : 'Robot & Hệ thống' },
-              { id: 'Alerts', label: isEN ? 'Alerts & Warnings' : 'Cảnh báo khẩn' },
-            ].map((tab) => {
-              const isSelected = viewFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setViewFilter(tab.id)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                  style={{
-                    backgroundColor: isSelected ? '#262626' : 'transparent',
-                    color: isSelected ? '#FFFFFF' : '#8C8C8C',
-                  }}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <select
-              value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
-              }}
-            >
-              {DEPARTMENT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {isEN ? opt.en : opt.vi}
-                </option>
-              ))}
-            </select>
-
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#8C8C8C' }} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              />
-            </div>
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'} />
+        }>
+          {[
+            { id: 'All', label: isEN ? 'All' : 'Tất cả' },
+            { id: 'Unread', label: isEN ? `Unread (${metrics.unread})` : `Chưa đọc (${metrics.unread})` },
+            { id: 'Robot', label: isEN ? 'Robot & System' : 'Robot & Hệ thống' },
+            { id: 'Alerts', label: isEN ? 'Alerts & Warnings' : 'Cảnh báo khẩn' },
+          ].map(({ id, label }) => (
+            <FilterButton key={id} active={viewFilter === id} onClick={() => setViewFilter(id)}>
+              {label}
+            </FilterButton>
+          ))}
+          <FilterSelect label={isEN ? 'Department' : 'Bộ phận'} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+            {DEPARTMENT_OPTIONS.map(({ value, en, vi }) => (
+              <option key={value} value={value}>{isEN ? en : vi}</option>
+            ))}
+          </FilterSelect>
+        </FilterBar>
 
         {/* Notifications List */}
         {filtered.length === 0 ? (

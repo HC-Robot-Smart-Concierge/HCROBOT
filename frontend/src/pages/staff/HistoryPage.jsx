@@ -1,9 +1,9 @@
+import { FilterBar, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
 import { useStaffText } from "../../context/StaffLanguage";
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useState } from 'react';
 import {
   MessageSquare,
-  Search,
   Download,
   Eye,
 } from 'lucide-react';
@@ -186,37 +186,18 @@ export const HistoryPage = ({ currentUser, onNotify = () => {} }) => {
           </div>
         </div>
 
-        {/* Search & Select Dropdown Bar */}
-        <div className="p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Search Box */}
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-[#78716C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder={st("Search by session, room or guest...")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-1.5 rounded-lg bg-[#F4F3F0] border border-[#E0DCD3] text-xs font-medium text-[#1A1917] outline-none focus:border-[#78716C]"
-            />
-          </div>
-
-          {/* Select Dropdown Filter (NO EMOJIS) */}
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <label className="text-xs font-bold text-[#78716C] shrink-0">{st("Rating:")}</label>
-            <select
-              value={ratingFilter}
-              onChange={(e) => setRatingFilter(e.target.value)}
-              className="w-full md:w-56 px-3.5 py-1.5 rounded-lg bg-[#F4F3F0] border border-[#E0DCD3] text-xs font-semibold text-[#1A1917] outline-none cursor-pointer focus:border-[#78716C]"
-            >
-              <option value="All">{st("All ratings")}</option>
-              <option value="5Star">{st("5 stars")}</option>
-              <option value="4Star">{st("4 stars")}</option>
-              <option value="NeedsImp">{st("Below 4 stars")}</option>
-            </select>
-          </div>
-
-          <div className="text-xs font-bold text-[#78716C]">{st("Showing:")}{' '}<span className="text-[#1A1917] font-bold">{filteredConversations.length}</span>{' '}{st("sessions")}</div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={st("Search by session, room or guest...")} />
+        }>
+          <FilterSelect label={st("Rating:")} value={ratingFilter} onChange={(e) => setRatingFilter(e.target.value)}>
+            <option value="All">{st("All ratings")}</option>
+            <option value="5Star">{st("5 stars")}</option>
+            <option value="4Star">{st("4 stars")}</option>
+            <option value="NeedsImp">{st("Below 4 stars")}</option>
+          </FilterSelect>
+          <span className="text-xs text-stone-600">{st("Showing:")} {filteredConversations.length} {st("sessions")}</span>
+        </FilterBar>
 
         {/* Conversation List Cards (White & Gray Theme) */}
         <div className="space-y-4">

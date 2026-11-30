@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffStatusLabel } from "../../context/StaffLanguage";
 import React, { useState, useEffect, useMemo } from 'react';
@@ -728,23 +729,22 @@ export const ConciergeDashboard = ({
                   <p className="text-[11px] text-[#77736E] mt-0.5">{st("Most recent kiosk alerts first.")}</p>
                 </div>
 
-                <div className="staff-request-filters" role="group" aria-label={st("Filter alerts")}>
+                <FilterBar label={st("Filter alerts")}>
                   {[
                     { id: 'All', label: st('All') },
                     { id: 'Pending', label: st('Awaiting assistance') },
                     { id: 'In Progress', label: st('In Progress') },
                     { id: 'Completed', label: st('Completed') },
                   ].map((tab) => (
-                    <button
+                    <FilterButton
                       key={tab.id}
-                      type="button"
-                      aria-pressed={emotionFilter === tab.id}
+                      active={emotionFilter === tab.id}
                       onClick={() => setEmotionFilter(tab.id)}
                     >
                       {tab.label}
-                    </button>
+                    </FilterButton>
                   ))}
-                </div>
+                </FilterBar>
               </div>
 
               {filteredEmotionAlerts.length === 0 ? (
@@ -1428,22 +1428,21 @@ export const ConciergeDashboard = ({
                 </div>
 
                 {/* Rating Filter Pills */}
-                <div className="staff-request-filters" role="group" aria-label={st("Filter reviews")}>
+                <FilterBar label={st("Filter reviews")}>
                   {[
                     { id: 'all', label: st('All'), count: feedbacks.length },
                     { id: 'recovery', label: st('Needs follow-up'), count: feedbacks.filter((f) => (f.rating || 5) <= 3).length },
                     { id: 'satisfied', label: st('Satisfied guests (4–5 stars)'), count: feedbacks.filter((f) => (f.rating || 5) >= 4).length },
                   ].map((tab) => (
-                    <button
+                    <FilterButton
                       key={tab.id}
-                      type="button"
-                      aria-pressed={feedbackRatingFilter === tab.id}
+                      active={feedbackRatingFilter === tab.id}
                       onClick={() => setFeedbackRatingFilter(tab.id)}
                     >
                       {tab.label} ({tab.count})
-                    </button>
+                    </FilterButton>
                   ))}
-                </div>
+                </FilterBar>
               </div>
 
               {filteredFeedbacks.length === 0 ? (

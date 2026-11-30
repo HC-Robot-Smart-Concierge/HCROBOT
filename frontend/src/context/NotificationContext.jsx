@@ -34,17 +34,26 @@ export function NotificationProvider({ children }) {
   const activeDepartment = currentUser
     ? (isAdmin ? 'All' : (currentUser.department || 'Staff'))
     : 'All';
+  const viewerId = currentUser?.id || currentUser?.username || null;
+
+  // Reset local notification state whenever account changes or logs out
+  useEffect(() => {
+    setNotifications([]);
+    seenNotificationIdsRef.current = new Set();
+    isInitialNotifLoadRef.current = true;
+  }, [viewerId]);
 
   // Real-time WebSocket connection
   useNotificationWebSocket({
     department: activeDepartment,
-    enabled: true,
+    enabled: Boolean(currentUser),
     onNotificationReceived: useCallback((newNotif) => {
       if (!newNotif || !newNotif.id) return;
       if (seenNotificationIdsRef.current.has(newNotif.id)) return;
       seenNotificationIdsRef.current.add(newNotif.id);
 
-      setNotifications((prev) => [newNotif, ...prev.filter((n) => n.id !== newNotif.id)]);
+      const normalized = { ...newNotif, is_read: false, isRead: false };
+      setNotifications((prev) => [normalized, ...prev.filter((n) => n.id !== normalized.id)]);
       showNotification(`[${newNotif.department}] ${newNotif.title}`);
     }, [showNotification]),
   });
@@ -53,7 +62,7 @@ export function NotificationProvider({ children }) {
     if (!currentUser) return;
     const dept = isAdmin ? 'All' : (currentUser.department || 'Staff');
     try {
-      const data = await fetchNotifications(dept);
+      const data = await fetchNotifications(dept, 50, viewerId);
       if (Array.isArray(data)) {
         if (!isInitialNotifLoadRef.current) {
           data.forEach((n) => {
@@ -69,62 +78,62 @@ export function NotificationProvider({ children }) {
     } catch (err) {
       console.warn('[NotificationContext] loadNotifications error:', err);
     }
-  }, [currentUser, isAdmin, showNotification]);
+}, [currentUser, isAdmin, viewerId, showNotification]);
 
-  useEffect(() => {
-    loadNotifications();
-    const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
-  }, [loadNotifications]);
+useEffect(() => {
+  loadNotifications();
+  const interval = setInterval(loadNotifications, 30000);
+  return () => clearInterval(interval);
+}, [loadNotifications]);
 
-  const handleToggleRead = async (id) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: !n.is_read, isRead: !n.isRead } : n))
-    );
-    await toggleNotificationRead(id);
-  };
+const handleToggleRead = async (id) => {
+  setNotifications((prev) =>
+    prev.map((n) => (n.id === id ? { ...n, is_read: !n.is_read, isRead: !n.isRead } : n))
+  );
+  await toggleNotificationRead(id, activeDepartment, viewerId);
+};
 
-  const handleMarkAllRead = async () => {
-    setNotifications((prev) =>
-      prev.map((n) => ({ ...n, is_read: true, isRead: true }))
-    );
-    const dept = isAdmin ? 'All' : (currentUser?.department || 'Staff');
-    await markAllNotificationsRead(dept);
-  };
+const handleMarkAllRead = async () => {
+  setNotifications((prev) =>
+    prev.map((n) => ({ ...n, is_read: true, isRead: true }))
+  );
+  const dept = isAdmin ? 'All' : (currentUser?.department || 'Staff');
+  await markAllNotificationsRead(dept, viewerId);
+};
 
-  const handleDelete = async (id) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    await deleteNotification(id);
-  };
+const handleDelete = async (id) => {
+  setNotifications((prev) => prev.filter((n) => n.id !== id));
+  await deleteNotification(id, activeDepartment, viewerId);
+};
 
-  const unreadNotifCount = notifications.filter(
-    (n) => n.is_read === false || n.isRead === false
-  ).length;
+const unreadNotifCount = notifications.filter(
+  (n) => n.is_read === false || n.isRead === false
+).length;
 
-  const value = {
-    notifications,
-    unreadNotifCount,
-    toastMessage,
-    showNotification,
-    dismissNotification,
-    loadNotifications,
-    handleToggleRead,
-    handleMarkAllRead,
-    handleDelete,
-    showNotifModal,
-    setShowNotifModal,
-    showQuickRequestModal,
-    setShowQuickRequestModal,
-    showProfileModal,
-    setShowProfileModal,
-    showFeedbackModal,
-    setShowFeedbackModal,
-    feedbackSessionId,
-    setFeedbackSessionId,
-    openFeedbackModal,
-  };
+const value = {
+  notifications,
+  unreadNotifCount,
+  toastMessage,
+  showNotification,
+  dismissNotification,
+  loadNotifications,
+  handleToggleRead,
+  handleMarkAllRead,
+  handleDelete,
+  showNotifModal,
+  setShowNotifModal,
+  showQuickRequestModal,
+  setShowQuickRequestModal,
+  showProfileModal,
+  setShowProfileModal,
+  showFeedbackModal,
+  setShowFeedbackModal,
+  feedbackSessionId,
+  setFeedbackSessionId,
+  openFeedbackModal,
+};
 
-  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
+return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }
 
 export function useNotifications() {

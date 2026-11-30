@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Bell, CheckCheck, Trash2, X, RefreshCw, Filter } from 'lucide-react';
+import { getStoredUser } from '../../services/authApi';
 import {
   fetchNotifications,
   toggleNotificationRead,
@@ -7,23 +8,25 @@ import {
   deleteNotification,
 } from '../../services/operationsApi';
 
-export function NotificationCenterModal({ isOpen, onClose, currentDepartment = 'All' }) {
-  const [notifications, setNotifications] = useState([]);
-  const [selectedDept, setSelectedDept] = useState(currentDepartment || 'All');
-  const [loading, setLoading] = useState(false);
-  const [actionMsg, setActionMsg] = useState('');
+  export function NotificationCenterModal({ isOpen, onClose, currentDepartment = 'All', viewerId = null }) {
+    const [notifications, setNotifications] = useState([]);
+    const [selectedDept, setSelectedDept] = useState(currentDepartment || 'All');
+    const [loading, setLoading] = useState(false);
+    const [actionMsg, setActionMsg] = useState('');
+    const storedUser = getStoredUser();
+    const effectiveViewerId = viewerId || storedUser?.id || storedUser?.username || null;
 
-  const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await fetchNotifications(selectedDept, 50);
-      setNotifications(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error('Lỗi tải thông báo:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedDept]);
+    const loadNotifications = useCallback(async () => {
+      setLoading(true);
+      try {
+        const data = await fetchNotifications(selectedDept, 50, effectiveViewerId);
+        setNotifications(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Lỗi tải thông báo:', err);
+      } finally {
+        setLoading(false);
+      }
+  }, [selectedDept, effectiveViewerId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -33,7 +36,7 @@ export function NotificationCenterModal({ isOpen, onClose, currentDepartment = '
 
   const handleToggleRead = async (notifId) => {
     try {
-      await toggleNotificationRead(notifId);
+      await toggleNotificationRead(notifId, selectedDept, effectiveViewerId);
       setNotifications((prev) =>
         prev.map((n) => (n.id === notifId ? { ...n, is_read: !n.is_read } : n))
       );
@@ -44,7 +47,7 @@ export function NotificationCenterModal({ isOpen, onClose, currentDepartment = '
 
   const handleMarkAllRead = async () => {
     try {
-      await markAllNotificationsRead(selectedDept);
+      await markAllNotificationsRead(selectedDept, effectiveViewerId);
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
       setActionMsg('Đã đánh dấu đọc toàn bộ thông báo.');
       setTimeout(() => setActionMsg(''), 3000);
@@ -55,7 +58,7 @@ export function NotificationCenterModal({ isOpen, onClose, currentDepartment = '
 
   const handleDelete = async (notifId) => {
     try {
-      await deleteNotification(notifId);
+      await deleteNotification(notifId, selectedDept, effectiveViewerId);
       setNotifications((prev) => prev.filter((n) => n.id !== notifId));
     } catch (err) {
       console.error('Lỗi xóa thông báo:', err);
@@ -114,11 +117,10 @@ export function NotificationCenterModal({ isOpen, onClose, currentDepartment = '
               <button
                 key={df.value}
                 onClick={() => setSelectedDept(df.value)}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg shrink-0 transition ${
-                  selectedDept === df.value
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg shrink-0 transition ${selectedDept === df.value
                     ? 'bg-palette-charcoal text-palette-cream'
                     : 'bg-palette-stone text-palette-charcoal hover:bg-palette-silver'
-                }`}
+                  }`}
               >
                 {df.label}
               </button>
@@ -166,9 +168,8 @@ export function NotificationCenterModal({ isOpen, onClose, currentDepartment = '
             notifications.map((item) => (
               <div
                 key={item.id}
-                className={`py-3 px-2 flex items-start justify-between gap-3 transition rounded-xl ${
-                  !item.is_read ? 'bg-palette-stone/60' : 'hover:bg-palette-cream/40'
-                }`}
+                className={`py-3 px-2 flex items-start justify-between gap-3 transition rounded-xl ${!item.is_read ? 'bg-palette-stone/60' : 'hover:bg-palette-cream/40'
+                  }`}
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
@@ -193,11 +194,10 @@ export function NotificationCenterModal({ isOpen, onClose, currentDepartment = '
                   <button
                     onClick={() => handleToggleRead(item.id)}
                     title={item.is_read ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}
-                    className={`p-1.5 rounded-lg text-xs transition ${
-                      item.is_read
+                    className={`p-1.5 rounded-lg text-xs transition ${item.is_read
                         ? 'text-palette-slate hover:bg-palette-stone hover:text-palette-charcoal'
                         : 'text-palette-charcoal bg-palette-stone hover:bg-palette-silver'
-                    }`}
+                      }`}
                   >
                     <CheckCheck className="w-4 h-4" />
                   </button>

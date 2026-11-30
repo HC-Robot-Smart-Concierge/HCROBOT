@@ -14,6 +14,16 @@ import {
 } from '../../../services/logsApi';
 import { fetchChatSessions, fetchSessionMessages } from '../../../services/aiApi';
 import { AdminLogsAuditAndChatViews, AdminChatTranscriptModal } from './AdminLogsAuditAndChatViews';
+import { FilterBar, FilterButton, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
+
+const auditActorTypes = {
+  ADMIN: 'logsAuditActorAdmin',
+  STAFF: 'logsAuditActorStaff',
+  GUEST: 'logsAuditActorGuest',
+  ROBOT: 'logsAuditActorRobot',
+  AI: 'logsAuditActorAi',
+  SYSTEM: 'logsAuditActorSystem',
+};
 
 export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => {
   const { t, language } = useLanguage();
@@ -22,6 +32,12 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   const [totalLogs, setTotalLogs] = useState(0);
   const [auditLogs, setAuditLogs] = useState([]);
   const [totalAudit, setTotalAudit] = useState(0);
+  const [isAuditLoading, setIsAuditLoading] = useState(true);
+  const [auditError, setAuditError] = useState(false);
+  const [auditSearchInput, setAuditSearchInput] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditActorType, setAuditActorType] = useState('');
+  const [auditReload, setAuditReload] = useState(0);
   const [chatSessions, setChatSessions] = useState([]);
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState('');
@@ -250,21 +266,29 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       } finally {
         setIsChatLoading(false);
       }
-    } else {
-      try {
-        const res = await fetchAuditLogs({
-          page: currentPage,
-          limit: pageSize,
-        });
-        if (res && res.status === 'success') {
-          setAuditLogs(res.items || []);
-          setTotalAudit(res.total || 0);
-        }
-      } catch {
-        // Fallback
-      }
     }
   };
+
+  useEffect(() => {
+    if (activeView !== 'audit') return;
+    const controller = new AbortController();
+    setIsAuditLoading(true);
+    setAuditError(false);
+    fetchAuditLogs({
+      page: currentPage,
+      limit: pageSize,
+      search: auditSearch,
+      actor_type: auditActorType,
+    }, { signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted) return;
+      const succeeded = res?.status === 'success';
+      setAuditLogs(succeeded ? (res.items || []) : []);
+      setTotalAudit(succeeded ? (res.total || 0) : 0);
+      setAuditError(!succeeded);
+      setIsAuditLoading(false);
+    });
+    return () => controller.abort();
+  }, [activeView, currentPage, auditSearch, auditActorType, auditReload]);
 
   const loadStats = async () => {
     try {
@@ -313,8 +337,26 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setCurrentPage(1);
-    loadLogsData();
+    if (currentPage === 1) loadLogsData();
+    else handlePageChange(1);
+  };
+
+  const updateFilter = (setter) => (e) => {
+    setter(e.target.value);
+    if (currentPage !== 1) handlePageChange(1);
+  };
+
+  const handleAuditSearch = (e) => {
+    e.preventDefault();
+    setAuditSearch(auditSearchInput.trim());
+    if (currentPage !== 1) handlePageChange(1);
+  };
+
+  const clearAuditFilters = () => {
+    setAuditSearchInput('');
+    setAuditSearch('');
+    setAuditActorType('');
+    if (currentPage !== 1) handlePageChange(1);
   };
 
   const handleExportLogs = (format = 'csv') => {
@@ -501,88 +543,54 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
         </div>
       </div>
 
+      {activeView === 'audit' && (
+        <FilterBar search={
+          <FilterSearch value={auditSearchInput} onChange={(e) => setAuditSearchInput(e.target.value)}
+            onSubmit={handleAuditSearch} placeholder={t('logsAuditSearchPlaceholder')} maxLength={200} />
+        }>
+          <FilterSelect label={t('logsAuditActorType')} value={auditActorType} onChange={updateFilter(setAuditActorType)}>
+            <option value="">{t('logsAuditAllActors')}</option>
+            {Object.entries(auditActorTypes).map(([value, label]) => (
+              <option key={value} value={value}>{t(label)}</option>
+            ))}
+          </FilterSelect>
+          {(auditActorType || auditSearchInput || auditSearch) && (
+            <FilterButton onClick={clearAuditFilters}>{t('logsAuditClearFilters')}</FilterButton>
+          )}
+          <RefreshButton onClick={() => setAuditReload((value) => value + 1)} loading={isAuditLoading} iconOnly />
+        </FilterBar>
+      )}
+
       {activeView === 'operational' ? (
         <>
-          {/* Filter Bar */}
-          <div
-            className="p-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-2.5"
-            style={{
-              backgroundColor: '#E9E5DC',
-              borderColor: '#BFBFBD',
-            }}
-          >
-            <form onSubmit={handleSearchSubmit} className="w-full sm:w-72">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('logsSearchPlaceholder')}
-                className="w-full px-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              />
-            </form>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              {/* Nút làm mới icon xoay đặt bên trái Tất cả mức độ */}
-              <RefreshButton onClick={handleManualRefresh} loading={isLoading} iconOnly />
-
-              <select
-                value={selectedLevel}
-                onChange={(e) => setSelectedLevel(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <option value="ALL">{t('logsAllLevels')}</option>
-                <option value="INFO">INFO</option>
-                <option value="WARNING">WARNING</option>
-                <option value="ERROR">ERROR</option>
-                <option value="CRITICAL">CRITICAL</option>
-              </select>
-
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <option value="ALL">{t('logsAllCategories')}</option>
-                <option value="AUDIT">{t('logsCatAudit')}</option>
-                <option value="SYSTEM">{t('logsCatSystem')}</option>
-                <option value="ROBOT">{t('logsCatRobot')}</option>
-                <option value="AI">{t('logsCatAi')}</option>
-                <option value="SERVICE">{t('logsCatService')}</option>
-              </select>
-
-              <select
-                value={selectedDepartment}
-                onChange={(e) => setSelectedDepartment(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <option value="ALL">{t('logsAllDepartments')}</option>
-                <option value="reception">{t('deptReception')}</option>
-                <option value="room_service">{t('deptFB')}</option>
-                <option value="bell_services">{t('deptBell')}</option>
-                <option value="maintenance">{t('deptMaintenance')}</option>
-              </select>
-            </div>
-          </div>
+          <FilterBar search={
+            <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+              onSubmit={handleSearchSubmit} placeholder={t('logsSearchPlaceholder')} />
+          }>
+            <FilterSelect label={t('logsAllLevels')} value={selectedLevel} onChange={updateFilter(setSelectedLevel)}>
+              <option value="ALL">{t('logsAllLevels')}</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </FilterSelect>
+            <FilterSelect label={t('logsAllCategories')} value={selectedCategory} onChange={updateFilter(setSelectedCategory)}>
+              <option value="ALL">{t('logsAllCategories')}</option>
+              <option value="AUDIT">{t('logsCatAudit')}</option>
+              <option value="SYSTEM">{t('logsCatSystem')}</option>
+              <option value="ROBOT">{t('logsCatRobot')}</option>
+              <option value="AI">{t('logsCatAi')}</option>
+              <option value="SERVICE">{t('logsCatService')}</option>
+            </FilterSelect>
+            <FilterSelect label={t('logsAllDepartments')} value={selectedDepartment} onChange={updateFilter(setSelectedDepartment)}>
+              <option value="ALL">{t('logsAllDepartments')}</option>
+              <option value="reception">{t('deptReception')}</option>
+              <option value="room_service">{t('deptFB')}</option>
+              <option value="bell_services">{t('deptBell')}</option>
+              <option value="maintenance">{t('deptMaintenance')}</option>
+            </FilterSelect>
+            <RefreshButton onClick={handleManualRefresh} loading={isLoading} iconOnly />
+          </FilterBar>
 
           {/* Logs Table */}
           <div
@@ -702,6 +710,8 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
           activeView={activeView}
           auditLogs={auditLogs}
           totalAudit={totalAudit}
+          isAuditLoading={isAuditLoading}
+          auditError={auditError}
           currentPage={currentPage}
           pageSize={pageSize}
           onPageChange={handlePageChange}

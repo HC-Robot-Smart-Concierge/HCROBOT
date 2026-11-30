@@ -23,6 +23,7 @@ async function fetchWithFallback(url, options = {}, fallbackData = null) {
 
     return await response.json();
   } catch (error) {
+    if (options.signal?.aborted) return null;
     console.warn(`[LogsAPI] Fallback for ${url}:`, error.message);
     return fallbackData;
   }
@@ -75,16 +76,18 @@ export const fetchLogTrace = async (correlationId) => {
 /**
  * Lấy danh sách Audit Trail bảo mật & cấu hình
  */
-export const fetchAuditLogs = async (params = {}) => {
+export const fetchAuditLogs = async (params = {}, { signal } = {}) => {
   const query = new URLSearchParams();
   if (params.page) query.append('page', params.page);
   if (params.limit) query.append('limit', params.limit);
   if (params.action) query.append('action', params.action);
   if (params.actor_id) query.append('actor_id', params.actor_id);
   if (params.resource_type) query.append('resource_type', params.resource_type);
+  if (params.actor_type) query.append('actor_type', params.actor_type);
+  if (params.search) query.append('search', params.search);
 
   const qs = query.toString() ? `?${query.toString()}` : '';
-  return await fetchWithFallback(`${BASE_URL}/audit-logs${qs}`, {}, { status: 'success', total: 0, items: [], total_pages: 1 });
+  return await fetchWithFallback(`${BASE_URL}/audit-logs${qs}`, { signal });
 };
 
 /**

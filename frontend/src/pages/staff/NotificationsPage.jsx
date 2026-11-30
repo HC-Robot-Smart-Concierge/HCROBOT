@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -8,7 +9,6 @@ import {
   Briefcase,
   Wrench,
   Inbox,
-  Search,
   Trash2,
   Utensils,
   PhoneCall,
@@ -212,39 +212,16 @@ export const NotificationsPage = ({
           ))}
         </div>
 
-        {/* Filter & search toolbar */}
-        <div
-          className="p-2.5 rounded-xl border flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5"
-          style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
-        >
-          <div className="flex items-center gap-1 overflow-x-auto">
-            {filterTabs.map((tab) => {
-              const isSelected = viewFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setViewFilter(tab.id)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                  style={{ backgroundColor: isSelected ? '#262626' : 'transparent', color: isSelected ? '#FFFFFF' : '#8C8C8C' }}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="relative w-full lg:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#8C8C8C' }} />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'}
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs border focus:outline-none"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
-            />
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'} />
+        }>
+          {filterTabs.map(({ id, label }) => (
+            <FilterButton key={id} active={viewFilter === id} onClick={() => setViewFilter(id)}>
+              {label}
+            </FilterButton>
+          ))}
+        </FilterBar>
 
         {/* Notification list */}
         {filtered.length === 0 ? (

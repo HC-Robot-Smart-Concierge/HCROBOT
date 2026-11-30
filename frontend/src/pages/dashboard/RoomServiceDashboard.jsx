@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -405,7 +406,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                   {st('Open requests first, oldest first. Updates every 15 seconds.')}
                 </p>
               </div>
-              <div className="staff-request-filters" role="group" aria-label={t('activeOrders')}>
+              <FilterBar label={t('activeOrders')}>
                 {[
                   { key: 'All', label: st("All") || t('all') },
                   { key: 'Pending', label: st("Pending") || t('pending') },
@@ -414,17 +415,16 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                 ].map(({ key, label }) => {
                   const count = tabCounts[key] || 0;
                   return (
-                    <button
+                    <FilterButton
                       key={key}
-                      type="button"
                       onClick={() => setFilter(key)}
-                      aria-pressed={filter === key}
+                      active={filter === key}
                     >
                       {label} ({count})
-                    </button>
+                    </FilterButton>
                   );
                 })}
-              </div>
+              </FilterBar>
             </div>
 
             <div className="space-y-3">

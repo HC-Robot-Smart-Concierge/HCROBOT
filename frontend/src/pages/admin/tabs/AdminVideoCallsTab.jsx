@@ -20,6 +20,7 @@ import {
 } from '../../../services/conciergeApi';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { FilterBar, FilterButton, FilterChoices, FilterDate, FilterSearch } from '../../../components/common/FilterBar';
 
 export const AdminVideoCallsTab = () => {
   const { language } = useLanguage();
@@ -461,94 +462,27 @@ export const AdminVideoCallsTab = () => {
           </div>
         </div>
 
-        {/* Filter Bar (Matches System Logs & Audit Trail) */}
-        <div
-          className="p-2.5 rounded-xl border flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5"
-          style={{
-            backgroundColor: '#E9E5DC',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          <div className="w-full lg:w-80">
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); handlePageChange(1); }}
-              placeholder={tr(
-                'Tìm theo mã phiên, mã robot, ticket...',
-                'Search session ID, robot code, ticket...'
-              )}
-              className="w-full px-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
-              }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <label
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
-            >
-              <span style={{ color: '#8C8C8C' }}>{tr('Từ:', 'From:')}</span>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => { setStartDate(e.target.value); handlePageChange(1); }}
-                className="bg-transparent text-xs focus:outline-none cursor-pointer"
-                style={{ color: '#262626' }}
-              />
-            </label>
-
-            <label
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
-            >
-              <span style={{ color: '#8C8C8C' }}>{tr('Đến:', 'To:')}</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => { setEndDate(e.target.value); handlePageChange(1); }}
-                className="bg-transparent text-xs focus:outline-none cursor-pointer"
-                style={{ color: '#262626' }}
-              />
-            </label>
-
-            <select
-              value={recordingStatusFilter}
-              onChange={(e) => { setRecordingStatusFilter(e.target.value); handlePageChange(1); }}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
-              }}
-            >
-              <option value="all">{tr('Tất cả trạng thái', 'All Statuses')}</option>
-              <option value="ready">{tr('Có thể xem', 'Available')}</option>
-              <option value="saving">{tr('Đang lưu', 'Processing')}</option>
-              <option value="failed">{tr('Lưu thất bại', 'Failed')}</option>
-              <option value="none">{tr('Không có bản ghi', 'No Recording')}</option>
-            </select>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors hover:bg-stone-100"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                {tr('Xóa lọc', 'Reset')}
-              </button>
-            )}
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); handlePageChange(1); }}
+            placeholder={tr('Tìm theo mã phiên, mã robot, mã phiếu...', 'Search session ID, robot code, ticket...')} />
+        }>
+          <FilterDate label={tr('Từ ngày', 'From')} value={startDate}
+            onChange={(e) => { setStartDate(e.target.value); handlePageChange(1); }} />
+          <FilterDate label={tr('Đến ngày', 'To')} value={endDate}
+            onChange={(e) => { setEndDate(e.target.value); handlePageChange(1); }} />
+          <FilterChoices label={tr('Trạng thái bản ghi', 'Recording status')} value={recordingStatusFilter}
+            options={[
+              { value: 'all', label: tr('Tất cả trạng thái', 'All Statuses') },
+              { value: 'ready', label: tr('Có thể xem', 'Available') },
+              { value: 'saving', label: tr('Đang lưu', 'Processing') },
+              { value: 'failed', label: tr('Lưu thất bại', 'Failed') },
+              { value: 'none', label: tr('Không có bản ghi', 'No Recording') },
+            ]}
+            onChange={(value) => { setRecordingStatusFilter(value); handlePageChange(1); }} />
+          {hasActiveFilters && (
+            <FilterButton onClick={handleResetFilters}>{tr('Xóa bộ lọc', 'Clear filters')}</FilterButton>
+          )}
+        </FilterBar>
 
         {/* Sessions & Recordings Table */}
         <div

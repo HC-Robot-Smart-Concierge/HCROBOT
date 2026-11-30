@@ -1,9 +1,9 @@
+import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffDepartmentLabel, staffStatusLabel } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useState, useEffect } from 'react';
 import {
-  Search,
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -642,7 +642,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
         : st("Room Service is collecting food and items for request #{0}.", reqId),
       'Completed': isDirectSvc
         ? st("Service #{0} completed and delivered.", reqId)
-        : st("Request #{0} completed and delivered.", reqId),
+        : st("Request #{0} completed.", reqId),
       'In Progress': st("Request #{0} accepted.", reqId),
     };
     onNotify(statusMessages[nextStatus] || st("Request #{0} updated: {1}", reqId, nextStatus));
@@ -729,52 +729,29 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
           </div>
         </div>
 
-        {/* Filter Controls Bar */}
-        <div className="p-4 rounded-2xl bg-white border border-[#E5E1D8] shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Search Box & Refresh */}
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder={st("Search by order ID, room or guest...")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-medium text-stone-900 outline-none focus:border-stone-400"
-              />
-            </div>
-            <RefreshButton onClick={loadMyRequests} loading={isLoading} iconOnly />
-          </div>
-
-          {/* Tab Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
-            {(isKitchenStaff
-              ? [
-                  { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
-                  { key: 'In Progress', label: st("Cooking ({0})", activeCount) },
-                  { key: 'Completed', label: st("Done ({0})", completedCount) },
-                ]
-              : [
-                  { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
-                  { key: 'In Progress', label: st("In progress ({0})", activeCount) },
-                  { key: 'Ready', label: st("Ready for collection ({0})", readyCount) },
-                  { key: 'Completed', label: st("Delivered ({0})", completedCount) },
-                ]
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setStatusFilter(tab.key)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === tab.key
-                    ? 'bg-[#18181B] text-white shadow-xs'
-                    : 'bg-[#FAF8F5] text-stone-600 border border-[#E0DCD3] hover:bg-[#EFECE6]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={st("Search by order ID, room or guest...")} />
+        }>
+          {(isKitchenStaff
+            ? [
+                { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
+                { key: 'In Progress', label: st("Cooking ({0})", activeCount) },
+                { key: 'Completed', label: st("Done ({0})", completedCount) },
+              ]
+            : [
+                { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
+                { key: 'In Progress', label: st("In progress ({0})", activeCount) },
+                { key: 'Ready', label: st("Ready for collection ({0})", readyCount) },
+                { key: 'Completed', label: st("Delivered ({0})", completedCount) },
+              ]
+          ).map(({ key, label }) => (
+            <FilterButton key={key} active={statusFilter === key} onClick={() => setStatusFilter(key)}>
+              {label}
+            </FilterButton>
+          ))}
+          <RefreshButton onClick={loadMyRequests} loading={isLoading} iconOnly />
+        </FilterBar>
 
         {/* Requests List */}
         {isLoading ? (

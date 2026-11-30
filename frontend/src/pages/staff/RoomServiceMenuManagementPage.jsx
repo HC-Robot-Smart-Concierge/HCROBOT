@@ -1,3 +1,4 @@
+import { FilterBar, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -7,18 +8,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   ConciergeBell,
   Plus,
-  Search,
   RefreshCw,
   Edit3,
   Trash2,
   CheckCircle2,
   XCircle,
   Clock,
-  Sparkles,
-  Bath,
-  HeartHandshake,
-  BedDouble,
-  Shirt,
   DollarSign,
   Image as ImageIcon,
   Tag,
@@ -64,12 +59,12 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
   });
 
   const CATEGORY_OPTIONS = [
-    { id: 'all', name: st("All categories"), icon: Sparkles },
-    { id: 'bath', name: st("Towels & amenities"), icon: Bath },
-    { id: 'spa', name: st("In-room massage"), icon: HeartHandshake },
-    { id: 'bedding', name: st("Pillows & blankets"), icon: BedDouble },
-    { id: 'housekeeping', name: st("Room cleaning"), icon: ConciergeBell },
-    { id: 'laundry', name: st("Laundry"), icon: Shirt },
+    { id: 'all', name: st("All categories") },
+    { id: 'bath', name: st("Towels & amenities") },
+    { id: 'spa', name: st("In-room massage") },
+    { id: 'bedding', name: st("Pillows & blankets") },
+    { id: 'housekeeping', name: st("Room cleaning") },
+    { id: 'laundry', name: st("Laundry") },
   ];
 
   const loadServices = useCallback(async () => {
@@ -287,60 +282,15 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
         </div>
       </div>
 
-      {/* Toolbar: Search & Category Pills */}
-      <div className="bg-white p-4 rounded-2xl border border-[#E8E2D9] shadow-sm space-y-4">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7D716A]" />
-            <input
-              type="text"
-              placeholder={st("Search services or descriptions...")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] text-[#2C2420]"
-            />
-          </div>
-          <div className="flex items-center gap-3 self-end md:self-auto">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#7D716A] whitespace-nowrap">{st("Category:")}</span>
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-3 py-1.5 bg-[#F9F7F4] border border-[#DDD5CA] rounded-xl text-xs font-semibold text-[#2C2420] focus:outline-none focus:ring-2 focus:ring-[#4A3E3D] cursor-pointer shadow-sm"
-              >
-                {CATEGORY_OPTIONS.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="text-xs text-[#7D716A] whitespace-nowrap">{st("Showing")} <span className="font-semibold text-[#2C2420]">{filteredServices.length}</span> / {services.length} {st("services")} </div>
-          </div>
-        </div>
-
-        {/* Category Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          {CATEGORY_OPTIONS.map((cat) => {
-            const Icon = cat.icon;
-            const isSelected = selectedCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
-                  isSelected
-                    ? 'bg-[#4A3E3D] text-white shadow-sm'
-                    : 'bg-[#F5EFEB] text-[#635750] hover:bg-[#EAE2D8]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {cat.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <FilterBar search={
+        <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={st("Search services or descriptions...")} />
+      }>
+        <FilterSelect label={st("Category:")} value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)}>
+          {CATEGORY_OPTIONS.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </FilterSelect>
+        <span className="text-xs text-stone-600">{st("Showing")} {filteredServices.length} / {services.length} {st("services")}</span>
+      </FilterBar>
 
       {/* Services Table */}
       <div className="bg-white rounded-2xl border border-[#E8E2D9] shadow-sm overflow-hidden">

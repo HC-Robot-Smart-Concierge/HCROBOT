@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton, FilterChoices, FilterDate, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -16,7 +17,6 @@ import {
   DoorOpen,
   LogOut,
   LogIn,
-  Search,
   Copy,
   Building2,
   AlertCircle,
@@ -761,62 +761,27 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
               ))}
             </div>
 
-            <div className="reception-panel p-2.5 rounded-xl bg-[#E9E5DC] border border-[#BFBFBD] flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-                <div className="relative flex-1 min-w-[200px] max-w-xs">
-                  <Search className="h-3.5 w-3.5 text-[#8C8C8C] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={billSearchQuery}
-                    onChange={(e) => setBillSearchQuery(e.target.value)}
-                    placeholder={st("Search bill ID, room, guest, phone, item...")}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#BFBFBD] rounded-lg bg-white text-[#262626] focus:outline-none focus:border-[#262626]"
-                  />
-                </div>
-                <select
-                  value={billRoomFilter}
-                  onChange={(e) => setBillRoomFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-[#BFBFBD] rounded-lg bg-white text-[#262626] focus:outline-none"
-                >
-                  <option value="all">{st("All rooms")}</option>
-                  {billRoomOptions.map((rn) => (
-                    <option key={rn} value={rn}>{st("Room {0}", rn)}</option>
-                  ))}
-                </select>
-                <select
-                  value={billSettlementFilter}
-                  onChange={(e) => setBillSettlementFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-[#BFBFBD] rounded-lg bg-white text-[#262626] focus:outline-none"
-                >
-                  <option value="unsettled">{st("In-house (not checked out)")}</option>
-                  <option value="settled">{st("Checked out (history)")}</option>
-                  <option value="all">{st("All bills")}</option>
-                </select>
-                <select
-                  value={billTypeFilter}
-                  onChange={(e) => setBillTypeFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-[#BFBFBD] rounded-lg bg-white text-[#262626] focus:outline-none"
-                >
-                  <option value="all">{st("All services")}</option>
-                  <option value="food">{st("Food Orders (Kitchen)")}</option>
-                  <option value="service">{st("Room Service")}</option>
-                </select>
-                <input
-                  type="date"
-                  value={billDateFrom}
-                  onChange={(e) => setBillDateFrom(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs border border-[#BFBFBD] rounded-lg bg-white text-[#262626]"
-                  title={st("From date")}
-                />
-                <input
-                  type="date"
-                  value={billDateTo}
-                  onChange={(e) => setBillDateTo(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs border border-[#BFBFBD] rounded-lg bg-white text-[#262626]"
-                  title={st("To date")}
-                />
-              </div>
-
+            <FilterBar search={
+              <FilterSearch value={billSearchQuery} onChange={(e) => setBillSearchQuery(e.target.value)}
+                placeholder={st("Search bill ID, room, guest, phone, item...")} />
+            }>
+              <FilterSelect label={st("Room")} value={billRoomFilter} onChange={(e) => setBillRoomFilter(e.target.value)}>
+                <option value="all">{st("All rooms")}</option>
+                {billRoomOptions.map((room) => <option key={room} value={room}>{st("Room {0}", room)}</option>)}
+              </FilterSelect>
+              <FilterChoices label={st('Status:')} value={billSettlementFilter} onChange={setBillSettlementFilter}
+                options={[
+                  { value: 'all', label: st('All bills') },
+                  { value: 'unsettled', label: st('In-house (not checked out)') },
+                  { value: 'settled', label: st('Checked out (history)') },
+                ]} />
+              <FilterSelect label={st("Category:")} value={billTypeFilter} onChange={(e) => setBillTypeFilter(e.target.value)}>
+                <option value="all">{st("All services")}</option>
+                <option value="food">{st("Food Orders (Kitchen)")}</option>
+                <option value="service">{st("Room Service")}</option>
+              </FilterSelect>
+              <FilterDate label={st("From date")} value={billDateFrom} onChange={(e) => setBillDateFrom(e.target.value)} />
+              <FilterDate label={st("To date")} value={billDateTo} onChange={(e) => setBillDateTo(e.target.value)} />
               <button
                 type="button"
                 disabled={filteredBills.length === 0}
@@ -830,7 +795,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                 <Download className="h-3.5 w-3.5" />
                 <span>{st("Export Excel (.xls)")}</span>
               </button>
-            </div>
+            </FilterBar>
 
             <div className="reception-panel rounded-xl bg-white border border-[#BFBFBD] overflow-x-auto">
               {isLoadingBills ? (
@@ -928,75 +893,26 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
               ))}
             </div>
 
-            {/* Filter and search toolbar */}
-            <div className="reception-panel flex flex-wrap items-center justify-between gap-3 p-2.5 bg-[#E9E5DC] rounded-xl border border-[#BFBFBD]">
-              <div className="flex items-center gap-2 flex-1 min-w-[240px]">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
-                  <input
-                    type="text"
-                    value={roomSearchQuery}
-                    onChange={(e) => setRoomSearchQuery(e.target.value)}
-                    placeholder={st("Search by room, guest name or ID...")}
-                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#BFBFBD] focus:outline-none focus:border-[#262626] bg-white text-[#262626]"
-                  />
-                  {roomSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setRoomSearchQuery('')}
-                      aria-label={st('Clear search')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setRoomStatusFilter('all')}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                    roomStatusFilter === 'all'
-                      ? 'bg-[#262626] text-white'
-                      : 'text-[#8C8C8C] hover:bg-[#DDD8CE] hover:text-[#262626]'
-                  }`}
-                >{st("All (")}{rooms.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRoomStatusFilter('occupied')}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                    roomStatusFilter === 'occupied'
-                      ? 'bg-[#262626] text-white'
-                      : 'text-[#8C8C8C] hover:bg-[#DDD8CE] hover:text-[#262626]'
-                  }`}
-                >{st("Occupied (")}{roomStats.occupied})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRoomStatusFilter('available')}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                    roomStatusFilter === 'available'
-                      ? 'bg-[#262626] text-white'
-                      : 'text-[#8C8C8C] hover:bg-[#DDD8CE] hover:text-[#262626]'
-                  }`}
-                >{st("Vacant (")}{roomStats.available})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSyncFromRAG}
-                  disabled={isSyncingRAG}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-lg font-medium bg-white text-[#262626] border border-[#BFBFBD] hover:bg-[#F2EFE9] transition-colors cursor-pointer disabled:opacity-50 ml-2"
-                  title={st("Sync rooms from the system room directory (301–310, 401–410)")}
-                >
-                  <RefreshCw className={`h-3 w-3 ${isSyncingRAG ? 'animate-spin' : ''}`} />
-                  <span>{st("Sync rooms")}</span>
-                </button>
-              </div>
-            </div>
+            <FilterBar search={
+              <FilterSearch value={roomSearchQuery} onChange={(e) => setRoomSearchQuery(e.target.value)}
+                onClear={() => setRoomSearchQuery('')} clearLabel={st('Clear search')}
+                placeholder={st("Search by room, guest name or ID...")} />
+            }>
+              {[
+                { id: 'all', label: st("All ("), count: rooms.length },
+                { id: 'occupied', label: st("Occupied ("), count: roomStats.occupied },
+                { id: 'available', label: st("Vacant ("), count: roomStats.available },
+              ].map(({ id, label, count }) => (
+                <FilterButton key={id} active={roomStatusFilter === id} onClick={() => setRoomStatusFilter(id)}>
+                  {label}{count})
+                </FilterButton>
+              ))}
+              <FilterButton onClick={handleSyncFromRAG} disabled={isSyncingRAG}
+                title={st("Sync rooms from the system room directory (301–310, 401–410)")}>
+                <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isSyncingRAG ? 'animate-spin' : ''}`} />
+                {st("Sync rooms")}
+              </FilterButton>
+            </FilterBar>
 
             {/* Room List Table */}
             <div className="reception-panel rounded-xl border border-[#E8E5E0] bg-white overflow-hidden shadow-2xs">

@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton } from '../../components/common/FilterBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { Pagination } from '../../components/common/Pagination';
@@ -244,13 +245,12 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
           <div className="min-w-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-[13px] font-semibold text-[#403D39]">{t('activeRequests')}</h3>
-              <div className="maintenance-filters" role="group" aria-label={t('activeRequests')}>
+              <FilterBar label={t('activeRequests')}>
                 {['All', 'Pending', 'In Progress', 'Completed'].map((tab) => (
-                  <button
+                  <FilterButton
                     key={tab}
-                    type="button"
                     onClick={() => setFilter(tab)}
-                    aria-pressed={filter === tab}
+                    active={filter === tab}
                   >
                     {tab === 'All'
                       ? t('all')
@@ -259,9 +259,9 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
                       : tab === 'In Progress'
                       ? t('inProgress')
                       : t('completed')}
-                  </button>
+                  </FilterButton>
                 ))}
-              </div>
+              </FilterBar>
             </div>
 
             <p className="mb-3 text-[11px] text-[#777]">{st('Urgent repairs first, then oldest requests. Additional reports keep the original queue position.')}</p>

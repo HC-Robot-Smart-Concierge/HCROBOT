@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffStatusLabel, staffDepartmentLabel } from "../../context/StaffLanguage";
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -11,7 +12,6 @@ import {
   Wifi,
   BatteryCharging,
   MapPin,
-  Search,
   User,
   Check,
 } from 'lucide-react';
@@ -265,31 +265,16 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
 
           {/* Quick Filter & Requests Table */}
           <div className="rounded-2xl bg-white border border-[#E8E5E0] p-5 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder={st("Search requests...")}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs outline-none focus:border-stone-400"
-                />
-              </div>
-
-              <div className="staff-request-filters">
-                {['All', 'Pending', 'In Progress', 'Completed'].map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => setStatusFilter(status)}
-                    aria-pressed={statusFilter === status}
-                  >
-                    {st(status)}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <FilterBar search={
+              <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={st("Search requests...")} />
+            }>
+              {['All', 'Pending', 'In Progress', 'Completed'].map((status) => (
+                <FilterButton key={status} active={statusFilter === status} onClick={() => setStatusFilter(status)}>
+                  {st(status)}
+                </FilterButton>
+              ))}
+            </FilterBar>
 
             {/* Desktop Table & Mobile Ultra-Simple Cards */}
             <div className="hidden md:block overflow-x-auto">

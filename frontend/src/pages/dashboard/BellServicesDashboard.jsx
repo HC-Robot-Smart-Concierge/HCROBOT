@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton } from '../../components/common/FilterBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -493,13 +494,12 @@ export const BellServicesDashboard = ({ currentUser, onNotify = () => {} }) => {
                   {st('Open requests first, oldest first. Updates every 15 seconds.')}
                 </p>
               </div>
-              <div className="staff-request-filters" role="group" aria-label={t('activeRequests')}>
+              <FilterBar label={t('activeRequests')}>
                 {['All', 'Pending', 'In Progress', 'Completed'].map((tab) => (
-                  <button
+                  <FilterButton
                     key={tab}
-                    type="button"
                     onClick={() => setFilter(tab)}
-                    aria-pressed={filter === tab}
+                    active={filter === tab}
                   >
                     {tab === 'All'
                       ? t('all')
@@ -508,9 +508,9 @@ export const BellServicesDashboard = ({ currentUser, onNotify = () => {} }) => {
                       : tab === 'In Progress'
                       ? t('inProgress')
                       : t('completed')}
-                  </button>
+                  </FilterButton>
                 ))}
-              </div>
+              </FilterBar>
             </div>
 
             <div className="space-y-3">

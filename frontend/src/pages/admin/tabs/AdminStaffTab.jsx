@@ -3,6 +3,7 @@ import { useTemporaryNotification } from '../../../hooks/useTemporaryNotificatio
 import React, { useState, useEffect, useRef } from 'react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { FilterBar, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
 import {
   fetchStaffRoster,
   fetchDepartments,
@@ -331,68 +332,24 @@ export const AdminStaffTab = ({ currentUser }) => {
       {/* Content Body */}
       <div className="p-4 space-y-3">
 
-      {/* Controls: Search & Filters */}
-      <div
-        className="p-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-2.5"
-        style={{
-          backgroundColor: '#E9E5DC',
-          borderColor: '#BFBFBD',
-        }}
-      >
-        {/* Search */}
-        <div className="w-full sm:w-72">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-        placeholder={t('staffSearchPlaceholder')}
-            className="w-full px-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          />
-        </div>
-
-        {/* Filters */}
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          {/* Department Filter */}
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          >
-            <option value="All">{t('staffFilterAllDepts')}</option>
-            {deptOptions.map((dept) => (
-              <option key={dept.id || dept.name} value={dept.id || dept.name}>
-                {dept.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Fallback Filter */}
-          <select
-            value={fallbackFilter}
-            onChange={(e) => setFallbackFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          >
-            <option value="All">{t('staffFilterAllTypes')}</option>
-            <option value="fallback">{t('staffFilterFallback')}</option>
-            <option value="standard">{t('staffFilterStandard')}</option>
-          </select>
-        </div>
-      </div>
+      <FilterBar search={
+        <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={t('staffSearchPlaceholder')} />
+      }>
+        <FilterSelect label={t('staffFilterAllDepts')} value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
+          <option value="All">{t('staffFilterAllDepts')}</option>
+          {deptOptions.map((dept) => (
+            <option key={dept.id || dept.name} value={dept.id || dept.name}>
+              {dept.name}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect label={t('staffFilterAllTypes')} value={fallbackFilter} onChange={(e) => setFallbackFilter(e.target.value)}>
+          <option value="All">{t('staffFilterAllTypes')}</option>
+          <option value="fallback">{t('staffFilterFallback')}</option>
+          <option value="standard">{t('staffFilterStandard')}</option>
+        </FilterSelect>
+      </FilterBar>
 
       {/* Staff Table */}
       <div

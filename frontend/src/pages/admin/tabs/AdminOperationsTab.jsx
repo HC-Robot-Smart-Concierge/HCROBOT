@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { RefreshButton } from '../../../components/common/RefreshButton';
+import { FilterBar, FilterChoices, FilterSearch, FilterSelect } from '../../../components/common/FilterBar';
 import {
-  Search,
   PlusCircle,
   Clock,
   CheckCircle2,
@@ -45,7 +45,6 @@ export const AdminOperationsTab = ({
     maintenance_count: 0,
     concierge_count: 0,
     taxi_count: 0,
-    directives_count: 0,
   });
 
   const [deptFilter, setDeptFilter] = useState('All');
@@ -221,14 +220,13 @@ export const AdminOperationsTab = ({
     { id: 'Maintenance', label: language === 'VI' ? 'Kỹ thuật' : 'Maintenance', count: summary.maintenance_count },
     { id: 'Concierge', label: language === 'VI' ? 'Trợ lý Concierge' : 'Concierge Assistant', count: summary.concierge_count || 0 },
     { id: 'Taxi', label: language === 'VI' ? 'Đặt xe & Taxi' : 'Taxi & Transport', count: summary.taxi_count || 0 },
-    { id: 'Directive', label: language === 'VI' ? 'Chỉ thị điều phối' : 'Directives', count: summary.directives_count || 0 },
   ];
 
   const statusOptions = [
-    { key: 'All', label: t('opsFilterAllStatus') },
-    { key: 'Pending', label: t('pending') },
-    { key: 'In Progress', label: t('inProgress') },
-    { key: 'Completed', label: t('completed') },
+    { value: 'All', label: t('opsFilterAllStatus') },
+    { value: 'Pending', label: t('pending') },
+    { value: 'In Progress', label: t('inProgress') },
+    { value: 'Completed', label: t('completed') },
   ];
 
   return (
@@ -265,59 +263,21 @@ export const AdminOperationsTab = ({
 
       {/* SERVICE REQUESTS LIST */}
       <div className="space-y-6">
-        {/* Controls Bar: Search & Status Filters & Department Select */}
-        <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-          {/* Search Input & Status Filters */}
-          <div className="flex flex-col lg:flex-row items-center justify-between gap-3">
-            <form onSubmit={handleSearchSubmit} className="relative w-full lg:w-96">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('searchPlaceholder')}
-                className="w-full pl-9 pr-4 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-500"
-              />
-            </form>
-
-            {/* Status Filter Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto w-full lg:w-auto">
-              {statusOptions.map((st) => (
-                <button
-                  key={st.key}
-                  onClick={() => setStatusFilter(st.key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    statusFilter === st.key
-                      ? 'bg-stone-900 text-white shadow-sm'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-
-              <RefreshButton onClick={loadData} loading={isLoading} iconOnly />
-            </div>
-          </div>
-
-          {/* Department Dropdown Select */}
-          <div className="flex items-center gap-3 pt-2 border-t border-stone-100">
-            <label className="text-xs font-bold text-stone-500 uppercase tracking-wider shrink-0">
-              {t('opsFilterDept')}
-            </label>
-            <select
-              value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
-              className="px-3.5 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DDD8CE] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 cursor-pointer shadow-sm"
-            >
-              {deptList.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.label} ({dept.count})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            onSubmit={handleSearchSubmit} placeholder={t('searchPlaceholder')} />
+        }>
+          <FilterChoices label={language === 'VI' ? 'Trạng thái' : 'Status'} value={statusFilter}
+            options={statusOptions} onChange={setStatusFilter} />
+          <FilterSelect label={t('logsAllDepartments')} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+            {deptList.map(({ id, label, count }) => (
+              <option key={id} value={id}>
+                {id === 'All' ? t('logsAllDepartments') : label} ({count})
+              </option>
+            ))}
+          </FilterSelect>
+          <RefreshButton onClick={loadData} loading={isLoading} iconOnly />
+        </FilterBar>
 
         {/* Cards List */}
         {isLoading ? (

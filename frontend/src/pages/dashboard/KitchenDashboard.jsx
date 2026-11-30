@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -5,7 +6,6 @@ import {
   Flame,
   CheckCircle2,
   AlertTriangle,
-  Search,
   Sparkles,
   Timer,
   SlidersHorizontal,
@@ -516,36 +516,23 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-52">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#777]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={language === 'EN' ? 'Search room, ticket, dish...' : 'Tìm phòng, mã đơn, món...'}
-                    className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-white border border-[#BFBFBD] text-[11px] text-[#262626] placeholder:text-[#8C8C8C] focus:outline-none focus:border-[#262626]"
-                  />
-                </div>
-
-                <div className="staff-request-filters" role="group" aria-label={t('activeRequests')}>
-                  {[
-                    { id: 'All', label: language === 'EN' ? 'All' : 'Tất Cả', count: kitchenScopedOrders.length },
-                    { id: 'Pending', label: language === 'EN' ? 'Pending' : 'Chờ Tiếp Nhận', count: pendingCount },
-                    { id: 'InProgress', label: language === 'EN' ? 'Cooking' : 'Đang Chế Biến', count: inProgressCount },
-                    { id: 'Completed', label: language === 'EN' ? 'Done' : 'Đã Hoàn Tất', count: completedCount },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFilter(tab.id)}
-                      aria-pressed={filter === tab.id}
-                    >
-                      {tab.label} ({tab.count})
-                    </button>
-                  ))}
-                </div>
-              </div>
+            </div>
+            <div className="mb-3">
+              <FilterBar search={
+                <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={language === 'EN' ? 'Search room, ticket, dish...' : 'Tìm phòng, mã đơn, món...'} />
+              } label={t('activeRequests')}>
+                {[
+                  { id: 'All', label: st('All'), count: kitchenScopedOrders.length },
+                  { id: 'Pending', label: st('Pending'), count: pendingCount },
+                  { id: 'InProgress', label: st('Cooking'), count: inProgressCount },
+                  { id: 'Completed', label: st('Done'), count: completedCount },
+                ].map(({ id, label, count }) => (
+                  <FilterButton key={id} active={filter === id} onClick={() => setFilter(id)}>
+                    {label} ({count})
+                  </FilterButton>
+                ))}
+              </FilterBar>
             </div>
 
             <div className="space-y-3">

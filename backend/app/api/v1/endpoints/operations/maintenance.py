@@ -31,7 +31,7 @@ from app.repositories import (
     StaffRepository,
     get_staff_repository,
 )
-from .shared import TAG_MNT, create_department_notification
+from .shared import COMPLETED_REQUEST_STATUSES, TAG_MNT, create_department_notification, notify_request_completion
 from app.schemas.response import NotFoundResponseSchema
 
 router = APIRouter()
@@ -210,13 +210,14 @@ async def update_maintenance_request_status(
     """
     Cập nhật trạng thái sự cố (In Progress, Completed, Declined) và phân công kỹ thuật viên.
     """
-    req = await sr_repo.get_by_id_or_code(request_id)
+    req = await sr_repo.get_by_id_or_code(request_id, for_update=bool(update_in.status))
     if not req:
         raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu kỹ thuật")
 
+    previous_status = req.status
     if update_in.status:
         req.status = update_in.status
-        if update_in.status.lower() in ("completed", "done", "resolved"):
+        if update_in.status.strip().lower() in COMPLETED_REQUEST_STATUSES:
             req.progress = 100
         elif update_in.status.lower() in ("in progress", "assigned", "in preparation"):
             req.progress = 50
@@ -224,6 +225,7 @@ async def update_maintenance_request_status(
         req.assigned_staff_name = update_in.assigned_to or update_in.assigned_technician
 
     req.updated_at = datetime.utcnow()
+    await notify_request_completion(sr_repo.db, req, previous_status)
     await sr_repo.commit()
     await sr_repo.refresh(req)
     return req

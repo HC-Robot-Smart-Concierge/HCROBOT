@@ -1,3 +1,4 @@
+import { FilterBar, FilterButton, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from "../../context/StaffLanguage";
 import React, { useState, useEffect, useMemo } from 'react';
@@ -5,7 +6,6 @@ import {
   UtensilsCrossed,
   ChefHat,
   Plus,
-  Search,
   Edit3,
   Trash2,
   CheckCircle2,
@@ -639,56 +639,24 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
           </button>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="p-3.5 rounded-xl bg-white border border-[#BFBFBD] flex flex-col md:flex-row items-center justify-between gap-3">
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-[#777] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder={
-                activeTab === 'food_items'
-                  ? st("Search the dish catalog...")
-                  : activeTab === 'menus'
-                  ? st("Search menus...")
-                  : st("Search this menu...")
-              }
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-1.5 rounded-lg bg-[#FAF9F6] border border-[#DDD8CE] text-xs font-medium text-[#262626] outline-none focus:border-[#262626]"
-            />
-          </div>
-
-          {activeTab === 'food_items' && (
-            <div className="staff-request-filters w-full md:w-auto">
-              {FOOD_CATEGORIES.map((cat) => (
-                <button
-                  key={foodCategoryLabel(cat)}
-                  type="button"
-                  aria-pressed={selectedCategory === cat}
-                  onClick={() => setSelectedCategory(cat)}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          )}
-
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={activeTab === 'food_items' ? st("Search the dish catalog...")
+              : activeTab === 'menus' ? st("Search menus...") : st("Search this menu...")} />
+        }>
+          {activeTab === 'food_items' && FOOD_CATEGORIES.map((category) => (
+            <FilterButton key={category} active={selectedCategory === category} onClick={() => setSelectedCategory(category)}>
+              {foodCategoryLabel(category)}
+            </FilterButton>
+          ))}
           {activeTab === 'menu_items' && (
-            <div className="flex items-center gap-2 w-full md:w-auto">
-              <label className="text-xs font-semibold text-[#403D39] shrink-0">{st("Select menu:")}</label>
-              <select
-                value={selectedMenuId}
-                onChange={(e) => setSelectedMenuId(e.target.value)}
-                className="w-full md:w-64 px-3 py-1.5 rounded-lg bg-[#FAF9F6] border border-[#DDD8CE] text-xs font-semibold text-[#262626] outline-none cursor-pointer focus:border-[#262626]"
-              >
-                {menus.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.items?.length || 0}{st("dishes)")}</option>
-                ))}
-              </select>
-            </div>
+            <FilterSelect label={st("Select menu:")} value={selectedMenuId} onChange={(e) => setSelectedMenuId(e.target.value)}>
+              {menus.map((menu) => (
+                <option key={menu.id} value={menu.id}>{menu.name} ({menu.items?.length || 0}{st("dishes)")}</option>
+              ))}
+            </FilterSelect>
           )}
-        </div>
+        </FilterBar>
 
         {/* -------------------------------------------------------------
             TAB 1: KHO MÓN ĂN GỐC (FOOD ITEMS - MASTER CATALOG)

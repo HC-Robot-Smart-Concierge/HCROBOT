@@ -26,7 +26,6 @@ import { useLanguage } from '../../../context/LanguageContext';
 import {
   Plus,
   RefreshCw,
-  Search,
   Zap,
   Edit2,
   Trash2,
@@ -64,6 +63,7 @@ import {
 } from 'lucide-react';
 import { KnowledgeTableEditor } from '../../../components/admin/KnowledgeTableEditor';
 import { AdminKnowledgePersonaTab } from './knowledge/AdminKnowledgePersonaTab';
+import { FilterBar, FilterButton, FilterSearch } from '../../../components/common/FilterBar';
 
 const CATEGORY_MAP = {
   facility: { labelVI: 'Tiện ích', labelEN: 'Amenities', bg: '#EDE9FE', text: '#6D28D9', border: '#DDD6FE' },
@@ -1266,62 +1266,19 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {currentTab === 'scenarios' && (
         <div className="p-5 space-y-3.5">
           {/* SEARCH & CATEGORY FILTERS TOOLBAR */}
-          <div
-            className="p-2.5 rounded-xl border flex flex-col md:flex-row items-center justify-between gap-3"
-            style={{
-              backgroundColor: '#E9E5DC',
-              borderColor: '#BFBFBD',
-            }}
-          >
-            {/* Search Input */}
-            <div className="w-full md:w-80 relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-stone-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('knowledgeSearchScenarioPlaceholder')}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              />
-            </div>
-
-            {/* Category Tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {['All', 'facility', 'faq', 'greeting', 'service', 'chitchat'].map((cat) => {
-                const isSelected = categoryFilter === cat;
-                const label = cat === 'All' ? t('all') : getCategoryLabel(cat, isEN);
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setCategoryFilter(cat)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                    style={{
-                      backgroundColor: isSelected ? '#262626' : 'transparent',
-                      color: isSelected ? '#FFFFFF' : '#8C8C8C',
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Fast-Path Toggle */}
-            <button
-              onClick={() => setFastPathOnly(!fastPathOnly)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                fastPathOnly ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-[#BFBFBD] text-[#8C8C8C]'
-              }`}
-            >
-              <Zap className="w-3 h-3" />
-              <span>{t('knowledgeFastPathOnly')}</span>
-            </button>
-          </div>
+          <FilterBar search={
+            <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('knowledgeSearchScenarioPlaceholder')} />
+          }>
+            {['All', 'facility', 'faq', 'greeting', 'service', 'chitchat'].map((cat) => (
+              <FilterButton key={cat} active={categoryFilter === cat} onClick={() => setCategoryFilter(cat)}>
+                {cat === 'All' ? t('all') : getCategoryLabel(cat, isEN)}
+              </FilterButton>
+            ))}
+            <FilterButton active={fastPathOnly} onClick={() => setFastPathOnly(!fastPathOnly)}>
+              {t('knowledgeFastPathOnly')}
+            </FilterButton>
+          </FilterBar>
 
           {/* SCENARIOS TABLE */}
           <div

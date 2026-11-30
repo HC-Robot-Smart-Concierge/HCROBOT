@@ -1,8 +1,9 @@
+import { FilterBar, FilterChoices, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffDepartmentLabel, staffStatusLabel } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useState, useEffect } from 'react';
-import { Search, RefreshCw, Clock, CheckCircle2, Check, Eye, User, MapPin, Utensils, ChefHat, Send, Truck, ArrowRight, Sparkles, ConciergeBell, Phone } from 'lucide-react';
+import { RefreshCw, Clock, CheckCircle2, Check, Eye, User, MapPin, Utensils, ChefHat, Send, Truck, ArrowRight, Sparkles, ConciergeBell, Phone } from 'lucide-react';
 import { NewDirectiveModal } from '../../components/dashboard/Modals';
 import { Pagination } from '../../components/common/Pagination';
 import {
@@ -732,6 +733,12 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
   const pendingCount = deptScopedRequests.filter(isReqPendingForUser).length;
   const inProgressCount = deptScopedRequests.filter(isReqInProgressForUser).length;
   const completedCount = deptScopedRequests.filter(isReqCompletedForUser).length;
+  const statusOptions = [
+    { value: 'All', label: st('All'), count: deptScopedRequests.length },
+    { value: 'Pending', label: st('Pending'), count: pendingCount },
+    { value: 'In Progress', label: isKitchenStaff ? st('Cooking') : t('inProgress'), count: inProgressCount },
+    { value: 'Completed', label: isKitchenStaff ? st('Done') : st('Completed'), count: completedCount },
+  ];
 
   // Sorting logic based on progress workflow:
   // 1. Pending (chờ tiếp nhận)
@@ -858,7 +865,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       'Cooking': st("The kitchen is preparing request #{0}.", reqId),
       'Ready': st("Request #{0} is ready for room delivery.", reqId),
       'Delivering': st("Room Service is delivering request #{0}.", reqId),
-      'Completed': st("Request #{0} completed and delivered.", reqId),
+      'Completed': st("Request #{0} completed.", reqId),
       'In Progress': st("Request #{0} accepted and marked In Progress.", reqId),
     };
     onNotify(statusMessages[nextStatus] || st("Request #{0} updated: {1}", reqId, nextStatus));
@@ -969,95 +976,24 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
           </div>
         </StaffPageHeader>
 
-        {/* Filter Controls Bar */}
-        <div className="p-2.5 rounded-xl bg-[#E9E5DC] border border-[#BFBFBD] flex flex-col md:flex-row items-center justify-between gap-3">
-          {/* Search Box & Refresh Button */}
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder={st("Search by request ID, room or guest...")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-medium text-stone-900 outline-none focus:border-stone-400"
-              />
-            </div>
-            <RefreshButton onClick={loadRequestsFromDb} loading={isLoading} iconOnly />
-          </div>
-
-          {/* Department Filter Pills (ONLY visible for Executive / Admin) */}
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={st("Search by request ID, room or guest...")} />
+        }>
+          <FilterChoices label={st('Status:')} value={statusFilter}
+            options={statusOptions.map(({ value, label, count }) => ({ value, label: `${label} (${count})` }))}
+            onChange={setStatusFilter} />
           {isExecutive && (
-            <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
-              <span className="text-[11px] font-bold text-stone-500 uppercase mr-1">{st("Department:")}</span>
+            <FilterSelect label={st("Department:")} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
               {['All', 'Reception', 'F&B', 'Bell Services', 'Maintenance', 'Concierge', 'Taxi'].map((dept) => (
-                <button
-                  key={dept}
-                  onClick={() => setDeptFilter(dept)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                    deptFilter === dept
-                      ? 'bg-[#18181B] text-white shadow-sm'
-                      : 'bg-[#FAF8F5] text-stone-600 border border-[#E0DCD3] hover:bg-[#EFECE6]'
-                  }`}
-                >
-                  {dept === 'All' ? st('All') : st(staffDepartmentLabel(dept))}
-                </button>
+                <option key={dept} value={dept}>
+                  {dept === 'All' ? t('logsAllDepartments') : st(staffDepartmentLabel(dept))}
+                </option>
               ))}
-            </div>
+            </FilterSelect>
           )}
-
-          {/* Status Filter: Tabs for Kitchen (matching Dashboard), Dropdown for other depts */}
-          {isKitchenStaff ? (
-            <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar w-full md:w-auto">
-              {[
-                { id: 'All', label: st('All'), count: deptScopedRequests.length },
-                { id: 'Pending', label: st('Pending'), count: pendingCount },
-                { id: 'In Progress', label: st('Cooking'), count: inProgressCount },
-                { id: 'Completed', label: st('Done'), count: completedCount },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(tab.id);
-                    onNotify(st("Filtered: {0}", tab.label));
-                  }}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                    statusFilter === tab.id
-                      ? 'bg-[#18181B] text-white shadow-xs'
-                      : 'text-stone-600 bg-[#FAF8F5] border border-[#E0DCD3] hover:bg-[#F0EEEA]'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                      statusFilter === tab.id ? 'bg-stone-700 text-stone-200' : 'bg-stone-200/80 text-stone-600'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 w-full md:w-auto">
-              <label className="text-xs font-bold text-stone-500 shrink-0">{st("Status:")}</label>
-              <select
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  onNotify(st("Filtered: {0}", e.target.value));
-                }}
-                className="w-full md:w-56 px-3.5 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-semibold text-stone-900 outline-none cursor-pointer focus:border-stone-400"
-              >
-                <option value="All">{st("All (")}{deptScopedRequests.length})</option>
-                <option value="Pending">{st("Pending (")}{pendingCount})</option>
-                <option value="In Progress">{st("In progress (")}{inProgressCount})</option>
-                <option value="Completed">{st("Completed (")}{completedCount})</option>
-              </select>
-            </div>
-          )}
-        </div>
+          <RefreshButton onClick={loadRequestsFromDb} loading={isLoading} iconOnly />
+        </FilterBar>
 
         {/* Requests List */}
         {isLoading ? (

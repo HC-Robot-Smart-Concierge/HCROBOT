@@ -15,12 +15,11 @@ import time
 import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionClient
-from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy, qos_profile_sensor_data
+from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from nav2_msgs.action import FollowPath, NavigateToPose, NavigateThroughPoses
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid, Path as RosPath
-from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Empty, String
 from tf2_ros import Buffer, TransformListener
 from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end
@@ -32,7 +31,6 @@ from workflow_navigation_logic import (
 # 'drawn' (default): track exactly the polyline the admin drew, controller only, wait on
 # obstacles. 'planner': the previous NavigateThroughPoses behaviour (Nav2 picks the path).
 ROUTE_MODE = os.getenv('HCROBOT_ROUTE_MODE', 'drawn').strip().lower()
-BLOCKED_WAIT_SEC = float(os.getenv('HCROBOT_ROUTE_BLOCKED_WAIT_SEC', '20'))
 ROUTE_ENTRY_TOLERANCE_M = 0.25  # matches the NavigateToPose goal checker's XY tolerance
 # Regulated Pure Pursuit, defined in nav2_params.yaml for drawn routes only.
 DRAWN_ROUTE_CONTROLLER = os.getenv('HCROBOT_DRAWN_ROUTE_CONTROLLER', 'FollowDrawnPath')
@@ -78,8 +76,6 @@ class Executor(GuestHoldMixin, Node):
         self.create_subscription(GoalStatusArray, '/navigate_through_poses/_action/status',
                                  lambda msg: self.on_status(msg, 'route'), latched)
         if self.parallel:
-            self.create_subscription(LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
-            self.create_subscription(OccupancyGrid, '/map', self.on_static_map, latched)
             self.create_subscription(String, '/robot/person_detections', self.on_person_detections, 10)
         self.stop_pub = self.create_publisher(Empty, '/robot/nav_cancel', 10)
         self.create_subscription(Empty, '/robot/nav_cancel', self.on_collision_wait_cancel, 10)
@@ -151,16 +147,6 @@ class Executor(GuestHoldMixin, Node):
 
     def spin_idle(self):
         rclpy.spin_once(self, timeout_sec=0.1)
-
-    def _scan_poses(self):
-        """(x, y, yaw) of the laser, and of base_link, in the map frame."""
-        poses = []
-        for frame in ('laser_frame', 'base_link'):
-            transform = self.tf_buffer.lookup_transform('map', frame, rclpy.time.Time()).transform
-            q = transform.rotation
-            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-            poses.append((transform.translation.x, transform.translation.y, yaw))
-        return poses
 
     def spin_checked(self):
         rclpy.spin_once(self, timeout_sec=0.1)
@@ -327,8 +313,8 @@ class Executor(GuestHoldMixin, Node):
     def _follow_drawn_route(self, steps):
         """Track the admin-drawn polyline with the controller only (no global planner).
 
-        An obstacle on the line stops the robot: it waits up to BLOCKED_WAIT_SEC for the
-        line ahead to clear, then continues on the same line. It never detours.
+        An obstacle holds the robot until the line ahead clears. Only time spent
+        attempting to drive counts against the route deadline.
         """
         if self.active_goals:
             raise RuntimeError('Nav2 đang có goal khác; không ghi đè nhiệm vụ đang chạy.')
@@ -357,7 +343,7 @@ class Executor(GuestHoldMixin, Node):
             lengths = arc_lengths(samples)
             self.emit('ROUTE_TRACKING', 'Xe bắt đầu bám tuyến đã vẽ.')
             progress, aborts, abort_progress = 0, 0, -1
-            blocked_until, blocked_at_distance = None, 0.0
+            blocked_at_distance = None
             while True:
                 window_start = max(0, min(progress, len(samples) - 2))
                 window_end = tracking_window_end(samples, lengths, window_start, self._route_robot_xy())
@@ -369,8 +355,8 @@ class Executor(GuestHoldMixin, Node):
                         self.spin_checked()
                     robot = self._route_robot_xy()
                     progress = advance(samples, robot, progress, lookahead=min(6, window_end - 1 - progress))
-                    if blocked_until is not None and lengths[progress] - blocked_at_distance >= ROUTE_RESUMED_DISTANCE_M:
-                        blocked_until = None
+                    if blocked_at_distance is not None and lengths[progress] - blocked_at_distance >= ROUTE_RESUMED_DISTANCE_M:
+                        blocked_at_distance = None
                         self.route_collision_waiting = False
                     if samples[progress][3] >= 0:
                         self._advance_route_progress(samples[progress][3])
@@ -405,15 +391,13 @@ class Executor(GuestHoldMixin, Node):
                     # Web E-stop / bridge encoder fault / cancel-all: never drive on by ourselves.
                     raise RuntimeError('Tuyến bị dừng từ bên ngoài (dừng khẩn cấp, lỗi encoder hoặc lệnh dừng).')
                 if error_code == NO_VALID_CONTROL:
-                    # A collision can be detected by the local footprint even when
-                    # the global path centreline is clear. Keep one wait budget across retries.
-                    if blocked_until is None:
-                        blocked_until = time.monotonic() + BLOCKED_WAIT_SEC
+                    # The local controller can still reject the path when the global
+                    # costmap centreline is clear. Retry the same section after clearance.
+                    if blocked_at_distance is None:
                         blocked_at_distance = lengths[progress]
                         self.route_collision_waiting = True
-                        self.emit('STEP_RETRY', f'Xe dừng vì phát hiện vật cản. Chờ tối đa {BLOCKED_WAIT_SEC:.0f} giây '
-                                                'để đi tiếp trên tuyến.')
-                    self._wait_drawn_path_clear(samples, progress, deadline, blocked_until)
+                        self.emit('STEP_RETRY', 'Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.')
+                    deadline += self._wait_drawn_path_clear(samples, progress)
                     continue
                 if error_code == FAILED_TO_MAKE_PROGRESS and self.health.get('speed_limit_below_motor_floor'):
                     limit = self.health.get('speed_limit_mps')
@@ -424,7 +408,10 @@ class Executor(GuestHoldMixin, Node):
                 if aborts > MAX_ABORTS_WITHOUT_PROGRESS:
                     detail = getattr(payload, 'error_msg', '') or f'Nav2 status={result.status}, error_code={error_code}'
                     raise RuntimeError(f'Không đi tiếp được trên đường vẽ sau nhiều lần thử. {detail}')
-                self._wait_drawn_path_clear(samples, progress, deadline)
+                self.emit('STEP_RETRY', 'Xe dừng. Chờ xác nhận đường thông để thử đi tiếp trên tuyến.')
+                self.route_collision_waiting = True
+                deadline += self._wait_drawn_path_clear(samples, progress)
+                self.route_collision_waiting = blocked_at_distance is not None
             self._advance_route_progress(len(steps) - 1)
         finally:
             self.route_collision_waiting = False
@@ -461,25 +448,17 @@ class Executor(GuestHoldMixin, Node):
             self.finished_goal_ids.add(bytes(previous.goal_id.uuid))
         return handle.get_result_async()
 
-    def _wait_drawn_path_clear(self, samples, progress, deadline, blocked_until=None):
-        """Stopped on the drawn line: hold until the next stretch is free, then resume on it."""
+    def _wait_drawn_path_clear(self, samples, progress):
+        """Wait for a new, clear costmap while continuing to check navigation readiness and cancellation."""
         since = time.monotonic()
-        if blocked_until is None:
-            blocked_until = since + BLOCKED_WAIT_SEC
-            self.emit('STEP_RETRY', f'Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa '
-                                    f'{BLOCKED_WAIT_SEC:.0f} giây rồi đi tiếp đúng đường vẽ.')
+        ahead = samples_ahead(samples, progress) or samples[progress + 1:] or samples[-1:]
         while True:
             self.spin_checked()
             now = time.monotonic()
-            if now >= deadline:
-                raise TimeoutError('Quá thời gian chờ hoàn thành tuyến.')
-            if now >= blocked_until:
-                raise RuntimeError(f'Đường vẽ vẫn bị chắn sau {BLOCKED_WAIT_SEC:.0f} giây. Dọn đường rồi chạy lại.')
-            ahead = samples_ahead(samples, progress)
-            clear = (self.costmap is not None and now - self.costmap_at <= 3
+            clear = (self.costmap is not None and self.costmap_at > since and now - self.costmap_at <= 3
                      and all(goal_cell_allowed(self.costmap, x, y) for x, y, _, _ in ahead))
-            if clear and now - since >= 1.0:
-                return
+            if clear and now - since >= 1.0 and not self.reason():
+                return now - since
 
     def _follow_route_planner(self, steps):
         if self.active_goals:

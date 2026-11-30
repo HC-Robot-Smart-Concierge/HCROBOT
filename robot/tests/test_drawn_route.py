@@ -96,7 +96,7 @@ def executor_methods(clock):
                  GoalStatus=SimpleNamespace(STATUS_SUCCEEDED=4, STATUS_CANCELED=5),
                  goal_cell_allowed=lambda *_: True, ROUTE_ENTRY_TOLERANCE_M=.25,
                  INVALID_CONTROLLER=101, NO_VALID_CONTROL=106, FAILED_TO_MAKE_PROGRESS=105,
-                 BLOCKED_WAIT_SEC=20, ROUTE_RESUMED_DISTANCE_M=.06, MAX_ABORTS_WITHOUT_PROGRESS=3)
+                  ROUTE_RESUMED_DISTANCE_M=.06, MAX_ABORTS_WITHOUT_PROGRESS=3)
     exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), 'exec'), scope)
     return scope
 
@@ -150,19 +150,30 @@ def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_
     assert completed[-1] == len(steps) - 1
 
 
-@pytest.mark.parametrize('blocked_for, stopped_at', [(6, None), (30, None), (30, 2.5)])
-def test_collision_retries_share_one_wait_budget_and_resume_same_route(blocked_for, stopped_at):
+@pytest.mark.parametrize('blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, lidar_resumes_at', [
+    (6, None, True, 0, 0),
+    (300, None, True, 0, 0),
+    (300, 75, True, 0, 0),
+    (75, None, False, 0, 0),
+    (6, None, True, 12, 0),
+    (6, None, True, 0, 10),
+])
+def test_wait_for_obstacle_clear_and_resume_same_route(
+    blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, lidar_resumes_at,
+):
     steps = [{'params': point} for point in pts((0, 0), (.75, 0), last_yaw=0)]
     samples = densify(route_pose_targets(steps))
     now, robot_index = 100.0, 0
     sent_at = []
     driving = False
     scope = executor_methods(lambda: now)
+    scope['goal_cell_allowed'] = lambda *_: not (visible_in_costmap and sent_at and now < 100 + blocked_for)
 
     def spin():
         nonlocal now, robot_index
         now += .25
-        worker.costmap_at = now
+        if now >= 100 + costmap_resumes_at:
+            worker.costmap_at = now
         if stopped_at is not None and now >= 100 + stopped_at:
             scope['on_collision_wait_cancel'](worker, None)
         if worker.interrupted:
@@ -183,6 +194,7 @@ def test_collision_retries_share_one_wait_budget_and_resume_same_route(blocked_f
 
     worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
                              index=0, goal=None, interrupted=False, _wait_action_server=Mock(),
+                             reason=lambda: 'LiDAR chưa sẵn sàng' if now < 100 + lidar_resumes_at else None,
                              _route_robot_xy=lambda: samples[robot_index][:2], emit=Mock(),
                              _send_follow_path=send_path, spin_checked=spin,
                              _advance_route_progress=Mock(), _refresh_active_goals=Mock())
@@ -191,14 +203,16 @@ def test_collision_retries_share_one_wait_budget_and_resume_same_route(blocked_f
     if stopped_at is not None:
         with pytest.raises(RuntimeError, match='yêu cầu dừng'):
             scope['_follow_drawn_route'](worker, steps)
-        assert sent_at[-1] < 100 + stopped_at
-    elif blocked_for > 20:
-        with pytest.raises(RuntimeError, match='sau 20 giây'):
-            scope['_follow_drawn_route'](worker, steps)
-        assert now == 120 and len(sent_at) == 20
+        assert sent_at == [100]
+        assert now == 100 + stopped_at
     else:
         scope['_follow_drawn_route'](worker, steps)
-        assert sent_at[-1] == 106 and len(sent_at) > 4
+        resumed_at = 100 + max(blocked_for, costmap_resumes_at, lidar_resumes_at)
+        assert sent_at[-1] == resumed_at
+        if visible_in_costmap:
+            assert sent_at == [100, resumed_at]
+        else:
+            assert len(sent_at) > 2
         assert robot_index == len(samples) - 1
     assert [call.args[0] for call in worker.emit.call_args_list].count('STEP_RETRY') == 1
     assert not worker.route_collision_waiting

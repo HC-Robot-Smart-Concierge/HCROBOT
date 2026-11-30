@@ -38,7 +38,7 @@ function ScreenLaneNode({ selected }) {
 
 function GuestEventNode({ selected }) {
   return <div className={`rounded-xl border-2 bg-purple-50 px-3 py-2 text-xs shadow min-w-[190px] ${selected ? 'border-purple-600 ring-2 ring-purple-300' : 'border-purple-400'}`}>
-    <div className="flex items-center gap-1.5 font-bold text-purple-900"><UserRound className="w-4 h-4" />Khi có người chắn đường</div>
+    <div className="flex items-center gap-1.5 font-bold text-purple-900"><UserRound className="w-4 h-4" />Có khách qua camera Pi</div>
     <p className="mt-0.5 text-[10px] text-purple-700">Dừng xe, tạm dừng quảng cáo, xong thì đi tiếp</p>
     <Handle type="source" id="ok" position={Position.Right} style={handleStyle(GUEST_COLOR)} />
   </div>;

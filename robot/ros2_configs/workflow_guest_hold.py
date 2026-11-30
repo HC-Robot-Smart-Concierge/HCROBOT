@@ -8,73 +8,49 @@ import json
 import math
 import time
 
-from route_block_logic import RouteBlockDetector, StaticMap, blocking_bearings_deg, route_ahead
-from route_person_gate import PersonGate
-from workflow_navigation_logic import route_pose_targets
+from route_block_logic import RouteBlockDetector
 
 REACHED_CLEARANCE_M = 0.35
 CANCEL_SETTLE_SEC = 1.0
 # A DONE written for the previous hold is cleared by the backend within about a second.
 IGNORE_DONE_SEC = 2.0
+FACE_MAX_GAP_SEC = 1.0
 
 
 class GuestHold(Exception):
-    """Someone blocks the route or touched the screen: stop, talk, then resume the same step."""
+    """A face from the Pi camera or a screen request starts a guest hold."""
 
 
 class GuestHoldMixin:
     def setup_guest_hold(self, plan):
         config = (plan.get('config') or {}).get('parallel') or {}
         self.parallel = config if config.get('enabled') else None
-        self.guest_holding = self.route_blocked = False
+        self.guest_holding = False
         self.guest_cooldown_until = 0.0
         self.guest_seq_seen = 0
-        self.guest_route = None
-        self.static_map = None
-        self.block_detector = RouteBlockDetector()
-        self.person_gate = PersonGate()
-        self.vision_live = None
+        self.on_route = False
+        self.face_present = RouteBlockDetector(confirm_sec=0.35, max_gap_sec=FACE_MAX_GAP_SEC)
+        self.face_absent = RouteBlockDetector(confirm_sec=0.8, max_gap_sec=FACE_MAX_GAP_SEC)
+        self.face_confirmed = self.face_reported = False
         self.last_control = {}
 
     def on_person_detections(self, msg):
         try:
             payload = json.loads(msg.data)
         except (TypeError, ValueError):
-            payload = None
-        self.person_gate.update(payload, time.monotonic())
-
-    def _report_vision(self, now):
-        """Write one run-log line whenever the stop decision changes source."""
-        live = self.person_gate.available(now)
-        if live != self.vision_live:
-            self.vision_live = live
-            self.emit('VISION_STATUS', 'YOLO đang xác nhận người' if live else 'Không có YOLO: tạm dùng chỉ LiDAR')
-
-    def on_static_map(self, msg):
-        info = msg.info
-        q = info.origin.orientation
-        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-        self.static_map = StaticMap(info.width, info.height, info.resolution,
-                                    info.origin.position.x, info.origin.position.y, yaw, msg.data)
-
-    def on_scan(self, msg):
+            return
+        if not isinstance(payload, dict) or 'pi_face_detected' not in payload:
+            return
+        detected = payload['pi_face_detected']
+        if type(detected) is not bool:
+            self.face_present.reset()
+            self.face_absent.reset()
+            self.face_confirmed = False
+            return
         now = time.monotonic()
-        if (self.guest_route is None or self.goal is None or self.guest_holding or self.static_map is None
-                or now < self.guest_cooldown_until):
-            self.block_detector.reset()
-            return
-        try:
-            laser, base = self._scan_poses()
-        except Exception:
-            self.block_detector.reset()  # no pose: never decide from a stale position
-            return
-        self._report_vision(now)
-        first, targets = self.guest_route
-        route = route_ahead(targets, self.index - first, base[:2])
-        bearings = blocking_bearings_deg(msg, laser, base[2], route, self.static_map) if route else []
-        blocked = bool(bearings) and self.person_gate.confirms(bearings, now)
-        if self.block_detector.update(blocked, now):
-            self.route_blocked = True
+        self.face_confirmed = self.face_present.update(detected, now)
+        if self.face_absent.update(not detected, now):
+            self.face_reported = False
 
     def check_guest_interrupt(self):
         if not self.parallel or self.guest_holding:
@@ -83,10 +59,11 @@ class GuestHoldMixin:
         if sequence > self.guest_seq_seen:
             self.guest_seq_seen = sequence
             raise GuestHold('Khách chạm màn hình')
-        if self.route_blocked:
-            self.route_blocked = False
-            if time.monotonic() >= self.guest_cooldown_until:
-                raise GuestHold('Có người chắn đường')
+        now = time.monotonic()
+        if (self.on_route and not self.face_reported and self.face_confirmed
+                and now - self.face_present.last <= FACE_MAX_GAP_SEC and now >= self.guest_cooldown_until):
+            self.face_reported = True
+            raise GuestHold('Camera Pi phát hiện khuôn mặt khách')
 
     def run_guarded(self, action):
         """Run a step action; after a guest hold, run it again from the start."""
@@ -98,8 +75,7 @@ class GuestHoldMixin:
 
     def run_route(self, steps, end):
         """Drive steps[index:end]; a guest hold resumes at the first point not yet passed."""
-        first = self.index
-        self.guest_route = (first, route_pose_targets(steps[first:end])) if self.parallel else None
+        self.on_route = True
         resumed = False
         try:
             while True:
@@ -112,10 +88,7 @@ class GuestHoldMixin:
                     self._pause_for_guest(str(hold))
                     resumed = True
         finally:
-            # A block confirmed at the very end of the route must not stop the next step.
-            self.guest_route = None
-            self.route_blocked = False
-            self.block_detector.reset()
+            self.on_route = False
 
     def _skip_reached_points(self, steps, end):
         """True when the last point is already within reach, so the route is complete."""
@@ -136,8 +109,7 @@ class GuestHoldMixin:
             self._abandon_goal()
             reason = self._hold_for_guest(cause)
         finally:
-            self.guest_holding = self.route_blocked = False
-            self.block_detector.reset()
+            self.guest_holding = False
             self.guest_cooldown_until = time.monotonic() + self.parallel.get('cooldown_sec', 30)
         self.guest_seq_seen = max(self.guest_seq_seen, self.last_control.get('guest_request_seq') or 0)
         self.emit('GUEST_RESUME', reason)

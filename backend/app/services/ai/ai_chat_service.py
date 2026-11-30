@@ -144,6 +144,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             destination_key=dest_key,
             trigger_video_call=False,
             ticket_created=False,
+            advertisement=cached_ai.get("advertisement"),
             speech_audio=speech_audio,
             audio_base64=audio_b64,
             mime_type=mime_type or "audio/mp3",
@@ -196,6 +197,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             destination_key=None,
             trigger_video_call=False,
             ticket_created=False,
+            advertisement=cached_ai.get("advertisement"),
             speech_audio=speech_audio,
             audio_base64=audio_b64,
             mime_type=mime_type or "audio/mp3",
@@ -265,7 +267,10 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     elif require_pin:
         # Tạm dừng tạo ticket tự động - chờ khách bấm xác thực PIN trên màn hình Kiosk
         logger.info(f"[AIChatService] Service request '{act}' for Room {target_room} requires Touch PIN verification.")
-    elif act and act not in ["chitchat", "conversation", "faq", "fast_path", "provide_room_number", "query_order_status", "unknown", "taxi", "book_taxi", "taxi_booking", "open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu"]:
+    elif act in {
+        "housekeeping", "room_service", "maintenance", "bellman",
+        "restaurant", "laundry", "wake_up", "reception", "cancel_service",
+    }:
         # Chỉ tạo ticket khi đã có số phòng và không cần PIN
         if not missing_room and current_room:
             if act == "maintenance":
@@ -294,6 +299,8 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         destination_key = None
     else:
         destination_key = graph_result.get("destination_key") or _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
+    if destination_key and act in ("conversation", "chitchat", "faq", "unknown", "none"):
+        act = "show_map"
     if destination_key and destination_key.startswith("room_"):
         r_part = destination_key.replace("room_", "")
         if not is_valid_hotel_room(r_part):
@@ -331,6 +338,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
                     "action": act,
                     "destination_key": destination_key,
                     "trigger_video_call": is_video_call,
+                    "advertisement": graph_result.get("advertisement"),
                 },
                 knowledge_revision=knowledge_revision,
             )
@@ -363,6 +371,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         pending_service_items=pending_items,
         status_query_type=status_q_type,
         trigger_menu=graph_result.get("trigger_menu"),
+        advertisement=graph_result.get("advertisement"),
         suggested_prompts=suggested,
     )
 

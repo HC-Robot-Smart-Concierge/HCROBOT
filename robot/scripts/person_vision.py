@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""YOLO person detection for the route-stop check. Runs on the Pi without ROS.
+"""Person and frontal-face detection from the Pi camera, without ROS.
 
 Frames come from the stream main.py already serves, so the USB camera keeps one owner.
 The laptop bridge subscribes over UDP; YOLO only runs while a subscriber is alive.
-A dead camera or model is reported as FAILED so the workflow falls back to LiDAR only.
+A dead camera is reported as FAILED without a face observation.
 """
 import argparse
 import importlib.util
@@ -30,6 +30,8 @@ INFERENCE_PERIOD_SEC = 0.2  # 5 Hz leaves CPU for the safety loop and LiDAR
 FAILED_PERIOD_SEC = 0.5
 IDLE_SLEEP_SEC = 0.2
 DEGRADED_MS = 200.0
+FACE_FRAME_WIDTH = 320
+MIN_FACE_WIDTH_RATIO = 0.10
 
 logger = logging.getLogger('person-vision')
 
@@ -72,7 +74,7 @@ def detection_payload(detections, frame_width, hfov_deg, bearing_of, latency_ms,
 
 def failed_payload(reason, now):
     return {'type': 'person_detections', 'timestamp': now, 'mode': 'FAILED', 'count': 0, 'persons': [],
-            'error_message': reason}
+            'error_message': reason, 'pi_face_detected': None}
 
 
 class Subscribers:
@@ -128,9 +130,10 @@ def read_health(url):
 
 
 class VisionLoop:
-    def __init__(self, sock, reader, detector, bearing_of, decode, health, hfov_deg):
+    def __init__(self, sock, reader, detector, bearing_of, decode, health, hfov_deg, detect_face):
         self.sock, self.reader, self.detector = sock, reader, detector
         self.bearing_of, self.decode, self.health, self.hfov_deg = bearing_of, decode, health, hfov_deg
+        self.detect_face = detect_face
         self.subscribers = Subscribers()
         self.camera_ok = False
         self.next_health = self.next_failed = 0.0
@@ -170,8 +173,6 @@ class VisionLoop:
             self.reader.enabled.set()
             self.last_frame_at = now
             self.next_health = 0.0
-        if not self.detector.is_ready:
-            return self._fail(targets, 'YOLO detector not ready', now)
         if now >= self.next_health:
             self.next_health = now + HEALTH_PERIOD_SEC
             self.camera_ok = camera_frame_is_fresh(self.health())
@@ -188,14 +189,25 @@ class VisionLoop:
             return 0.02
         started = time.monotonic()
         try:
-            detections = self.detector.detect(frame)
-        except Exception as exc:  # a failed inference must not end the service
+            face_detected = self.detect_face(frame)
+        except Exception:
+            logger.exception('Frontal-face detection failed')
+            face_detected = None
+        timestamp = time.time()
+        try:
+            if self.detector.is_ready:
+                detections = self.detector.detect(frame)
+                elapsed_ms = (time.monotonic() - started) * 1000
+                payload = detection_payload(detections, frame.shape[1], self.hfov_deg, self.bearing_of,
+                                            elapsed_ms, timestamp)
+            else:
+                payload = failed_payload('YOLO detector not ready', timestamp)
+        except Exception as exc:
             logger.exception('YOLO inference failed')
-            return self._fail(targets, f'YOLO inference failed: {exc}', now)
-        elapsed = time.monotonic() - started
-        self._send(targets, detection_payload(detections, frame.shape[1], self.hfov_deg, self.bearing_of,
-                                              elapsed * 1000.0, time.time()))
-        return max(0.0, INFERENCE_PERIOD_SEC - elapsed)
+            payload = failed_payload(f'YOLO inference failed: {exc}', timestamp)
+        payload['pi_face_detected'] = face_detected
+        self._send(targets, payload)
+        return max(0.0, INFERENCE_PERIOD_SEC - (time.monotonic() - started))
 
 
 def load_detection_module():
@@ -220,6 +232,28 @@ def decode_jpeg(jpeg):
     return cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
 
 
+class PiFaceDetector:
+    def __init__(self, cv2):
+        self.cv2 = cv2
+        cascade = Path(cv2.data.haarcascades) / 'haarcascade_frontalface_default.xml'
+        self.classifier = cv2.CascadeClassifier(str(cascade))
+        if self.classifier.empty():
+            logger.error('Cannot load frontal-face classifier: %s', cascade)
+
+    def __call__(self, frame):
+        if self.classifier.empty():
+            return None
+        height, width = frame.shape[:2]
+        if width > FACE_FRAME_WIDTH:
+            frame = self.cv2.resize(frame, (FACE_FRAME_WIDTH, max(1, height * FACE_FRAME_WIDTH // width)),
+                                    interpolation=self.cv2.INTER_AREA)
+        gray = self.cv2.cvtColor(frame, self.cv2.COLOR_BGR2GRAY)
+        min_face = max(24, round(gray.shape[1] * MIN_FACE_WIDTH_RATIO))
+        faces = self.classifier.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5,
+                                                 minSize=(min_face, min_face))
+        return len(faces) > 0
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description='YOLO person detection for the workflow route-stop check')
     parser.add_argument('--camera-url', default=CAMERA_URL)
@@ -229,6 +263,8 @@ def parse_args():
 
 
 def main():
+    import cv2
+
     args = parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(name)s] %(levelname)s: %(message)s')
     config = load_vision_config()
@@ -248,7 +284,8 @@ def main():
     reader = LatestFrame(args.camera_url)
     threading.Thread(target=reader.run, daemon=True).start()
     loop = VisionLoop(sock, reader, detector, module.compute_bearing_and_fov, decode_jpeg,
-                      lambda: read_health(args.camera_url), float(config.get('camera_hfov_deg', 70.0)))
+                      lambda: read_health(args.camera_url), float(config.get('camera_hfov_deg', 70.0)),
+                      PiFaceDetector(cv2))
     logger.info('Waiting for the laptop bridge on UDP %d', args.port)
     while True:
         time.sleep(loop.tick(time.monotonic()))

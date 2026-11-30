@@ -1,4 +1,10 @@
-import { FilterBar, FilterButton, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+  FilterSelect,
+} from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from "../../context/StaffLanguage";
 import React, { useState, useEffect, useMemo } from 'react';
@@ -59,7 +65,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
   // Filter & Search States
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedCategories, setSelectedCategories] = useState([]);
   const [selectedMenuId, setSelectedMenuId] = useState('');
 
   // Modals
@@ -170,14 +176,14 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
   // Filtered Food Items
   const filteredFoods = useMemo(() => {
     return foodItems.filter((f) => {
-      const matchCategory = selectedCategory === 'All' || f.category === selectedCategory;
+      const matchCategory = selectedCategories.length === 0 || selectedCategories.includes(f.category);
       const matchSearch =
         !searchQuery.trim() ||
         (f.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (f.description || '').toLowerCase().includes(searchQuery.toLowerCase());
       return matchCategory && matchSearch;
     });
-  }, [foodItems, selectedCategory, searchQuery]);
+  }, [foodItems, selectedCategories, searchQuery]);
 
   // Filtered Menus
   const filteredMenus = useMemo(() => {
@@ -219,7 +225,7 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
 
   useEffect(() => {
     setFoodsPage(1);
-  }, [searchQuery, selectedCategory]);
+  }, [searchQuery, selectedCategories]);
 
   useEffect(() => {
     setMenusPage(1);
@@ -640,15 +646,39 @@ export const KitchenMenuManagementPage = ({ currentUser, onNotify = () => {}, on
         </div>
 
         <FilterBar search={
-          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery('')}
+            clearLabel={st("Clear search")}
             placeholder={activeTab === 'food_items' ? st("Search the dish catalog...")
-              : activeTab === 'menus' ? st("Search menus...") : st("Search this menu...")} />
+              : activeTab === 'menus' ? st("Search menus...") : st("Search this menu...")}
+          />
         }>
-          {activeTab === 'food_items' && FOOD_CATEGORIES.map((category) => (
-            <FilterButton key={category} active={selectedCategory === category} onClick={() => setSelectedCategory(category)}>
-              {foodCategoryLabel(category)}
-            </FilterButton>
-          ))}
+          {activeTab === 'food_items' && (
+            <>
+              <FilterMultiChoices
+                label={st("Category")}
+                allLabel={foodCategoryLabel('All')}
+                values={selectedCategories}
+                options={FOOD_CATEGORIES.filter((c) => c !== 'All').map((category) => ({
+                  value: category,
+                  label: foodCategoryLabel(category),
+                }))}
+                onChange={setSelectedCategories}
+              />
+              {(searchQuery.trim() || selectedCategories.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategories([]);
+                  }}
+                >
+                  {st("Clear filters")}
+                </FilterClearButton>
+              )}
+            </>
+          )}
           {activeTab === 'menu_items' && (
             <FilterSelect label={st("Select menu:")} value={selectedMenuId} onChange={(e) => setSelectedMenuId(e.target.value)}>
               {menus.map((menu) => (

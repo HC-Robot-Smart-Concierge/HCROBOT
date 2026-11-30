@@ -1,4 +1,9 @@
-import { FilterBar, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiSelect,
+  FilterSearch,
+} from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -36,7 +41,7 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
   const [isLoading, setIsLoading] = useState(false);
   const [services, setServices] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategories, setSelectedCategories] = useState([]);
 
   // Modal State
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
@@ -101,7 +106,7 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
   // Filtered Services
   const filteredServices = useMemo(() => {
     return services.filter((item) => {
-      const matchCategory = selectedCategory === 'all' || item.category === selectedCategory;
+      const matchCategory = selectedCategories.length === 0 || selectedCategories.includes(item.category);
       const q = searchQuery.trim().toLowerCase();
       const matchSearch =
         !q ||
@@ -110,7 +115,7 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
         item.badge?.toLowerCase().includes(q);
       return matchCategory && matchSearch;
     });
-  }, [services, selectedCategory, searchQuery]);
+  }, [services, selectedCategories, searchQuery]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -120,7 +125,7 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedCategory]);
+  }, [searchQuery, selectedCategories]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -283,12 +288,35 @@ export const RoomServiceMenuManagementPage = ({ currentUser, onNotify = () => {}
       </div>
 
       <FilterBar search={
-        <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={st("Search services or descriptions...")} />
+        <FilterSearch
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+          clearLabel={st("Clear search")}
+          placeholder={st("Search services or descriptions...")}
+        />
       }>
-        <FilterSelect label={st("Category:")} value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)}>
-          {CATEGORY_OPTIONS.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </FilterSelect>
+        <FilterMultiSelect
+          label={st("Category:")}
+          allLabel={st("All categories")}
+          selectedLabel={(n) => st("{0} categories", n)}
+          values={selectedCategories}
+          options={CATEGORY_OPTIONS.filter((o) => o.id !== 'all').map(({ id, name }) => ({
+            value: id,
+            label: name,
+          }))}
+          onChange={setSelectedCategories}
+        />
+        {(searchQuery.trim() || selectedCategories.length > 0) && (
+          <FilterClearButton
+            onClick={() => {
+              setSearchQuery('');
+              setSelectedCategories([]);
+            }}
+          >
+            {st("Clear filters")}
+          </FilterClearButton>
+        )}
         <span className="text-xs text-stone-600">{st("Showing")} {filteredServices.length} / {services.length} {st("services")}</span>
       </FilterBar>
 

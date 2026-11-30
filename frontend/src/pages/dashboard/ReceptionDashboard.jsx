@@ -1,4 +1,13 @@
-import { FilterBar, FilterButton, FilterChoices, FilterDate, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterButton,
+  FilterChoices,
+  FilterClearButton,
+  FilterDate,
+  FilterMultiSelect,
+  FilterSearch,
+  FilterSelect,
+} from '../../components/common/FilterBar';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -102,7 +111,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
   const [serviceBills, setServiceBills] = useState([]);
   const [isLoadingBills, setIsLoadingBills] = useState(false);
   const [billSearchQuery, setBillSearchQuery] = useState('');
-  const [billRoomFilter, setBillRoomFilter] = useState('all'); // 'all' | room_number
+  const [billRoomFilters, setBillRoomFilters] = useState([]);
   const [billSettlementFilter, setBillSettlementFilter] = useState('unsettled'); // 'unsettled' | 'settled' | 'all'
   const [billTypeFilter, setBillTypeFilter] = useState('all'); // 'all' | 'food' | 'service'
   const [billDateFrom, setBillDateFrom] = useState('');
@@ -213,7 +222,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
     return serviceBills.filter((bill) => {
       if (billSettlementFilter === 'unsettled' && bill.is_settled) return false;
       if (billSettlementFilter === 'settled' && !bill.is_settled) return false;
-      if (billRoomFilter !== 'all' && String(bill.room_number || '') !== billRoomFilter) return false;
+      if (billRoomFilters.length > 0 && !billRoomFilters.includes(String(bill.room_number || ''))) return false;
       if (billTypeFilter === 'food' && bill.is_service_request) return false;
       if (billTypeFilter === 'service' && !bill.is_service_request) return false;
       if (billDateFrom) {
@@ -235,7 +244,25 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
         String(bill.items_summary || '').toLowerCase().includes(q)
       );
     });
-  }, [serviceBills, billSearchQuery, billRoomFilter, billSettlementFilter, billTypeFilter, billDateFrom, billDateTo]);
+  }, [serviceBills, billSearchQuery, billRoomFilters, billSettlementFilter, billTypeFilter, billDateFrom, billDateTo]);
+
+  const hasActiveBillFilters = Boolean(
+    billSearchQuery.trim() ||
+      billRoomFilters.length > 0 ||
+      billSettlementFilter !== 'unsettled' ||
+      billTypeFilter !== 'all' ||
+      billDateFrom ||
+      billDateTo
+  );
+
+  const handleClearBillFilters = () => {
+    setBillSearchQuery('');
+    setBillRoomFilters([]);
+    setBillSettlementFilter('unsettled');
+    setBillTypeFilter('all');
+    setBillDateFrom('');
+    setBillDateTo('');
+  };
 
   const billSummary = useMemo(() => {
     let foodTotal = 0;
@@ -762,13 +789,25 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
             </div>
 
             <FilterBar search={
-              <FilterSearch value={billSearchQuery} onChange={(e) => setBillSearchQuery(e.target.value)}
-                placeholder={st("Search bill ID, room, guest, phone, item...")} />
+              <FilterSearch
+                value={billSearchQuery}
+                onChange={(e) => setBillSearchQuery(e.target.value)}
+                onClear={() => setBillSearchQuery('')}
+                clearLabel={st('Clear search')}
+                placeholder={st("Search bill ID, room, guest, phone, item...")}
+              />
             }>
-              <FilterSelect label={st("Room")} value={billRoomFilter} onChange={(e) => setBillRoomFilter(e.target.value)}>
-                <option value="all">{st("All rooms")}</option>
-                {billRoomOptions.map((room) => <option key={room} value={room}>{st("Room {0}", room)}</option>)}
-              </FilterSelect>
+              <FilterMultiSelect
+                label={st("Room")}
+                allLabel={st("All rooms")}
+                selectedLabel={(n) => (language === 'EN' ? `${n} Rooms` : `${n} phòng`)}
+                values={billRoomFilters}
+                options={billRoomOptions.map((room) => ({
+                  value: room,
+                  label: st("Room {0}", room),
+                }))}
+                onChange={setBillRoomFilters}
+              />
               <FilterChoices label={st('Status:')} value={billSettlementFilter} onChange={setBillSettlementFilter}
                 options={[
                   { value: 'all', label: st('All bills') },
@@ -782,6 +821,11 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
               </FilterSelect>
               <FilterDate label={st("From date")} value={billDateFrom} onChange={(e) => setBillDateFrom(e.target.value)} />
               <FilterDate label={st("To date")} value={billDateTo} onChange={(e) => setBillDateTo(e.target.value)} />
+              {hasActiveBillFilters && (
+                <FilterClearButton onClick={handleClearBillFilters}>
+                  {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+                </FilterClearButton>
+              )}
               <button
                 type="button"
                 disabled={filteredBills.length === 0}

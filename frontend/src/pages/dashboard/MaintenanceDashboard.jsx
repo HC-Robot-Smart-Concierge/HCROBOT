@@ -1,4 +1,4 @@
-import { FilterBar, FilterButton } from '../../components/common/FilterBar';
+import { FilterBar, FilterClearButton, FilterMultiChoices } from '../../components/common/FilterBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { Pagination } from '../../components/common/Pagination';
@@ -35,7 +35,7 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
   const [data, setData] = useState({
     kpis: { availableTechs: { count: 0 } }, requests: [], staffAvailability: [],
   });
-  const [filter, setFilter] = useState('All');
+  const [statusFilters, setStatusFilters] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const pageSize = 10;
@@ -44,7 +44,7 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter]);
+  }, [statusFilters]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,12 +70,14 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
 
   const visibleRequests = useMemo(() => {
     const filtered = (data.requests || []).filter((request) => {
-      if (filter === 'All') return true;
+      if (statusFilters.length === 0) return true;
       const s = (request.status || '').toLowerCase();
-      if (filter === 'Pending') return s === 'pending' || s === 'unassigned';
-      if (filter === 'In Progress') return s === 'in progress' || s === 'in_progress';
-      if (filter === 'Completed') return s === 'completed';
-      return request.status === filter;
+      return statusFilters.some((f) => {
+        if (f === 'Pending') return s === 'pending' || s === 'unassigned';
+        if (f === 'In Progress') return s === 'in progress' || s === 'in_progress';
+        if (f === 'Completed') return s === 'completed';
+        return request.status === f;
+      });
     });
     const terminal = new Set(['completed', 'resolved', 'done', 'closed', 'cancelled', 'canceled', 'declined', 'rejected', 'delivered', 'missed', 'hoàn tất', 'đã hoàn thành', 'đã hoàn tất', 'đã hủy', 'hủy', 'đã từ chối']);
     return filtered.sort((a, b) => {
@@ -89,7 +91,7 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
       const urgentB = (b.priority || '').toUpperCase() === 'URGENT';
       return Number(urgentB) - Number(urgentA) || timeA - timeB || a.id.localeCompare(b.id);
     });
-  }, [data.requests, filter]);
+  }, [data.requests, statusFilters]);
 
   const totalPages = Math.max(1, Math.ceil(visibleRequests.length / pageSize));
 
@@ -246,21 +248,22 @@ export const MaintenanceDashboard = ({ currentUser, onNotify = () => {} }) => {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-[13px] font-semibold text-[#403D39]">{t('activeRequests')}</h3>
               <FilterBar label={t('activeRequests')}>
-                {['All', 'Pending', 'In Progress', 'Completed'].map((tab) => (
-                  <FilterButton
-                    key={tab}
-                    onClick={() => setFilter(tab)}
-                    active={filter === tab}
-                  >
-                    {tab === 'All'
-                      ? t('all')
-                      : tab === 'Pending'
-                      ? t('pending')
-                      : tab === 'In Progress'
-                      ? t('inProgress')
-                      : t('completed')}
-                  </FilterButton>
-                ))}
+                <FilterMultiChoices
+                  label={t('activeRequests')}
+                  allLabel={t('all')}
+                  values={statusFilters}
+                  options={[
+                    { value: 'Pending', label: t('pending') },
+                    { value: 'In Progress', label: t('inProgress') },
+                    { value: 'Completed', label: t('completed') },
+                  ]}
+                  onChange={setStatusFilters}
+                />
+                {statusFilters.length > 0 && (
+                  <FilterClearButton onClick={() => setStatusFilters([])}>
+                    {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+                  </FilterClearButton>
+                )}
               </FilterBar>
             </div>
 

@@ -1,4 +1,9 @@
-import { FilterBar, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../components/common/FilterBar';
 import { useStaffText } from "../../context/StaffLanguage";
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useState } from 'react';
@@ -11,7 +16,7 @@ import { Pagination } from '../../components/common/Pagination';
 
 export const HistoryPage = ({ currentUser, onNotify = () => {} }) => {
   const st = useStaffText();
-  const [ratingFilter, setRatingFilter] = useState('All'); // 'All' | '5Star' | '4Star' | 'NeedsImp'
+  const [ratingFilters, setRatingFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -100,11 +105,13 @@ export const HistoryPage = ({ currentUser, onNotify = () => {} }) => {
   // Filter conversations
   const filteredConversations = conversations.filter((c) => {
     const matchRating = (() => {
-      if (ratingFilter === 'All') return true;
-      if (ratingFilter === '5Star') return c.rating >= 5.0;
-      if (ratingFilter === '4Star') return c.rating >= 4.0 && c.rating < 5.0;
-      if (ratingFilter === 'NeedsImp') return c.rating < 4.0;
-      return true;
+      if (ratingFilters.length === 0) return true;
+      return ratingFilters.some((rf) => {
+        if (rf === '5Star') return c.rating >= 5.0;
+        if (rf === '4Star') return c.rating >= 4.0 && c.rating < 5.0;
+        if (rf === 'NeedsImp') return c.rating < 4.0;
+        return true;
+      });
     })();
 
     const matchSearch =
@@ -187,15 +194,45 @@ export const HistoryPage = ({ currentUser, onNotify = () => {} }) => {
         </div>
 
         <FilterBar search={
-          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={st("Search by session, room or guest...")} />
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            onClear={() => {
+              setSearchQuery('');
+              setCurrentPage(1);
+            }}
+            clearLabel={st("Clear search")}
+            placeholder={st("Search by session, room or guest...")}
+          />
         }>
-          <FilterSelect label={st("Rating:")} value={ratingFilter} onChange={(e) => setRatingFilter(e.target.value)}>
-            <option value="All">{st("All ratings")}</option>
-            <option value="5Star">{st("5 stars")}</option>
-            <option value="4Star">{st("4 stars")}</option>
-            <option value="NeedsImp">{st("Below 4 stars")}</option>
-          </FilterSelect>
+          <FilterMultiChoices
+            label={st("Rating:")}
+            allLabel={st("All ratings")}
+            values={ratingFilters}
+            options={[
+              { value: '5Star', label: st("5 stars") },
+              { value: '4Star', label: st("4 stars") },
+              { value: 'NeedsImp', label: st("Below 4 stars") },
+            ]}
+            onChange={(nextValues) => {
+              setRatingFilters(nextValues);
+              setCurrentPage(1);
+            }}
+          />
+          {(searchQuery.trim() || ratingFilters.length > 0) && (
+            <FilterClearButton
+              onClick={() => {
+                setSearchQuery('');
+                setRatingFilters([]);
+                setCurrentPage(1);
+              }}
+            >
+              {st("Clear filters")}
+            </FilterClearButton>
+          )}
           <span className="text-xs text-stone-600">{st("Showing:")} {filteredConversations.length} {st("sessions")}</span>
         </FilterBar>
 

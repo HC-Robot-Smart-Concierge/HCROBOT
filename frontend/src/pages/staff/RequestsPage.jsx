@@ -1,4 +1,10 @@
-import { FilterBar, FilterChoices, FilterSearch, FilterSelect } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterMultiSelect,
+  FilterSearch,
+} from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffDepartmentLabel, staffStatusLabel } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -24,8 +30,8 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
   const staffDept = currentUser?.department || 'F&B';
   const staffId = currentUser?.id || currentUser?.username || 'user';
 
-  const [statusFilter, setStatusFilter] = useState('All'); // 'All' | 'Pending' | 'In Progress' | 'Completed'
-  const [deptFilter, setDeptFilter] = useState('All'); // 'All' | 'Reception' | 'F&B' | 'Bell Services' | 'Maintenance'
+  const [statusFilters, setStatusFilters] = useState([]);
+  const [deptFilters, setDeptFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [selectedDetailReq, setSelectedDetailReq] = useState(null); // Read-only completed detail modal
@@ -611,7 +617,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, deptFilter, searchQuery]);
+  }, [statusFilters, deptFilters, searchQuery]);
 
   const isDeptMatch = (reqDept, userDept) => {
     if (!reqDept || !userDept) return true;
@@ -758,15 +764,19 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
   // Filter requests
   const filtered = deptScopedRequests.filter((r) => {
     const matchStatus = (() => {
-      if (statusFilter === 'All') return true;
-      if (statusFilter === 'Pending') return isReqPendingForUser(r);
-      if (statusFilter === 'In Progress') return isReqInProgressForUser(r);
-      if (statusFilter === 'Completed') return isReqCompletedForUser(r);
-      return (r.status || '').toLowerCase().trim() === statusFilter.toLowerCase();
+      if (statusFilters.length === 0) return true;
+      return statusFilters.some((sf) => {
+        if (sf === 'Pending') return isReqPendingForUser(r);
+        if (sf === 'In Progress') return isReqInProgressForUser(r);
+        if (sf === 'Completed') return isReqCompletedForUser(r);
+        return (r.status || '').toLowerCase().trim() === sf.toLowerCase();
+      });
     })();
 
     const matchDept =
-      !isExecutive || deptFilter === 'All' || (r.department || '').toLowerCase() === deptFilter.toLowerCase();
+      !isExecutive ||
+      deptFilters.length === 0 ||
+      deptFilters.some((df) => isDeptMatch(r.department, df) || (r.department || '').toLowerCase() === df.toLowerCase());
     const matchSearch =
       (r.id || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (r.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -977,20 +987,46 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
         </StaffPageHeader>
 
         <FilterBar search={
-          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={st("Search by request ID, room or guest...")} />
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery('')}
+            clearLabel={st("Clear search")}
+            placeholder={st("Search by request ID, room or guest...")}
+          />
         }>
-          <FilterChoices label={st('Status:')} value={statusFilter}
-            options={statusOptions.map(({ value, label, count }) => ({ value, label: `${label} (${count})` }))}
-            onChange={setStatusFilter} />
+          <FilterMultiChoices
+            label={st('Status:')}
+            allLabel={`${st('All')} (${deptScopedRequests.length})`}
+            values={statusFilters}
+            options={statusOptions
+              .filter((o) => o.value !== 'All')
+              .map(({ value, label, count }) => ({ value, label: `${label} (${count})` }))}
+            onChange={setStatusFilters}
+          />
           {isExecutive && (
-            <FilterSelect label={st("Department:")} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-              {['All', 'Reception', 'F&B', 'Bell Services', 'Maintenance', 'Concierge', 'Taxi'].map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept === 'All' ? t('logsAllDepartments') : st(staffDepartmentLabel(dept))}
-                </option>
-              ))}
-            </FilterSelect>
+            <FilterMultiSelect
+              label={st("Department:")}
+              allLabel={t('logsAllDepartments')}
+              selectedLabel={(n) => (language === 'EN' ? `${n} Departments` : `${n} phòng ban`)}
+              values={deptFilters}
+              options={['Reception', 'F&B', 'Bell Services', 'Maintenance', 'Concierge', 'Taxi'].map((dept) => ({
+                value: dept,
+                label: st(staffDepartmentLabel(dept)),
+              }))}
+              onChange={setDeptFilters}
+            />
+          )}
+          {(searchQuery.trim() || statusFilters.length > 0 || (isExecutive && deptFilters.length > 0)) && (
+            <FilterClearButton
+              onClick={() => {
+                setSearchQuery('');
+                setStatusFilters([]);
+                setDeptFilters([]);
+              }}
+            >
+              {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+            </FilterClearButton>
           )}
           <RefreshButton onClick={loadRequestsFromDb} loading={isLoading} iconOnly />
         </FilterBar>

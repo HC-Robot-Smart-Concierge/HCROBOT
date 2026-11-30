@@ -1,4 +1,9 @@
-import { FilterBar, FilterButton } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterButton,
+  FilterClearButton,
+  FilterMultiChoices,
+} from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffStatusLabel } from "../../context/StaffLanguage";
 import React, { useState, useEffect, useMemo } from 'react';
@@ -108,7 +113,7 @@ export const ConciergeDashboard = ({
 
   // Emotion Alerts (Xử lý khách có biểu cảm khó chịu) states
   const [emotionAlerts, setEmotionAlerts] = useState([]);
-  const [emotionFilter, setEmotionFilter] = useState('All');
+  const [emotionFilters, setEmotionFilters] = useState([]);
   const [emotionAlertsPage, setEmotionAlertsPage] = useState(1);
   const [isEmotionModalOpen, setIsEmotionModalOpen] = useState(false);
   const [isSavingEmotion, setIsSavingEmotion] = useState(false);
@@ -142,18 +147,24 @@ export const ConciergeDashboard = ({
     return emotionAlerts.filter((a) => normalizeEmotionStatus(a.status) !== 'Completed');
   }, [emotionAlerts]);
 
+  const toggleEmotionFilter = (statusVal) => {
+    setEmotionFilters((prev) =>
+      prev.includes(statusVal) ? prev.filter((s) => s !== statusVal) : [...prev, statusVal]
+    );
+  };
+
   const filteredEmotionAlerts = useMemo(() => {
     return emotionAlerts.filter((a) => {
-      if (emotionFilter === 'All') return true;
-      return normalizeEmotionStatus(a.status) === emotionFilter;
+      if (emotionFilters.length === 0) return true;
+      return emotionFilters.includes(normalizeEmotionStatus(a.status));
     });
-  }, [emotionAlerts, emotionFilter]);
+  }, [emotionAlerts, emotionFilters]);
 
   const totalEmotionAlertsPages = Math.max(1, Math.ceil(filteredEmotionAlerts.length / pageSize));
 
   useEffect(() => {
     setEmotionAlertsPage(1);
-  }, [emotionFilter]);
+  }, [emotionFilters]);
 
   useEffect(() => {
     if (emotionAlertsPage > totalEmotionAlertsPages) setEmotionAlertsPage(totalEmotionAlertsPages);
@@ -662,9 +673,9 @@ export const ConciergeDashboard = ({
             {/* KPI Summary Cards */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <article
-                onClick={() => setEmotionFilter('All')}
+                onClick={() => setEmotionFilters([])}
                 className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilter === 'All'
+                  emotionFilters.length === 0
                     ? 'border-[#1A1917] ring-1 ring-[#1A1917]/20'
                     : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
                 }`}
@@ -674,9 +685,9 @@ export const ConciergeDashboard = ({
               </article>
 
               <article
-                onClick={() => setEmotionFilter('Pending')}
+                onClick={() => toggleEmotionFilter('Pending')}
                 className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilter === 'Pending'
+                  emotionFilters.includes('Pending')
                     ? 'border-rose-600 ring-1 ring-rose-500/20'
                     : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
                 }`}
@@ -693,9 +704,9 @@ export const ConciergeDashboard = ({
               </article>
 
               <article
-                onClick={() => setEmotionFilter('In Progress')}
+                onClick={() => toggleEmotionFilter('In Progress')}
                 className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilter === 'In Progress'
+                  emotionFilters.includes('In Progress')
                     ? 'border-stone-500 ring-1 ring-stone-500/20'
                     : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
                 }`}
@@ -707,9 +718,9 @@ export const ConciergeDashboard = ({
               </article>
 
               <article
-                onClick={() => setEmotionFilter('Completed')}
+                onClick={() => toggleEmotionFilter('Completed')}
                 className={`bg-white rounded-xl border px-5 py-4 cursor-pointer transition-all ${
-                  emotionFilter === 'Completed'
+                  emotionFilters.includes('Completed')
                     ? 'border-stone-500 ring-1 ring-stone-500/20'
                     : 'border-[#E8E5E0] hover:border-[#BDB7AE]'
                 }`}
@@ -730,20 +741,22 @@ export const ConciergeDashboard = ({
                 </div>
 
                 <FilterBar label={st("Filter alerts")}>
-                  {[
-                    { id: 'All', label: st('All') },
-                    { id: 'Pending', label: st('Awaiting assistance') },
-                    { id: 'In Progress', label: st('In Progress') },
-                    { id: 'Completed', label: st('Completed') },
-                  ].map((tab) => (
-                    <FilterButton
-                      key={tab.id}
-                      active={emotionFilter === tab.id}
-                      onClick={() => setEmotionFilter(tab.id)}
-                    >
-                      {tab.label}
-                    </FilterButton>
-                  ))}
+                  <FilterMultiChoices
+                    label={st("Filter alerts")}
+                    allLabel={st('All')}
+                    values={emotionFilters}
+                    options={[
+                      { value: 'Pending', label: st('Awaiting assistance') },
+                      { value: 'In Progress', label: st('In Progress') },
+                      { value: 'Completed', label: st('Completed') },
+                    ]}
+                    onChange={setEmotionFilters}
+                  />
+                  {emotionFilters.length > 0 && (
+                    <FilterClearButton onClick={() => setEmotionFilters([])}>
+                      {st("Clear filters")}
+                    </FilterClearButton>
+                  )}
                 </FilterBar>
               </div>
 

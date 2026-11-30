@@ -1,4 +1,9 @@
-import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffStatusLabel, staffDepartmentLabel } from "../../context/StaffLanguage";
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -31,14 +36,14 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
   const [isLoading, setIsLoading] = useState(false);
   const [requests, setRequests] = useState([]);
   const [robotFleet, setRobotFleet] = useState([]);
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilters, setStatusFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, searchQuery]);
+  }, [statusFilters, searchQuery]);
 
   // Voice & Support Calls Mock Data (Synchronized with Backend API calls)
   const [supportCalls, setSupportCalls] = useState([
@@ -167,12 +172,14 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
   // Filtered list for table
   const filteredRequests = scopedRequests.filter((r) => {
     const matchStatus = (() => {
-      if (statusFilter === 'All') return true;
+      if (statusFilters.length === 0) return true;
       const s = (r.status || '').toLowerCase();
-      if (statusFilter === 'Pending') return s === 'pending' || s === 'unassigned' || s === 'waiting';
-      if (statusFilter === 'In Progress') return s === 'in progress' || s === 'in_progress' || s === 'cooking' || s === 'delivering';
-      if (statusFilter === 'Completed') return s === 'completed' || s === 'ready' || s === 'delivered';
-      return true;
+      return statusFilters.some((sf) => {
+        if (sf === 'Pending') return s === 'pending' || s === 'unassigned' || s === 'waiting';
+        if (sf === 'In Progress') return s === 'in progress' || s === 'in_progress' || s === 'cooking' || s === 'delivering';
+        if (sf === 'Completed') return s === 'completed' || s === 'ready' || s === 'delivered';
+        return true;
+      });
     })();
 
     const matchSearch =
@@ -266,14 +273,34 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {} }) => 
           {/* Quick Filter & Requests Table */}
           <div className="rounded-2xl bg-white border border-[#E8E5E0] p-5 shadow-sm space-y-4">
             <FilterBar search={
-              <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={st("Search requests...")} />
+              <FilterSearch
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onClear={() => setSearchQuery('')}
+                clearLabel={st("Clear search")}
+                placeholder={st("Search requests...")}
+              />
             }>
-              {['All', 'Pending', 'In Progress', 'Completed'].map((status) => (
-                <FilterButton key={status} active={statusFilter === status} onClick={() => setStatusFilter(status)}>
-                  {st(status)}
-                </FilterButton>
-              ))}
+              <FilterMultiChoices
+                label={st("Status")}
+                allLabel={st("All")}
+                values={statusFilters}
+                options={['Pending', 'In Progress', 'Completed'].map((status) => ({
+                  value: status,
+                  label: st(status),
+                }))}
+                onChange={setStatusFilters}
+              />
+              {(searchQuery.trim() || statusFilters.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilters([]);
+                  }}
+                >
+                  {st("Clear filters")}
+                </FilterClearButton>
+              )}
             </FilterBar>
 
             {/* Desktop Table & Mobile Ultra-Simple Cards */}

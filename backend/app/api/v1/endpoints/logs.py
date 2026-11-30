@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-
 from app.core.database import get_db
 from app.models.logging import ActorTypeEnum, LogEvent, AuditLog
 from app.repositories import AuditLogRepository, get_audit_log_repository

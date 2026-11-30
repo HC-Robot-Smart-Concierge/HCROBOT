@@ -1,4 +1,9 @@
-import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../components/common/FilterBar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -84,7 +89,7 @@ export const NotificationsPage = ({
   const onRefresh = propRefresh || notifCtx?.loadNotifications || (() => {});
   const onDelete = propDelete || notifCtx?.handleDelete || (() => {});
 
-  const [viewFilter, setViewFilter] = useState('All'); // 'All' | 'Unread' | 'Robot' | 'Alerts'
+  const [viewFilters, setViewFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -98,7 +103,7 @@ export const NotificationsPage = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [viewFilter, searchQuery]);
+  }, [viewFilters, searchQuery]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -130,16 +135,24 @@ export const NotificationsPage = ({
   }), [notifications]);
 
   const filtered = useMemo(() => notifications.filter((n) => {
-    if (viewFilter === 'Unread' && !isUnreadItem(n)) return false;
-    if (viewFilter === 'Alerts' && !isAlertNotification(n)) return false;
-    if (viewFilter === 'Robot' && !isRobotNotification(n)) return false;
+    if (viewFilters.length > 0) {
+      const wantUnread = viewFilters.includes('Unread');
+      const catPicks = viewFilters.filter((v) => v !== 'Unread');
+      if (wantUnread && !isUnreadItem(n)) return false;
+      if (catPicks.length > 0) {
+        const matchedCat =
+          (catPicks.includes('Robot') && isRobotNotification(n)) ||
+          (catPicks.includes('Alerts') && isAlertNotification(n));
+        if (!matchedCat) return false;
+      }
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       const haystack = `${n.title || ''} ${n.description || ''} ${n.department || ''} ${n.request_id || ''} ${n.id || ''}`.toLowerCase();
       if (!haystack.includes(q)) return false;
     }
     return true;
-  }), [notifications, viewFilter, searchQuery]);
+  }), [notifications, viewFilters, searchQuery]);
 
   const paginated = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -213,14 +226,33 @@ export const NotificationsPage = ({
         </div>
 
         <FilterBar search={
-          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'} />
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery('')}
+            clearLabel={isEN ? 'Clear search' : 'Xóa từ khóa'}
+            placeholder={isEN ? 'Search notifications...' : 'Tìm kiếm thông báo...'}
+          />
         }>
-          {filterTabs.map(({ id, label }) => (
-            <FilterButton key={id} active={viewFilter === id} onClick={() => setViewFilter(id)}>
-              {label}
-            </FilterButton>
-          ))}
+          <FilterMultiChoices
+            label={isEN ? 'Notification filter' : 'Loại thông báo'}
+            allLabel={isEN ? 'All' : 'Tất cả'}
+            values={viewFilters}
+            options={filterTabs
+              .filter((f) => f.id !== 'All')
+              .map(({ id, label }) => ({ value: id, label }))}
+            onChange={setViewFilters}
+          />
+          {(searchQuery.trim() || viewFilters.length > 0) && (
+            <FilterClearButton
+              onClick={() => {
+                setSearchQuery('');
+                setViewFilters([]);
+              }}
+            >
+              {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+            </FilterClearButton>
+          )}
         </FilterBar>
 
         {/* Notification list */}

@@ -1,4 +1,4 @@
-import { FilterBar, FilterButton } from '../../components/common/FilterBar';
+import { FilterBar, FilterClearButton, FilterMultiChoices } from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -84,14 +84,20 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
     orders: [],
     deliveryFleet: INITIAL_ROOM_SERVICE_DATA.deliveryFleet.map(normalizeFleet),
   });
-  const [filter, setFilter] = useState('All');
+  const [statusFilters, setStatusFilters] = useState([]);
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
+  const toggleStatusFilter = (val) => {
+    setStatusFilters((prev) =>
+      prev.includes(val) ? prev.filter((item) => item !== val) : [...prev, val]
+    );
+  };
+
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter]);
+  }, [statusFilters]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -188,10 +194,8 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
 
   const filteredOrders = useMemo(() => {
     let list = roomServiceScopedOrders;
-    if (filter !== 'All') {
-      const filterLower = filter.toLowerCase().trim();
-      list = list.filter((order) => {
-        const s = (order.status || '').toLowerCase().trim();
+    if (statusFilters.length > 0) {
+      const matchesSingleStatus = (s, filterLower) => {
         if (filterLower === 'pending') {
           return s === 'pending' || s === 'unassigned' || s === 'chờ tiếp nhận';
         }
@@ -215,6 +219,11 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
           return s === 'completed' || s === 'delivered' || s === 'hoàn tất' || s === 'hoàn thành' || s === 'đã giao';
         }
         return s === filterLower;
+      };
+
+      list = list.filter((order) => {
+        const s = (order.status || '').toLowerCase().trim();
+        return statusFilters.some((f) => matchesSingleStatus(s, f.toLowerCase().trim()));
       });
     }
 
@@ -231,7 +240,7 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
 
       return getPriority(sA) - getPriority(sB);
     });
-  }, [roomServiceScopedOrders, filter]);
+  }, [roomServiceScopedOrders, statusFilters]);
 
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
   useEffect(() => {
@@ -371,26 +380,26 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
           <KpiCard
             label={st("Pending Orders")}
             value={tabCounts.Pending}
-            active={filter === 'Pending'}
-            onClick={() => setFilter('Pending')}
+            active={statusFilters.includes('Pending')}
+            onClick={() => toggleStatusFilter('Pending')}
           />
           <KpiCard
             label={st("In Progress")}
             value={tabCounts.InProgress}
-            active={filter === 'InProgress'}
-            onClick={() => setFilter('InProgress')}
+            active={statusFilters.includes('InProgress')}
+            onClick={() => toggleStatusFilter('InProgress')}
           />
           <KpiCard
             label={st("Completed Today")}
             value={tabCounts.Completed}
-            active={filter === 'Completed'}
-            onClick={() => setFilter('Completed')}
+            active={statusFilters.includes('Completed')}
+            onClick={() => toggleStatusFilter('Completed')}
           />
           <KpiCard
             label={st("Total Requests")}
             value={tabCounts.All}
-            active={filter === 'All'}
-            onClick={() => setFilter('All')}
+            active={statusFilters.length === 0}
+            onClick={() => setStatusFilters([])}
           />
         </section>
 
@@ -407,23 +416,22 @@ export const RoomServiceDashboard = ({ currentUser, onNotify = () => {} }) => {
                 </p>
               </div>
               <FilterBar label={t('activeOrders')}>
-                {[
-                  { key: 'All', label: st("All") || t('all') },
-                  { key: 'Pending', label: st("Pending") || t('pending') },
-                  { key: 'InProgress', label: st("In Progress") || t('inProgress') },
-                  { key: 'Completed', label: st("Completed") || t('completed') },
-                ].map(({ key, label }) => {
-                  const count = tabCounts[key] || 0;
-                  return (
-                    <FilterButton
-                      key={key}
-                      onClick={() => setFilter(key)}
-                      active={filter === key}
-                    >
-                      {label} ({count})
-                    </FilterButton>
-                  );
-                })}
+                <FilterMultiChoices
+                  label={t('activeOrders')}
+                  allLabel={`${st("All") || t('all')} (${tabCounts.All || 0})`}
+                  values={statusFilters}
+                  options={[
+                    { value: 'Pending', label: `${st("Pending") || t('pending')} (${tabCounts.Pending || 0})` },
+                    { value: 'InProgress', label: `${st("In Progress") || t('inProgress')} (${tabCounts.InProgress || 0})` },
+                    { value: 'Completed', label: `${st("Completed") || t('completed')} (${tabCounts.Completed || 0})` },
+                  ]}
+                  onChange={setStatusFilters}
+                />
+                {statusFilters.length > 0 && (
+                  <FilterClearButton onClick={() => setStatusFilters([])}>
+                    {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+                  </FilterClearButton>
+                )}
               </FilterBar>
             </div>
 

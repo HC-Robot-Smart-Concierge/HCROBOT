@@ -1,4 +1,10 @@
-import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterButton,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../components/common/FilterBar';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffDepartmentLabel, staffStatusLabel } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
@@ -32,7 +38,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
   const staffDept = currentUser?.department || 'F&B';
   const staffId = currentUser?.id || currentUser?.username || 'user';
 
-  const [statusFilter, setStatusFilter] = useState('All'); // 'All' | 'In Progress' | 'Ready' | 'Completed'
+  const [statusFilters, setStatusFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDetailReq, setSelectedDetailReq] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -561,14 +567,16 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
   // Filter requests
   const filtered = myAssignedRequests.filter((r) => {
     const matchStatus = (() => {
-      if (statusFilter === 'All') return true;
-      if (statusFilter === 'In Progress') return isTaskActiveForUser(r);
-      if (statusFilter === 'Ready') {
-        const s = (r.status || '').toLowerCase().trim();
-        return s === 'ready' || s === 'món đã nấu xong';
-      }
-      if (statusFilter === 'Completed') return isTaskDoneForUser(r);
-      return (r.status || '').toLowerCase().trim() === statusFilter.toLowerCase();
+      if (statusFilters.length === 0) return true;
+      return statusFilters.some((sf) => {
+        if (sf === 'In Progress') return isTaskActiveForUser(r);
+        if (sf === 'Ready') {
+          const s = (r.status || '').toLowerCase().trim();
+          return s === 'ready' || s === 'món đã nấu xong';
+        }
+        if (sf === 'Completed') return isTaskDoneForUser(r);
+        return (r.status || '').toLowerCase().trim() === sf.toLowerCase();
+      });
     })();
 
     const matchSearch =
@@ -730,26 +738,69 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
         </div>
 
         <FilterBar search={
-          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={st("Search by order ID, room or guest...")} />
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            onClear={() => {
+              setSearchQuery('');
+              setCurrentPage(1);
+            }}
+            clearLabel={st("Clear search")}
+            placeholder={st("Search by order ID, room or guest...")}
+          />
         }>
-          {(isKitchenStaff
-            ? [
-                { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
-                { key: 'In Progress', label: st("Cooking ({0})", activeCount) },
-                { key: 'Completed', label: st("Done ({0})", completedCount) },
-              ]
-            : [
-                { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
-                { key: 'In Progress', label: st("In progress ({0})", activeCount) },
-                { key: 'Ready', label: st("Ready for collection ({0})", readyCount) },
-                { key: 'Completed', label: st("Delivered ({0})", completedCount) },
-              ]
-          ).map(({ key, label }) => (
-            <FilterButton key={key} active={statusFilter === key} onClick={() => setStatusFilter(key)}>
-              {label}
-            </FilterButton>
-          ))}
+          {isKitchenStaff ? (
+            [
+              { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
+              { key: 'In Progress', label: st("Cooking ({0})", activeCount) },
+              { key: 'Completed', label: st("Done ({0})", completedCount) },
+            ].map(({ key, label }) => {
+              const isSelected = key === 'All' ? statusFilters.length === 0 : statusFilters.includes(key);
+              return (
+                <FilterButton
+                  key={key}
+                  active={isSelected}
+                  onClick={() => {
+                    setStatusFilters(key === 'All' ? [] : [key]);
+                    setCurrentPage(1);
+                  }}
+                >
+                  {label}
+                </FilterButton>
+              );
+            })
+          ) : (
+            <>
+              <FilterMultiChoices
+                label={st("Status")}
+                allLabel={st("All ({0})", myAssignedRequests.length)}
+                values={statusFilters}
+                options={[
+                  { value: 'In Progress', label: st("In progress ({0})", activeCount) },
+                  { value: 'Ready', label: st("Ready for collection ({0})", readyCount) },
+                  { value: 'Completed', label: st("Delivered ({0})", completedCount) },
+                ]}
+                onChange={(nextValues) => {
+                  setStatusFilters(nextValues);
+                  setCurrentPage(1);
+                }}
+              />
+              {(searchQuery.trim() || statusFilters.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilters([]);
+                    setCurrentPage(1);
+                  }}
+                >
+                  {st("Clear filters")}
+                </FilterClearButton>
+              )}
+            </>
+          )}
           <RefreshButton onClick={loadMyRequests} loading={isLoading} iconOnly />
         </FilterBar>
 
@@ -767,9 +818,9 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                   <ClipboardList className="w-6 h-6 text-amber-600" />
                 </div>
                 <p className="font-semibold text-stone-700 text-sm">
-                  {statusFilter === 'All'
+                  {statusFilters.length === 0
                     ? st("You have no assigned requests yet.")
-                    : st("No requests in \"{0}\".", statusFilter)}
+                    : st("No requests in \"{0}\".", statusFilters.join(', '))}
                 </p>
                 <p className="text-stone-500 text-xs">{st("Go to")} <strong>{st("Requests")}</strong> {st("to claim or forward guest requests.")} </p>
               </div>

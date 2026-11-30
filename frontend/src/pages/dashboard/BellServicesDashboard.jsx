@@ -1,4 +1,4 @@
-import { FilterBar, FilterButton } from '../../components/common/FilterBar';
+import { FilterBar, FilterClearButton, FilterMultiChoices } from '../../components/common/FilterBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -108,7 +108,7 @@ export const BellServicesDashboard = ({ currentUser, onNotify = () => {} }) => {
   const [activeFlow, setActiveFlow] = useState('all');
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [filter, setFilter] = useState('All');
+  const [statusFilters, setStatusFilters] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const pageSize = 10;
@@ -166,7 +166,7 @@ export const BellServicesDashboard = ({ currentUser, onNotify = () => {} }) => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, activeFlow]);
+  }, [statusFilters, activeFlow]);
 
   const flowCounts = useMemo(() => {
     const list = data.requests || [];
@@ -189,11 +189,11 @@ export const BellServicesDashboard = ({ currentUser, onNotify = () => {} }) => {
       }
 
       // 2. Filter by status
-      if (filter === 'All') return true;
+      if (statusFilters.length === 0) return true;
       const s = getStatusLabel(r.status);
-      return s === filter;
+      return statusFilters.includes(s);
     });
-  }, [data.requests, activeFlow, filter]);
+  }, [data.requests, activeFlow, statusFilters]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
   useEffect(() => {
@@ -495,21 +495,22 @@ export const BellServicesDashboard = ({ currentUser, onNotify = () => {} }) => {
                 </p>
               </div>
               <FilterBar label={t('activeRequests')}>
-                {['All', 'Pending', 'In Progress', 'Completed'].map((tab) => (
-                  <FilterButton
-                    key={tab}
-                    onClick={() => setFilter(tab)}
-                    active={filter === tab}
-                  >
-                    {tab === 'All'
-                      ? t('all')
-                      : tab === 'Pending'
-                      ? t('pending')
-                      : tab === 'In Progress'
-                      ? t('inProgress')
-                      : t('completed')}
-                  </FilterButton>
-                ))}
+                <FilterMultiChoices
+                  label={t('activeRequests')}
+                  allLabel={t('all')}
+                  values={statusFilters}
+                  options={[
+                    { value: 'Pending', label: t('pending') },
+                    { value: 'In Progress', label: t('inProgress') },
+                    { value: 'Completed', label: t('completed') },
+                  ]}
+                  onChange={setStatusFilters}
+                />
+                {statusFilters.length > 0 && (
+                  <FilterClearButton onClick={() => setStatusFilters([])}>
+                    {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+                  </FilterClearButton>
+                )}
               </FilterBar>
             </div>
 

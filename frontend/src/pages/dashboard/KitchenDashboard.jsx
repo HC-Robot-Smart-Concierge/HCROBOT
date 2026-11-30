@@ -1,4 +1,9 @@
-import { FilterBar, FilterButton, FilterSearch } from '../../components/common/FilterBar';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../components/common/FilterBar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from '../../components/common/RefreshButton';
 import {
@@ -128,9 +133,15 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
     ],
   });
 
-  const [filter, setFilter] = useState('All');
+  const [statusFilters, setStatusFilters] = useState([]);
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const toggleStatusFilter = (val) => {
+    setStatusFilters((prev) =>
+      prev.includes(val) ? prev.filter((item) => item !== val) : [...prev, val]
+    );
+  };
   const [isLoading, setIsLoading] = useState(false);
 
   // Phân trang (Pagination) tương tự như bên RequestsPage (10 requests/vé mỗi trang)
@@ -140,7 +151,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
   // Tự động trở về trang 1 khi thay đổi bộ lọc hoặc tìm kiếm
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, searchQuery]);
+  }, [statusFilters, searchQuery]);
 
   // Tình trạng mở bán nhanh các món bếp
   const [quickDishes, setQuickDishes] = useState([
@@ -224,10 +235,8 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
       });
     }
 
-    if (filter !== 'All') {
-      const filterLower = filter.toLowerCase();
-      list = list.filter((order) => {
-        const s = (order.status || '').toLowerCase().trim();
+    if (statusFilters.length > 0) {
+      const matchesSingleStatus = (s, filterLower) => {
         if (filterLower === 'pending') {
           return (
             s === 'pending' ||
@@ -254,6 +263,11 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
           return s === 'completed' || s === 'delivered' || s === 'hoàn tất' || s === 'hoàn thành';
         }
         return s === filterLower;
+      };
+
+      list = list.filter((order) => {
+        const s = (order.status || '').toLowerCase().trim();
+        return statusFilters.some((f) => matchesSingleStatus(s, f.toLowerCase()));
       });
     }
 
@@ -275,7 +289,7 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
 
       return getCookingStatusRank(a) - getCookingStatusRank(b);
     });
-  }, [kitchenScopedOrders, filter, searchQuery]);
+  }, [kitchenScopedOrders, statusFilters, searchQuery]);
 
   // Dam bao currentPage luon hop le khi loc danh sach
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
@@ -476,29 +490,29 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
             label={language === 'EN' ? 'Pending Orders' : st("Pending")}
             value={pendingCount}
             detail={language === 'EN' ? 'needs chef confirmation' : 'chờ bếp tiếp nhận'}
-            active={filter === 'Pending'}
-            onClick={() => setFilter('Pending')}
+            active={statusFilters.includes('Pending')}
+            onClick={() => toggleStatusFilter('Pending')}
           />
           <KpiCard
             label={language === 'EN' ? 'Cooking Now' : st("In preparation")}
             value={inProgressCount}
             detail={language === 'EN' ? 'avg 12m prep' : 'bếp đang nấu'}
-            active={filter === 'InProgress'}
-            onClick={() => setFilter('InProgress')}
+            active={statusFilters.includes('InProgress')}
+            onClick={() => toggleStatusFilter('InProgress')}
           />
           <KpiCard
             label={language === 'EN' ? 'Completed Today' : 'Hoàn Tất Hôm Nay'}
             value={completedCount}
             detail={language === 'EN' ? 'served to guests' : 'đã phục vụ xong'}
-            active={filter === 'Completed'}
-            onClick={() => setFilter('Completed')}
+            active={statusFilters.includes('Completed')}
+            onClick={() => toggleStatusFilter('Completed')}
           />
           <KpiCard
             label={language === 'EN' ? 'Total Food Orders' : 'Tổng Món Hôm Nay'}
             value={kitchenScopedOrders.length}
             detail={language === 'EN' ? 'all kitchen orders' : 'toàn bộ đơn ẩm thực'}
-            active={filter === 'All'}
-            onClick={() => setFilter('All')}
+            active={statusFilters.length === 0}
+            onClick={() => setStatusFilters([])}
           />
         </section>
 
@@ -519,19 +533,35 @@ export const KitchenDashboard = ({ currentUser, onNotify = () => {} }) => {
             </div>
             <div className="mb-3">
               <FilterBar search={
-                <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={language === 'EN' ? 'Search room, ticket, dish...' : 'Tìm phòng, mã đơn, món...'} />
+                <FilterSearch
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onClear={() => setSearchQuery('')}
+                  clearLabel={language === 'EN' ? 'Clear search' : 'Xóa từ khóa'}
+                  placeholder={language === 'EN' ? 'Search room, ticket, dish...' : 'Tìm phòng, mã đơn, món...'}
+                />
               } label={t('activeRequests')}>
-                {[
-                  { id: 'All', label: st('All'), count: kitchenScopedOrders.length },
-                  { id: 'Pending', label: st('Pending'), count: pendingCount },
-                  { id: 'InProgress', label: st('Cooking'), count: inProgressCount },
-                  { id: 'Completed', label: st('Done'), count: completedCount },
-                ].map(({ id, label, count }) => (
-                  <FilterButton key={id} active={filter === id} onClick={() => setFilter(id)}>
-                    {label} ({count})
-                  </FilterButton>
-                ))}
+                <FilterMultiChoices
+                  label={t('activeRequests')}
+                  allLabel={`${st('All')} (${kitchenScopedOrders.length})`}
+                  values={statusFilters}
+                  options={[
+                    { value: 'Pending', label: `${st('Pending')} (${pendingCount})` },
+                    { value: 'InProgress', label: `${st('Cooking')} (${inProgressCount})` },
+                    { value: 'Completed', label: `${st('Done')} (${completedCount})` },
+                  ]}
+                  onChange={setStatusFilters}
+                />
+                {(searchQuery.trim() || statusFilters.length > 0) && (
+                  <FilterClearButton
+                    onClick={() => {
+                      setSearchQuery('');
+                      setStatusFilters([]);
+                    }}
+                  >
+                    {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+                  </FilterClearButton>
+                )}
               </FilterBar>
             </div>
 

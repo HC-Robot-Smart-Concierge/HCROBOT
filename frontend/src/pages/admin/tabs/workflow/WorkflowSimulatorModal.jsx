@@ -4,6 +4,7 @@ import { RobotFace } from '../../../../components/robot/RobotFace';
 import { AudioWave } from '../../../../components/robot/AudioWave';
 import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
 import { KioskDisplayPreview } from './KioskDisplayPreview';
+import { isGuestWaitingAd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
 
 export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
   if (!isOpen || !workflow) return null;
@@ -45,6 +46,10 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
       ...prev,
       `[BƯỚC ${index + 1}/${steps.length}] ${step.type}: ${step.title || ''}`,
     ]);
+    if (isGuestWaitingAd(step, steps)) {
+      setExecutionLogs((prev) => [...prev, '[CHỜ KHÁCH] Phát tiếp cho tới khi có khách.']);
+      return;
+    }
 
     let stepDurationMs = 3500;
     if (step.type === 'MOVE') {
@@ -93,8 +98,8 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
     }
 
     timerRef.current = setTimeout(() => {
-      const nextIdx = index + 1;
-      if (nextIdx < steps.length) {
+      const nextIdx = resolveNextStepIndex(steps, index);
+      if (nextIdx >= 0) {
         setCurrentStepIndex(nextIdx);
         executeStep(nextIdx);
       } else {
@@ -106,8 +111,8 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
   const handleNextStep = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     cancel();
-    const nextIdx = currentStepIndex + 1;
-    if (nextIdx < steps.length) {
+    const nextIdx = resolveNextStepIndex(steps, currentStepIndex);
+    if (nextIdx >= 0) {
       setCurrentStepIndex(nextIdx);
       executeStep(nextIdx);
     } else {
@@ -193,7 +198,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
               className="px-2.5 py-1 rounded-lg text-xs font-bold bg-stone-700 hover:bg-stone-600 flex items-center gap-1 cursor-pointer"
             >
               <SkipForward className="w-3.5 h-3.5" />
-              <span>Next</span>
+              <span>{isGuestWaitingAd(activeStep, steps) ? 'Giả lập có khách' : 'Tiếp'}</span>
             </button>
             {/* Speed Selector */}
             <div className="flex items-center rounded-lg bg-stone-800 p-0.5 border border-stone-700">
@@ -298,7 +303,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
             </div>
 
             {/* Lower Kiosk Preview */}
-            <KioskDisplayPreview activeStep={activeStep} preview />
+            <KioskDisplayPreview activeStep={activeStep} waitingForGuest={isGuestWaitingAd(activeStep, steps)} preview />
           </div>
         </div>
       </div>

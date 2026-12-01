@@ -125,6 +125,8 @@ class WorkflowExecutionConfig(BaseModel):
     route: Optional[WorkflowRoute] = None
     event_branches: List[WorkflowEventBranch] = Field(default_factory=list, max_length=1)
     parallel: Optional[WorkflowParallelConfig] = None
+    ui_start_disconnected: bool = False
+    ui_battery_disconnected: bool = False
 
     @field_validator("event_branches", mode="before")
     @classmethod

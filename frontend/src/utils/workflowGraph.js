@@ -11,7 +11,7 @@
  * Every parallel branch starts at START. On the real robot a vehicle branch that is not wired
  * to END runs until it is stopped: repeat_forever on a lone route, otherwise open_end.
  */
-import { FLOW_END, OUTCOME, getChoiceOptions, isGuestWaitingAd, resolveNextStepIndex } from './workflowFlow';
+import { FLOW_END, OUTCOME, getChoiceOptions, hasAdGuestSequence, isGuestAdMode, isGuestWaitingAd, resolveNextStepIndex } from './workflowFlow';
 import { LANE_TYPES, batteryIds, laneMap, parallelOf, robotIds } from './workflowLanes';
 
 export const START = '__start';
@@ -22,12 +22,24 @@ export const GUEST_EVENT = '__guest';
 export const DEFAULT_BATTERY_THRESHOLD = 20;
 const LANE_ENTRY = { [SCREEN_LANE]: 'screen_step_id', [GUEST_EVENT]: 'guest_step_id' };
 const GUEST_ONLY = new Set([...LANE_TYPES.guest].filter((type) => !LANE_TYPES.screen.has(type)));
+const DRIVE_STEPS = new Set(['FOLLOW_ROUTE', 'MOVE']);
 const COLUMN = 260;
 const ROW = 140;
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const toLink = (target) => (target === END_NODE ? FLOW_END : target);
 const toNode = (link) => (!link || link === FLOW_END ? END_NODE : link);
+
+export const isOutputDisconnected = (step, handle) =>
+  Array.isArray(step.params?.ui_disconnected_outputs) && step.params.ui_disconnected_outputs.includes(handle);
+
+function setOutputDisconnected(step, handle, disconnected) {
+  const previous = step.params.ui_disconnected_outputs;
+  const handles = Array.isArray(previous) ? previous.filter((value) => value !== handle) : [];
+  if (disconnected) handles.push(handle);
+  if (handles.length) step.params.ui_disconnected_outputs = handles;
+  else delete step.params.ui_disconnected_outputs;
+}
 
 function normalized(workflow) {
   const wf = clone(workflow) || {};
@@ -74,7 +86,7 @@ export const eventBranch = (workflow, event) =>
   (workflow?.execution_config?.event_branches || []).find((b) => b.event === event) || null;
 const branchOf = (wf) => eventBranch(wf, 'LOW_BATTERY');
 
-function stepOutputs(step) {
+function stepOutputs(step, steps) {
   if (step.type === 'CHOICE') {
     return [
       ...choiceOptions(step).map(({ option, id }) => ({ handle: `opt:${id}`, link: option.next_step_id, label: option.label || id })),
@@ -82,7 +94,7 @@ function stepOutputs(step) {
       { handle: 'cancel', link: step.params.cancel_next_step_id, label: 'Hủy' },
     ];
   }
-  const outputs = [{ handle: 'ok', link: step.params.next_step_id, label: isGuestWaitingAd(step) ? 'Có khách' : undefined }];
+  const outputs = [{ handle: 'ok', link: step.params.next_step_id, label: isGuestWaitingAd(step, steps) ? 'Có khách' : undefined }];
   const onError = step.params.on_error;
   if (onError?.action === 'ERROR_BRANCH') outputs.push({ handle: 'err', link: onError.next_step_id, error: true });
   return outputs;
@@ -130,8 +142,37 @@ function liftGuestLinks(wf) {
 
 /** Explicit links, with a screen step wired straight to a talk step turned into "Có khách". */
 export function repairLinks(workflow) {
-  const wf = explicitLinks(workflow);
+  const wf = syncWorkflowExecutionMode(explicitLinks(workflow));
   liftGuestLinks(wf);
+  return wf;
+}
+
+/** Dispatch based on movement reachable from Trigger. Preserve old guest wires when converting to a screen flow. */
+export function syncWorkflowExecutionMode(workflow) {
+  const wf = normalized(workflow);
+  if (wf.execution_config.ui_start_disconnected) return wf;
+  const connected = new Set(robotIds(wf));
+  const drives = wf.steps.some((step) => connected.has(step.step_id) && DRIVE_STEPS.has(step.type));
+  wf.execution_config.execution_mode = drives ? 'ROBOT' : 'SCREEN';
+  const parallel = parallelOf(wf);
+  if (!drives && parallel) {
+    const sources = new Set(guestSources(wf));
+    const reconnected = [];
+    wf.steps.forEach((step, index) => {
+      if (sources.has(step.step_id) && (!step.params.next_step_id || step.params.next_step_id === FLOW_END)) {
+        step.params.next_step_id = parallel.guest_step_id;
+        setOutputDisconnected(step, 'ok', false);
+        reconnected.push(index);
+      }
+      delete step.params.guest_link;
+    });
+    reconnected.forEach((index) => {
+      const step = wf.steps[index];
+      if (step.type === 'SHOW' && isGuestAdMode(step.params.screen_mode || step.params.content_id)
+          && hasAdGuestSequence(wf.steps, index)) step.params.wait_for_guest = true;
+    });
+    wf.execution_config.parallel = null;
+  }
   return wf;
 }
 
@@ -145,11 +186,15 @@ function edgesOf(wf) {
   const edge = (source, sourceHandle, link, extra = {}) => ({
     id: `${source}:${sourceHandle}`, source, sourceHandle, target: toNode(link), ...extra,
   });
-  const edges = [edge(START, 'ok', wf.steps[0]?.step_id)];
+  const edges = [];
+  if (wf.steps.length && !wf.execution_config.ui_start_disconnected) {
+    edges.push(edge(START, 'ok', wf.steps[0].step_id));
+  }
   const parallel = parallelOf(wf);
   const lanes = parallel ? laneMap(wf) : {};
-  wf.steps.forEach((step) => stepOutputs(step).forEach((out) => {
-    if (toNode(out.link) === END_NODE && hidesEndEdge(wf, step, lanes[step.step_id])) return;
+  const screenSteps = isRobotMode(wf) ? undefined : wf.steps;
+  wf.steps.forEach((step) => stepOutputs(step, screenSteps).forEach((out) => {
+    if (toNode(out.link) === END_NODE && (isOutputDisconnected(step, out.handle) || hidesEndEdge(wf, step, lanes[step.step_id]))) return;
     const back = lanes[step.step_id] === 'guest' && lanes[out.link] === 'screen';
     edges.push(edge(step.step_id, out.handle, out.link, {
       label: out.label || (back ? 'Quay lại' : undefined), data: { error: Boolean(out.error), ...(back ? { lane: 'guest', back } : {}) },
@@ -157,7 +202,9 @@ function edgesOf(wf) {
   }));
   const branch = branchOf(wf);
   if (branch) edges.push(edge(START, 'ok', BATTERY, { id: `${START}:battery`, deletable: false, data: { lane: 'battery' } }));
-  if (branch) edges.push(edge(BATTERY, 'ok', branch.next_step_id, { data: { battery: true } }));
+  if (branch && !wf.execution_config.ui_battery_disconnected) {
+    edges.push(edge(BATTERY, 'ok', branch.next_step_id, { data: { battery: true } }));
+  }
   if (parallel?.screen_step_id) {
     edges.push(edge(START, 'ok', parallel.screen_step_id, { id: `${START}:screen`, data: { lane: 'screen' } }));
   }
@@ -228,7 +275,7 @@ export function workflowToGraph(workflow) {
     { id: END_NODE, type: 'end', position: layout[END_NODE], data: {}, deletable: false },
     ...wf.steps.map((step, index) => ({
       id: step.step_id, type: 'step', position: step.params.ui_position || layout[step.step_id],
-      data: { step, index, outputs: stepOutputs(step), lane: lanes[step.step_id] || null },
+      data: { step, index, outputs: stepOutputs(step, isRobotMode(wf) ? undefined : wf.steps), lane: lanes[step.step_id] || null },
     })),
   ];
   if (branch) {
@@ -257,12 +304,14 @@ export function connect(workflow, { source, sourceHandle, target }) {
       liftGuestLinks(wf);
       return wf;
     }
+    if (index >= 0) delete wf.execution_config.ui_start_disconnected;
     if (index > 0) wf.steps.unshift(...wf.steps.splice(index, 1));
     return wf;
   }
   if (source === BATTERY) {
     const branch = branchOf(wf);
     if (branch) branch.next_step_id = toLink(target);
+    delete wf.execution_config.ui_battery_disconnected;
     return wf;
   }
   if (LANE_ENTRY[source]) {
@@ -280,6 +329,7 @@ export function connect(workflow, { source, sourceHandle, target }) {
       return wf;
     }
     writeLink(step, sourceHandle, toLink(target));
+    setOutputDisconnected(step, sourceHandle, false);
     if (sourceHandle === 'ok') {
       setRunsForever(step, false);
       delete step.params.end_linked;
@@ -295,7 +345,7 @@ function connectBranch(wf, step) {
   if (!step || !isRobotMode(wf)) return false;
   const lane = ['SHOW', 'SPEAK'].includes(step.type) ? 'screen'
     : LANE_TYPES.robot.has(step.type) ? null : LANE_TYPES.guest.has(step.type) ? 'guest' : null;
-  const driver = wf.steps.findIndex((s) => ['FOLLOW_ROUTE', 'MOVE'].includes(s.type));
+  const driver = wf.steps.findIndex((s) => DRIVE_STEPS.has(s.type));
   if (!lane || driver < 0) return false;
   // The vehicle branch starts at the first step, and a step belongs to one branch only.
   if (wf.steps[0] === step) wf.steps.unshift(...wf.steps.splice(driver, 1));
@@ -323,13 +373,18 @@ export function disconnect(workflow, { source, sourceHandle, data }) {
   if (source === START) {
     const wf = explicitLinks(workflow);
     if (data?.lane === 'screen' && parallelOf(wf)) parallelOf(wf).screen_step_id = null;
+    if (!data?.lane) wf.execution_config.ui_start_disconnected = true;
     return wf;
   }
   if (sourceHandle !== 'err') {
     const lane = batteryIds(workflow).includes(source) ? 'battery' : laneMap(workflow || {})[source];
     const wf = connect(workflow, { source, sourceHandle, target: END_NODE });
+    if (source === BATTERY && branchOf(wf)) wf.execution_config.ui_battery_disconnected = true;
     const step = wf.steps.find((s) => s.step_id === source);
-    if (step) delete step.params.end_linked;
+    if (step) {
+      setOutputDisconnected(step, sourceHandle, true);
+      if (sourceHandle === 'ok') delete step.params.end_linked;
+    }
     if (step && sourceHandle === 'ok' && isRobotMode(wf) && !['screen', 'guest', 'battery'].includes(lane)) {
       setRunsForever(step, true, robotIds(wf).length === 1);
     }
@@ -417,11 +472,21 @@ export function setPosition(workflow, nodeId, position) {
   return wf;
 }
 
-/** Add a step as a free node: existing links are frozen first, the new step ends until wired. */
+/** Freeze existing links, then add a node with unconnected handles. */
 export function appendStep(workflow, step, position) {
   const wf = explicitLinks(workflow);
   const added = clone(step);
   added.params = { ...(added.params || {}), next_step_id: FLOW_END };
+  if (added.params.on_error?.action === 'ERROR_BRANCH') {
+    const { next_step_id: _dropped, ...rest } = added.params.on_error;
+    added.params.on_error = { ...rest, action: 'STOP' };
+  }
+  delete added.params.end_linked;
+  delete added.params.guest_link;
+  const outputs = stepOutputs(added);
+  added.params.ui_disconnected_outputs = outputs.map(({ handle }) => handle);
+  outputs.forEach(({ handle }) => writeLink(added, handle, FLOW_END));
+  if (!wf.steps.length) wf.execution_config.ui_start_disconnected = true;
   wf.steps.push(added);
   return position ? setPosition(wf, added.step_id, position) : wf;
 }
@@ -526,5 +591,6 @@ export function setParallelSetting(workflow, key, value, min, max) {
 export function removeBatteryBranch(workflow) {
   const wf = normalized(workflow);
   wf.execution_config.event_branches = (wf.execution_config.event_branches || []).filter((b) => b.event !== 'LOW_BATTERY');
+  delete wf.execution_config.ui_battery_disconnected;
   return wf;
 }

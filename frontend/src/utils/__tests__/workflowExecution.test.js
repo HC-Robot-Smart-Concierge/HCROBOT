@@ -1,11 +1,54 @@
 import { describe, expect, it } from 'vitest';
+import { appendStep, connect, enableParallel, END_NODE, repairLinks, START, workflowToGraph } from '../workflowGraph';
 import { executionConfig, executionError, executionSummary, isChargerMove } from '../workflowExecution';
-import { isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex } from '../workflowFlow';
-import { enableParallel } from '../workflowGraph';
+import { canAdvanceWorkflowStep, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex } from '../workflowFlow';
+import { linkFields, setLink } from '../workflowLinks';
 import { guestTalkEndIntent, guestTalkExit } from '../workflowParallelRun';
 import { laneMembers } from '../workflowLanes';
 
 describe('Workflow execution settings', () => {
+  it('updates the next-step field and waits for a guest when an ad is wired to a greeting', () => {
+    const steps = [
+      { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'SERVICES_GRID', timeout: 10, next_step_id: 'END' } },
+      { step_id: 'greet', type: 'GREET', params: { next_step_id: 'speak' } },
+      { step_id: 'speak', type: 'SPEAK', params: { next_step_id: 'END' } },
+    ];
+    const draft = { steps, execution_config: { execution_mode: 'SCREEN' } };
+    const wire = connect(draft, { source: 'ad', sourceHandle: 'ok', target: 'greet' });
+    expect(wire).toEqual(setLink(draft, 'ad', 'next', 'greet'));
+    const saved = JSON.parse(JSON.stringify(repairLinks(wire)));
+    expect(linkFields(saved, 'ad')[0]).toMatchObject({ value: 'greet', label: 'Sau bước này · Khi có khách' });
+    expect(workflowToGraph(saved).edges).toContainEqual(expect.objectContaining({ source: 'ad', target: 'greet', label: 'Có khách' }));
+    expect(executionError(saved)).toBe('');
+    const waits = isGuestWaitingAd(saved.steps[0], saved.steps);
+    expect(waits).toBe(true);
+    expect(canAdvanceWorkflowStep(waits, { type: OUTCOME.DONE })).toBe(false);
+    expect(canAdvanceWorkflowStep(waits, { type: OUTCOME.TIMEOUT })).toBe(false);
+    expect(canAdvanceWorkflowStep(waits, { type: OUTCOME.GUEST_DETECTED })).toBe(true);
+    expect(resolveNextStepIndex(saved.steps, 0, { type: OUTCOME.GUEST_DETECTED })).toBe(1);
+    expect(canAdvanceWorkflowStep(false, { type: OUTCOME.GUEST_DETECTED })).toBe(false);
+    expect(resolveNextStepIndex(saved.steps, 1, { type: OUTCOME.DONE })).toBe(2);
+    saved.steps[0].params.wait_for_guest = false;
+    expect(isGuestWaitingAd(saved.steps[0], saved.steps)).toBe(false);
+    expect(canAdvanceWorkflowStep(false, { type: OUTCOME.DONE })).toBe(true);
+  });
+
+  it('restores a display-to-greeting link from a legacy workflow with no connected vehicle', () => {
+    const ad = { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'ACTIVE_ADS', guest_link: true, next_step_id: 'END' } };
+    const greet = { step_id: 'greet', type: 'GREET', params: { next_step_id: 'END' } };
+    const draft = appendStep({
+      execution_config: { execution_mode: 'ROBOT', parallel: { enabled: true, screen_step_id: 'ad', guest_step_id: 'greet' } },
+      steps: [ad, greet],
+    }, { step_id: 'route', type: 'FOLLOW_ROUTE' });
+    const saved = repairLinks(draft);
+    expect(saved.execution_config).toMatchObject({ execution_mode: 'SCREEN', parallel: null });
+    expect(saved.steps[0].params).toMatchObject({ next_step_id: 'greet', wait_for_guest: true });
+    expect(workflowToGraph(saved).edges).toContainEqual(expect.objectContaining({ source: 'ad', target: 'greet' }));
+    expect(workflowToGraph(saved).edges).not.toContainEqual(expect.objectContaining({ source: 'ad', target: END_NODE }));
+    expect(executionError(saved, { forSave: true })).toBe('');
+    expect(repairLinks(connect(saved, { source: START, sourceHandle: 'ok', target: 'route' })).execution_config.execution_mode).toBe('ROBOT');
+  });
+
   it('keeps legacy workflows manual with one round and independent schedules', () => {
     const first = executionConfig();
     first.schedules.push({ time: '08:00' });
@@ -59,10 +102,24 @@ describe('Workflow execution settings', () => {
     expect(isAdGuestGreetingStep(workflow, greet)).toBe(true);
     expect(isAdGuestTalkStep(workflow, talk)).toBe(true);
 
-    greet.params.next_step_id = 'ad';
+    greet.params.next_step_id = 'missing';
     expect(executionError(workflow)).toContain('Giao tiếp');
     expect(isAdGuestGreetingStep(workflow, greet)).toBe(false);
     expect(isAdGuestTalkStep(workflow, talk)).toBe(false);
+  });
+
+  it('holds the hotel facilities screen for a guest and supports returning to it after recommending', () => {
+    const ad = { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'SERVICES_GRID', timeout: 2, next_step_id: 'greet' } };
+    const greet = { step_id: 'greet', type: 'GREET', params: { next_step_id: 'recommend' } };
+    const recommend = { step_id: 'recommend', type: 'RECOMMEND', params: { next_step_id: 'ad' } };
+    const workflow = { steps: [ad, greet, recommend] };
+    expect(isGuestWaitingAd(ad)).toBe(false);
+    ad.params.wait_for_guest = true;
+    expect(isGuestWaitingAd(ad)).toBe(true);
+    expect(executionError(workflow)).toBe('');
+    expect(isAdGuestGreetingStep(workflow, greet)).toBe(true);
+    expect(isAdGuestRecommendationStep(workflow, recommend)).toBe(true);
+    expect(resolveNextStepIndex(workflow.steps, 2)).toBe(0);
   });
 
   it('saves an ad workflow with recommendations after the greeting and before conversation', () => {

@@ -72,6 +72,16 @@ describe('Workflow builder selected-step layout', () => {
     expect(html).toContain('Chưa có bước');
     expect(html).not.toContain('Cấu hình bước 1');
   });
+  it('defaults recommendations to guest-profile suggestions and supports a manual highlight', () => {
+    const render = (params) => renderToStaticMarkup(<WorkflowBuilderModal isOpen workflow={{
+      id: 'recommend', name: 'Dịch vụ', steps: [{ step_id: 'rec', title: 'Dịch vụ', type: 'RECOMMEND', params }],
+    }} />);
+    const automatic = render({ highlight_item: 'Trà chiều' });
+    expect(automatic).toContain('type="checkbox" checked=""');
+    expect(automatic).toContain('Tự gợi ý theo nhóm tuổi và giới tính');
+    expect(automatic).toContain('Gợi ý dự phòng');
+    expect(render({ ai_suggestion: false, highlight_item: 'Trà chiều' })).toContain('Món/dịch vụ');
+  });
   it('shows the nearest-charger note instead of the waypoint form', () => {
     const workflow = { id: 'wf', name: 'P', execution_config: { execution_mode: 'ROBOT' }, steps: [
       { step_id: 'go', type: 'MOVE', title: 'Về trạm sạc gần nhất', params: { target_type: 'CHARGER', target_value: 'NEAREST_CHARGER' } }] };
@@ -85,7 +95,8 @@ describe('Workflow builder selected-step layout', () => {
       { step_id: 'talk', type: 'COMMUNICATE', title: 'Giao tiếp', params: {} },
     ] };
     const html = renderToStaticMarkup(<WorkflowBuilderModal isOpen workflow={workflow} />);
-    expect(html).toContain('Phát quảng cáo đến khi có khách');
+    expect(html).toContain('Phát hoài đến khi camera thấy khách');
+    expect(html).not.toContain('<span>thời lượng</span>');
     const triggerSelect = renderToStaticMarkup(<WorkflowTriggerPanel workflow={workflow} />);
     expect(triggerSelect).toContain('value="MANUAL" selected');
     expect(triggerSelect).toContain('value="SCHEDULE"');

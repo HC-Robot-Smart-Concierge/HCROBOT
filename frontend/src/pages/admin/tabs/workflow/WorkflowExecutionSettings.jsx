@@ -15,22 +15,15 @@ export function WorkflowExecutionSettings({ workflow, onChange }) {
       <div className="flex items-start gap-2">
         <Repeat className="w-4 h-4 mt-0.5 text-stone-700" />
         <div>
-          <h4 className="text-sm font-bold text-stone-900">Chế độ chạy và số vòng</h4>
+          <h4 className="text-sm font-bold text-stone-900">Số vòng chạy</h4>
         </div>
       </div>
-      <label className="block text-xs font-semibold text-stone-700 space-y-1">
-        <span>Chế độ thực thi</span>
-        <select aria-label="Chế độ thực thi workflow" className={inputClass} value={config.execution_mode} onChange={(e) => update({ execution_mode: e.target.value })}>
-          <option value="SCREEN">Màn hình Robot (kiosk)</option>
-          <option value="ROBOT">Điều khiển xe thật · RC-001</option>
-        </select>
-      </label>
       <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
         {config.execution_mode === 'ROBOT'
           ? 'Xe thật: hỗ trợ Đi theo tuyến, MOVE trên map và Chờ. Đến giờ, backend kiểm tra Nav2, đúng map, định vị và encoder rồi mới chạy. Robot bận sẽ bỏ qua lịch; lỗi sẽ dừng lượt chạy. Vận tốc theo cấu hình Nav2 và vùng giảm tốc.'
           : 'Chế độ màn hình không điều khiển xe. Số vòng chưa áp dụng cho màn hình.'}
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {config.execution_mode === 'ROBOT' && <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-xs font-semibold text-stone-700 space-y-1">
           <span>Chế độ lặp</span>
           <select className={inputClass} value={config.repeat_mode} onChange={(e) => update({ repeat_mode: e.target.value })}>
@@ -46,7 +39,7 @@ export function WorkflowExecutionSettings({ workflow, onChange }) {
           <span>Nghỉ giữa các vòng (giây)</span>
           <input className={inputClass} type="number" min="0" max="86400" step="1" value={config.interval_seconds} onChange={(e) => update({ interval_seconds: e.target.value === '' ? '' : Number(e.target.value) })} />
         </label>
-      </div>
+      </div>}
       {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
     </section>
   );

@@ -16,7 +16,7 @@ const INTERACTION_TYPES = new Set(['GREET', 'COMMUNICATE', 'LISTEN', 'RECOMMEND'
 export function hasSimulatedGuest(workflow, chargeRoutineId) {
   const steps = workflow?.steps || [];
   return workflow?.id !== chargeRoutineId && workflow?.id !== 'wf-06-idle-promo' &&
-    (workflow?.execution_config?.execution_mode === 'ROBOT' || !steps.some(isGuestWaitingAd)) &&
+    (workflow?.execution_config?.execution_mode === 'ROBOT' || !steps.some((step) => isGuestWaitingAd(step, steps))) &&
     steps.some((step) => INTERACTION_TYPES.has(step.type));
 }
 

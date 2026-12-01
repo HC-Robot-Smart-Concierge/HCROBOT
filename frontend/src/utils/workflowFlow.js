@@ -12,23 +12,33 @@
 
 export const FLOW_END = 'END';
 export const DEFAULT_CHOICE_TIMEOUT_SEC = 30;
-const GUEST_AD_MODES = new Set(['ACTIVE_ADS', 'PROMO_VIDEO', 'PROMO_IMAGE']);
+const AD_PLAYLIST_MODES = new Set(['ACTIVE_ADS', 'PROMO_VIDEO', 'PROMO_IMAGE']);
+const GUEST_AD_MODES = new Set([...AD_PLAYLIST_MODES, 'PROMO_SUMMER', 'SERVICES_GRID']);
+const GUEST_ENTRY_TYPES = new Set(['GREET', 'RECOMMEND', 'COMMUNICATE']);
 
 export const isGuestAdMode = (mode) => GUEST_AD_MODES.has(mode);
+export const usesAdPlaylist = (step) =>
+  AD_PLAYLIST_MODES.has(step?.params?.screen_mode || step?.params?.content_id);
 
-export function isGuestWaitingAd(step) {
+export function isGuestWaitingAd(step, steps = []) {
   const params = step?.params;
-  return step?.type === 'SHOW' && params?.wait_for_guest === true &&
-    isGuestAdMode(params.screen_mode || params.content_id);
+  if (step?.type !== 'SHOW' || !isGuestAdMode(params?.screen_mode || params?.content_id)) return false;
+  if (typeof params.wait_for_guest === 'boolean') return params.wait_for_guest;
+  const index = steps.findIndex((candidate) => candidate.step_id === step.step_id);
+  return index >= 0 && GUEST_ENTRY_TYPES.has(steps[resolveNextStepIndex(steps, index)]?.type);
 }
 
 export const OUTCOME = {
   DONE: 'DONE',
+  GUEST_DETECTED: 'GUEST_DETECTED',
   CHOSEN: 'CHOSEN',
   TIMEOUT: 'TIMEOUT',
   CANCEL: 'CANCEL',
   SKIP_FEEDBACK: 'SKIP_FEEDBACK',
 };
+
+export const canAdvanceWorkflowStep = (waitingForGuest, outcome) =>
+  waitingForGuest === (outcome?.type === OUTCOME.GUEST_DETECTED);
 
 const CANCEL_PHRASES = ['huy bo', 'cancel', 'khong can nua', 'thoi khong can'];
 
@@ -102,8 +112,17 @@ function resolveAdGuestSequence(steps, adIndex) {
   const afterGreeting = greeting >= 0 ? resolveNextStepIndex(steps, greeting) : first;
   const recommendation = steps[afterGreeting]?.type === 'RECOMMEND' ? afterGreeting : -1;
   const talk = recommendation >= 0 ? resolveNextStepIndex(steps, recommendation) : afterGreeting;
-  return steps[talk]?.type === 'COMMUNICATE' ? { greeting, recommendation, talk } : null;
+  if (steps[talk]?.type === 'COMMUNICATE') return { greeting, recommendation, talk };
+  const last = recommendation >= 0 ? recommendation : greeting;
+  const link = steps[last]?.params?.next_step_id;
+  const continues = talk >= 0 && !['GREET', 'RECOMMEND'].includes(steps[talk]?.type);
+  if (last >= 0 && (continues || link === FLOW_END || (!link && last === steps.length - 1))) {
+    return { greeting, recommendation, talk: -1 };
+  }
+  return null;
 }
+
+export const hasAdGuestSequence = (steps, adIndex) => resolveAdGuestSequence(steps, adIndex) !== null;
 
 export function resolveAdGuestTalkStepIndex(steps, adIndex) {
   return resolveAdGuestSequence(steps, adIndex)?.talk ?? -1;
@@ -113,7 +132,7 @@ function isAdGuestStep(workflow, step, type, stage) {
   if (step?.type !== type) return false;
   const steps = workflow?.steps || [];
   return steps.some((ad, index) => {
-    if (!isGuestWaitingAd(ad)) return false;
+    if (!isGuestWaitingAd(ad, steps)) return false;
     const stageIndex = resolveAdGuestSequence(steps, index)?.[stage] ?? -1;
     return stageIndex >= 0 && steps[stageIndex].step_id === step.step_id;
   });

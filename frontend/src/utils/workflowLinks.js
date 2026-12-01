@@ -2,12 +2,13 @@
  * "What comes after this step" fields of the step panel. They read and write the same links as
  * the wires on the canvas, so the panel can never disagree with the drawing.
  */
-import { FLOW_END } from './workflowFlow';
-import { END_NODE, connect, disconnect, explicitLinks, workflowToGraph } from './workflowGraph';
+import { FLOW_END, isGuestWaitingAd } from './workflowFlow';
+import { END_NODE, connect, disconnect, explicitLinks, isOutputDisconnected, workflowToGraph } from './workflowGraph';
 import { laneMap, parallelOf, batteryIds } from './workflowLanes';
 
 export const LINK_NONE = '';
 export const LINK_OPEN = '__open';
+export const LINK_UNWIRED = '__unwired';
 
 const END_LABELS = {
   screen: 'Phát lặp lại', guest: 'Nói chuyện xong, quay lại quảng cáo', battery: 'Kết thúc lượt chạy',
@@ -39,9 +40,14 @@ export function linkFields(workflow, stepId) {
   const drives = wf.execution_config?.execution_mode === 'ROBOT' && (!lane || lane === 'robot');
   const ended = step.params.next_step_id === FLOW_END;
   const open = drives && ended && (step.params.repeat_forever === true || step.params.open_end === true);
+  const unwired = ended && isOutputDisconnected(step, 'ok') && lane !== 'guest';
+  const allowUnwired = (!drives && lane !== 'guest') || (unwired && !open);
+  const waitsForGuest = wf.execution_config.execution_mode !== 'ROBOT' && isGuestWaitingAd(step, wf.steps);
   return [{
-    key: 'next', label: 'Sau bước này', value: open ? LINK_OPEN : step.params.next_step_id,
+    key: 'next', label: waitsForGuest ? 'Sau bước này · Khi có khách' : 'Sau bước này',
+    value: open ? LINK_OPEN : unwired ? LINK_UNWIRED : step.params.next_step_id,
     options: [...targets, { value: FLOW_END, label: END_LABELS[lane] || 'Kết thúc' },
+      ...(allowUnwired ? [{ value: LINK_UNWIRED, label: 'Chưa nối' }] : []),
       ...(drives ? [{ value: LINK_OPEN, label: 'Không nối Kết thúc (chạy hoài)' }] : [])],
   }];
 }
@@ -53,9 +59,10 @@ export function setLink(workflow, stepId, key, value) {
     if (value !== LINK_NONE) return connect(workflow, { source: stepId, sourceHandle: 'ok', target: value });
     return entry ? disconnect(workflow, entry) : workflow;
   }
-  const edge = { source: stepId, sourceHandle: 'ok' };
+  const edge = { source: stepId, sourceHandle: key === 'next' ? 'ok' : key };
+  if (value === LINK_UNWIRED) return disconnect(workflow, edge);
   // Not drawn as a wire: an ad that loops and a talk that ends simply have no wire to End.
   const lane = laneMap(explicitLinks(workflow))[stepId];
-  if (value === LINK_OPEN || (value === FLOW_END && ['screen', 'guest'].includes(lane))) return disconnect(workflow, edge);
+  if (value === LINK_OPEN || (key === 'next' && value === FLOW_END && ['screen', 'guest'].includes(lane))) return disconnect(workflow, edge);
   return connect(workflow, { ...edge, target: value === FLOW_END ? END_NODE : value });
 }

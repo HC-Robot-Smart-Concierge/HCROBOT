@@ -97,10 +97,25 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     onSelect(step.step_id);
   };
 
+  const deleteSelection = ({ nodes: gone = [], edges: cut = [] }) => {
+    // React Flow reports a deleted node's edges too. Commit both changes together.
+    const removed = new Set(gone.map((node) => node.id));
+    commit((wf) => gone.reduce((acc, node) => removeStep(acc, node.id),
+      cut.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target))
+        .reduce((acc, edge) => disconnect(acc, edge), wf)));
+    if (removed.has(selectedId)) onSelect(null);
+  };
+  const selectedEdge = edges.find((edge) => edge.selected && edge.deletable !== false);
+
   return <div className="relative h-full w-full bg-stone-50" aria-label="Sơ đồ workflow">
     <NodePalette robotMode={robotMode} hasBatteryBranch={hasBatteryBranch} hasParallel={hasParallel} onAdd={addStep}
       onAddBattery={() => { commit((wf) => setBatteryBranch(wf, true, createChargerStep())); onSelect(BATTERY); }}
       onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(null); }} />
+    {selectedEdge && <button type="button"
+      className="absolute right-3 top-3 z-10 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 shadow hover:bg-rose-50"
+      onClick={() => { deleteSelection({ edges: [selectedEdge] }); onSelect(null); }}>
+      Xóa đường nối
+    </button>}
     <ReactFlow
       nodes={liveNodes}
       edges={edges}
@@ -111,15 +126,7 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       onNodesChange={onNodesChange}
       onNodeDragStop={(_, node) => onChange(setPosition(workflow, node.id, node.position))}
       onConnect={(connection) => commit((wf) => connect(wf, connection))}
-      onDelete={({ nodes: gone = [], edges: cut = [] }) => {
-        // One commit: React Flow reports a node's edges too, and two commits from the same
-        // workflow snapshot would overwrite each other.
-        const removed = new Set(gone.map((node) => node.id));
-        commit((wf) => gone.reduce((acc, node) => removeStep(acc, node.id),
-          cut.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target))
-            .reduce((acc, edge) => disconnect(acc, edge), wf)));
-        if (removed.has(selectedId)) onSelect(null);
-      }}
+      onDelete={deleteSelection}
       onNodeClick={(_, node) => onSelect(['start', 'step', 'battery'].includes(node.type) ? node.id : null)}
       onEdgeClick={(_, edge) => onSelect(edge.data?.guestEntry ? GUEST_EVENT : null)}
       onPaneClick={() => onSelect(null)}

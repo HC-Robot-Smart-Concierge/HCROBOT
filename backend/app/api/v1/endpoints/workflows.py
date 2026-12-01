@@ -69,6 +69,12 @@ async def validate_physical_settings(steps, config, repo):
 
 async def validate_saved_steps(steps, config, is_active, repo):
     from app.services.workflow_routes import unconfigured_route_steps
+    if config.ui_start_disconnected:
+        if is_active:
+            raise HTTPException(status_code=422, detail="Nối node Bắt đầu với một bước trước khi bật workflow.")
+        return
+    if config.execution_mode != "ROBOT":
+        return
     pending = unconfigured_route_steps(steps)
     if pending and is_active:
         raise HTTPException(status_code=422, detail="Workflow còn bước Đi theo tuyến chưa cấu hình. Lưu bản nháp tạm tắt rồi gán tuyến ở Physical Map.")

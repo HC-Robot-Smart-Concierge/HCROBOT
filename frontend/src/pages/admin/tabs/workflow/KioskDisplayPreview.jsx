@@ -29,6 +29,7 @@ import { isFeedbackWorkflowStep } from '../../../../utils/workflowFeedback';
 
 export const KioskDisplayPreview = ({
   activeStep,
+  waitingForGuest,
   stepRun = 0,
   transcript = '',
   isListening = false,
@@ -236,7 +237,7 @@ export const KioskDisplayPreview = ({
             params.media_type === 'VIDEO' ||
             params.media_type === 'IMAGE' ||
             Boolean(params.media_url)) && (
-            <KioskMediaPromo activeStep={activeStep} />
+            <KioskMediaPromo activeStep={activeStep} waitsForGuest={waitingForGuest} />
           )}
 
           {/* D. Room Service Form or Confirmation */}
@@ -250,11 +251,11 @@ export const KioskDisplayPreview = ({
           )}
 
           {/* F. Summer Promotion Slide */}
-          {(contentId === 'PROMO_SUMMER' || screenType === 'SLIDE' || screenMode === 'PROMO_SLIDE') &&
+          {(contentId === 'PROMO_SUMMER' || screenMode === 'PROMO_SUMMER' || screenType === 'SLIDE' || screenMode === 'PROMO_SLIDE') &&
             screenMode !== 'PROMO_VIDEO' &&
             screenMode !== 'PROMO_IMAGE' &&
             !params.media_url && (
-              <KioskPromoSlide activeStep={activeStep} />
+              <KioskPromoSlide activeStep={activeStep} waitsForGuest={waitingForGuest} />
             )}
 
           {/* E. Language Selector */}

@@ -24,7 +24,8 @@ import { WorkflowGuestRequestPanel } from '../admin/tabs/workflow/WorkflowGuestR
 import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
 import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
-import { foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, resolveNextStepIndex } from '../../utils/workflowFlow';
+import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, resolveNextStepIndex, usesAdPlaylist } from '../../utils/workflowFlow';
+import { usePiGuestFace } from '../../hooks/usePiGuestFace';
 import { adPlaylist, guestTalkEndIntent, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
 import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview';
@@ -770,7 +771,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     roomNumber: authenticatedRoom || activeRoomNumber || null,
     isExternalTalkStep: (workflow, step) => isGuestTalkStep(workflow, step) ||
       (!laneOfWorkflow(workflow?.id) && (isAdGuestGreetingStep(workflow, step) || step?.type === 'COMMUNICATE')),
-    isWaitingForGuest: (workflow, step) => !laneOfWorkflow(workflow?.id) && isGuestWaitingAd(step),
+    isWaitingForGuest: (workflow, step) => !laneOfWorkflow(workflow?.id) && isGuestWaitingAd(step, workflow.steps),
     waitForSpeechEnd: (workflow, step) => {
       const talk = workflowTalkRef.current;
       return laneOfWorkflow(workflow?.id) === 'guest' ||
@@ -785,7 +786,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     },
   });
   const isKioskWorkflow = !laneOfWorkflow(activeWorkflow?.id);
-  const waitingForAdGuest = isKioskWorkflow && isGuestWaitingAd(activeStep);
+  const waitingForAdGuest = isKioskWorkflow && isGuestWaitingAd(activeStep, activeWorkflow?.steps);
   const isAdGuestGreeting = isKioskWorkflow && isAdGuestGreetingStep(activeWorkflow, activeStep);
   const isAdGuestRecommendation = isKioskWorkflow && isAdGuestRecommendationStep(activeWorkflow, activeStep);
   const isAdGuestTalking = isKioskWorkflow && isAdGuestTalkStep(activeWorkflow, activeStep);
@@ -978,21 +979,29 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   });
   const showParallelAds = parallelRun.showAds && !isVideoCallOpen;
   const showGuestWaitAds = waitingForAdGuest && !parallelRun.active && !isVideoCallOpen;
+  const showGuestAdPlaylist = showGuestWaitAds && usesAdPlaylist(activeStep);
+  const piGuestWorkflowId = !phoneCameraTest && isWorkflowRunning
+    && (!parallelRun.active || laneOfWorkflow(activeWorkflow?.id) === 'guest')
+    && activeWorkflow?.steps?.some((step, _, steps) => isGuestWaitingAd(step, steps)
+      || (step.type === 'RECOMMEND' && step.params?.ai_suggestion !== false)) ? activeWorkflow.id : null;
+  const piGuest = usePiGuestFace(piGuestWorkflowId);
   const phoneCameraTestActive = phoneCameraTest && isWorkflowRunning && activeWorkflow?.id === phoneCameraWorkflowId;
   const isRecommendationStep = activeStep?.type === 'RECOMMEND';
   const needsRecommendations = (isRecommendationStep && activeStep.params?.ai_suggestion !== false) || isAdGuestGreeting || isAdGuestTalking;
-  const phoneCameraKioskActive = !phoneCameraTest && mobileCameraAvailable && !parallelRun.active &&
+  const phoneCameraKioskActive = !phoneCameraTest && !piGuestWorkflowId && mobileCameraAvailable && !parallelRun.active &&
     (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || isAdGuestTalking || (isRecommendationStep && needsRecommendations));
   const usePhoneDemographics = phoneCameraTest || phoneCameraKioskActive;
-  const detectedAge = usePhoneDemographics ? phoneDemographics?.ageGroup : guestPresent ? guestAgeGroup : null;
-  const detectedGender = usePhoneDemographics ? phoneDemographics?.gender : guestPresent ? guestGender : null;
+  const guestProfile = piGuestWorkflowId ? piGuest.profile : usePhoneDemographics ? phoneDemographics
+    : guestPresent ? { ageGroup: guestAgeGroup, gender: guestGender } : null;
+  const detectedAge = guestProfile?.ageGroup;
+  const detectedGender = guestProfile?.gender;
   const recommendationAge = ['child', 'teen', 'young_adult', 'adult', 'middle_aged', 'senior'].includes(detectedAge) ? detectedAge : 'unknown';
   const recommendationGender = ['male', 'female'].includes(detectedGender) ? detectedGender : 'unknown';
   const recommendationLanguage = language === 'English' ? 'en-US' : 'vi-VN';
   const recommendationKey = `${recommendationLanguage}/${recommendationAge}/${recommendationGender}`;
   const [serviceRecommendations, setServiceRecommendations] = useState(null);
   const loadedRecommendations = serviceRecommendations?.key === recommendationKey ? serviceRecommendations.items : [];
-  const adGuestPresent = guestPresent || phoneGuestPresent;
+  const adGuestPresent = phoneCameraTest ? phoneGuestPresent : piGuest.present;
   const workflowSuggestions = isAdGuestTalking && !isProcessing && !isSpeaking && !isSpeechPending && !isVideoCallOpen && !isPinModalOpen
     ? loadedRecommendations : [];
   const nodeSuggestions = needsRecommendations && loadedRecommendations.length
@@ -1058,10 +1067,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const timer = setTimeout(() => {
       if (!adGuestPresentRef.current || isVideoCallOpenRef.current || isPinModalOpenRef.current) return;
       greetedAdGuestRef.current = true;
-      nextStep();
-    }, phoneGuestPresent ? 250 : 800);
+      nextStep({ type: OUTCOME.GUEST_DETECTED });
+    }, 250);
     return () => clearTimeout(timer);
-  }, [showGuestWaitAds, adGuestPresent, phoneGuestPresent, stepRun, batteryGuard.canStartGuestSession, isPinModalOpen]);
+  }, [showGuestWaitAds, adGuestPresent, stepRun, batteryGuard.canStartGuestSession, isPinModalOpen]);
 
   useEffect(() => {
     if (!isAdGuestGreeting) return undefined;
@@ -3669,9 +3678,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     <div className="w-full h-[100dvh] bg-aurora-canvas overflow-hidden font-sans select-none relative">
       {/* Màn hình Trình chiếu Quảng cáo Cloudinary (Khi rảnh rỗi hoặc nhận lệnh push từ Admin) */}
       <RobotAdPlayer
-        isOpen={showParallelAds || showGuestWaitAds || (isStandby && !isWorkflowRunning && !guestPresent)}
-        onStop={showGuestWaitAds && !phoneCameraTestActive ? stopWorkflow : undefined}
-        onClose={showGuestWaitAds ? undefined : () => {
+        isOpen={showParallelAds || showGuestAdPlaylist || (isStandby && !isWorkflowRunning && !guestPresent)}
+        onStop={showGuestAdPlaylist && !phoneCameraTestActive ? stopWorkflow : undefined}
+        onClose={showGuestAdPlaylist ? undefined : () => {
           // Xe đang đi tuyến: chạm quảng cáo là khách muốn nói chuyện, báo xe dừng
           if (showParallelAds) {
             parallelRun.requestGuest();
@@ -3680,7 +3689,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setIsStandby(false);
           resetStandbyTimer();
         }}
-        ads={showParallelAds ? parallelRun.ads : showGuestWaitAds ? adPlaylist(activeStep, activeAds) : activeAds}
+        ads={showParallelAds ? parallelRun.ads : showGuestAdPlaylist ? adPlaylist(activeStep, activeAds) : activeAds}
         pushedAd={showParallelAds || showGuestWaitAds ? null : pushedAd}
         language={language}
         guestGender={guestGender}
@@ -3691,6 +3700,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           resetStandbyTimer();
         }}
       />
+      {showGuestWaitAds && !phoneCameraTest && (
+        <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] rounded-lg bg-stone-950/85 px-3 py-2 text-xs font-medium text-white">
+          {piGuest.status === 'ready' ? 'Đang chờ khách'
+            : piGuest.status === 'loading' ? 'Đang mở camera Pi'
+            : piGuest.status === 'model_unavailable' ? 'Đang thử tải bộ nhận diện khuôn mặt'
+            : 'Camera Pi chưa có hình ảnh'}
+        </div>
+      )}
 
       {(phoneCameraTest || phoneCameraKioskActive) && (
         <PhoneCameraWorkflowTest
@@ -4398,7 +4415,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-stone-800 text-stone-300 border border-stone-700">
               BƯỚC {currentStepIndex + 1}/{totalSteps}: {activeStep?.type}
             </span>
-            <button
+            {!waitingForAdGuest && <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -4407,7 +4424,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               className="px-2.5 py-1 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-200 text-[10px] font-bold cursor-pointer transition-colors"
             >
               Tiếp
-            </button>
+            </button>}
             <button
               type="button"
               onClick={(e) => {
@@ -4425,7 +4442,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         <main className="w-full flex-1 px-16 py-[54px] flex items-center justify-center gap-16 overflow-hidden">
 
           {/* Render Workflow Kiosk Interface trực tiếp tại trung tâm màn hình robot (loại trừ wf-06-idle-promo) */}
-          {requestPhase ? null : isWorkflowRunning && activeWorkflow?.id !== 'wf-06-idle-promo' && ((activeStep?.type === 'SHOW' && !waitingForAdGuest) || activeStep?.type === 'MOVE' || activeStep?.type === 'LISTEN' || (activeStep?.type === 'COMMUNICATE' && !isWorkflowGuestTalking) || activeStep?.type === 'CREATE_REQUEST' || activeStep?.type === 'CHOICE') ? (
+          {requestPhase ? null : isWorkflowRunning && activeWorkflow?.id !== 'wf-06-idle-promo' && ((activeStep?.type === 'SHOW' && !showGuestAdPlaylist) || activeStep?.type === 'MOVE' || activeStep?.type === 'LISTEN' || (activeStep?.type === 'COMMUNICATE' && !isWorkflowGuestTalking) || activeStep?.type === 'CREATE_REQUEST' || activeStep?.type === 'CHOICE') ? (
             <div className="w-[700px] max-h-[610px] bg-white/98 backdrop-blur-2xl border-2 border-stone-200/90 rounded-3xl shadow-2xl p-4 sm:p-5 flex flex-col overflow-hidden animate-fadeIn">
               <KioskDisplayPreview
                 activeStep={activeStep}
@@ -4433,7 +4450,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 transcript={transcript}
                 isListening={isListening}
                 silenceRemaining={silenceRemaining}
-                onNextStep={nextStep}
+                waitingForGuest={waitingForAdGuest}
+                onNextStep={waitingForAdGuest ? undefined : nextStep}
                 choiceRemaining={choiceRemaining}
                 onChooseOption={chooseOption}
                 onCancelChoice={cancelChoice}

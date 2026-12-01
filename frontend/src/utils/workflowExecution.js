@@ -1,5 +1,5 @@
 import { batteryIds, endlessRouteError, laneMembers, parallelError, parallelOf, robotIds, runsForever } from './workflowLanes';
-import { isGuestWaitingAd, resolveAdGuestTalkStepIndex } from './workflowFlow';
+import { hasAdGuestSequence, isGuestWaitingAd } from './workflowFlow';
 
 export const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -13,6 +13,9 @@ export function isChargerMove(step) {
 
 export function executionError(workflow, { allowDraft = false, forSave = false } = {}) {
   const config = executionConfig(workflow.execution_config);
+  if (config.ui_start_disconnected) {
+    return forSave && allowDraft ? '' : 'Nối node Bắt đầu với một bước trước khi chạy workflow.';
+  }
   if (!['SCREEN', 'ROBOT'].includes(config.execution_mode)) return 'Chọn chế độ thực thi hợp lệ.';
   if (config.execution_mode === 'ROBOT') {
     // Parallel workflow: only the vehicle lane has to be drivable; the other lanes run on the screen.
@@ -32,8 +35,8 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
   }
   if (config.execution_mode === 'SCREEN') {
     const steps = workflow.steps || [];
-    if (steps.some((step, index) => isGuestWaitingAd(step) && resolveAdGuestTalkStepIndex(steps, index) < 0)) {
-      return 'Nối bước quảng cáo chờ khách tới Giao tiếp, có thể qua Chào hỏi và Gợi ý.';
+    if (steps.some((step, index) => isGuestWaitingAd(step, steps) && !hasAdGuestSequence(steps, index))) {
+      return 'Nối bước quảng cáo chờ khách tới Chào hỏi, Gợi ý hoặc Giao tiếp.';
     }
   }
   if (!['COUNT', 'CONTINUOUS'].includes(config.repeat_mode)) return 'Chọn chế độ lặp hợp lệ.';

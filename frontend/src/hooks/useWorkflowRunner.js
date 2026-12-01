@@ -3,6 +3,7 @@ import { guestRequestPhase, submitSystemWorkflowRequest } from '../utils/workflo
 import { isFeedbackWorkflowStep, submitWorkflowFeedback } from '../utils/workflowFeedback';
 import {
   OUTCOME,
+  canAdvanceWorkflowStep,
   getChoiceTimeoutSec,
   isCancelSpeech,
   matchChoiceFromSpeech,
@@ -50,11 +51,13 @@ export function useWorkflowRunner({
 
   const steps = activeWorkflow?.steps || [];
   const activeStep = isWorkflowRunning && currentStepIndex < steps.length ? steps[currentStepIndex] : null;
+  const waitingForGuest = Boolean(activeStep && isWaitingForGuest(activeWorkflow, activeStep));
 
   const flowRef = useRef(null);
   flowRef.current = {
     steps, index: currentStepIndex, stepRun, sessionId, roomNumber, activeStep, isWorkflowRunning,
     workflowId: activeWorkflow?.id,
+    waitingForGuest,
   };
 
   const cleanupTimers = () => {
@@ -64,7 +67,7 @@ export function useWorkflowRunner({
   };
 
   const startWorkflow = (wf, startIndex = 0) => {
-    if (!wf || !wf.steps || wf.steps.length === 0) return;
+    if (!wf?.steps?.length || wf.execution_config?.ui_start_disconnected) return;
     cleanupTimers();
     if (stopSpeaking) stopSpeaking();
     if (stopListening) stopListening();
@@ -97,7 +100,7 @@ export function useWorkflowRunner({
 
   const finishStep = (outcome = { type: OUTCOME.DONE }) => {
     const { steps: list, index, stepRun: run, activeStep: step, isWorkflowRunning: running, workflowId } = flowRef.current;
-    if (!running || feedbackEndingRunRef.current === run) return;
+    if (!running || feedbackEndingRunRef.current === run || !canAdvanceWorkflowStep(flowRef.current.waitingForGuest, outcome)) return;
     cleanupTimers();
     if (stopSpeaking) stopSpeaking();
     if (stopListening) stopListening();
@@ -121,7 +124,7 @@ export function useWorkflowRunner({
   };
 
   const nextStep = (outcome) => finishStep(
-    outcome?.type === OUTCOME.SKIP_FEEDBACK ? outcome : { type: OUTCOME.DONE },
+    [OUTCOME.SKIP_FEEDBACK, OUTCOME.GUEST_DETECTED].includes(outcome?.type) ? outcome : { type: OUTCOME.DONE },
   );
   const skipFeedback = () => {
     if (flowRef.current.activeStep?.type === 'FEEDBACK' && !feedbackSubmittingRef.current) nextStep();
@@ -253,7 +256,7 @@ export function useWorkflowRunner({
 
     if (guestRequestPhase(activeWorkflow.id, activeStep)) return;
     if (isExternalTalkStep(activeWorkflow, activeStep)) return;
-    if (isWaitingForGuest(activeWorkflow, activeStep)) return;
+    if (waitingForGuest) return;
 
     let durationMs = 5000;
     const isCommunicate = activeStep.type === 'COMMUNICATE';
@@ -389,7 +392,7 @@ export function useWorkflowRunner({
         stopListening();
       }
     };
-  }, [isWorkflowRunning, currentStepIndex, activeWorkflow?.id, stepRun]);
+  }, [isWorkflowRunning, currentStepIndex, activeWorkflow?.id, stepRun, waitingForGuest]);
 
   return {
     stepRun, guestRequest, setGuestRequest, systemRequestState,

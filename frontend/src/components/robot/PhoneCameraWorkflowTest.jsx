@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWorkflowById } from '../../services/workflowApi';
-import { isGuestWaitingAd, resolveAdGuestTalkStepIndex } from '../../utils/workflowFlow';
+import { hasAdGuestSequence, isGuestWaitingAd } from '../../utils/workflowFlow';
 import { estimateFacialDemographics } from '../../pages/admin/tabs/adminCameraHelpers';
 
 const FRAME_INTERVAL_MS = 250;
@@ -14,7 +14,7 @@ export function supportsPhoneCameraWorkflow(workflow) {
   const steps = workflow?.steps || [];
   return workflow?.is_active === true &&
     workflow.execution_config?.execution_mode === 'SCREEN' &&
-    isGuestWaitingAd(steps[0]) && resolveAdGuestTalkStepIndex(steps, 0) >= 0;
+    isGuestWaitingAd(steps[0], steps) && hasAdGuestSequence(steps, 0);
 }
 
 export function PhoneCameraWorkflowTest({ workflowId, active, canStart, onStart, onStop, onPresenceChange, onDemographicsChange }) {
@@ -38,7 +38,7 @@ export function PhoneCameraWorkflowTest({ workflowId, active, canStart, onStart,
     fetchWorkflowById(workflowId).then((result) => {
       if (!current) return;
       if (supportsPhoneCameraWorkflow(result)) setSavedWorkflow(result);
-      else setLoadError('Bật workflow kiosk có quảng cáo chờ khách nối tới Giao tiếp, có thể qua Chào hỏi và Gợi ý.');
+      else setLoadError('Bật workflow có quảng cáo chờ khách rồi nối tới Chào hỏi, Gợi ý hoặc Giao tiếp.');
     }).catch(() => {
       if (current) setLoadError('Chưa tải được workflow đã lưu. Kiểm tra trong Admin rồi tải lại trang.');
     });

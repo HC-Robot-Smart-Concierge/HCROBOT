@@ -89,7 +89,7 @@ import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../../../util
 import { WorkflowGuestRequestPanel } from './WorkflowGuestRequestPanel';
 import { useLanguage } from '../../../../context/LanguageContext';
 import { KioskChoicePrompt } from './KioskChoicePrompt';
-import { OUTCOME, findBrokenFlowLinks, getChoiceTimeoutSec, isGuestWaitingAd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
+import { OUTCOME, canAdvanceWorkflowStep, findBrokenFlowLinks, getChoiceTimeoutSec, isGuestWaitingAd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
 import {
   BATTERY_CRITICAL_PERCENT,
   BATTERY_LOW_PERCENT,
@@ -1257,7 +1257,9 @@ export const WorkflowSimulatorStudio = ({
   }, []);
 
   const activeStep = isPlaying && currentStepIndex < steps.length ? steps[currentStepIndex] : null;
-  const waitingForAdGuest = activeWorkflow?.execution_config?.execution_mode !== 'ROBOT' && isGuestWaitingAd(activeStep);
+  const waitingForAdGuest = activeWorkflow?.execution_config?.execution_mode !== 'ROBOT' && isGuestWaitingAd(activeStep, steps);
+  const waitingForAdGuestRef = useRef(false);
+  waitingForAdGuestRef.current = waitingForAdGuest;
   const showingIdlePromo = activeWorkflow?.id === 'wf-06-idle-promo' && activeStep?.type === 'SHOW';
   const promotionInterrupted = showingIdlePromo && simGuestPresent;
   const requestPhase = guestRequestPhase(activeWorkflow?.id, activeStep);
@@ -1276,6 +1278,7 @@ export const WorkflowSimulatorStudio = ({
   // Chuyen buoc ke tiep
   // outcome: { type: 'CHOSEN' | 'TIMEOUT' | 'CANCEL', optionId } cho buoc CHOICE; bo trong = xong buoc
   const handleStepFinish = useCallback((outcome) => {
+    if (!canAdvanceWorkflowStep(waitingForAdGuestRef.current, outcome)) return;
     setLinearSpeed(0);
     if (timerRef.current) clearTimeout(timerRef.current);
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
@@ -1696,13 +1699,17 @@ export const WorkflowSimulatorStudio = ({
     if (!simGuestPresent) greetedAdGuestRef.current = false;
     if (!waitingForAdGuest || isPaused || !simGuestPresent || simulatedGuestMode !== 'interacting' || greetedAdGuestRef.current) return;
     greetedAdGuestRef.current = true;
-    handleStepFinish();
+    handleStepFinish({ type: OUTCOME.GUEST_DETECTED });
   }, [waitingForAdGuest, isPaused, simGuestPresent, simulatedGuestMode, handleStepFinish]);
 
   // Bo dieu khien
   // options.keepPose: bat dau tu vi tri hien tai (kich ban ve tram sac tu chay)
   const handleStartSim = (options = {}) => {
     const keepPose = options?.keepPose === true;
+    if (activeWorkflow?.execution_config?.ui_start_disconnected) {
+      onNotify('Nối node Bắt đầu với một bước trước khi chạy workflow.', 'warning');
+      return;
+    }
     if (!steps || steps.length === 0) {
       onNotify('Kịch bản hiện tại chưa có bước thực thi nào', 'warning');
       return;
@@ -1810,7 +1817,8 @@ export const WorkflowSimulatorStudio = ({
   };
 
   const handleNextStep = () => {
-    handleStepFinish();
+    if (waitingForAdGuest && isPaused) return;
+    handleStepFinish(waitingForAdGuest ? { type: OUTCOME.GUEST_DETECTED } : undefined);
   };
 
   const handleReset = () => {
@@ -2302,11 +2310,12 @@ export const WorkflowSimulatorStudio = ({
             <button
               type="button"
               onClick={isPlaying ? handleNextStep : handleStartSim}
-              className="h-8 w-8 rounded-lg text-white flex items-center justify-center shadow-xs cursor-pointer hover:bg-[#363636] transition-colors"
+              className={`h-8 rounded-lg text-white flex items-center justify-center shadow-xs cursor-pointer hover:bg-[#363636] transition-colors ${waitingForAdGuest ? 'gap-1.5 px-2 text-xs' : 'w-8'}`}
               style={{ backgroundColor: '#262626' }}
-              title={rc(isPlaying ? 'Next step' : 'Run simulation')}
+              title={waitingForAdGuest ? 'Giả lập có khách' : rc(isPlaying ? 'Next step' : 'Run simulation')}
             >
               <SkipForward className="w-3.5 h-3.5" />
+              {waitingForAdGuest && 'Giả lập có khách'}
             </button>
 
             {/* 3. Nút Dừng hẳn mô phỏng */}

@@ -23,6 +23,7 @@ import { WorkflowSimulatorStudio } from './workflow/WorkflowSimulatorStudio';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { executionError, executionSummary } from '../../../utils/workflowExecution';
 import { repairLinks } from '../../../utils/workflowGraph';
+import { robotIds } from '../../../utils/workflowLanes';
 import { useWorkflowEditing } from './workflow/useWorkflowEditing';
 import { expandWorkflowRoutes, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { stepSetup } from '../../../utils/workflowStepSetup';
@@ -30,6 +31,13 @@ import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 import { useCurrentWorkflows, WorkflowCurrentStatus } from './workflow/WorkflowCurrentStatus';
 
 export { OTTO_STEP_TYPES };
+
+function stepsForRun(workflow) {
+  const steps = workflow.steps || [];
+  if (workflow.execution_config?.execution_mode === 'ROBOT') return steps;
+  const connected = new Set(robotIds(workflow));
+  return steps.filter((step) => step.type !== 'FOLLOW_ROUTE' || connected.has(step.step_id));
+}
 
 export const AdminWorkflowTab = () => {
   const rc = useRobotControlText();
@@ -109,13 +117,16 @@ export const AdminWorkflowTab = () => {
     const toSave = repairLinks(editingWorkflow);
     // A toast would be hidden behind the editor, so the reason is shown inside it.
     const refuse = (message) => setSaveError(message);
-    const pendingRoutes = unconfiguredRouteSteps(editingWorkflow);
-    for (const step of editingWorkflow.steps || []) {
+    const usesVehicle = toSave.execution_config.execution_mode === 'ROBOT';
+    const pendingRoutes = usesVehicle ? unconfiguredRouteSteps(toSave) : [];
+    const pendingStart = toSave.execution_config.ui_start_disconnected;
+    for (const step of usesVehicle ? toSave.steps : []) {
       if (step.type !== 'FOLLOW_ROUTE') continue;
       if (step.params?.route_id && !routes.some((r) => r.id === step.params.route_id)) { refuse('Tuyến đã chọn không còn khả dụng. Chọn lại hoặc để trống để cấu hình sau trên Map.'); return; }
       if (step.params.repeat_forever !== true && (!Number.isInteger(step.params.repeat_count) || step.params.repeat_count < 1 || step.params.repeat_count > 100)) { refuse('Số vòng của bước Đi theo tuyến phải từ 1 đến 100.'); return; }
     }
-    const configError = executionError(toSave, { allowDraft: pendingRoutes.length > 0 || !editingWorkflow.is_active, forSave: true });
+    const isDraft = pendingStart || pendingRoutes.length > 0;
+    const configError = executionError(toSave, { allowDraft: isDraft || !editingWorkflow.is_active, forSave: true });
     if (configError) {
       refuse(configError);
       return;
@@ -126,8 +137,10 @@ export const AdminWorkflowTab = () => {
     }
     try {
       setIsSaving(true);
-      await saveWorkflow(pendingRoutes.length ? { ...toSave, is_active: false } : toSave);
-      showNotification(pendingRoutes.length
+      await saveWorkflow(isDraft ? { ...toSave, is_active: false } : toSave);
+      showNotification(pendingStart
+        ? `Đã lưu bản nháp "${editingWorkflow.name}". Nối node Bắt đầu trước khi chạy.`
+        : pendingRoutes.length
         ? `Đã lưu bản nháp "${editingWorkflow.name}". Sang Physical Map → Tuyến đường, chọn workflow và bước để gán tuyến.`
         : `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`);
       setIsEditorOpen(false);
@@ -155,7 +168,7 @@ export const AdminWorkflowTab = () => {
   };
 
   const handleToggleActive = async (wf) => {
-    if (!wf.is_active && unconfiguredRouteSteps(wf).length) {
+    if (!wf.is_active && wf.execution_config?.execution_mode === 'ROBOT' && unconfiguredRouteSteps(wf).length) {
       showNotification('Workflow còn bước chưa có tuyến. Sang Physical Map → Tuyến đường để cấu hình tham số trước khi bật.');
       return;
     }
@@ -171,7 +184,8 @@ export const AdminWorkflowTab = () => {
     const error = executionError(wf);
     if (error) { showNotification(error); return false; }
     if (!wf.steps?.length) { showNotification('Thêm ít nhất một bước trước khi chạy workflow.'); return false; }
-    const index = wf.steps.findIndex((step) => !stepSetup(step, routes).ready);
+    const steps = stepsForRun(wf);
+    const index = wf.steps.findIndex((step) => steps.includes(step) && !stepSetup(step, routes).ready);
     if (index >= 0) {
       showNotification(`Bước ${index + 1} cần cấu hình: ${stepSetup(wf.steps[index], routes).issues.join(' ')}`);
       return false;
@@ -181,7 +195,7 @@ export const AdminWorkflowTab = () => {
 
   const handleTestRun = (wf) => {
     if (!hasRunConfiguration(wf)) return;
-    try { setSimulatingWorkflow(expandWorkflowRoutes(wf, routes)); setActiveView('simulator'); }
+    try { setSimulatingWorkflow(expandWorkflowRoutes({ ...wf, steps: stepsForRun(wf) }, routes)); setActiveView('simulator'); }
     catch (err) { showNotification(err.message); }
   };
 
@@ -339,7 +353,7 @@ export const AdminWorkflowTab = () => {
                       {wf.description || 'Chưa có mô tả chi tiết'}
                     </p>
                     <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf)}</p>
-                    {unconfiguredRouteSteps(wf).length > 0 && <p className="mt-1 text-[11px] text-amber-800">Bản nháp · Chờ gán tuyến cho {unconfiguredRouteSteps(wf).length} bước tại Physical Map.</p>}
+                    {wf.execution_config?.execution_mode === 'ROBOT' && unconfiguredRouteSteps(wf).length > 0 && <p className="mt-1 text-[11px] text-amber-800">Bản nháp · Chờ gán tuyến cho {unconfiguredRouteSteps(wf).length} bước tại Physical Map.</p>}
 
                     {/* Steps Pipeline Preview */}
                     <div className="mt-3 pt-2.5 border-t flex items-center justify-between text-xs" style={{ borderColor: '#BFBFBD' }}>
@@ -384,10 +398,10 @@ export const AdminWorkflowTab = () => {
                         onClick={() => handleDispatchToRobot(wf)}
                         className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs"
                         style={{ backgroundColor: '#262626', borderColor: '#262626', color: '#FFFFFF' }}
-                        title={wf.execution_config?.execution_mode === 'ROBOT' ? 'Tạo lượt chạy trên xe thật' : 'Gửi kịch bản tới màn hình Robot'}
+                        title={wf.execution_config?.execution_mode === 'ROBOT' ? 'Chạy workflow trên xe thật' : 'Chạy workflow trên màn hình robot'}
                       >
                         <Send className="w-3 h-3" />
-                        <span>{wf.execution_config?.execution_mode === 'ROBOT' ? 'Chạy xe thật' : 'Gửi màn hình'}</span>
+                        <span>Chạy workflow</span>
                       </button>
                     </div>
 

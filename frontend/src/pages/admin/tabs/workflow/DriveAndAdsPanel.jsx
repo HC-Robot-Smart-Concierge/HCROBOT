@@ -19,19 +19,7 @@ export function DriveAndAdsPanel({ workflow, onWorkflowChange, onSelect = () => 
   const parallel = parallelOf(workflow);
   const config = executionConfig(workflow.execution_config);
   const routeSteps = steps.filter((step) => step.type === 'FOLLOW_ROUTE');
-  const mode = <label className="block space-y-1"><b className="block text-stone-900">Chạy trên</b>
-    <select aria-label="Workflow chạy trên" value={config.execution_mode} className="w-full rounded-lg border border-blue-300 bg-white px-2 py-1.5"
-      onChange={(e) => onWorkflowChange({ ...workflow, execution_config: { ...config, execution_mode: e.target.value } })}>
-      <option value="ROBOT">Xe thật (kèm màn hình)</option>
-      <option value="SCREEN">Chỉ màn hình robot</option>
-    </select></label>;
-  if (config.execution_mode !== 'ROBOT') {
-    return <section aria-label="Thiết lập nhanh" className="rounded-xl border border-blue-300 bg-blue-50 p-4 space-y-3 text-xs">
-      <h4 className="flex items-center gap-1.5 text-sm font-bold text-blue-900"><Settings2 className="w-4 h-4" />Thiết lập nhanh</h4>
-      {mode}
-      <p className="text-blue-900">Chạy song song, chạy hoài và nhánh pin yếu dùng cho Xe thật.</p>
-    </section>;
-  }
+  if (config.execution_mode !== 'ROBOT') return null;
 
   const setForever = (stepId, value) => onWorkflowChange({ ...workflow, steps: steps.map((step) => (
     step.step_id === stepId ? { ...step, params: { ...step.params, repeat_forever: value, open_end: undefined } } : step)) });
@@ -57,7 +45,6 @@ export function DriveAndAdsPanel({ workflow, onWorkflowChange, onSelect = () => 
 
   return <section aria-label="Thiết lập nhanh" className="rounded-xl border border-blue-300 bg-blue-50 p-4 space-y-3 text-xs">
     <h4 className="flex items-center gap-1.5 text-sm font-bold text-blue-900"><Settings2 className="w-4 h-4" />Thiết lập nhanh</h4>
-    {mode}
     <Switch label="Phát quảng cáo khi xe chạy" checked={Boolean(parallel)} disabled={!routeSteps.length} onChange={toggleAds}
       hint={routeSteps.length ? 'Màn hình robot phát quảng cáo đang bật, lặp đến khi xe xong.' : 'Thêm bước Đi theo tuyến trước.'} />
     <Switch label="Gặp khách thì dừng nói chuyện" checked={Boolean(parallel?.guest_step_id)} disabled={!parallel} onChange={toggleGuest}

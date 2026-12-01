@@ -15,7 +15,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { RoomPinModal } from './RoomPinModal';
+import { RoomPinModal, getRoomPinPrompt } from './RoomPinModal';
 import { MenuVoiceButton, MenuVoiceSubtitle } from './MenuVoiceBar';
 import { useMenuVoiceInteraction } from '../../hooks/useMenuVoiceInteraction';
 import { isMenuConfirmVoice, matchBellmanVoiceCommand } from '../../utils/menuVoiceAssistant';
@@ -30,7 +30,7 @@ export const BELL_SERVICE_OPTIONS = [
     icon: ArrowUpFromLine,
     nameVi: 'Mang hành lý lên phòng',
     nameEn: 'Bring luggage to room',
-    descVi: 'Bellman mang hành lý từ sảnh hoặc xe lên tận phòng.',
+    descVi: 'Nhân viên hành lý mang hành lý từ sảnh hoặc xe lên tận phòng.',
     descEn: 'A bellman brings your bags from the lobby or car to your room.',
   },
   {
@@ -39,7 +39,7 @@ export const BELL_SERVICE_OPTIONS = [
     icon: ArrowDownToLine,
     nameVi: 'Lấy hành lý xuống sảnh',
     nameEn: 'Take luggage down to lobby',
-    descVi: 'Khi trả phòng hoặc ra xe, Bellman lên phòng lấy hành lý xuống.',
+    descVi: 'Khi trả phòng hoặc ra xe, nhân viên lên phòng lấy hành lý xuống.',
     descEn: 'At check-out or departure, a bellman collects your bags from the room.',
   },
   {
@@ -48,7 +48,7 @@ export const BELL_SERVICE_OPTIONS = [
     icon: Luggage,
     nameVi: 'Gửi giữ hành lý',
     nameEn: 'Store luggage',
-    descVi: 'Giữ hành lý miễn phí tại quầy Bellman trước khi nhận hoặc sau khi trả phòng.',
+    descVi: 'Giữ hành lý miễn phí tại quầy hành lý trước khi nhận hoặc sau khi trả phòng.',
     descEn: 'Free luggage storage at the Bell desk before check-in or after check-out.',
   },
   {
@@ -57,7 +57,7 @@ export const BELL_SERVICE_OPTIONS = [
     icon: ArchiveRestore,
     nameVi: 'Lấy lại hành lý đã gửi',
     nameEn: 'Retrieve stored luggage',
-    descVi: 'Bellman lấy hành lý đã gửi và giao cho quý khách.',
+    descVi: 'Nhân viên lấy lại hành lý đã gửi và giao cho quý khách.',
     descEn: 'A bellman brings back the bags you stored with us.',
   },
   {
@@ -102,18 +102,18 @@ export const bellRequestMessage = (result, isEn) => {
   const isRoomMove = result?.bell_service === 'room_move';
   return isEn
     ? `Your request "${label}" for Room ${room} has been sent to the Bell team (ticket #${code}).${isRoomMove ? ' Front Desk will confirm your new room.' : ''}`
-    : `Dạ yêu cầu "${label}" của Phòng ${room} đã được gửi tới bộ phận Bellman, mã phiếu #${code}.${isRoomMove ? ' Lễ tân sẽ xác nhận phòng mới với quý khách.' : ''}`;
+    : `Dạ yêu cầu "${label}" của Phòng ${room} đã được gửi tới bộ phận Hành lý, mã phiếu #${code}.${isRoomMove ? ' Lễ tân sẽ xác nhận phòng mới với quý khách.' : ''}`;
 };
 
 const statusBadge = (status, isEn) => {
   const s = (status || '').toLowerCase();
   if (s === 'completed' || s === 'resolved' || s === 'done') {
-    return { cls: 'bg-emerald-900/60 text-emerald-200 border-emerald-700/60', label: isEn ? 'Completed' : 'Đã hoàn tất' };
+    return { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: isEn ? 'Completed' : 'Đã hoàn tất' };
   }
   if (s === 'in progress' || s === 'assigned') {
-    return { cls: 'bg-blue-900/60 text-blue-200 border-blue-700/60', label: isEn ? 'On the way' : 'Đang xử lý' };
+    return { cls: 'bg-stone-100 text-stone-800 border-stone-300', label: isEn ? 'On the way' : 'Đang xử lý' };
   }
-  return { cls: 'bg-stone-800 text-stone-300 border-stone-700', label: isEn ? 'Pending' : 'Chờ tiếp nhận' };
+  return { cls: 'bg-[#F5F2EB] text-stone-600 border-[#E3DFD5]', label: isEn ? 'Pending' : 'Chờ tiếp nhận' };
 };
 
 export const RobotBellmanMenuScreen = ({
@@ -258,14 +258,14 @@ export const RobotBellmanMenuScreen = ({
         if (!effectiveRoom) {
           setPendingLostFoundText(cmd.rawText);
           setIsRoomPickerOpen(true);
-          announce(isEn ? 'Please select your room number so I can submit your lost item report.' : 'Quý khách vui lòng chọn số phòng để em gửi báo cáo đồ thất lạc tới bộ phận Bellman nhé ạ.');
+          announce(isEn ? 'Please select your room number so I can submit your lost item report.' : 'Quý khách vui lòng chọn số phòng để em gửi báo cáo đồ thất lạc tới bộ phận Hành lý nhé ạ.');
           return true;
         }
         if (!effectiveAuth) {
           setPendingLostFoundText(cmd.rawText);
           setPinActionTarget('submit');
           setIsPinModalOpen(true);
-          announce(isEn ? `Please enter the PIN for room ${effectiveRoom} to submit your lost & found report.` : `Quý khách vui lòng nhập mã PIN phòng ${effectiveRoom} để gửi báo cáo thất lạc ạ.`, { relisten: false });
+          announce(getRoomPinPrompt(effectiveRoom, isEn), { relisten: false });
           return true;
         }
         submitLostFoundVoice(effectiveRoom, cmd.rawText);
@@ -284,7 +284,7 @@ export const RobotBellmanMenuScreen = ({
           announce(
             isEn
               ? `Selected "${label}" (${cmd.bagCount || 1} bag). Say Confirm or tap Send Request.`
-              : `Dạ em đã chọn dịch vụ "${label}" (${cmd.bagCount || 1} kiện). Quý khách nói Xác nhận hoặc chạm Gửi yêu cầu để chuyển bộ phận Bellman ạ.`
+              : `Dạ em đã chọn dịch vụ "${label}" (${cmd.bagCount || 1} kiện). Quý khách nói Xác nhận hoặc chạm Gửi yêu cầu để chuyển bộ phận Hành lý ạ.`
           );
         }
         return true;
@@ -457,7 +457,7 @@ export const RobotBellmanMenuScreen = ({
       <main className="flex-1 flex flex-col h-full min-w-0 bg-[#F5F2EB]">
         <header className="h-12 sm:h-14 px-3 sm:px-5 pr-[max(0.75rem,env(safe-area-inset-right,0px))] border-b border-[#E3DFD5] flex items-center justify-between shrink-0 gap-2">
           <h1 className="text-xs sm:text-sm font-black text-stone-900 truncate min-w-0">
-            {isEn ? 'Luggage & Bell Services' : 'Hành Lý & Bellman'}
+            {isEn ? 'Luggage & Bell Services' : 'Hỗ Trợ Hành Lý & Chuyển Phòng'}
           </h1>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -657,35 +657,39 @@ export const RobotBellmanMenuScreen = ({
         </div>
       )}
 
-      {/* 4. MODAL TRA CỨU TIẾN ĐỘ */}
+      {/* 4. MODAL TRA CỨU TIẾN ĐỘ (KIOSK LIGHT THEME) */}
       {isStatusModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={() => setIsStatusModalOpen(false)}
         >
           <div
-            className="w-full max-w-sm sm:max-w-md max-h-[calc(100dvh-1.5rem)] bg-stone-900 border border-stone-800 text-stone-100 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3"
+            className="w-full max-w-sm sm:max-w-md max-h-[calc(100dvh-1.5rem)] bg-white border border-[#E3DFD5] text-stone-900 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-stone-800 pb-2.5">
+            <div className="flex items-center justify-between border-b border-[#E3DFD5] pb-2.5">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-stone-300" />
-                <h3 className="text-xs sm:text-sm font-bold">{isEn ? 'Bellman Request Status' : 'Tiến Độ Yêu Cầu Bellman'}</h3>
+                <div className="w-7 h-7 rounded-lg bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0">
+                  <Clock className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="text-xs sm:text-sm font-bold text-stone-900">
+                  {isEn ? 'Luggage Request Status' : 'Tiến Độ Yêu Cầu Hành Lý'}
+                </h3>
               </div>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   disabled={isLoadingStatus}
                   onClick={() => loadRoomStatus(targetRoom)}
-                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-stone-200"
+                  className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 hover:text-stone-900 cursor-pointer"
                   title={isEn ? 'Refresh' : 'Làm mới'}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStatus ? 'animate-spin text-stone-200' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStatus ? 'animate-spin text-stone-900' : ''}`} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsStatusModalOpen(false)}
-                  className="p-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-stone-200"
+                  className="p-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 hover:text-stone-900 cursor-pointer"
                   title={isEn ? 'Close' : 'Đóng'}
                 >
                   <X className="w-4 h-4" />
@@ -693,32 +697,32 @@ export const RobotBellmanMenuScreen = ({
               </div>
             </div>
 
-            <p className="text-xs text-stone-400">
-              {isEn ? 'Room' : 'Phòng'} <strong className="text-stone-100">{targetRoom}</strong>
+            <p className="text-xs text-stone-500">
+              {isEn ? 'Room' : 'Phòng'} <strong className="text-stone-900">{targetRoom}</strong>
             </p>
 
             <div className="min-h-0 overflow-y-auto space-y-2 custom-scrollbar pr-1">
               {isLoadingStatus ? (
-                <div className="p-8 text-center text-xs text-stone-400">
-                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-stone-300" />
-                  <p>{isEn ? 'Checking with the Bell team...' : 'Đang kiểm tra với bộ phận Bellman...'}</p>
+                <div className="p-8 text-center text-xs text-stone-500">
+                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-stone-400" />
+                  <p>{isEn ? 'Checking with the Bell team...' : 'Đang kiểm tra với bộ phận Hành lý...'}</p>
                 </div>
               ) : !statusData?.requests?.length ? (
-                <div className="p-8 text-center text-xs text-stone-400 bg-stone-800/40 rounded-2xl border border-stone-800">
-                  <Luggage className="w-6 h-6 text-stone-500 mx-auto mb-2 opacity-60" />
-                  <p className="font-semibold text-stone-300">
-                    {isEn ? `No Bellman requests for Room ${targetRoom}` : `Phòng ${targetRoom} chưa có yêu cầu Bellman nào`}
+                <div className="p-8 text-center text-xs text-stone-500 bg-[#FAF8F5] rounded-2xl border border-[#E3DFD5]">
+                  <Luggage className="w-6 h-6 text-stone-400 mx-auto mb-2" />
+                  <p className="font-semibold text-stone-700">
+                    {isEn ? `No luggage requests for Room ${targetRoom}` : `Phòng ${targetRoom} chưa có yêu cầu hỗ trợ hành lý nào`}
                   </p>
                 </div>
               ) : (
                 statusData.requests.map((req) => {
                   const badge = statusBadge(req.status, isEn);
                   return (
-                    <article key={req.id || req.ticket_code} className="p-3 rounded-2xl border border-stone-800 bg-stone-800/60 space-y-1">
+                    <article key={req.id || req.ticket_code} className="p-3 rounded-2xl border border-[#E3DFD5] bg-[#FAF8F5] space-y-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-[10px] font-mono font-bold text-stone-400">#{req.ticket_code}</span>
-                          <h4 className="text-xs sm:text-sm font-bold text-stone-100 break-words">
+                          <span className="text-[10px] font-mono font-bold text-stone-500">#{req.ticket_code}</span>
+                          <h4 className="text-xs sm:text-sm font-bold text-stone-900 break-words">
                             {bellServiceLabel(req.bell_service, isEn)}
                           </h4>
                         </div>
@@ -727,11 +731,11 @@ export const RobotBellmanMenuScreen = ({
                         </span>
                       </div>
                       {req.description && (
-                        <p className="text-[10px] sm:text-[11px] text-stone-300 break-words">{req.description}</p>
+                        <p className="text-[10px] sm:text-[11px] text-stone-600 break-words">{req.description}</p>
                       )}
-                      <p className="text-[10px] text-stone-400">
-                        {isEn ? 'Bellman:' : 'Nhân viên:'}{' '}
-                        <strong className="text-stone-200">{req.assigned_to || (isEn ? 'Bell team' : 'Đội Bellman')}</strong>
+                      <p className="text-[10px] text-stone-500">
+                        {isEn ? 'Assigned:' : 'Phụ trách:'}{' '}
+                        <strong className="text-stone-800">{req.assigned_to || (isEn ? 'Bell team' : 'Bộ phận Hành lý')}</strong>
                       </p>
                     </article>
                   );
@@ -742,7 +746,7 @@ export const RobotBellmanMenuScreen = ({
             <button
               type="button"
               onClick={() => setIsStatusModalOpen(false)}
-              className="w-full py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold cursor-pointer"
             >
               {isEn ? 'Back to Menu' : 'Quay lại danh mục'}
             </button>
@@ -813,7 +817,13 @@ export const RobotBellmanMenuScreen = ({
       {isPinModalOpen && (
         <RoomPinModal
           isOpen={isPinModalOpen}
-          onClose={() => {
+          language={language}
+          speak={speak}
+          suppressInitialSpeech={Boolean(pendingLostFoundText)}
+          onClose={(reason) => {
+            if (reason === 'manual' && typeof onStopSpeaking === 'function') {
+              onStopSpeaking();
+            }
             setIsPinModalOpen(false);
             setPendingLostFoundText(null);
           }}
@@ -825,7 +835,7 @@ export const RobotBellmanMenuScreen = ({
           pendingAction={pinActionTarget === 'status' ? 'query_service_status' : 'bellman'}
           pendingItems={
             pinActionTarget === 'status'
-              ? isEn ? 'Check Bellman request status' : 'Tra cứu tiến độ yêu cầu Bellman'
+              ? isEn ? 'Check luggage request status' : 'Tra cứu tiến độ yêu cầu hành lý'
               : pendingLostFoundText || (selected ? (isEn ? selected.nameEn : selected.nameVi) : isEn ? 'Luggage assistance' : 'Hỗ trợ hành lý')
           }
           onVerifiedSuccess={(res, room) => {

@@ -15,7 +15,7 @@ export const EmotionAssistanceModal = ({
   autoCloseSeconds = 15,
 }) => {
   const [countdown, setCountdown] = useState(autoCloseSeconds);
-  const isEn = language === 'English';
+  const isEn = language === 'English' || language === 'EN';
 
   useEffect(() => {
     if (!isOpen) {
@@ -90,19 +90,19 @@ export const EmotionAssistanceModal = ({
               className="text-base sm:text-lg font-bold tracking-tight leading-snug"
               style={{ color: '#262626' }}
             >
-              {isEn ? 'Need Concierge Assistance?' : 'Quý Khách Cần Hỗ Trợ?'}
+              {isEn ? 'Need Staff Assistance?' : 'Quý Khách Cần Hỗ Trợ?'}
             </h3>
             <p className="text-xs font-normal leading-relaxed mt-0.5" style={{ color: '#555555' }}>
               {isEn
-                ? 'Rora noticed you might be experiencing trouble. Would you like to call Concierge staff?'
-                : 'Rora nhận thấy quý khách có thể đang gặp bất tiện. Quý khách có cần gọi nhân viên Concierge hỗ trợ không ạ?'}
+                ? 'Rora noticed you might be experiencing trouble. Would you like to connect with our support staff?'
+                : 'Rora nhận thấy quý khách có thể đang gặp bất tiện. Quý khách có cần kết nối trực tiếp với nhân viên hỗ trợ không ạ?'}
             </p>
           </div>
         </div>
 
         {/* Lua chon tuong tac (Touch Options) */}
         <div className="flex flex-col gap-2.5 pt-1">
-          {/* Nút Gọi Concierge (Primary action - Den he thong) */}
+          {/* Nút Gọi Nhân Viên Hỗ Trợ (Primary action - Den he thong) */}
           <button
             type="button"
             onClick={handleConfirm}
@@ -115,7 +115,7 @@ export const EmotionAssistanceModal = ({
               </div>
               <div className="text-left">
                 <div className="font-bold leading-tight text-white">
-                  {isEn ? 'Call Concierge Staff' : 'Gọi Nhân Viên Concierge'}
+                  {isEn ? 'Call Support Staff' : 'Gọi Nhân Viên Hỗ Trợ'}
                 </div>
                 <div className="text-[11px] text-stone-300 font-normal">
                   {isEn ? 'Connect directly to support desk' : 'Kết nối trực tiếp hỗ trợ ngay'}

@@ -107,7 +107,7 @@ export const RobotFacilitiesModal = ({
       setSelectedCategory(cats[0] || allLabel);
     } catch (err) {
       setLoadError(
-        err?.message || (isEn ? 'Unable to load Knowledge Base.' : 'Không thể tải dữ liệu từ Knowledge Base.')
+        err?.message || (isEn ? 'Unable to load hotel facilities.' : 'Không thể tải danh sách tiện ích khách sạn.')
       );
       setFacilities([]);
     } finally {
@@ -213,12 +213,6 @@ export const RobotFacilitiesModal = ({
             <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-stone-900 whitespace-nowrap">
               {isEn ? 'Hotel Facilities' : 'Tiện Ích 5 Sao'}
             </h3>
-            <span
-              className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-stone-200 text-stone-700 border border-stone-300"
-              title={sourceFile || 'Knowledge Base'}
-            >
-              KB
-            </span>
           </div>
         </div>
 
@@ -275,7 +269,7 @@ export const RobotFacilitiesModal = ({
         <div className="flex-1 flex flex-col items-center justify-center gap-2.5 text-stone-600">
           <Loader2 className="w-7 h-7 animate-spin text-stone-700" />
           <p className="text-xs font-bold">
-            {isEn ? 'Loading facilities from Knowledge Base...' : 'Đang tải tiện ích từ Knowledge Base...'}
+            {isEn ? 'Loading hotel facilities...' : 'Đang tải danh sách tiện ích...'}
           </p>
         </div>
       ) : loadError ? (
@@ -440,8 +434,8 @@ export const RobotFacilitiesModal = ({
                 {isAskingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                 <span>
                   {isAskingAI
-                    ? (isEn ? 'Rora AI is reading Knowledge Base...' : 'Rora AI đang tổng hợp từ Knowledge Base...')
-                    : (isEn ? 'Rora AI Answer (from Knowledge Base)' : 'Phản hồi từ Rora AI (Knowledge Base)')}
+                    ? (isEn ? 'Rora is preparing details...' : 'Rora đang tổng hợp thông tin...')
+                    : (isEn ? 'Rora Assistant' : 'Thông tin từ Rora')}
                 </span>
               </div>
               {aiAnswer && (
@@ -544,12 +538,12 @@ export const RobotFacilitiesModal = ({
       {/* Footer */}
       <div className="pt-1.5 border-t border-[#E3DFD5] flex items-center justify-between text-[10px] text-stone-600 shrink-0">
         <span className="font-bold text-stone-700">
-          Aurora Grand Hotel · {sourceFile ? `Knowledge Base (${sourceFile})` : 'Knowledge Base'}
+          {isEn ? 'Aurora Grand Hotel · Guest Directory' : 'Aurora Grand Hotel · Cẩm nang tiện ích'}
         </span>
         <span className="text-stone-500 font-medium hidden sm:inline">
           {isEn
-            ? `Auto-closes in ${autoCloseSeconds}s · Tap a card for AI details`
-            : `Tự đóng sau ${autoCloseSeconds}s · Chạm thẻ để xem chi tiết & hỏi AI`}
+            ? `Auto-closes in ${autoCloseSeconds}s · Tap a card for details`
+            : `Tự đóng sau ${autoCloseSeconds}s · Chạm thẻ để xem chi tiết`}
         </span>
       </div>
     </div>

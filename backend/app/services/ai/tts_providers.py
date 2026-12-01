@@ -176,7 +176,12 @@ async def synthesize_edge_tts_detailed(
     max_attempts = 2
     per_attempt_timeout = max(0.02, float(attempt_timeout)) if attempt_timeout is not None else 16.0
 
-    chunks = split_text_for_edge_tts(clean_text, max_chars=140)
+    chunks = [
+        c for c in split_text_for_edge_tts(clean_text, max_chars=800)
+        if re.search(r"[^\W_]", c, re.UNICODE)
+    ]
+    if not chunks:
+        return None, "TTS_INPUT_EMPTY", "Cleaned text has no speakable characters"
 
     for attempt in range(max_attempts):
         current_voice = voice
@@ -197,8 +202,10 @@ async def synthesize_edge_tts_detailed(
                 )
             else:
                 async def _synth_all_chunks() -> bytes:
-                    tasks = [
-                        _collect_edge_audio(
+                    # Synthesize sequentially to avoid concurrent Microsoft EdgeTTS NoAudioReceived throttling
+                    parts: list[bytes] = []
+                    for chunk in chunks:
+                        part_bytes = await _collect_edge_audio(
                             _edge_tts.Communicate(
                                 chunk,
                                 current_voice,
@@ -206,10 +213,8 @@ async def synthesize_edge_tts_detailed(
                                 volume=selected_volume,
                             )
                         )
-                        for chunk in chunks
-                    ]
-                    results = await asyncio.gather(*tasks)
-                    return b"".join(results)
+                        parts.append(part_bytes)
+                    return b"".join(parts)
 
                 audio_bytes = await asyncio.wait_for(
                     _synth_all_chunks(),

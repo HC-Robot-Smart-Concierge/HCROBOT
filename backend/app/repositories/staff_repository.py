@@ -132,7 +132,7 @@ class StaffRepository(BaseRepository[Staff]):
             select(Department)
             .options(
                 selectinload(Department.accounts),
-                selectinload(Department.service_types),
+                selectinload(Department.service_types).selectinload(ServiceType.department),
             )
             .order_by(Department.code)
         )
@@ -148,7 +148,7 @@ class StaffRepository(BaseRepository[Staff]):
             select(Department)
             .options(
                 selectinload(Department.accounts),
-                selectinload(Department.service_types),
+                selectinload(Department.service_types).selectinload(ServiceType.department),
             )
             .where(
                 or_(

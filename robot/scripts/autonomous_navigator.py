@@ -87,17 +87,18 @@ SPAWN_Y = 9.6
 SPAWN_YAW = -math.pi / 2
 
 # Danh sach toan bo 9 Model Marker chuan trong Gazebo
-ALL_GAZEBO_MARKERS = [
-    'wp_marker_standby',
-    'wp_marker_charger',
-    'wp_marker_frontdesk',
-    'wp_marker_entrance',
-    'wp_marker_elevator',
-    'wp_marker_restrooms',
-    'wp_marker_emergency',
-    'wp_marker_lounge',
-    'wp_marker_staff',
-]
+GAZEBO_WAYPOINT_MODELS = {
+    'ROBOT_STANDBY': 'wp_marker_standby',
+    'CHARGER_STATION': 'wp_marker_charger',
+    'FRONT_DESK': 'wp_marker_frontdesk',
+    'MAIN_ENTRANCE': 'wp_marker_entrance',
+    'ELEVATOR': 'wp_marker_elevator',
+    'RESTROOMS': 'wp_marker_restrooms',
+    'STAIRS': 'wp_marker_emergency',
+    'LOBBY_LOUNGE': 'wp_marker_lounge',
+    'STAFF_ONLY': 'wp_marker_staff',
+}
+SIMULATOR_MAP_QUERY = '?map_id=simulator-lobby'
 
 
 class AutonomousNavigator(Node):
@@ -119,17 +120,20 @@ class AutonomousNavigator(Node):
 
         # Quản lý Vùng Chức Năng (Keep-out, Speed Limit, No-Stop)
         self.zones = [dict(z) for z in DEFAULT_HOTEL_ZONES]
-        self.zone_sub = self.create_subscription(String, '/hotel_zones', self.zones_callback, 10)
+        self.zone_sub = self.create_subscription(String, '/simulator/hotel_zones', self.zones_callback, 10)
         self.zone_telemetry_pub = self.create_publisher(String, '/zone_telemetry', 10)
         self.zone_marker_pub = self.create_publisher(MarkerArray, '/zone_markers', 10)
         self.waypoint_marker_pub = self.create_publisher(MarkerArray, '/waypoint_markers', 10)
-        self.waypoint_sub = self.create_subscription(String, '/hotel_waypoints', self.waypoints_callback, 10)
+        self.waypoint_sub = self.create_subscription(String, '/simulator/hotel_waypoints', self.waypoints_callback, 10)
         self.last_zone_telemetry_time = 0.0
         self.last_speed_zone_log_id = None
         self.no_stop_stop_detected = 0.0
         self.zone_violation_msg = None
         self.clearing_no_stop = False
         self.marker_timer = self.create_timer(1.0, self.publish_all_markers)
+        self.received_live_zones = False
+        self.received_live_waypoints = False
+        self.waypoint_sync_lock = threading.Lock()
         self.fetch_backend_zones_async()
         self.fetch_backend_waypoints_async()
         
@@ -193,6 +197,7 @@ class AutonomousNavigator(Node):
         try:
             data = json.loads(msg.data)
             if isinstance(data, list):
+                self.received_live_zones = True
                 self.zones = data
                 self.get_logger().info(f"[ĐỒNG BỘ ZONES] Nhận {len(self.zones)} vùng chức năng từ Web!")
                 self.publish_zone_markers()
@@ -202,15 +207,14 @@ class AutonomousNavigator(Node):
     def fetch_backend_waypoints_async(self):
         def _fetch():
             try:
-                req = urllib.request.Request("http://127.0.0.1:8000/api/v1/map/waypoints", headers={'User-Agent': 'HC-Robot-Nav'})
+                req = urllib.request.Request("http://127.0.0.1:8000/api/v1/map/waypoints" + SIMULATOR_MAP_QUERY, headers={'User-Agent': 'HC-Robot-Nav'})
                 with urllib.request.urlopen(req, timeout=2.0) as resp:
                     if resp.status == 200:
                         data = json.loads(resp.read().decode('utf-8'))
-                        if isinstance(data, list) and len(data) > 0:
-                            msg = String()
-                            msg.data = json.dumps(data)
-                            self.waypoints_callback(msg)
-                            self.get_logger().info(f"[WAYPOINTS CSDL] Đã tải và đồng bộ thành công {len(data)} điểm mốc từ Backend!")
+                        if isinstance(data, list):
+                            with self.waypoint_sync_lock:
+                                if not self.received_live_waypoints:
+                                    self.apply_waypoints(data)
             except Exception:
                 pass
         t = threading.Thread(target=_fetch, daemon=True)
@@ -219,11 +223,11 @@ class AutonomousNavigator(Node):
     def fetch_backend_zones_async(self):
         def _fetch():
             try:
-                req = urllib.request.Request("http://127.0.0.1:8000/api/v1/map/zones", headers={'User-Agent': 'HC-Robot-Nav'})
+                req = urllib.request.Request("http://127.0.0.1:8000/api/v1/map/zones" + SIMULATOR_MAP_QUERY, headers={'User-Agent': 'HC-Robot-Nav'})
                 with urllib.request.urlopen(req, timeout=2.0) as resp:
                     if resp.status == 200:
                         data = json.loads(resp.read().decode('utf-8'))
-                        if isinstance(data, list) and len(data) > 0:
+                        if isinstance(data, list) and not self.received_live_zones:
                             self.zones = data
                             self.get_logger().info(f"[ZONES CSDL] Đã tải thành công {len(self.zones)} vùng từ Backend!")
                             self.publish_zone_markers()
@@ -367,42 +371,6 @@ class AutonomousNavigator(Node):
 
         self.waypoint_marker_pub.publish(ma)
 
-    def get_gazebo_model_name(self, wp_id, name, wp_type):
-        """Map tu ID / Ten sang ten Model trong file hotel_room.world de set_pose."""
-        id_str = str(wp_id or "").lower()
-        name_str = str(name or "").lower()
-        type_str = str(wp_type or "").upper()
-
-        # 1. Charger / Tram sac
-        if 'charger' in id_str or 'sạc' in name_str or 'sac' in name_str or 'charger' in name_str or 'dock' in name_str or type_str in ('CHARGER', 'DOCKING_TARGET'):
-            return 'wp_marker_charger'
-        # 2. Lounge / Sofa / Khach cho (Uu tien truoc Standby vi Sofa khach cho co chu 'cho')
-        if 'lounge' in id_str or 'sofa' in name_str or 'sofa' in id_str or 'lounge' in name_str or 'khách chờ' in name_str or 'khach cho' in name_str:
-            return 'wp_marker_lounge'
-        # 3. Reception / Le tan
-        if 'front_desk' in id_str or 'lễ tân' in name_str or 'le tan' in name_str or 'tiếp tân' in name_str or 'tiep tan' in name_str or 'front desk' in name_str or 'reception' in name_str:
-            return 'wp_marker_frontdesk'
-        # 4. Entrance / Cua chinh / Cua ra vao
-        if 'entrance' in id_str or 'cửa' in name_str or 'cua' in name_str or 'door' in name_str or 'gate' in name_str or 'main' in name_str:
-            return 'wp_marker_entrance'
-        # 5. Elevator / Thang may
-        if 'elevator' in id_str or 'thang máy' in name_str or 'thang may' in name_str or 'lift' in name_str:
-            return 'wp_marker_elevator'
-        # 6. Restrooms / WC / Toilet
-        if 'restroom' in id_str or 'wc' in name_str or 'vệ sinh' in name_str or 've sinh' in name_str or 'toilet' in name_str or 'toilet' in id_str:
-            return 'wp_marker_restrooms'
-        # 7. Emergency Exit / Thoat hiem
-        if 'stair' in id_str or 'emergency' in id_str or 'thoát hiểm' in name_str or 'thoat hiem' in name_str:
-            return 'wp_marker_emergency'
-        # 8. Staff / Phong noi bo
-        if 'staff' in id_str or 'nội bộ' in name_str or 'noi bo' in name_str:
-            return 'wp_marker_staff'
-        # 9. Standby / Diem cho / Park
-        if 'standby' in id_str or 'chờ' in name_str or 'cho' in name_str or 'đỗ' in name_str or 'do' in name_str or 'standby' in name_str or 'park' in id_str or tp_s in ('PARK', 'PARKING_SPOT'):
-            return 'wp_marker_standby'
-
-        return None
-
     def sync_gazebo_marker_pose(self, model_name, x, y, z=0.01):
         """Goi truc tiep dich vu Gazebo set_pose de di chuyen model tren sa ban 3D."""
         if not model_name:
@@ -424,39 +392,38 @@ class AutonomousNavigator(Node):
             self.get_logger().debug(f"[GAZEBO POSE] Exception: {e}")
 
     def waypoints_callback(self, msg):
-        """Dong bo danh sach Waypoints / Endpoints tu Web sang Gazebo va bo dieu huong PID."""
         try:
             data = json.loads(msg.data)
-            if not isinstance(data, list):
-                return
-            self.get_logger().info(f"[DONG BO WAYPOINTS] Nhan {len(data)} diem moc tu Web Admin!")
+            if isinstance(data, list):
+                with self.waypoint_sync_lock:
+                    self.apply_waypoints(data)
+                    self.received_live_waypoints = True
+        except Exception as error:
+            self.get_logger().error(f"[WAYPOINTS] {error}")
 
-            new_waypoints = []
-            active_models = set()
-            for item in data:
-                x = float(item.get('x', 0.0))
-                y = float(item.get('y', 0.0))
-                name = str(item.get('name', 'Waypoint'))
-                wp_type = (item.get('type') or 'WAYPOINT').upper()
-                wp_id = str(item.get('id', ''))
-                new_waypoints.append((x, y, name, wp_type, wp_id))
+    def apply_waypoints(self, data):
+        global WAYPOINTS
+        points = [
+            (float(item['x']), float(item['y']), item.get('name') or 'Waypoint',
+             (item.get('type') or 'WAYPOINT').upper(), str(item['id']))
+            for item in data
+        ]
+        if points == WAYPOINTS:
+            return
+        WAYPOINTS = points
+        standard_models = GAZEBO_WAYPOINT_MODELS
+        marker_points = {standard_models[p[4]]: p for p in points if p[4] in standard_models}
+        free_models = [model for model in standard_models.values() if model not in marker_points]
+        custom_points = [p for p in points if p[4] not in standard_models]
+        marker_points.update(zip(free_models, custom_points))
 
-                # Cap nhat vi tri 3D beacon trong Gazebo thoi gian thuc tren mat san
-                model_name = self.get_gazebo_model_name(wp_id, name, wp_type)
-                if model_name:
-                    active_models.add(model_name)
-                    self.sync_gazebo_marker_pose(model_name, x, y, z=0.01)
-
-            # An tat ca cac model marker khong co tren Web (dua xuong z = -10.0m)
-            for m in ALL_GAZEBO_MARKERS:
-                if m not in active_models:
-                    self.sync_gazebo_marker_pose(m, 0.0, 0.0, z=-10.0)
-
-            global WAYPOINTS
-            WAYPOINTS = new_waypoints
-            self.publish_waypoint_markers()
-        except Exception as e:
-            self.get_logger().error(f"[DONG BO WAYPOINTS] Loi phan tich json: {e}")
+        for model in standard_models.values():
+            point = marker_points.get(model)
+            if point:
+                self.sync_gazebo_marker_pose(model, point[0], point[1])
+            else:
+                self.sync_gazebo_marker_pose(model, 0.0, 0.0, z=-10.0)
+        self.publish_waypoint_markers()
 
     def publish_all_markers(self):
         self.publish_zone_markers()
@@ -707,9 +674,10 @@ class AutonomousNavigator(Node):
         if self.mode == "POINT_TO_POINT" and self.custom_goal:
             tx, ty, name = self.custom_goal
             self.get_logger().info(f">> [ĐÍCH ĐẾN A -> B]: {name}")
-        elif self.mode == "PATROL":
-            tx, ty, name = WAYPOINTS[self.target_idx][:3]
-            self.get_logger().info(f">> [TUẦN TRA {self.target_idx + 1}/{len(WAYPOINTS)}] Đang hướng tới: {name} (X={tx:.2f}, Y={ty:.2f})")
+        elif self.mode == "PATROL" and (route := WAYPOINTS):
+            index = self.target_idx % len(route)
+            tx, ty, name = route[index][:3]
+            self.get_logger().info(f">> [TUẦN TRA {index + 1}/{len(route)}] Đang hướng tới: {name} (X={tx:.2f}, Y={ty:.2f})")
         else:
             self.get_logger().info(f">> [STANDBY]: Túc trực tại ({self.current_x:.2f}, {self.current_y:.2f})")
 
@@ -852,10 +820,17 @@ class AutonomousNavigator(Node):
                 self.get_logger().info(f"[STANDBY] Sẵn sàng tại ({self.current_x:.2f}, {self.current_y:.2f})")
             return
 
+        route = WAYPOINTS
         if self.mode == "POINT_TO_POINT" and self.custom_goal:
             tx, ty, name = self.custom_goal
         else:
-            tx, ty, name = WAYPOINTS[self.target_idx][:3]
+            if not route:
+                self.mode = "STANDBY"
+                self.publish_stop()
+                self.standby_stopped = True
+                return
+            self.target_idx %= len(route)
+            tx, ty, name = route[self.target_idx][:3]
         
         dx = tx - self.current_x
         dy = ty - self.current_y
@@ -882,7 +857,7 @@ class AutonomousNavigator(Node):
             else:
                 self.pause_until = 0.0
                 if self.mode == "PATROL":
-                    self.target_idx = (self.target_idx + 1) % len(WAYPOINTS)
+                    self.target_idx = (self.target_idx + 1) % len(route)
                     self.print_next_target()
 
         # 3. Đã tới đích (< 0.35m)
@@ -909,7 +884,7 @@ class AutonomousNavigator(Node):
                     self.pause_until = 0.0
                     return
             elif in_no_stop:
-                self.target_idx = (self.target_idx + 1) % len(WAYPOINTS)
+                self.target_idx = (self.target_idx + 1) % len(route)
                 self.pause_until = 0.0
                 self.print_next_target()
                 return

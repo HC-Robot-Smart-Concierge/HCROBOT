@@ -1,3 +1,6 @@
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { FilterBar, FilterChoices, FilterSearch } from '../../../components/common/FilterBar';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useRef } from 'react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -28,12 +31,6 @@ const DEPARTMENT_LOCALIZATIONS = {
     descEN: 'Hotel executive administration & system operations',
     descVI: 'Ban Quản trị và Điều hành hệ thống khách sạn',
   },
-  HOUSEKEEPING: {
-    nameEN: 'Housekeeping',
-    nameVI: 'Buồng Phòng & Vệ Sinh',
-    descEN: 'Room turnover, priority sanitization & robotic cleaning fleet',
-    descVI: 'Bộ phận Buồng phòng & Vệ sinh',
-  },
   KITCHEN: {
     nameEN: 'Kitchen Operations',
     nameVI: 'Bếp & Chế Biến Ẩm Thực',
@@ -54,9 +51,9 @@ const DEPARTMENT_LOCALIZATIONS = {
   },
   ROOMSERVICE: {
     nameEN: 'Room Service & In-Room Dining',
-    nameVI: 'Phục Vụ Phòng',
-    descEN: 'In-room food & beverage orders delivery and coordination',
-    descVI: 'Bộ phận Phục vụ phòng (Room Service)',
+    nameVI: 'Phục Vụ Phòng (Room Service)',
+    descEN: 'In-room dining, room cleaning, extra towels & guest amenities coordination',
+    descVI: 'Bộ phận Phục vụ phòng, dọn phòng & tiện ích (Room Service)',
   },
   TAXI: {
     nameEN: 'Taxi & Transportation',
@@ -89,7 +86,7 @@ export const AdminDepartmentTab = ({ currentUser }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [notification, setNotification] = useState(null);
+  const [notification, showNotification, dismissToast] = useTemporaryNotification();
 
   const [currentPage, setCurrentPage] = useState(() => {
     try {
@@ -140,11 +137,6 @@ export const AdminDepartmentTab = ({ currentUser }) => {
     description: '',
     is_active: true,
   });
-
-  const showNotification = (msg) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(null), 3500);
-  };
 
   const loadData = async () => {
     setIsLoading(true);
@@ -295,19 +287,7 @@ export const AdminDepartmentTab = ({ currentUser }) => {
 
   return (
     <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
-      {/* Toast Notification */}
-      {notification && (
-        <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-2xl animate-in fade-in slide-in-from-bottom-3"
-          style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {notification}
-        </div>
-      )}
+      <ToastNotification message={notification} onClose={dismissToast} />
 
       {/* Header Bar - seamlessly aligned with sidebar brand header */}
       <div
@@ -338,48 +318,17 @@ export const AdminDepartmentTab = ({ currentUser }) => {
 
       {/* Content Body */}
       <div className="p-4 space-y-3">
-        {/* Controls: Search & Filters */}
-        <div
-          className="p-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-2.5"
-          style={{
-            backgroundColor: '#E9E5DC',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {/* Search */}
-          <div className="w-full sm:w-72">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('deptSearchPlaceholder')}
-              className="w-full px-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
-              }}
-            />
-          </div>
-
-          {/* Filters */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
-              }}
-            >
-              <option value="All">{t('deptFilterAllStatus')}</option>
-              <option value="active">{t('deptFilterActive')}</option>
-              <option value="inactive">{t('deptFilterInactive')}</option>
-            </select>
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('deptSearchPlaceholder')} />
+        }>
+          <FilterChoices label={isEN ? 'Department status' : 'Trạng thái bộ phận'} value={statusFilter} onChange={setStatusFilter}
+            options={[
+              { value: 'All', label: t('deptFilterAllStatus') },
+              { value: 'active', label: t('deptFilterActive') },
+              { value: 'inactive', label: t('deptFilterInactive') },
+            ]} />
+        </FilterBar>
 
         {/* Department Table */}
         <div

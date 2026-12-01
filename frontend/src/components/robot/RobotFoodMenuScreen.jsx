@@ -714,6 +714,84 @@ export const formatCurrency = (amount) => {
   return new Intl.NumberFormat('vi-VN').format(amount || 0);
 };
 
+const FOOD_ITEM_EN_BY_ID = {
+  'APP-01': { nameEn: 'Crispy Fried Breadfruit', badgeEn: 'Crispy', descriptionEn: 'Golden fried breadfruit slices, naturally nutty and rich, served with chili sauce or mayonnaise.' },
+  'APP-02': { nameEn: 'French Fries', badgeEn: 'Popular', descriptionEn: 'Crispy golden potato fries lightly seasoned with salt and black pepper.' },
+  'APP-03': { nameEn: 'Shrimp & Pork Spring Rolls', badgeEn: 'Specialty', descriptionEn: 'Crispy rolls stuffed with fresh shrimp and minced pork, served with herbs and sweet-sour fish sauce.' },
+  'APP-04': { nameEn: 'Crispy Seafood Net Rolls', badgeEn: 'Bestseller', descriptionEn: 'Delicate crispy net pastry filled with fresh shrimp, squid, and creamy savory sauce.' },
+  'APP-05': { nameEn: 'Crispy Silken Tofu', badgeEn: 'Light', descriptionEn: 'Golden fried silken tofu topped with pork floss or scallion oil, crispy outside and tender inside.' },
+  'SOUP-01': { nameEn: 'Seafood Soup', badgeEn: 'Nourishing', descriptionEn: 'Delicate broth simmered with tiger prawns, fresh squid, quail eggs, and snow fungus.' },
+  'SOUP-02': { nameEn: 'Creamy Pumpkin Soup', badgeEn: 'Velvety', descriptionEn: 'Steamed Japanese pumpkin blended smooth with fresh cream and topped with roasted pumpkin seeds.' },
+  'SOUP-03': { nameEn: 'Creamy Corn & Shrimp Soup', badgeEn: 'Signature', descriptionEn: 'Sweet corn cooked with diced fresh shrimp and rich creamy milk broth.' },
+  'SOUP-04': { nameEn: 'Sweet Corn & Crab Stick Soup', badgeEn: 'Favorite', descriptionEn: 'Silky egg drop soup with sweet corn and shredded Japanese crab sticks.' },
+  'PORR-01': { nameEn: 'Seafood Rice Porridge', badgeEn: 'Warm & Fresh', descriptionEn: 'Slow-simmered rice porridge with shrimp, squid, clams, scallions, and cracked black pepper.' },
+  'PORR-02': { nameEn: 'Minced Beef Porridge', badgeEn: 'Hearty', descriptionEn: 'Tender minced beef sautéed with ginger and garlic in fragrant roasted-rice porridge.' },
+  'SALAD-01': { nameEn: 'Lotus Stem & Seafood Salad', badgeEn: 'Appetizer', descriptionEn: 'Tiger prawns and squid tossed with crisp lotus stems, carrots, peanuts, and prawn crackers.' },
+  'SALAD-02': { nameEn: 'Vietnamese Marinated Beef Salad', badgeEn: 'Savory', descriptionEn: 'Lime-cured beef shank tossed with starfruit, herbs, onions, and toasted sesame seeds.' },
+  'SALAD-03': { nameEn: 'Crunchy Jellyfish Salad', badgeEn: 'Crisp', descriptionEn: 'Crisp sea jellyfish tossed with cucumber, Vietnamese herbs, and ginger-chili dressing.' },
+  'SALAD-04': { nameEn: 'Tuna Garden Salad', badgeEn: 'Healthy', descriptionEn: 'Olive-marinated tuna with microgreens, cherry tomatoes, crisp lettuce, and roasted sesame dressing.' },
+  'SALAD-05': { nameEn: 'Soft-Boiled Egg Salad', badgeEn: 'Fresh', descriptionEn: 'Soft-boiled farm eggs over crisp green lettuce, cucumber, and creamy mayonnaise.' },
+  'SALAD-06': { nameEn: 'Italian Caprese Mozzarella Salad', badgeEn: 'Western', descriptionEn: 'Ripe cherry tomatoes paired with fresh mozzarella, sweet basil, and extra-virgin olive oil.' },
+  'MAIN-01': { nameEn: 'Grilled Beef Steak (Mushroom / Pepper Sauce)', badgeEn: 'Signature', descriptionEn: 'Prime seared US beef tenderloin with Phu Quoc black pepper sauce or creamy mushroom sauce.' },
+  'MAIN-02': { nameEn: 'Herb-Crusted Grilled Lamb Chops', badgeEn: 'Premium', descriptionEn: 'Australian lamb chops marinated with rosemary and garlic, served with mashed potatoes.' },
+  'MAIN-03': { nameEn: 'Pan-Seared Pork Loin with Maple Glaze', badgeEn: 'New', descriptionEn: 'Tender pan-seared pork loin finished with sweet maple glaze and mild yellow mustard.' },
+  'MAIN-04': { nameEn: 'Chili-Salt Charcoal Grilled Chicken', badgeEn: 'Spicy', descriptionEn: 'Free-range chicken marinated in sea salt and bird’s eye chili, charcoal-grilled with crispy skin.' },
+  'MAIN-05': { nameEn: 'Caramelized Fish-Sauce Fried Chicken', badgeEn: 'Rich Flavor', descriptionEn: 'Crispy golden chicken wings and drumsticks glazed in savory garlic-chili fish sauce.' },
+  'MAIN-06': { nameEn: 'Steamed Chicken with Lime Leaves', badgeEn: 'Traditional', descriptionEn: 'Steamed free-range chicken tossed with fragrant lime leaves, lemongrass, salt, and pepper.' },
+  'SEA-01': { nameEn: 'Tiger Prawns in Salted Egg Yolk Sauce', badgeEn: 'Bestseller', descriptionEn: 'Crispy tiger prawns coated in rich, golden salted egg yolk sauce.' },
+  'SEA-02': { nameEn: 'Grilled or Coconut-Steamed Tiger Prawns', badgeEn: 'Fresh Catch', descriptionEn: 'Sea tiger prawns grilled with chili salt or steamed in fresh coconut water.' },
+  'SEA-03': { nameEn: 'Wok-Tossed Garlic Shrimp', badgeEn: 'Aromatic', descriptionEn: 'Sweet thin-shell river shrimp wok-tossed with crispy golden fried garlic.' },
+  'SEA-04': { nameEn: 'Grilled or Ginger-Steamed Whole Squid', badgeEn: 'Savory', descriptionEn: 'Day-caught squid grilled with spicy satay or steamed with fresh ginger and scallions.' },
+  'SEA-05': { nameEn: 'Grilled or Steamed Reef Squid', badgeEn: 'Chef’s Pick', descriptionEn: 'Thick, tender reef squid grilled with green chili salt or steamed with herbs.' },
+  'SEA-06': { nameEn: 'Baby Squid Specialty', badgeEn: 'Coastal Dish', descriptionEn: 'Baby squid glazed in savory sauce or stir-fried with pickled greens.' },
+  'SEA-07': { nameEn: 'Steamed Grouper or Grilled Cobia', badgeEn: 'Deluxe', descriptionEn: 'Soy-ginger steamed grouper or chili-salt grilled cobia with sweet, flaky white fillet.' },
+  'NOODLE-01': { nameEn: 'Spaghetti Bolognese', badgeEn: 'Classic', descriptionEn: 'Al dente spaghetti topped with slow-simmered minced beef tomato sauce and Parmesan cheese.' },
+  'NOODLE-02': { nameEn: 'Seafood Spaghetti', badgeEn: 'Seafood', descriptionEn: 'Spaghetti with tiger prawns and fresh squid in creamy garlic sauce or herb tomato sauce.' },
+  'NOODLE-03': { nameEn: 'Wok-Fried Seafood Egg Noodles', badgeEn: 'Savory', descriptionEn: 'Golden egg noodles stir-fried with shrimp, squid, crisp bok choy, and oyster sauce.' },
+  'NOODLE-04': { nameEn: 'Wok-Fried Beef Egg Noodles', badgeEn: 'Popular', descriptionEn: 'Tender beef shank stir-fried over high heat with egg noodles, bean sprouts, and celery.' },
+  'RICE-01': { nameEn: 'Seafood Fried Rice', badgeEn: 'Bestseller', descriptionEn: 'Fluffy golden fried rice with shrimp, squid, green peas, and diced carrots.' },
+  'RICE-02': { nameEn: 'Yangzhou Fried Rice', badgeEn: 'Classic', descriptionEn: 'Classic fried rice with char siu pork, sausage, dried shrimp, egg, and green beans.' },
+  'RICE-03': { nameEn: 'Salted Fish & Egg Fried Rice', badgeEn: 'Specialty', descriptionEn: 'Crisp wok-fried rice infused with savory salted mackerel and crispy shallots.' },
+  'HOTPOT-01': { nameEn: 'Thai Tom Yum Hotpot', badgeEn: 'Bestseller', descriptionEn: 'Tangy lemongrass and kaffir lime Tom Yum broth with shrimp, squid, and fresh mushrooms.' },
+  'HOTPOT-02': { nameEn: 'Ocean Seafood Hotpot', badgeEn: 'Fresh Catch', descriptionEn: 'Sweet bone broth served with tiger prawns, squid, cobia fillet, clams, and greens.' },
+  'HOTPOT-03': { nameEn: 'Chicken Hotpot with Sour Giang Leaves', badgeEn: 'Local Favorite', descriptionEn: 'Free-range chicken simmered with refreshing sour giang leaves and green chili.' },
+  'HOTPOT-04': { nameEn: 'French-Style Chicken & Mushroom Hotpot', badgeEn: 'Chef’s Special', descriptionEn: 'Free-range chicken and gourmet mushrooms in a fragrant white-wine garlic butter broth.' },
+  'HOTPOT-05': { nameEn: 'Sour Grouper Fish Hotpot', badgeEn: 'Deluxe', descriptionEn: 'Fresh grouper in tangy tamarind broth with tomatoes, okra, and herbs.' },
+  'HOTPOT-06': { nameEn: 'Beef & Wild Mushroom Hotpot', badgeEn: 'Nourishing', descriptionEn: 'US beef shank and tendon simmered with shiitake and king oyster mushrooms.' },
+  'SIDE-01': { nameEn: 'Boiled Mixed Vegetables', badgeEn: 'Light', descriptionEn: 'Broccoli, baby corn, carrots, and chayote served with caramelized dipping sauce.' },
+  'SIDE-02': { nameEn: 'Garlic Stir-Fried Seasonal Greens', badgeEn: 'Garlic Wok', descriptionEn: 'Crisp morning glory or baby bok choy wok-tossed over high heat with fresh garlic.' },
+  'SIDE-03': { nameEn: 'Assorted Fresh Mushrooms', badgeEn: 'Hotpot Side', descriptionEn: 'Enoki, king oyster, and shimeji mushrooms for hotpot or side pairing.' },
+  'SIDE-04': { nameEn: 'Steamed Jasmine Rice', badgeEn: 'Fragrant ST25', descriptionEn: 'Freshly steamed premium ST25 fragrant white rice.' },
+  'SIDE-05': { nameEn: 'Fresh Rice Vermicelli, Baguette, or Rice Paper', badgeEn: 'Side Staple', descriptionEn: 'Fresh vermicelli noodles, crispy baguette, or rice paper to pair with hotpot and grills.' },
+  'SIDE-06': { nameEn: 'Extra Hotpot Add-Ons', badgeEn: 'Add-On', descriptionEn: 'Farm eggs, fresh tofu, or extra hotpot broth refill upon request.' },
+  'DESSERT-01': { nameEn: 'Chilled Seasonal Fresh Fruit Platter', badgeEn: 'Refreshing', descriptionEn: 'Chilled sliced watermelon, dragon fruit, pineapple, and guava.' },
+  'DESSERT-02': { nameEn: 'Lotus Seed Sweet Soup / Caramel Flan', badgeEn: 'Sweet', descriptionEn: 'Refreshing lotus seed & longan sweet soup or silky caramel flan.' },
+  'DESSERT-03': { nameEn: 'Classic Italian Tiramisu', badgeEn: 'Bestseller', descriptionEn: 'Espresso-soaked ladyfingers layered with mascarpone cream and Valrhona cocoa.' },
+  'DESSERT-04': { nameEn: 'Wild Berry Panna Cotta', badgeEn: 'Dessert', descriptionEn: 'Silky cream pudding topped with tangy-sweet wild berry compote.' },
+  'DRINK-01': { nameEn: 'Chilled Mineral Water', badgeEn: 'Pure', descriptionEn: 'Crisp chilled natural mineral water (500ml bottle).' },
+  'DRINK-02': { nameEn: 'Freshly Squeezed Fruit Juice', badgeEn: 'Vitamin Rich', descriptionEn: '100% pure fresh orange, watermelon, pineapple, or ambarella juice with no added sugar.' },
+  'DRINK-03': { nameEn: 'Assorted Soft Drinks', badgeEn: 'Chilled', descriptionEn: 'Coca-Cola, 7Up, Pepsi, Mirinda, or lemon soda served chilled with ice.' },
+  'DRINK-04': { nameEn: 'Chilled Beer & Selected Beverages', badgeEn: 'Chilled', descriptionEn: 'Tiger, Heineken, Saigon Special, or selected house beverages served cold.' },
+  'DRINK-05': { nameEn: 'Hue Salted Cream Coffee', badgeEn: 'Signature', descriptionEn: 'Traditional phin-brewed Vietnamese coffee topped with savory-sweet salted cream foam.' },
+  'DRINK-06': { nameEn: 'Saigon Iced Milk Coffee', badgeEn: 'Traditional', descriptionEn: 'Bold Buon Ma Thuot Robusta brewed with sweetened condensed milk over ice.' },
+};
+
+const getLocalizedFoodItem = (item, isEn = false) => {
+  if (!item || !isEn) return item;
+  const mapped = FOOD_ITEM_EN_BY_ID[item.id];
+  return {
+    ...item,
+    name: item.nameEn || mapped?.nameEn || item.name,
+    badge: item.badgeEn || mapped?.badgeEn || (item.badge === 'Đặc sản' || item.badge === 'Đặc trưng' ? 'Signature' : item.badge),
+    description: item.descriptionEn || mapped?.descriptionEn || item.description,
+  };
+};
+
+export const getFoodItemDisplayName = (item, isEn = false) => {
+  if (!item) return '';
+  return getLocalizedFoodItem(item, isEn)?.name || item.name || '';
+};
+
 export const RobotFoodMenuScreen = ({
   activeRoomNumber = '',
   authenticatedRoom = null,
@@ -734,7 +812,7 @@ export const RobotFoodMenuScreen = ({
   onStopSpeaking = null,
   onUnhandledVoice = null,
 }) => {
-  const isEn = language === 'English';
+  const isEn = language === 'English' || language === 'EN';
   const [selectedCategory, setSelectedCategory] = useState(INITIAL_MENU_CATEGORIES[0]?.id || 'appetizers');
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState({}); // { [itemId]: { item, qty } }
@@ -821,10 +899,13 @@ export const RobotFoodMenuScreen = ({
     return INITIAL_MENU_CATEGORIES.map((cat) => {
       const items = INITIAL_FOOD_ITEMS.filter((item) => {
         const matchCategory = item.category === cat.id;
+        const enInfo = FOOD_ITEM_EN_BY_ID[item.id];
         const matchSearch =
           !query ||
           item.name.toLowerCase().includes(query) ||
-          item.description.toLowerCase().includes(query);
+          item.description.toLowerCase().includes(query) ||
+          (enInfo?.nameEn && enInfo.nameEn.toLowerCase().includes(query)) ||
+          (enInfo?.descriptionEn && enInfo.descriptionEn.toLowerCase().includes(query));
         return matchCategory && matchSearch;
       });
       return {
@@ -995,7 +1076,12 @@ export const RobotFoodMenuScreen = ({
       setIsReviewModalOpen(false);
       onOrderSuccess(res);
     } catch (err) {
-      setOrderError(err?.message || 'Chưa thể gửi đơn món tới Bếp lúc này. Quý khách vui lòng thử lại ạ.');
+      setOrderError(
+        err?.message ||
+          (isEn
+            ? 'Could not send your order to the Kitchen right now. Please try again.'
+            : 'Chưa thể gửi đơn món tới Bếp lúc này. Quý khách vui lòng thử lại ạ.')
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -1046,7 +1132,7 @@ export const RobotFoodMenuScreen = ({
     onStartTalk,
     onStopSpeaking,
     isSpeaking,
-    isEn: false,
+    isEn,
     onUnhandledVoice,
     onVoiceCommand: (text) => {
       usedVoiceRef.current = true;
@@ -1069,11 +1155,15 @@ export const RobotFoodMenuScreen = ({
           return next;
         });
         setIsReviewModalOpen(true);
-        const summary = matched.map((m) => `${m.qty} ${m.item.name}`).join(', ');
+        const summary = matched.map((m) => `${m.qty} ${getFoodItemDisplayName(m.item, isEn)}`).join(', ');
         if (isConfirm) {
           setVoiceConfirmTick((n) => n + 1);
         } else {
-          announce(`Dạ em đã thêm ${summary} vào giỏ món. Quý khách nói Xác nhận hoặc chạm Đặt món để gửi tới Bếp nhé ạ.`);
+          announce(
+            isEn
+              ? `Added ${summary} to your cart. Say Confirm or tap Place Order to send it to the Kitchen.`
+              : `Dạ em đã thêm ${summary} vào giỏ món. Quý khách nói Xác nhận hoặc chạm Đặt món để gửi tới Bếp nhé ạ.`
+          );
         }
         return true;
       }
@@ -1082,7 +1172,11 @@ export const RobotFoodMenuScreen = ({
         if (totalItemsCount > 0) {
           setVoiceConfirmTick((n) => n + 1);
         } else {
-          announce('Giỏ món hiện đang trống. Quý khách muốn gọi món gì trong thực đơn ạ?');
+          announce(
+            isEn
+              ? 'Your cart is currently empty. Which dish from the menu would you like to order?'
+              : 'Giỏ món hiện đang trống. Quý khách muốn gọi món gì trong thực đơn ạ?'
+          );
         }
         return true;
       }
@@ -1096,11 +1190,15 @@ export const RobotFoodMenuScreen = ({
       usedVoiceRef.current = false;
       announce(
         orderSuccessData.isMerged
-          ? `Dạ đơn món của Phòng ${orderSuccessData.room} đã được gộp chung vào đơn Bếp #${orderSuccessData.orderCode} ạ.`
-          : `Dạ đơn món #${orderSuccessData.orderCode} cho Phòng ${orderSuccessData.room} đã được lưu và gửi thẳng tới bộ phận Bếp rồi ạ.`
+          ? (isEn
+              ? `Your items for Room ${orderSuccessData.room} have been merged into Kitchen order #${orderSuccessData.orderCode}.`
+              : `Dạ đơn món của Phòng ${orderSuccessData.room} đã được gộp chung vào đơn Bếp #${orderSuccessData.orderCode} ạ.`)
+          : (isEn
+              ? `Your food order #${orderSuccessData.orderCode} for Room ${orderSuccessData.room} has been sent directly to the Kitchen.`
+              : `Dạ đơn món #${orderSuccessData.orderCode} cho Phòng ${orderSuccessData.room} đã được lưu và gửi thẳng tới bộ phận Bếp rồi ạ.`)
       );
     }
-  }, [orderSuccessData, announce]);
+  }, [orderSuccessData, isEn, announce]);
 
   useEffect(() => {
     if (orderError && usedVoiceRef.current) {
@@ -1114,8 +1212,10 @@ export const RobotFoodMenuScreen = ({
       <div className="robot-portrait-guard fixed inset-0 z-50 bg-stone-950 text-white items-center justify-center text-center p-8">
         <div>
           <p className="text-xs font-bold tracking-[0.24em] uppercase text-stone-400">HCROBOT</p>
-          <h2 className="mt-3 text-2xl font-black">Vui lòng xoay ngang điện thoại</h2>
-          <p className="mt-2 text-sm text-stone-400">Ứng dụng Robot được thiết kế để sử dụng ở chế độ ngang.</p>
+          <h2 className="mt-3 text-2xl font-black">{isEn ? 'Please rotate your phone' : 'Vui lòng xoay ngang điện thoại'}</h2>
+          <p className="mt-2 text-sm text-stone-400">
+            {isEn ? 'The robot display is optimized for landscape mode.' : 'Ứng dụng Robot được thiết kế để sử dụng ở chế độ ngang.'}
+          </p>
         </div>
       </div>
 
@@ -1171,7 +1271,7 @@ export const RobotFoodMenuScreen = ({
             <MenuVoiceButton
               isListening={isListening}
               isSpeaking={isSpeaking}
-              isEn={false}
+              isEn={isEn}
               onToggle={() => {
                 usedVoiceRef.current = true;
                 toggleVoice();
@@ -1234,15 +1334,19 @@ export const RobotFoodMenuScreen = ({
           {totalVisibleItems === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-8">
               <ChefHat className="w-12 h-12 text-stone-300 mb-2" />
-              <p className="text-sm font-bold text-stone-700">Không tìm thấy món ăn phù hợp</p>
-              <p className="text-xs text-stone-400 mt-1">Vui lòng thử tìm với từ khóa khác</p>
+              <p className="text-sm font-bold text-stone-700">
+                {isEn ? 'No matching dishes found' : 'Không tìm thấy món ăn phù hợp'}
+              </p>
+              <p className="text-xs text-stone-400 mt-1">
+                {isEn ? 'Please try searching with a different keyword' : 'Vui lòng thử tìm với từ khóa khác'}
+              </p>
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   className="mt-4 px-4 py-2 rounded-full bg-stone-900 text-white text-xs font-bold active:scale-95 transition-all"
                 >
-                  Xóa tìm kiếm
+                  {isEn ? 'Clear search' : 'Xóa tìm kiếm'}
                 </button>
               )}
             </div>
@@ -1261,7 +1365,7 @@ export const RobotFoodMenuScreen = ({
                     <div className="flex items-center gap-2 mb-2.5 pt-1">
                       <span className="text-stone-900 text-sm font-black leading-none select-none">•</span>
                       <h2 className="text-xs sm:text-sm font-black text-stone-900 uppercase tracking-wider">
-                        {group.category.name}
+                        {isEn && group.category.nameEn ? group.category.nameEn : group.category.name}
                       </h2>
                     </div>
 
@@ -1269,6 +1373,7 @@ export const RobotFoodMenuScreen = ({
                     <div className="flex flex-col gap-3 sm:gap-3.5">
                       {group.items.map((item) => {
                         const quantityInCart = cart[item.id]?.qty || 0;
+                        const localizedDish = getLocalizedFoodItem(item, isEn);
 
                         return (
                           <div
@@ -1279,7 +1384,7 @@ export const RobotFoodMenuScreen = ({
                             <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-2xl overflow-hidden bg-stone-100 shadow-xs">
                               <img
                                 src={item.image_url}
-                                alt={item.name}
+                                alt={localizedDish.name}
                                 loading="lazy"
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                 onError={(e) => {
@@ -1287,9 +1392,9 @@ export const RobotFoodMenuScreen = ({
                                     'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80';
                                 }}
                               />
-                              {item.badge && (
+                              {localizedDish.badge && (
                                 <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 bg-black/70 backdrop-blur-xs text-white text-[9px] font-bold rounded-md">
-                                  {item.badge}
+                                  {localizedDish.badge}
                                 </span>
                               )}
                             </div>
@@ -1297,10 +1402,10 @@ export const RobotFoodMenuScreen = ({
                             {/* Thông tin món ăn ở giữa: Tên món to đậm, mô tả chi tiết thoáng đãng */}
                             <div className="flex-1 min-w-0 flex flex-col justify-center pr-2">
                               <h3 className="text-sm sm:text-base font-black text-stone-900 truncate group-hover:text-black leading-snug">
-                                {item.name}
+                                {localizedDish.name}
                               </h3>
                               <p className="text-xs sm:text-[13px] text-stone-600 line-clamp-2 mt-1 sm:mt-1.5 leading-relaxed">
-                                {item.description}
+                                {localizedDish.description}
                               </p>
                             </div>
 
@@ -1315,9 +1420,9 @@ export const RobotFoodMenuScreen = ({
                                   type="button"
                                   onClick={() => addToCart(item)}
                                   className="h-8 sm:h-8.5 px-3.5 sm:px-4 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer"
-                                  title="Thêm vào danh sách chọn"
+                                  title={isEn ? 'Add to order' : 'Thêm vào danh sách chọn'}
                                 >
-                                  + Thêm
+                                  {isEn ? '+ Add' : '+ Thêm'}
                                 </button>
                               ) : (
                                 <div className="flex items-center gap-1 bg-stone-100 rounded-full p-1 border border-stone-200">
@@ -1325,7 +1430,7 @@ export const RobotFoodMenuScreen = ({
                                     type="button"
                                     onClick={() => removeFromCart(item.id)}
                                     className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-white hover:bg-stone-200 text-stone-800 font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
-                                    title="Bớt 1 món"
+                                    title={isEn ? 'Remove one' : 'Bớt 1 món'}
                                   >
                                     -
                                   </button>
@@ -1336,7 +1441,7 @@ export const RobotFoodMenuScreen = ({
                                     type="button"
                                     onClick={() => addToCart(item)}
                                     className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
-                                    title="Thêm 1 món"
+                                    title={isEn ? 'Add one more' : 'Thêm 1 món'}
                                   >
                                     +
                                   </button>
@@ -1381,7 +1486,7 @@ export const RobotFoodMenuScreen = ({
               <span>{isEn ? 'View Cart' : 'Xem lại menu'}</span>
               <span
                 className={`px-1.5 py-0.2 rounded-full text-[9px] sm:text-[10px] font-black min-w-4 text-center ${
-                  totalItemsCount > 0 ? 'bg-amber-400 text-stone-950' : 'bg-stone-300 text-stone-500'
+                  totalItemsCount > 0 ? 'bg-white text-stone-950' : 'bg-stone-300 text-stone-500'
                 }`}
               >
                 {totalItemsCount}
@@ -1413,6 +1518,7 @@ export const RobotFoodMenuScreen = ({
                 type="button"
                 onClick={() => setIsReviewModalOpen(false)}
                 className="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-500 hover:text-stone-800 transition-colors cursor-pointer"
+                title={isEn ? 'Close' : 'Đóng'}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1425,56 +1531,59 @@ export const RobotFoodMenuScreen = ({
                   {isEn ? 'No items selected yet.' : 'Chưa có món nào được chọn.'}
                 </div>
               ) : (
-                Object.values(cart).map(({ item, qty }) => (
-                  <div
-                    key={item.id}
-                    className="p-3 bg-white rounded-2xl border border-[#E3DFD5] flex items-center gap-3 shadow-xs"
-                  >
-                    <img
-                      src={item.image_url}
-                      alt={item.name}
-                      className="w-14 h-14 rounded-xl object-cover shrink-0 bg-stone-100"
-                    />
-
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-bold text-stone-900 truncate">{item.name}</h4>
-                      <p className="text-[10px] text-stone-500">{formatCurrency(item.price)} đ</p>
-                      <p className="text-[11px] font-black text-stone-900 mt-0.5">
-                        {formatCurrency(item.price * qty)} đ
-                      </p>
-                    </div>
-
-                    {/* Bộ điều khiển số lượng */}
-                    <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-stone-200">
-                      <button
-                        type="button"
-                        onClick={() => removeFromCart(item.id)}
-                        className="w-6 h-6 rounded-full bg-white hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
-                      >
-                        -
-                      </button>
-                      <span className="text-xs font-black text-stone-900 min-w-4 text-center">
-                        {qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => addToCart(item)}
-                        className="w-6 h-6 rounded-full bg-stone-900 text-white font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => deleteFromCart(item.id)}
-                      className="text-stone-400 hover:text-red-600 p-1 transition-colors cursor-pointer"
-                      title="Xóa món"
+                Object.values(cart).map(({ item, qty }) => {
+                  const localizedCartDish = getLocalizedFoodItem(item, isEn);
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3 bg-white rounded-2xl border border-[#E3DFD5] flex items-center gap-3 shadow-xs"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))
+                      <img
+                        src={item.image_url}
+                        alt={localizedCartDish.name}
+                        className="w-14 h-14 rounded-xl object-cover shrink-0 bg-stone-100"
+                      />
+
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-xs font-bold text-stone-900 truncate">{localizedCartDish.name}</h4>
+                        <p className="text-[10px] text-stone-500">{formatCurrency(item.price)} đ</p>
+                        <p className="text-[11px] font-black text-stone-900 mt-0.5">
+                          {formatCurrency(item.price * qty)} đ
+                        </p>
+                      </div>
+
+                      {/* Bộ điều khiển số lượng */}
+                      <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-stone-200">
+                        <button
+                          type="button"
+                          onClick={() => removeFromCart(item.id)}
+                          className="w-6 h-6 rounded-full bg-white hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
+                        >
+                          -
+                        </button>
+                        <span className="text-xs font-black text-stone-900 min-w-4 text-center">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(item)}
+                          className="w-6 h-6 rounded-full bg-stone-900 text-white font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => deleteFromCart(item.id)}
+                        className="text-stone-400 hover:text-red-600 p-1 transition-colors cursor-pointer"
+                        title={isEn ? 'Remove item' : 'Xóa món'}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })
               )}
             </div>
 
@@ -1534,10 +1643,15 @@ export const RobotFoodMenuScreen = ({
         </div>
       )}
 
-      {/* MODAL MÃ PIN PHÒNG 6 SỐ CẢM ỨNG & CHỌN PHÒNG (100% TOUCH UI NUMPAD) */}
+      {/* MODAL XÁC THỰC MÃ PIN & CHỌN PHÒNG (TOUCH UI NUMPAD) */}
       <RoomPinModal
         isOpen={isPinModalOpen}
-        onClose={() => {
+        language={language}
+        speak={speak}
+        onClose={(reason) => {
+          if (reason === 'manual' && typeof onStopSpeaking === 'function') {
+            onStopSpeaking();
+          }
           setIsPinModalOpen(false);
           setIsPinModalSelectingRoom(false);
           if (totalItemsCount > 0) {
@@ -1581,7 +1695,9 @@ export const RobotFoodMenuScreen = ({
           if (onNotCheckedIn) {
             onNotCheckedIn({
               destination_key: 'front_desk',
-              message: 'Dạ vì lý do an toàn và bảo mật thông tin phòng, Robot không thể cấp lại mã PIN phòng. Quý khách vui lòng đến quầy Lễ tân tại sảnh chính để được nhân viên hỗ trợ nhé ạ.',
+              message: isEn
+                ? 'For your room security, the robot cannot provide or reset room PINs. Please visit the Front Desk in the main lobby for assistance.'
+                : 'Dạ vì lý do an toàn và bảo mật thông tin phòng, Robot không thể cấp lại mã PIN phòng. Quý khách vui lòng đến quầy Lễ tân tại sảnh chính để được nhân viên hỗ trợ nhé ạ.',
               roomNumber: info?.roomNumber || deliveryRoom,
             });
           }
@@ -1595,44 +1711,69 @@ export const RobotFoodMenuScreen = ({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="bg-white border border-[#E3DFD5] rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4">
-            <div className="w-14 h-14 rounded-full bg-stone-100 text-stone-800 flex items-center justify-center mx-auto text-2xl border border-stone-300">
-              <CheckCircle2 className="w-8 h-8" />
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
+              <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
               {orderSuccessData.isMerged ? (
                 <>
-                  <span className="inline-block px-3 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold mb-1.5">
-                    Đã Tự Động Gộp Vào Đơn Hiện Tại
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[11px] font-bold mb-1.5">
+                    {isEn ? 'Merged Into Open Order' : 'Đã Tự Động Gộp Vào Đơn Hiện Tại'}
                   </span>
-                  <h3 className="text-base font-black text-stone-900">Gộp Món Thành Công!</h3>
+                  <h3 className="text-base font-black text-stone-900">
+                    {isEn ? 'Order Updated!' : 'Gộp Món Thành Công!'}
+                  </h3>
                   <p className="text-xs text-stone-500 mt-1">
-                    Mã đơn: <span className="font-mono font-bold text-stone-800">{orderSuccessData.orderCode}</span>
+                    {isEn ? 'Order code:' : 'Mã đơn:'}{' '}
+                    <span className="font-mono font-bold text-stone-800">{orderSuccessData.orderCode}</span>
                   </p>
                   <p className="text-xs text-stone-600 mt-2 leading-relaxed">
-                    Phòng <strong className="text-stone-900">{orderSuccessData.room}</strong> đang có đơn món chờ Bếp nấu. Hệ thống đã tự động gộp các món mới đặt vào chung đơn này để Bếp chế biến và Robot giao cùng một chuyến duy nhất.
+                    {isEn ? (
+                      <>
+                        Room <strong className="text-stone-900">{orderSuccessData.room}</strong> already has an active Kitchen order. Your newly added dishes have been combined into the same delivery trip.
+                      </>
+                    ) : (
+                      <>
+                        Phòng <strong className="text-stone-900">{orderSuccessData.room}</strong> đang có đơn món chờ Bếp nấu. Hệ thống đã tự động gộp các món mới đặt vào chung đơn này để Bếp chế biến và Robot giao cùng một chuyến duy nhất.
+                      </>
+                    )}
                   </p>
                 </>
               ) : (
                 <>
-                  <h3 className="text-base font-black text-stone-900">Đặt Món Thành Công!</h3>
+                  <h3 className="text-base font-black text-stone-900">
+                    {isEn ? 'Order Sent Successfully!' : 'Đặt Món Thành Công!'}
+                  </h3>
                   <p className="text-xs text-stone-500 mt-1">
-                    Mã đơn: <span className="font-mono font-bold text-stone-800">{orderSuccessData.orderCode}</span>
+                    {isEn ? 'Order code:' : 'Mã đơn:'}{' '}
+                    <span className="font-mono font-bold text-stone-800">{orderSuccessData.orderCode}</span>
                   </p>
                   <p className="text-xs text-stone-600 mt-2 leading-relaxed">
-                    Đơn hàng đã được chuyển trực tiếp đến Bếp chế biến. Nhân viên bếp sẽ liên hệ với quý khách qua SĐT hoặc máy nhánh nếu cần trao đổi thêm. Món ăn sẽ được giao đến{' '}
-                    <strong className="text-stone-900">{orderSuccessData.room ? `phòng ${orderSuccessData.room}` : 'phòng của quý khách'}</strong> ngay sau khi hoàn tất.
+                    {isEn ? (
+                      <>
+                        Your order has been sent directly to our Kitchen. Our culinary team will prepare and deliver your dishes to{' '}
+                        <strong className="text-stone-900">{orderSuccessData.room ? `Room ${orderSuccessData.room}` : 'your room'}</strong> as soon as they are ready.
+                      </>
+                    ) : (
+                      <>
+                        Đơn hàng đã được chuyển trực tiếp đến Bếp chế biến. Nhân viên bếp sẽ liên hệ với quý khách qua SĐT hoặc máy nhánh nếu cần trao đổi thêm. Món ăn sẽ được giao đến{' '}
+                        <strong className="text-stone-900">{orderSuccessData.room ? `phòng ${orderSuccessData.room}` : 'phòng của quý khách'}</strong> ngay sau khi hoàn tất.
+                      </>
+                    )}
                   </p>
                 </>
               )}
             </div>
 
-            <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 text-xs flex flex-col gap-1.5 text-left">
+            <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#E3DFD5] text-xs flex flex-col gap-1.5 text-left">
               <div className="flex justify-between font-bold items-center">
-                <span className="text-stone-500">Ghi vào hóa đơn phòng:</span>
+                <span className="text-stone-500">{isEn ? 'Room folio charge:' : 'Ghi vào hóa đơn phòng:'}</span>
                 <span className="text-stone-900 text-sm">{formatCurrency(orderSuccessData.totalAmount)} đ</span>
               </div>
               <p className="text-[11px] text-stone-500 leading-normal font-normal">
-                Hóa đơn đã được chuyển về quầy Lễ tân. Quý khách thanh toán khi làm thủ tục trả phòng (không thanh toán tại chỗ).
+                {isEn
+                  ? 'Your invoice has been recorded at Reception for settlement at check-out (no immediate payment needed).'
+                  : 'Hóa đơn đã được chuyển về quầy Lễ tân. Quý khách thanh toán khi làm thủ tục trả phòng (không thanh toán tại chỗ).'}
               </p>
             </div>
 
@@ -1642,7 +1783,7 @@ export const RobotFoodMenuScreen = ({
                 onClick={() => setOrderSuccessData(null)}
                 className="flex-1 py-2.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold transition-all cursor-pointer"
               >
-                Tiếp tục xem menu
+                {isEn ? 'Browse Menu' : 'Tiếp tục xem menu'}
               </button>
               <button
                 type="button"
@@ -1652,7 +1793,7 @@ export const RobotFoodMenuScreen = ({
                 }}
                 className="flex-1 py-2.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold transition-all cursor-pointer"
               >
-                Về Robot
+                {isEn ? 'Back to Robot' : 'Về Robot'}
               </button>
             </div>
           </div>
@@ -1662,7 +1803,7 @@ export const RobotFoodMenuScreen = ({
         message={voiceReply}
         transcript={transcript}
         isListening={isListening}
-        isEn={false}
+        isEn={isEn}
         onClear={clearVoiceReply}
       />
     </div>

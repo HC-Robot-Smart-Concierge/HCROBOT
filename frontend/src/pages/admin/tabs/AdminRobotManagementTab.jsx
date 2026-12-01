@@ -1,3 +1,12 @@
+import { RefreshButton } from '../../../components/common/RefreshButton';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterMultiSelect,
+} from '../../../components/common/FilterBar';
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Bot,
@@ -7,7 +16,6 @@ import {
   History,
   Wrench,
   Save,
-  RotateCw,
   Plus,
   CheckCircle2,
   Play,
@@ -97,7 +105,7 @@ export const AdminRobotManagementTab = ({
   const isEN = language === 'EN';
 
   const [activeView, setActiveView] = useState(() => mapSubTabToView(initialView));
-  const [toast, setToast] = useState(null);
+  const [toast, showTemporaryMessage, dismissToast] = useTemporaryNotification();
   const [isLoading, setIsLoading] = useState(false);
 
   // Profile & Live Pi5 Power
@@ -119,15 +127,15 @@ export const AdminRobotManagementTab = ({
 
   // Job History
   const [jobsData, setJobsData] = useState({ total: 0, completed: 0, running: 0, failed: 0, items: [] });
-  const [jobStatusFilter, setJobStatusFilter] = useState('ALL');
-  const [jobTriggerFilter, setJobTriggerFilter] = useState('ALL');
+  const [jobStatusFilters, setJobStatusFilters] = useState([]);
+  const [jobTriggerFilters, setJobTriggerFilters] = useState([]);
   const [selectedJob, setSelectedJob] = useState(null);
   const [isLoadingJobDetail, setIsLoadingJobDetail] = useState(false);
 
   // Maintenance Schedules
   const [maintData, setMaintData] = useState({ total: 0, scheduled: 0, in_progress: 0, completed: 0, overdue: 0, items: [] });
-  const [maintStatusFilter, setMaintStatusFilter] = useState('all');
-  const [maintComponentFilter, setMaintComponentFilter] = useState('all');
+  const [maintStatusFilters, setMaintStatusFilters] = useState([]);
+  const [maintComponentFilters, setMaintComponentFilters] = useState([]);
   const [isMaintModalOpen, setIsMaintModalOpen] = useState(false);
   const [editingMaint, setEditingMaint] = useState(null);
   const [maintForm, setMaintForm] = useState({
@@ -147,10 +155,7 @@ export const AdminRobotManagementTab = ({
     setActiveView(mapSubTabToView(initialView));
   }, [initialView]);
 
-  const showToast = (msg, isError = false) => {
-    setToast({ msg, isError });
-    setTimeout(() => setToast(null), 3500);
-  };
+  const showToast = (msg, isError = false) => showTemporaryMessage({ msg, isError });
 
   const handleSelectView = (view) => {
     setActiveView(view);
@@ -179,21 +184,21 @@ export const AdminRobotManagementTab = ({
   const loadJobs = useCallback(async () => {
     const res = await fetchRobotJobs({
       robotId: 'RC-001',
-      status: jobStatusFilter,
-      triggerType: jobTriggerFilter,
+      status: jobStatusFilters.length > 0 ? jobStatusFilters : 'ALL',
+      triggerType: jobTriggerFilters.length > 0 ? jobTriggerFilters : 'ALL',
       limit: 100,
     });
     setJobsData(res);
-  }, [jobStatusFilter, jobTriggerFilter]);
+  }, [jobStatusFilters, jobTriggerFilters]);
 
   const loadMaintenance = useCallback(async () => {
     const res = await fetchRobotMaintenance({
       robotId: 'RC-001',
-      status: maintStatusFilter,
-      component: maintComponentFilter,
+      status: maintStatusFilters.length > 0 ? maintStatusFilters : 'all',
+      component: maintComponentFilters.length > 0 ? maintComponentFilters : 'all',
     });
     setMaintData(res);
-  }, [maintStatusFilter, maintComponentFilter]);
+  }, [maintStatusFilters, maintComponentFilters]);
 
   const loadAll = useCallback(async () => {
     setIsLoading(true);
@@ -403,93 +408,27 @@ export const AdminRobotManagementTab = ({
 
   return (
     <div className="w-full h-full flex flex-col overflow-hidden" style={{ backgroundColor: '#F2EFE9', color: '#262626' }}>
-      {/* Toast */}
-      {toast && (
-        <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border text-xs font-bold shadow-2xl flex items-center gap-2"
-          style={{
-            backgroundColor: toast.isError ? '#991B1B' : '#262626',
-            color: '#F2EFE9',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          <span>{toast.msg}</span>
-        </div>
-      )}
+      <ToastNotification message={toast?.msg} onClose={dismissToast} isError={toast?.isError} />
 
       {/* Header */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-3 shrink-0"
         style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
-          >
-            <Bot className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold tracking-tight truncate">
-                {profile?.id || 'RC-001'}
-                {profile?.code && profile.code !== profile.id ? ` (${profile.code})` : ''} — {profile?.name || 'Aurora Concierge Unit 01'}
-              </h2>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
-                  profile?.is_online ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-stone-100 text-stone-600 border-stone-300'
-                }`}
-              >
-                {profile?.is_online ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-                {profile?.is_online ? 'Online' : 'Offline'}
-              </span>
-            </div>
-            <p className="text-[11px] truncate" style={{ color: '#8C8C8C' }}>
-              {isEN
-                ? 'Single-robot profile, live operating status, real job history & maintenance schedule'
-                : 'Quản lý hồ sơ RC-001, trạng thái vận hành, lịch sử Job thực tế và lịch bảo trì định kỳ'}
-            </p>
-          </div>
+        <div className="min-w-0">
+          <h2 className="text-sm sm:text-base font-bold tracking-tight truncate">
+            {profile?.id || 'RC-001'}
+            {profile?.code && profile.code !== profile.id ? ` (${profile.code})` : ''} — {profile?.name || 'Aurora Concierge Unit 01'}
+          </h2>
+          <p className="text-[11px] truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+            {isEN
+              ? 'Single-robot profile, live operating status, real job history & maintenance schedule'
+              : 'Quản lý hồ sơ RC-001, trạng thái vận hành, lịch sử Job thực tế và lịch bảo trì định kỳ'}
+          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Sub-view Switcher */}
-          <div className="hidden md:flex items-center p-0.5 rounded-xl border" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
-            {[
-              { id: 'profile', label: isEN ? 'Profile & Status' : 'Hồ sơ & Trạng thái', icon: Cpu },
-              { id: 'history', label: isEN ? 'Job History' : 'Lịch sử Job', icon: History },
-              { id: 'maintenance', label: isEN ? 'Maintenance' : 'Lịch bảo trì', icon: Wrench },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isAct = activeView === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleSelectView(tab.id)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: isAct ? '#262626' : 'transparent',
-                    color: isAct ? '#FFFFFF' : '#525252',
-                  }}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={loadAll}
-            disabled={isLoading}
-            className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#E9E5DC] flex items-center gap-1.5"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>{isEN ? 'Refresh' : 'Làm mới'}</span>
-          </button>
+          <RefreshButton onClick={loadAll} loading={isLoading} />
         </div>
       </div>
 
@@ -518,62 +457,72 @@ export const AdminRobotManagementTab = ({
       {/* Main Content */}
       <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
         {/* KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="p-3.5 rounded-xl border bg-white" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
-              {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div
+            className="p-3.5 rounded-xl border flex flex-col justify-between"
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
+              </span>
+              <MapPin className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="mt-1 flex items-center justify-between">
-              <span className="text-base font-black">{profile?.status || 'IDLE'}</span>
-              <MapPin className="w-4 h-4 text-stone-500" />
-            </div>
-            <div className="text-[11px] mt-0.5 truncate" style={{ color: '#8C8C8C' }}>
-              {profile?.current_location || 'Main Lobby'}
+            <div className="flex items-baseline gap-1.5 mt-1.5">
+              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                {profile?.status || 'IDLE'}
+              </span>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl border bg-white" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
-              {isEN ? 'Battery Level' : 'Mức Pin Hiện Tại'}
+          <div
+            className="p-3.5 rounded-xl border flex flex-col justify-between"
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                {isEN ? 'Battery Level' : 'Mức Pin Hiện Tại'}
+              </span>
+              <BatteryCharging className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="mt-1 flex items-center justify-between">
-              <span className={`text-base font-black ${liveBattery < 20 ? 'text-red-600' : ''}`}>
+            <div className="flex items-baseline gap-1.5 mt-1.5">
+              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
                 {liveBattery}%
               </span>
-              <BatteryCharging className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="text-[11px] mt-0.5 truncate" style={{ color: '#8C8C8C' }}>
-              {piBattery ? (isEN ? 'Live Pi 5 telemetry' : 'Đọc trực tiếp từ Pi 5') : (isEN ? 'Saved DB telemetry' : 'Lưu trong CSDL')}
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl border bg-white" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
-              {isEN ? 'Executed Jobs' : 'Tổng Job Đã Chạy'}
+          <div
+            className="p-3.5 rounded-xl border flex flex-col justify-between"
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                {isEN ? 'Executed Jobs' : 'Tổng Job Đã Chạy'}
+              </span>
+              <History className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="mt-1 flex items-center justify-between">
-              <span className="text-base font-black">{jobsData.total}</span>
-              <History className="w-4 h-4 text-stone-500" />
-            </div>
-            <div className="text-[11px] mt-0.5" style={{ color: '#8C8C8C' }}>
-              {isEN ? `Completed: ${jobsData.completed}` : `Hoàn thành: ${jobsData.completed}`}
+            <div className="flex items-baseline gap-1.5 mt-1.5">
+              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                {jobsData.total}
+              </span>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl border bg-white" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
-              {isEN ? 'Maintenance Queue' : 'Lịch Bảo Trì'}
+          <div
+            className="p-3.5 rounded-xl border flex flex-col justify-between"
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                {isEN ? 'Maintenance Queue' : 'Lịch Bảo Trì'}
+              </span>
+              <Wrench className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="mt-1 flex items-center justify-between">
-              <span className={`text-base font-black ${maintData.overdue > 0 ? 'text-red-600' : ''}`}>
+            <div className="flex items-baseline gap-1.5 mt-1.5">
+              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
                 {maintData.scheduled + maintData.in_progress + maintData.overdue}
               </span>
-              <Wrench className="w-4 h-4 text-stone-500" />
-            </div>
-            <div className="text-[11px] mt-0.5" style={{ color: maintData.overdue > 0 ? '#DC2626' : '#8C8C8C' }}>
-              {maintData.overdue > 0
-                ? (isEN ? `${maintData.overdue} overdue!` : `${maintData.overdue} lịch quá hạn!`)
-                : (isEN ? `${maintData.completed} completed` : `Đã hoàn thành: ${maintData.completed}`)}
             </div>
           </div>
         </div>
@@ -790,46 +739,55 @@ export const AdminRobotManagementTab = ({
            ============================================================ */}
         {activeView === 'history' && (
           <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#BFBFBD' }}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold">
-                  {isEN ? 'Real Job Execution History (RC-001)' : 'Lịch sử Job Chạy Thực Tế của Robot RC-001'}
-                </h3>
-                <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
-                  {isEN
-                    ? 'Automatically recorded whenever workflows or missions are dispatched to RC-001.'
-                    : 'Tự động ghi nhận mỗi lần phát lệnh quy trình (Workflow) hoặc nhiệm vụ tới RC-001.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select
-                  value={jobStatusFilter}
-                  onChange={(e) => setJobStatusFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="ALL">{isEN ? 'All Statuses' : 'Tất cả trạng thái'}</option>
-                  <option value="COMPLETED">COMPLETED</option>
-                  <option value="RUNNING">RUNNING</option>
-                  <option value="PENDING">PENDING</option>
-                  <option value="FAILED">FAILED</option>
-                  <option value="CANCELLED">CANCELLED</option>
-                </select>
-                <select
-                  value={jobTriggerFilter}
-                  onChange={(e) => setJobTriggerFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="ALL">{isEN ? 'All Triggers' : 'Tất cả nguồn'}</option>
-                  <option value="MANUAL">MANUAL</option>
-                  <option value="AUTO_DETECT">AUTO_DETECT</option>
-                  <option value="SCHEDULE">SCHEDULE</option>
-                  <option value="VOICE">VOICE</option>
-                  <option value="GUEST_TAP">GUEST_TAP</option>
-                </select>
-              </div>
+            <div>
+              <h3 className="text-sm font-bold">
+                {isEN ? 'Real Job Execution History (RC-001)' : 'Lịch sử Job Chạy Thực Tế của Robot RC-001'}
+              </h3>
+              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                {isEN
+                  ? 'Automatically recorded whenever workflows or missions are dispatched to RC-001.'
+                  : 'Tự động ghi nhận mỗi lần phát lệnh quy trình (Workflow) hoặc nhiệm vụ tới RC-001.'}
+              </p>
             </div>
+            <FilterBar>
+              <FilterMultiChoices
+                label={isEN ? 'Job status' : 'Trạng thái nhiệm vụ'}
+                allLabel={isEN ? 'All Statuses' : 'Tất cả trạng thái'}
+                values={jobStatusFilters}
+                options={[
+                  { value: 'PENDING', label: isEN ? 'Pending' : 'Đang chờ' },
+                  { value: 'RUNNING', label: isEN ? 'Running' : 'Đang chạy' },
+                  { value: 'COMPLETED', label: isEN ? 'Completed' : 'Hoàn tất' },
+                  { value: 'FAILED', label: isEN ? 'Failed' : 'Thất bại' },
+                  { value: 'CANCELLED', label: isEN ? 'Cancelled' : 'Đã hủy' },
+                ]}
+                onChange={setJobStatusFilters}
+              />
+              <FilterMultiSelect
+                label={isEN ? 'Trigger' : 'Nguồn'}
+                allLabel={isEN ? 'All Triggers' : 'Tất cả nguồn'}
+                selectedLabel={(n) => (isEN ? `${n} Triggers` : `${n} nguồn`)}
+                values={jobTriggerFilters}
+                options={[
+                  { value: 'MANUAL', label: 'MANUAL' },
+                  { value: 'AUTO_DETECT', label: 'AUTO_DETECT' },
+                  { value: 'SCHEDULE', label: 'SCHEDULE' },
+                  { value: 'VOICE', label: 'VOICE' },
+                  { value: 'GUEST_TAP', label: 'GUEST_TAP' },
+                ]}
+                onChange={setJobTriggerFilters}
+              />
+              {(jobStatusFilters.length > 0 || jobTriggerFilters.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setJobStatusFilters([]);
+                    setJobTriggerFilters([]);
+                  }}
+                >
+                  {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+                </FilterClearButton>
+              )}
+            </FilterBar>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -906,51 +864,59 @@ export const AdminRobotManagementTab = ({
            ============================================================ */}
         {activeView === 'maintenance' && (
           <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#BFBFBD' }}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold">
-                  {isEN ? 'Robot Hardware & Software Maintenance Schedule' : 'Lịch Bảo Trì & Kiểm Tra Định Kỳ RC-001'}
-                </h3>
-                <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
-                  {isEN
-                    ? 'Track preventive checks, calibration & repairs; recurring items auto-schedule upon completion.'
-                    : 'Theo dõi lịch kiểm tra LiDAR, hiệu chỉnh pin, cơ khí; tự động lên lịch kỳ tiếp theo khi hoàn tất.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select
-                  value={maintStatusFilter}
-                  onChange={(e) => setMaintStatusFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="all">{isEN ? 'All Statuses' : 'Tất cả trạng thái'}</option>
-                  <option value="Scheduled">Scheduled</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Overdue">Overdue</option>
-                  <option value="Completed">Completed</option>
-                </select>
-                <select
-                  value={maintComponentFilter}
-                  onChange={(e) => setMaintComponentFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-white font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <option value="all">{isEN ? 'All Components' : 'Tất cả bộ phận'}</option>
-                  {COMPONENT_OPTIONS.map((c) => (
-                    <option key={c.value} value={c.value}>{isEN ? c.en : c.vi}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={openCreateMaintModal}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#262626] text-white hover:bg-black cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isEN ? 'Schedule Maintenance' : 'Thêm lịch bảo trì'}</span>
-                </button>
-              </div>
+            <div>
+              <h3 className="text-sm font-bold">
+                {isEN ? 'Robot Hardware & Software Maintenance Schedule' : 'Lịch Bảo Trì & Kiểm Tra Định Kỳ RC-001'}
+              </h3>
+              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                {isEN
+                  ? 'Track preventive checks, calibration & repairs; recurring items auto-schedule upon completion.'
+                  : 'Theo dõi lịch kiểm tra LiDAR, hiệu chỉnh pin, cơ khí; tự động lên lịch kỳ tiếp theo khi hoàn tất.'}
+              </p>
             </div>
+            <FilterBar>
+              <FilterMultiChoices
+                label={isEN ? 'Maintenance status' : 'Trạng thái bảo trì'}
+                allLabel={isEN ? 'All Statuses' : 'Tất cả trạng thái'}
+                values={maintStatusFilters}
+                options={[
+                  { value: 'Scheduled', label: isEN ? 'Scheduled' : 'Đã lên lịch' },
+                  { value: 'In Progress', label: isEN ? 'In Progress' : 'Đang thực hiện' },
+                  { value: 'Overdue', label: isEN ? 'Overdue' : 'Quá hạn' },
+                  { value: 'Completed', label: isEN ? 'Completed' : 'Hoàn tất' },
+                ]}
+                onChange={setMaintStatusFilters}
+              />
+              <FilterMultiSelect
+                label={isEN ? 'Component' : 'Bộ phận'}
+                allLabel={isEN ? 'All Components' : 'Tất cả bộ phận'}
+                selectedLabel={(n) => (isEN ? `${n} Components` : `${n} bộ phận`)}
+                values={maintComponentFilters}
+                options={COMPONENT_OPTIONS.map((c) => ({
+                  value: c.value,
+                  label: isEN ? c.en : c.vi,
+                }))}
+                onChange={setMaintComponentFilters}
+              />
+              {(maintStatusFilters.length > 0 || maintComponentFilters.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setMaintStatusFilters([]);
+                    setMaintComponentFilters([]);
+                  }}
+                >
+                  {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+                </FilterClearButton>
+              )}
+              <button
+                type="button"
+                onClick={openCreateMaintModal}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#262626] text-white hover:bg-black cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isEN ? 'Schedule Maintenance' : 'Thêm lịch bảo trì'}</span>
+              </button>
+            </FilterBar>
 
             <div className="space-y-2.5">
               {maintData.items.length === 0 ? (

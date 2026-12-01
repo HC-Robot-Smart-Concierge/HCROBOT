@@ -108,9 +108,13 @@ class RobotRepository(BaseRepository[Robot]):
     ) -> Tuple[Sequence[Job], Dict[str, int]]:
         base_filter = [Job.robot_id == robot_id]
         if status and status.upper() != "ALL":
-            base_filter.append(Job.status == status.upper())
+            st_parts = [s.strip().upper() for s in status.split(",") if s.strip() and s.strip().upper() != "ALL"]
+            if st_parts:
+                base_filter.append(Job.status.in_(st_parts))
         if trigger_type and trigger_type.upper() != "ALL":
-            base_filter.append(Job.trigger_type == trigger_type.upper())
+            trig_parts = [t.strip().upper() for t in trigger_type.split(",") if t.strip() and t.strip().upper() != "ALL"]
+            if trig_parts:
+                base_filter.append(Job.trigger_type.in_(trig_parts))
 
         stmt = (
             select(Job)
@@ -245,9 +249,13 @@ class RobotRepository(BaseRepository[Robot]):
 
         filters = [RobotMaintenanceSchedule.robot_id == robot_id]
         if status and status.lower() != "all":
-            filters.append(RobotMaintenanceSchedule.status == status)
+            st_parts = [s.strip() for s in status.split(",") if s.strip() and s.strip().lower() != "all"]
+            if st_parts:
+                filters.append(RobotMaintenanceSchedule.status.in_(st_parts))
         if component and component.lower() != "all":
-            filters.append(RobotMaintenanceSchedule.component == component.lower())
+            comp_parts = [c.strip().lower() for c in component.split(",") if c.strip() and c.strip().lower() != "all"]
+            if comp_parts:
+                filters.append(RobotMaintenanceSchedule.component.in_(comp_parts))
 
         stmt = (
             select(RobotMaintenanceSchedule)

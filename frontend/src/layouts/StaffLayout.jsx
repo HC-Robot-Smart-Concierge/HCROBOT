@@ -2,10 +2,9 @@ import React from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
+import { useStaffText } from '../context/StaffLanguage';
 
-import { AuroraSidebar } from '../components/dashboard/AuroraSidebar';
 import { RoomServiceFrame } from '../components/dashboard/RoomServiceFrame';
-import { MobileBottomNav } from '../components/common/MobileBottomNav';
 import { ToastNotification } from '../components/dashboard/ToastNotification';
 
 // Modals
@@ -15,12 +14,14 @@ import { QuickRequestModal } from '../components/common/QuickRequestModal';
 import { UserProfileModal } from '../components/common/UserProfileModal';
 
 export const StaffLayout = () => {
-  const { currentUser, isAdmin, logout, setCurrentUser, resolveStaffDashboard } = useAuth();
+  const { currentUser, logout, setCurrentUser, resolveStaffDashboard } = useAuth();
+  const st = useStaffText();
   const {
     notifications,
     unreadNotifCount,
     toastMessage,
     showNotification,
+    dismissNotification,
     handleToggleRead,
     handleMarkAllRead,
     handleDelete,
@@ -57,6 +58,7 @@ export const StaffLayout = () => {
   else if (path === '/staff/my-tasks') activeMenu = 'MyTasks';
   else if (path === '/staff/kitchen-menu') activeMenu = 'KitchenMenu';
   else if (path === '/staff/room-service-menu') activeMenu = 'RoomServiceMenu';
+  else if (path === '/staff/maintenance-catalog') activeMenu = 'MaintenanceCatalog';
   else if (path === '/staff/history') activeMenu = 'History';
   else if (path === '/staff/notifications') activeMenu = 'Notifications';
   else if (path === '/staff/profile') activeMenu = 'Profile';
@@ -72,8 +74,6 @@ export const StaffLayout = () => {
   } else {
     activeMenu = 'Dashboard';
   }
-
-  const usesAdminStylePortal = ['room_service', 'reception', 'maintenance', 'bell_services', 'kitchen', 'concierge'].includes(activeView);
 
   // Handle sidebar navigation
   const handleSelectMenu = (menuId) => {
@@ -92,6 +92,9 @@ export const StaffLayout = () => {
         break;
       case 'RoomServiceMenu':
         navigate('/staff/room-service-menu');
+        break;
+      case 'MaintenanceCatalog':
+        navigate('/staff/maintenance-catalog');
         break;
       case 'History':
         navigate('/staff/history');
@@ -127,50 +130,20 @@ export const StaffLayout = () => {
 
   const handleLogout = async () => {
     await logout();
-    showNotification('You have been signed out successfully.');
+    showNotification(st('Signed out successfully.'));
     navigate('/');
   };
 
   return (
     <div className="w-full h-screen overflow-hidden bg-[#FAF8F5] text-[#1A1917] flex flex-col font-sans select-none relative">
       {/* Toast Notification */}
-      <ToastNotification message={toastMessage} />
+      <ToastNotification message={toastMessage} onClose={dismissNotification} />
 
       {/* Main Staff Frame: Sidebar + Content */}
-      {usesAdminStylePortal ? (
-        <RoomServiceFrame portal={activeView} activeMenu={activeMenu} onSelectMenu={handleSelectMenu}
-          currentUser={currentUser} onLogout={handleLogout} unreadNotifCount={unreadNotifCount}>
-          <Outlet />
-        </RoomServiceFrame>
-      ) : <div className="flex-1 flex overflow-hidden">
-        {/* Left Sidebar */}
-        <AuroraSidebar
-          activeMenu={activeMenu}
-          onSelectMenu={handleSelectMenu}
-          currentUser={currentUser}
-          onLogout={handleLogout}
-          onBackToHome={() => navigate('/')}
-          referenceLayout={true}
-          unreadNotifCount={unreadNotifCount}
-          activeView={activeView}
-        />
-
-        {/* Center / Right Content Panel */}
-        <main className="flex-1 flex flex-col overflow-hidden bg-[#FAF8F5] relative">
-          <div className="flex-1 min-h-0 relative flex flex-col overflow-hidden pb-16 md:pb-0">
-            <Outlet />
-          </div>
-        </main>
-      </div>}
-
-      {/* Mobile Bottom Navigation */}
-      {!usesAdminStylePortal && <MobileBottomNav
-        activeMenu={activeMenu}
-        onSelectMenu={handleSelectMenu}
-        unreadNotifCount={unreadNotifCount}
-        currentUser={currentUser}
-        activeView={activeView}
-      />}
+      <RoomServiceFrame portal={activeView} activeMenu={activeMenu} onSelectMenu={handleSelectMenu}
+        currentUser={currentUser} onLogout={handleLogout} unreadNotifCount={unreadNotifCount}>
+        <Outlet />
+      </RoomServiceFrame>
 
       {/* Global Modals */}
       <FeedbackModal
@@ -178,7 +151,7 @@ export const StaffLayout = () => {
         onClose={() => setShowFeedbackModal(false)}
         sessionId={feedbackSessionId}
         onFeedbackSubmitted={(rating) => {
-          showNotification(`Cảm ơn bạn đã đánh giá dịch vụ ${rating} sao!`);
+          showNotification(st("Thank you for rating our service {0} stars.", rating));
         }}
       />
 
@@ -196,7 +169,7 @@ export const StaffLayout = () => {
         isOpen={showQuickRequestModal}
         onClose={() => setShowQuickRequestModal(false)}
         onCreated={() => {
-          showNotification('Request created and dispatched successfully!');
+          showNotification(st('Request created and dispatched.'));
         }}
       />
 
@@ -205,7 +178,7 @@ export const StaffLayout = () => {
         onClose={() => setShowProfileModal(false)}
         onUserUpdated={(updated) => {
           setCurrentUser(updated);
-          showNotification('Staff profile updated successfully!');
+          showNotification(st('Staff profile updated successfully.'));
         }}
       />
     </div>

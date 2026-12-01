@@ -19,7 +19,9 @@ class SupportRequestRepository(BaseRepository[SupportRequest]):
     def __init__(self, db: AsyncSession):
         super().__init__(db, SupportRequest)
 
-    async def get_by_id_or_code(self, identifier: str) -> Optional[SupportRequest]:
+    async def get_by_id_or_code(
+        self, identifier: str, *, for_update: bool = False
+    ) -> Optional[SupportRequest]:
         """
         Finds a SupportRequest by system UUID id, or by ticket_code (e.g. REC-123, REQ-REC-123).
         Handles prefix normalizations gracefully.
@@ -60,6 +62,8 @@ class SupportRequestRepository(BaseRepository[SupportRequest]):
                 SupportRequest.ticket_code.in_(candidates),
             )
         )
+        if for_update:
+            stmt = stmt.with_for_update()
         res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 

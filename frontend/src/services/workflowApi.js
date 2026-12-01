@@ -1,12 +1,13 @@
 const API_BASE = '/api/v1';
+export const SIMULATOR_MAP_ID = 'simulator-lobby';
 
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 
 /**
  * Fetch persistent LiDAR waypoints from database (only those of mapId when given)
  */
-export async function fetchWaypoints(mapId = null) {
-  const res = await fetch(`${API_BASE}/map/waypoints${mapQuery(mapId)}`);
+export async function fetchWaypoints(mapId = null, signal) {
+  const res = await fetch(`${API_BASE}/map/waypoints${mapQuery(mapId)}`, { signal });
   if (!res.ok) throw new Error('Không thể tải danh sách Waypoints');
   return res.json();
 }
@@ -62,6 +63,22 @@ export async function fetchWorkflows() {
   const res = await fetch(`${API_BASE}/workflows`);
   if (!res.ok) throw await errorFromResponse(res, `Máy chủ trả lỗi ${res.status} khi tải workflow. Thử tải lại sau vài giây.`);
   return res.json();
+}
+
+export async function fetchGuestScenarioCopies() {
+  const response = await fetch(`${API_BASE}/workflows/guest-scenarios`);
+  if (!response.ok) throw new Error('Could not load saved guest scenario edits.');
+  return response.json();
+}
+
+export async function saveGuestScenarioCopy(scenarioId, copy) {
+  const response = await fetch(`${API_BASE}/workflows/guest-scenarios/${encodeURIComponent(scenarioId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(copy),
+  });
+  if (!response.ok) throw await errorFromResponse(response, 'Could not save the guest scenario.');
+  return response.json();
 }
 
 /**
@@ -194,8 +211,8 @@ export async function bindWorkflowRoute(workflowId, stepId, route, expectedRoute
 /**
  * Fetch all persistent functional zones from database
  */
-export async function fetchZones(mapId = null) {
-  const res = await fetch(`${API_BASE}/map/zones${mapQuery(mapId)}`);
+export async function fetchZones(mapId = null, signal) {
+  const res = await fetch(`${API_BASE}/map/zones${mapQuery(mapId)}`, { signal });
   if (!res.ok) throw new Error('Không thể tải danh sách Vùng Chức Năng');
   return res.json();
 }

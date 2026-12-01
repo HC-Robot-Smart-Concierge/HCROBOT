@@ -2,105 +2,32 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Car,
-  Plane,
-  Clock,
-  ShieldCheck,
   CheckCircle2,
-  Users,
   AlertCircle,
-  Navigation,
   Phone,
-  PhoneCall,
   UserCheck,
-  ArrowLeft,
-  Info,
   Mic,
-  Edit3,
   Send,
+  Users,
+  Building,
+  RefreshCw,
 } from 'lucide-react';
 import { createTaxiRequest } from '../../services/taxiApi';
-
-export const POPULAR_DESTINATIONS = [
-  { id: 'dad', nameEn: 'Da Nang International Airport (DAD)', descEn: '15-minute drive', name: 'Sân bay Quốc tế Đà Nẵng (DAD)', desc: '15 phút di chuyển' },
-  { id: 'hoian', nameEn: 'Hoi An Ancient Town', descEn: '40-minute drive', name: 'Phố cổ Hội An', desc: '40 phút di chuyển' },
-  { id: 'banahills', nameEn: 'Ba Na Hills & Golden Bridge', descEn: '45-minute drive', name: 'Bà Nà Hills & Cầu Vàng', desc: '45 phút di chuyển' },
-  { id: 'sontra', nameEn: 'Son Tra Peninsula & Linh Ung Pagoda', descEn: '20-minute drive', name: 'Bán đảo Sơn Trà & Chùa Linh Ứng', desc: '20 phút di chuyển' },
-  { id: 'mykhe', nameEn: 'My Khe Beach', descEn: '5-minute drive', name: 'Bãi biển Mỹ Khê', desc: '5 phút di chuyển' },
-  { id: 'custom', nameEn: 'Other destination...', descEn: 'Enter an address', name: 'Điểm đến khác...', desc: 'Nhập địa chỉ tùy chọn' },
-];
-
-export const TAXI_PARTNERS = [
-  {
-    id: 'mailinh',
-    name: 'Taxi Mai Linh Đà Nẵng',
-    hotline: '0236 3 56 56 56',
-    shortCode: '1055',
-    color: 'emerald',
-    desc: 'Hãng taxi phổ biến nhất, xe có mặt sau 3 đến 5 phút.',
-  },
-  {
-    id: 'vinasun',
-    name: 'Taxi Vinasun Đà Nẵng',
-    hotline: '0236 3 68 68 68',
-    shortCode: null,
-    color: 'red',
-    desc: 'Đội xe sedan 4 chỗ và SUV 7 chỗ đời mới, phục vụ chuyên nghiệp.',
-  },
-  {
-    id: 'tiensa',
-    name: 'Taxi Tiên Sa Đà Nẵng',
-    hotline: '0236 3 79 79 79',
-    shortCode: null,
-    color: 'amber',
-    desc: 'Hãng taxi địa phương uy tín, nhận diện xe vàng, phục vụ 24/7.',
-  },
-  {
-    id: 'airport_taxi',
-    name: 'Taxi Sân Bay Đà Nẵng',
-    hotline: '0236 3 82 82 82',
-    shortCode: null,
-    color: 'blue',
-    desc: 'Chuyên tuyến đưa đón Sân bay Quốc tế Đà Nẵng và tour tham quan.',
-  },
-];
-
-export function taxiDestinationLabel(destination, isEn = false) {
-  if (!isEn) return destination;
-  const known = POPULAR_DESTINATIONS.find((item) => item.name === destination);
-  return known?.nameEn || ({
-    'Cầu Rồng Đà Nẵng': 'Dragon Bridge, Da Nang',
-    'Chợ Hàn Đà Nẵng': 'Han Market, Da Nang',
-    'Chợ đêm Helio': 'Helio Night Market',
-    'Danh thắng Ngũ Hành Sơn': 'Marble Mountains',
-  })[destination] || destination;
-}
-
-export function taxiVehicleLabel(vehicleType, isEn = false) {
-  return vehicleType === '7-Seater SUV'
-    ? (isEn ? '7-seater SUV' : 'xe 7 chỗ')
-    : (isEn ? '4-seater sedan' : 'xe 4 chỗ');
-}
+import {
+  extractTaxiRequirements,
+  taxiAssistanceReplyKind,
+  buildTaxiBookingPayload,
+  taxiVehicleLabel,
+  normalizeTaxiSpeech,
+  TAXI_PARTNERS,
+} from '../../utils/taxiAssistance';
+export { buildTaxiBookingPayload, TAXI_PARTNERS } from '../../utils/taxiAssistance';
 
 export function getTaxiOptionsPrompt(room, isEn = false) {
   const intro = room ? (isEn ? `Room ${room} is verified. ` : `Dạ phòng ${room} đã được xác thực. `) : '';
   return intro + (isEn
     ? 'You have two options: option one, call a taxi company yourself; option two, ask our staff to arrange a taxi. Which would you prefer?'
     : 'Quý khách có hai lựa chọn: lựa chọn một, tự gọi cho hãng taxi; lựa chọn hai, nhờ nhân viên đặt xe giúp. Quý khách muốn chọn cách nào ạ?');
-}
-
-export function getTaxiVehiclePrompt(destination, isEn = false) {
-  const label = taxiDestinationLabel(destination, isEn);
-  return isEn
-    ? `Your destination is ${label}. Would you like a 4-seater or 7-seater car?`
-    : `Dạ điểm đến là ${label}. Quý khách muốn đặt xe 4 chỗ hay 7 chỗ ạ?`;
-}
-
-export function getTaxiReviewPrompt(destination, vehicle, isEn = false) {
-  const label = taxiDestinationLabel(destination, isEn);
-  const car = taxiVehicleLabel(vehicle, isEn);
-  return isEn
-    ? `A ${car} to ${label}. Please check the booking details on the screen. Is everything correct?`
-    : `Dạ em đã ghi nhận thông tin đặt xe đi ${label}, ${car}. Quý khách vui lòng kiểm tra lại thông tin trên màn hình đã đúng chưa ạ?`;
 }
 
 export const AUTO_CLOSE_SECONDS = 45;
@@ -156,8 +83,8 @@ export function getTaxiSelfBookingAnnouncement(isEn = false) {
 
 export function getTaxiSelfBookingNotice(isEn = false) {
   return isEn
-    ? 'This screen will turn off automatically after 45 seconds or when you say "Thank you".'
-    : 'Màn hình sẽ tự tắt sau 45 giây hoặc khi quý khách nói "Cảm ơn".';
+    ? 'Auto-closes in 45 seconds or when you say "Thank you".'
+    : 'Màn hình tự tắt sau 45 giây hoặc khi quý khách nói "Cảm ơn".';
 }
 
 export function getTaxiCloseFollowUpMessage({ justBooked = false, closeReason = 'manual', isEn = false } = {}) {
@@ -166,7 +93,7 @@ export function getTaxiCloseFollowUpMessage({ justBooked = false, closeReason = 
   }
   if (justBooked) {
     return isEn
-      ? 'Your taxi request has been sent to Concierge! How may I assist you further?'
+      ? 'Your taxi request has been sent to our support desk! How may I assist you further?'
       : 'Dạ yêu cầu đặt xe taxi của quý khách đã được chuyển tới bộ phận hỗ trợ đặt xe rồi ạ! Em có thể hỗ trợ thêm gì cho quý khách nữa không ạ?';
   }
   if (closeReason === 'voice_dismiss') {
@@ -187,11 +114,30 @@ export function isDismissVoiceIntent(transcript) {
 }
 
 export function isSelfBookingVoiceIntent(transcript) {
-  return /tự đặt|tu dat|tự gọi|tu goi|tự liên hệ|tự book|cho tôi số|cho số|số điện thoại|hotline|option one|first option|call (?:it |a taxi )?myself|book (?:it )?myself|taxi numbers?|option 1|option một|lựa chọn 1|lua chon 1|lựa chọn một|phương án 1|phuong an 1|phương án một|số 1|so 1|số một|thứ nhất|thu nhat|đầu tiên|chọn 1|chon 1|^\s*(?:1|one)[.!?]?\s*$|(?:\b|^)một(?:\b|$)/i.test(transcript || '');
+  const clean = normalizeTaxiSpeech(transcript).replace(/[.!?,]+$/g, '');
+  if (!clean) return false;
+  if (/\bkhong\s+(?:muon\s+|can\s+)?tu\s+(?:goi|dat|lien he|book)\b/.test(clean)) return false;
+
+  const negatesStaff = /\bkhong\s+(?:muon\s+|can\s+)?(?:nho\s+)?(?:nhan vien|le tan|concierge|staff)\b/.test(clean);
+  const mentionsStaff = /\b(nho\s+(?:nhan vien|le tan|dat|goi|book)|nhan vien|le tan|concierge|staff|(?:dat|goi|book)\s+(?:xe\s+|taxi\s+)?(?:gium|dum|giup|ho)|for me)\b/.test(clean);
+  if (mentionsStaff && !negatesStaff) return false;
+
+  return /\b(tu dat|tu goi|tu lien he|tu book|tu alo|goi truc tiep|(?:de|cho)\s+(?:toi|minh|anh|chi|em)\s+(?:tu\s+)?goi|cho\s+(?:toi\s+|minh\s+|anh\s+|chi\s+|em\s+)?(?:xin\s+|xem\s+)?(?:so|danh ba|bang so)|lay so|so dien thoai|so taxi|so hang|danh ba|hotline|first option|first one|first choice|call (?:it |a taxi |the taxi |them )?myself|book (?:it |a taxi )?myself|i(?:'ll| will) call|let me call|self[- ]?(?:book|booking|call)|taxi numbers?|phone numbers?|thu nhat|dau tien)\b/.test(clean)
+    || /\b(?:option|choice|method|way|number|lua chon|phuong an|cach|chon|cai|so|muc)\s+(?:so\s+|thu\s+|cach\s+|cai\s+)?(?:1|one|mot|nhat|dau|dau tien)\b(?!\s*(?:nguoi|khach|cho|vali|kien|chiec|bag|seat|passenger|person|people|pax))/.test(clean)
+    || /^(?:da|vang|u|uh|ok|okay|toi|minh|anh|chi|em|cho toi|cho minh)?\s*(?:chon|lay)?\s*(?:1|one|mot)(?:\s+(?:di|nhe|nha|a|thoi|please))?$/.test(clean);
 }
 
 export function isConciergeVoiceIntent(transcript) {
-  return /nhờ đặt|nho dat|đặt giùm|dat gium|đặt giúp|dat giup|đặt hộ|dat ho|concierge|nhân viên đặt|lễ tân đặt|hỗ trợ đặt|option two|second option|staff (?:to )?(?:book|arrange)|book (?:it |a taxi )?for me|option 2|option hai|lựa chọn 2|lua chon 2|lựa chọn hai|phương án 2|phuong an 2|phương án hai|số 2|so 2|số hai|thứ hai|thu hai|thứ 2|chọn 2|chon 2|^\s*(?:2|two)[.!?]?\s*$|(?:\b|^)hai(?:\b|$)/i.test(transcript || '');
+  const clean = normalizeTaxiSpeech(transcript).replace(/[.!?,]+$/g, '');
+  if (!clean) return false;
+  if (/\bkhong\s+(?:muon\s+|can\s+)?(?:nho\s+)?(?:nhan vien|le tan|concierge|staff)\b/.test(clean)) return false;
+  if (/\btu\s+(?:goi|dat|lien he|book)\b/.test(clean) && !/\bkhong\s+(?:muon\s+|can\s+)?tu\s+(?:goi|dat|lien he|book)\b/.test(clean)) {
+    return false;
+  }
+
+  return /\b(nho\s+(?:nhan vien|le tan|ben khach san|khach san|cac ban|nguoi|em|ban|dat|goi|book)|(?:de|cho)\s+(?:nhan vien|le tan)|nhan vien|le tan|concierge|ho tro\s+(?:dat|goi)|(?:dat|goi|book)\s+(?:xe\s+|taxi\s+)?(?:gium|dum|giup|ho)|second option|second one|second choice|(?:ask\s+|let\s+|have\s+)?staff(?:\s+(?:to\s+)?(?:book|arrange|call|help|please))?|reception|front desk|(?:book|arrange|call)\s+(?:it\s+|a taxi\s+|one\s+)?for me|help me\s+(?:book|arrange|call)|thu hai|thu 2)\b/.test(clean)
+    || /\b(?:option|choice|method|way|number|lua chon|phuong an|cach|chon|cai|so|muc)\s+(?:so\s+|thu\s+|cach\s+|cai\s+)?(?:2|two|hai|sau|cuoi)\b(?!\s*(?:nguoi|khach|cho|vali|kien|chiec|bag|seat|passenger|person|people|pax))/.test(clean)
+    || /^(?:da|vang|u|uh|ok|okay|toi|minh|anh|chi|em|cho toi|cho minh)?\s*(?:chon|lay)?\s*(?:2|two|hai)(?:\s+(?:di|nhe|nha|a|thoi|please))?$/.test(clean);
 }
 
 export function isConfirmVoiceIntent(transcript) {
@@ -203,882 +149,546 @@ export function isEditVoiceIntent(transcript) {
   return /chưa đúng|chua dung|không đúng|khong dung|sai rồi|sai roi|sửa lại|sua lai|chỉnh sửa|thay đổi|thay doi|chọn lại|chon lai|sửa|sua|đừng|chưa xác nhận|không xác nhận|\b(?:no|not|wrong|edit|change)\b|don['’]t|do not/i.test(transcript || '');
 }
 
-export function extractDestinationFromVoice(transcript) {
-  if (!transcript || typeof transcript !== 'string') return null;
-  const clean = transcript.trim().toLowerCase();
-  if (!clean) return null;
-
-  // 1. Phù hợp các địa danh du lịch nổi tiếng Đà Nẵng
-  if (/sân bay|airport|dad\b/i.test(clean)) return 'Sân bay Quốc tế Đà Nẵng (DAD)';
-  if (/hội an|hoi an|phố cổ|pho co/i.test(clean)) return 'Phố cổ Hội An';
-  if (/bà nà|ba na|cầu vàng|cau vang|golden bridge/i.test(clean)) return 'Bà Nà Hills & Cầu Vàng';
-  if (/sơn trà|son tra|chùa linh ứng|linh ung/i.test(clean)) return 'Bán đảo Sơn Trà & Chùa Linh Ứng';
-  if (/mỹ khê|my khe|bãi biển|bai bien/i.test(clean)) return 'Bãi biển Mỹ Khê';
-  if (/cầu rồng|cau rong|dragon bridge/i.test(clean)) return 'Cầu Rồng Đà Nẵng';
-  if (/chợ hàn|cho han|han market/i.test(clean)) return 'Chợ Hàn Đà Nẵng';
-  if (/chợ đêm|cho dem|helio/i.test(clean)) return 'Chợ đêm Helio';
-  if (/ngũ hành sơn|ngu hanh son|marble mountains/i.test(clean)) return 'Danh thắng Ngũ Hành Sơn';
-
-  // 2. Nhận diện các cấu trúc câu: "đi [X]", "đến [X]", "tới [X]", "qua [X]", "ra [X]"
-  // Giữ nguyên casing gốc từ transcript
-  const match = transcript.match(/(?:take me to|I want to go to|go to|to|tôi muốn đi|cho tôi đi|muốn đi|đi đến|đi tới|đi ra|đi|đến|tới|qua|ra)\s+(.+)/i);
-  if (match && match[1]) {
-    const rawDest = match[1].replace(/[.,?!]+$/, '').trim();
-    if (rawDest.length >= 2) {
-      return rawDest.charAt(0).toUpperCase() + rawDest.slice(1);
-    }
-  }
-
-  // 3. Fallback: Nếu không rơi vào các từ phủ định hoặc lệnh hệ thống
-  if (!/^(hủy|thôi|không|chào|alo|hello|hi|ok|đúng|sai|option|lựa chọn)/i.test(clean) && clean.length >= 3) {
-    return transcript.trim().charAt(0).toUpperCase() + transcript.trim().slice(1);
-  }
-
-  return null;
-}
-
-export function extractVehicleAndPartyFromVoice(transcript) {
-  if (!transcript || typeof transcript !== 'string') return null;
-  const clean = transcript.trim().toLowerCase();
-  let vehicleType = null;
-  let partySize = null;
-
-  // 1. Nhận diện loại xe
-  if (/7 chỗ|bảy chỗ|suv|7 cho|bay cho|xe to|xe lớn|(?:7|seven)[ -]seat/i.test(clean)) {
-    vehicleType = '7-Seater SUV';
-  } else if (/4 chỗ|bốn chỗ|sedan|4 cho|bon cho|xe nhỏ|(?:4|four)[ -]seat/i.test(clean)) {
-    vehicleType = '4-Seater Sedan';
-  }
-
-  // 2. Nhận diện số lượng khách (ưu tiên số đi kèm người/khách/pax/vé)
-  const partyMatch = clean.match(/(\d+)\s*(?:người|khách|ve|vé|pax|bạn|thành viên|nguoi|khach|people|passengers?|guests?)/i);
-  if (partyMatch && partyMatch[1]) {
-    const count = parseInt(partyMatch[1], 10);
-    if (count >= 1 && count <= 16) {
-      partySize = count;
-    }
-  } else if (/một người|mình tôi|1 mình|đơn|mot nguoi|one person|just me/i.test(clean)) {
-    partySize = 1;
-  } else if (/hai người|hai khách|2 người|hai nguoi|two people|two passengers/i.test(clean)) {
-    partySize = 2;
-  } else if (/ba người|ba khách|ba nguoi|three people|three passengers/i.test(clean)) {
-    partySize = 3;
-  } else if (/bốn người|bốn khách|bon nguoi|four people|four passengers/i.test(clean)) {
-    partySize = 4;
-  } else if (/năm người|năm khách|nam nguoi|five people|five passengers/i.test(clean)) {
-    partySize = 5;
-  } else if (/sáu người|sáu khách|sau nguoi|six people|six passengers/i.test(clean)) {
-    partySize = 6;
-  } else if (/bảy người|bảy khách|bay nguoi|seven people|seven passengers/i.test(clean)) {
-    partySize = 7;
-  } else {
-    // Nếu chỉ có số đứng sau "đi X" hoặc "cho X" mà không phải "chỗ"
-    const standaloneMatch = clean.match(/(?:đi|cho|đón)\s+(\d+)(?!\s*chỗ|\s*cho)/i);
-    if (standaloneMatch && standaloneMatch[1]) {
-      const count = parseInt(standaloneMatch[1], 10);
-      if (count >= 1 && count <= 16) {
-        partySize = count;
-      }
-    }
-  }
-
-  // Nếu khách đi từ 4 người trở lên mà chưa chọn loại xe, gợi ý 7 chỗ
-  if (partySize && partySize >= 4 && !vehicleType) {
-    vehicleType = '7-Seater SUV';
-  } else if (partySize && partySize <= 3 && !vehicleType) {
-    vehicleType = '4-Seater Sedan';
-  }
-
-  if (!vehicleType && !partySize) return null;
-  return { vehicleType, partySize };
-}
-
-export function buildTaxiBookingPayload({
-  activeRoomNumber,
-  destination,
-  vehicleType = '4-Seater Sedan',
-  partySize = 2,
-  note = '',
-}) {
-  const pickupLocation = activeRoomNumber
-    ? `Sảnh chính (Khách Phòng ${activeRoomNumber})`
-    : 'Sảnh chính & Cổng trước (Main Lobby)';
-  const guestName = activeRoomNumber
-    ? `Khách Phòng ${activeRoomNumber}`
-    : 'Khách tại Sảnh';
-
-  return {
-    room_number: activeRoomNumber,
-    guest_name: guestName,
-    pickup_location: pickupLocation,
-    destination: (destination || '').trim(),
-    pickup_time: 'Immediate',
-    party_size: Number(partySize) || 2,
-    vehicle_type: vehicleType,
-    description: (note || '').trim()
-      ? `Ghi chú: ${(note || '').trim()} | Phiên phòng: ${activeRoomNumber || 'Lobby'}`
-      : `Phiên phòng: ${activeRoomNumber || 'Lobby'} | Xe đón tại sảnh`,
-  };
-}
-
 export const RobotTaxiModal = ({
-  isOpen,
-  onClose,
-  activeRoomNumber = null,
-  initialMode = 'self_booking',
-  language = 'Tiếng Việt',
-  lastVoiceTranscript = '',
-  onSuccess,
-  speak,
-  onStartTalk,
+  isOpen, onClose, activeRoomNumber = null, initialMode = 'self_booking',
+  initialRequest = '', language = 'Tiếng Việt', lastVoiceTranscript = '',
+  onSuccess, speak, onStartTalk, onStopListening, isListening = false, isRobotSpeaking = false, liveTranscript = '',
 }) => {
   const isEn = language === 'English' || language === 'EN';
   const langCode = isEn ? 'en-US' : 'vi-VN';
-  const t = (vi, en) => isEn ? en : vi;
+  const t = (vi, en) => (isEn ? en : vi);
   const [mode, setMode] = useState(initialMode);
-  const [conciergeStage, setConciergeStage] = useState('form'); // 'form' | 'review'
-  const [conciergeSubStep, setConciergeSubStep] = useState('ask_destination'); // 'ask_destination' | 'ask_vehicle'
-  const [countdown, setCountdown] = useState(AUTO_CLOSE_SECONDS);
-  const [selectedDest, setSelectedDest] = useState('');
-  const [customDest, setCustomDest] = useState('');
-  const [vehicleType, setVehicleType] = useState('4-Seater Sedan');
-  const [partySize, setPartySize] = useState(2);
-  const [note, setNote] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [confirmedTicket, setConfirmedTicket] = useState(null);
+  const [stage, setStage] = useState('requirements'); // 'requirements' | 'confirm'
+  const [requirements, setRequirements] = useState({ partySize: null, vehicleType: null });
+  // Ghi chú CHỈ nhận từ bàn phím để tránh STT nghe nhầm câu hội thoại thành yêu cầu của khách
+  const [typedNote, setTypedNote] = useState('');
+  const [typedRequirements, setTypedRequirements] = useState('');
   const [voiceGuidance, setVoiceGuidance] = useState('');
-
-  const autoCloseCleanupRef = useRef(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmedTicket, setConfirmedTicket] = useState(null);
+  const [countdown, setCountdown] = useState(AUTO_CLOSE_SECONDS);
+  const submitLockRef = useRef(false);
   const lastProcessedTranscriptRef = useRef('');
   const onCloseRef = useRef(onClose);
+  const isOpenRef = useRef(isOpen);
+  const requestVersionRef = useRef(0);
+  onCloseRef.current = onClose;
+  isOpenRef.current = isOpen;
+
+  const describeRequirements = (details = requirements) => {
+    const pax = details.partySize
+      ? (isEn ? `${details.partySize} ${details.partySize === 1 ? 'passenger' : 'passengers'}` : `${details.partySize} khách`)
+      : null;
+    const car = details.vehicleType ? taxiVehicleLabel(details.vehicleType, isEn).toLowerCase() : null;
+    if (pax && car) return `${pax}, ${car}`;
+    if (pax) return pax;
+    if (car) return car;
+    return t('nhờ nhân viên tư vấn loại xe', 'staff will advise a suitable car');
+  };
+
+  const askRequirements = () => t(
+    'Quý khách cần đặt xe cho bao nhiêu người hoặc cần xe mấy chỗ ạ?',
+    'How many passengers will be travelling, or how many seats would you like?'
+  );
+  const askConfirm = (details = requirements) => t(
+    `Dạ em ghi nhận đặt xe (${describeRequirements(details)}). Nếu có ghi chú thêm, quý khách vui lòng gõ trên màn hình, hoặc nói Gửi yêu cầu để hoàn tất ạ.`,
+    `Got it (${describeRequirements(details)}). You can type an optional note on the screen, or say Send request to finish.`
+  );
+  const say = (message, listen = true) => {
+    setVoiceGuidance(message);
+    const version = requestVersionRef.current;
+    if (typeof speak === 'function') {
+      speak(message, langCode, () => {
+        if (listen && isOpenRef.current && version === requestVersionRef.current && !submitLockRef.current) {
+          onStartTalk?.({ silent: true });
+        }
+      });
+    }
+  };
+  const beginAssistance = (request = initialRequest) => {
+    const details = extractTaxiRequirements(request);
+    setRequirements(details);
+    setTypedNote('');
+    setTypedRequirements('');
+    setConfirmedTicket(null);
+    setErrorMsg('');
+    setMode('concierge_booking');
+    const hasDetails = Boolean(details.partySize || details.vehicleType);
+    setStage(hasDetails ? 'confirm' : 'requirements');
+    say(hasDetails ? askConfirm(details) : askRequirements());
+  };
 
   useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+    requestVersionRef.current += 1;
+    lastProcessedTranscriptRef.current = '';
+    if (!isOpen) return;
+    submitLockRef.current = false;
+    setIsSubmitting(false);
+    setConfirmedTicket(null);
+    setErrorMsg('');
+    setTypedNote('');
+    setTypedRequirements('');
+    setMode(initialMode);
+    if (initialMode === 'concierge_booking') beginAssistance();
+  }, [isOpen, initialMode]);
 
-  const stopAutoCloseTimer = () => {
-    if (autoCloseCleanupRef.current) {
-      autoCloseCleanupRef.current();
-      autoCloseCleanupRef.current = null;
+  useEffect(() => {
+    if (!isOpen || !['self_booking', 'concierge_confirmed'].includes(mode)) return;
+    return startAutoCloseTimer({
+      durationSeconds: mode === 'concierge_confirmed' ? CONFIRMED_AUTO_CLOSE_SECONDS : AUTO_CLOSE_SECONDS,
+      onTick: setCountdown,
+      onExpire: () => onCloseRef.current?.('auto'),
+    });
+  }, [isOpen, mode]);
+
+  const submitRequest = async (details = requirements, noteText = typedNote) => {
+    if (submitLockRef.current || confirmedTicket) return;
+    if (!activeRoomNumber) {
+      setErrorMsg(t('Vui lòng xác thực phòng trước khi gửi yêu cầu.', 'Please verify your room before sending the request.'));
+      return;
+    }
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+    setErrorMsg('');
+    const version = requestVersionRef.current;
+    try {
+      const result = await createTaxiRequest(buildTaxiBookingPayload({
+        activeRoomNumber,
+        ...details,
+        note: String(noteText || '').trim(),
+      }));
+      if (!result?.ticket_code && !result?.id) throw new Error('Missing request ID');
+      if (!isOpenRef.current || version !== requestVersionRef.current) return;
+      setConfirmedTicket(result);
+      setMode('concierge_confirmed');
+      onSuccess?.(result);
+      say(t(
+        'Em đã gửi yêu cầu cho nhân viên đặt xe giúp. Nhân viên sẽ liên hệ theo thông tin phòng của quý khách ạ.',
+        'Your request has been sent to our staff to arrange a taxi. They can contact you using your room details.'
+      ), false);
+    } catch {
+      if (isOpenRef.current && version === requestVersionRef.current) {
+        setErrorMsg(t('Chưa gửi được yêu cầu. Quý khách vui lòng thử lại.', 'Could not send your request. Please try again.'));
+      }
+    } finally {
+      if (version === requestVersionRef.current) {
+        submitLockRef.current = false;
+        setIsSubmitting(false);
+      }
     }
   };
 
-  // Đồng bộ mode khi modal mở lên
-  useEffect(() => {
-    if (isOpen) {
-      const startMode = initialMode || 'self_booking';
-      setMode(startMode);
-      setCountdown(AUTO_CLOSE_SECONDS);
-      setErrorMsg('');
-      setConfirmedTicket(null);
-      lastProcessedTranscriptRef.current = '';
-
-      if (startMode === 'concierge_booking') {
-        setSelectedDest('');
-        setCustomDest('');
-        setVehicleType('4-Seater Sedan');
-        setPartySize(2);
-        setNote('');
-        setConciergeStage('form');
-        setConciergeSubStep('ask_destination');
-        const promptMsg = t('Dạ, quý khách muốn đi đến đâu ạ?', 'Where would you like to go?');
-        setVoiceGuidance(promptMsg);
-        if (typeof speak === 'function') {
-          speak(promptMsg, langCode, () => {
-            if (typeof onStartTalk === 'function') onStartTalk();
-          });
-        }
-      } else if (startMode === 'self_booking') {
-        setVoiceGuidance(t('Số điện thoại các hãng taxi đối tác', 'Partner taxi phone numbers'));
-      }
-    } else {
-      stopAutoCloseTimer();
-    }
-  }, [isOpen, initialMode]);
-
-  // Bộ đếm lùi 45s cho màn hình khách tự đặt xe và 5s cho màn hình hoàn tất đặt xe.
-  // Không đưa onClose vào dependencies để tránh re-render (do volumeLevel/TTS) reset lại bộ đếm về 45s.
-  useEffect(() => {
-    if (isOpen && (mode === 'self_booking' || mode === 'concierge_confirmed')) {
-      stopAutoCloseTimer();
-      const initialSeconds = mode === 'concierge_confirmed' ? CONFIRMED_AUTO_CLOSE_SECONDS : AUTO_CLOSE_SECONDS;
-      autoCloseCleanupRef.current = startAutoCloseTimer({
-        durationSeconds: initialSeconds,
-        onTick: setCountdown,
-        onExpire: () => {
-          autoCloseCleanupRef.current = null;
-          if (typeof onCloseRef.current === 'function') {
-            onCloseRef.current('auto');
-          }
-        },
-      });
-    } else {
-      stopAutoCloseTimer();
-    }
-
-    return () => {
-      stopAutoCloseTimer();
-    };
-  }, [isOpen, mode]);
-
-  // Xử lý tương tác giọng nói trong các chế độ
-  useEffect(() => {
-    if (!isOpen || !lastVoiceTranscript) {
-      lastProcessedTranscriptRef.current = '';
-      return;
-    }
-
-    const transcriptLower = lastVoiceTranscript.toLowerCase().trim();
-    if (!transcriptLower || transcriptLower === lastProcessedTranscriptRef.current) return;
-    lastProcessedTranscriptRef.current = transcriptLower;
-
-    // 1. Chế độ khách tự gọi xe (Self booking) hoặc đã xác nhận Concierge -> đóng khi nói cảm ơn / tắt
+  const processReply = (rawReply) => {
+    const reply = String(rawReply || '').trim();
+    if (!reply || submitLockRef.current) return;
     if (mode === 'self_booking' || mode === 'concierge_confirmed') {
-      if (isDismissVoiceIntent(transcriptLower)) {
-        if (typeof onClose === 'function') {
-          onClose('voice_dismiss');
-        }
-      }
+      if (isDismissVoiceIntent(reply)) onClose?.('voice_dismiss');
       return;
     }
-
-    // 2. Chế độ lựa chọn ban đầu (options) -> chọn option 1 hoặc option 2
     if (mode === 'options') {
-      if (isSelfBookingVoiceIntent(transcriptLower)) {
-        handleSelectSelfBooking();
-      } else if (isConciergeVoiceIntent(transcriptLower)) {
-        handleSelectConciergeBooking();
-      } else if (isDismissVoiceIntent(transcriptLower)) {
-        if (typeof onClose === 'function') {
-          onClose();
-        }
+      if (isSelfBookingVoiceIntent(reply)) {
+        setMode('self_booking');
+        say(getTaxiSelfBookingAnnouncement(isEn));
+      } else if (isConciergeVoiceIntent(reply)) beginAssistance([initialRequest, reply].filter(Boolean).join('\n'));
+      else if (taxiAssistanceReplyKind(reply) === 'cancel') onClose?.();
+      else say(getTaxiOptionsPrompt(null, isEn));
+      return;
+    }
+    const kind = taxiAssistanceReplyKind(reply);
+    if (kind === 'cancel') { onClose?.(); return; }
+    if (kind === 'hold') {
+      say(t(
+        'Em chưa gửi yêu cầu. Quý khách có thể nhập ghi chú trên màn hình rồi bấm Gửi yêu cầu khi sẵn sàng ạ.',
+        'I have not sent the request. You can type a note on the screen and tap Send request when ready.'
+      ), false);
+      return;
+    }
+    const parsed = extractTaxiRequirements(reply, { allowBareCount: stage === 'requirements' });
+    const hasDetails = Boolean(parsed.partySize || parsed.vehicleType);
+    if (kind === 'edit' && !hasDetails) {
+      setRequirements({ partySize: null, vehicleType: null });
+      setStage('requirements');
+      say(askRequirements());
+      return;
+    }
+    const nextDetails = {
+      partySize: parsed.partySize ?? requirements.partySize,
+      vehicleType: parsed.vehicleType ?? requirements.vehicleType,
+    };
+    if (stage === 'requirements') {
+      if (hasDetails || kind === 'unsure') {
+        setRequirements(nextDetails);
+        setStage('confirm');
+        say(askConfirm(nextDetails));
+      } else {
+        say(askRequirements());
       }
       return;
     }
-
-    // 3. Chế độ nhờ Concierge đặt giùm (concierge_booking)
-    if (mode === 'concierge_booking') {
-      // A confirmation such as 'được rồi' belongs to review, not the dismiss handler.
-      if (/^(?:hủy|huy|cancel|no thanks|cảm ơn|cam on|thank you|thanks)(?:[\s.!?]|$)/i.test(transcriptLower) || (isDismissVoiceIntent(transcriptLower) && !isConfirmVoiceIntent(transcriptLower) && !isEditVoiceIntent(transcriptLower))) {
-        onClose?.('voice_dismiss');
-        return;
+    // stage === 'confirm': chỉ nhận sửa số khách/xe hoặc xác nhận gửi; KHÔNG ghi âm thành ghi chú
+    if (hasDetails) {
+      setRequirements(nextDetails);
+      if (kind === 'send' || isConfirmVoiceIntent(reply)) {
+        void submitRequest(nextDetails, typedNote);
+      } else {
+        say(askConfirm(nextDetails));
       }
-      if (conciergeStage === 'form') {
-        if (conciergeSubStep === 'ask_destination') {
-          const foundDest = extractDestinationFromVoice(transcriptLower);
-          const vehicleInfo = extractVehicleAndPartyFromVoice(transcriptLower);
-
-          if (foundDest && vehicleInfo) {
-            // Khách nói trọn vẹn cả điểm đến và loại xe / số khách trong 1 câu
-            setSelectedDest(foundDest);
-            if (vehicleInfo.vehicleType) setVehicleType(vehicleInfo.vehicleType);
-            if (vehicleInfo.partySize) setPartySize(vehicleInfo.partySize);
-
-            setConciergeStage('review');
-            const reviewMsg = getTaxiReviewPrompt(foundDest, vehicleInfo.vehicleType || vehicleType, isEn);
-            setVoiceGuidance(reviewMsg);
-            if (typeof speak === 'function') {
-              speak(reviewMsg, langCode, () => {
-                if (typeof onStartTalk === 'function') onStartTalk({ silent: true });
-              });
-            }
-          } else if (foundDest) {
-            // Khách trả lời điểm đến -> Lưu điểm đến và hỏi tiếp loại xe
-            setSelectedDest(foundDest);
-            setConciergeSubStep('ask_vehicle');
-            const askVehicleMsg = getTaxiVehiclePrompt(foundDest, isEn);
-            setVoiceGuidance(askVehicleMsg);
-            if (typeof speak === 'function') {
-              speak(askVehicleMsg, langCode, () => {
-                if (typeof onStartTalk === 'function') onStartTalk({ silent: true });
-              });
-            }
-          }
-        } else if (conciergeSubStep === 'ask_vehicle') {
-          const vehicleInfo = extractVehicleAndPartyFromVoice(transcriptLower);
-          if (vehicleInfo) {
-            const nextVehicle = vehicleInfo.vehicleType || vehicleType;
-            if (vehicleInfo.vehicleType) setVehicleType(vehicleInfo.vehicleType);
-            if (vehicleInfo.partySize) setPartySize(vehicleInfo.partySize);
-
-            setConciergeStage('review');
-            const currentDest = selectedDest === 'Điểm đến khác...' ? customDest.trim() : selectedDest;
-            const reviewMsg = getTaxiReviewPrompt(currentDest, nextVehicle, isEn);
-            setVoiceGuidance(reviewMsg);
-            if (typeof speak === 'function') {
-              speak(reviewMsg, langCode, () => {
-                if (typeof onStartTalk === 'function') onStartTalk({ silent: true });
-              });
-            }
-          }
-        }
-      } else if (conciergeStage === 'review') {
-        // Khách đang ở bước kiểm tra lại thông tin
-        if (isConfirmVoiceIntent(transcriptLower) && !isEditVoiceIntent(transcriptLower)) {
-          handleSubmitConciergeRequest();
-        } else if (isEditVoiceIntent(transcriptLower)) {
-          setConciergeStage('form');
-          setConciergeSubStep('ask_destination');
-          const editMsg = t('Dạ quý khách vui lòng nói lại điểm đến mới ạ.', 'Please tell me your new destination.');
-          setVoiceGuidance(editMsg);
-          if (typeof speak === 'function') {
-            speak(editMsg, langCode, () => {
-              if (typeof onStartTalk === 'function') onStartTalk();
-            });
-          }
-        }
-      }
+      return;
     }
-  }, [
-    isOpen,
-    mode,
-    conciergeStage,
-    conciergeSubStep,
-    lastVoiceTranscript,
-    selectedDest,
-    customDest,
-    vehicleType,
-    partySize,
-    speak,
-    onClose,
-    onStartTalk,
-  ]);
+    if (kind === 'send' || isConfirmVoiceIntent(reply)) {
+      void submitRequest(requirements, typedNote);
+      return;
+    }
+    say(t(
+      'Để tránh ghi sai, phần ghi chú quý khách vui lòng gõ trên màn hình, hoặc nói Gửi yêu cầu để hoàn tất ạ.',
+      'To avoid transcription errors, please type any note on the screen, or say Send request to finish.'
+    ));
+  };
+
+  useEffect(() => {
+    if (!isOpen || !lastVoiceTranscript) { lastProcessedTranscriptRef.current = ''; return; }
+    if (lastProcessedTranscriptRef.current === lastVoiceTranscript) return;
+    lastProcessedTranscriptRef.current = lastVoiceTranscript;
+    processReply(lastVoiceTranscript);
+  }, [isOpen, lastVoiceTranscript, mode, stage, requirements, typedNote, isSubmitting]);
 
   if (!isOpen) return null;
 
-  const resolvedDestination = selectedDest === 'Điểm đến khác...' ? customDest.trim() : selectedDest;
-  const pickupLocation = activeRoomNumber
-    ? t(`Sảnh chính (Phòng ${activeRoomNumber})`, `Main lobby (Room ${activeRoomNumber})`)
-    : t('Sảnh chính và cửa trước', 'Main lobby and front entrance');
+  const headerTitle = mode === 'self_booking'
+    ? t('Danh Bạ Taxi Uy Tín', 'Trusted Taxi Directory')
+    : mode === 'concierge_confirmed'
+      ? t('Đã Tiếp Nhận Yêu Cầu', 'Taxi Request Dispatched')
+      : mode === 'options'
+        ? t('Đặt Xe & Gọi Taxi', 'Taxi & Ride Service')
+        : t('Nhờ Nhân Viên Đặt Xe', 'Staff Taxi Arrangement');
 
-  const handleSelectSelfBooking = () => {
-    setMode('self_booking');
-    const msg = getTaxiSelfBookingAnnouncement(isEn);
-    setVoiceGuidance(msg);
-    if (typeof speak === 'function') {
-      speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
-        if (typeof onStartTalk === 'function') onStartTalk({ silent: true });
-      });
-    }
-  };
-
-  const handleSelectConciergeBooking = () => {
-    setMode('concierge_booking');
-    setSelectedDest('');
-    setCustomDest('');
-    setVehicleType('4-Seater Sedan');
-    setPartySize(2);
-    setNote('');
-    setConciergeStage('form');
-    setConciergeSubStep('ask_destination');
-    const promptMsg = t('Dạ, quý khách muốn đi đến đâu ạ?', 'Where would you like to go?');
-    setVoiceGuidance(promptMsg);
-    if (typeof speak === 'function') {
-      speak(promptMsg, langCode, () => {
-        if (typeof onStartTalk === 'function') onStartTalk();
-      });
-    }
-  };
-
-  const handleSelectDestinationCard = (destName) => {
-    setSelectedDest(destName);
-    if (destName === 'Điểm đến khác...') return;
-    if (conciergeSubStep === 'ask_destination') {
-      setConciergeSubStep('ask_vehicle');
-      const askVehicleMsg = getTaxiVehiclePrompt(destName, isEn);
-      setVoiceGuidance(askVehicleMsg);
-      if (typeof speak === 'function') {
-        speak(askVehicleMsg, langCode, () => {
-          if (typeof onStartTalk === 'function') onStartTalk({ silent: true });
-        });
-      }
-    }
-  };
-
-  const handleProceedToReview = () => {
-    const targetDest = selectedDest === 'Điểm đến khác...' ? customDest.trim() : selectedDest;
-    if (!targetDest) {
-      setErrorMsg(t('Vui lòng chọn hoặc nhập điểm đến của quý khách.', 'Please select or enter your destination.'));
-      return;
-    }
-    setErrorMsg('');
-    setConciergeStage('review');
-    const reviewMsg = getTaxiReviewPrompt(targetDest, vehicleType, isEn);
-    setVoiceGuidance(reviewMsg);
-    if (typeof speak === 'function') {
-      speak(reviewMsg, langCode, () => {
-        if (typeof onStartTalk === 'function') onStartTalk({ silent: true });
-      });
-    }
-  };
-
-  const handleSubmitConciergeRequest = async (e) => {
-    if (e) e.preventDefault();
-    const finalDest = selectedDest === 'Điểm đến khác...' ? customDest.trim() : selectedDest;
-    if (!finalDest) {
-      setErrorMsg(t('Vui lòng chọn hoặc nhập điểm đến của quý khách.', 'Please select or enter your destination.'));
-      setConciergeStage('form');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setErrorMsg('');
-
-    try {
-      const payload = buildTaxiBookingPayload({
-        activeRoomNumber,
-        destination: finalDest,
-        vehicleType,
-        partySize,
-        note,
-      });
-
-      const res = await createTaxiRequest(payload);
-      const ticketCode = res?.ticket_code || `TX-${Math.floor(10000 + Math.random() * 90000)}`;
-
-      setConfirmedTicket({
-        ticketCode,
-        destination: finalDest,
-        vehicleType,
-        partySize,
-        roomNumber: activeRoomNumber,
-      });
-      setMode('concierge_confirmed');
-
-      const roomText = activeRoomNumber ? t(`phòng ${activeRoomNumber}`, `room ${activeRoomNumber}`) : t('quý khách', 'you');
-      if (typeof speak === 'function') {
-        speak(
-          t(`Dạ em đã chuyển yêu cầu đặt taxi của ${roomText} đến bộ phận hỗ trợ đặt xe rồi ạ. Quý khách cần hỗ trợ gì thêm không ạ?`, `Your taxi request for ${roomText} has been sent to our staff. How else may I help you?`),
-          langCode,
-          () => {
-            if (typeof onStartTalk === 'function') onStartTalk({ silent: true });
-          }
-        );
-      }
-
-      if (typeof onSuccess === 'function') {
-        onSuccess(res || { ticket_code: ticketCode });
-      }
-    } catch (err) {
-      setErrorMsg(t('Không thể gửi yêu cầu gọi xe. Quý khách vui lòng thử lại hoặc liên hệ lễ tân.', 'Could not send your taxi request. Please try again or contact reception.'));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleResetAndClose = () => {
-    stopAutoCloseTimer();
-    setConfirmedTicket(null);
-    setErrorMsg('');
-    setMode('options');
-    setConciergeStage('form');
-    setConciergeSubStep('ask_destination');
-    onClose();
-  };
+  const headerSubtitle = mode === 'self_booking'
+    ? t('Quý khách có thể gọi trực tiếp một trong các tổng đài bên dưới', 'Call any trusted partner hotline below directly')
+    : mode === 'concierge_confirmed'
+      ? t('Bộ phận điều phối xe sảnh đã nhận được yêu cầu', 'Lobby transportation team has been notified')
+      : mode === 'options'
+        ? t('Chọn phương thức đặt xe phù hợp với quý khách', 'Select how you would like to arrange your ride')
+        : t('Cung cấp số khách hoặc loại xe để nhân viên đặt giúp', 'Tell us passenger count or car size so staff can arrange it');
 
   return (
-    <div
-      onClick={mode === 'self_booking' ? undefined : handleResetAndClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 bg-black/85 backdrop-blur-md animate-in fade-in"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-stone-900 border border-stone-700/80 rounded-2xl shadow-2xl px-3 py-2.5 sm:px-4 sm:py-3 text-stone-100 flex flex-col max-h-[calc(100dvh-1rem)] overflow-hidden"
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150 select-none overscroll-contain font-sans">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={headerTitle}
+        className="w-full max-w-xl max-h-[calc(100dvh-1.5rem)] overflow-hidden rounded-3xl border border-[#E3DFD5] bg-[#FAF8F5] text-[#1A1917] shadow-2xl flex flex-col"
       >
-        {/* Header (gọn 1 dòng) */}
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-800 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            {mode !== 'options' && mode !== 'self_booking' && !confirmedTicket && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (mode === 'concierge_booking' && conciergeStage === 'review') {
-                    setConciergeStage('form');
-                  } else {
-                    setMode('options');
-                  }
-                }}
-                className="w-7 h-7 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-all cursor-pointer shrink-0"
-                aria-label={t('Quay lại', 'Back')}
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-            )}
-            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+        {/* Header đồng bộ chuẩn Kiosk Light Theme với các bảng yêu cầu dịch vụ khác */}
+        <header className="px-4 sm:px-5 py-3.5 bg-white border-b border-[#E3DFD5] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 flex items-center justify-center shrink-0">
               <Car className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-bold text-white tracking-wide whitespace-nowrap">{t('Đặt xe taxi', 'Taxi Booking')}</h2>
-                {activeRoomNumber && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px] border border-emerald-500/40 inline-flex items-center gap-1 whitespace-nowrap">
-                    <ShieldCheck className="w-3 h-3" />
-                    {t('Phòng', 'Room')} {activeRoomNumber}
-                  </span>
-                )}
-              </div>
-              {mode !== 'self_booking' && (
-                <p className="text-[11px] text-stone-400 truncate">
-                  {mode === 'options' && t('Vui lòng chọn hình thức đặt xe thuận tiện cho quý khách', 'Choose how to book your taxi')}
-                  {mode === 'concierge_booking' && (conciergeStage === 'review' ? t('Kiểm tra lại thông tin trước khi gửi nhân viên', 'Review the details before sending to staff') : t('Giao tiếp giọng nói hoặc chạm để điền thông tin', 'Speak or tap to fill in your trip details'))}
-                  {mode === 'concierge_confirmed' && t('Yêu cầu đặt xe đã được chuyển tiếp thành công', 'Your taxi request has been sent')}
-                </p>
-              )}
+              <h2 className="text-sm sm:text-base font-extrabold text-stone-900 truncate leading-tight">
+                {headerTitle}
+              </h2>
+              <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                {headerSubtitle}
+              </p>
             </div>
           </div>
-          {mode !== 'self_booking' && (
+
+          <div className="flex items-center gap-2 shrink-0">
+            {activeRoomNumber && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5F2EB] border border-[#E3DFD5] text-[11px] font-bold text-stone-800 whitespace-nowrap">
+                <Building className="w-3 h-3 text-stone-500 shrink-0" />
+                <span>{t('Phòng', 'Room')} {activeRoomNumber}</span>
+              </span>
+            )}
             <button
               type="button"
-              onClick={handleResetAndClose}
-              className="w-7 h-7 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-all cursor-pointer shrink-0"
+              onClick={() => onClose?.()}
+              disabled={isSubmitting}
               aria-label={t('Đóng', 'Close')}
+              title={t('Đóng', 'Close')}
+              className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
-          )}
-        </div>
+          </div>
+        </header>
 
-        {/* Content Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto pt-2 space-y-2">
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5 custom-scrollbar overscroll-contain touch-pan-y">
           {errorMsg && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-[11px]">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <div role="alert" className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* VIEW 1: LỰA CHỌN 2 OPTION (FALLBACK NẾU MỞ Ở DẠNG OPTIONS) */}
+          {/* 0. LỰA CHỌN 2 PHƯƠNG ÁN ĐẶT XE */}
           {mode === 'options' && (
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                {/* Option 1: Khách tự gọi xe */}
-                <div
-                  onClick={handleSelectSelfBooking}
-                  className="p-3 rounded-2xl bg-stone-800/80 border border-stone-700 hover:border-amber-500/70 hover:bg-stone-800 transition-all cursor-pointer flex items-start gap-2.5 group active:scale-[0.98]"
-                >
-                  <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-                    <PhoneCall className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">{t('Lựa chọn 1', 'Option 1')}</span>
-                    <h3 className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors leading-tight">
-                      {t('Khách Tự Đặt Xe', 'Call a Taxi Yourself')}
-                    </h3>
-                    <p className="text-[11px] text-stone-400 mt-0.5 leading-snug line-clamp-2">
-                      {t('Xem danh bạ số điện thoại các hãng taxi uy tín để tự gọi xe.', 'View taxi company phone numbers and call yourself.')}
-                    </p>
-                  </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('self_booking');
+                  say(getTaxiSelfBookingAnnouncement(isEn));
+                }}
+                className="p-4 rounded-2xl bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all text-left cursor-pointer active:scale-[0.99] group flex flex-col justify-between gap-3"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 group-hover:bg-[#1A1917] group-hover:text-white flex items-center justify-center transition-colors">
+                  <Phone className="w-4 h-4" />
                 </div>
-
-                {/* Option 2: Nhờ Concierge đặt giùm */}
-                <div
-                  onClick={handleSelectConciergeBooking}
-                  className="p-3 rounded-2xl bg-stone-800/80 border border-stone-700 hover:border-emerald-500/70 hover:bg-stone-800 transition-all cursor-pointer flex items-start gap-2.5 group active:scale-[0.98]"
-                >
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                    <UserCheck className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">{t('Lựa chọn 2', 'Option 2')}</span>
-                    <h3 className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors leading-tight">
-                      {t('Nhờ nhân viên đặt xe', 'Ask Staff to Book')}
-                    </h3>
-                    <p className="text-[11px] text-stone-400 mt-0.5 leading-snug line-clamp-2">
-                      {t('Cung cấp thông tin để nhân viên đặt xe đón tại sảnh.', 'Provide the trip details for staff to arrange your lobby pickup.')}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-center text-[11px] text-stone-400">
-                {t('Điểm đón:', 'Pickup:')} <strong className="text-stone-200">{pickupLocation}</strong> · {t('Nói “Lựa chọn một” hoặc “Lựa chọn hai”.', 'Say “Option one” or “Option two”.')}
-              </div>
-            </div>
-          )}
-
-          {/* VIEW 2: HIỂN THỊ SỐ ĐIỆN THOẠI KHÁCH TỰ ĐẶT (ĐẾM LÙI NGẦM 45S) */}
-          {mode === 'self_booking' && (
-            <div className="space-y-2">
-              {/* Grid danh bạ taxi */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                {TAXI_PARTNERS.map((partner) => (
-                  <a
-                    key={partner.id}
-                    href={`tel:${partner.hotline.replace(/\s+/g, '')}`}
-                    className="p-2.5 rounded-xl bg-stone-800/80 border border-stone-700 hover:border-amber-500/60 transition-colors flex flex-col gap-1 min-w-0"
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <Phone className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <h4 className="text-[11px] font-bold text-white truncate">{isEn && partner.id === 'airport_taxi' ? 'Da Nang Airport Taxi' : partner.name}</h4>
-                    </div>
-                    <span className="text-sm font-mono font-bold text-amber-400 tracking-wide whitespace-nowrap">
-                      {partner.hotline}
-                    </span>
-                  </a>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-stone-300 text-center">
-                <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>{getTaxiSelfBookingNotice(isEn)}</span>
-              </div>
-            </div>
-          )}
-
-          {/* VIEW 3A: FORM TRỐNG & GIAO TIẾP VỚI KHÁCH ĐỂ LẤY THÔNG TIN CẦN THIẾT */}
-          {mode === 'concierge_booking' && conciergeStage === 'form' && (
-            <div className="space-y-2">
-              {/* Voice Guidance Banner */}
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30">
-                <Mic className="w-3.5 h-3.5 text-amber-400 animate-pulse shrink-0" />
-                <span className="text-[10px] uppercase font-bold tracking-wider text-amber-400 shrink-0">Rora:</span>
-                <p className="text-xs font-semibold text-white truncate">
-                  {voiceGuidance || t('Quý khách muốn đi đến đâu ạ?', 'Where would you like to go?')}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
-                {/* Destination selector */}
-                <div className="md:col-span-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-300 truncate">
-                      {t('1. Điểm đến', '1. Destination')} {selectedDest ? <span className="text-emerald-400 normal-case ml-1">({taxiDestinationLabel(resolvedDestination, isEn)})</span> : null}
-                    </label>
-                    {selectedDest && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedDest('');
-                          setCustomDest('');
-                          setConciergeSubStep('ask_destination');
-                        }}
-                        className="text-[11px] text-amber-400 hover:underline cursor-pointer shrink-0"
-                      >
-                        {t('Chọn lại', 'Choose again')}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {POPULAR_DESTINATIONS.map((dest) => {
-                      const isSelected = selectedDest === dest.name;
-                      return (
-                        <button
-                          key={dest.id}
-                          type="button"
-                          onClick={() => handleSelectDestinationCard(dest.name)}
-                          title={`${isEn ? dest.nameEn : dest.name} - ${isEn ? dest.descEn : dest.desc}`}
-                          className={`px-2.5 py-1.5 rounded-xl text-left border transition-all cursor-pointer flex items-center gap-1.5 min-w-0 ${isSelected
-                            ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500/50'
-                            : 'bg-stone-800/60 border-stone-700/60 text-stone-300 hover:bg-stone-800 hover:border-stone-600'
-                            }`}
-                        >
-                          {dest.id === 'dad' ? (
-                            <Plane className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          ) : (
-                            <Navigation className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                          )}
-                          <div className="min-w-0">
-                            <span className="block text-[11px] font-bold leading-tight truncate">{isEn ? dest.nameEn : dest.name}</span>
-                            <span className="block text-[10px] text-stone-400 leading-tight truncate">{isEn ? dest.descEn : dest.desc}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {selectedDest === 'Điểm đến khác...' && (
-                    <input
-                      type="text"
-                      value={customDest}
-                      onChange={(e) => setCustomDest(e.target.value)}
-                      placeholder={t('Nhập địa chỉ hoặc điểm đến (vd: Cầu Rồng, Chợ Hàn...)', 'Enter an address or destination (e.g. Dragon Bridge)')}
-                      className="w-full px-3 py-1.5 bg-stone-800 border border-stone-700 rounded-lg text-stone-100 placeholder-stone-500 text-[11px] focus:outline-none focus:border-amber-500 animate-in fade-in"
-                    />
-                  )}
-                </div>
-
-                {/* Vehicle Type & Note */}
-                <div className="md:col-span-2 space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-300">
-                    {t('2. Loại xe', '2. Vehicle')}
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { id: '4-Seater Sedan', name: t('Xe 4 chỗ', '4-seater sedan'), desc: t('1 - 3 khách', '1 - 3 passengers') },
-                      { id: '7-Seater SUV', name: t('Xe 7 chỗ', '7-seater SUV'), desc: t('4 - 6 khách', '4 - 6 passengers') },
-                    ].map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => setVehicleType(v.id)}
-                        className={`px-2 py-1.5 rounded-xl text-left border transition-all cursor-pointer ${vehicleType === v.id
-                          ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500/50'
-                          : 'bg-stone-800/60 border-stone-700/60 text-stone-300 hover:bg-stone-800'
-                          }`}
-                      >
-                        <p className="text-[11px] font-bold leading-tight">{v.name}</p>
-                        <p className="text-[10px] text-stone-400 leading-tight">{v.desc}</p>
-                      </button>
-                    ))}
-                  </div>
-
-                  <input
-                    type="text"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder={t('Ghi chú (tùy chọn): vd 2 vali lớn...', 'Optional note: e.g. two large suitcases')}
-                    className="w-full px-2.5 py-1.5 bg-stone-800 border border-stone-700 rounded-lg text-stone-100 placeholder-stone-500 text-[11px] focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-stone-800">
-                <button
-                  type="button"
-                  onClick={() => setMode('options')}
-                  disabled={isSubmitting}
-                  className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-[11px] transition-all cursor-pointer"
-                >
-                  {t('Quay lại', 'Back')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleProceedToReview}
-                  disabled={!resolvedDestination || isSubmitting}
-                  className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-[11px] transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <span>{t('Kiểm tra lại thông tin', 'Review details')}</span>
-                  <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* VIEW 3B: BƯỚC KIỂM TRA LẠI THÔNG TIN (REVIEW & CONFIRMATION) */}
-          {mode === 'concierge_booking' && conciergeStage === 'review' && (
-            <div className="space-y-2 animate-in fade-in">
-              {/* Question Banner */}
-              <div className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-center">
-                <h3 className="text-xs font-bold text-white">
-                  {t('Quý khách vui lòng kiểm tra lại thông tin đặt xe đã đúng chưa ạ?', 'Are these booking details correct?')}
-                </h3>
-                <p className="text-[11px] text-stone-300">
-                  {t('Nói “Đúng rồi” hoặc bấm nút bên dưới để gửi yêu cầu cho nhân viên.', 'Say “Confirm” or tap below to send the request to staff.')}
-                </p>
-              </div>
-
-              {/* Review Summary Card */}
-              <div className="bg-stone-800/80 border border-stone-700 rounded-xl px-3 py-2 text-[11px] grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
-                <div className="flex items-center justify-between gap-2 py-0.5 border-b border-stone-700/60">
-                  <span className="text-stone-400 shrink-0">{t('Điểm đón:', 'Pickup:')}</span>
-                  <span className="font-bold text-stone-100 truncate">{pickupLocation}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2 py-0.5 border-b border-stone-700/60">
-                  <span className="text-stone-400 shrink-0">{t('Điểm đến:', 'Destination:')}</span>
-                  <span className="font-bold text-amber-400 truncate">{taxiDestinationLabel(resolvedDestination, isEn)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2 py-0.5 border-b border-stone-700/60">
-                  <span className="text-stone-400 shrink-0">{t('Loại xe:', 'Vehicle:')}</span>
-                  <span className="font-bold text-stone-100">
-                    {taxiVehicleLabel(vehicleType, isEn)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 py-0.5">
-                  <span className="text-stone-400 shrink-0">{t('Thời gian đón:', 'Pickup time:')}</span>
-                  <span className="font-semibold text-emerald-400">{t('Ngay lập tức', 'As soon as possible')}</span>
-                </div>
-                {note && (
-                  <div className="flex items-center justify-between gap-2 py-0.5">
-                    <span className="text-stone-400 shrink-0">{t('Ghi chú:', 'Note:')}</span>
-                    <span className="font-medium text-stone-300 italic truncate">{note}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConciergeStage('form');
-                    setConciergeSubStep('ask_destination');
-                  }}
-                  disabled={isSubmitting}
-                  className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-[11px] transition-all cursor-pointer flex items-center gap-1.5"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>{t('Chỉnh sửa lại', 'Edit details')}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSubmitConciergeRequest}
-                  disabled={isSubmitting}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-[11px] transition-all cursor-pointer active:scale-95 flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{isSubmitting ? t('Đang gửi yêu cầu...', 'Sending request...') : t('Đúng rồi, gửi yêu cầu', 'Confirm and send')}</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* VIEW 4: THÔNG BÁO CHUYỂN REQUEST CHO CONCIERGE THÀNH CÔNG */}
-          {mode === 'concierge_confirmed' && confirmedTicket && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-white">{t('Chuyển tiếp yêu cầu thành công', 'Request sent')}</h3>
-                  <p className="text-[11px] text-stone-300">
-                    {t('Đã gửi đến', 'Sent to')} <strong className="text-emerald-400">{t('Bộ phận hỗ trợ đặt xe', 'Concierge')}</strong> · {t('Mã yêu cầu:', 'Request ID:')}{' '}
-                    <span className="text-amber-400 font-mono font-bold">{confirmedTicket.ticketCode}</span>
+                <div>
+                  <p className="text-xs sm:text-sm font-extrabold text-stone-900">
+                    {t('1. Tự gọi hãng taxi', '1. Call a taxi directly')}
+                  </p>
+                  <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
+                    {t('Xem bảng số tổng đài các hãng taxi uy tín tại Đà Nẵng', 'View trusted Da Nang taxi hotlines on screen')}
                   </p>
                 </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => beginAssistance()}
+                className="p-4 rounded-2xl bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all text-left cursor-pointer active:scale-[0.99] group flex flex-col justify-between gap-3"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 group-hover:bg-[#1A1917] group-hover:text-white flex items-center justify-center transition-colors">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs sm:text-sm font-extrabold text-stone-900">
+                    {t('2. Nhờ nhân viên đặt xe', '2. Ask staff to arrange')}
+                  </p>
+                  <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
+                    {t('Nhân viên điều phối gọi xe theo số người và loại xe yêu cầu', 'Our staff arranges a car based on your party size and preference')}
+                  </p>
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* 1. BẢNG DANH BẠ KHÁCH TỰ GỌI TAXI */}
+          {mode === 'self_booking' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {TAXI_PARTNERS.map((partner) => {
+                  const displayName = isEn ? (partner.nameEn || partner.name) : partner.name;
+                  const displayDesc = isEn ? (partner.descEn || '') : partner.desc;
+                  return (
+                    <a
+                      key={partner.id}
+                      href={`tel:${partner.hotline.replace(/\s+/g, '')}`}
+                      className="rounded-2xl p-3.5 bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-2 group"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="w-8 h-8 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 group-hover:bg-[#1A1917] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                            <Phone className="w-3.5 h-3.5" />
+                          </div>
+                          {partner.shortCode && (
+                            <span className="px-2 py-0.5 rounded-md bg-[#F5F2EB] border border-[#E3DFD5] text-[10px] font-mono font-bold text-stone-700">
+                              {t('Tổng đài', 'Short dial')} {partner.shortCode}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-xs sm:text-[13px] font-bold text-stone-900 mt-2 truncate">
+                          {displayName}
+                        </h3>
+                        {displayDesc && (
+                          <p className="text-[10px] sm:text-[11px] text-stone-500 mt-0.5 line-clamp-2 leading-relaxed">
+                            {displayDesc}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-mono font-black text-stone-900 tracking-tight">
+                          {partner.hotline}
+                        </span>
+                        <span className="h-7 px-2.5 rounded-lg bg-[#1A1917] group-hover:bg-stone-800 text-white text-[10px] font-bold inline-flex items-center justify-center shrink-0">
+                          {t('Gọi ngay', 'Call')}
+                        </span>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 2. BẢNG NHỜ NHÂN VIÊN ĐẶT XE GIÚP */}
+          {mode === 'concierge_booking' && (
+            <div className="space-y-3.5">
+              {/* Lời nhắc hướng dẫn trực tiếp của Robot */}
+              <div
+                aria-live="polite"
+                className="flex items-start gap-2.5 p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs"
+              >
+                <div className="w-7 h-7 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 flex items-center justify-center shrink-0 mt-0.5">
+                  <Mic className="w-3.5 h-3.5" />
+                </div>
+                <p className="text-xs sm:text-[13px] font-medium text-stone-800 leading-relaxed">
+                  {isSubmitting ? t('Đang gửi yêu cầu...', 'Sending your request...') : voiceGuidance}
+                </p>
               </div>
 
-              <div className="bg-stone-800/80 border border-stone-700 rounded-xl px-3 py-2 text-[11px] grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
-                <div className="flex justify-between gap-2 py-0.5 border-b border-stone-700/60">
-                  <span className="text-stone-400 shrink-0">{t('Điểm đón:', 'Pickup:')}</span>
-                  <span className="font-semibold text-stone-200 truncate">{pickupLocation}</span>
-                </div>
-                <div className="flex justify-between gap-2 py-0.5 border-b border-stone-700/60">
-                  <span className="text-stone-400 shrink-0">{t('Điểm đến:', 'Destination:')}</span>
-                  <span className="font-semibold text-stone-200 truncate">{taxiDestinationLabel(confirmedTicket.destination, isEn)}</span>
-                </div>
-                <div className="flex justify-between gap-2 py-0.5">
-                  <span className="text-stone-400 shrink-0">{t('Loại xe:', 'Vehicle:')}</span>
-                  <span className="font-semibold text-stone-200 truncate">
-                    {taxiVehicleLabel(confirmedTicket.vehicleType, isEn)}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-2 py-0.5">
-                  <span className="text-stone-400 shrink-0">{t('Xe đến:', 'Arrival:')}</span>
-                  <span className="font-semibold text-emerald-400">{t('Dự kiến 3 - 5 phút tại sảnh', 'Estimated 3–5 minutes at the lobby')}</span>
-                </div>
-              </div>
+              {stage === 'requirements' && (
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {t('Chọn loại xe mong muốn', 'Select preferred vehicle')}
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {['4-Seater Sedan', '7-Seater SUV', '16-Seater Van'].map((vType) => (
+                        <button
+                          key={vType}
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            const next = { ...requirements, vehicleType: vType };
+                            setRequirements(next);
+                            setStage('confirm');
+                            say(askConfirm(next));
+                          }}
+                          className="rounded-xl border border-[#E3DFD5] bg-white hover:bg-stone-100 hover:border-stone-400 px-3 py-2.5 text-xs font-bold text-stone-900 shadow-2xs transition-all cursor-pointer active:scale-95"
+                        >
+                          {taxiVehicleLabel(vType, isEn)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              {/* Status Query Hint Banner */}
-              <div className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-stone-300 flex items-center gap-2">
-                <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>
-                  {t('Hỏi “Kiểm tra trạng thái đặt taxi” hoặc “Taxi tới chưa” để cập nhật tiến độ.', 'Ask “Check my taxi booking” or “Has my taxi arrived?” for an update.')}
-                </span>
-              </div>
+                  {/* Nhập tay số khách hoặc loại xe (dự phòng khi ồn) */}
+                  <div className="p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {t('Hoặc nhập số khách bằng bàn phím', 'Or type passenger count with keyboard')}
+                    </label>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        processReply(typedRequirements);
+                        setTypedRequirements('');
+                      }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        aria-label={t('Số khách hoặc loại xe', 'Passengers or car size')}
+                        value={typedRequirements}
+                        onChange={(e) => setTypedRequirements(e.target.value)}
+                        onFocus={() => onStopListening?.()}
+                        maxLength={200}
+                        disabled={isSubmitting}
+                        placeholder={t('Ví dụ: 5 người hoặc xe 7 chỗ', 'e.g. 5 passengers or 7-seater')}
+                        className="min-w-0 flex-1 rounded-xl px-3 py-2 bg-[#FAF8F5] border border-[#E3DFD5] focus:border-stone-500 outline-none text-xs text-stone-900 placeholder:text-stone-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!typedRequirements.trim() || isSubmitting}
+                        className="px-3.5 py-2 rounded-xl bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold disabled:bg-stone-300 disabled:text-stone-500 transition-colors cursor-pointer shrink-0"
+                      >
+                        {t('Tiếp tục', 'Continue')}
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
 
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] text-stone-400 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                  <span>{t('Tự động đóng sau:', 'Closing in:')} <strong className="font-mono text-white">{countdown}s</strong></span>
-                </span>
+              {stage === 'confirm' && (
+                <div className="space-y-3">
+                  {/* Tóm tắt nhu cầu đặt xe */}
+                  <div className="p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {requirements.partySize && (
+                        <span className="px-2.5 py-1 rounded-xl bg-[#F5F2EB] border border-[#E3DFD5] text-xs font-bold text-stone-900 inline-flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-stone-600" />
+                          <span>
+                            {requirements.partySize}{' '}
+                            {isEn ? (requirements.partySize === 1 ? 'passenger' : 'passengers') : 'khách'}
+                          </span>
+                        </span>
+                      )}
+                      {requirements.vehicleType && (
+                        <span className="px-2.5 py-1 rounded-xl bg-[#F5F2EB] border border-[#E3DFD5] text-xs font-bold text-stone-900 inline-flex items-center gap-1.5">
+                          <Car className="w-3.5 h-3.5 text-stone-600" />
+                          <span>{taxiVehicleLabel(requirements.vehicleType, isEn)}</span>
+                        </span>
+                      )}
+                      {!requirements.partySize && !requirements.vehicleType && (
+                        <span className="px-2.5 py-1 rounded-xl bg-[#F5F2EB] border border-[#E3DFD5] text-xs font-semibold text-stone-700">
+                          {t('Nhân viên tư vấn loại xe phù hợp', 'Staff will advise a suitable car')}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        setRequirements({ partySize: null, vehicleType: null });
+                        setStage('requirements');
+                        say(askRequirements());
+                      }}
+                      className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 cursor-pointer active:scale-95 transition-colors shrink-0"
+                    >
+                      {t('Đổi số khách / xe', 'Change')}
+                    </button>
+                  </div>
+
+                  {/* Ghi chú thêm (nhập bàn phím) */}
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {t('Ghi chú thêm cho nhân viên (không bắt buộc)', 'Optional note for staff')}
+                    </label>
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={typedNote}
+                      disabled={isSubmitting}
+                      onFocus={() => onStopListening?.()}
+                      onChange={(e) => setTypedNote(e.target.value)}
+                      placeholder={t('Ví dụ: Có 2 vali lớn, cần xe lúc 7 giờ sáng...', 'e.g. 2 large suitcases, needed at 7:00 AM...')}
+                      className="w-full rounded-2xl p-3 bg-white border border-[#E3DFD5] focus:border-stone-500 outline-none text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 shadow-2xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <p className="text-[11px] text-stone-500 leading-relaxed">
+                {t(
+                  'Nhân viên sẽ tiếp nhận yêu cầu và liên hệ theo thông tin phòng của quý khách.',
+                  'Staff will receive your request and use your room contact details to follow up.'
+                )}
+              </p>
+            </div>
+          )}
+
+          {/* 3. XÁC NHẬN GỬI THÀNH CÔNG */}
+          {mode === 'concierge_confirmed' && confirmedTicket && (
+            <div className="py-3 px-2 text-center space-y-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-900 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-stone-900">
+                  {t('Đã Gửi Yêu Cầu Đặt Xe', 'Taxi Request Sent')}
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed max-w-sm mx-auto">
+                  {t(
+                    'Nhân viên đang hỗ trợ đặt xe theo yêu cầu của quý khách và sẽ liên hệ lại sớm nhất.',
+                    'Our staff is arranging a taxi based on your request and will follow up shortly.'
+                  )}
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#E3DFD5] text-xs font-mono font-bold text-stone-900 shadow-2xs">
+                <span className="text-stone-500 font-sans font-semibold">{t('Mã phiếu:', 'Ticket:')}</span>
+                <span>{confirmedTicket.ticket_code || confirmedTicket.id}</span>
+              </div>
+              <div className="pt-1">
                 <button
                   type="button"
-                  onClick={handleResetAndClose}
-                  className="px-5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs transition-all cursor-pointer active:scale-95"
+                  onClick={() => onClose?.()}
+                  className="px-6 py-2.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold shadow-sm cursor-pointer active:scale-95 transition-all"
                 >
                   {t('Hoàn tất', 'Done')} ({countdown}s)
                 </button>
@@ -1086,9 +696,72 @@ export const RobotTaxiModal = ({
             </div>
           )}
         </div>
-      </div>
+
+        {/* Footer cho Self-Booking */}
+        {mode === 'self_booking' && (
+          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E3DFD5] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span className="text-[11px] text-stone-500">
+              {getTaxiSelfBookingNotice(isEn)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onClose?.()}
+              className="px-4 py-2 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shrink-0"
+            >
+              {t('Đóng', 'Close')} ({countdown}s)
+            </button>
+          </footer>
+        )}
+
+        {/* Footer cho Nhờ Nhân Viên Đặt Xe */}
+        {mode === 'concierge_booking' && (
+          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E3DFD5] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            {/* Bấm tay = lệnh chủ động: ngắt lời robot (nếu đang nói) và mở lại micro trong cử chỉ chạm (yêu cầu của iOS Safari). */}
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => onStartTalk?.()}
+              aria-pressed={isListening}
+              className={`flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold border transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
+                isListening
+                  ? 'bg-[#1A1917] text-white border-[#1A1917]'
+                  : 'bg-stone-100 hover:bg-stone-200 text-stone-800 border-[#E3DFD5]'
+              }`}
+            >
+              <Mic className={`w-3.5 h-3.5 shrink-0 ${isListening ? 'animate-pulse text-white' : 'text-stone-700'}`} />
+              <span>
+                {isListening
+                  ? t('Đang nghe... (chạm để nghe lại)', 'Listening... (tap to restart)')
+                  : isRobotSpeaking
+                    ? t('Chạm để nói ngay', 'Tap to speak now')
+                    : t('Nói với robot', 'Speak to robot')}
+              </span>
+            </button>
+
+            {isListening && liveTranscript && (
+              <span className="flex-1 min-w-0 truncate text-xs italic text-stone-600 px-1">
+                “{liveTranscript}”
+              </span>
+            )}
+
+            {stage === 'confirm' && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void submitRequest(requirements, typedNote)}
+                className="flex items-center gap-1.5 rounded-2xl px-5 py-2.5 bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold shadow-md disabled:bg-stone-300 cursor-pointer active:scale-95 transition-all shrink-0"
+              >
+                {isSubmitting ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <Send className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{t('Gửi yêu cầu', 'Send request')}</span>
+              </button>
+            )}
+          </footer>
+        )}
+      </section>
     </div>
   );
 };
-
-export default RobotTaxiModal;

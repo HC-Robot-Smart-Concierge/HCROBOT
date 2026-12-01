@@ -3,10 +3,11 @@ import logging
 import uuid
 from typing import List
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from app.models.workflow import RobotWorkflow
 from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
+from app.repositories.workflow_repository import GUEST_SCENARIO_TRIGGER
 from app.schemas.workflow import (
     WorkflowResponse,
     WorkflowCreate,
@@ -19,6 +20,7 @@ from app.schemas.workflow import (
     WorkflowGuestReport,
     WorkflowScreenReport,
     WorkflowRouteBindingRequest,
+    GuestScenarioCopy,
 )
 
 logger = logging.getLogger(__name__)
@@ -27,6 +29,18 @@ router = APIRouter()
 from app.api.v1.endpoints.default_workflows import CORE_WORKFLOWS, upgrade_legacy_move_step, upgrade_guest_service_steps
 
 _workflows_seeded = False
+DEFAULT_WORKFLOWS_BY_ID = {workflow["id"]: workflow for workflow in CORE_WORKFLOWS}
+
+
+def workflow_response(workflow):
+    response = WorkflowResponse.model_validate(workflow)
+    default = DEFAULT_WORKFLOWS_BY_ID.get(response.id)
+    if default:
+        if response.name == default["name"]:
+            response.name_en = default.get("name_en")
+        if response.description == default["description"]:
+            response.description_en = default.get("description_en")
+    return response
 
 
 async def validate_route_geometry(route, repo):
@@ -107,7 +121,25 @@ async def ensure_default_workflow(repo: WorkflowRepository):
 @router.get("", response_model=List[WorkflowResponse], summary="Lấy danh sách các Step Workflows của Robot")
 async def get_all_workflows(repo: WorkflowRepository = Depends(get_workflow_repository)):
     await ensure_default_workflow(repo)
-    return await repo.list_workflows()
+    return [workflow_response(workflow) for workflow in await repo.list_workflows()]
+
+
+@router.get("/guest-scenarios", response_model=dict[str, GuestScenarioCopy])
+async def list_guest_scenario_copies(repo: WorkflowRepository = Depends(get_workflow_repository)):
+    return await repo.list_guest_scenario_copies()
+
+
+@router.put("/guest-scenarios/{scenario_id}", response_model=GuestScenarioCopy)
+async def save_guest_scenario_copy(
+    payload: GuestScenarioCopy,
+    scenario_id: str = Path(max_length=50, pattern=r"^guest-demo-[a-z0-9_-]+$"),
+    repo: WorkflowRepository = Depends(get_workflow_repository),
+):
+    if any(len(name) > 150 for name in (payload.name.vi, payload.name.en)):
+        raise HTTPException(status_code=422, detail="Scenario names must be at most 150 characters.")
+    if not await repo.save_guest_scenario_copy(scenario_id, payload.model_dump()):
+        raise HTTPException(status_code=409, detail="This identifier belongs to another workflow.")
+    return payload
 
 
 @router.get("/{workflow_id}", response_model=WorkflowResponse, summary="Lấy chi tiết kịch bản Workflow")
@@ -118,7 +150,7 @@ async def get_workflow_by_id(
     wf = await repo.get_by_id(workflow_id)
     if not wf:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Workflow")
-    return wf
+    return workflow_response(wf)
 
 
 @router.post("", response_model=WorkflowResponse, summary="Tạo mới hoặc cập nhật kịch bản Workflow")
@@ -127,6 +159,8 @@ async def create_or_save_workflow(
     repo: WorkflowRepository = Depends(get_workflow_repository),
 ):
     wf_id = payload.id or f"wf-{uuid.uuid4().hex[:8]}"
+    if wf_id.startswith("guest-demo-") or payload.trigger_type == GUEST_SCENARIO_TRIGGER:
+        raise HTTPException(status_code=422, detail="Guest scenario IDs are reserved for the simulator.")
     existing = await repo.get_by_id(wf_id)
 
     # Convert steps models to plain dicts for JSON column
@@ -170,6 +204,8 @@ async def update_workflow(
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Workflow")
 
+    if payload.trigger_type == GUEST_SCENARIO_TRIGGER:
+        raise HTTPException(status_code=422, detail="Guest scenarios are edited in the simulator.")
     effective_trigger = payload.trigger_type if payload.trigger_type is not None else existing.trigger_type
     effective_config = payload.execution_config or WorkflowExecutionConfig.model_validate(existing.execution_config or {})
     effective_active = payload.is_active if payload.is_active is not None else existing.is_active

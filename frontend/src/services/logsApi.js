@@ -23,6 +23,7 @@ async function fetchWithFallback(url, options = {}, fallbackData = null) {
 
     return await response.json();
   } catch (error) {
+    if (options.signal?.aborted) return null;
     console.warn(`[LogsAPI] Fallback for ${url}:`, error.message);
     return fallbackData;
   }
@@ -31,14 +32,20 @@ async function fetchWithFallback(url, options = {}, fallbackData = null) {
 /**
  * Lấy danh sách Logs phân trang và hỗ trợ bộ lọc (level, category, actor_type, department, search, v.v.)
  */
+const serializeMultiParam = (val) => (Array.isArray(val) ? val.join(',') : val);
+
 export const fetchLogs = async (params = {}) => {
   const query = new URLSearchParams();
+  const level = serializeMultiParam(params.level);
+  const category = serializeMultiParam(params.category);
+  const actorType = serializeMultiParam(params.actor_type);
+  const department = serializeMultiParam(params.department);
   if (params.page) query.append('page', params.page);
   if (params.limit) query.append('limit', params.limit);
-  if (params.level && params.level !== 'ALL') query.append('level', params.level);
-  if (params.category && params.category !== 'ALL') query.append('category', params.category);
-  if (params.actor_type && params.actor_type !== 'ALL') query.append('actor_type', params.actor_type);
-  if (params.department && params.department !== 'ALL') query.append('department', params.department);
+  if (level && level !== 'ALL') query.append('level', level);
+  if (category && category !== 'ALL') query.append('category', category);
+  if (actorType && actorType !== 'ALL') query.append('actor_type', actorType);
+  if (department && department !== 'ALL') query.append('department', department);
   if (params.search) query.append('search', params.search);
   if (params.correlation_id) query.append('correlation_id', params.correlation_id);
   if (params.robot_id) query.append('robot_id', params.robot_id);
@@ -75,16 +82,19 @@ export const fetchLogTrace = async (correlationId) => {
 /**
  * Lấy danh sách Audit Trail bảo mật & cấu hình
  */
-export const fetchAuditLogs = async (params = {}) => {
+export const fetchAuditLogs = async (params = {}, { signal } = {}) => {
   const query = new URLSearchParams();
+  const actorType = serializeMultiParam(params.actor_type);
   if (params.page) query.append('page', params.page);
   if (params.limit) query.append('limit', params.limit);
   if (params.action) query.append('action', params.action);
   if (params.actor_id) query.append('actor_id', params.actor_id);
   if (params.resource_type) query.append('resource_type', params.resource_type);
+  if (actorType) query.append('actor_type', actorType);
+  if (params.search) query.append('search', params.search);
 
   const qs = query.toString() ? `?${query.toString()}` : '';
-  return await fetchWithFallback(`${BASE_URL}/audit-logs${qs}`, {}, { status: 'success', total: 0, items: [], total_pages: 1 });
+  return await fetchWithFallback(`${BASE_URL}/audit-logs${qs}`, { signal });
 };
 
 /**
@@ -92,11 +102,15 @@ export const fetchAuditLogs = async (params = {}) => {
  */
 export const getLogExportUrl = (format = 'csv', filters = {}) => {
   const query = new URLSearchParams();
+  const level = serializeMultiParam(filters.level);
+  const category = serializeMultiParam(filters.category);
+  const actorType = serializeMultiParam(filters.actor_type);
+  const department = serializeMultiParam(filters.department);
   query.append('format', format);
-  if (filters.level && filters.level !== 'ALL') query.append('level', filters.level);
-  if (filters.category && filters.category !== 'ALL') query.append('category', filters.category);
-  if (filters.actor_type && filters.actor_type !== 'ALL') query.append('actor_type', filters.actor_type);
-  if (filters.department && filters.department !== 'ALL') query.append('department', filters.department);
+  if (level && level !== 'ALL') query.append('level', level);
+  if (category && category !== 'ALL') query.append('category', category);
+  if (actorType && actorType !== 'ALL') query.append('actor_type', actorType);
+  if (department && department !== 'ALL') query.append('department', department);
   if (filters.search) query.append('search', filters.search);
 
   return `${BASE_URL}/export?${query.toString()}`;

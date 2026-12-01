@@ -149,8 +149,8 @@ def _build_cloud_session(res: Dict, pub_id: str, sec_url: str, duration: int, cl
         id=new_id,
         session_code=code_suffix,
         linked_request_id=clean_token if clean_token.startswith("REQ-") else None,
-        room_number="Kiosk Sảnh (Lưu trữ Cloud)",
-        guest_name="Khách lưu trú",
+        room_number="Main Lobby Kiosk",
+        guest_name="Hotel Guest",
         category="Video Call Support",
         status="Resolved",
         recording_url=sec_url,
@@ -189,8 +189,8 @@ async def _sync_local_fallback_recordings(
         new_local_session = HumanSupportSession(
             id=f"SUP-LOC-{clean_f[:25]}",
             session_code=f"LIVE-LOC-{clean_f[:20]}",
-            room_number="Kiosk Sảnh (Lưu trữ Local)",
-            guest_name="Khách lưu trú",
+            room_number="Main Lobby Kiosk",
+            guest_name="Hotel Guest",
             category="Video Call Support",
             status="Resolved",
             recording_url=local_url,
@@ -350,7 +350,10 @@ async def upload_call_recording(
 
     if call_started_at:
         try:
-            h_session.call_started_at = datetime.fromisoformat(call_started_at.replace("Z", "+00:00"))
+            parsed_dt = datetime.fromisoformat(call_started_at.replace("Z", "+00:00"))
+            if parsed_dt.tzinfo is not None:
+                parsed_dt = parsed_dt.astimezone(timezone.utc).replace(tzinfo=None)
+            h_session.call_started_at = parsed_dt
         except Exception:
             pass
 

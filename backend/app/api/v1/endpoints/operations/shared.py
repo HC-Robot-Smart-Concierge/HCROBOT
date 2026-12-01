@@ -23,11 +23,11 @@ from app.models import (
 # =====================================================================
 
 TAG_REC: List[Union[str, Enum]] = ["05. Bộ phận Lễ tân & Đặt phòng (Front Desk & Reception)"]
-TAG_HK: List[Union[str, Enum]] = ["06. Bộ phận Buồng phòng (Housekeeping Operations)"]
 TAG_BELL: List[Union[str, Enum]] = ["07. Bộ phận Hành lý & Tiền sảnh (Bell Services)"]
 TAG_MNT: List[Union[str, Enum]] = ["08. Bộ phận Kỹ thuật & Bảo trì (Facility Maintenance)"]
 TAG_ROOM_SERVICE: List[Union[str, Enum]] = ["09. Bộ phận Phục vụ phòng (Room Service)"]
 TAG_FB: List[Union[str, Enum]] = TAG_ROOM_SERVICE  # Backward compatibility alias
+TAG_HK: List[Union[str, Enum]] = TAG_ROOM_SERVICE  # Backward compatibility alias
 TAG_KITCHEN: List[Union[str, Enum]] = ["10. Bộ phận Bếp & Ẩm thực (Kitchen Operations & Menus)"]
 TAG_KITCHEN_FOOD_CATALOG: List[Union[str, Enum]] = TAG_KITCHEN
 TAG_KITCHEN_MENU: List[Union[str, Enum]] = TAG_KITCHEN
@@ -43,6 +43,25 @@ TAG_ACCOUNT: List[Union[str, Enum]] = TAG_STAFF
 TAG_OPS: List[Union[str, Enum]] = ["14. Quản lý Chung & Điều phối Nghiệp vụ (Operations & Directives)"]
 TAG_ADMIN: List[Union[str, Enum]] = ["15. Trung tâm Điều hành & Quản trị (Admin & Human Support)"]
 TAG_NOTIF: List[Union[str, Enum]] = ["16. Thông báo Hệ thống (Notifications)"]
+
+COMPLETED_REQUEST_STATUSES = frozenset({
+    "completed", "delivered", "done", "resolved", "closed", "hoàn tất", "hoàn thành",
+})
+_REQUEST_DEPARTMENTS = {
+    "RECEPTION": "Reception",
+    "ROOMSERVICE": "Room Service",
+    "ROOM-SERVICE": "Room Service",
+    "HOUSEKEEPING": "Room Service",
+    "FB": "Room Service",
+    "KITCHEN": "Kitchen",
+    "BELL": "Bell Services",
+    "BELL-SERVICES": "Bell Services",
+    "LUGGAGE": "Bell Services",
+    "MAINTENANCE": "Maintenance",
+    "TAXI": "Taxi",
+    "CONCIERGE": "Concierge",
+    "EXECUTIVE": "Executive",
+}
 
 
 
@@ -89,6 +108,37 @@ async def create_department_notification(
     return notif
 
 
+async def notify_request_completion(
+    db: AsyncSession, request: SupportRequest, previous_status: Optional[str]
+) -> None:
+    status = (request.status or "").strip().lower()
+    if status not in COMPLETED_REQUEST_STATUSES or (previous_status or "").strip().lower() in COMPLETED_REQUEST_STATUSES:
+        return
+
+    department_id = request.department_id
+    department_code = (department_id or "").removeprefix("DEP-").upper()
+    department = _REQUEST_DEPARTMENTS.get(department_code)
+    if not department and department_id:
+        record = await db.get(Department, department_id)
+        if record:
+            department = _REQUEST_DEPARTMENTS.get(record.code.upper(), record.name)
+    if not department:
+        service_code = (request.service_type_id or "").removeprefix("ST-").upper()
+        department = _REQUEST_DEPARTMENTS.get(service_code, "Admin")
+
+    room = (request.room_number or "").strip()
+    location = f"Phòng {room}" if room.isdigit() else room
+    description = " · ".join(value for value in (request.title, location) if value)
+    await create_department_notification(
+        db,
+        department=department,
+        title=f"Yêu cầu #{request.ticket_code or request.id} đã hoàn tất",
+        description=description,
+        request_id=request.id,
+        request_type=department,
+    )
+
+
 async def _fetch_all_raw_requests(db: AsyncSession) -> List[Dict[str, Any]]:
     """Helper to collect and normalize tasks across all operational tables including SupportRequest."""
     unified = []
@@ -114,8 +164,8 @@ async def _fetch_all_raw_requests(db: AsyncSession) -> List[Dict[str, Any]]:
                 or ("dịch vụ phòng" in (sr.description or "").lower())
             )
             if "HOUSEKEEPING" in dep_code:
-                dept_label = "Housekeeping"
-                tbl_type = "housekeeping"
+                dept_label = "Room Service"
+                tbl_type = "room_service"
             elif "BELL" in dep_code:
                 dept_label = "Bell Services"
                 tbl_type = "bell"

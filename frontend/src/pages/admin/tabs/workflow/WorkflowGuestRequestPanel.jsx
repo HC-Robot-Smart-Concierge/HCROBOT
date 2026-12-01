@@ -39,16 +39,29 @@ export function WorkflowGuestRequestPanel({
   const { draft, ticket } = activeSession;
 
   const labels = {
-    cleaning: label('Room cleaning (Housekeeping)', 'Dọn phòng (Buồng phòng)'),
+    cleaning: label('Room cleaning (Room Service)', 'Dọn phòng (Buồng phòng)'),
     amenities: label('Extra room amenities', 'Xin thêm đồ dùng phòng'),
     food: label('Food & Beverage (Kitchen)', 'Đặt món ăn / Đồ uống (Bếp)'),
     taxi: label('Taxi from the lobby', 'Đặt taxi đón tại sảnh'),
     wakeup: label('Wake-up call (Reception)', 'Gọi báo thức (Lễ tân)'),
     staff: label('Meet reception', 'Gặp nhân viên lễ tân'),
     reception: label('Front desk assistance', 'Hỗ trợ tại quầy Lễ tân'),
-    bell: label('Bell Services & Luggage', 'Hành lý / Đồ thất lạc (Bellman)'),
+    bell: label('Bell Services & Luggage', 'Hành lý / Đồ thất lạc'),
     maintenance: label('Facility maintenance', 'Kỹ thuật & Bảo trì'),
-    concierge: label('Concierge support', 'Trợ lý Concierge'),
+    concierge: label('Concierge support', 'Hỗ trợ khách hàng'),
+  };
+
+  const localizeDeptDisplay = (dept) => {
+    if (!dept || english) return dept;
+    const map = {
+      'Room Service': 'Buồng phòng',
+      'Kitchen': 'Bếp',
+      'Reception': 'Lễ tân',
+      'Bell Services': 'Bộ phận Hành lý',
+      'Maintenance': 'Bộ phận Kỹ thuật',
+      'Concierge': 'Bộ phận Hỗ trợ',
+    };
+    return map[dept] || dept;
   };
 
   useEffect(() => {
@@ -141,7 +154,7 @@ export function WorkflowGuestRequestPanel({
           <p className="text-xs text-emerald-700 font-semibold">
             {preview
               ? label('Preview only — no database record was created.', 'Chế độ mô phỏng — chưa tạo phiếu trong CSDL.')
-              : label(`Sent to ${ticket.department}`, `Đã chuyển thật đến bộ phận: ${ticket.department}`)}
+              : label(`Sent to ${ticket.department}`, `Đã chuyển thật đến bộ phận: ${localizeDeptDisplay(ticket.department)}`)}
           </p>
         )}
         {draft?.detail && <p className="text-xs text-stone-600">{draft.detail}</p>}
@@ -188,7 +201,7 @@ export function WorkflowGuestRequestPanel({
             : kind === 'staff' || kind === 'reception'
               ? label('How can reception help?', 'Quý khách cần lễ tân hỗ trợ việc gì?')
               : kind === 'concierge'
-                ? label('How can concierge help?', 'Quý khách cần Concierge hỗ trợ gì?')
+                ? label('How can concierge help?', 'Quý khách cần hỗ trợ việc gì?')
                 : label('Request details', 'Nội dung yêu cầu');
 
     const submitDisabled =
@@ -283,6 +296,7 @@ export function WorkflowGuestRequestPanel({
         {pinOpen && (
           <RoomPinModal
             isOpen
+            language={english ? 'English' : 'Tiếng Việt'}
             roomNumber={config.defaultRoom}
             sessionId={sessionId}
             skipTicketCreation

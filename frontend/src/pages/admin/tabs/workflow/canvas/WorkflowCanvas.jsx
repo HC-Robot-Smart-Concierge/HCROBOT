@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Background, BaseEdge, Controls, MarkerType, MiniMap, ReactFlow, applyEdgeChanges, applyNodeChanges, getSmoothStepPath } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -8,6 +8,9 @@ import { laneIssues, parallelOf, runsForever } from '../../../../../utils/workfl
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
 import { BATTERY_COLOR, ERROR_COLOR, GUEST_COLOR, NODE_TYPES, OK_COLOR, SCREEN_COLOR } from './WorkflowCanvasNodes';
 import { NodePalette, createChargerStep, createStep } from './NodePalette';
+import { Plus, LayoutGrid } from 'lucide-react';
+import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
+import { useLanguage } from '../../../../../context/LanguageContext';
 
 const ROBOT_TYPES = new Set(['MOVE', 'FOLLOW_ROUTE', 'WAIT']);
 const LANE_COLORS = { screen: SCREEN_COLOR, guest: GUEST_COLOR, battery: BATTERY_COLOR };
@@ -45,6 +48,9 @@ function freezePositions(workflow, nodes) {
  * workflow through onChange. Links are explicit, so branch-only steps never fall through.
  */
 export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange, liveSteps }) {
+  const rc = useRobotControlText();
+  const { language } = useLanguage();
+  const guestDemo = Boolean(workflow.guestDemo);
   const robotMode = workflow.execution_config?.execution_mode === 'ROBOT';
   const hasBatteryBranch = Boolean(eventBranch(workflow, 'LOW_BATTERY'));
   const hasParallel = Boolean(parallelOf(workflow));
@@ -59,20 +65,32 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
         return { ...node, data: { ...node.data, onThreshold: (value) => onChange(setBatteryThreshold(workflow, value)) } };
       }
       if (node.type === 'start') {
-        return { ...node, draggable: false, data: { ...node.data, onConfigure: () => onSelect(node.id) } };
+        return { ...node, draggable: false, data: { ...node.data, guestDemo, onConfigure: () => onSelect(node.id) } };
       }
       if (node.type !== 'step') return { ...node, draggable: false, selectable: false };
-      const issues = [...stepSetup(node.data.step, routes).issues, ...(parallelIssues[node.id] || [])];
+      const issues = guestDemo ? [] : [...stepSetup(node.data.step, routes).issues, ...(parallelIssues[node.id] || [])];
       if (robotMode && !isParallel && !ROBOT_TYPES.has(node.data.step.type)) issues.push('Bước màn hình: kéo dây từ Trigger để chạy ở nhánh song song.');
       const { params = {} } = node.data.step;
       const forever = endless && !node.data.lane?.match(/screen|guest|battery/) && (params.repeat_forever === true || params.open_end === true);
       return { ...node, data: { ...node.data, issues, forever } };
     });
-    return { nodes: decorated, edges: edges.map(edgeStyle) };
-  }, [workflow, routes, robotMode, onChange, onSelect]);
+    const localizedEdges = edges.map((edge) => edgeStyle({
+      ...edge, label: edge.sourceHandle === 'timeout' ? rc('Timeout')
+        : edge.sourceHandle === 'cancel' ? rc('Cancel') : edge.label,
+    }));
+    return { nodes: decorated, edges: localizedEdges };
+  }, [workflow, routes, robotMode, guestDemo, onChange, onSelect, rc, language]);
 
   const [nodes, setNodes] = useState(() => markSelected(graph.nodes, selectedId));
-  useEffect(() => { setNodes(markSelected(graph.nodes, selectedId)); }, [graph, selectedId]);
+  const flow = useRef(null);
+  const fitAfterLayout = useRef(false);
+  useEffect(() => {
+    setNodes(markSelected(graph.nodes, selectedId));
+    if (!fitAfterLayout.current) return;
+    fitAfterLayout.current = false;
+    const frame = requestAnimationFrame(() => flow.current?.fitView({ padding: 0.2 }));
+    return () => cancelAnimationFrame(frame);
+  }, [graph, selectedId]);
   const liveNodes = useMemo(() => nodes.map((node) => {
     const live = liveSteps?.[node.id];
     return node.type === 'step' && live ? { ...node, data: { ...node.data, live } } : node;
@@ -107,16 +125,33 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
   };
   const selectedEdge = edges.find((edge) => edge.selected && edge.deletable !== false);
 
-  return <div className="relative h-full w-full bg-stone-50" aria-label="Sơ đồ workflow">
-    <NodePalette robotMode={robotMode} hasBatteryBranch={hasBatteryBranch} hasParallel={hasParallel} onAdd={addStep}
+  return <div className="relative h-full w-full bg-stone-50" aria-label={rc('Diagram')}>
+    {guestDemo ? (
+      <div className="absolute left-3 top-3 z-10 flex gap-2">
+        <button type="button"
+          onClick={() => addStep(createStep('SHOW', { title: rc('New scenario step'), params: { guest_scene: { activity: 'viewing' } } }))}
+          className="flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-2 text-xs font-bold text-white shadow">
+          <Plus className="h-3.5 w-3.5" />{rc('Add step')}
+        </button>
+        <button type="button" onClick={() => {
+          fitAfterLayout.current = true;
+          onChange({ ...workflow, steps: workflow.steps.map((step) => ({
+            ...step, params: { ...step.params, ui_position: undefined },
+          })) });
+        }} className="flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-bold shadow">
+          <LayoutGrid className="h-3.5 w-3.5" />{rc('Auto arrange')}
+        </button>
+      </div>
+    ) : <NodePalette robotMode={robotMode} hasBatteryBranch={hasBatteryBranch} hasParallel={hasParallel} onAdd={addStep}
       onAddBattery={() => { commit((wf) => setBatteryBranch(wf, true, createChargerStep())); onSelect(BATTERY); }}
-      onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(null); }} />
+      onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(null); }} />}
     {selectedEdge && <button type="button"
       className="absolute right-3 top-3 z-10 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 shadow hover:bg-rose-50"
       onClick={() => { deleteSelection({ edges: [selectedEdge] }); onSelect(null); }}>
-      Xóa đường nối
+      {rc('Delete connection')}
     </button>}
     <ReactFlow
+      onInit={(instance) => { flow.current = instance; }}
       nodes={liveNodes}
       edges={edges}
       onEdgesChange={onEdgesChange}

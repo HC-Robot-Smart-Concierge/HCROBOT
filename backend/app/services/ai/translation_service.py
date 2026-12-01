@@ -1,7 +1,7 @@
 import re
 import urllib.parse
 import logging
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 import httpx
 
 logger = logging.getLogger(__name__)
@@ -133,53 +133,156 @@ class TranslationService:
         self, text: str, src_lang: str, target_lang: str
     ) -> Tuple[Optional[str], Optional[str]]:
         """
-        Gọi Google Translate Web API siêu tốc (50ms - 150ms).
+        Gọi Google Translate Web API siêu tốc (50ms - 150ms), tự động chuyển sang clients5 khi bị 429.
         Trả về tuple (translated_text, detected_source_lang).
         """
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            )
+        }
         try:
             encoded_text = urllib.parse.quote(text)
             url = (
                 f"https://translate.googleapis.com/translate_a/single"
                 f"?client=gtx&sl={src_lang}&tl={target_lang}&dt=t&q={encoded_text}"
             )
-            async with httpx.AsyncClient(timeout=3.0) as client:
+            async with httpx.AsyncClient(timeout=4.5, headers=headers) as client:
                 res = await client.get(url)
-            if res.status_code == 200:
-                data = res.json()
-                detected = data[2] if len(data) > 2 and data[2] else None
-                if data and isinstance(data, list) and len(data) > 0 and data[0]:
-                    parts = [seg[0] for seg in data[0] if seg and len(seg) > 0 and seg[0]]
-                    translated = "".join(parts).strip()
-                    if translated:
-                        return translated, detected
+                if res.status_code == 200:
+                    data = res.json()
+                    detected = data[2] if len(data) > 2 and data[2] else None
+                    if data and isinstance(data, list) and len(data) > 0 and data[0]:
+                        parts = [seg[0] for seg in data[0] if seg and len(seg) > 0 and seg[0]]
+                        translated = "".join(parts).strip()
+                        if translated:
+                            return translated, detected
+                else:
+                    logger.warning(f"[TranslationService] Google GTX HTTP {res.status_code}, trying clients5...")
+
+                c5_url = "https://clients5.google.com/translate_a/t"
+                c5_res = await client.get(
+                    c5_url,
+                    params={
+                        "client": "dict-chrome-ex",
+                        "sl": src_lang,
+                        "tl": target_lang,
+                        "q": text,
+                    },
+                )
+                if c5_res.status_code == 200:
+                    c5_data = c5_res.json()
+                    if isinstance(c5_data, list) and c5_data:
+                        c5_parts = []
+                        detected_c5 = None
+                        for item in c5_data:
+                            if isinstance(item, str) and item.strip():
+                                c5_parts.append(item.strip())
+                            elif isinstance(item, list) and item and isinstance(item[0], str) and item[0].strip():
+                                c5_parts.append(item[0].strip())
+                                if not detected_c5 and len(item) > 1 and isinstance(item[1], str):
+                                    detected_c5 = item[1]
+                        if c5_parts:
+                            return " ".join(c5_parts).strip(), detected_c5
         except Exception as e:
-            logger.warning(f"[TranslationService] Google GTX failed ({e}), attempting fallback...")
+            logger.warning(f"[TranslationService] Google GTX/clients5 failed ({e}), attempting fallback...")
         return None, None
 
-    async def _translate_via_gemini_fallback(
+    async def _translate_via_mymemory(
         self, text: str, src_lang: str, target_lang: str
     ) -> Optional[str]:
+        """Dự phòng dịch qua MyMemory API miễn phí; tự chia nhỏ câu dài (> 400 ký tự) theo dấu câu."""
+        try:
+            src_code = "vi" if src_lang == "vi" else "en"
+            tgt_code = "en" if target_lang == "en" else "vi"
+            if src_code == tgt_code:
+                return text
+
+            sentences = re.split(r"(?<=[.!?])\s+", text.strip()) if len(text) > 400 else [text.strip()]
+            chunks: List[str] = []
+            buf = ""
+            for sent in sentences:
+                if buf and len(buf) + len(sent) + 1 > 400:
+                    chunks.append(buf)
+                    buf = sent
+                else:
+                    buf = f"{buf} {sent}".strip() if buf else sent
+            if buf:
+                chunks.append(buf)
+
+            translated_chunks: List[str] = []
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                for chunk in chunks:
+                    res = await client.get(
+                        "https://api.mymemory.translated.net/get",
+                        params={"q": chunk, "langpair": f"{src_code}|{tgt_code}"},
+                    )
+                    if res.status_code == 200:
+                        payload = res.json()
+                        part = (payload.get("responseData") or {}).get("translatedText")
+                        if isinstance(part, str) and part.strip():
+                            translated_chunks.append(part.strip())
+            if translated_chunks and len(translated_chunks) == len(chunks):
+                return " ".join(translated_chunks).strip()
+        except Exception as e:
+            logger.warning(f"[TranslationService] MyMemory fallback translation failed: {e}")
+        return None
+
+    async def _translate_via_gemini_fallback(
+        self, text: str, src_lang: str, target_lang: str, context: Optional[List[str]] = None
+    ) -> Optional[str]:
         """
-        Dự phòng dịch qua Gemini nếu mạng ngoài Google GTX bị chặn hoặc lỗi.
+        Dự phòng dịch qua Gemini raw model (không dùng Rora persona prompt) có kèm ngữ cảnh hội thoại.
         """
         try:
+            import asyncio
             from app.services.ai.gemini_service import gemini_service
-            if not gemini_service.is_configured:
+            if not gemini_service.is_configured or not getattr(gemini_service, "client", None):
                 return None
 
             src_name = "Vietnamese" if src_lang == "vi" else "English"
             tgt_name = "English" if target_lang == "en" else "Vietnamese"
+            ctx_block = ""
+            if context:
+                recent = [c.strip() for c in context[-2:] if c and c.strip()]
+                if recent:
+                    ctx_block = "Recent conversation context (for pronoun/tone accuracy only, do not translate this):\n" + "\n".join(recent) + "\n\n"
             prompt = (
-                f"Translate the following hospitality/hotel spoken dialogue sentence from {src_name} to {tgt_name}.\n"
-                f"Provide ONLY the direct translated sentence without quotes, explanations or extra words.\n\n"
-                f"Original: {text}"
+                f"You are a pure 5-star hotel translator. Translate the spoken sentence from {src_name} to {tgt_name}. "
+                f"Preserve all clauses accurately and keep polite hospitality pronouns (you/I/we). "
+                f"Return ONLY the direct translated sentence without quotes, explanations, or assistant greetings.\n\n"
+                f"{ctx_block}"
+                f"Text to translate: {text}"
             )
-            reply = await gemini_service.generate_reply(prompt=prompt, timeout=8.0)
+
+            def _call_raw():
+                resp = gemini_service.client.models.generate_content(
+                    model=gemini_service.model_name,
+                    contents=prompt,
+                )
+                return getattr(resp, "text", None)
+
+            reply = await asyncio.wait_for(asyncio.to_thread(_call_raw), timeout=6.0)
             if reply and reply.strip():
-                return reply.strip().strip('"').strip("'")
+                cleaned = reply.strip().strip('"').strip("'")
+                if re.search(r"\b(i am rora|unable to perform|concierge robot)\b", cleaned, re.IGNORECASE):
+                    return None
+                return cleaned
         except Exception as e:
             logger.warning(f"[TranslationService] Gemini fallback translation failed: {e}")
         return None
+
+    @staticmethod
+    def _polish_hospitality_translation(translated: str, target_code: str) -> str:
+        """Chuẩn hóa thuật ngữ khách sạn 5 sao để câu dịch tự nhiên hơn."""
+        if not translated:
+            return translated
+        out = translated.strip()
+        if target_code == "vi":
+            out = re.sub(r"\bphòng dịch vụ\b", "dịch vụ phòng (Room Service)", out, flags=re.IGNORECASE)
+            out = re.sub(r"\bbàn phía trước\b", "quầy lễ tân", out, flags=re.IGNORECASE)
+        return out
 
     async def translate(
         self,
@@ -188,6 +291,7 @@ class TranslationService:
         target_lang: str = "vi",
         sender_role: str = "guest",
         with_audio: bool = False,
+        context: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Thực hiện dịch thuật tách biệt Ngôn ngữ câu nói (source_lang) và Ngôn ngữ đích của người nhận (target_lang):
@@ -281,15 +385,18 @@ class TranslationService:
                 "tts_error_detail": None,
             }
 
-        # Fallback sang Gemini nếu Google GTX lỗi
+        # Fallback sang MyMemory và Gemini nếu Google GTX/clients5 lỗi
         if not translated:
-            translated = await self._translate_via_gemini_fallback(clean_text, detected_src, target_code)
+            translated = await self._translate_via_mymemory(clean_text, detected_src, target_code)
+        if not translated:
+            translated = await self._translate_via_gemini_fallback(clean_text, detected_src, target_code, context=context)
 
         if not translated:
             logger.warning("[TranslationService] All translation providers failed, returning original text.")
             translated = clean_text
             needs_translation = False
         else:
+            translated = self._polish_hospitality_translation(translated, target_code)
             needs_translation = (translated.strip().lower() != clean_text.strip().lower()) or (detected_src != target_code)
 
         audio_b64 = None

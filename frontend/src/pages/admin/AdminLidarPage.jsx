@@ -67,13 +67,13 @@ const ROSBRIDGE_DEFAULT_URL = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.
 
 // Trạng thái nguồn Pi 5 do robot/scripts/pi_power_monitor.py phân loại.
 const PI_POWER_BADGES = {
-  OK: { label: 'Stable', className: 'bg-emerald-100 text-emerald-800' },
-  LOW_VOLTAGE: { label: 'Low voltage', className: 'bg-amber-100 text-amber-800' },
-  UNDERVOLTAGE: { label: 'Undervoltage', className: 'bg-red-100 text-red-700 animate-pulse' },
-  UNDERVOLTAGE_OCCURRED: { label: 'Past undervoltage', className: 'bg-amber-100 text-amber-800' },
-  THROTTLED: { label: 'Throttled', className: 'bg-amber-100 text-amber-800' },
-  UNAVAILABLE: { label: 'Unavailable', className: 'bg-stone-100 text-stone-600' },
-  OFFLINE: { label: 'Pi offline', className: 'bg-stone-100 text-stone-600' },
+  OK: { label: 'Stable', className: 'bg-[#E9E5DC] text-[#262626]' },
+  LOW_VOLTAGE: { label: 'Low voltage', className: 'bg-[#262626] text-[#F2EFE9]' },
+  UNDERVOLTAGE: { label: 'Undervoltage', className: 'bg-[#262626] text-[#F2EFE9]' },
+  UNDERVOLTAGE_OCCURRED: { label: 'Past undervoltage', className: 'bg-[#E9E5DC] text-[#262626]' },
+  THROTTLED: { label: 'Throttled', className: 'bg-[#262626] text-[#F2EFE9]' },
+  UNAVAILABLE: { label: 'Unavailable', className: 'bg-[#F2EFE9] text-[#8C8C8C]' },
+  OFFLINE: { label: 'Pi offline', className: 'bg-[#F2EFE9] text-[#8C8C8C]' },
 };
 
 const formatPowerValue = (value, digits, unit) => (
@@ -200,9 +200,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const piPowerBadge = PI_POWER_BADGES[piPower ? piPower.status : 'OFFLINE'] || PI_POWER_BADGES.UNAVAILABLE;
   const piVoltageLow = piPower?.status === 'UNDERVOLTAGE' || piPower?.status === 'LOW_VOLTAGE';
   const piBatteryPercent = typeof piBattery?.percent === 'number' ? piBattery.percent : null;
-  let piBatteryBarColor = 'bg-stone-800';
-  if (piBatteryPercent !== null && piBatteryPercent < 20) piBatteryBarColor = 'bg-red-500';
-  else if (piBatteryPercent !== null && piBatteryPercent < 50) piBatteryBarColor = 'bg-amber-500';
+  const piBatteryBarColor = 'bg-[#262626]';
   const piPowerNotes = [];
   if (!piPower) {
     piPowerNotes.push(rc("Pi 5 is unreachable (port 8000)."));
@@ -1274,44 +1272,70 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const isRealHardwareActive = telemetry.source === 'REAL_RPLIDAR_HARDWARE';
 
   return (
-    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none"style={{ background: '#F2EFE9', color: '#262626'}}>
+    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#F2EFE9', color: '#262626' }}>
       <header className="robot-page-heading">
-        <div><p> {rc("ROBOT OPERATIONS")} </p><h1>{rc('Robot Control')}</h1></div>
-        <span className="robot-page-badge"> {rc("LIVE CONTROL")} </span>
+        <div className="min-w-0">
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+            {rc('Robot Control')}
+          </h2>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+            {rc('Control & SLAM')} · {rc('Live Camera')}
+          </p>
+        </div>
       </header>
-      {/* Status Banner — Dedicated ROS 2 & VNC Connection */}
-      <div className="robot-status-bar w-full border-b px-6 py-2 flex items-center justify-between text-xs font-mono"
-        style={{ background: '#E9E5DC', borderColor: '#BFBFBD', color: '#8C8C8C'}}>
+      {/* Status Banner — Dedicated ROS 2 Connection */}
+      <div
+        className="robot-status-bar w-full border-b px-5 py-2 flex items-center justify-between text-xs font-mono"
+        style={{ background: '#E9E5DC', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+      >
         <div className="flex items-center gap-3">
-          <span className="font-bold px-2.5 py-1 rounded-md border text-[10px] flex items-center gap-1.5"
-            style={isWsConnected
-              ? { background: '#262626', color: '#FFFFFF', borderColor: '#262626'}
-              : { background: '#F2EFE9', color: '#8C8C8C', borderColor: '#BFBFBD'}}>
-            <Compass className="w-3.5 h-3.5 text-emerald-400"/>
-            <span>{isWsConnected ? `ROSBRIDGE ONLINE — ${rosbridgeUrl}`: `ROSBRIDGE OFFLINE — ${rosbridgeUrl}`}</span>
+          <span
+            className="font-bold px-2.5 py-1 rounded-md border text-[10px] flex items-center gap-1.5"
+            style={
+              isWsConnected
+                ? { background: '#262626', color: '#F2EFE9', borderColor: '#262626' }
+                : { background: '#F2EFE9', color: '#8C8C8C', borderColor: '#BFBFBD' }
+            }
+          >
+            <span>
+              {isWsConnected
+                ? `ROSBRIDGE ONLINE — ${rosbridgeUrl}`
+                : `ROSBRIDGE OFFLINE — ${rosbridgeUrl}`}
+            </span>
           </span>
 
           {isWsConnected && (
-            <span className={`text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block ${
-              lidarLive
-                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                : 'bg-red-100 text-red-800 border-red-300'
-            }`}>
-              {lidarLive ? `LIDAR LIVE: ${scanPoints.length} PTS` : rc("LIDAR: NO SCAN")}
+            <span
+              className="text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block"
+              style={
+                lidarLive
+                  ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
+                  : { backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }
+              }
+            >
+              {lidarLive ? `LIDAR LIVE: ${scanPoints.length} PTS` : rc('LIDAR: NO SCAN')}
             </span>
           )}
 
           {isWsConnected && (
-            <span className={`text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block ${
-              odometryMotionSeen
-                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                : 'bg-amber-100 text-amber-800 border-amber-300'
-            }`}>
-              {odometryMotionSeen ? rc("ODOM: MOTION DETECTED") : rc("ODOM: STATIONARY")}
+            <span
+              className="text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block"
+              style={
+                odometryMotionSeen
+                  ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
+                  : { backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }
+              }
+            >
+              {odometryMotionSeen ? rc('ODOM: MOTION DETECTED') : rc('ODOM: STATIONARY')}
             </span>
           )}
 
-          <span style={{ color: '#8C8C8C'}}>MAP {hasLiveRosMap ? 'LIVE' : rc("NOT LIVE")}: <strong style={{ color: '#262626'}}>{mapStats.known} {rc("cells")} </strong></span>
+          <span style={{ color: '#8C8C8C' }}>
+            MAP {hasLiveRosMap ? 'LIVE' : rc('NOT LIVE')}:{' '}
+            <strong style={{ color: '#262626' }}>
+              {mapStats.known} {rc('cells')}
+            </strong>
+          </span>
         </div>
 
         <div className="flex items-center gap-2 relative" ref={menuDropdownRef}>
@@ -1319,44 +1343,38 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           <button
             type="button"
             onClick={handleToggleLockMap}
-            className={`px-2.5 py-1 text-[11px] font-bold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
+            className="px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer"
+            style={
               isMapLocked
-                ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-700 ring-2 ring-amber-300'
-                : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-300'
-            }`}
+                ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
+                : { backgroundColor: '#FFFFFF', color: '#262626', borderColor: '#BFBFBD' }
+            }
             title={
               mapMode === 'NAVIGATION'
-                ? rc("Navigation uses the saved static map. LaserScan is used for localization and obstacle avoidance.")
+                ? rc('Navigation uses the saved static map. LaserScan is used for localization and obstacle avoidance.')
                 : isMapLocked
-                ? rc("The base map is locked and new scans are paused. Click to resume scanning.")
-                : rc("Lock the base map to prevent SLAM from adding duplicate walls while moving.")
+                ? rc('The base map is locked and new scans are paused. Click to resume scanning.')
+                : rc('Lock the base map to prevent SLAM from adding duplicate walls while moving.')
             }
           >
-            {isMapLocked ? (
-              <Lock className="w-3.5 h-3.5 text-white" />
-            ) : (
-              <Unlock className="w-3.5 h-3.5 text-stone-600" />
-            )}
+            {isMapLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
             <span>
               {mapMode === 'NAVIGATION'
-                ? rc("NAVIGATION · STATIC MAP")
+                ? rc('NAVIGATION · STATIC MAP')
                 : isMapLocked
-                  ? rc("MAPPING PAUSED")
-                  : rc("MAPPING · SCANNING")}
+                ? rc('MAPPING PAUSED')
+                : rc('MAPPING · SCANNING')}
             </span>
           </button>
 
           {/* Nút Dừng Khẩn Cấp (E-STOP) nhanh trên thanh công cụ */}
           <button
+            type="button"
             onClick={handleEmergencyStop}
-            className={`px-3 py-1 text-[11px] font-black rounded-md border flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
-              isExploring || telemetry.linearVelocity !== 0 || telemetry.angularVelocity !== 0
-                ? 'bg-red-600 hover:bg-red-700 text-white border-red-700 animate-pulse ring-2 ring-red-400'
-                : 'bg-red-600 hover:bg-red-700 text-white border-red-700'
-            }`}
-            title={rc("EMERGENCY STOP: stop all wheel motion and autonomous navigation immediately")}
+            className="px-3 py-1 text-[11px] font-bold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer hover:opacity-90"
+            style={{ backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }}
+            title={rc('EMERGENCY STOP: stop all wheel motion and autonomous navigation immediately')}
           >
-            <AlertOctagon className="w-3.5 h-3.5 text-white"/>
             <span>E-STOP</span>
           </button>
 
@@ -1364,20 +1382,20 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           <button
             type="button"
             onClick={() => setIsMenuDropdownOpen((prev) => !prev)}
-            className="px-2.5 py-1 text-[11px] font-bold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer hover:bg-stone-200 shadow-xs"
-            style={{ background: '#FAF8F5', borderColor: '#BFBFBD', color: '#262626'}}
-            title={rc("Robot commands and map actions")}
+            className="px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer hover:bg-[#F2EFE9]"
+            style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+            title={rc('Robot commands and map actions')}
           >
-            <Menu className="w-3.5 h-3.5 text-stone-700"/>
-            <span> {rc("COMMANDS")} </span>
-            <ChevronDown className={`w-3.5 h-3.5 text-stone-500 transition-transform duration-200 ${isMenuDropdownOpen ? 'rotate-180': ''}`} />
+            <Menu className="w-3.5 h-3.5" />
+            <span>{rc('COMMANDS')}</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isMenuDropdownOpen ? 'rotate-180' : ''}`} />
           </button>
 
           {/* Floating Dropdown Menu Panel */}
           {isMenuDropdownOpen && (
             <div
-              className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border shadow-xl py-1.5 z-50 flex flex-col font-sans backdrop-blur-md"
-              style={{ background: '#FAF8F5', borderColor: '#BFBFBD'}}
+              className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border shadow-xl py-1.5 z-50 flex flex-col font-sans"
+              style={{ background: '#FFFFFF', borderColor: '#BFBFBD' }}
             >
               <button
                 type="button"
@@ -1386,13 +1404,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleStartMappingFromWeb();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2.5 text-cyan-800 hover:bg-cyan-50 disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] disabled:opacity-50 transition-colors cursor-pointer"
+                style={{ color: '#262626' }}
               >
-                <Layers className="w-4 h-4 text-cyan-600 shrink-0"/>
-                <div className="flex flex-col">
-                  <span> {rc("1. Start Mapping")} </span>
-                  <span className="text-[10px] text-stone-500 font-normal"> {rc("Start WSL2, SLAM Toolbox and Foxglove")} </span>
-                </div>
+                <span className="font-bold">{rc('1. Start Mapping')}</span>
+                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  {rc('Start WSL2, SLAM Toolbox and Foxglove')}
+                </span>
               </button>
 
               <button
@@ -1402,16 +1420,16 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleStartNavigationFromWeb();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2.5 text-amber-800 hover:bg-amber-50 disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] disabled:opacity-50 transition-colors cursor-pointer"
+                style={{ color: '#262626' }}
               >
-                <Compass className="w-4 h-4 text-amber-600 shrink-0"/>
-                <div className="flex flex-col">
-                  <span> {rc("3. Start Navigation")} </span>
-                  <span className="text-[10px] text-stone-500 font-normal"> {rc("Load static map:")} {selectedMapId || rc("not selected")}</span>
-                </div>
+                <span className="font-bold">{rc('3. Start Navigation')}</span>
+                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  {rc('Load static map:')} {selectedMapId || rc('not selected')}
+                </span>
               </button>
 
-              <div className="h-px bg-stone-200 my-1"/>
+              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
 
               {/* Quét Full Phòng SLAM / Dừng Quét */}
               {isExploring ? (
@@ -1421,13 +1439,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     handleStopExplore();
                     setIsMenuDropdownOpen(false);
                   }}
-                  className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2.5 text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
+                  style={{ color: '#262626' }}
                 >
-                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0"/>
-                  <div className="flex flex-col">
-                    <span> {rc("Stop Exploration")} </span>
-                    <span className="text-[10px] text-red-500 font-normal"> {rc("The robot is exploring (SLAM + Nav2) · click to stop")} </span>
-                  </div>
+                  <span className="font-bold">{rc('Stop Exploration')}</span>
+                  <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                    {rc('The robot is exploring (SLAM + Nav2) · click to stop')}
+                  </span>
                 </button>
               ) : (
                 <button
@@ -1436,17 +1454,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     setIsExploreModalOpen(true);
                     setIsMenuDropdownOpen(false);
                   }}
-                  className="w-full px-3 py-2 text-left text-xs font-bold flex items-center gap-2.5 text-emerald-800 hover:bg-emerald-50 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
+                  style={{ color: '#262626' }}
                 >
-                  <Sparkles className="w-4 h-4 text-emerald-600 shrink-0"/>
-                  <div className="flex flex-col">
-                    <span> {rc("Scan Entire Room (SLAM)")} </span>
-                    <span className="text-[10px] text-stone-500 font-normal"> {rc("Autonomously navigate and scan the room")} </span>
-                  </div>
+                  <span className="font-bold">{rc('Scan Entire Room (SLAM)')}</span>
+                  <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                    {rc('Autonomously navigate and scan the room')}
+                  </span>
                 </button>
               )}
 
-              <div className="h-px bg-stone-200 my-1"/>
+              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
 
               {/* Khóa Bản Đồ Gốc / Tiếp Tục Quét */}
               <button
@@ -1455,24 +1473,18 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleToggleLockMap();
                   setIsMenuDropdownOpen(false);
                 }}
-                className={`w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer ${
-                  isMapLocked ? 'text-amber-800 hover:bg-amber-50' : 'text-stone-800 hover:bg-stone-100'
-                }`}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
+                style={{ color: '#262626' }}
               >
-                {isMapLocked ? (
-                  <Lock className="w-4 h-4 text-amber-600 shrink-0"/>
-                ) : (
-                  <Unlock className="w-4 h-4 text-stone-600 shrink-0"/>
-                )}
-                <div className="flex flex-col">
-                  <span className="font-bold">{isMapLocked ? rc("Resume Mapping") : rc("Lock Base Map")}</span>
-                  <span className="text-[10px] text-stone-500 font-normal">
-                    {isMapLocked ? rc("Resume scanning to extend the map") : rc("Keep one fixed base map without duplicate walls")}
-                  </span>
-                </div>
+                <span className="font-bold">{isMapLocked ? rc('Resume Mapping') : rc('Lock Base Map')}</span>
+                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  {isMapLocked
+                    ? rc('Resume scanning to extend the map')
+                    : rc('Keep one fixed base map without duplicate walls')}
+                </span>
               </button>
 
-              <div className="h-px bg-stone-200 my-1"/>
+              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
 
               {/* Lưu Bản Đồ */}
               <button
@@ -1481,13 +1493,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleOpenSaveMapModal();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2.5 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer"
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
+                style={{ color: '#262626' }}
               >
-                <Save className="w-4 h-4 text-blue-600 shrink-0"/>
-                <div className="flex flex-col">
-                  <span className="font-bold"> {rc("2. Save, Lock & Navigate")} </span>
-                  <span className="text-[10px] text-stone-500 font-normal"> {rc("Save YAML/PGM, lock the map and start Navigation")} </span>
-                </div>
+                <span className="font-bold">{rc('2. Save, Lock & Navigate')}</span>
+                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  {rc('Save YAML/PGM, lock the map and start Navigation')}
+                </span>
               </button>
 
               {/* Bản Đồ Đã Lưu */}
@@ -1497,26 +1509,29 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleOpenSavedMapsModal();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2.5 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer"
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
+                style={{ color: '#262626' }}
               >
-                <FolderOpen className="w-4 h-4 text-amber-600 shrink-0"/>
-                <div className="flex flex-col">
-                  <span className="font-bold"> {rc("Saved Maps")} </span>
-                  <span className="text-[10px] text-stone-500 font-normal"> {rc("Browse and load saved maps")} </span>
-                </div>
+                <span className="font-bold">{rc('Saved Maps')}</span>
+                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  {rc('Browse and load saved maps')}
+                </span>
               </button>
 
               {/* Nạp nhanh bản đồ nếu có trong danh sách */}
               {savedMapsList.length > 0 && (
-                <div className="px-3 py-1.5 bg-stone-100/70 border-y border-stone-200 flex flex-col gap-1 text-[11px] my-1">
-                  <span className="text-[9px] font-bold text-stone-500 uppercase tracking-wider"> {rc("Quick-load map:")} </span>
+                <div className="px-3 py-1.5 border-y flex flex-col gap-1 text-[11px] my-1" style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}>
+                  <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
+                    {rc('Quick-load map:')}
+                  </span>
                   <select
                     value={selectedMapId}
                     onChange={(e) => {
                       handleSelectMap(e.target.value);
                       setIsMenuDropdownOpen(false);
                     }}
-                    className="w-full py-1 px-1.5 rounded border text-[11px] font-semibold bg-white border-stone-300 text-stone-800 outline-none cursor-pointer"
+                    className="w-full py-1 px-1.5 rounded border text-[11px] font-semibold bg-white outline-none cursor-pointer"
+                    style={{ borderColor: '#BFBFBD', color: '#262626' }}
                   >
                     {savedMapsList.map((m) => (
                       <option key={m.map_id} value={m.map_id}>
@@ -1527,7 +1542,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 </div>
               )}
 
-              <div className="h-px bg-stone-200 my-1"/>
+              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
 
               {/* Xóa Bản Đồ (Reset) */}
               <button
@@ -1536,13 +1551,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleResetGridMap();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2.5 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
+                style={{ color: '#262626' }}
               >
-                <Trash2 className="w-4 h-4 text-red-500 shrink-0"/>
-                <div className="flex flex-col">
-                  <span className="font-bold"> {rc("Reset Map")} </span>
-                  <span className="text-[10px] text-stone-500 font-normal"> {rc("Clear the SLAM grid and return the robot to (0,0)")} </span>
-                </div>
+                <span className="font-bold">{rc('Reset Map')}</span>
+                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  {rc('Clear the SLAM grid and return the robot to (0,0)')}
+                </span>
               </button>
 
               {/* Kết Nối Lại */}
@@ -1552,317 +1567,407 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleReconnect();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2.5 text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer"
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
+                style={{ color: '#262626' }}
               >
-                <RefreshCw className="w-4 h-4 text-stone-600 shrink-0"/>
-                <div className="flex flex-col">
-                  <span className="font-bold"> {rc("Reconnect")} </span>
-                  <span className="text-[10px] text-stone-500 font-normal"> {rc("Reconnect to Rosbridge 9090")} </span>
-                </div>
+                <span className="font-bold">{rc('Reconnect')}</span>
+                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  {rc('Reconnect to Rosbridge 9090')}
+                </span>
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Loi bat tu quet: do, giu nguyen toi khi bam X */}
+      {/* Loi bat tu quet */}
       {exploreError && (
         <div
           role="alert"
           className="absolute top-14 left-1/2 -translate-x-1/2 z-50 max-w-xl px-4 py-2.5 rounded-lg shadow-lg border flex items-start gap-2 text-xs font-bold pointer-events-auto"
-          style={{ background: '#FEF2F2', borderColor: '#FCA5A5', color: '#991B1B'}}
+          style={{ background: '#262626', borderColor: '#BFBFBD', color: '#F2EFE9' }}
         >
-          <AlertTriangle className="w-4 h-4 shrink-0 text-red-600 mt-0.5"/>
           <span className="leading-relaxed">{exploreError}</span>
-          <button onClick={() => setExploreError('')} className="ml-2 text-red-400 hover:text-red-700 font-bold text-xs cursor-pointer">✕</button>
+          <button onClick={() => setExploreError('')} className="ml-2 opacity-70 hover:opacity-100 font-bold text-xs cursor-pointer">✕</button>
         </div>
       )}
 
-      {/* Floating Toast Notification (Absolute - Never shifts workspace layout height) */}
+      {/* Floating Toast Notification */}
       {navNotification && !exploreError && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg shadow-md border flex items-center gap-2 text-xs font-bold font-mono pointer-events-auto backdrop-blur-xs"
-          style={{ background: 'rgba(250, 248, 245, 0.95)', borderColor: '#BFBFBD', color: '#262626'}}>
-          <Radio className="w-3.5 h-3.5 shrink-0 text-amber-600 animate-pulse"/>
+        <div
+          className="absolute top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg shadow-md border flex items-center gap-2 text-xs font-semibold pointer-events-auto"
+          style={{ background: '#262626', borderColor: '#BFBFBD', color: '#F2EFE9' }}
+        >
           <span>{navNotification}</span>
-          <button onClick={() => setNavNotification('')} className="ml-2 text-stone-400 hover:text-stone-700 font-bold text-xs cursor-pointer">✕</button>
+          <button onClick={() => setNavNotification('')} className="ml-2 opacity-70 hover:opacity-100 font-bold text-xs cursor-pointer">✕</button>
         </div>
       )}
 
       <div className="robot-view-tabs" role="tablist" aria-label="Robot Control">
         <button type="button" role="tab" id="robot-slam-tab" aria-selected={activeView === 'slam'} aria-controls="robot-slam-panel" onClick={() => switchView('slam')}>
-          <Layers size={15} /> {rc('Control & SLAM')}
+          {rc('Control & SLAM')}
         </button>
         <button type="button" role="tab" id="robot-camera-tab" aria-selected={activeView === 'camera'} aria-controls="robot-camera-panel" onClick={() => switchView('camera')}>
-          <Video size={15} /> {rc('Live Camera')}
+          {rc('Live Camera')}
         </button>
-        <span> {rc("Shared control workspace")} </span>
       </div>
 
-      <AdminCameraTab currentUser={currentUser} active={activeView === 'camera'} telemetry={telemetry} emergencyStopVersion={emergencyStopVersion}
+      <AdminCameraTab
+        currentUser={currentUser}
+        active={activeView === 'camera'}
+        telemetry={telemetry}
+        emergencyStopVersion={emergencyStopVersion}
         renderWorkspace={({ cameraView, cameraControls, cameraExtras, activeMotion }) => (
           <main className="robot-workspace">
             <div className="robot-workspace-main">
               <section id="robot-slam-panel" role="tabpanel" aria-labelledby="robot-slam-tab" hidden={activeView !== 'slam'} className="robot-slam-view">
-          <div className="shrink-0 rounded-xl border border-stone-300 bg-white px-3 py-2 flex items-center gap-2 text-[11px] shadow-sm">
-            <button
-              type="button"
-              disabled={isRos2RuntimeBusy}
-              onClick={handleStartMappingFromWeb}
-              className="px-3 py-1.5 rounded-lg border border-cyan-300 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 font-bold disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-            >
-              <Layers className="w-3.5 h-3.5"/>
-              <span> {rc("1. SCAN MAP")} </span>
-            </button>
-            <button
-              type="button"
-              disabled={isRos2RuntimeBusy}
-              onClick={handleOpenSaveMapModal}
-              className="px-3 py-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
-              title={rc("Save the current map and switch to Navigation")}
-            >
-              <Save className="w-3.5 h-3.5"/>
-              <span> {rc("2. SAVE & LOCK")} </span>
-            </button>
-            <select
-              value={selectedMapId}
-              onChange={(e) => setSelectedMapId(e.target.value)}
-              className="min-w-0 flex-1 px-2 py-1.5 rounded-lg border border-stone-300 bg-stone-50 text-stone-700 font-semibold outline-none"
-              title={rc("Map for Navigation")}
-            >
-              {savedMapsList.length === 0 && <option value="phong_lam_viec">phong_lam_viec</option>}
-              {savedMapsList.map((mapItem) => (
-                <option key={mapItem.map_id || mapItem.name} value={mapItem.map_id || mapItem.name}>
-                  {mapItem.name || mapItem.map_id}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={isRos2RuntimeBusy}
-              onClick={() => handleStartNavigationFromWeb()}
-              className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-            >
-              <Compass className="w-3.5 h-3.5"/>
-              <span>3. NAVIGATION</span>
-            </button>
-            {isRos2RuntimeBusy && <RefreshCw className="w-4 h-4 text-amber-600 animate-spin shrink-0"/>}
-          </div>
-          {mapMode === 'MAPPING' && lidarLive && !odometryMotionSeen && (
-            <div className="shrink-0 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-[11px] text-orange-900 font-semibold"> {rc("LiDAR is scanning while stationary. Encoders must report motion to extend the map. If the robot has moved and this message remains, stop scanning and check encoders/odometry before saving.")} </div>
-          )}
-          <div className="w-full flex-1 relative overflow-hidden">
-            <FoxgloveWebViewer
-              activeMapName={selectedMapId}
-              isRuntimeBusy={isRos2RuntimeBusy}
-              onStartMapping={handleStartMappingFromWeb}
-              onStartNavigation={() => handleStartNavigationFromWeb()}
-            />
-            {/* Floating Status HUD khi dang tu hanh quet full phong */}
-            {isExploring && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 bg-stone-900/90 border border-emerald-500/60 rounded-full shadow-2xl backdrop-blur-md text-white text-xs font-semibold pointer-events-auto">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"/>
-                <span className="text-emerald-400 font-mono font-bold"> {rc("AUTONOMOUS SLAM:")} </span>
-                <span> {exploreResult?.state === 'BLOCKED'
-                  ? exploreResult.message
-                  : rc("The robot is scanning the entire room...")} </span>
-                {exploredCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-900/80 border border-emerald-500/40 text-[10px] text-emerald-200 font-mono">
-                    {exploredCount} {rc("locations")} </span>
-                )}
-                {exploreResult?.state === 'BLOCKED' && (
-                  <button
-                    onClick={handleStopAndSaveExplore}
-                    className="ml-1.5 px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer transition-colors shadow-md"
-                    title={rc("Stop scanning and save the map scanned so far")}
-                  >
-                    {rc("Stop & save map")}
-                  </button>
-                )}
-                <button
-                  onClick={handleEmergencyStop}
-                  className="ml-1.5 px-3 py-1 rounded-full bg-red-600 hover:bg-red-700 text-white font-extrabold text-[11px] cursor-pointer transition-colors shadow-md flex items-center gap-1 animate-pulse"
-                  title={rc("Stop all autonomous navigation and motors immediately")}
+                {/* SLAM Workflow Bar (Monochrome, no icons) */}
+                <div
+                  className="shrink-0 rounded-xl border bg-white px-3 py-2 flex items-center gap-2 text-[11px]"
+                  style={{ borderColor: '#BFBFBD' }}
                 >
-                  <AlertOctagon className="w-3.5 h-3.5 text-white"/>
-                  <span> {rc("Emergency Stop")} </span>
-                </button>
-              </div>
-            )}
-          </div>
+                  <button
+                    type="button"
+                    disabled={isRos2RuntimeBusy}
+                    onClick={handleStartMappingFromWeb}
+                    className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-50 cursor-pointer transition-colors hover:bg-[#E9E5DC]"
+                    style={
+                      mapMode === 'MAPPING'
+                        ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
+                        : { backgroundColor: '#F2EFE9', color: '#262626', borderColor: '#BFBFBD' }
+                    }
+                  >
+                    {rc('1. SCAN MAP')}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isRos2RuntimeBusy}
+                    onClick={handleOpenSaveMapModal}
+                    className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-40 cursor-pointer transition-colors hover:bg-[#E9E5DC]"
+                    style={{ backgroundColor: '#FFFFFF', color: '#262626', borderColor: '#BFBFBD' }}
+                    title={rc('Save the current map and switch to Navigation')}
+                  >
+                    {rc('2. SAVE & LOCK')}
+                  </button>
+
+                  <select
+                    value={selectedMapId}
+                    onChange={(e) => setSelectedMapId(e.target.value)}
+                    className="min-w-0 flex-1 px-2.5 py-1.5 rounded-lg border font-semibold outline-none cursor-pointer"
+                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                    title={rc('Map for Navigation')}
+                  >
+                    {savedMapsList.length === 0 && <option value="phong_lam_viec">phong_lam_viec</option>}
+                    {savedMapsList.map((mapItem) => (
+                      <option key={mapItem.map_id || mapItem.name} value={mapItem.map_id || mapItem.name}>
+                        {mapItem.name || mapItem.map_id}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    disabled={isRos2RuntimeBusy}
+                    onClick={() => handleStartNavigationFromWeb()}
+                    className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-50 cursor-pointer transition-colors hover:bg-[#E9E5DC]"
+                    style={
+                      mapMode === 'NAVIGATION'
+                        ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
+                        : { backgroundColor: '#F2EFE9', color: '#262626', borderColor: '#BFBFBD' }
+                    }
+                  >
+                    3. NAVIGATION
+                  </button>
+
+                  {isRos2RuntimeBusy && <RefreshCw className="w-4 h-4 animate-spin shrink-0" style={{ color: '#262626' }} />}
+                </div>
+
+                {mapMode === 'MAPPING' && lidarLive && !odometryMotionSeen && (
+                  <div
+                    className="shrink-0 rounded-lg border px-3 py-2 text-[11px] font-medium"
+                    style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  >
+                    {rc('LiDAR is scanning while stationary. Encoders must report motion to extend the map. If the robot has moved and this message remains, stop scanning and check encoders/odometry before saving.')}
+                  </div>
+                )}
+
+                <div className="w-full flex-1 relative overflow-hidden">
+                  <FoxgloveWebViewer
+                    activeMapName={selectedMapId}
+                    isRuntimeBusy={isRos2RuntimeBusy}
+                    onStartMapping={handleStartMappingFromWeb}
+                    onStartNavigation={() => handleStartNavigationFromWeb()}
+                  />
+                  {/* Floating Status HUD khi dang tu hanh quet full phong */}
+                  {isExploring && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 bg-[#1C1C1C] border border-[#404040] rounded-full shadow-2xl text-[#F2EFE9] text-xs font-semibold pointer-events-auto">
+                      <span className="w-2 h-2 rounded-full bg-[#F2EFE9] animate-pulse shrink-0" />
+                      <span className="font-mono font-bold">{rc('AUTONOMOUS SLAM:')}</span>
+                      <span>
+                        {exploreResult?.state === 'BLOCKED'
+                          ? exploreResult.message
+                          : rc('The robot is scanning the entire room...')}
+                      </span>
+                      {exploredCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#262626] border border-[#404040] text-[10px] font-mono">
+                          {exploredCount} {rc('locations')}
+                        </span>
+                      )}
+                      {exploreResult?.state === 'BLOCKED' && (
+                        <button
+                          type="button"
+                          onClick={handleStopAndSaveExplore}
+                          className="ml-1.5 px-3 py-1 rounded-full border border-[#F2EFE9] hover:bg-[#404040] text-[#F2EFE9] font-bold text-[11px] cursor-pointer transition-colors"
+                          title={rc('Stop scanning and save the map scanned so far')}
+                        >
+                          {rc('Stop & save map')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleEmergencyStop}
+                        className="ml-1.5 px-3 py-1 rounded-full bg-[#F2EFE9] hover:bg-white text-[#262626] font-bold text-[11px] cursor-pointer transition-colors"
+                        title={rc('Stop all autonomous navigation and motors immediately')}
+                      >
+                        {rc('Emergency Stop')}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </section>
+
               <section id="robot-camera-panel" role="tabpanel" aria-labelledby="robot-camera-tab" hidden={activeView !== 'camera'} className="robot-camera-panel">
                 {cameraView}
                 {cameraExtras}
               </section>
             </div>
+
             <aside className="robot-workspace-sidebar">
-          {/* Card 2: Telemetry & Odometry (Thiết kế tinh gọn, dễ theo dõi) */}
-          <div className="robot-telemetry border rounded-xl p-3 flex flex-col gap-2"style={{ background: '#FFFFFF', borderColor: '#BFBFBD'}}>
-            <div className="flex items-center justify-between border-b pb-1.5"style={{ borderColor: '#BFBFBD'}}>
-              <span className="text-[9px] font-bold tracking-widest uppercase text-stone-500">{rc('Telemetry & Odometry')}</span>
-              <span className="text-[8.5px] font-mono font-bold px-1.5 py-0.2 rounded border bg-stone-100 text-stone-600 border-stone-300">
-                {telemetry.source}
-              </span>
-            </div>
-
-            {/* Position (X, Y, Yaw) & Speeds (Vx, Wz) gom trên 1 hàng 5 cột */}
-            <div className="grid grid-cols-5 gap-1 text-center font-mono">
-              <div className="p-1 rounded border bg-[#FAF8F5] border-stone-200">
-                <div className="text-[7.5px] font-bold text-stone-500 font-sans">X</div>
-                <div className="text-[11px] font-black text-stone-900">{telemetry.x}m</div>
-              </div>
-              <div className="p-1 rounded border bg-[#FAF8F5] border-stone-200">
-                <div className="text-[7.5px] font-bold text-stone-500 font-sans">Y</div>
-                <div className="text-[11px] font-black text-stone-900">{telemetry.y}m</div>
-              </div>
-              <div className="p-1 rounded border bg-[#FAF8F5] border-stone-200">
-                <div className="text-[7.5px] font-bold text-stone-500 font-sans">YAW</div>
-                <div className="text-[11px] font-black text-stone-900">{telemetry.yaw}°</div>
-              </div>
-              <div className="p-1 rounded border bg-[#FAF8F5] border-stone-200">
-                <div className="text-[7.5px] font-bold text-stone-500 font-sans">Vx</div>
-                <div className="text-[10px] font-bold text-stone-800">{telemetry.linearVelocity} <span className="text-[7px]">m/s</span></div>
-              </div>
-              <div className="p-1 rounded border bg-[#FAF8F5] border-stone-200">
-                <div className="text-[7.5px] font-bold text-stone-500 font-sans">Wz</div>
-                <div className="text-[10px] font-bold text-stone-800">{telemetry.angularVelocity} <span className="text-[7px]">r/s</span></div>
-              </div>
-            </div>
-
-            {/* Real-time LiDAR Obstacle Clearances - Gọn gàng */}
-            <div className="p-1.5 rounded-lg border flex flex-col gap-1 bg-[#FAF8F5] border-stone-200">
-              <div className="flex items-center justify-between text-[8.5px]">
-                <span className="font-bold uppercase text-stone-700 flex items-center gap-1 font-sans">
-                  <ShieldAlert className="w-3 h-3 text-amber-600"/> {rc("Obstacle distance (LiDAR)")} </span>
-                <span className={`font-bold px-1 rounded text-[7.5px] ${safetyInfo.front_cm && safetyInfo.front_cm < 35 ? 'bg-red-100 text-red-700 animate-pulse': 'bg-emerald-100 text-emerald-800'}`}>
-                  {safetyInfo.front_cm && safetyInfo.front_cm < 35 ? rc("DANGER (<35cm)"): rc("Safe")}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
-                <div className={`py-0.5 rounded border ${safetyInfo.front_cm && safetyInfo.front_cm < 35 ? 'bg-red-50 border-red-300 text-red-700 font-bold': 'bg-white border-stone-200 text-stone-800'}`}>
-                  <div className="text-[7px] text-stone-500 font-sans"> {rc("Front")} </div>
-                  <div className="font-bold">{safetyInfo.front_cm !== null && safetyInfo.front_cm !== undefined ? `${safetyInfo.front_cm}cm`: '---'}</div>
-                </div>
-                <div className={`py-0.5 rounded border ${safetyInfo.rear_cm && safetyInfo.rear_cm < 30 ? 'bg-red-50 border-red-300 text-red-700 font-bold': 'bg-white border-stone-200 text-stone-800'}`}>
-                  <div className="text-[7px] text-stone-500 font-sans">{rc('Rear')}</div>
-                  <div className="font-bold">{safetyInfo.rear_cm !== null && safetyInfo.rear_cm !== undefined ? `${safetyInfo.rear_cm}cm`: '---'}</div>
-                </div>
-                <div className="py-0.5 rounded border bg-white border-stone-200 text-stone-800">
-                  <div className="text-[7px] text-stone-500 font-sans"> {rc("Left")} </div>
-                  <div className="font-bold">{safetyInfo.left_cm !== null && safetyInfo.left_cm !== undefined ? `${safetyInfo.left_cm}cm`: '---'}</div>
-                </div>
-                <div className="py-0.5 rounded border bg-white border-stone-200 text-stone-800">
-                  <div className="text-[7px] text-stone-500 font-sans"> {rc("Right")} </div>
-                  <div className="font-bold">{safetyInfo.right_cm !== null && safetyInfo.right_cm !== undefined ? `${safetyInfo.right_cm}cm`: '---'}</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Nguồn cấp Pi 5 - đọc PMIC thật qua /api/v1/system/power */}
-            <div className="p-1.5 rounded-lg border flex flex-col gap-1 bg-[#FAF8F5] border-stone-200">
-              <div className="flex items-center justify-between text-[8.5px]">
-                <span
-                  className="font-bold tracking-wider uppercase text-stone-700 flex items-center gap-1 font-sans"
-                  title={rc("Measured after Pi's USB-C input. A power bank maintains 5V until cutoff, so this reading cannot determine battery percentage.")}
-                >
-                  <BatteryCharging className="w-3 h-3 text-stone-600"/> {rc("Pi 5 Power (PMIC)")} </span>
-                <span className={`font-bold px-1 rounded text-[7.5px] ${piPowerBadge.className}`}>
-                  {rc(piPowerBadge.label)}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
-                <div className={`py-0.5 rounded border ${piVoltageLow ? 'bg-red-50 border-red-300 text-red-700 font-bold' : 'bg-white border-stone-200 text-stone-800'}`}>
-                  <div className="text-[7px] text-stone-500 font-sans"> {rc("Input voltage")} </div>
-                  <div className="font-bold">{formatPowerValue(piPower?.ext5v_v, 2, 'V')}</div>
-                </div>
-                <div
-                  className="py-0.5 rounded border bg-white border-stone-200 text-stone-800"
-                  title={rc("Total PMIC rails, excluding USB devices (LiDAR, ESP32, camera).")}
-                >
-                  <div className="text-[7px] text-stone-500 font-sans"> {rc("Power")} </div>
-                  <div className="font-bold">{formatPowerValue(piPower?.pmic_power_w, 2, 'W')}</div>
-                </div>
-                <div
-                  className="py-0.5 rounded border bg-white border-stone-200 text-stone-800"
-                  title={rc("PMIC power divided by input voltage. Actual current is higher due to USB devices.")}
-                >
-                  <div className="text-[7px] text-stone-500 font-sans"> {rc("Current ≈")} </div>
-                  <div className="font-bold">{formatPowerValue(piPower?.est_current_a, 2, 'A')}</div>
-                </div>
-                <div className="py-0.5 rounded border bg-white border-stone-200 text-stone-800">
-                  <div className="text-[7px] text-stone-500 font-sans"> {rc("CPU temp")} </div>
-                  <div className="font-bold">{formatPowerValue(piPower?.cpu_temp_c, 0, '°C')}</div>
-                </div>
-              </div>
-              {/* Pin dự phòng: ước tính theo thời gian Pi đã được cấp nguồn (uptime) */}
-              <div className="flex items-center gap-2 pt-0.5">
-                <span
-                  className="text-[8.5px] font-bold text-stone-500 tracking-wider font-sans"
-                  title={rc("Estimate: starting charge minus elapsed runtime divided by minutes per 1%. Use EDIT to enter the charge shown on the power bank.")}
-                >
-                  {rc('Battery ≈')}
-                </span>
-                <div className="flex-1 h-2 rounded-full overflow-hidden bg-stone-200">
-                  <div className={`h-full transition-all duration-300 ${piBatteryBarColor}`} style={{ width: `${piBatteryPercent ?? 0}%` }} />
-                </div>
-                <span className="text-[9px] font-mono font-bold text-stone-800">
-                  {piBatteryPercent !== null ? `${Math.round(piBatteryPercent)}%` : '---'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsBatteryEditOpen((open) => !open)}
-                  disabled={!piBattery?.available}
-                  className="text-[7.5px] font-bold px-1 rounded border bg-white border-stone-300 text-stone-600 hover:bg-stone-100 disabled:opacity-40 font-sans"
-                > {rc("EDIT")} </button>
-              </div>
-              {piBattery?.available && (
-                <div className="text-[7.5px] leading-snug text-stone-500 font-sans"> {rc("Powered for")} {formatDuration(piBattery.session_min, rc)} {rc("· remaining ~")} {formatDuration(piBattery.remaining_min, rc)}
-                  {' · '}{piBattery.minutes_per_percent} {rc("min/1%")} {piBattery.anchor_source === 'assumed' && rc(" · assumes a full battery at startup")}
-                </div>
-              )}
-              {isBatteryEditOpen && (
-                <div className="flex flex-wrap items-center gap-1 text-[8px] font-sans">
-                  <span className="text-stone-500"> {rc("Power bank %")} </span>
-                  <input
-                    type="number" min="0" max="100" step="1"
-                    value={batteryInputPercent}
-                    placeholder={piBatteryPercent !== null ? String(Math.round(piBatteryPercent)) : ''}
-                    onChange={(e) => setBatteryInputPercent(e.target.value)}
-                    className="w-12 px-1 py-0.5 rounded border border-stone-300 bg-white font-mono text-[9px]"
-                  />
-                  <span className="text-stone-500"> {rc("min/1%")} </span>
-                  <input
-                    type="number" min="0.5" max="120" step="0.5"
-                    value={batteryInputRate}
-                    placeholder={String(piBattery?.minutes_per_percent ?? '')}
-                    onChange={(e) => setBatteryInputRate(e.target.value)}
-                    className="w-12 px-1 py-0.5 rounded border border-stone-300 bg-white font-mono text-[9px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSyncBattery}
-                    disabled={isSyncingBattery}
-                    className="px-1.5 py-0.5 rounded bg-stone-800 text-white font-bold disabled:opacity-50"
-                  >
-                    {isSyncingBattery ? '...' : rc("SAVE")}
-                  </button>
-                </div>
-              )}
-              {piPowerNotes.length > 0 && (
-                <div className="text-[7.5px] leading-snug text-stone-500 font-sans">{piPowerNotes.join(' · ')}</div>
-              )}
-            </div>
-          </div>
-
-              <section className="robot-manual-card robot-card">
-                <div className="robot-card-heading">
-                  <h2> {rc("Manual control")} </h2>
-                  <span><i className={`robot-status-dot ${activeView === 'camera' ? (activeMotion !== 'stop' ? 'is-online' : '') : (Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0 ? 'is-online' : '')}`} />
-                    {activeView === 'camera' ? (activeMotion === 'stop' ? rc("Stopped") : rc("Moving")) : (Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0 ? rc("Moving") : rc("Stopped"))}
+              {/* Card 1: Telemetry & Odometry */}
+              <div className="robot-telemetry border rounded-xl p-3 flex flex-col gap-2" style={{ background: '#FFFFFF', borderColor: '#BFBFBD' }}>
+                <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: '#BFBFBD' }}>
+                  <span className="text-[9px] font-bold tracking-widest uppercase" style={{ color: '#262626' }}>
+                    {rc('Telemetry & Odometry')}
+                  </span>
+                  <span className="text-[8.5px] font-mono font-bold px-1.5 py-0.2 rounded border" style={{ color: '#8C8C8C' }}>
+                    {telemetry.source}
                   </span>
                 </div>
-                {activeNavGoal && <div className="robot-nav-goal">NAV GOAL · X: {activeNavGoal.x.toFixed(2)}m · Y: {activeNavGoal.y.toFixed(2)}m</div>}
-                {activeView === 'camera' ? cameraControls : (
+
+                {/* Position (X, Y, Yaw) & Speeds (Vx, Wz) */}
+                <div className="grid grid-cols-5 gap-1 text-center font-mono">
+                  <div className="p-1 rounded border">
+                    <div className="text-[7.5px] font-bold font-sans">X</div>
+                    <div className="text-[11px] font-black text-[#262626]">{telemetry.x}m</div>
+                  </div>
+                  <div className="p-1 rounded border">
+                    <div className="text-[7.5px] font-bold font-sans">Y</div>
+                    <div className="text-[11px] font-black text-[#262626]">{telemetry.y}m</div>
+                  </div>
+                  <div className="p-1 rounded border">
+                    <div className="text-[7.5px] font-bold font-sans">YAW</div>
+                    <div className="text-[11px] font-black text-[#262626]">{telemetry.yaw}°</div>
+                  </div>
+                  <div className="p-1 rounded border">
+                    <div className="text-[7.5px] font-bold font-sans">Vx</div>
+                    <div className="text-[10px] font-bold text-[#262626]">
+                      {telemetry.linearVelocity} <span className="text-[7px]">m/s</span>
+                    </div>
+                  </div>
+                  <div className="p-1 rounded border">
+                    <div className="text-[7.5px] font-bold font-sans">Wz</div>
+                    <div className="text-[10px] font-bold text-[#262626]">
+                      {telemetry.angularVelocity} <span className="text-[7px]">r/s</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Real-time LiDAR Obstacle Clearances */}
+                <div className="p-1.5 rounded-lg border flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-[8.5px]">
+                    <span className="font-bold uppercase font-sans" style={{ color: '#262626' }}>
+                      {rc('Obstacle distance (LiDAR)')}
+                    </span>
+                    <span
+                      className="font-bold px-1.5 py-0.5 rounded text-[8px] border"
+                      style={
+                        safetyInfo.front_cm && safetyInfo.front_cm < 35
+                          ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
+                          : { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' }
+                      }
+                    >
+                      {safetyInfo.front_cm && safetyInfo.front_cm < 35 ? rc('DANGER (<35cm)') : rc('Safe')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
+                    <div className="py-0.5 rounded border text-[#262626]">
+                      <div className="text-[7px] font-sans">{rc('Front')}</div>
+                      <div className="font-bold">{safetyInfo.front_cm !== null && safetyInfo.front_cm !== undefined ? `${safetyInfo.front_cm}cm` : '---'}</div>
+                    </div>
+                    <div className="py-0.5 rounded border text-[#262626]">
+                      <div className="text-[7px] font-sans">{rc('Rear')}</div>
+                      <div className="font-bold">{safetyInfo.rear_cm !== null && safetyInfo.rear_cm !== undefined ? `${safetyInfo.rear_cm}cm` : '---'}</div>
+                    </div>
+                    <div className="py-0.5 rounded border text-[#262626]">
+                      <div className="text-[7px] font-sans">{rc('Left')}</div>
+                      <div className="font-bold">{safetyInfo.left_cm !== null && safetyInfo.left_cm !== undefined ? `${safetyInfo.left_cm}cm` : '---'}</div>
+                    </div>
+                    <div className="py-0.5 rounded border text-[#262626]">
+                      <div className="text-[7px] font-sans">{rc('Right')}</div>
+                      <div className="font-bold">{safetyInfo.right_cm !== null && safetyInfo.right_cm !== undefined ? `${safetyInfo.right_cm}cm` : '---'}</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Nguồn cấp Pi 5 */}
+                <div className="p-1.5 rounded-lg border flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-[8.5px]">
+                    <span
+                      className="font-bold tracking-wider uppercase font-sans"
+                      style={{ color: '#262626' }}
+                      title={rc("Measured after Pi's USB-C input. A power bank maintains 5V until cutoff, so this reading cannot determine battery percentage.")}
+                    >
+                      {rc('Pi 5 Power (PMIC)')}
+                    </span>
+                    <span className={`font-bold px-1.5 py-0.5 rounded text-[8px] border border-[#BFBFBD] ${piPowerBadge.className}`}>
+                      {rc(piPowerBadge.label)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
+                    <div className="py-0.5 rounded border text-[#262626]">
+                      <div className="text-[7px] font-sans">{rc('Input voltage')}</div>
+                      <div className="font-bold">{formatPowerValue(piPower?.ext5v_v, 2, 'V')}</div>
+                    </div>
+                    <div
+                      className="py-0.5 rounded border text-[#262626]"
+                      title={rc('Total PMIC rails, excluding USB devices (LiDAR, ESP32, camera).')}
+                    >
+                      <div className="text-[7px] font-sans">{rc('Power')}</div>
+                      <div className="font-bold">{formatPowerValue(piPower?.pmic_power_w, 2, 'W')}</div>
+                    </div>
+                    <div
+                      className="py-0.5 rounded border text-[#262626]"
+                      title={rc('PMIC power divided by input voltage. Actual current is higher due to USB devices.')}
+                    >
+                      <div className="text-[7px] font-sans">{rc('Current ≈')}</div>
+                      <div className="font-bold">{formatPowerValue(piPower?.est_current_a, 2, 'A')}</div>
+                    </div>
+                    <div className="py-0.5 rounded border text-[#262626]">
+                      <div className="text-[7px] font-sans">{rc('CPU temp')}</div>
+                      <div className="font-bold">{formatPowerValue(piPower?.cpu_temp_c, 0, '°C')}</div>
+                    </div>
+                  </div>
+                  {/* Pin dự phòng */}
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <span
+                      className="text-[8.5px] font-bold tracking-wider font-sans"
+                      style={{ color: '#8C8C8C' }}
+                      title={rc('Estimate: starting charge minus elapsed runtime divided by minutes per 1%. Use EDIT to enter the charge shown on the power bank.')}
+                    >
+                      {rc('Battery ≈')}
+                    </span>
+                    <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ backgroundColor: '#E9E5DC' }}>
+                      <div className={`h-full transition-all duration-300 ${piBatteryBarColor}`} style={{ width: `${piBatteryPercent ?? 0}%` }} />
+                    </div>
+                    <span className="text-[9px] font-mono font-bold text-[#262626]">
+                      {piBatteryPercent !== null ? `${Math.round(piBatteryPercent)}%` : '---'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsBatteryEditOpen((open) => !open)}
+                      disabled={!piBattery?.available}
+                      className="text-[7.5px] font-bold px-1.5 py-0.5 rounded border bg-white hover:bg-[#F2EFE9] disabled:opacity-40 font-sans"
+                      style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                    >
+                      {rc('EDIT')}
+                    </button>
+                  </div>
+                  {piBattery?.available && (
+                    <div className="text-[7.5px] leading-snug font-sans" style={{ color: '#8C8C8C' }}>
+                      {rc('Powered for')} {formatDuration(piBattery.session_min, rc)} {rc('· remaining ~')} {formatDuration(piBattery.remaining_min, rc)}
+                      {' · '}{piBattery.minutes_per_percent} {rc('min/1%')}{' '}
+                      {piBattery.anchor_source === 'assumed' && rc(' · assumes a full battery at startup')}
+                    </div>
+                  )}
+                  {isBatteryEditOpen && (
+                    <div className="flex flex-wrap items-center gap-1 text-[8px] font-sans">
+                      <span style={{ color: '#8C8C8C' }}>{rc('Power bank %')}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={batteryInputPercent}
+                        placeholder={piBatteryPercent !== null ? String(Math.round(piBatteryPercent)) : ''}
+                        onChange={(e) => setBatteryInputPercent(e.target.value)}
+                        className="w-12 px-1 py-0.5 rounded border bg-white font-mono text-[9px]"
+                        style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                      />
+                      <span style={{ color: '#8C8C8C' }}>{rc('min/1%')}</span>
+                      <input
+                        type="number"
+                        min="0.5"
+                        max="120"
+                        step="0.5"
+                        value={batteryInputRate}
+                        placeholder={String(piBattery?.minutes_per_percent ?? '')}
+                        onChange={(e) => setBatteryInputRate(e.target.value)}
+                        className="w-12 px-1 py-0.5 rounded border bg-white font-mono text-[9px]"
+                        style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSyncBattery}
+                        disabled={isSyncingBattery}
+                        className="px-1.5 py-0.5 rounded font-bold disabled:opacity-50"
+                        style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+                      >
+                        {isSyncingBattery ? '...' : rc('SAVE')}
+                      </button>
+                    </div>
+                  )}
+                  {piPowerNotes.length > 0 && (
+                    <div className="text-[7.5px] leading-snug font-sans" style={{ color: '#8C8C8C' }}>
+                      {piPowerNotes.join(' · ')}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Card 2: Unified Manual Control */}
+              <section className="robot-manual-card robot-card">
+                <div className="robot-card-heading">
+                  <h2>{rc('Manual control')}</h2>
+                  <span>
+                    <i
+                      className={`robot-status-dot ${
+                        activeView === 'camera'
+                          ? activeMotion !== 'stop'
+                            ? 'is-online'
+                            : ''
+                          : Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
+                          ? 'is-online'
+                          : ''
+                      }`}
+                    />
+                    {activeView === 'camera'
+                      ? activeMotion === 'stop'
+                        ? rc('Stopped')
+                        : rc('Moving')
+                      : Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
+                      ? rc('Moving')
+                      : rc('Stopped')}
+                  </span>
+                </div>
+                {activeNavGoal && (
+                  <div className="robot-nav-goal">
+                    NAV GOAL · X: {activeNavGoal.x.toFixed(2)}m · Y: {activeNavGoal.y.toFixed(2)}m
+                  </div>
+                )}
+                {activeView === 'camera' ? (
+                  cameraControls
+                ) : (
                   <RobotManualControls
                     speed={slamSpeed}
                     speedDraft={slamSpeedDraft}
@@ -1874,48 +1979,46 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     stopOnLeave
                   />
                 )}
-            <button
-              onClick={handleEmergencyStop}
-              className={`w-full py-2.5 text-xs font-black rounded-lg transition-all active:scale-[0.98] cursor-pointer uppercase tracking-widest shadow-md flex items-center justify-center gap-2 border ${
-                isExploring || telemetry.linearVelocity !== 0 || telemetry.angularVelocity !== 0
-                  ? 'bg-red-600 hover:bg-red-700 text-white border-red-700 animate-pulse ring-2 ring-red-400'
-                  : 'bg-red-600 hover:bg-red-700 text-white border-red-700'
-              }`}
-              title={rc("EMERGENCY STOP: stop all wheel motion, mapping and autonomous navigation immediately")}
-            >
-              <AlertOctagon className="w-4 h-4 text-white"/>
-              <span> {rc("EMERGENCY STOP")} </span>
-            </button>
-
+                <button
+                  type="button"
+                  onClick={handleEmergencyStop}
+                  className="mt-3.5 w-full py-2.5 text-[11px] font-bold rounded-xl transition-all active:scale-[0.98] cursor-pointer uppercase tracking-wider flex items-center justify-center gap-2 border hover:opacity-90"
+                  style={{
+                    backgroundColor: '#262626',
+                    color: '#F2EFE9',
+                    borderColor: '#262626',
+                  }}
+                  title={rc('EMERGENCY STOP: stop all wheel motion, mapping and autonomous navigation immediately')}
+                >
+                  <span>{rc('EMERGENCY STOP')}</span>
+                </button>
               </section>
-            {/* 4-Wheel Encoder Telemetry (ESP32 JGA25-370) - Thu nhỏ */}
-            <details className="robot-encoders robot-card">
-              <summary className="flex items-center justify-between text-[11px]">
-                <span className="font-bold tracking-wider uppercase text-stone-700 font-sans"> {rc("4-wheel encoders (ESP32)")} </span>
-                <span className="font-mono font-bold px-1 rounded border bg-stone-100 border-stone-300 text-stone-600 text-[7.5px]">
-                  CPR 330
-                </span>
-              </summary>
-              <div className="grid grid-cols-2 gap-1 text-[8px] font-mono">
-                <div className="px-1.5 py-0.5 rounded border bg-white border-stone-200 flex justify-between items-center">
-                  <span className="text-stone-500 font-sans"> {rc("M1 (Front left):")} </span>
-                  <span className="font-bold text-stone-900">{encoders.m1?.rpm || 0} RPM · {encoders.m1?.ticks || 0} tick</span>
-                </div>
-                <div className="px-1.5 py-0.5 rounded border bg-white border-stone-200 flex justify-between items-center">
-                  <span className="text-stone-500 font-sans"> {rc("M3 (Front right):")} </span>
-                  <span className="font-bold text-stone-900">{encoders.m3?.rpm || 0} RPM · {encoders.m3?.ticks || 0} tick</span>
-                </div>
-                <div className="px-1.5 py-0.5 rounded border bg-white border-stone-200 flex justify-between items-center">
-                  <span className="text-stone-500 font-sans">{rc('M2 (Rear left):')}</span>
-                  <span className="font-bold text-stone-900">{encoders.m2?.rpm || 0} RPM · {encoders.m2?.ticks || 0} tick</span>
-                </div>
-                <div className="px-1.5 py-0.5 rounded border bg-white border-stone-200 flex justify-between items-center">
-                  <span className="text-stone-500 font-sans">{rc('M4 (Rear right):')}</span>
-                  <span className="font-bold text-stone-900">{encoders.m4?.rpm || 0} RPM · {encoders.m4?.ticks || 0} tick</span>
-                </div>
-              </div>
-            </details>
 
+              {/* Card 3: 4-Wheel Encoder Telemetry (ESP32 JGA25-370) */}
+              <details className="robot-encoders robot-card">
+                <summary className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold tracking-wider uppercase font-sans">{rc('4-wheel encoders (ESP32)')}</span>
+                  <span className="font-mono font-bold px-1 rounded border text-[7.5px]">CPR 330</span>
+                </summary>
+                <div className="grid grid-cols-2 gap-1 text-[8px] font-mono">
+                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M1 (Front left):')}</span>
+                    <span className="font-bold text-[#262626]">{encoders.m1?.rpm || 0} RPM · {encoders.m1?.ticks || 0} tick</span>
+                  </div>
+                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M3 (Front right):')}</span>
+                    <span className="font-bold text-[#262626]">{encoders.m3?.rpm || 0} RPM · {encoders.m3?.ticks || 0} tick</span>
+                  </div>
+                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M2 (Rear left):')}</span>
+                    <span className="font-bold text-[#262626]">{encoders.m2?.rpm || 0} RPM · {encoders.m2?.ticks || 0} tick</span>
+                  </div>
+                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M4 (Rear right):')}</span>
+                    <span className="font-bold text-[#262626]">{encoders.m4?.rpm || 0} RPM · {encoders.m4?.ticks || 0} tick</span>
+                  </div>
+                </div>
+              </details>
             </aside>
           </main>
         )}

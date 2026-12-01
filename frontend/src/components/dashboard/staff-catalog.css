@@ -1,0 +1,99 @@
+.staff-catalog, .staff-catalog-button {
+  --catalog-ink: #262626;
+  --catalog-muted: #69645e;
+  --catalog-border: #bfbfbd;
+  --catalog-line: #e6e3dd;
+  --catalog-surface: #f2efe9;
+  --catalog-header: #e9e5dc;
+}
+
+.staff-catalog {
+  display: grid;
+  gap: 16px;
+  color: var(--catalog-ink);
+}
+
+.staff-catalog .staff-page-tabs { margin-bottom: 0; }
+.staff-catalog-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid var(--catalog-border);
+  border-radius: 8px;
+  background: white;
+  color: var(--catalog-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.staff-catalog-button:hover { background: var(--catalog-surface); }
+.staff-catalog-button:disabled { cursor: default; opacity: .5; }
+.staff-catalog-button:focus-visible, .staff-catalog-scroll:focus-visible { outline: 2px solid #54514c; outline-offset: 2px; }
+.staff-catalog-button[data-variant="toggle"] { background: var(--catalog-surface); }
+.staff-catalog-button[data-variant="toggle"]:hover { background: var(--catalog-header); }
+.staff-catalog-button[data-variant="primary"] { background: var(--catalog-ink); color: white; border-color: var(--catalog-ink); }
+.staff-catalog-button[data-variant="primary"]:hover { background: #414141; }
+.staff-catalog-button[data-variant="remove"] { color: #a12638; }
+.staff-catalog-button[data-variant="remove"]:hover { border-color: #ce9da4; background: #fff1f2; }
+.staff-catalog-button[data-variant="danger"] { color: white; background: #a12638; border-color: #a12638; }
+.staff-catalog-button[data-variant="danger"]:hover { background: #861f2e; }
+
+.staff-catalog-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.staff-catalog-stat { padding: 14px 16px; border: 1px solid var(--catalog-border); border-radius: 12px; background: white; }
+.staff-catalog-stat div { color: var(--catalog-muted); font-size: 11px; font-weight: 600; }
+.staff-catalog-stat strong { display: block; margin-top: 4px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.staff-catalog-list { min-width: 0; overflow: hidden; border: 1px solid var(--catalog-border); border-radius: 12px; background: white; }
+.staff-catalog-scroll { overflow-x: auto; }
+.staff-catalog-table { width: 100%; min-width: 720px; font-size: 12px; text-align: left; }
+.staff-catalog-table thead { border-bottom: 1px solid var(--catalog-border); background: var(--catalog-header); }
+.staff-catalog-table th, .staff-catalog-table td { padding: 12px 16px; vertical-align: middle; }
+.staff-catalog-table thead th { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.staff-catalog-table thead th:first-child { width: 40%; }
+.staff-catalog-table thead th:last-child { text-align: right; }
+.staff-catalog-table tbody tr + tr { border-top: 1px solid var(--catalog-line); }
+.staff-catalog-table tbody tr:hover { background: #faf9f6; }
+.staff-catalog-table .staff-catalog-empty { padding: 32px 16px; text-align: center; color: var(--catalog-muted); }
+.staff-catalog-identity { display: flex; align-items: center; gap: 12px; }
+.staff-catalog-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.staff-catalog-thumbnail { width: 44px; height: 44px; flex-shrink: 0; overflow: hidden; border: 1px solid var(--catalog-line); border-radius: 8px; background: var(--catalog-surface); }
+.staff-catalog-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+.staff-catalog-detail, .staff-catalog-id { display: block; color: var(--catalog-muted); font-weight: 400; }
+.staff-catalog-detail { margin-top: 2px; font-size: 12px; overflow-wrap: anywhere; }
+.staff-catalog-id { margin-top: 3px; font-size: 10px; font-family: ui-monospace, monospace; }
+.staff-catalog-tag { display: inline-block; border: 1px solid var(--catalog-line); border-radius: 6px; background: var(--catalog-surface); color: var(--catalog-ink); padding: 2px 7px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.staff-catalog-tag[data-status="active"] { border-color: #c8c4bc; background: var(--catalog-header); }
+.staff-catalog-tag[data-status="paused"] { background: white; color: var(--catalog-muted); }
+.staff-catalog-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: max-content; }
+
+.staff-catalog-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(540px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--catalog-border);
+  border-radius: 12px;
+  background: white;
+  color: var(--catalog-ink);
+}
+.staff-catalog-dialog[data-compact] { width: min(430px, calc(100% - 24px)); }
+.staff-catalog-dialog::backdrop { background: rgb(0 0 0 / .4); }
+.staff-catalog-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--catalog-line); background: var(--catalog-surface); }
+.staff-catalog-dialog-header h2 { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.staff-catalog-dialog-body { padding: 16px; }
+.staff-catalog-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--catalog-line); }
+.staff-catalog-confirm-text { color: var(--catalog-muted); font-size: 13px; overflow-wrap: anywhere; }
+.staff-catalog-form label { color: var(--catalog-ink); font-size: 12px; font-weight: 600; }
+.staff-catalog-form :is(input:not([type="checkbox"]), select, textarea) { width: 100%; padding: 7px 10px; border: 1px solid var(--catalog-border); border-radius: 8px; background: white; color: var(--catalog-ink); font-size: 13px; }
+.staff-catalog-form :is(input, select, textarea):focus-visible { outline: 2px solid #54514c; outline-offset: 1px; }
+.staff-catalog-form input[type="checkbox"] { accent-color: var(--catalog-ink); }
+
+@media (max-width: 767px) {
+  .staff-catalog-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

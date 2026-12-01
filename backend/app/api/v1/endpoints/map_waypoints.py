@@ -1,6 +1,5 @@
 """Waypoints and functional zones CRUD routes plus zone conflict validation helpers."""
 
-import asyncio
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,7 +11,7 @@ from app.schemas.workflow import WorkflowRoute
 from app.services.physical_route_geometry import lock_route_geometry, route_keepout_overlap
 from app.services.zone_geometry import point_in_zone, zone_points
 
-from .map_world_sync import ensure_default_zones, sync_all_waypoints_from_db_to_world_and_sim
+from .map_world_sync import ensure_default_zones
 
 router = APIRouter()
 
@@ -88,7 +87,7 @@ def _zone_out(z, *, include_map_id: bool = True) -> ZoneSchema:
     )
 
 
-async def _save_waypoint_and_sync(
+async def _save_waypoint(
     waypoint_id: str,
     wp: Waypoint,
     zones_map_id: Optional[str],
@@ -107,10 +106,8 @@ async def _save_waypoint_and_sync(
         floor=wp.floor,
         type=wp.type or "WAYPOINT",
         description=wp.description,
-        map_id=wp.map_id,
+        map_id=zones_map_id,
     )
-    all_wps = await repo.list_waypoints()
-    await asyncio.to_thread(sync_all_waypoints_from_db_to_world_and_sim, all_wps)
     return _waypoint_out(saved)
 
 
@@ -165,7 +162,8 @@ async def get_waypoints(map_id: Optional[str] = None, repo: MapRepository = Depe
 
 @router.post("/waypoints", response_model=Waypoint, summary="Tạo mới hoặc cập nhật tọa độ Waypoint / Endpoint")
 async def save_waypoint(wp: Waypoint, repo: MapRepository = Depends(get_map_repository)):
-    return await _save_waypoint_and_sync(wp.id, wp, wp.map_id, repo)
+    existing = await repo.get_waypoint_by_id(wp.id)
+    return await _save_waypoint(wp.id, wp, wp.map_id or (existing.map_id if existing else None), repo)
 
 
 @router.put("/waypoints/{waypoint_id}", response_model=Waypoint, summary="Chỉnh sửa Endpoint đã có")
@@ -173,7 +171,7 @@ async def update_waypoint(waypoint_id: str, wp: Waypoint, repo: MapRepository = 
     existing = await repo.get_waypoint_by_id(waypoint_id)
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Waypoint")
-    return await _save_waypoint_and_sync(waypoint_id, wp, wp.map_id or existing.map_id, repo)
+    return await _save_waypoint(waypoint_id, wp, wp.map_id or existing.map_id, repo)
 
 
 @router.delete("/waypoints/{waypoint_id}", summary="Xóa điểm Waypoint / Endpoint")
@@ -182,8 +180,6 @@ async def delete_waypoint(waypoint_id: str, repo: MapRepository = Depends(get_ma
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Waypoint")
 
-    all_wps = await repo.list_waypoints()
-    await asyncio.to_thread(sync_all_waypoints_from_db_to_world_and_sim, all_wps)
     return {"status": "SUCCESS", "message": f"Đã xóa waypoint {waypoint_id}"}
 
 

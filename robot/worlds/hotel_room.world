@@ -119,13 +119,6 @@
         <iterations>true</iterations>
       </plugin>
 
-      <!-- LiDAR 360 Rays Visualizer in Gazebo -->
-      <plugin filename="VisualizeLidar" name="Visualize Lidar">
-        <gz-gui>
-          <property type="string" key="state">docked</property>
-        </gz-gui>
-      </plugin>
-
       <plugin filename="ComponentInspector" name="Component inspector">
         <gz-gui>
           <property type="string" key="state">docked</property>
@@ -603,17 +596,17 @@
     <!-- set_pose thoi gian thuc tu Web Admin                      -->
     <!-- ======================================================== -->
 
-    <!-- Waypoint 1: Vi Tri Cho Robot Sanh (ROBOT_STANDBY - PARK: Amber) -->
+    <!-- Waypoint 1: Vi Tri Cho Robot Sanh (ROBOT_STANDBY - PARK: Blue) -->
     <model name="wp_marker_standby">
       <static>true</static>
-      <pose>17.09 6.43 0.01 0 0 0</pose>
+      <pose>7.20 9.60 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
-            <ambient>0.58 0.64 0.72 0.9</ambient>
-            <diffuse>0.58 0.64 0.72 0.9</diffuse>
-            <emissive>0.45 0.5 0.58 1.0</emissive>
+            <ambient>0.38 0.65 0.98 0.9</ambient>
+            <diffuse>0.38 0.65 0.98 0.9</diffuse>
+            <emissive>0.25 0.50 0.80 1.0</emissive>
           </material>
         </visual>
       </link>
@@ -622,126 +615,126 @@
     <!-- Waypoint 2: Tram Sac Robot Sanh (CHARGER - CHARGER: Emerald Green) -->
     <model name="wp_marker_charger">
       <static>true</static>
-      <pose>1.41 6.20 0.01 0 0 0</pose>
+      <pose>6.00 9.60 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
-            <ambient>0.58 0.64 0.72 0.9</ambient>
-            <diffuse>0.58 0.64 0.72 0.9</diffuse>
-            <emissive>0.45 0.5 0.58 1.0</emissive>
+            <ambient>0.20 0.83 0.60 0.9</ambient>
+            <diffuse>0.20 0.83 0.60 0.9</diffuse>
+            <emissive>0.15 0.65 0.45 1.0</emissive>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Waypoint 3: Truoc Quay Le Tan (FRONT_DESK - WAYPOINT: Royal Blue) -->
+    <!-- Waypoint 3: Truoc Quay Le Tan (FRONT_DESK - WAYPOINT: Slate) -->
     <model name="wp_marker_frontdesk">
       <static>true</static>
-      <pose>13.62 0.58 0.01 0 0 0</pose>
-      <link name="link">
-        <visual name="floor_ring">
-          <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
-          <material>
-            <ambient>0.2 0.83 0.6 0.9</ambient>
-            <diffuse>0.2 0.83 0.6 0.9</diffuse>
-            <emissive>0.15 0.65 0.45 1.0</emissive>
-          </material>
-        </visual>
-      </link>
-    </model>
-
-    <!-- Waypoint 4: Cua Chinh Ra Vao Sanh (MAIN_ENTRANCE - WAYPOINT: Royal Blue) -->
-    <model name="wp_marker_entrance">
-      <static>true</static>
-      <pose>9.09 6.38 0.01 0 0 0</pose>
+      <pose>11.44 2.80 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
             <ambient>0.58 0.64 0.72 0.9</ambient>
             <diffuse>0.58 0.64 0.72 0.9</diffuse>
-            <emissive>0.45 0.5 0.58 1.0</emissive>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Waypoint 5: Truoc Phong Noi Bo (STAFF_ONLY - WAYPOINT: Royal Blue) -->
+    <!-- Waypoint 4: Cua Chinh Ra Vao Sanh (MAIN_ENTRANCE - WAYPOINT: Slate) -->
+    <model name="wp_marker_entrance">
+      <static>true</static>
+      <pose>0.90 6.25 0.01 0 0 0</pose>
+      <link name="link">
+        <visual name="floor_ring">
+          <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
+          <material>
+            <ambient>0.58 0.64 0.72 0.9</ambient>
+            <diffuse>0.58 0.64 0.72 0.9</diffuse>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Waypoint 5: Truoc Phong Noi Bo (STAFF_ONLY - WAYPOINT: Slate) -->
     <model name="wp_marker_staff">
       <static>true</static>
-      <pose>7.90 10.17 0.01 0 0 0</pose>
+      <pose>11.44 6.40 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
-            <ambient>0.38 0.65 0.98 0.9</ambient>
-            <diffuse>0.38 0.65 0.98 0.9</diffuse>
-            <emissive>0.25 0.5 0.8 1.0</emissive>
+            <ambient>0.58 0.64 0.72 0.9</ambient>
+            <diffuse>0.58 0.64 0.72 0.9</diffuse>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Waypoint 6: Cum Thang May Tang 1 (ELEVATOR - WAYPOINT: Royal Blue) -->
+    <!-- Waypoint 6: Cum Thang May Tang 1 (ELEVATOR - WAYPOINT: Slate) -->
     <model name="wp_marker_elevator">
       <static>true</static>
-      <pose>11.98 11.76 0.01 0 0 0</pose>
+      <pose>15.60 6.96 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
-            <ambient>0.2 0.83 0.6 0.9</ambient>
-            <diffuse>0.2 0.83 0.6 0.9</diffuse>
-            <emissive>0.15 0.65 0.45 1.0</emissive>
+            <ambient>0.58 0.64 0.72 0.9</ambient>
+            <diffuse>0.58 0.64 0.72 0.9</diffuse>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Waypoint 7: Nha Ve Sinh Sanh WC (RESTROOMS - WAYPOINT: Royal Blue) -->
+    <!-- Waypoint 7: Nha Ve Sinh Sanh WC (RESTROOMS - WAYPOINT: Slate) -->
     <model name="wp_marker_restrooms">
       <static>true</static>
-      <pose>10.20 11.71 0.01 0 0 0</pose>
+      <pose>15.20 2.40 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
-            <ambient>0.38 0.65 0.98 0.9</ambient>
-            <diffuse>0.38 0.65 0.98 0.9</diffuse>
-            <emissive>0.25 0.5 0.8 1.0</emissive>
+            <ambient>0.58 0.64 0.72 0.9</ambient>
+            <diffuse>0.58 0.64 0.72 0.9</diffuse>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Waypoint 8: Loi Thoat Hiem Khan Cap (STAIRS / EMERGENCY - WAYPOINT: Royal Blue) -->
+    <!-- Waypoint 8: Loi Thoat Hiem Khan Cap (STAIRS / EMERGENCY - WAYPOINT: Slate) -->
     <model name="wp_marker_emergency">
       <static>true</static>
-      <pose>0.35 0.37 0.01 0 0 0</pose>
+      <pose>16.00 4.80 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
-            <ambient>0.2 0.83 0.6 0.9</ambient>
-            <diffuse>0.2 0.83 0.6 0.9</diffuse>
-            <emissive>0.15 0.65 0.45 1.0</emissive>
+            <ambient>0.58 0.64 0.72 0.9</ambient>
+            <diffuse>0.58 0.64 0.72 0.9</diffuse>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Waypoint 9: Khu Sofa Sanh (LOBBY_LOUNGE - WAYPOINT: Royal Blue) -->
+    <!-- Waypoint 9: Khu Sofa Sanh (LOBBY_LOUNGE - WAYPOINT: Slate) -->
     <model name="wp_marker_lounge">
       <static>true</static>
-      <pose>0.43 1.24 0.01 0 0 0</pose>
+      <pose>3.60 7.20 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
           <material>
-            <ambient>0.38 0.65 0.98 0.9</ambient>
-            <diffuse>0.38 0.65 0.98 0.9</diffuse>
-            <emissive>0.25 0.5 0.8 1.0</emissive>
+            <ambient>0.58 0.64 0.72 0.9</ambient>
+            <diffuse>0.58 0.64 0.72 0.9</diffuse>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
           </material>
         </visual>
       </link>

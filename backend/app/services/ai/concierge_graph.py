@@ -22,6 +22,7 @@ from app.services.ai.constants import (
     BELLMAN_MENU_TRIGGER_KEYWORDS,
     MAINTENANCE_MENU_TRIGGER_KEYWORDS,
     contains_keyword,
+    get_room_pin_prompt,
     is_lost_found_text,
 )
 from app.services.ai.ollama_service import ollama_service
@@ -206,8 +207,28 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "response": intro_reply,
         }
 
-    # Kiểm tra yêu cầu mở menu thực đơn món ăn / ẩm thực nhà bếp (Food & Dining Menu) trước khi bắt buộc số phòng
+    # Kiểm tra yêu cầu báo thức nhưng khách chưa nêu giờ cụ thể -> Hỏi giờ báo thức trước khi hỏi phòng / mã PIN
     raw_prompt = state.get("prompt") or ""
+    if action == "wake_up":
+        from app.services.ai.concierge_router_nodes import extract_wakeup_time
+        has_wakeup_time = extract_wakeup_time(items or "") or extract_wakeup_time(raw_prompt)
+        if not has_wakeup_time:
+            ask_time_reply = (
+                "What time would you like me to schedule your wake-up call?"
+                if is_en
+                else "Dạ quý khách muốn đặt báo thức lúc mấy giờ ạ?"
+            )
+            return {
+                "missing_room_number": False,
+                "require_room_pin": False,
+                "waiting_for_wakeup_time": True,
+                "room_number": current_room,
+                "action": "wake_up",
+                "trigger_video_call": False,
+                "response": ask_time_reply,
+            }
+
+    # Kiểm tra yêu cầu mở menu thực đơn món ăn / ẩm thực nhà bếp (Food & Dining Menu) trước khi bắt buộc số phòng
     is_general_food_menu_request = any(k in f"{items or ''} {raw_prompt}".lower() for k in [
         "thực đơn", "thuc don", "menu món", "menu do an", "menu đồ ăn",
         "đặt món", "dat mon", "gọi món", "goi mon", "chọn món", "chon mon",
@@ -227,6 +248,27 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "response": food_reply,
             "trigger_menu": "food_menu",
             "action": "open_food_menu",
+            "require_room_pin": False,
+        }
+
+    # Kiểm tra yêu cầu mở menu / tiện ích & dịch vụ buồng phòng tổng quát (Room Service & Amenities) trước khi bắt buộc số phòng (giống Kitchen)
+    is_general_svc_menu_request = any(k in f"{items or ''} {raw_prompt}".lower() for k in [
+        "đặt dịch vụ", "dat dich vu", "dịch vụ lên phòng", "dich vu len phong",
+        "đặt thêm dịch vụ", "dat them dich vu", "thêm dịch vụ", "them dich vu",
+        "dịch vụ phòng", "dich vu phong", "tiện ích phòng", "tien ich phong", "room service"
+    ])
+    if action in ["room_service", "housekeeping", "laundry"] and is_general_svc_menu_request:
+        if is_en:
+            svc_reply = f"Certainly! I have opened our Room Service menu on screen{' for Room ' + current_room if current_room else ''}. Please browse and choose your favorite items!"
+        else:
+            svc_reply = f"Dạ em đã mở danh mục Dịch vụ phòng trên màn hình{' cho Phòng ' + current_room if current_room else ''} rồi ạ. Quý khách chạm chọn khăn tắm, massage spa hoặc giặt ủi nhé ạ!"
+        return {
+            "missing_room_number": False,
+            "room_number": current_room,
+            "target_room_number": current_room,
+            "response": svc_reply,
+            "trigger_menu": "room_service",
+            "action": "open_room_service_menu",
             "require_room_pin": False,
         }
 
@@ -340,7 +382,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
 
     # Trường hợp 4: Đã có đủ số phòng và có yêu cầu dịch vụ -> Xác nhận gửi tới đúng phòng ban kèm số phòng
     DEPT_MAP_VI = {
-        "housekeeping": "buồng phòng và dọn dẹp",
+        "housekeeping": "phục vụ phòng và dọn dẹp",
         "room_service": "ẩm thực và đồ ăn",
         "bellman": "hành lý",
         "maintenance": "kỹ thuật và sửa chữa",
@@ -352,14 +394,14 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "cancel_service": "hủy yêu cầu dịch vụ",
     }
     DEPT_MAP_EN = {
-        "housekeeping": "Housekeeping Department",
+        "housekeeping": "Room Service Department",
         "room_service": "Food & Beverage (Room Service)",
         "bellman": "Bell Services Department",
         "maintenance": "Maintenance & Engineering",
         "restaurant": "Restaurant & F&B Department",
         "taxi": "Transportation & Taxi Desk",
         "reception": "Front Desk & Reception",
-        "laundry": "Laundry & Housekeeping Department",
+        "laundry": "Room Service & Laundry Department",
         "wake_up": "Front Desk & Telephone Operator",
         "cancel_service": "Operations & Service Dispatch",
     }
@@ -412,10 +454,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 "pending_service_items": items,
             }
     elif action in ["taxi", "book_taxi", "taxi_booking"]:
-        if lang_code == "en-US":
-            confirm_reply = f"To assist with taxi booking for Room {current_room}, please enter your 4-digit room PIN on the touchscreen."
-        else:
-            confirm_reply = f"Dạ để hỗ trợ đặt xe taxi cho Phòng {current_room}, quý khách vui lòng nhập mã PIN phòng gồm 4 số trên màn hình cảm ứng nhé ạ."
+        confirm_reply = get_room_pin_prompt(lang_code)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -427,10 +466,8 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "trigger_video_call": False,
             "pending_service_items": items,
         }
-    elif lang_code == "en-US":
-        confirm_reply = f"To confirm your {dept_name} request for Room {current_room}, please enter your 4-digit room PIN on the touchscreen."
     else:
-        confirm_reply = f"Dạ để xác nhận yêu cầu {dept_name} cho Phòng {current_room}, quý khách vui lòng nhập mã PIN phòng gồm 4 số trên màn hình cảm ứng nhé ạ."
+        confirm_reply = get_room_pin_prompt(lang_code)
 
     return {
         "missing_room_number": False,

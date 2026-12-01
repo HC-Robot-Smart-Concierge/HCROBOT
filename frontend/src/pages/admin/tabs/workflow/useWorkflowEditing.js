@@ -10,11 +10,24 @@ const newWorkflow = () => ({
   steps: [],
 });
 
+/** Shortcut kept from main: a vehicle workflow already wired route -> wait. */
+const newRouteWorkflow = () => ({
+  id: `wf-${Date.now().toString(36)}`, name: 'Chạy tuyến trên xe thật', description: '',
+  trigger_type: 'MANUAL', is_active: false,
+  execution_config: { ...executionConfig(), execution_mode: 'ROBOT' },
+  steps: [
+    { step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi theo tuyến', params: { route_id: '', repeat_count: 1 } },
+    { step_id: 'wait', type: 'WAIT', title: 'Chờ tại điểm cuối', params: { duration_sec: 5 } },
+  ],
+});
+
 /** Editor actions of the workflow tab (moved out of AdminWorkflowTab, same behavior). */
 export function useWorkflowEditing(setEditingWorkflow, setIsEditorOpen) {
   const open = useCallback((workflow) => { setEditingWorkflow(syncWorkflowExecutionMode(workflow)); setIsEditorOpen(true); }, [setEditingWorkflow, setIsEditorOpen]);
   const openCreate = useCallback(() => open(newWorkflow()), [open]);
   const openEdit = useCallback((wf) => open(JSON.parse(JSON.stringify(wf))), [open]);
+
+  const openRouteWorkflow = useCallback(() => open(newRouteWorkflow()), [open]);
 
   const replaceWorkflow = useCallback((next) => setEditingWorkflow(syncWorkflowExecutionMode(next)), [setEditingWorkflow]);
 
@@ -31,5 +44,5 @@ export function useWorkflowEditing(setEditingWorkflow, setIsEditorOpen) {
 
   const changeMeta = useCallback((key, val) => setEditingWorkflow((prev) => ({ ...prev, [key]: val })), [setEditingWorkflow]);
 
-  return { openCreate, openEdit, replaceWorkflow, removeStep, changeStepParam, changeMeta };
+  return { openCreate, openEdit, openRouteWorkflow, replaceWorkflow, removeStep, changeStepParam, changeMeta };
 }

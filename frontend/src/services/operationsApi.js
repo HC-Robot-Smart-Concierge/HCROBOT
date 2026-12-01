@@ -18,13 +18,14 @@ const AUTH_URL = '/api/v1/auth';
 async function fetchWithFallback(url, options = {}, fallbackData = null) {
   try {
     const token = localStorage.getItem('aurora_jwt_token');
+    const { headers: customHeaders, ...restOptions } = options || {};
     const response = await fetch(url, {
+      ...restOptions,
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(options.headers || {}),
+        ...(customHeaders || {}),
       },
-      ...options,
     });
 
     if (!response.ok) {
@@ -47,6 +48,14 @@ export const fetchReceptionDashboard = async () => {
     {},
     { current_request: null, recent_requests: [] }
   );
+};
+
+export const fetchReceptionServiceBills = async ({ serviceType = 'all', roomNumber = '' } = {}) => {
+  const params = new URLSearchParams();
+  if (serviceType && serviceType !== 'all') params.set('service_type', serviceType);
+  if (roomNumber) params.set('room_number', roomNumber);
+  const qs = params.toString();
+  return await fetchWithFallback(`${BASE_URL}/reception/service-bills${qs ? `?${qs}` : ''}`, {}, []);
 };
 
 export const updateReceptionRequest = async (requestId, updateData) => {
@@ -329,17 +338,11 @@ export const createMaintenanceRequest = async (requestData) => {
   return result;
 };
 
-export const updateMaintenanceStatus = async (requestId, status, assignedTo = null) => {
-  return await fetchWithFallback(
+export const updateMaintenanceStatus = (requestId, status) => {
+  return fetchWithFallback(
     `${BASE_URL}/maintenance/requests/${encodeURIComponent(requestId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status,
-        assigned_to: assignedTo,
-      }),
-    },
-    { id: requestId, status, assigned_to: assignedTo }
+    { method: 'PATCH', body: JSON.stringify({ status }) },
+    null
   );
 };
 
@@ -365,82 +368,33 @@ export const fetchMaintenanceRequestById = async (requestId) => {
   );
 };
 
-export const fetchMaintenanceCatalog = async ({ category = null, is_active = null } = {}) => {
-  try {
-    const params = new URLSearchParams();
-    if (category) params.append('category', category);
-    if (is_active !== null && is_active !== undefined) params.append('is_active', is_active);
-    const qs = params.toString() ? `?${params.toString()}` : '';
-    return await fetchWithFallback(`${BASE_URL}/maintenance/catalog${qs}`, {}, []);
-  } catch (error) {
-    console.warn('[OperationsAPI] Error fetching maintenance catalog:', error.message);
-    return [];
-  }
+export const fetchMaintenanceCatalog = ({ category = null, is_active = null } = {}) => {
+  const query = new URLSearchParams();
+  if (category) query.set('category', category);
+  if (is_active != null) query.set('is_active', is_active);
+  const qs = query.toString();
+  return fetchWithFallback(`${BASE_URL}/maintenance/catalog${qs ? '?' + qs : ''}`);
 };
 
-export const createMaintenanceCatalogItem = async (itemData) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(itemData),
-      },
-      { id: `MNT-${Date.now()}`, ...itemData, is_active: true }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error creating maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const createMaintenanceCatalogItem = (itemData) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog`,
+  { method: 'POST', body: JSON.stringify(itemData) }
+);
 
-export const updateMaintenanceCatalogItem = async (itemId, updateData) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updateData),
-      },
-      { id: itemId, ...updateData }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error updating maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const updateMaintenanceCatalogItem = (itemId, itemData) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
+  { method: 'PUT', body: JSON.stringify(itemData) }
+);
 
-export const deleteMaintenanceCatalogItem = async (itemId) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
-      {
-        method: 'DELETE',
-      },
-      { message: 'Deleted', id: itemId }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error deleting maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const deleteMaintenanceCatalogItem = (itemId) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}`,
+  { method: 'DELETE' }
+);
 
-export const toggleMaintenanceCatalogItem = async (itemId) => {
-  try {
-    return await fetchWithFallback(
-      `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}/toggle`,
-      {
-        method: 'PATCH',
-      },
-      { id: itemId, is_active: true }
-    );
-  } catch (error) {
-    console.error('[OperationsAPI] Error toggling maintenance catalog item:', error.message);
-    throw error;
-  }
-};
+export const toggleMaintenanceCatalogItem = (itemId) => fetchWithFallback(
+  `${BASE_URL}/maintenance/catalog/${encodeURIComponent(itemId)}/toggle`,
+  { method: 'PATCH' }
+);
 
 export const fetchRoomMaintenanceStatus = async (roomNumber) => {
   try {
@@ -505,10 +459,10 @@ export const updateGenericRequestStatus = async (ticketId, status, assignedTo = 
       method: 'PATCH',
       body: JSON.stringify({
         status,
-        assigned_to: assignedTo,
+        ...(assignedTo != null && { assigned_to: assignedTo }),
       }),
     },
-    { success: true, id: ticketId, status }
+    null
   );
 };
 
@@ -578,7 +532,6 @@ export const fetchAdminSummary = async () => {
     total_active: 0,
     all_count: 0,
     reception_count: 0,
-    housekeeping_count: 0,
     room_service_count: 0,
     bell_services_count: 0,
     maintenance_count: 0,
@@ -590,8 +543,10 @@ export const fetchAdminSummary = async () => {
 
 export const fetchAdminTasks = async (params = {}) => {
   const query = new URLSearchParams();
-  if (params.department && params.department !== 'All') query.append('department', params.department);
-  if (params.status && params.status !== 'All') query.append('status', params.status);
+  const deptParam = Array.isArray(params.department) ? params.department.join(',') : params.department;
+  const statusParam = Array.isArray(params.status) ? params.status.join(',') : params.status;
+  if (deptParam && deptParam !== 'All') query.append('department', deptParam);
+  if (statusParam && statusParam !== 'All') query.append('status', statusParam);
   if (params.search) query.append('search', params.search);
   if (params.limit) query.append('limit', params.limit);
   if (params.offset) query.append('offset', params.offset);
@@ -638,502 +593,515 @@ export const fetchAdminConversationDetail = async (sessionId) => {
 // ---------------------------------------------------------
 // 10. Department & System Notification Center
 // ---------------------------------------------------------
-export const fetchNotifications = async (department = null, limit = 50) => {
-  const params = new URLSearchParams();
-  if (department && department !== 'All' && department !== 'admin') {
-    params.append('department', department);
-  }
-  if (limit) params.append('limit', limit);
-  const qs = params.toString() ? `?${params.toString()}` : '';
-  return await fetchWithFallback(`${BASE_URL}/notifications${qs}`, {}, []);
-};
+  export const fetchNotifications = async (department = null, limit = 50, viewerId = null) => {
+    const params = new URLSearchParams();
+      if (department) {
+        params.append('department', department);
+      }
+      if (limit) params.append('limit', limit);
+      if (viewerId) params.append('viewer_id', viewerId);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      return await fetchWithFallback(`${BASE_URL}/notifications${qs}`, {}, []);
+    };
 
-export const createNotification = async (notifData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/notifications`,
-    {
-      method: 'POST',
-      body: JSON.stringify(notifData),
-    },
-    { id: `NOTIF-${Date.now()}`, ...notifData, is_read: false, created_at: new Date().toISOString() }
-  );
-};
+    export const createNotification = async (notifData) => {
+      return await fetchWithFallback(
+        `${BASE_URL}/notifications`,
+        {
+          method: 'POST',
+          body: JSON.stringify(notifData),
+        },
+        { id: `NOTIF-${Date.now()}`, ...notifData, is_read: false, created_at: new Date().toISOString() }
+      );
+    };
 
-export const toggleNotificationRead = async (notificationId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/notifications/${encodeURIComponent(notificationId)}/read`,
-    {
-      method: 'PATCH',
-    },
-    { success: true, id: notificationId }
-  );
-};
+      export const toggleNotificationRead = async (notificationId, department = null, viewerId = null) => {
+        const params = new URLSearchParams();
+        if (department) params.append('department', department);
+        if (viewerId) params.append('viewer_id', viewerId);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+        return await fetchWithFallback(
+          `${BASE_URL}/notifications/${encodeURIComponent(notificationId)}/read${qs}`,
+          {
+            method: 'PATCH',
+          },
+          { success: true, id: notificationId }
+        );
+      };
 
-export const markAllNotificationsRead = async (department = null) => {
-  const params = new URLSearchParams();
-  if (department && department !== 'All') {
-    params.append('department', department);
-  }
-  const qs = params.toString() ? `?${params.toString()}` : '';
-  return await fetchWithFallback(
-    `${BASE_URL}/notifications/mark-all-read${qs}`,
-    {
-      method: 'POST',
-    },
-    { success: true, department }
-  );
-};
+        export const markAllNotificationsRead = async (department = null, viewerId = null) => {
+          const params = new URLSearchParams();
+            if (department) {
+              params.append('department', department);
+            }
+            if (viewerId) params.append('viewer_id', viewerId);
+            const qs = params.toString() ? `?${params.toString()}` : '';
+            return await fetchWithFallback(
+              `${BASE_URL}/notifications/mark-all-read${qs}`,
+              {
+                method: 'POST',
+              },
+              { success: true, department }
+            );
+          };
 
-export const deleteNotification = async (notificationId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/notifications/${encodeURIComponent(notificationId)}`,
-    {
-      method: 'DELETE',
-    },
-    { success: true, id: notificationId }
-  );
-};
+            export const deleteNotification = async (notificationId, department = null, viewerId = null) => {
+              const params = new URLSearchParams();
+              if (department) params.append('department', department);
+              if (viewerId) params.append('viewer_id', viewerId);
+              const qs = params.toString() ? `?${params.toString()}` : '';
+              return await fetchWithFallback(
+                `${BASE_URL}/notifications/${encodeURIComponent(notificationId)}${qs}`,
+                {
+                  method: 'DELETE',
+                },
+                { success: true, id: notificationId }
+              );
+            };
 
-export const fetchAnalyticsSummary = async (period = 'all') => {
-  const safePeriod = ['all', 'weekly', 'monthly'].includes(period) ? period : 'all';
-  return await fetchWithFallback(`${BASE_URL}/analytics/summary?period=${encodeURIComponent(safePeriod)}`, {}, {
-    period: safePeriod,
-    total_tasks: 0,
-    active_tasks: 0,
-    completed_tasks: 0,
-    completion_rate: 0,
-    robot_assigned_tasks: 0,
-    human_tasks: 0,
-    robot_rate: 0,
-    total_sessions: 0,
-    total_messages: 0,
-    total_staff: 0,
-    fallback_staff: 0,
-    total_robots: 1,
-    dept_distribution: {
-      Reception: 0,
-      Concierge: 0,
-      'F&B': 0,
-      Kitchen: 0,
-      Housekeeping: 0,
-      'Bell Services': 0,
-      Maintenance: 0,
-      Taxi: 0,
-    },
-    recent_activities: [],
-  });
-};
-export const fetchAdminTaskDetail = async (ticketId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/tasks/${encodeURIComponent(ticketId)}`,
-    {},
-    null
-  );
-};
+            export const fetchAnalyticsSummary = async (period = 'all') => {
+              const safePeriod = ['all', 'weekly', 'monthly'].includes(period) ? period : 'all';
+              return await fetchWithFallback(`${BASE_URL}/analytics/summary?period=${encodeURIComponent(safePeriod)}`, {}, {
+                period: safePeriod,
+                total_tasks: 0,
+                active_tasks: 0,
+                completed_tasks: 0,
+                completion_rate: 0,
+                robot_assigned_tasks: 0,
+                human_tasks: 0,
+                robot_rate: 0,
+                total_sessions: 0,
+                total_messages: 0,
+                total_staff: 0,
+                fallback_staff: 0,
+                total_robots: 1,
+                dept_distribution: {
+                  Reception: 0,
+                  Concierge: 0,
+                  'F&B': 0,
+                  Kitchen: 0,
+                  'Bell Services': 0,
+                  Maintenance: 0,
+                  Taxi: 0,
+                },
+                recent_activities: [],
+              });
+            };
+            export const fetchAdminTaskDetail = async (ticketId) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/tasks/${encodeURIComponent(ticketId)}`,
+                {},
+                null
+              );
+            };
 
-export const sendRobotControlCommand = async (command, speed = 60, targetIp = (import.meta.env.VITE_PI5_IP || '100.93.152.7'), port = 9999) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/robot/control`,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        command,
-        speed,
-        target_ip: targetIp,
-        port,
-      }),
-    },
-    { success: true, command }
-  );
-};
+            export const sendRobotControlCommand = async (command, speed = 60, targetIp = (import.meta.env.VITE_PI5_IP || '100.93.152.7'), port = 9999) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/robot/control`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    command,
+                    speed,
+                    target_ip: targetIp,
+                    port,
+                  }),
+                },
+                { success: true, command }
+              );
+            };
 
-// ---------------------------------------------------------
-// 11. Departments & Service Types Directory
-// ---------------------------------------------------------
-export const fetchDepartments = async () => {
-  return await fetchWithFallback(`${BASE_URL}/departments`, {}, []);
-};
+            // ---------------------------------------------------------
+            // 11. Departments & Service Types Directory
+            // ---------------------------------------------------------
+            export const fetchDepartments = async () => {
+              return await fetchWithFallback(`${BASE_URL}/departments`, {}, []);
+            };
 
-export const fetchDepartmentDetail = async (departmentId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/departments/${encodeURIComponent(departmentId)}`,
-    {},
-    null
-  );
-};
+            export const fetchDepartmentDetail = async (departmentId) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/departments/${encodeURIComponent(departmentId)}`,
+                {},
+                null
+              );
+            };
 
-export const fetchServiceTypes = async (departmentId = null) => {
-  const query = departmentId ? `?department_id=${encodeURIComponent(departmentId)}` : '';
-  return await fetchWithFallback(`${BASE_URL}/service-types${query}`, {}, []);
-};
+            export const fetchServiceTypes = async (departmentId = null) => {
+              const query = departmentId ? `?department_id=${encodeURIComponent(departmentId)}` : '';
+              return await fetchWithFallback(`${BASE_URL}/service-types${query}`, {}, []);
+            };
 
-export const fetchStaffDepartments = async () => {
-  return await fetchWithFallback(`${BASE_URL}/departments`, {}, []);
-};
+            export const fetchStaffDepartments = async () => {
+              return await fetchWithFallback(`${BASE_URL}/departments`, {}, []);
+            };
 
-// ---------------------------------------------------------
-// 12. Kitchen Food Items, Menus & Menu Items Management
-// ---------------------------------------------------------
+            // ---------------------------------------------------------
+            // 12. Kitchen Food Items, Menus & Menu Items Management
+            // ---------------------------------------------------------
 
-// 12A. Kho món ăn gốc (Master Food Catalog)
-export const fetchKitchenFoodItems = async ({ category = null, search = null, is_available = null } = {}) => {
-  const params = new URLSearchParams();
-  if (category && category !== 'All') params.append('category', category);
-  if (search) params.append('search', search);
-  if (is_available !== null && is_available !== undefined) params.append('is_available', is_available);
-  const qs = params.toString() ? `?${params.toString()}` : '';
-  return await fetchWithFallback(`${BASE_URL}/kitchen/food-items${qs}`, {}, []);
-};
+            // 12A. Kho món ăn gốc (Master Food Catalog)
+            export const fetchKitchenFoodItems = async ({ category = null, search = null, is_available = null } = {}) => {
+              const params = new URLSearchParams();
+              if (category && category !== 'All') params.append('category', category);
+              if (search) params.append('search', search);
+              if (is_available !== null && is_available !== undefined) params.append('is_available', is_available);
+              const qs = params.toString() ? `?${params.toString()}` : '';
+              return await fetchWithFallback(`${BASE_URL}/kitchen/food-items${qs}`, {}, []);
+            };
 
-export const createKitchenFoodItem = async (foodData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/food-items`,
-    {
-      method: 'POST',
-      body: JSON.stringify(foodData),
-    },
-    { id: `FOOD-${Date.now()}`, ...foodData }
-  );
-};
+            export const createKitchenFoodItem = async (foodData) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/food-items`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify(foodData),
+                },
+                { id: `FOOD-${Date.now()}`, ...foodData }
+              );
+            };
 
-export const getKitchenFoodItem = async (foodId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/food-items/${encodeURIComponent(foodId)}`,
-    {},
-    null
-  );
-};
+            export const getKitchenFoodItem = async (foodId) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/food-items/${encodeURIComponent(foodId)}`,
+                {},
+                null
+              );
+            };
 
-export const updateKitchenFoodItem = async (foodId, foodData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/food-items/${encodeURIComponent(foodId)}`,
-    {
-      method: 'PUT',
-      body: JSON.stringify(foodData),
-    },
-    { id: foodId, ...foodData }
-  );
-};
+            export const updateKitchenFoodItem = async (foodId, foodData) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/food-items/${encodeURIComponent(foodId)}`,
+                {
+                  method: 'PUT',
+                  body: JSON.stringify(foodData),
+                },
+                { id: foodId, ...foodData }
+              );
+            };
 
-export const deleteKitchenFoodItem = async (foodId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/food-items/${encodeURIComponent(foodId)}`,
-    {
-      method: 'DELETE',
-    },
-    { id: foodId, detail: 'Đã xóa' }
-  );
-};
+            export const deleteKitchenFoodItem = async (foodId) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/food-items/${encodeURIComponent(foodId)}`,
+                {
+                  method: 'DELETE',
+                },
+                { id: foodId, detail: 'Đã xóa' }
+              );
+            };
 
-// 12B. Danh sách bộ thực đơn (Menus)
-export const fetchKitchenMenus = async ({ category = null, is_active = null } = {}) => {
-  const params = new URLSearchParams();
-  if (category && category !== 'All') params.append('category', category);
-  if (is_active !== null && is_active !== undefined) params.append('is_active', is_active);
-  const qs = params.toString() ? `?${params.toString()}` : '';
-  return await fetchWithFallback(`${BASE_URL}/kitchen/menus${qs}`, {}, []);
-};
+            // 12B. Danh sách bộ thực đơn (Menus)
+            export const fetchKitchenMenus = async ({ category = null, is_active = null } = {}) => {
+              const params = new URLSearchParams();
+              if (category && category !== 'All') params.append('category', category);
+              if (is_active !== null && is_active !== undefined) params.append('is_active', is_active);
+              const qs = params.toString() ? `?${params.toString()}` : '';
+              return await fetchWithFallback(`${BASE_URL}/kitchen/menus${qs}`, {}, []);
+            };
 
-export const createKitchenMenu = async (menuData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menus`,
-    {
-      method: 'POST',
-      body: JSON.stringify(menuData),
-    },
-    { id: `MENU-${Date.now()}`, ...menuData, items: [] }
-  );
-};
+            export const createKitchenMenu = async (menuData) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menus`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify(menuData),
+                },
+                { id: `MENU-${Date.now()}`, ...menuData, items: [] }
+              );
+            };
 
-export const getKitchenMenu = async (menuId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}`,
-    {},
-    null
-  );
-};
+            export const getKitchenMenu = async (menuId) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}`,
+                {},
+                null
+              );
+            };
 
-export const updateKitchenMenu = async (menuId, menuData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}`,
-    {
-      method: 'PUT',
-      body: JSON.stringify(menuData),
-    },
-    { id: menuId, ...menuData }
-  );
-};
+            export const updateKitchenMenu = async (menuId, menuData) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}`,
+                {
+                  method: 'PUT',
+                  body: JSON.stringify(menuData),
+                },
+                { id: menuId, ...menuData }
+              );
+            };
 
-export const deleteKitchenMenu = async (menuId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}`,
-    {
-      method: 'DELETE',
-    },
-    { id: menuId, detail: 'Đã xóa thực đơn' }
-  );
-};
+            export const deleteKitchenMenu = async (menuId) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}`,
+                {
+                  method: 'DELETE',
+                },
+                { id: menuId, detail: 'Đã xóa thực đơn' }
+              );
+            };
 
-// 12C. Món ăn trong thực đơn (Menu Items)
-export const fetchKitchenMenuItems = async ({ menu_id = null, category = null } = {}) => {
-  const params = new URLSearchParams();
-  if (menu_id) params.append('menu_id', menu_id);
-  if (category && category !== 'All') params.append('category', category);
-  const qs = params.toString() ? `?${params.toString()}` : '';
-  return await fetchWithFallback(`${BASE_URL}/kitchen/menu-items${qs}`, {}, []);
-};
+            // 12C. Món ăn trong thực đơn (Menu Items)
+            export const fetchKitchenMenuItems = async ({ menu_id = null, category = null } = {}) => {
+              const params = new URLSearchParams();
+              if (menu_id) params.append('menu_id', menu_id);
+              if (category && category !== 'All') params.append('category', category);
+              const qs = params.toString() ? `?${params.toString()}` : '';
+              return await fetchWithFallback(`${BASE_URL}/kitchen/menu-items${qs}`, {}, []);
+            };
 
-export const createKitchenMenuItem = async (itemData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menu-items`,
-    {
-      method: 'POST',
-      body: JSON.stringify(itemData),
-    },
-    { id: `ITEM-${Date.now()}`, ...itemData }
-  );
-};
+            export const createKitchenMenuItem = async (itemData) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menu-items`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify(itemData),
+                },
+                { id: `ITEM-${Date.now()}`, ...itemData }
+              );
+            };
 
-export const assignFoodItemToMenu = async (menuId, assignData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}/items`,
-    {
-      method: 'POST',
-      body: JSON.stringify(assignData),
-    },
-    { id: `ITEM-${Date.now()}`, menu_id: menuId, ...assignData }
-  );
-};
+            export const assignFoodItemToMenu = async (menuId, assignData) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}/items`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify(assignData),
+                },
+                { id: `ITEM-${Date.now()}`, menu_id: menuId, ...assignData }
+              );
+            };
 
-export const updateKitchenMenuItem = async (menuId, menuItemId, updateData) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}/items/${encodeURIComponent(menuItemId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify(updateData),
-    },
-    { id: menuItemId, menu_id: menuId, ...updateData }
-  );
-};
+            export const updateKitchenMenuItem = async (menuId, menuItemId, updateData) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}/items/${encodeURIComponent(menuItemId)}`,
+                {
+                  method: 'PATCH',
+                  body: JSON.stringify(updateData),
+                },
+                { id: menuItemId, menu_id: menuId, ...updateData }
+              );
+            };
 
-export const removeKitchenMenuItem = async (menuId, menuItemId) => {
-  return await fetchWithFallback(
-    `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}/items/${encodeURIComponent(menuItemId)}`,
-    {
-      method: 'DELETE',
-    },
-    { id: menuItemId, menu_id: menuId, detail: 'Đã gỡ món khỏi thực đơn' }
-  );
-};
+            export const removeKitchenMenuItem = async (menuId, menuItemId) => {
+              return await fetchWithFallback(
+                `${BASE_URL}/kitchen/menus/${encodeURIComponent(menuId)}/items/${encodeURIComponent(menuItemId)}`,
+                {
+                  method: 'DELETE',
+                },
+                { id: menuItemId, menu_id: menuId, detail: 'Đã gỡ món khỏi thực đơn' }
+              );
+            };
 
 
-// ---------------------------------------------------------
-// 7. Room PIN Verification & Guest Check-In / Check-Out
-// ---------------------------------------------------------
+            // ---------------------------------------------------------
+            // 7. Room PIN Verification & Guest Check-In / Check-Out
+            // ---------------------------------------------------------
 
-/**
- * Xác thực mã PIN 4 số hoặc 4 số cuối CCCD/Hộ chiếu hoặc thẻ NFC tại Robot Kiosk
- */
-export const verifyRoomPin = async (roomNumber, pin = null, action = null, items = null, note = null, tagCode = null, skipTicketCreation = false, sessionId = null) => {
-  const response = await fetch(`${BASE_URL}/rooms/verify-pin`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      room_number: String(roomNumber),
-      pin: pin ? String(pin) : null,
-      tag_code: tagCode ? String(tagCode) : null,
-      tagCode: tagCode ? String(tagCode) : null,
-      nfc_card_uid: tagCode ? String(tagCode) : null,
-      action,
-      items,
-      note,
-      skip_ticket_creation: Boolean(skipTicketCreation),
-      create_ticket: !skipTicketCreation,
-      session_id: sessionId ? String(sessionId) : null,
-    }),
-  });
+            /**
+             * Xác thực mã PIN 4 số hoặc 4 số cuối CCCD/Hộ chiếu hoặc thẻ NFC tại Robot Kiosk
+             */
+            export const verifyRoomPin = async (roomNumber, pin = null, action = null, items = null, note = null, tagCode = null, skipTicketCreation = false, sessionId = null) => {
+              const response = await fetch(`${BASE_URL}/rooms/verify-pin`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  room_number: String(roomNumber),
+                  pin: pin ? String(pin) : null,
+                  tag_code: tagCode ? String(tagCode) : null,
+                  tagCode: tagCode ? String(tagCode) : null,
+                  nfc_card_uid: tagCode ? String(tagCode) : null,
+                  action,
+                  items,
+                  note,
+                  skip_ticket_creation: Boolean(skipTicketCreation),
+                  create_ticket: !skipTicketCreation,
+                  session_id: sessionId ? String(sessionId) : null,
+                }),
+              });
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    const detail = errorData.detail;
-    const msg = typeof detail === 'object' && detail ? detail.message : (detail || 'Mã PIN phòng không chính xác. Quý khách vui lòng thử lại sau.');
-    const err = new Error(msg);
-    err.data = typeof detail === 'object' ? detail : errorData;
-    err.not_checked_in = Boolean(err.data?.not_checked_in);
-    err.destination_key = err.data?.destination_key || (err.not_checked_in ? 'front_desk' : null);
-    err.room_number = err.data?.room_number || roomNumber;
-    throw err;
-  }
+              if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                const detail = errorData.detail;
+                const msg = typeof detail === 'object' && detail ? detail.message : (detail || 'Mã PIN phòng không chính xác. Quý khách vui lòng thử lại sau.');
+                const err = new Error(msg);
+                err.data = typeof detail === 'object' ? detail : errorData;
+                err.not_checked_in = Boolean(err.data?.not_checked_in);
+                err.destination_key = err.data?.destination_key || (err.not_checked_in ? 'front_desk' : null);
+                err.room_number = err.data?.room_number || roomNumber;
+                throw err;
+              }
 
-  return await response.json();
-};
+              return await response.json();
+            };
 
-/**
- * Xác thực bằng thẻ từ NFC / NDEF tagCode tại Robot Kiosk (Hỗ trợ quẹt tự động không cần nhập số phòng)
- */
-export const verifyRoomNfc = async (tagCode, roomNumber = null, action = null, items = null, note = null, skipTicketCreation = false, sessionId = null) => {
-  const response = await fetch(`${BASE_URL}/rooms/verify-nfc`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      tag_code: String(tagCode),
-      tagCode: String(tagCode),
-      nfc_card_uid: String(tagCode),
-      room_number: roomNumber ? String(roomNumber) : null,
-      action,
-      items,
-      note,
-      skip_ticket_creation: Boolean(skipTicketCreation),
-      create_ticket: !skipTicketCreation,
-      session_id: sessionId ? String(sessionId) : null,
-    }),
-  });
+            /**
+             * Xác thực bằng thẻ từ NFC / NDEF tagCode tại Robot Kiosk (Hỗ trợ quẹt tự động không cần nhập số phòng)
+             */
+            export const verifyRoomNfc = async (tagCode, roomNumber = null, action = null, items = null, note = null, skipTicketCreation = false, sessionId = null) => {
+              const response = await fetch(`${BASE_URL}/rooms/verify-nfc`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  tag_code: String(tagCode),
+                  tagCode: String(tagCode),
+                  nfc_card_uid: String(tagCode),
+                  room_number: roomNumber ? String(roomNumber) : null,
+                  action,
+                  items,
+                  note,
+                  skip_ticket_creation: Boolean(skipTicketCreation),
+                  create_ticket: !skipTicketCreation,
+                  session_id: sessionId ? String(sessionId) : null,
+                }),
+              });
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || 'Thẻ NFC hoặc tagCode không hợp lệ hoặc phòng chưa check-in.');
-  }
+              if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.detail || 'Thẻ NFC hoặc tagCode không hợp lệ hoặc phòng chưa check-in.');
+              }
 
-  return await response.json();
-};
+              return await response.json();
+            };
 
-/**
- * Lấy danh sách toàn bộ phòng và trạng thái check-in, mã PIN
- */
-export const fetchAllRooms = async () => {
-  return await fetchWithFallback(`${BASE_URL}/rooms`, {}, []);
-};
+            /**
+             * Lấy danh sách toàn bộ phòng và trạng thái check-in, mã PIN
+             */
+            export const fetchAllRooms = async () => {
+              return await fetchWithFallback(`${BASE_URL}/rooms`, {}, []);
+            };
 
-/**
- * Lễ tân thực hiện Check-in và cấp mã PIN phòng
- */
-export const checkInRoom = async (roomId, checkInData) => {
-  const response = await fetch(`${BASE_URL}/rooms/${encodeURIComponent(roomId)}/check-in`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(checkInData),
-  });
+            /**
+             * Lễ tân thực hiện Check-in và cấp mã PIN phòng
+             */
+            export const checkInRoom = async (roomId, checkInData) => {
+              const response = await fetch(`${BASE_URL}/rooms/${encodeURIComponent(roomId)}/check-in`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(checkInData),
+              });
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || 'Lỗi khi thực hiện Check-in.');
-  }
+              if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.detail || 'Lỗi khi thực hiện Check-in.');
+              }
 
-  return await response.json();
-};
+              return await response.json();
+            };
 
-/**
- * Lễ tân thực hiện Check-out và hủy mã PIN phòng
- */
-export const checkOutRoom = async (roomId) => {
-  const response = await fetch(`${BASE_URL}/rooms/${encodeURIComponent(roomId)}/check-out`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  });
+            /**
+             * Lễ tân thực hiện Check-out và hủy mã PIN phòng
+             */
+            export const checkOutRoom = async (roomId) => {
+              const response = await fetch(`${BASE_URL}/rooms/${encodeURIComponent(roomId)}/check-out`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+              });
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || 'Lỗi khi thực hiện Check-out.');
-  }
+              if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.detail || 'Lỗi khi thực hiện Check-out.');
+              }
 
-  return await response.json();
-};
+              return await response.json();
+            };
 
-/**
- * Đồng bộ danh sách phòng trực tiếp từ file RAG hệ thống
- */
-export const syncRoomsFromRAG = async () => {
-  const response = await fetch(`${BASE_URL}/rooms/sync-rag`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  });
+            /**
+             * Đồng bộ danh sách phòng trực tiếp từ file RAG hệ thống
+             */
+            export const syncRoomsFromRAG = async () => {
+              const response = await fetch(`${BASE_URL}/rooms/sync-rag`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+              });
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || 'Lỗi khi đồng bộ phòng từ file RAG.');
-  }
+              if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.detail || 'Lỗi khi đồng bộ phòng từ file RAG.');
+              }
 
-  return await response.json();
-};
+              return await response.json();
+            };
 
-// ---------------------------------------------------------
-// 11. Robot Profile, Job Execution History & Maintenance (RC-001)
-// ---------------------------------------------------------
-async function requestRobotJson(url, options = {}) {
-  const token = localStorage.getItem('aurora_jwt_token');
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
+            // ---------------------------------------------------------
+            // 11. Robot Profile, Job Execution History & Maintenance (RC-001)
+            // ---------------------------------------------------------
+            async function requestRobotJson(url, options = {}) {
+              const token = localStorage.getItem('aurora_jwt_token');
+              const response = await fetch(url, {
+                ...options,
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                  ...(options.headers || {}),
+                },
+              });
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || `HTTP error ${response.status}`);
-  }
+              if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.detail || `HTTP error ${response.status}`);
+              }
 
-  return await response.json();
-}
+              return await response.json();
+            }
 
-export const fetchRobotProfile = async (robotId = 'RC-001') => {
-  return await requestRobotJson(`${BASE_URL}/robot/profile?robot_id=${encodeURIComponent(robotId)}`);
-};
+            export const fetchRobotProfile = async (robotId = 'RC-001') => {
+              return await requestRobotJson(`${BASE_URL}/robot/profile?robot_id=${encodeURIComponent(robotId)}`);
+            };
 
-export const updateRobotProfile = async (profileData, robotId = 'RC-001') => {
-  return await requestRobotJson(`${BASE_URL}/robot/profile?robot_id=${encodeURIComponent(robotId)}`, {
-    method: 'PUT',
-    body: JSON.stringify(profileData),
-  });
-};
+            export const updateRobotProfile = async (profileData, robotId = 'RC-001') => {
+              return await requestRobotJson(`${BASE_URL}/robot/profile?robot_id=${encodeURIComponent(robotId)}`, {
+                method: 'PUT',
+                body: JSON.stringify(profileData),
+              });
+            };
 
-export const fetchRobotJobs = async (params = {}) => {
-  const query = new URLSearchParams();
-  query.append('robot_id', params.robotId || 'RC-001');
-  if (params.status && params.status !== 'ALL') query.append('status', params.status);
-  if (params.triggerType && params.triggerType !== 'ALL') query.append('trigger_type', params.triggerType);
-  if (params.limit) query.append('limit', String(params.limit));
-  if (params.offset) query.append('offset', String(params.offset));
-  return await requestRobotJson(`${BASE_URL}/robot/jobs?${query.toString()}`);
-};
+            export const fetchRobotJobs = async (params = {}) => {
+              const query = new URLSearchParams();
+              query.append('robot_id', params.robotId || 'RC-001');
+              const statusParam = Array.isArray(params.status) ? params.status.join(',') : params.status;
+              const triggerParam = Array.isArray(params.triggerType) ? params.triggerType.join(',') : params.triggerType;
+              if (statusParam && statusParam !== 'ALL') query.append('status', statusParam);
+              if (triggerParam && triggerParam !== 'ALL') query.append('trigger_type', triggerParam);
+              if (params.limit) query.append('limit', String(params.limit));
+              if (params.offset) query.append('offset', String(params.offset));
+              return await requestRobotJson(`${BASE_URL}/robot/jobs?${query.toString()}`);
+            };
 
-export const fetchRobotJobDetail = async (jobId) => {
-  return await requestRobotJson(`${BASE_URL}/robot/jobs/${encodeURIComponent(jobId)}`);
-};
+            export const fetchRobotJobDetail = async (jobId) => {
+              return await requestRobotJson(`${BASE_URL}/robot/jobs/${encodeURIComponent(jobId)}`);
+            };
 
-export const createRobotJob = async (jobData) => {
-  return await requestRobotJson(`${BASE_URL}/robot/jobs`, {
-    method: 'POST',
-    body: JSON.stringify(jobData),
-  });
-};
+            export const createRobotJob = async (jobData) => {
+              return await requestRobotJson(`${BASE_URL}/robot/jobs`, {
+                method: 'POST',
+                body: JSON.stringify(jobData),
+              });
+            };
 
-export const fetchRobotMaintenance = async (params = {}) => {
-  const query = new URLSearchParams();
-  query.append('robot_id', params.robotId || 'RC-001');
-  if (params.status && params.status !== 'all') query.append('status', params.status);
-  if (params.component && params.component !== 'all') query.append('component', params.component);
-  return await requestRobotJson(`${BASE_URL}/robot/maintenance?${query.toString()}`);
-};
+            export const fetchRobotMaintenance = async (params = {}) => {
+              const query = new URLSearchParams();
+              query.append('robot_id', params.robotId || 'RC-001');
+              const statusParam = Array.isArray(params.status) ? params.status.join(',') : params.status;
+              const compParam = Array.isArray(params.component) ? params.component.join(',') : params.component;
+              if (statusParam && statusParam !== 'all') query.append('status', statusParam);
+              if (compParam && compParam !== 'all') query.append('component', compParam);
+              return await requestRobotJson(`${BASE_URL}/robot/maintenance?${query.toString()}`);
+            };
 
-export const createRobotMaintenance = async (payload) => {
-  return await requestRobotJson(`${BASE_URL}/robot/maintenance`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-};
+            export const createRobotMaintenance = async (payload) => {
+              return await requestRobotJson(`${BASE_URL}/robot/maintenance`, {
+                method: 'POST',
+                body: JSON.stringify(payload),
+              });
+            };
 
-export const updateRobotMaintenance = async (scheduleId, payload) => {
-  return await requestRobotJson(`${BASE_URL}/robot/maintenance/${encodeURIComponent(scheduleId)}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
-};
+            export const updateRobotMaintenance = async (scheduleId, payload) => {
+              return await requestRobotJson(`${BASE_URL}/robot/maintenance/${encodeURIComponent(scheduleId)}`, {
+                method: 'PUT',
+                body: JSON.stringify(payload),
+              });
+            };
 
-export const deleteRobotMaintenance = async (scheduleId) => {
-  return await requestRobotJson(`${BASE_URL}/robot/maintenance/${encodeURIComponent(scheduleId)}`, {
-    method: 'DELETE',
-  });
-};
+            export const deleteRobotMaintenance = async (scheduleId) => {
+              return await requestRobotJson(`${BASE_URL}/robot/maintenance/${encodeURIComponent(scheduleId)}`, {
+                method: 'DELETE',
+              });
+            };

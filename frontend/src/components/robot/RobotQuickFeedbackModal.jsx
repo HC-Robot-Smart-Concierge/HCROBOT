@@ -63,7 +63,7 @@ export const RobotQuickFeedbackModal = ({
   onCompleted,
   autoSubmitOnExpire = true,
 }) => {
-  const isEn = language === 'English';
+  const isEn = language === 'English' || language === 'EN';
   const [rating, setRating] = useState(5);
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -217,11 +217,11 @@ export const RobotQuickFeedbackModal = ({
             <p className={`text-xs ${submitError ? 'text-red-300' : 'text-stone-400'}`}>
               {submitError
                 ? (isEn
-                    ? 'The server did not confirm your rating.'
-                    : 'Máy chủ chưa xác nhận đã lưu đánh giá.')
-                : isEn
-                  ? `Your ${rating}-star rating has been recorded.`
-                  : `Đánh giá ${rating} sao của quý khách đã được ghi nhận.`}
+                    ? 'We could not save your rating. Please try again or contact hotel staff.'
+                    : 'Chưa lưu được đánh giá. Vui lòng thử lại hoặc liên hệ nhân viên khách sạn.')
+              : isEn
+              ? `Your ${rating}-star rating has been recorded.`
+              : `Đánh giá ${rating} sao của quý khách đã được ghi nhận.`}
             </p>
           </div>
         ) : (
@@ -259,21 +259,20 @@ export const RobotQuickFeedbackModal = ({
                   disabled={isSubmitting}
                   onClick={() => handleSelectStar(star)}
                   className="p-1.5 transition-transform hover:scale-120 active:scale-90 cursor-pointer rounded-xl hover:bg-stone-800/60 disabled:cursor-not-allowed"
-                  title={`${star} sao`}
+                  title={isEn ? `${star} ${star === 1 ? 'star' : 'stars'}` : `${star} sao`}
                 >
                   <Star
-                    className={`w-10 h-10 transition-colors ${
-                      star <= rating
-                        ? 'text-amber-400 fill-amber-400'
-                        : 'text-stone-600 hover:text-stone-500'
-                    }`}
+                    className={`w-10 h-10 transition-colors ${star <= rating
+                      ? 'text-amber-400 fill-amber-400'
+                      : 'text-stone-600 hover:text-stone-500'
+                      }`}
                   />
                 </button>
               ))}
             </div>
 
             <div className="text-xs font-mono font-semibold text-stone-300">
-              {rating} / 5 Sao
+              {isEn ? `${rating} / 5 Stars` : `${rating} / 5 Sao`}
             </div>
           </>
         )}

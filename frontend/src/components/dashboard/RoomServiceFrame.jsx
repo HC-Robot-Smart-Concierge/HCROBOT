@@ -7,6 +7,20 @@ import './room-service.css';
 
 const PageHeaderTarget = createContext(undefined);
 
+// Default department accounts are seeded with Vietnamese names; show English equivalents in EN mode.
+const DEFAULT_STAFF_NAMES_EN = {
+  'bộ phận lễ tân': 'Reception Staff',
+  'nhân viên lễ tân': 'Reception Staff',
+  'bộ phận phục vụ phòng': 'Room Service Staff',
+  'bộ phận buồng phòng': 'Room Service Staff',
+  'bộ phận kỹ thuật': 'Maintenance Staff',
+  'bộ phận bảo trì': 'Maintenance Staff',
+  'bộ phận hành lý': 'Bell Services Staff',
+  'bộ phận bếp': 'Kitchen Staff',
+  'bộ phận concierge': 'Concierge Staff',
+  'bộ phận trợ lý': 'Concierge Staff',
+};
+
 // Keep each page's existing actions and state while placing its title in the shell.
 export function StaffPageHeader({ children, className = '' }) {
   const target = useContext(PageHeaderTarget);
@@ -15,7 +29,7 @@ export function StaffPageHeader({ children, className = '' }) {
 }
 
 export function RoomServiceFrame({ activeMenu, onSelectMenu, currentUser, onLogout, unreadNotifCount, children, portal = 'room_service' }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const st = useStaffText();
   const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
   const [headerTarget, setHeaderTarget] = useState(null);
@@ -26,9 +40,13 @@ export function RoomServiceFrame({ activeMenu, onSelectMenu, currentUser, onLogo
     bell_services: { brand: 'BELL SERVICES PORTAL', staff: 'Bell Services staff', navigation: 'Bell Services navigation', department: 'Bell Services' },
     kitchen: { brand: 'KITCHEN PORTAL', staff: 'Kitchen staff', navigation: 'Kitchen navigation', department: 'Kitchen' },
     concierge: { brand: 'CONCIERGE PORTAL', staff: 'Concierge staff', navigation: 'Concierge navigation', department: 'Concierge' },
+    overview: { brand: 'STAFF PORTAL', staff: 'Hotel Staff', navigation: 'Staff navigation', department: 'Operations' },
   }[portal] || { brand: 'ROOM SERVICE PORTAL', staff: 'Room Service staff', navigation: 'Room Service navigation', department: 'Room Service' };
-  const name = currentUser?.full_name || currentUser?.name || st(portalLabels.staff);
-  const operationsActive = ['Requests', 'MyTasks'].includes(activeMenu);
+  const rawName = currentUser?.full_name || currentUser?.name || '';
+  const name = rawName
+    ? (language === 'EN' ? DEFAULT_STAFF_NAMES_EN[rawName.trim().toLowerCase()] || rawName : rawName)
+    : st(portalLabels.staff);
+  const operationsActive = ['Requests', 'MyTasks', 'History'].includes(activeMenu);
   const select = (id) => {
     onSelectMenu(id);
     if (window.innerWidth < 768) setCollapsed(true);
@@ -63,16 +81,16 @@ export function RoomServiceFrame({ activeMenu, onSelectMenu, currentUser, onLogo
         <nav id="room-service-navigation" className="room-service-navigation" hidden={collapsed} aria-label={st(portalLabels.navigation)}>
           {portal === 'concierge' ? (
             <>
-              {navButton('LiveCalls', 'Live Call Center')}
-              {navButton('Recordings', 'Call Recordings')}
-              {navButton('Taxi', 'Taxi Dispatch')}
-              {navButton('Feedback', 'Guest Feedback')}
-              {navButton('EmotionAlerts', 'Unhappy Guests')}
+              {navButton('LiveCalls', st('Live Call Center'))}
+              {navButton('Recordings', st('Call Recordings'))}
+              {navButton('Taxi', st('Taxi Dispatch'))}
+              {navButton('Feedback', st('Guest Feedback'))}
+              {navButton('EmotionAlerts', st('Guests needing assistance'))}
               <button type="button" className="room-service-nav-item" data-active={operationsActive}
                 aria-expanded={operationsActive} onClick={() => select('Requests')}>{t('adminOperations')}</button>
               {operationsActive && <div className="room-service-subnav">
                 {navButton('Requests', t('menuRequests'))}
-                {navButton('MyTasks', t('menuMyTasks'))}
+                {activeMenu !== 'Requests' && navButton(activeMenu, t(activeMenu === 'MyTasks' ? 'menuMyTasks' : 'menuHistory'))}
               </div>}
             </>
           ) : (
@@ -82,10 +100,13 @@ export function RoomServiceFrame({ activeMenu, onSelectMenu, currentUser, onLogo
                 aria-expanded={operationsActive} onClick={() => select('Requests')}>{t('adminOperations')}</button>
               {operationsActive && <div className="room-service-subnav">
                 {navButton('Requests', t('menuRequests'))}
-                {navButton('MyTasks', t('menuMyTasks'))}
+                {portal === 'overview' && navButton('MyTasks', t('menuMyTasks'))}
+                {portal === 'overview' && navButton('History', t('menuHistory'))}
+                {portal !== 'overview' && activeMenu !== 'Requests' && navButton(activeMenu, t(activeMenu === 'MyTasks' ? 'menuMyTasks' : 'menuHistory'))}
               </div>}
               {portal === 'room_service' && navButton('RoomServiceMenu', t('menuRoomServiceMenu'))}
               {portal === 'kitchen' && navButton('KitchenMenu', t('menuKitchenMenu'))}
+              {portal === 'maintenance' && navButton('MaintenanceCatalog', t('menuMaintenanceCatalog'))}
             </>
           )}
         </nav>

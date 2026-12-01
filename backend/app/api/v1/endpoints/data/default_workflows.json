@@ -3,6 +3,8 @@
     "id": "wf-01-welcome",
     "name": "Workflow 1: Đón tiếp và Chào mừng khách tại Cửa Sảnh",
     "description": "Robot từ trạm chờ di chuyển ra Cửa chính đón khách mới vào sảnh, chào hỏi và mở menu.",
+    "name_en": "Workflow 1: Welcome guests at the lobby entrance",
+    "description_en": "The robot moves from its standby point to the main entrance, greets arriving guests and opens the service menu.",
     "trigger_type": "AUTO_DETECT",
     "is_active": true,
     "steps": [
@@ -64,6 +66,8 @@
     "id": "wf-02-recommend",
     "name": "Workflow 2: Gợi ý và Tư vấn tiện ích khách sạn tại Sảnh",
     "description": "Tư vấn dịch vụ ẩm thực, nhà hàng, hồ bơi và điểm tham quan cho khách ngồi tại sảnh.",
+    "name_en": "Workflow 2: Recommend hotel amenities in the lobby",
+    "description_en": "Help seated guests discover dining options, the pool and nearby attractions.",
     "trigger_type": "GUEST_TAP",
     "is_active": true,
     "steps": [
@@ -125,8 +129,10 @@
   },
   {
     "id": "wf-03-room-service",
-    "name": "Workflow 3: Đặt dịch vụ buồng phòng & Gọi taxi đón tại Sảnh",
+    "name": "Workflow 3: Đặt dịch vụ phục vụ phòng (Room Service) & Gọi taxi đón tại Sảnh",
     "description": "Tiếp nhận yêu cầu dọn phòng, xin thêm đồ dùng hoặc đặt xe taxi đón tại cửa sảnh.",
+    "name_en": "Workflow 3: Request room service or a taxi",
+    "description_en": "Take housekeeping and amenity requests, or ask Concierge to arrange a taxi.",
     "trigger_type": "GUEST_TAP",
     "is_active": true,
     "steps": [
@@ -144,7 +150,7 @@
       {
         "step_id": "wf3-step-2",
         "type": "COMMUNICATE",
-        "title": "2. Đối thoại ghi nhận dịch vụ buồng phòng & số phòng",
+        "title": "2. Đối thoại ghi nhận dịch vụ phòng & số phòng",
         "params": {
           "input_source": "BOTH",
           "silence_timeout_sec": 30,
@@ -157,10 +163,10 @@
         "type": "CREATE_REQUEST",
         "title": "3. Xác nhận và gửi yêu cầu tới bộ phận phụ trách",
         "params": {
-          "service_type": "HOUSEKEEPING",
+          "service_type": "ROOM_SERVICE",
           "room_source": "verified_guest",
           "urgency": "NORMAL",
-          "target_department": "Housekeeping"
+          "target_department": "Room_Service"
         }
       },
       {
@@ -189,6 +195,8 @@
     "id": "wf-04-call-staff",
     "name": "Workflow 4: Hướng dẫn và Kết nối Lễ Tân tại Quầy (Front Desk)",
     "description": "Dẫn khách từ khu sofa qua Quầy Lễ Tân (Front Desk) khi khách cần gặp nhân viên trực tiếp.",
+    "name_en": "Workflow 4: Guide guests to the Front Desk",
+    "description_en": "Escort guests from the lobby seating area to Front Desk for in-person help.",
     "trigger_type": "MANUAL",
     "is_active": true,
     "steps": [
@@ -240,6 +248,8 @@
     "id": "wf-05-feedback",
     "name": "Workflow 5: Đánh giá dịch vụ và Robot về Trạm Chờ Sảnh",
     "description": "Lấy đánh giá hài lòng từ khách và đưa robot quay về vị trí trực tại trạm chờ Sofa sảnh.",
+    "name_en": "Workflow 5: Collect feedback and return to standby",
+    "description_en": "Ask guests to rate the service, then return to the standby point by the lobby seating.",
     "trigger_type": "MANUAL",
     "is_active": true,
     "steps": [
@@ -290,6 +300,8 @@
     "id": "wf-06-idle-promo",
     "name": "Workflow 6: Tuần tra sảnh và Chiếu quảng cáo sự kiện",
     "description": "Robot tuần tra ra khu vực trung tâm sảnh phát poster khuyến mãi lúc vắng khách.",
+    "name_en": "Workflow 6: Patrol the lobby and display promotions",
+    "description_en": "Drive to the centre of the lobby and show an event poster when the area is quiet.",
     "trigger_type": "SCHEDULE",
     "is_active": true,
     "steps": [
@@ -320,6 +332,8 @@
     "id": "wf-07-guide-tour",
     "name": "Workflow 7: Chỉ đường và Dẫn khách tới Cụm Thang Máy (Elevator)",
     "description": "Hướng dẫn đường đi trên bản đồ sảnh và robot trực tiếp di chuyển dẫn khách từ Sofa tới Cụm Thang Máy.",
+    "name_en": "Workflow 7: Guide guests to the lifts",
+    "description_en": "Show directions on the lobby map and escort guests from the seating area to the lifts.",
     "trigger_type": "GUEST_TAP",
     "is_active": true,
     "steps": [
@@ -379,6 +393,8 @@
     "id": "wf-08-wakeup",
     "name": "Workflow 8: Đăng ký dịch vụ báo thức phòng tại Sảnh (Mở rộng)",
     "description": "Tiếp nhận cài đặt hẹn giờ gọi dậy buổi sáng của khách lưu trú qua màn hình Kiosk sảnh.",
+    "name_en": "Workflow 8: Request a wake-up call",
+    "description_en": "Let hotel guests request a morning wake-up call from the lobby kiosk.",
     "trigger_type": "GUEST_TAP",
     "is_active": true,
     "steps": [
@@ -441,6 +457,8 @@
     "id": "wf-09-dinner-guide",
     "name": "Workflow 9: Khách hỏi chỗ ăn tối, xem bản đồ hoặc được dẫn tới thang máy",
     "description": "Đón khách ở cửa trước, gợi ý nhà hàng Tầng 2, cho khách chọn xem bản đồ tại chỗ hoặc được dẫn tới cụm thang máy, rồi hỏi thêm, đánh giá và về vị trí chờ.",
+    "name_en": "Workflow 9: Recommend dinner and offer directions",
+    "description_en": "Greet guests at the entrance, offer dining information and let them choose a map or an escort to the lifts. Ask for feedback before returning to standby.",
     "trigger_type": "AUTO_DETECT",
     "is_active": false,
     "steps": [
@@ -674,6 +692,8 @@
     "id": "wf-10-low-battery",
     "name": "Workflow 10: Pin yếu, robot về trạm sạc chờ nhân viên cắm sạc",
     "description": "Robot về trạm sạc trên sảnh và báo nhân viên tới cắm sạc tay cho cả pin động cơ và pin Pi 5.",
+    "name_en": "Workflow 10: Return to the charger when the battery is low",
+    "description_en": "Drive to the lobby charging station and ask staff to connect the motor and Raspberry Pi 5 batteries.",
     "trigger_type": "LOW_BATTERY",
     "is_active": true,
     "steps": [

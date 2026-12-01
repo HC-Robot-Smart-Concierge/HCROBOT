@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, UserCheck } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { loginUser } from '../../services/authApi';
 
 export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }) => {
@@ -30,40 +30,31 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
   };
 
   return (
-    <div className="w-full h-full min-h-screen bg-[#FAF8F5] flex flex-col justify-between font-sans select-none overflow-y-auto custom-scrollbar px-4 md:px-6 mobile-safe-header pt-10 pb-6 text-[#1A1917]">
+    <div className="w-full h-full min-h-screen bg-[#DDD6C6] flex flex-col justify-between font-sans select-none overflow-y-auto custom-scrollbar px-4 md:px-6 mobile-safe-header pt-10 pb-6 text-[#1A1917]">
       {/* Top Header */}
       <div className="max-w-md w-full mx-auto flex items-center justify-between py-2">
         <button
           onClick={onBackToHome}
-          className="px-3.5 py-1.5 rounded-full bg-white hover:bg-[#E5E1D8] border border-[#DDD8CE] text-xs font-bold text-stone-800 transition-all cursor-pointer shadow-sm"
+          className="px-3.5 py-1.5 rounded-full bg-[#F5F2EB] hover:bg-[#EAE4D7] border border-[#CFC8B7] text-xs font-bold text-[#1A1917] transition-all cursor-pointer shadow-xs"
         >
           ← Trang Chủ
         </button>
 
-        <div className="text-xs text-stone-500 font-bold tracking-tight">
-          Aurora OS Staff
+        <div className="text-xs text-stone-600 font-bold tracking-tight">
+          HC-ROBOT Staff
         </div>
       </div>
 
       {/* Main Login Card Container */}
       <div className="max-w-md w-full mx-auto my-auto py-4">
-        <div className="bg-white rounded-3xl border border-[#E3DFD5] shadow-xl p-5 md:p-8 space-y-5">
+        <div className="bg-[#F5F2EB] rounded-3xl border border-[#CFC8B7] shadow-xl p-5 md:p-8 space-y-5">
           {/* Brand Header */}
-          <div className="text-center space-y-2">
-            <div className="flex justify-center mb-1">
-              <div className="w-16 h-16 flex items-center justify-center">
-                <img
-                  src="/hc-robot-logo.png"
-                  alt="HC-Robot Logo"
-                  className="w-full h-full object-contain drop-shadow-sm"
-                />
-              </div>
-            </div>
+          <div className="text-center space-y-1.5">
             <h2 className="text-xl font-black text-[#1A1917] tracking-tight">
               Đăng Nhập Hệ Thống
             </h2>
-            <p className="text-xs text-stone-500 font-medium">
-              Cổng làm việc dành cho Nhân viên & Trợ lý HCRobot
+            <p className="text-xs text-stone-600 font-medium">
+              Cổng làm việc dành cho Nhân viên & Trợ lý HC-Robot
             </p>
           </div>
 
@@ -82,7 +73,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
               </label>
               <input
                 type="text"
-                placeholder="Ví dụ: reception, housekeeping, admin"
+                placeholder="Ví dụ: reception, roomservice, admin"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
@@ -129,10 +120,8 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
         </div>
       </div>
 
-      {/* Footer */}
-      <div className="text-center text-[11px] text-stone-500 font-medium py-2">
-        Aurora Grand Hotel • Secure JWT Authentication
-      </div>
+      {/* Bottom Spacer */}
+      <div className="py-2" />
     </div>
   );
 };

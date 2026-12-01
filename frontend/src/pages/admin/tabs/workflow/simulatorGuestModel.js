@@ -15,9 +15,9 @@ const INTERACTION_TYPES = new Set(['GREET', 'COMMUNICATE', 'LISTEN', 'RECOMMEND'
 
 export function hasSimulatedGuest(workflow, chargeRoutineId) {
   const steps = workflow?.steps || [];
-  return workflow?.id !== chargeRoutineId && workflow?.id !== 'wf-06-idle-promo' &&
+  return workflow?.guestDemo || (workflow?.id !== chargeRoutineId && workflow?.id !== 'wf-06-idle-promo' &&
     (workflow?.execution_config?.execution_mode === 'ROBOT' || !steps.some((step) => isGuestWaitingAd(step, steps))) &&
-    steps.some((step) => INTERACTION_TYPES.has(step.type));
+    steps.some((step) => INTERACTION_TYPES.has(step.type)));
 }
 
 function guestPickupTarget(step, endpoints = []) {
@@ -34,6 +34,7 @@ function guestPickupTarget(step, endpoints = []) {
 
 export function guestActivity(workflow, step, endpoints = []) {
   if (!step) return 'waiting';
+  if (step.params?.guest_scene) return step.params.guest_scene.activity;
   if (step.type === 'SHOW') return ({
     LANGUAGE: 'selectingLanguage', MAP: 'readingMap', FEEDBACK: 'rating',
     REQUEST: 'requesting', WAKEUP: 'requesting', MENU: 'choosing',

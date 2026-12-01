@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { RotateCw } from 'lucide-react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
+
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 import {
@@ -11,6 +14,21 @@ import {
 } from '../../../services/logsApi';
 import { fetchChatSessions, fetchSessionMessages } from '../../../services/aiApi';
 import { AdminLogsAuditAndChatViews, AdminChatTranscriptModal } from './AdminLogsAuditAndChatViews';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiSelect,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
+
+const auditActorTypes = {
+  ADMIN: 'logsAuditActorAdmin',
+  STAFF: 'logsAuditActorStaff',
+  GUEST: 'logsAuditActorGuest',
+  ROBOT: 'logsAuditActorRobot',
+  AI: 'logsAuditActorAi',
+  SYSTEM: 'logsAuditActorSystem',
+};
 
 export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => {
   const { t, language } = useLanguage();
@@ -19,6 +37,12 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   const [totalLogs, setTotalLogs] = useState(0);
   const [auditLogs, setAuditLogs] = useState([]);
   const [totalAudit, setTotalAudit] = useState(0);
+  const [isAuditLoading, setIsAuditLoading] = useState(true);
+  const [auditError, setAuditError] = useState(false);
+  const [auditSearchInput, setAuditSearchInput] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditActorTypesSelected, setAuditActorTypesSelected] = useState([]);
+  const [auditReload, setAuditReload] = useState(0);
   const [chatSessions, setChatSessions] = useState([]);
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState('');
@@ -38,7 +62,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
   const [isLoading, setIsLoading] = useState(true);
   const [isLiveStreaming, setIsLiveStreaming] = useState(true);
-  const [toastMessage, setToastMessage] = useState(null);
+  const [toastMessage, showToast, dismissToast] = useTemporaryNotification();
 
   const [currentPage, setCurrentPage] = useState(() => {
     try {
@@ -91,9 +115,9 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   }, []);
 
   // Filters
-  const [selectedLevel, setSelectedLevel] = useState('ALL');
-  const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [selectedDepartment, setSelectedDepartment] = useState('ALL');
+  const [selectedLevels, setSelectedLevels] = useState([]);
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [selectedDepartments, setSelectedDepartments] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Selected Log Modal
@@ -102,10 +126,6 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   const [activeTrace, setActiveTrace] = useState(null);
   const [isTraceLoading, setIsTraceLoading] = useState(false);
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
 
   const formatLogMessage = (msg) => {
     if (!msg || typeof msg !== 'string') return '';
@@ -221,16 +241,20 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
               .replace(/token:[a-zA-Z0-9_\-\.]+/gi, '***');
   };
 
-  const loadLogsData = async () => {
+  const loadLogsData = async (overrides = {}) => {
     if (activeView === 'operational') {
+      const levels = overrides.levels !== undefined ? overrides.levels : selectedLevels;
+      const categories = overrides.categories !== undefined ? overrides.categories : selectedCategories;
+      const departments = overrides.departments !== undefined ? overrides.departments : selectedDepartments;
+      const searchVal = overrides.search !== undefined ? overrides.search : searchQuery;
       try {
         const res = await fetchLogs({
-          page: currentPage,
+          page: overrides.page !== undefined ? overrides.page : currentPage,
           limit: pageSize,
-          level: selectedLevel,
-          category: selectedCategory,
-          department: selectedDepartment,
-          search: searchQuery,
+          level: levels.length > 0 ? levels : 'ALL',
+          category: categories.length > 0 ? categories : 'ALL',
+          department: departments.length > 0 ? departments : 'ALL',
+          search: searchVal,
         });
         if (res && res.status === 'success') {
           setLogs(res.items || []);
@@ -251,21 +275,29 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       } finally {
         setIsChatLoading(false);
       }
-    } else {
-      try {
-        const res = await fetchAuditLogs({
-          page: currentPage,
-          limit: pageSize,
-        });
-        if (res && res.status === 'success') {
-          setAuditLogs(res.items || []);
-          setTotalAudit(res.total || 0);
-        }
-      } catch {
-        // Fallback
-      }
     }
   };
+
+  useEffect(() => {
+    if (activeView !== 'audit') return;
+    const controller = new AbortController();
+    setIsAuditLoading(true);
+    setAuditError(false);
+    fetchAuditLogs({
+      page: currentPage,
+      limit: pageSize,
+      search: auditSearch,
+      actor_type: auditActorTypesSelected,
+    }, { signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted) return;
+      const succeeded = res?.status === 'success';
+      setAuditLogs(succeeded ? (res.items || []) : []);
+      setTotalAudit(succeeded ? (res.total || 0) : 0);
+      setAuditError(!succeeded);
+      setIsAuditLoading(false);
+    });
+    return () => controller.abort();
+  }, [activeView, currentPage, auditSearch, auditActorTypesSelected, auditReload]);
 
   const loadStats = async () => {
     try {
@@ -297,7 +329,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       setIsLoading(false);
     };
     loadAll();
-  }, [activeView, currentPage, selectedLevel, selectedCategory, selectedDepartment]);
+  }, [activeView, currentPage, selectedLevels, selectedCategories, selectedDepartments]);
 
   useEffect(() => {
     let interval = null;
@@ -310,19 +342,61 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isLiveStreaming, activeView, currentPage, selectedLevel, selectedCategory, selectedDepartment]);
+  }, [isLiveStreaming, activeView, currentPage, selectedLevels, selectedCategories, selectedDepartments]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setCurrentPage(1);
-    loadLogsData();
+    if (currentPage === 1) loadLogsData();
+    else handlePageChange(1);
+  };
+
+  const updateMultiFilter = (setter) => (nextValues) => {
+    setter(nextValues);
+    if (currentPage !== 1) handlePageChange(1);
+  };
+
+  const hasOperationalFilters = Boolean(
+    searchQuery.trim() ||
+      selectedLevels.length > 0 ||
+      selectedCategories.length > 0 ||
+      selectedDepartments.length > 0
+  );
+
+  const clearOperationalFilters = () => {
+    const onlySearchActive =
+      selectedLevels.length === 0 &&
+      selectedCategories.length === 0 &&
+      selectedDepartments.length === 0 &&
+      Boolean(searchQuery);
+    setSearchQuery('');
+    setSelectedLevels([]);
+    setSelectedCategories([]);
+    setSelectedDepartments([]);
+    if (currentPage !== 1) {
+      handlePageChange(1);
+    } else if (onlySearchActive) {
+      loadLogsData({ levels: [], categories: [], departments: [], search: '', page: 1 });
+    }
+  };
+
+  const handleAuditSearch = (e) => {
+    e.preventDefault();
+    setAuditSearch(auditSearchInput.trim());
+    if (currentPage !== 1) handlePageChange(1);
+  };
+
+  const clearAuditFilters = () => {
+    setAuditSearchInput('');
+    setAuditSearch('');
+    setAuditActorTypesSelected([]);
+    if (currentPage !== 1) handlePageChange(1);
   };
 
   const handleExportLogs = (format = 'csv') => {
     const url = getLogExportUrl(format, {
-      level: selectedLevel,
-      category: selectedCategory,
-      department: selectedDepartment,
+      level: selectedLevels.length > 0 ? selectedLevels : 'ALL',
+      category: selectedCategories.length > 0 ? selectedCategories : 'ALL',
+      department: selectedDepartments.length > 0 ? selectedDepartments : 'ALL',
       search: searchQuery,
     });
     window.open(url, '_blank');
@@ -418,19 +492,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
   return (
     <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
-      {/* Toast Notification (Placed at bottom-right so it never covers the header) */}
-      {toastMessage && (
-        <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-2xl animate-in fade-in slide-in-from-bottom-3"
-          style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {toastMessage}
-        </div>
-      )}
+      <ToastNotification message={toastMessage} onClose={dismissToast} />
 
       {/* Header Bar - aligns seamlessly with sidebar brand box line */}
       <div
@@ -447,31 +509,6 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Toggle Operational vs Audit vs AI Chat History */}
-          <div className="flex rounded-lg border p-0.5" style={{ borderColor: '#BFBFBD', backgroundColor: '#E9E5DC' }}>
-            <button
-              onClick={() => switchView('operational')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${activeView === 'operational' ? 'bg-[#262626] text-white' : 'text-stone-600 hover:text-stone-900'
-                }`}
-            >
-              {t('logsTabOperational')}
-            </button>
-            <button
-              onClick={() => switchView('audit')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${activeView === 'audit' ? 'bg-[#262626] text-white' : 'text-stone-600 hover:text-stone-900'
-                }`}
-            >
-              {t('logsTabAudit')}
-            </button>
-            <button
-              onClick={() => switchView('conversations')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${activeView === 'conversations' ? 'bg-[#262626] text-white' : 'text-stone-600 hover:text-stone-900'
-                }`}
-            >
-              {t('logsTabAiChat')}
-            </button>
-          </div>
-
           <button
             onClick={() => handleExportLogs('csv')}
             className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#E9E5DC]/80"
@@ -539,102 +576,105 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
         </div>
       </div>
 
+      {activeView === 'audit' && (
+        <FilterBar search={
+          <FilterSearch
+            value={auditSearchInput}
+            onChange={(e) => setAuditSearchInput(e.target.value)}
+            onSubmit={handleAuditSearch}
+            onClear={() => {
+              setAuditSearchInput('');
+              setAuditSearch('');
+              if (currentPage !== 1) handlePageChange(1);
+            }}
+            clearLabel={language === 'EN' ? 'Clear search' : 'Xóa từ khóa'}
+            placeholder={t('logsAuditSearchPlaceholder')}
+            maxLength={200}
+          />
+        }>
+          <FilterMultiSelect
+            label={t('logsAuditActorType')}
+            allLabel={t('logsAuditAllActors')}
+            selectedLabel={(n) => (language === 'EN' ? `${n} Actor Types` : `${n} loại tác nhân`)}
+            values={auditActorTypesSelected}
+            options={Object.entries(auditActorTypes).map(([value, labelKey]) => ({
+              value,
+              label: t(labelKey),
+            }))}
+            onChange={updateMultiFilter(setAuditActorTypesSelected)}
+          />
+          {(auditActorTypesSelected.length > 0 || auditSearchInput || auditSearch) && (
+            <FilterClearButton onClick={clearAuditFilters}>
+              {t('logsAuditClearFilters')}
+            </FilterClearButton>
+          )}
+          <RefreshButton onClick={() => setAuditReload((value) => value + 1)} loading={isAuditLoading} iconOnly />
+        </FilterBar>
+      )}
+
       {activeView === 'operational' ? (
         <>
-          {/* Filter Bar */}
-          <div
-            className="p-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-2.5"
-            style={{
-              backgroundColor: '#E9E5DC',
-              borderColor: '#BFBFBD',
-            }}
-          >
-            <form onSubmit={handleSearchSubmit} className="w-full sm:w-72">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('logsSearchPlaceholder')}
-                className="w-full px-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              />
-            </form>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              {/* Nút làm mới icon xoay đặt bên trái Tất cả mức độ */}
-              <button
-                type="button"
-                onClick={handleManualRefresh}
-                disabled={isLoading}
-                title={t('logsRefreshTooltip')}
-                className="p-2 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#E9E5DC] active:scale-95 flex items-center justify-center shrink-0"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              </button>
-
-              <select
-                value={selectedLevel}
-                onChange={(e) => setSelectedLevel(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <option value="ALL">{t('logsAllLevels')}</option>
-                <option value="INFO">INFO</option>
-                <option value="WARNING">WARNING</option>
-                <option value="ERROR">ERROR</option>
-                <option value="CRITICAL">CRITICAL</option>
-              </select>
-
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <option value="ALL">{t('logsAllCategories')}</option>
-                <option value="AUDIT">{t('logsCatAudit')}</option>
-                <option value="SYSTEM">{t('logsCatSystem')}</option>
-                <option value="ROBOT">{t('logsCatRobot')}</option>
-                <option value="AI">{t('logsCatAi')}</option>
-                <option value="SERVICE">{t('logsCatService')}</option>
-              </select>
-
-              <select
-                value={selectedDepartment}
-                onChange={(e) => setSelectedDepartment(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              >
-                <option value="ALL">{t('logsAllDepartments')}</option>
-                <option value="reception">{t('deptReception')}</option>
-                <option value="housekeeping">{t('deptHousekeeping')}</option>
-                <option value="room_service">{t('deptFB')}</option>
-                <option value="bell_services">{t('deptBell')}</option>
-                <option value="maintenance">{t('deptMaintenance')}</option>
-              </select>
-            </div>
-          </div>
+          <FilterBar search={
+            <FilterSearch
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onSubmit={handleSearchSubmit}
+              onClear={() => {
+                setSearchQuery('');
+                if (currentPage !== 1) handlePageChange(1);
+                else loadLogsData({ search: '' });
+              }}
+              clearLabel={language === 'EN' ? 'Clear search' : 'Xóa từ khóa'}
+              placeholder={t('logsSearchPlaceholder')}
+            />
+          }>
+            <FilterMultiSelect
+              label={t('logsAllLevels')}
+              allLabel={t('logsAllLevels')}
+              selectedLabel={(n) => (language === 'EN' ? `${n} Levels` : `${n} mức độ`)}
+              values={selectedLevels}
+              options={[
+                { value: 'INFO', label: 'INFO' },
+                { value: 'WARNING', label: 'WARNING' },
+                { value: 'ERROR', label: 'ERROR' },
+                { value: 'CRITICAL', label: 'CRITICAL' },
+              ]}
+              onChange={updateMultiFilter(setSelectedLevels)}
+            />
+            <FilterMultiSelect
+              label={t('logsAllCategories')}
+              allLabel={t('logsAllCategories')}
+              selectedLabel={(n) => (language === 'EN' ? `${n} Categories` : `${n} phân loại`)}
+              values={selectedCategories}
+              options={[
+                { value: 'AUDIT', label: t('logsCatAudit') },
+                { value: 'SYSTEM', label: t('logsCatSystem') },
+                { value: 'ROBOT', label: t('logsCatRobot') },
+                { value: 'AI', label: t('logsCatAi') },
+                { value: 'SERVICE', label: t('logsCatService') },
+              ]}
+              onChange={updateMultiFilter(setSelectedCategories)}
+            />
+            <FilterMultiSelect
+              label={t('logsAllDepartments')}
+              allLabel={t('logsAllDepartments')}
+              selectedLabel={(n) => (language === 'EN' ? `${n} Departments` : `${n} phòng ban`)}
+              values={selectedDepartments}
+              options={[
+                { value: 'reception', label: t('deptReception') },
+                { value: 'room_service', label: t('deptFB') },
+                { value: 'bell_services', label: t('deptBell') },
+                { value: 'maintenance', label: t('deptMaintenance') },
+              ]}
+              onChange={updateMultiFilter(setSelectedDepartments)}
+            />
+            {hasOperationalFilters && (
+              <FilterClearButton onClick={clearOperationalFilters}>
+                {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+              </FilterClearButton>
+            )}
+            <RefreshButton onClick={handleManualRefresh} loading={isLoading} iconOnly />
+          </FilterBar>
 
           {/* Logs Table */}
           <div
@@ -754,6 +794,8 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
           activeView={activeView}
           auditLogs={auditLogs}
           totalAudit={totalAudit}
+          isAuditLoading={isAuditLoading}
+          auditError={auditError}
           currentPage={currentPage}
           pageSize={pageSize}
           onPageChange={handlePageChange}

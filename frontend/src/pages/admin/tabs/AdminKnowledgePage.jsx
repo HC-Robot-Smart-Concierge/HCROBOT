@@ -1,3 +1,5 @@
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   fetchScenarios,
@@ -24,7 +26,6 @@ import { useLanguage } from '../../../context/LanguageContext';
 import {
   Plus,
   RefreshCw,
-  Search,
   Zap,
   Edit2,
   Trash2,
@@ -62,6 +63,13 @@ import {
 } from 'lucide-react';
 import { KnowledgeTableEditor } from '../../../components/admin/KnowledgeTableEditor';
 import { AdminKnowledgePersonaTab } from './knowledge/AdminKnowledgePersonaTab';
+import {
+  FilterBar,
+  FilterButton,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
 
 const CATEGORY_MAP = {
   facility: { labelVI: 'Tiện ích', labelEN: 'Amenities', bg: '#EDE9FE', text: '#6D28D9', border: '#DDD6FE' },
@@ -121,12 +129,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   };
 
   // Toast message
-  const [actionMessage, setActionMessage] = useState(null);
-  const showNotification = (msg) => {
-    setActionMessage(msg);
-    setTimeout(() => setActionMessage(null), 3500);
-  };
-
+  const [actionMessage, showNotification, dismissToast] = useTemporaryNotification();
   // =========================================================================
   // VIEW 1: RAG KNOWLEDGE VAULT & SOURCES STATE
   // =========================================================================
@@ -161,7 +164,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   // =========================================================================
   const [scenarios, setScenarios] = useState([]);
   const [isLoadingScenarios, setIsLoadingScenarios] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [categoryFilters, setCategoryFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [fastPathOnly, setFastPathOnly] = useState(false);
 
@@ -296,7 +299,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
     setIsLoadingScenarios(true);
     try {
       const res = await fetchScenarios({
-        category: categoryFilter,
+        category: 'All',
         search: searchQuery,
       });
       setScenarios(res.items || []);
@@ -314,11 +317,11 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
 
   useEffect(() => {
     loadScenariosData();
-  }, [categoryFilter, searchQuery]);
+  }, [searchQuery]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [categoryFilter, searchQuery, fastPathOnly]);
+  }, [categoryFilters, searchQuery, fastPathOnly]);
 
   // =========================================================================
   // RAG VAULT HANDLERS
@@ -385,11 +388,13 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
     }
   };
 
-  const handleOpenSourceEditor = (src) => {
+  const handleOpenSourceEditor = (src, initialMode = 'table') => {
     setEditingSourceFile({ ...src, isNew: false });
     setNewSourceFileName(src.filename);
-    setSourceMarkdownContent(src.content || `# ${src.filename}\n\nChưa có nội dung.`);
-    setEditorModeTab('table');
+    setSourceMarkdownContent(
+      src.content || `# ${src.filename}\n\n${isEN ? 'No content yet.' : 'Chưa có nội dung.'}`
+    );
+    setEditorModeTab(initialMode);
     setIsSourceModalMaximized(false);
   };
 
@@ -705,9 +710,20 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
   };
 
   const displayScenarios = scenarios.filter((scn) => {
+    if (categoryFilters.length > 0 && !categoryFilters.includes(scn.category)) return false;
     if (fastPathOnly && !scn.is_fast_path) return false;
     return true;
   });
+
+  const hasScenarioFilters = Boolean(
+    searchQuery.trim() || categoryFilters.length > 0 || fastPathOnly
+  );
+
+  const handleClearScenarioFilters = () => {
+    setSearchQuery('');
+    setCategoryFilters([]);
+    setFastPathOnly(false);
+  };
 
   const paginatedScenarios = displayScenarios.slice(
     (currentPage - 1) * scenarioPageSize,
@@ -749,19 +765,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
   return (
     <div className="w-full flex flex-col min-h-full pb-8 font-sans select-none" style={{ color: '#262626' }}>
-      {/* Toast Notification */}
-      {actionMessage && (
-        <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-2xl animate-in fade-in slide-in-from-bottom-3"
-          style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {actionMessage}
-        </div>
-      )}
+      <ToastNotification message={actionMessage} onClose={dismissToast} />
 
       {/* TOP HEADER BAR */}
       <div
@@ -770,37 +774,13 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       >
         {/* Title and Subtitle */}
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
-              {currentTab === 'sources'
-                ? t('knowledgeSourcesTitle')
-                : currentTab === 'scenarios'
-                ? t('knowledgeScenariosTitle')
-                : isEN ? 'AI Persona & Voice Tone Settings' : 'Cấu hình Nhân dạng & Giọng điệu AI'}
-            </h2>
-            <span
-              className="px-2 py-0.5 rounded text-[10px] font-bold border tracking-wider uppercase inline-flex items-center gap-1"
-              style={{
-                backgroundColor: currentTab === 'sources' ? '#EFF6FF' : currentTab === 'scenarios' ? '#DCFCE7' : '#FEF3C7',
-                color: currentTab === 'sources' ? '#1D4ED8' : currentTab === 'scenarios' ? '#15803D' : '#B45309',
-                borderColor: currentTab === 'sources' ? '#BFDBFE' : currentTab === 'scenarios' ? '#BBF7D0' : '#FDE68A',
-              }}
-            >
-              {currentTab === 'sources' ? (
-                <>
-                  <Folder className="w-3 h-3" /> {t('knowledgeVaultBadge')}
-                </>
-              ) : currentTab === 'scenarios' ? (
-                <>
-                  <Zap className="w-3 h-3" /> {isEN ? '< 1ms In-Memory' : '< 1ms Trong Bộ Nhớ'}
-                </>
-              ) : (
-                <>
-                  <Bot className="w-3 h-3" /> {isEN ? 'Live Hot-Reload' : 'Nạp tức thì'}
-                </>
-              )}
-            </span>
-          </div>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+            {currentTab === 'sources'
+              ? t('knowledgeSourcesTitle')
+              : currentTab === 'scenarios'
+              ? t('knowledgeScenariosTitle')
+              : isEN ? 'AI Persona & Voice Tone Settings' : 'Cấu hình Nhân dạng & Giọng điệu AI'}
+          </h2>
           <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
             {currentTab === 'sources'
               ? t('knowledgeSourcesSubtitle')
@@ -819,9 +799,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 onClick={handleSyncObsidian}
                 disabled={isLoadingRAG}
-                className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-stone-50"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
                 style={{
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: '#E9E5DC',
                   color: '#262626',
                   borderColor: '#BFBFBD',
                 }}
@@ -834,39 +814,39 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 onClick={handleSyncBilingual}
                 disabled={isSyncingBilingual}
-                className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-stone-50"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
                 style={{
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: '#E9E5DC',
                   color: '#262626',
                   borderColor: '#BFBFBD',
                 }}
                 title={t('knowledgeBtnSyncBilingualTooltip')}
               >
-                <Languages className={`w-3.5 h-3.5 text-indigo-600 ${isSyncingBilingual ? 'animate-spin' : ''}`} />
+                <Languages className={`w-3.5 h-3.5 ${isSyncingBilingual ? 'animate-spin' : ''}`} />
                 <span>{t('knowledgeBtnSyncBilingual')}</span>
               </button>
 
               <button
                 onClick={() => setIsShowMdGuide(true)}
-                className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-stone-50"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
                 style={{
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: '#E9E5DC',
                   color: '#262626',
                   borderColor: '#BFBFBD',
                 }}
                 title={t('knowledgeBtnMdGuideTooltip')}
               >
-                <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+                <BookOpen className="w-3.5 h-3.5" />
                 <span>{t('knowledgeBtnMdGuide')}</span>
               </button>
 
               <button
                 onClick={handleOpenCreateSourceModal}
-                className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#262626]/90"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
                 style={{
-                  backgroundColor: '#262626',
-                  color: '#F2EFE9',
-                  borderColor: '#262626',
+                  backgroundColor: '#E9E5DC',
+                  color: '#262626',
+                  borderColor: '#BFBFBD',
                 }}
                 title={t('knowledgeBtnNewDocTooltip')}
               >
@@ -881,22 +861,24 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 onClick={handleGenerateAllAudio}
                 disabled={isSyncingAllAudio || isLoadingScenarios}
-                className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-emerald-50 text-emerald-800 border-emerald-300"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
                 style={{
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: '#E9E5DC',
+                  color: '#262626',
+                  borderColor: '#BFBFBD',
                 }}
                 title={isEN ? 'Pre-generate all Fast-Path MP3 files to backend static folder' : 'Sinh trước toàn bộ giọng nói Fast-Path vào thư mục backend/static'}
               >
-                <Volume2 className={`w-3.5 h-3.5 ${isSyncingAllAudio ? 'animate-pulse text-emerald-600' : 'text-emerald-700'}`} />
+                <Volume2 className={`w-3.5 h-3.5 ${isSyncingAllAudio ? 'animate-pulse' : ''}`} />
                 <span>{isSyncingAllAudio ? (isEN ? 'Syncing Audio...' : 'Đang đồng bộ...') : (isEN ? 'Sync Offline Audio' : 'Đồng bộ giọng Offline')}</span>
               </button>
 
               <button
                 onClick={handleReloadCache}
                 disabled={isLoadingScenarios}
-                className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-stone-50"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
                 style={{
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: '#E9E5DC',
                   color: '#262626',
                   borderColor: '#BFBFBD',
                 }}
@@ -908,11 +890,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
               <button
                 onClick={handleOpenCreateModal}
-                className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#262626]/90"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
                 style={{
-                  backgroundColor: '#262626',
-                  color: '#F2EFE9',
-                  borderColor: '#262626',
+                  backgroundColor: '#E9E5DC',
+                  color: '#262626',
+                  borderColor: '#BFBFBD',
                 }}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -924,78 +906,16 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           {/* Nút Voice Settings (hiển thị trên mọi tab) */}
           <button
             onClick={handleOpenVoiceModal}
-            className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-stone-50"
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
             style={{
-              backgroundColor: '#FFFFFF',
+              backgroundColor: '#E9E5DC',
               color: '#262626',
               borderColor: '#BFBFBD',
             }}
             title={t('knowledgeBtnSpeechRateTooltip')}
           >
-            <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+            <Volume2 className="w-3.5 h-3.5" />
             <span>{t('knowledgeBtnSpeechRate').replace('{rate}', voiceSettings.speech_rate)}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* SUB-NAVIGATION PILL TABS */}
-      <div className="px-5 pt-3">
-        <div
-          className="p-1 rounded-xl border flex items-center gap-1 w-fit bg-white/60"
-          style={{ borderColor: '#BFBFBD' }}
-        >
-          <button
-            onClick={() => handleSwitchTab('sources')}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2"
-            style={{
-              backgroundColor: currentTab === 'sources' ? '#262626' : 'transparent',
-              color: currentTab === 'sources' ? '#FFFFFF' : '#8C8C8C',
-            }}
-          >
-            <Folder className="w-3.5 h-3.5" />
-            <span>{t('knowledgeTabSources')}</span>
-            <span
-              className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold"
-              style={{
-                backgroundColor: currentTab === 'sources' ? '#404040' : '#E9E5DC',
-                color: currentTab === 'sources' ? '#FFFFFF' : '#262626',
-              }}
-            >
-              {sources.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => handleSwitchTab('scenarios')}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2"
-            style={{
-              backgroundColor: currentTab === 'scenarios' ? '#262626' : 'transparent',
-              color: currentTab === 'scenarios' ? '#FFFFFF' : '#8C8C8C',
-            }}
-          >
-            <Zap className="w-3.5 h-3.5" />
-            <span>{t('knowledgeTabScenarios')}</span>
-            <span
-              className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold"
-              style={{
-                backgroundColor: currentTab === 'scenarios' ? '#404040' : '#E9E5DC',
-                color: currentTab === 'scenarios' ? '#FFFFFF' : '#262626',
-              }}
-            >
-              {scenarios.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => handleSwitchTab('persona')}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2"
-            style={{
-              backgroundColor: currentTab === 'persona' ? '#262626' : 'transparent',
-              color: currentTab === 'persona' ? '#FFFFFF' : '#8C8C8C',
-            }}
-          >
-            <Bot className="w-3.5 h-3.5" />
-            <span>{t('knowledgeTabPersona')}</span>
           </button>
         </div>
       </div>
@@ -1006,78 +926,105 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {currentTab === 'sources' && (
         <div className="p-5 space-y-4">
           {/* 4 KPI METRICS CARDS */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-xl border bg-white flex items-center justify-between" style={{ borderColor: '#BFBFBD' }}>
-              <div>
-                <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('knowledgeCardTotalFiles')}</div>
-                <div className="text-xl font-black mt-0.5" style={{ color: '#262626' }}>{sources.length}</div>
-                <div className="text-[10px] text-stone-500 mt-0.5">{t('knowledgeCardTotalFilesSub')}</div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div
+              className="p-3.5 rounded-xl border flex flex-col justify-between"
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                  {t('knowledgeCardTotalFiles')}
+                </span>
+                <FileText className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
               </div>
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-blue-50 text-blue-600">
-                <FileText className="w-4 h-4" />
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl border bg-white flex items-center justify-between" style={{ borderColor: '#BFBFBD' }}>
-              <div>
-                <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('knowledgeCardStorageSize')}</div>
-                <div className="text-xl font-black mt-0.5" style={{ color: '#262626' }}>
-                  {sources.reduce((acc, c) => acc + (Number(c.file_size_kb) || 0), 0).toFixed(1)} KB
-                </div>
-                <div className="text-[10px] text-stone-500 mt-0.5">{t('knowledgeCardStorageSizeSub')}</div>
-              </div>
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-amber-50 text-amber-700">
-                <Folder className="w-4 h-4" />
+              <div className="flex items-baseline gap-1.5 mt-1.5">
+                <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                  {sources.length}
+                </span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl border bg-white flex items-center justify-between" style={{ borderColor: '#BFBFBD' }}>
-              <div>
-                <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('knowledgeCardAiHealth')}</div>
-                <div className="text-xl font-black mt-0.5 text-emerald-600">{stats.rag_health_percent || 100}%</div>
-                <div className="text-[10px] text-stone-500 mt-0.5">{t('knowledgeCardAiHealthSub')}</div>
+            <div
+              className="p-3.5 rounded-xl border flex flex-col justify-between"
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                  {t('knowledgeCardStorageSize')}
+                </span>
+                <Folder className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
               </div>
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-emerald-50 text-emerald-600">
-                <CheckCircle2 className="w-4 h-4" />
+              <div className="flex items-baseline gap-1.5 mt-1.5">
+                <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                  {sources.reduce((acc, c) => acc + (Number(c.file_size_kb) || 0), 0).toFixed(1)}
+                </span>
+                <span className="text-xs" style={{ color: '#8C8C8C' }}>KB</span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl border bg-white flex items-center justify-between" style={{ borderColor: '#BFBFBD' }}>
-              <div>
-                <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('knowledgeCardAiMemory')}</div>
-                <div className="text-xs font-bold mt-1 text-stone-800 truncate max-w-[130px]">
+            <div
+              className="p-3.5 rounded-xl border flex flex-col justify-between"
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                  {t('knowledgeCardAiHealth')}
+                </span>
+                <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-1.5">
+                <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                  {stats.rag_health_percent || 100}%
+                </span>
+              </div>
+            </div>
+
+            <div
+              className="p-3.5 rounded-xl border flex flex-col justify-between"
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                  {t('knowledgeCardAiMemory')}
+                </span>
+                <Sparkles className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-1.5">
+                <span className="text-lg font-bold truncate" style={{ color: '#262626' }}>
                   {stats.last_synced === 'Vừa đồng bộ'
                     ? (isEN ? 'Just synced' : 'Vừa đồng bộ')
                     : stats.last_synced === 'Just now'
                     ? (isEN ? 'Just now' : 'Vừa xong')
                     : stats.last_synced || t('knowledgeCardActive')}
-                </div>
-                <div className="text-[10px] text-emerald-600 mt-0.5 font-medium">{t('knowledgeCardAiMemorySub')}</div>
-              </div>
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-stone-100 text-stone-700">
-                <Sparkles className="w-4 h-4" />
+                </span>
               </div>
             </div>
           </div>
 
           {/* UPLOAD NEW KNOWLEDGE FILE CARD */}
           <div
-            className="p-5 rounded-2xl border bg-white shadow-sm space-y-4"
+            className="p-5 rounded-2xl border bg-white shadow-none space-y-4"
             style={{ borderColor: '#BFBFBD' }}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3" style={{ borderColor: '#E9E5DC' }}>
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: '#262626' }}>
-                  <UploadCloud className="w-4 h-4 text-indigo-600" />
-                  <span>{t('knowledgeUploadCardTitle')}</span>
+                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                  {t('knowledgeUploadCardTitle')}
                 </h3>
-                <p className="text-[11px] text-stone-500 mt-0.5">
+                <p className="text-[11px] mt-0.5" style={{ color: '#8C8C8C' }}>
                   {t('knowledgeUploadCardSub')}
                 </p>
               </div>
 
               {selectedUploadFile && (
-                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                <span
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border"
+                  style={{
+                    backgroundColor: '#F2EFE9',
+                    color: '#262626',
+                    borderColor: '#BFBFBD',
+                  }}
+                >
                   {t('knowledgeDropzoneSelected')
                     .replace('{name}', selectedUploadFile.name)
                     .replace('{size}', (selectedUploadFile.size / 1024).toFixed(1))}
@@ -1100,11 +1047,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   }}
                   onClick={() => fileInputRef.current?.click()}
                   className={`md:col-span-2 p-4 rounded-xl border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-1.5 ${
-                    isDragOver
-                      ? 'border-indigo-500 bg-indigo-50/50'
-                      : selectedUploadFile
-                      ? 'border-emerald-500 bg-emerald-50/30'
-                      : 'border-stone-300 hover:border-stone-400 bg-stone-50/50'
+                    isDragOver || selectedUploadFile
+                      ? 'border-[#262626] bg-[#F2EFE9]/70'
+                      : 'border-[#BFBFBD] hover:border-[#8C8C8C] bg-[#FAF9F6]'
                   }`}
                 >
                   <input
@@ -1120,35 +1065,36 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   />
 
                   {selectedUploadFile ? (
-                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div className="flex items-center gap-2 text-xs font-bold" style={{ color: '#262626' }}>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: '#262626' }} />
                       <span>
                         {selectedUploadFile.name} ({(selectedUploadFile.size / 1024).toFixed(1)} KB) {t('knowledgeDropzoneReselect')}
                       </span>
                     </div>
                   ) : (
                     <>
-                      <UploadCloud className="w-6 h-6 text-stone-400" />
-                      <div className="text-xs font-bold text-stone-800">
+                      <UploadCloud className="w-6 h-6" style={{ color: '#8C8C8C' }} />
+                      <div className="text-xs font-bold" style={{ color: '#262626' }}>
                         {t('knowledgeDropzonePrompt')}
-                      </div>
-                      <div className="text-[10px] text-stone-500">
-                        {t('knowledgeDropzoneHint')}
                       </div>
                     </>
                   )}
                 </div>
 
                 {/* Category & Action Button */}
-                <div className="flex flex-col justify-between gap-3 p-3 rounded-xl border bg-stone-50" style={{ borderColor: '#E9E5DC' }}>
+                <div
+                  className="flex flex-col justify-between gap-3 p-3 rounded-xl border"
+                  style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+                >
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-700 mb-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#262626' }}>
                       {t('knowledgeLabelCategory')}
                     </label>
                     <select
                       value={uploadCategory}
                       onChange={(e) => setUploadCategory(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-xs font-bold text-stone-900 focus:outline-none cursor-pointer"
+                      className="w-full px-3 py-2 bg-white border rounded-lg text-xs font-semibold focus:outline-none cursor-pointer"
+                      style={{ borderColor: '#BFBFBD', color: '#262626' }}
                     >
                       <option value="facilities">{t('knowledgeOptFacilities')}</option>
                       <option value="dining">{t('knowledgeOptDining')}</option>
@@ -1161,7 +1107,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <button
                     type="submit"
                     disabled={isUploading || !selectedUploadFile}
-                    className="w-full py-2.5 px-4 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-stone-800"
+                    className="w-full py-2.5 px-4 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
                     style={{
                       backgroundColor: '#262626',
                       color: '#F2EFE9',
@@ -1189,15 +1135,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             className="rounded-xl border overflow-hidden shadow-none bg-white"
             style={{ borderColor: '#BFBFBD' }}
           >
-            <div className="p-3 border-b flex items-center justify-between" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
-              <div className="flex items-center gap-2">
-                <Database className="w-4 h-4" style={{ color: '#262626' }} />
-                <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
-                  {t('knowledgeActiveFilesTitle').replace('{count}', sources.length)}
-                </span>
-              </div>
-              <span className="text-[10px] font-mono text-stone-500">
-                {t('knowledgeStoragePathHint')}
+            <div className="py-3 px-4 border-b flex items-center justify-between" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
+              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                {t('knowledgeActiveFilesTitle').replace('{count}', sources.length)}
               </span>
             </div>
 
@@ -1218,7 +1158,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     <th className="py-2.5 px-3 text-center w-36">{t('knowledgeColStorage')}</th>
                     <th className="py-2.5 px-3 text-center w-40">{t('knowledgeColUpdated')}</th>
                     <th className="py-2.5 px-3 text-center w-28">{t('knowledgeColStatus')}</th>
-                    <th className="py-2.5 px-4 text-right w-28">{t('knowledgeColActions')}</th>
+                    <th className="py-2.5 px-4 text-right w-48 whitespace-nowrap">{t('knowledgeColActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
@@ -1237,55 +1177,85 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       >
                         <td className="py-2.5 px-4 font-mono font-bold text-xs" style={{ color: '#262626' }}>
                           <div className="flex items-center gap-2">
-                            <FileCode className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            <FileCode className="w-3.5 h-3.5 shrink-0" style={{ color: '#8C8C8C' }} />
                             <span className="truncate max-w-md">{src.filename}</span>
-                            {(src.language === 'vi' || src.filename.includes('_vi')) ? (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                {t('knowledgeBadgeVI')}
-                              </span>
-                            ) : (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                                {t('knowledgeBadgeEN')}
-                              </span>
-                            )}
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-sans font-medium border shrink-0"
+                              style={{
+                                backgroundColor: '#F2EFE9',
+                                color: '#262626',
+                                borderColor: '#BFBFBD',
+                              }}
+                            >
+                              {(src.language === 'vi' || src.filename.includes('_vi'))
+                                ? t('knowledgeBadgeVI')
+                                : t('knowledgeBadgeEN')}
+                            </span>
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-stone-100 text-stone-700 uppercase">
+                          <span
+                            className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold border uppercase inline-block"
+                            style={{
+                              backgroundColor: '#F2EFE9',
+                              color: '#262626',
+                              borderColor: '#BFBFBD',
+                            }}
+                          >
                             {src.file_type || src.format || 'MD'}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[11px] text-stone-600">
+                        <td className="py-2.5 px-3 text-center font-mono text-[11px]" style={{ color: '#262626' }}>
                           {src.file_size_kb || 0} KB
                         </td>
-                        <td className="py-2.5 px-3 text-center text-[11px] font-semibold text-stone-600">
+                        <td className="py-2.5 px-3 text-center text-[11px] font-medium" style={{ color: '#8C8C8C' }}>
                           {src.source_type || 'Knowledge Vault'}
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[10px] text-stone-500">
+                        <td className="py-2.5 px-3 text-center font-mono text-[10px]" style={{ color: '#8C8C8C' }}>
                           {src.last_modified || '2026-10-20 07:11'}
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                            <Check className="w-3 h-3" /> Synced
+                          <span
+                            className="px-2 py-0.5 rounded text-[10px] font-semibold border inline-flex items-center justify-center whitespace-nowrap"
+                            style={{
+                              backgroundColor: '#E9E5DC',
+                              color: '#262626',
+                              borderColor: '#BFBFBD',
+                            }}
+                          >
+                            {t('knowledgeStatusSynced')}
                           </span>
                         </td>
-                        <td className="py-2.5 px-4 text-right">
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
-                              onClick={() => handleOpenSourceEditor(src)}
-                              className="px-2 py-1 rounded text-xs font-medium border cursor-pointer hover:bg-stone-100 transition-all flex items-center gap-1"
+                              type="button"
+                              onClick={() => handleOpenSourceEditor(src, 'preview')}
+                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] transition-all whitespace-nowrap"
                               style={{
                                 backgroundColor: '#FFFFFF',
                                 borderColor: '#BFBFBD',
                                 color: '#262626',
                               }}
                             >
-                              <Edit2 className="w-3 h-3 text-indigo-600" />
-                              <span>{t('knowledgeBtnViewEdit')}</span>
+                              {t('knowledgeBtnView')}
                             </button>
                             <button
+                              type="button"
+                              onClick={() => handleOpenSourceEditor(src, 'table')}
+                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] transition-all whitespace-nowrap"
+                              style={{
+                                backgroundColor: '#FFFFFF',
+                                borderColor: '#BFBFBD',
+                                color: '#262626',
+                              }}
+                            >
+                              {t('knowledgeBtnEdit')}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleDeleteSourceFile(src.filename)}
-                              className="p-1 rounded text-xs font-medium border cursor-pointer hover:bg-red-50 hover:border-red-300 hover:text-red-700 transition-all"
+                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] hover:text-[#262626] transition-all whitespace-nowrap"
                               style={{
                                 backgroundColor: '#FFFFFF',
                                 borderColor: '#BFBFBD',
@@ -1293,7 +1263,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                               }}
                               title={t('knowledgeDeleteFileTooltip')}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              {t('knowledgeBtnDelete')}
                             </button>
                           </div>
                         </td>
@@ -1313,62 +1283,34 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {currentTab === 'scenarios' && (
         <div className="p-5 space-y-3.5">
           {/* SEARCH & CATEGORY FILTERS TOOLBAR */}
-          <div
-            className="p-2.5 rounded-xl border flex flex-col md:flex-row items-center justify-between gap-3"
-            style={{
-              backgroundColor: '#E9E5DC',
-              borderColor: '#BFBFBD',
-            }}
-          >
-            {/* Search Input */}
-            <div className="w-full md:w-80 relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-stone-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('knowledgeSearchScenarioPlaceholder')}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
-                }}
-              />
-            </div>
-
-            {/* Category Tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {['All', 'facility', 'faq', 'greeting', 'service', 'chitchat'].map((cat) => {
-                const isSelected = categoryFilter === cat;
-                const label = cat === 'All' ? t('all') : getCategoryLabel(cat, isEN);
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setCategoryFilter(cat)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                    style={{
-                      backgroundColor: isSelected ? '#262626' : 'transparent',
-                      color: isSelected ? '#FFFFFF' : '#8C8C8C',
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Fast-Path Toggle */}
-            <button
-              onClick={() => setFastPathOnly(!fastPathOnly)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                fastPathOnly ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-[#BFBFBD] text-[#8C8C8C]'
-              }`}
-            >
-              <Zap className="w-3 h-3" />
-              <span>{t('knowledgeFastPathOnly')}</span>
-            </button>
-          </div>
+          <FilterBar search={
+            <FilterSearch
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
+              clearLabel={isEN ? 'Clear search' : 'Xóa từ khóa'}
+              placeholder={t('knowledgeSearchScenarioPlaceholder')}
+            />
+          }>
+            <FilterMultiChoices
+              label={t('knowledgeLabelCategory')}
+              allLabel={t('all')}
+              values={categoryFilters}
+              options={['facility', 'faq', 'greeting', 'service', 'chitchat'].map((cat) => ({
+                value: cat,
+                label: getCategoryLabel(cat, isEN),
+              }))}
+              onChange={setCategoryFilters}
+            />
+            <FilterButton active={fastPathOnly} onClick={() => setFastPathOnly(!fastPathOnly)}>
+              {t('knowledgeFastPathOnly')}
+            </FilterButton>
+            {hasScenarioFilters && (
+              <FilterClearButton onClick={handleClearScenarioFilters}>
+                {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
+              </FilterClearButton>
+            )}
+          </FilterBar>
 
           {/* SCENARIOS TABLE */}
           <div
@@ -1683,9 +1625,6 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b pb-3 gap-3" style={{ borderColor: '#BFBFBD' }}>
               <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-700 shrink-0">
-                  <FileCode className="w-4 h-4" />
-                </div>
                 {editingSourceFile.isNew ? (
                   <div className="flex-1 max-w-sm">
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-600 mb-0.5">
@@ -1696,7 +1635,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       value={newSourceFileName}
                       onChange={(e) => setNewSourceFileName(e.target.value)}
                       placeholder={t('knowledgeModalNewFilePlaceholder')}
-                      className="w-full px-2.5 py-1 bg-white border border-stone-300 rounded-lg text-xs font-mono font-bold text-stone-900 focus:outline-none focus:border-indigo-600 shadow-2xs"
+                      className="w-full px-2.5 py-1 bg-white border rounded-lg text-xs font-mono font-bold text-stone-900 focus:outline-none shadow-2xs"
+                      style={{ borderColor: '#BFBFBD' }}
                     />
                   </div>
                 ) : (
@@ -1705,17 +1645,20 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       <h3 className="text-sm font-bold truncate" style={{ color: '#262626' }}>
                         {t('knowledgeModalEditFileTitle').replace('{filename}', editingSourceFile.filename)}
                       </h3>
-                      {(editingSourceFile.language === 'vi' || editingSourceFile.filename?.includes('_vi')) ? (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          {t('knowledgeBadgeVI')}
-                        </span>
-                      ) : (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                          {t('knowledgeBadgeEN')}
-                        </span>
-                      )}
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[10px] font-sans font-medium border shrink-0"
+                        style={{
+                          backgroundColor: '#F2EFE9',
+                          color: '#262626',
+                          borderColor: '#BFBFBD',
+                        }}
+                      >
+                        {(editingSourceFile.language === 'vi' || editingSourceFile.filename?.includes('_vi'))
+                          ? t('knowledgeBadgeVI')
+                          : t('knowledgeBadgeEN')}
+                      </span>
                     </div>
-                    <p className="text-[10px] text-stone-500 truncate">
+                    <p className="text-[10px] truncate" style={{ color: '#8C8C8C' }}>
                       {t('knowledgeModalEditFileSub')}
                     </p>
                   </div>
@@ -1745,11 +1688,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     return (
                       <button
                         type="button"
-                        onClick={() => handleOpenSourceEditor(targetFile)}
-                        className="px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-stone-100 flex items-center gap-1.5 transition-colors bg-stone-50 text-stone-700 shadow-2xs"
+                        onClick={() => handleOpenSourceEditor(targetFile, editorModeTab)}
+                        className="px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2EFE9] flex items-center gap-1.5 transition-colors"
+                        style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
                         title={isVI ? t('knowledgeSwitchToPairEN') : t('knowledgeSwitchToPairVI')}
                       >
-                        <Languages className="w-3.5 h-3.5 text-indigo-600" />
+                        <Languages className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
                         <span className="hidden sm:inline">
                           {isVI ? t('knowledgeSwitchToPairEN') : t('knowledgeSwitchToPairVI')}
                         </span>
@@ -1758,17 +1702,17 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   })()
                 )}
 
-                <div className="flex items-center gap-1 p-0.5 rounded-lg border bg-stone-100" style={{ borderColor: '#BFBFBD' }}>
+                <div className="flex items-center gap-1 p-0.5 rounded-lg border" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
                   <button
                     type="button"
                     onClick={() => setEditorModeTab('table')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       editorModeTab === 'table'
-                        ? 'bg-stone-900 text-white shadow-xs'
-                        : 'text-stone-600 hover:text-stone-900'
+                        ? 'bg-[#262626] text-[#F2EFE9] shadow-xs'
+                        : 'text-[#8C8C8C] hover:text-[#262626]'
                     }`}
                   >
-                    <TableIcon className="w-3.5 h-3.5 text-emerald-400" />
+                    <TableIcon className="w-3.5 h-3.5" />
                     <span>{t('knowledgeModalTabTable')}</span>
                   </button>
                   <button
@@ -1776,11 +1720,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     onClick={() => setEditorModeTab('edit')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       editorModeTab === 'edit'
-                        ? 'bg-stone-900 text-white shadow-xs'
-                        : 'text-stone-600 hover:text-stone-900'
+                        ? 'bg-[#262626] text-[#F2EFE9] shadow-xs'
+                        : 'text-[#8C8C8C] hover:text-[#262626]'
                     }`}
                   >
-                    <FileCode className="w-3.5 h-3.5 text-indigo-400" />
+                    <FileCode className="w-3.5 h-3.5" />
                     <span>{t('knowledgeModalTabEdit')}</span>
                   </button>
                   <button
@@ -1788,11 +1732,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     onClick={() => setEditorModeTab('preview')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       editorModeTab === 'preview'
-                        ? 'bg-stone-900 text-white shadow-xs'
-                        : 'text-stone-600 hover:text-stone-900'
+                        ? 'bg-[#262626] text-[#F2EFE9] shadow-xs'
+                        : 'text-[#8C8C8C] hover:text-[#262626]'
                     }`}
                   >
-                    <Eye className="w-3.5 h-3.5 text-amber-400" />
+                    <Eye className="w-3.5 h-3.5" />
                     <span>{t('knowledgeModalTabPreview')}</span>
                   </button>
                 </div>
@@ -2500,10 +2444,7 @@ Tài liệu cung cấp thông tin tra cứu cho Robot Concierge và khách lưu 
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-3 border-t bg-stone-50 flex items-center justify-between shrink-0" style={{ borderColor: '#E9E5DC' }}>
-              <div className="text-[11px] text-stone-500 font-mono">
-                {isEN ? 'Saved in backend/knowledge_vault/' : 'Tài liệu được lưu tại backend/knowledge_vault/'}
-              </div>
+            <div className="px-6 py-3 border-t bg-stone-50 flex items-center justify-end shrink-0" style={{ borderColor: '#E9E5DC' }}>
               <div className="flex items-center gap-2">
                 <button
                   type="button"

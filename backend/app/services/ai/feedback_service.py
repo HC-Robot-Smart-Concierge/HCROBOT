@@ -62,19 +62,20 @@ async def submit_guest_feedback(db: AsyncSession, fb_in: FeedbackCreate) -> Feed
                 type="UrgentAlert",
             )
 
-            # Đồng thời cảnh báo tới bộ phận Lễ tân (Reception)
-            await create_department_notification(
-                db=db,
-                department="Reception",
-                title=f"[CẢNH BÁO] Đánh giá thấp ({room_label}) - {new_fb.rating} Sao",
-                description=(
-                    f"Khách phản hồi {new_fb.rating}/5 sao về Robot Kiosk. "
-                    f"Session ID: {new_fb.chat_session_id}"
-                ),
-                request_id=new_fb.chat_session_id,
-                request_type="bad_feedback",
-                type="UrgentAlert",
-            )
+            # Đồng thời cảnh báo tới bộ phận Lễ tân (Reception) và Quản trị (Admin)
+            for target_dept in ("Reception", "Admin"):
+                await create_department_notification(
+                    db=db,
+                    department=target_dept,
+                    title=f"[CẢNH BÁO] Đánh giá thấp ({room_label}) - {new_fb.rating} Sao",
+                    description=(
+                        f"Khách phản hồi {new_fb.rating}/5 sao về Robot Kiosk. "
+                        f"Session ID: {new_fb.chat_session_id}"
+                    ),
+                    request_id=new_fb.chat_session_id,
+                    request_type="bad_feedback",
+                    type="UrgentAlert",
+                )
         except Exception as alert_err:
             logger.warning(f"[FeedbackService Service Recovery Alert Error] {alert_err}")
 

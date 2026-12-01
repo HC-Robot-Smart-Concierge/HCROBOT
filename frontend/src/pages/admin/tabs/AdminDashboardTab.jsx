@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
 import {
-  RotateCw,
   PieChart,
   ArrowUpRight,
   Activity,
@@ -17,7 +17,7 @@ import { buildDashboardReportHtml } from './adminDashboardReport';
 export { buildDashboardReportHtml } from './adminDashboardReport';
 
 export const AdminDashboardTab = ({
-  onNavigateToOperations = () => {},
+  onNavigateToOperations = () => { },
 }) => {
   const { t, language } = useLanguage();
   const [data, setData] = useState({
@@ -38,7 +38,6 @@ export const AdminDashboardTab = ({
       Concierge: 0,
       'F&B': 0,
       Kitchen: 0,
-      Housekeeping: 0,
       'Bell Services': 0,
       Maintenance: 0,
       Taxi: 0,
@@ -98,7 +97,6 @@ export const AdminDashboardTab = ({
       { id: 'Concierge', name: t('deptConcierge'), count: dist.Concierge || 0, color: '#334155' },
       { id: 'F&B', name: t('deptFB'), count: dist['F&B'] || 0, color: '#57534E' },
       { id: 'Kitchen', name: t('deptKitchen'), count: dist.Kitchen || 0, color: '#854D0E' },
-      { id: 'Housekeeping', name: t('deptHousekeeping'), count: dist.Housekeeping || 0, color: '#3F6212' },
       { id: 'Bell Services', name: t('deptBell'), count: dist['Bell Services'] || 0, color: '#78716C' },
       { id: 'Maintenance', name: t('deptMaintenance'), count: dist.Maintenance || 0, color: '#94A3B8' },
       { id: 'Taxi', name: t('deptTaxi'), count: dist.Taxi || 0, color: '#A8A29E' },
@@ -194,20 +192,7 @@ export const AdminDashboardTab = ({
             <span>{t('dashExportPdf')}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => loadData(reportPeriod)}
-            disabled={isLoading}
-            className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-all hover:bg-[#E9E5DC]/80 shrink-0 flex items-center gap-1.5"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>{isLoading ? t('dashRefreshing') : t('dashRefresh')}</span>
-          </button>
+          <RefreshButton onClick={() => loadData(reportPeriod)} loading={isLoading} />
         </div>
       </div>
 
@@ -226,14 +211,11 @@ export const AdminDashboardTab = ({
               </span>
               <MessageSquare className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="flex items-baseline gap-1.5 my-1.5">
+            <div className="flex items-baseline gap-1.5 mt-1.5">
               <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
                 {data.total_sessions}
               </span>
               <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardSessionsUnit')}</span>
-            </div>
-            <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
-              {t('dashCardSessionsMsg').replace('{count}', data.total_messages || 0)}
             </div>
           </div>
 
@@ -248,14 +230,11 @@ export const AdminDashboardTab = ({
               </span>
               <FileText className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="flex items-baseline gap-1.5 my-1.5">
+            <div className="flex items-baseline gap-1.5 mt-1.5">
               <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
                 {data.total_tasks}
               </span>
               <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardTasksUnit')}</span>
-            </div>
-            <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
-              {t('dashCardTasksActive').replace('{count}', data.active_tasks || 0)}
             </div>
           </div>
 
@@ -270,14 +249,11 @@ export const AdminDashboardTab = ({
               </span>
               <Users className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="flex items-baseline gap-1.5 my-1.5">
+            <div className="flex items-baseline gap-1.5 mt-1.5">
               <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
                 {data.total_staff}
               </span>
               <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardStaffUnit')}</span>
-            </div>
-            <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
-              {t('dashCardStaffActive').replace('{count}', deptEntries.length)}
             </div>
           </div>
 
@@ -292,14 +268,11 @@ export const AdminDashboardTab = ({
               </span>
               <Activity className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
             </div>
-            <div className="flex items-baseline gap-1.5 my-1.5">
+            <div className="flex items-baseline gap-1.5 mt-1.5">
               <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
                 {data.human_tasks}
               </span>
               <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardRateUnit').replace('{count}', data.total_tasks)}</span>
-            </div>
-            <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
-              {t('dashCardRateSub').replace('{count}', data.robot_assigned_tasks || 0).replace('{rate}', data.robot_rate || 0)}
             </div>
           </div>
         </div>

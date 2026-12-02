@@ -1,5 +1,7 @@
+import json
 import logging
 import uuid
+from pathlib import Path
 from typing import List, Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
@@ -13,6 +15,7 @@ from app.schemas.advertisement import (
     AdvertisementCreate,
     AdvertisementUpdate,
     AdvertisementPushRequest,
+    AdvertisementIdleSettings,
 )
 from app.services.cloudinary_service import cloudinary_service
 from app.services.notification_manager import NotificationConnectionManager
@@ -23,6 +26,58 @@ router = APIRouter()
 
 # Notification manager instance for broadcasting ad push events
 from app.api.v1.endpoints.operations.shared import notification_manager
+
+AD_SETTINGS_FILE = Path(__file__).resolve().parent / "data" / "advertisement_settings.json"
+
+
+def load_advertisement_settings() -> AdvertisementIdleSettings:
+    """Đọc cấu hình tự động phát quảng cáo khi rảnh từ file JSON."""
+    if not AD_SETTINGS_FILE.exists():
+        return AdvertisementIdleSettings()
+    try:
+        raw = json.loads(AD_SETTINGS_FILE.read_text(encoding="utf-8"))
+        return AdvertisementIdleSettings(**raw)
+    except Exception as exc:
+        logger.warning(f"Failed to load advertisement settings, using defaults: {exc}")
+        return AdvertisementIdleSettings()
+
+
+def save_advertisement_settings(settings: AdvertisementIdleSettings) -> AdvertisementIdleSettings:
+    """Lưu cấu hình tự động phát quảng cáo khi rảnh ra file JSON."""
+    AD_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    AD_SETTINGS_FILE.write_text(
+        json.dumps(settings.model_dump(), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return settings
+
+
+@router.get("/settings", response_model=AdvertisementIdleSettings, summary="Lấy cấu hình tự động phát quảng cáo khi rảnh")
+async def get_advertisement_settings():
+    """Trả về trạng thái bật/tắt và thời gian chờ không tương tác của quảng cáo."""
+    return load_advertisement_settings()
+
+
+@router.put("/settings", response_model=AdvertisementIdleSettings, summary="Cập nhật cấu hình tự động phát quảng cáo khi rảnh")
+async def update_advertisement_settings(payload: AdvertisementIdleSettings):
+    """Lưu cấu hình tự động phát quảng cáo và đồng bộ tức thì tới màn hình Robot qua WebSocket."""
+    try:
+        saved = save_advertisement_settings(payload)
+        await notification_manager.broadcast_to_department(
+            "All",
+            {
+                "type": "ADVERTISEMENT_SETTINGS_UPDATED",
+                "settings": saved.model_dump(),
+                "timestamp": datetime.utcnow().isoformat(),
+            },
+        )
+        return saved
+    except Exception as e:
+        logger.error(f"Error updating advertisement settings: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Lỗi cập nhật cấu hình quảng cáo: {str(e)}",
+        )
 
 
 @router.get("", response_model=List[AdvertisementResponse], summary="Lấy danh sách tất cả quảng cáo (Admin)")

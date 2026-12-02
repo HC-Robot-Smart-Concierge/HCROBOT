@@ -28,6 +28,8 @@ import {
   updateAdvertisement,
   deleteAdvertisement,
   pushAdvertisementToRobot,
+  fetchAdvertisementSettings,
+  updateAdvertisementSettings,
 } from '../../../services/advertisementApi';
 import { useLanguage } from '../../../context/LanguageContext';
 
@@ -198,15 +200,28 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   // Push state
   const [pushingAdId, setPushingAdId] = useState(null);
 
+  // Idle auto-ad settings
+  const [idleAutoEnabled, setIdleAutoEnabled] = useState(true);
+  const [idleTimeoutSeconds, setIdleTimeoutSeconds] = useState(60);
+  const [isSavingIdleSettings, setIsSavingIdleSettings] = useState(false);
+  const [idleSaveFeedback, setIdleSaveFeedback] = useState(null);
+
   const fileInputRef = useRef(null);
 
   const loadData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchAdvertisements();
+      const [data, settings] = await Promise.all([
+        fetchAdvertisements(),
+        fetchAdvertisementSettings().catch(() => null),
+      ]);
       if (Array.isArray(data)) {
         setAds(data);
+      }
+      if (settings && typeof settings === 'object') {
+        setIdleAutoEnabled(Boolean(settings.auto_standby_enabled));
+        setIdleTimeoutSeconds(Number(settings.idle_timeout_seconds) || 60);
       }
     } catch (err) {
       setError(err.message || t('adsNotifyLoadError'));
@@ -390,6 +405,42 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
     }
   };
 
+  const handleSaveIdleSettings = async (nextEnabled = idleAutoEnabled, nextSeconds = idleTimeoutSeconds) => {
+    const normalizedSeconds = Math.min(3600, Math.max(5, Number(nextSeconds) || 60));
+    setIsSavingIdleSettings(true);
+    setIdleSaveFeedback(null);
+    try {
+      const saved = await updateAdvertisementSettings({
+        auto_standby_enabled: Boolean(nextEnabled),
+        idle_timeout_seconds: normalizedSeconds,
+      });
+      setIdleAutoEnabled(Boolean(saved.auto_standby_enabled));
+      setIdleTimeoutSeconds(Number(saved.idle_timeout_seconds) || normalizedSeconds);
+      const isEn = language !== 'VI';
+      setIdleSaveFeedback({
+        type: 'success',
+        text: isEn ? 'Saved' : 'Đã lưu',
+      });
+      setTimeout(() => setIdleSaveFeedback(null), 3000);
+      onNotify(
+        isEn
+          ? saved.auto_standby_enabled
+            ? `Auto idle ads enabled (${saved.idle_timeout_seconds}s)`
+            : 'Auto idle ads disabled'
+          : saved.auto_standby_enabled
+          ? `Đã bật tự động phát quảng cáo sau ${saved.idle_timeout_seconds}s không tương tác`
+          : 'Đã tắt tự động phát quảng cáo khi không tương tác'
+      );
+    } catch (err) {
+      setIdleSaveFeedback({
+        type: 'error',
+        text: err.message || (language !== 'VI' ? 'Save failed' : 'Lưu thất bại'),
+      });
+    } finally {
+      setIsSavingIdleSettings(false);
+    }
+  };
+
   const handleOpenEdit = (ad) => {
     setEditingAd({ ...ad });
   };
@@ -510,6 +561,104 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
           <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
             <div className="text-[11px] font-bold" style={{ color: '#8C8C8C' }}>{t('adsCardImages')}</div>
             <div className="text-xl font-black mt-1" style={{ color: '#262626' }}>{totalImages}</div>
+          </div>
+        </div>
+
+        {/* Auto standby advertisement settings */}
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border bg-white shadow-2xs"
+          style={{ borderColor: '#BFBFBD' }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-lg shrink-0" style={{ backgroundColor: '#F2EFE9', color: '#262626' }}>
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold" style={{ color: '#262626' }}>
+                {language !== 'VI'
+                  ? 'Auto-play Ads on Idle Screen'
+                  : 'Tự động phát quảng cáo khi không tương tác'}
+              </div>
+              <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                {language !== 'VI'
+                  ? 'Show active ads automatically when the robot screen has no interaction'
+                  : 'Tự chuyển sang trình chiếu quảng cáo khi màn hình Robot không có tương tác'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={idleAutoEnabled}
+              disabled={isSavingIdleSettings}
+              onClick={() => {
+                const next = !idleAutoEnabled;
+                setIdleAutoEnabled(next);
+                handleSaveIdleSettings(next, idleTimeoutSeconds);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                idleAutoEnabled
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  : 'border-neutral-300 bg-neutral-100 text-neutral-600'
+              }`}
+            >
+              <span>
+                {idleAutoEnabled
+                  ? language !== 'VI' ? 'Enabled' : 'Đang Bật'
+                  : language !== 'VI' ? 'Disabled' : 'Đang Tắt'}
+              </span>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="ad-idle-timeout-input" className="text-xs font-semibold" style={{ color: '#555555' }}>
+                {language !== 'VI' ? 'After' : 'Sau'}
+              </label>
+              <input
+                id="ad-idle-timeout-input"
+                type="number"
+                min={5}
+                max={3600}
+                disabled={!idleAutoEnabled || isSavingIdleSettings}
+                value={idleTimeoutSeconds}
+                onChange={(e) => setIdleTimeoutSeconds(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && idleAutoEnabled && !isSavingIdleSettings) {
+                    handleSaveIdleSettings(idleAutoEnabled, idleTimeoutSeconds);
+                  }
+                }}
+                className="w-20 px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border focus:outline-none focus:ring-1 focus:ring-black disabled:opacity-50"
+                style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+              />
+              <span className="text-xs font-medium" style={{ color: '#8C8C8C' }}>
+                {language !== 'VI' ? 'sec' : 'giây'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={!idleAutoEnabled || isSavingIdleSettings}
+              onClick={() => handleSaveIdleSettings(idleAutoEnabled, idleTimeoutSeconds)}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-40"
+              style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+            >
+              {isSavingIdleSettings
+                ? language !== 'VI' ? 'Saving...' : 'Đang lưu...'
+                : language !== 'VI' ? 'Save' : 'Lưu'}
+            </button>
+
+            {idleSaveFeedback && (
+              <span
+                className={`text-xs font-semibold px-2 py-1 rounded-md ${
+                  idleSaveFeedback.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-red-50 text-red-700 border border-red-200'
+                }`}
+              >
+                {idleSaveFeedback.text}
+              </span>
+            )}
           </div>
         </div>
 

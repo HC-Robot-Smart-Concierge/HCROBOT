@@ -132,3 +132,40 @@ export async function pushAdvertisementToRobot(adId) {
     throw err;
   }
 }
+
+/**
+ * Lấy cấu hình tự động phát quảng cáo khi không tương tác
+ */
+export async function fetchAdvertisementSettings() {
+  try {
+    const res = await fetch(`${API_BASE}/settings`);
+    if (!res.ok) {
+      throw new Error(`Lỗi tải cấu hình quảng cáo: ${res.statusText}`);
+    }
+    return await res.json();
+  } catch (err) {
+    console.error('fetchAdvertisementSettings error:', err);
+    throw err;
+  }
+}
+
+/**
+ * Cập nhật cấu hình tự động phát quảng cáo khi không tương tác
+ */
+export async function updateAdvertisementSettings(payload) {
+  try {
+    const res = await fetch(`${API_BASE}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errorJson = await res.json().catch(() => ({}));
+      throw new Error(errorJson.detail || 'Lỗi cập nhật cấu hình quảng cáo');
+    }
+    return await res.json();
+  } catch (err) {
+    console.error('updateAdvertisementSettings error:', err);
+    throw err;
+  }
+}

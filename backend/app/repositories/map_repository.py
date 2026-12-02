@@ -1,6 +1,6 @@
 from typing import Optional, List, Sequence, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 
 from app.models.workflow import RobotWaypoint, RobotZone
 from app.repositories.base import BaseRepository
@@ -9,11 +9,28 @@ from app.repositories.base import BaseRepository
 # ID map cũ của CSDL; chúng thuộc về map SLAM gốc layout2.
 LEGACY_MAP_ID = "layout2"
 LEGACY_MAP_ALIASES = ("MAP-01", "MAP-LOBBY-01")
+SIMULATOR_MAP_ID = "simulator-lobby"
+SIMULATOR_LANDMARK_IDS = (
+    "ROBOT_STANDBY", "CHARGER_STATION", "MAIN_ENTRANCE", "FRONT_DESK",
+    "STAFF_ONLY", "ELEVATOR", "RESTROOMS", "STAIRS", "LOBBY_LOUNGE",
+)
+SIMULATOR_DEFAULT_ZONE_IDS = ("zone-keepout-staff", "zone-speed-frontdesk", "zone-nostop-doorway")
 
 
-def _map_filter(column, map_id: str):
+def _map_filter(model, map_id: str):
+    column = model.map_id
+    # The simulator used unscoped rows before it had a map ID.
+    if model is RobotWaypoint:
+        legacy_simulator_id = or_(
+            model.id.in_(SIMULATOR_LANDMARK_IDS),
+            and_(model.id.like("wp-%"), ~model.id.like("wp-%-%"), model.floor == "Sảnh Tầng 1"),
+        )
+    else:
+        legacy_simulator_id = or_(model.id.in_(SIMULATOR_DEFAULT_ZONE_IDS), model.id.startswith("zone_", autoescape=True))
+    if map_id == SIMULATOR_MAP_ID:
+        return or_(column == map_id, and_(column.is_(None), legacy_simulator_id))
     if map_id == LEGACY_MAP_ID:
-        return or_(column == map_id, column.is_(None), column.in_(LEGACY_MAP_ALIASES))
+        return or_(column == map_id, and_(column.is_(None), ~legacy_simulator_id), column.in_(LEGACY_MAP_ALIASES))
     return column == map_id
 
 
@@ -29,9 +46,9 @@ class MapRepository(BaseRepository[RobotWaypoint]):
 
     async def list_waypoints(self, map_id: Optional[str] = None) -> Sequence[RobotWaypoint]:
         """Fetch waypoints ordered by creation time (all maps when map_id is None)."""
-        stmt = select(RobotWaypoint).order_by(RobotWaypoint.created_at)
+        stmt = select(RobotWaypoint).order_by(RobotWaypoint.created_at, RobotWaypoint.id)
         if map_id:
-            stmt = stmt.where(_map_filter(RobotWaypoint.map_id, map_id))
+            stmt = stmt.where(_map_filter(RobotWaypoint, map_id))
         res = await self.db.execute(stmt)
         return res.scalars().all()
 
@@ -100,7 +117,7 @@ class MapRepository(BaseRepository[RobotWaypoint]):
         """Fetch functional zones ordered by creation time (all maps when map_id is None)."""
         stmt = select(RobotZone).order_by(RobotZone.created_at)
         if map_id:
-            stmt = stmt.where(_map_filter(RobotZone.map_id, map_id))
+            stmt = stmt.where(_map_filter(RobotZone, map_id))
         res = await self.db.execute(stmt)
         return res.scalars().all()
 

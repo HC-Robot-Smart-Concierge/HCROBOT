@@ -12,7 +12,7 @@ from app.models.directive import ManagementDirective, ManageDirective
 from app.models.support import HumanSupportSession
 from app.models.chat_session import ChatSession, ChatMessage
 from app.models.logging import LogEvent, AuditLog, LogLevelEnum, LogCategoryEnum, ActorTypeEnum
-from app.models.notification import Notification
+from app.models.notification import Notification, NotificationUserState
 from app.models.hotel import Hotel, Floor, Room, Amenity, Facility, Event
 from app.models.map import Zone, Endpoint, EndpointGroup, EndpointGroupMember
 from app.models.menu import Menu, MenuItem, FoodItem
@@ -54,6 +54,7 @@ __all__ = [
     "LogCategoryEnum",
     "ActorTypeEnum",
     "Notification",
+    "NotificationUserState",
     "Hotel",
     "Floor",
     "Room",

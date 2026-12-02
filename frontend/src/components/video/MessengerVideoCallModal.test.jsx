@@ -418,12 +418,14 @@ describe('Video Call Auto-Translate & TTS Pipeline (Staff ⇄ Robot)', () => {
 
       // Staff STT luôn bị khóa ở 'vi-VN'
       expect(modalCode).toMatch(/role === 'staff'\)\s*\{\s*listenLang = 'vi-VN'/);
-      // Chuẩn đàm thoại Voice Bot 1.000ms
-      expect(modalCode).toContain('STAFF_CONVERSATIONAL_SILENCE_MS = 1000');
+      // Chuẩn đàm thoại Voice Bot 750ms
+      expect(modalCode).toContain('STAFF_CONVERSATIONAL_SILENCE_MS = 750');
       // Slicing bằng turnStartIndexRef để chống cộng dồn các lượt nói riêng biệt
       expect(modalCode).toContain('turnStartIndexRef.current = currentResultsLen');
       // Chặn xung đột kép giữa Web Speech API và backend Audio Adapter
-      expect(modalCode).toContain("role === 'staff' && speechRecognitionRef.current && !speechRecognitionRef.current._hasPermError");
+      expect(modalCode).toMatch(
+        /role === 'staff'\s*&&\s*speechRecognitionRef\.current\s*&&\s*!speechRecognitionRef\.current\._hasPermError/,
+      );
       // Dọn dẹp bộ đếm khi tắt mic
       expect(modalCode).toContain('staffTurnEpochRef.current += 1');
       expect(modalCode).toContain('turnStartIndexRef.current = 0');

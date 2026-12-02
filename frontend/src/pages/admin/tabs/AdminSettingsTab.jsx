@@ -1,5 +1,7 @@
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState } from 'react';
-import { Sparkles, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import {
   SETTINGS_STORAGE_KEY,
   DEFAULT_SETTINGS,
@@ -7,15 +9,12 @@ import {
 } from './settings/settingsConstants';
 import { GeneralSection } from './settings/GeneralSection';
 import { SecuritySection } from './settings/SecuritySection';
-import { NotificationsSection } from './settings/NotificationsSection';
-import { IntegrationsSection } from './settings/IntegrationsSection';
-import { AdvancedSection } from './settings/AdvancedSection';
-import { ResetSettingsModal } from './settings/ResetSettingsModal';
 import { useLanguage } from '../../../context/LanguageContext';
 
 export const AdminSettingsTab = ({ currentUser = {} }) => {
-  const { t } = useLanguage();
-  const [activeSubTab, setActiveSubTab] = useState('general'); // 'general' | 'security' | 'notifications' | 'integrations' | 'advanced'
+  const { language, t } = useLanguage();
+  const isEN = language === 'EN';
+  const [activeSubTab, setActiveSubTab] = useState('general');
   const [settings, setSettings] = useState(() => {
     try {
       const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -27,15 +26,7 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
 
   const [initialSettings, setInitialSettings] = useState(() => settings);
   const [isSaving, setIsSaving] = useState(false);
-  const [toastMessage, setToastMessage] = useState(null);
-  const [showPmsKey, setShowPmsKey] = useState(false);
-  const [isTestingPms, setIsTestingPms] = useState(false);
-  const [showResetModal, setShowResetModal] = useState(false);
-
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const [toastMessage, showToast, dismissToast] = useTemporaryNotification();
 
   const handleSave = (e) => {
     if (e) e.preventDefault();
@@ -50,37 +41,12 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
 
   const handleDiscard = () => {
     setSettings(initialSettings);
-    showToast('Unsaved changes discarded.');
-  };
-
-  const handleTestPmsConnection = () => {
-    setIsTestingPms(true);
-    setTimeout(() => {
-      setIsTestingPms(false);
-      showToast('✅ PMS Oracle OPERA Cloud connection: 200 OK (Latency 42ms)');
-    }, 1000);
-  };
-
-  const handleClearMapCache = () => {
-    showToast('🧹 SLAM map cache cleared. Robot is reloading floor map.');
-  };
-
-  const handleFactoryReset = () => {
-    setSettings(DEFAULT_SETTINGS);
-    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(DEFAULT_SETTINGS));
-    setShowResetModal(false);
-    showToast('⚠️ All settings restored to manufacturer defaults.');
+    showToast(isEN ? 'Unsaved changes discarded.' : 'Đã hoàn tác các thay đổi chưa lưu.');
   };
 
   return (
-    <div className="w-full min-h-full flex flex-col pb-4 font-sans select-none" style={{ color: '#262626' }}>
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#262626] text-[#F2EFE9] px-4 py-2.5 rounded-xl shadow-2xl border border-[#BFBFBD] flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <Sparkles className="w-4 h-4 text-emerald-400" />
-          <span className="text-xs font-bold">{toastMessage}</span>
-        </div>
-      )}
+    <div className="w-full min-h-full flex flex-col pb-6 font-sans select-none" style={{ color: '#262626' }}>
+      <ToastNotification message={toastMessage} onClose={dismissToast} />
 
       {/* 1. Header Section - seamlessly aligned with sidebar brand header */}
       <div
@@ -95,98 +61,76 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
             {t('settingsSubtitle')}
           </p>
         </div>
+
+        {/* Settings Sub-Tab Switcher */}
+        <div
+          className="flex items-center p-0.5 rounded-xl border shrink-0"
+          style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+        >
+          {SUB_TABS.map((tab) => {
+            const isActive = activeSubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveSubTab(tab.id)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: isActive ? '#262626' : 'transparent',
+                  color: isActive ? '#FFFFFF' : '#8C8C8C',
+                }}
+              >
+                {t(tab.labelKey)}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="p-4 space-y-4">
+      <div className="p-5 space-y-4">
+        {/* 2. Section Content based on Active Sub-Tab */}
+        {activeSubTab === 'general' && (
+          <GeneralSection settings={settings} setSettings={setSettings} />
+        )}
 
-      {/* 2. Top Sub-Tabs Navigation (Matching the 5 sub-tabs from Figma design) */}
-      <div className="border-b border-stone-200 flex items-center gap-1 overflow-x-auto">
-        {SUB_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeSubTab === tab.id;
-          return (
+        {activeSubTab === 'security' && (
+          <SecuritySection
+            showToast={showToast}
+            currentUser={currentUser}
+          />
+        )}
+
+        {/* 3. Bottom Action Bar (General section only) */}
+        {activeSubTab === 'general' && (
+          <div className="pt-4 border-t flex items-center justify-end gap-2.5" style={{ borderColor: '#BFBFBD' }}>
             <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                isActive
-                  ? 'border-indigo-600 text-indigo-600 bg-indigo-50/40 rounded-t-xl'
-                  : 'border-transparent text-stone-500 hover:text-stone-900 hover:bg-stone-100/60 rounded-t-xl'
-              }`}
+              type="button"
+              onClick={handleDiscard}
+              className="px-4 py-2 rounded-xl border font-semibold text-xs transition-all cursor-pointer hover:bg-[#E9E5DC]"
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderColor: '#BFBFBD',
+                color: '#262626',
+              }}
             >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-indigo-600' : 'text-stone-400'}`} />
-              <span>{tab.label}</span>
+              {t('settingsDiscard')}
             </button>
-          );
-        })}
-      </div>
 
-      {/* 3. Section Content based on Active Sub-Tab */}
-      {activeSubTab === 'general' && (
-        <GeneralSection settings={settings} setSettings={setSettings} />
-      )}
-
-      {activeSubTab === 'security' && (
-        <SecuritySection
-          settings={settings}
-          setSettings={setSettings}
-          showToast={showToast}
-          currentUser={currentUser}
-        />
-      )}
-
-      {activeSubTab === 'notifications' && (
-        <NotificationsSection settings={settings} setSettings={setSettings} />
-      )}
-
-      {activeSubTab === 'integrations' && (
-        <IntegrationsSection
-          settings={settings}
-          setSettings={setSettings}
-          showPmsKey={showPmsKey}
-          setShowPmsKey={setShowPmsKey}
-          isTestingPms={isTestingPms}
-          handleTestPmsConnection={handleTestPmsConnection}
-        />
-      )}
-
-      {activeSubTab === 'advanced' && (
-        <AdvancedSection
-          settings={settings}
-          setSettings={setSettings}
-          showToast={showToast}
-          handleClearMapCache={handleClearMapCache}
-          setShowResetModal={setShowResetModal}
-        />
-      )}
-
-      {/* 4. Bottom Persistent Action Bar across all sub-tabs */}
-      <div className="pt-4 border-t border-stone-200 flex items-center justify-end gap-3">
-        <button
-          type="button"
-          onClick={handleDiscard}
-          className="px-5 py-2.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 font-bold text-xs transition-all shadow-sm cursor-pointer"
-        >
-          {t('settingsDiscard')}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={isSaving}
-          className="px-6 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs shadow-md flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
-        >
-          <Save className="w-3.5 h-3.5 text-indigo-400" />
-          <span>{isSaving ? 'Saving...' : t('settingsSave')}</span>
-        </button>
-      </div>
-
-      {/* 5. MODAL: FACTORY RESET CONFIRMATION */}
-      <ResetSettingsModal
-        showResetModal={showResetModal}
-        setShowResetModal={setShowResetModal}
-        handleFactoryReset={handleFactoryReset}
-      />
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving}
+              className="px-5 py-2 rounded-xl font-semibold text-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 hover:opacity-90"
+              style={{
+                backgroundColor: '#262626',
+                color: '#F2EFE9',
+              }}
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSaving ? (isEN ? 'Saving...' : 'Đang lưu...') : t('settingsSave')}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

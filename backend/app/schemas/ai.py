@@ -1,5 +1,6 @@
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ChatRequest(BaseModel):
@@ -146,6 +147,14 @@ class FeedbackResponse(BaseModel):
     comment: Optional[str] = None
     guest_name: Optional[str] = None
     room_number: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    @field_validator("created_at", mode="after")
+    @classmethod
+    def ensure_utc_created_at(cls, value: Optional[datetime]) -> Optional[datetime]:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -157,6 +166,7 @@ class QuickTranslateRequest(BaseModel):
     session_id: Optional[str] = Field(None, description="Mã phiên cuộc gọi video")
     sender_role: Optional[str] = Field("guest", description="Vai trò người nói: 'guest' hoặc 'staff'")
     with_audio: Optional[bool] = Field(True, description="Tự động tổng hợp âm thanh giọng đọc TTS nếu cần dịch")
+    context: Optional[List[str]] = Field(None, description="2-3 câu thoại gần nhất để dịch đúng ngữ cảnh khách sạn")
 
 
 class QuickTranslateResponse(BaseModel):

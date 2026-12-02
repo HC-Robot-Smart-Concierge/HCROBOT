@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
 import {
-  Search,
+  FilterBar,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterMultiSelect,
+  FilterSearch,
+} from '../../../components/common/FilterBar';
+import {
   PlusCircle,
   Clock,
   CheckCircle2,
@@ -23,20 +30,14 @@ import {
   fetchAdminTaskDetail,
   fetchStaffRoster,
 } from '../../../services/operationsApi';
-import { AdminHumanSupportView } from './AdminHumanSupportView';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 
 export const AdminOperationsTab = ({
   currentUser,
   onNotify = () => {},
-  subTabProp,
-  onSelectSubTab,
 }) => {
   const { t, language } = useLanguage();
-  const [localSubTab, setLocalSubTab] = useState('requests');
-  const subTab = subTabProp || localSubTab;
-  const setSubTab = onSelectSubTab || setLocalSubTab;
 
   const [tasks, setTasks] = useState([]);
   const [staffList, setStaffList] = useState([]);
@@ -50,11 +51,10 @@ export const AdminOperationsTab = ({
     maintenance_count: 0,
     concierge_count: 0,
     taxi_count: 0,
-    directives_count: 0,
   });
 
-  const [deptFilter, setDeptFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [deptFilters, setDeptFilters] = useState([]);
+  const [statusFilters, setStatusFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -73,7 +73,7 @@ export const AdminOperationsTab = ({
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [deptFilter, statusFilter, searchQuery]);
+  }, [deptFilters, statusFilters, searchQuery]);
 
   const paginatedTasks = tasks.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
@@ -89,14 +89,17 @@ export const AdminOperationsTab = ({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const loadData = async () => {
+  const loadData = async (overrides = {}) => {
     setIsLoading(true);
+    const effectiveDepts = overrides.department !== undefined ? overrides.department : deptFilters;
+    const effectiveStatuses = overrides.status !== undefined ? overrides.status : statusFilters;
+    const effectiveSearch = overrides.search !== undefined ? overrides.search : searchQuery;
     try {
       const [tasksData, summaryData, rosterData] = await Promise.all([
         fetchAdminTasks({
-          department: deptFilter,
-          status: statusFilter,
-          search: searchQuery,
+          department: effectiveDepts.length > 0 ? effectiveDepts : 'All',
+          status: effectiveStatuses.length > 0 ? effectiveStatuses : 'All',
+          search: effectiveSearch,
         }),
         fetchAdminSummary(),
         fetchStaffRoster(),
@@ -120,11 +123,25 @@ export const AdminOperationsTab = ({
 
   useEffect(() => {
     loadData();
-  }, [deptFilter, statusFilter]);
+  }, [deptFilters, statusFilters]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     loadData();
+  };
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || statusFilters.length > 0 || deptFilters.length > 0
+  );
+
+  const handleClearFilters = () => {
+    const onlySearchChanged = deptFilters.length === 0 && statusFilters.length === 0 && Boolean(searchQuery);
+    setSearchQuery('');
+    setStatusFilters([]);
+    setDeptFilters([]);
+    if (onlySearchChanged) {
+      loadData({ department: [], status: [], search: '' });
+    }
   };
 
   const handleStatusChange = async (ticketId, nextStatus) => {
@@ -218,31 +235,20 @@ export const AdminOperationsTab = ({
     }
   };
 
-  const deptList = [
-    { id: 'All', label: language === 'VI' ? 'Tất cả' : 'All', count: summary.all_count },
-    { id: 'Reception', label: language === 'VI' ? 'Lễ tân' : 'Reception', count: summary.reception_count },
-    { id: 'F&B', label: language === 'VI' ? 'Phục vụ phòng' : 'Room Service', count: summary.room_service_count },
-    { id: 'Bell Services', label: language === 'VI' ? 'Hành lý' : 'Bell Services', count: summary.bell_services_count },
-    { id: 'Maintenance', label: language === 'VI' ? 'Kỹ thuật' : 'Maintenance', count: summary.maintenance_count },
-    { id: 'Concierge', label: language === 'VI' ? 'Trợ lý Concierge' : 'Concierge Assistant', count: summary.concierge_count || 0 },
-    { id: 'Taxi', label: language === 'VI' ? 'Đặt xe & Taxi' : 'Taxi & Transport', count: summary.taxi_count || 0 },
-    { id: 'Directive', label: language === 'VI' ? 'Chỉ thị điều phối' : 'Directives', count: summary.directives_count || 0 },
+  const deptOptions = [
+    { value: 'Reception', label: language === 'VI' ? 'Lễ tân' : 'Reception', count: summary.reception_count },
+    { value: 'F&B', label: language === 'VI' ? 'Phục vụ phòng' : 'Room Service', count: summary.room_service_count },
+    { value: 'Bell Services', label: language === 'VI' ? 'Hành lý' : 'Bell Services', count: summary.bell_services_count },
+    { value: 'Maintenance', label: language === 'VI' ? 'Kỹ thuật' : 'Maintenance', count: summary.maintenance_count },
+    { value: 'Concierge', label: language === 'VI' ? 'Trợ lý Concierge' : 'Concierge Assistant', count: summary.concierge_count || 0 },
+    { value: 'Taxi', label: language === 'VI' ? 'Đặt xe & Taxi' : 'Taxi & Transport', count: summary.taxi_count || 0 },
   ];
 
   const statusOptions = [
-    { key: 'All', label: t('opsFilterAllStatus') },
-    { key: 'Pending', label: t('pending') },
-    { key: 'In Progress', label: t('inProgress') },
-    { key: 'Completed', label: t('completed') },
+    { value: 'Pending', label: t('pending') },
+    { value: 'In Progress', label: t('inProgress') },
+    { value: 'Completed', label: t('completed') },
   ];
-
-  if (subTab === 'support') {
-    return (
-      <div className="w-full h-full overflow-hidden">
-        <AdminHumanSupportView />
-      </div>
-    );
-  }
 
   return (
     <div className="w-full min-h-full flex flex-col pb-4" style={{ color: '#262626' }}>
@@ -278,65 +284,41 @@ export const AdminOperationsTab = ({
 
       {/* SERVICE REQUESTS LIST */}
       <div className="space-y-6">
-        {/* Controls Bar: Search & Status Filters & Department Select */}
-        <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-          {/* Search Input & Status Filters */}
-          <div className="flex flex-col lg:flex-row items-center justify-between gap-3">
-            <form onSubmit={handleSearchSubmit} className="relative w-full lg:w-96">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('searchPlaceholder')}
-                className="w-full pl-9 pr-4 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-500"
-              />
-            </form>
-
-            {/* Status Filter Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto w-full lg:w-auto">
-              {statusOptions.map((st) => (
-                <button
-                  key={st.key}
-                  onClick={() => setStatusFilter(st.key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    statusFilter === st.key
-                      ? 'bg-stone-900 text-white shadow-sm'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-
-              <button
-                onClick={loadData}
-                title={t('opsRefreshTooltip')}
-                className="p-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition-all ml-1 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-          </div>
-
-          {/* Department Dropdown Select */}
-          <div className="flex items-center gap-3 pt-2 border-t border-stone-100">
-            <label className="text-xs font-bold text-stone-500 uppercase tracking-wider shrink-0">
-              {t('opsFilterDept')}
-            </label>
-            <select
-              value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
-              className="px-3.5 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DDD8CE] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 cursor-pointer shadow-sm"
-            >
-              {deptList.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.label} ({dept.count})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        <FilterBar search={
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onSubmit={handleSearchSubmit}
+            onClear={() => {
+              setSearchQuery('');
+              loadData({ search: '' });
+            }}
+            clearLabel={language === 'VI' ? 'Xóa từ khóa' : 'Clear search'}
+            placeholder={t('searchPlaceholder')}
+          />
+        }>
+          <FilterMultiChoices
+            label={language === 'VI' ? 'Trạng thái' : 'Status'}
+            allLabel={t('opsFilterAllStatus')}
+            values={statusFilters}
+            options={statusOptions}
+            onChange={setStatusFilters}
+          />
+          <FilterMultiSelect
+            label={t('logsAllDepartments')}
+            allLabel={`${t('logsAllDepartments')} (${summary.all_count || 0})`}
+            selectedLabel={(n) => (language === 'VI' ? `${n} phòng ban` : `${n} Departments`)}
+            values={deptFilters}
+            options={deptOptions}
+            onChange={setDeptFilters}
+          />
+          {hasActiveFilters && (
+            <FilterClearButton onClick={handleClearFilters}>
+              {language === 'VI' ? 'Xóa bộ lọc' : 'Clear filters'}
+            </FilterClearButton>
+          )}
+          <RefreshButton onClick={() => loadData()} loading={isLoading} iconOnly />
+        </FilterBar>
 
         {/* Cards List */}
         {isLoading ? (

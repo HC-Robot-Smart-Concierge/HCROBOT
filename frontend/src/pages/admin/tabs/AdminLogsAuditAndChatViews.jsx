@@ -1,12 +1,16 @@
 import React from 'react';
-import { RotateCw, MessageSquare } from 'lucide-react';
+import { RefreshButton } from '../../../components/common/RefreshButton';
+import { MessageSquare } from 'lucide-react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { FilterBar, FilterSearch } from '../../../components/common/FilterBar';
 
 export const AdminLogsAuditAndChatViews = ({
   activeView,
   auditLogs,
   totalAudit,
+  isAuditLoading,
+  auditError,
   currentPage,
   pageSize,
   onPageChange,
@@ -24,43 +28,18 @@ export const AdminLogsAuditAndChatViews = ({
   if (activeView === 'conversations') {
     return (
       <div className="space-y-3">
-        <div
-          className="p-2.5 rounded-xl border flex flex-wrap items-center gap-2"
-          style={{
-            backgroundColor: '#FFFFFF',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          <input
-            type="text"
+        <FilterBar search={
+          <FilterSearch
             value={chatSearchQuery}
             onChange={(e) => {
               onChatSearchChange(e.target.value);
               onPageChange(1);
             }}
             placeholder={t('logsChatSearchPlaceholder')}
-            className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border text-xs outline-none"
-            style={{
-              backgroundColor: '#F2EFE9',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
           />
-          <button
-            type="button"
-            onClick={onRefreshChat}
-            disabled={isChatLoading}
-            className="px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#E9E5DC]/80 transition-colors"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${isChatLoading ? 'animate-spin' : ''}`} />
-            <span>{t('logsRefreshTooltip')}</span>
-          </button>
-        </div>
+        }>
+          <RefreshButton onClick={onRefreshChat} loading={isChatLoading} iconOnly />
+        </FilterBar>
 
         <div
           className="rounded-xl border overflow-hidden shadow-none"
@@ -188,10 +167,12 @@ export const AdminLogsAuditAndChatViews = ({
             </tr>
           </thead>
           <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
-            {auditLogs.length === 0 ? (
+            {isAuditLoading || auditError || auditLogs.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
-                  {t('logsAuditEmpty')}
+                  <span role={auditError ? 'alert' : 'status'}>
+                    {t(isAuditLoading ? 'logsAuditLoading' : auditError ? 'logsAuditLoadError' : 'logsAuditEmpty')}
+                  </span>
                 </td>
               </tr>
             ) : (

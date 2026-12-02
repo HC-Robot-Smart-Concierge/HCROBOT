@@ -146,6 +146,27 @@ export function autoLayout(workflow) {
   Object.assign(positions, place(rest, lowerTop));
   positions[BATTERY] = { x: 0, y: lowerTop };
   positions[END_NODE] = { x: (Math.max(1, ...Object.values(depth)) + 1) * COLUMN, y: 0 };
+  if (wf.guestDemo) {
+    const columnsPerRow = 5;
+    const ids = [START, ...wf.steps.map((step) => step.step_id), END_NODE];
+    const bandHeight = new Map();
+    for (const id of ids) {
+      const { x, y } = positions[id];
+      const band = Math.floor(x / (COLUMN * columnsPerRow));
+      bandHeight.set(band, Math.max(bandHeight.get(band) || 0, y + ROW));
+    }
+    const bandOffset = new Map();
+    let top = 0;
+    for (const band of [...bandHeight.keys()].sort((a, b) => a - b)) {
+      bandOffset.set(band, top);
+      top += bandHeight.get(band) + ROW / 2;
+    }
+    for (const id of ids) {
+      const { x, y } = positions[id];
+      const band = Math.floor(x / (COLUMN * columnsPerRow));
+      positions[id] = { x: x % (COLUMN * columnsPerRow), y: y + bandOffset.get(band) };
+    }
+  }
   return positions;
 }
 

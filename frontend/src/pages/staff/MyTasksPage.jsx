@@ -1,8 +1,15 @@
+import {
+  FilterBar,
+  FilterButton,
+  FilterClearButton,
+  FilterMultiChoices,
+  FilterSearch,
+} from '../../components/common/FilterBar';
+import { RefreshButton } from '../../components/common/RefreshButton';
 import { useStaffText, staffDepartmentLabel, staffStatusLabel } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useState, useEffect } from 'react';
 import {
-  Search,
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -31,7 +38,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
   const staffDept = currentUser?.department || 'F&B';
   const staffId = currentUser?.id || currentUser?.username || 'user';
 
-  const [statusFilter, setStatusFilter] = useState('All'); // 'All' | 'In Progress' | 'Ready' | 'Completed'
+  const [statusFilters, setStatusFilters] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDetailReq, setSelectedDetailReq] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -275,20 +282,20 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
         nextStatus: 'Completed',
         nextActionName: st("Complete"),
         nextIcon: CheckCircle2,
-        actionBtnClass: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-        deptNote: st("Bếp đang chế biến món ăn"),
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white',
+        deptNote: st("The kitchen is preparing the food"),
         roleBadge: st('Kitchen'),
       };
     }
     return {
       step: 3,
       label: st("Done"),
-      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
       nextStatus: null,
       nextActionName: null,
       nextIcon: null,
       actionBtnClass: '',
-      deptNote: st("Đã hoàn tất chu đáo"),
+      deptNote: st("Completed"),
       roleBadge: st('Kitchen'),
     };
   };
@@ -325,7 +332,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
         nextStatus: 'In Progress',
         nextActionName: st("Accept request"),
         nextIcon: ConciergeBell,
-        actionBtnClass: 'bg-indigo-600 hover:bg-indigo-700 text-white',
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white',
         deptNote: st("Room Service accepts and prepares the requested service"),
         roleBadge: st('Room Service'),
       };
@@ -342,11 +349,11 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
       return {
         step: 2,
         label: st("Preparing"),
-        badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+        badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
         nextStatus: 'Delivering',
         nextActionName: st("Deliver to room"),
         nextIcon: Truck,
-        actionBtnClass: 'bg-sky-600 hover:bg-sky-700 text-white',
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white',
         deptNote: st("Ready for staff to deliver to the room"),
         roleBadge: st('Room Service'),
       };
@@ -360,11 +367,11 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
       return {
         step: 3,
         label: st("Delivering to room"),
-        badgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
+        badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
         nextStatus: 'Completed',
         nextActionName: st("Confirm delivery"),
         nextIcon: CheckCircle2,
-        actionBtnClass: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white',
         deptNote: st("Delivery in progress. Confirm when delivered."),
         roleBadge: st('Room Service'),
       };
@@ -372,7 +379,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
     return {
       step: 4,
       label: st("Completed"),
-      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
       nextStatus: null,
       nextActionName: null,
       nextIcon: null,
@@ -398,7 +405,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
         nextStatus: 'Sent to Kitchen',
         nextActionName: st("Send to kitchen"),
         nextIcon: ChefHat,
-        actionBtnClass: 'bg-indigo-600 hover:bg-indigo-700 text-white',
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white',
         deptNote: st("Room Service reviews the order and sends it to the kitchen"),
         roleBadge: st('Room Service'),
       };
@@ -412,7 +419,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
       return {
         step: 2,
         label: st("Sent to kitchen"),
-        badgeClass: 'bg-blue-100 text-blue-800 border-blue-200',
+        badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
         nextStatus: 'Cooking',
         nextActionName: st("Accept and cook"),
         nextIcon: ChefHat,
@@ -435,7 +442,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
         nextStatus: 'Ready',
         nextActionName: st("Food ready"),
         nextIcon: Sparkles,
-        actionBtnClass: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white',
         deptNote: st("Food ready; notify Room Service"),
         roleBadge: st('Kitchen'),
       };
@@ -449,11 +456,11 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
       return {
         step: 4,
         label: st("Food ready"),
-        badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
         nextStatus: 'Delivering',
         nextActionName: st("Collect and deliver"),
         nextIcon: Truck,
-        actionBtnClass: 'bg-sky-600 hover:bg-sky-700 text-white shadow-sm',
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white shadow-sm',
         deptNote: st("Room Service collects food and utensils for delivery"),
         roleBadge: st('Room Service'),
       };
@@ -467,11 +474,11 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
       return {
         step: 5,
         label: st("Delivering to room"),
-        badgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
+        badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
         nextStatus: 'Completed',
         nextActionName: st("Confirm delivery"),
         nextIcon: CheckCircle2,
-        actionBtnClass: 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm',
+        actionBtnClass: 'bg-stone-800 hover:bg-stone-800 text-white shadow-sm',
         deptNote: st("Food and items delivered to the room"),
         roleBadge: st('Room Service'),
       };
@@ -479,7 +486,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
     return {
       step: 6,
       label: st("Completed"),
-      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      badgeClass: 'bg-stone-100 text-stone-700 border-stone-300',
       nextStatus: null,
       nextActionName: null,
       nextIcon: null,
@@ -560,14 +567,16 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
   // Filter requests
   const filtered = myAssignedRequests.filter((r) => {
     const matchStatus = (() => {
-      if (statusFilter === 'All') return true;
-      if (statusFilter === 'In Progress') return isTaskActiveForUser(r);
-      if (statusFilter === 'Ready') {
-        const s = (r.status || '').toLowerCase().trim();
-        return s === 'ready' || s === 'món đã nấu xong';
-      }
-      if (statusFilter === 'Completed') return isTaskDoneForUser(r);
-      return (r.status || '').toLowerCase().trim() === statusFilter.toLowerCase();
+      if (statusFilters.length === 0) return true;
+      return statusFilters.some((sf) => {
+        if (sf === 'In Progress') return isTaskActiveForUser(r);
+        if (sf === 'Ready') {
+          const s = (r.status || '').toLowerCase().trim();
+          return s === 'ready' || s === 'món đã nấu xong';
+        }
+        if (sf === 'Completed') return isTaskDoneForUser(r);
+        return (r.status || '').toLowerCase().trim() === sf.toLowerCase();
+      });
     })();
 
     const matchSearch =
@@ -641,7 +650,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
         : st("Room Service is collecting food and items for request #{0}.", reqId),
       'Completed': isDirectSvc
         ? st("Service #{0} completed and delivered.", reqId)
-        : st("Request #{0} completed and delivered.", reqId),
+        : st("Request #{0} completed.", reqId),
       'In Progress': st("Request #{0} accepted.", reqId),
     };
     onNotify(statusMessages[nextStatus] || st("Request #{0} updated: {1}", reqId, nextStatus));
@@ -690,8 +699,8 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                 <span className="text-xs font-bold text-stone-400">/ 3</span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center font-bold">
-              <Clock className="w-5 h-5 text-sky-600" />
+            <div className="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center font-bold">
+              <Clock className="w-5 h-5 text-stone-700" />
             </div>
           </div>
 
@@ -708,10 +717,10 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
           <div className="bg-white p-4 rounded-2xl border border-[#E5E1D8] shadow-xs flex items-center justify-between">
             <div>
               <p className="text-[11px] font-bold text-stone-500 uppercase">{st("Ready for collection")}</p>
-              <h3 className="text-2xl font-black text-emerald-600 mt-0.5">{readyCount}</h3>
+              <h3 className="text-2xl font-black text-stone-700 mt-0.5">{readyCount}</h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
-              <Sparkles className="w-5 h-5 text-emerald-600" />
+            <div className="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center font-bold">
+              <Sparkles className="w-5 h-5 text-stone-700" />
             </div>
           </div>
 
@@ -723,63 +732,77 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
               <h3 className="text-2xl font-black text-stone-700 mt-0.5">{completedCount}</h3>
             </div>
             <div className="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center font-bold">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              <CheckCircle2 className="w-5 h-5 text-stone-700" />
             </div>
           </div>
         </div>
 
-        {/* Filter Controls Bar */}
-        <div className="p-4 rounded-2xl bg-white border border-[#E5E1D8] shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Search Box & Refresh */}
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder={st("Search by order ID, room or guest...")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-medium text-stone-900 outline-none focus:border-stone-400"
+        <FilterBar search={
+          <FilterSearch
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            onClear={() => {
+              setSearchQuery('');
+              setCurrentPage(1);
+            }}
+            clearLabel={st("Clear search")}
+            placeholder={st("Search by order ID, room or guest...")}
+          />
+        }>
+          {isKitchenStaff ? (
+            [
+              { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
+              { key: 'In Progress', label: st("Cooking ({0})", activeCount) },
+              { key: 'Completed', label: st("Done ({0})", completedCount) },
+            ].map(({ key, label }) => {
+              const isSelected = key === 'All' ? statusFilters.length === 0 : statusFilters.includes(key);
+              return (
+                <FilterButton
+                  key={key}
+                  active={isSelected}
+                  onClick={() => {
+                    setStatusFilters(key === 'All' ? [] : [key]);
+                    setCurrentPage(1);
+                  }}
+                >
+                  {label}
+                </FilterButton>
+              );
+            })
+          ) : (
+            <>
+              <FilterMultiChoices
+                label={st("Status")}
+                allLabel={st("All ({0})", myAssignedRequests.length)}
+                values={statusFilters}
+                options={[
+                  { value: 'In Progress', label: st("In progress ({0})", activeCount) },
+                  { value: 'Ready', label: st("Ready for collection ({0})", readyCount) },
+                  { value: 'Completed', label: st("Delivered ({0})", completedCount) },
+                ]}
+                onChange={(nextValues) => {
+                  setStatusFilters(nextValues);
+                  setCurrentPage(1);
+                }}
               />
-            </div>
-            <button
-              onClick={loadMyRequests}
-              title={st("Refresh data")}
-              className="p-2 bg-[#FAF8F5] hover:bg-[#EFECE6] border border-[#E0DCD3] text-stone-700 rounded-xl transition-all cursor-pointer shrink-0"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
-
-          {/* Tab Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
-            {(isKitchenStaff
-              ? [
-                  { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
-                  { key: 'In Progress', label: st("Cooking ({0})", activeCount) },
-                  { key: 'Completed', label: st("Done ({0})", completedCount) },
-                ]
-              : [
-                  { key: 'All', label: st("All ({0})", myAssignedRequests.length) },
-                  { key: 'In Progress', label: st("In progress ({0})", activeCount) },
-                  { key: 'Ready', label: st("Ready for collection ({0})", readyCount) },
-                  { key: 'Completed', label: st("Delivered ({0})", completedCount) },
-                ]
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setStatusFilter(tab.key)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === tab.key
-                    ? 'bg-[#18181B] text-white shadow-xs'
-                    : 'bg-[#FAF8F5] text-stone-600 border border-[#E0DCD3] hover:bg-[#EFECE6]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+              {(searchQuery.trim() || statusFilters.length > 0) && (
+                <FilterClearButton
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilters([]);
+                    setCurrentPage(1);
+                  }}
+                >
+                  {st("Clear filters")}
+                </FilterClearButton>
+              )}
+            </>
+          )}
+          <RefreshButton onClick={loadMyRequests} loading={isLoading} iconOnly />
+        </FilterBar>
 
         {/* Requests List */}
         {isLoading ? (
@@ -795,9 +818,9 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                   <ClipboardList className="w-6 h-6 text-amber-600" />
                 </div>
                 <p className="font-semibold text-stone-700 text-sm">
-                  {statusFilter === 'All'
+                  {statusFilters.length === 0
                     ? st("You have no assigned requests yet.")
-                    : st("No requests in \"{0}\".", statusFilter)}
+                    : st("No requests in \"{0}\".", statusFilters.join(', '))}
                 </p>
                 <p className="text-stone-500 text-xs">{st("Go to")} <strong>{st("Requests")}</strong> {st("to claim or forward guest requests.")} </p>
               </div>
@@ -831,21 +854,21 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                       isMultiStep
                         ? isKitchenOrder
                           ? stage.step === 3
-                            ? 'border-l-4 border-l-emerald-500 bg-emerald-50/15'
+                            ? 'border-l-4 border-l-emerald-500 bg-stone-100/15'
                             : stage.step === 2
                             ? 'border-l-4 border-l-amber-500'
                             : ''
                           : (isDirectSvc ? stage.step === 4 : stage.step === 4)
-                          ? 'border-l-4 border-l-emerald-500 bg-emerald-50/15'
+                          ? 'border-l-4 border-l-emerald-500 bg-stone-100/15'
                           : (isDirectSvc ? stage.step === 3 : stage.step === 5)
-                          ? 'border-l-4 border-l-purple-500 bg-purple-50/10'
+                          ? 'border-l-4 border-l-purple-500 bg-stone-100/10'
                           : isInProgress
                           ? 'border-l-4 border-l-sky-500'
                           : ''
                         : isInProgress
                         ? 'border-l-4 border-l-sky-500'
                         : ''
-                    } ${isCompleted ? 'border-l-4 border-l-emerald-500 bg-emerald-50/5' : ''}`}
+                    } ${isCompleted ? 'border-l-4 border-l-emerald-500 bg-stone-100/5' : ''}`}
                   >
                     {/* Top Bar: ID, Room, Dept & Status */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -862,8 +885,8 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                             <Utensils className="w-2.5 h-2.5 text-amber-600" />{st("Food order")} </span>
                         )}
                         {isDirectSvc && (
-                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold flex items-center gap-1">
-                            <ConciergeBell className="w-2.5 h-2.5 text-indigo-600" />{st("Room service")} </span>
+                          <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-300 text-[10px] font-bold flex items-center gap-1">
+                            <ConciergeBell className="w-2.5 h-2.5 text-stone-700" />{st("Room service")} </span>
                         )}
                       </div>
 
@@ -884,8 +907,8 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                               isCompleted
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-sky-100 text-sky-800'
+                                ? 'bg-stone-100 text-stone-700'
+                                : 'bg-stone-100 text-stone-700'
                             }`}
                           >
                             {st(staffStatusLabel(req.status))}
@@ -904,7 +927,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                           {/* Background connecting line */}
                           <div className="absolute left-3 right-3 top-3 h-0.5 bg-stone-200 z-0" />
                           <div
-                            className="absolute left-3 top-3 h-0.5 bg-emerald-500 transition-all duration-300 z-0"
+                            className="absolute left-3 top-3 h-0.5 bg-stone-800 transition-all duration-300 z-0"
                             style={{
                               width: `${Math.min(
                                 100,
@@ -924,7 +947,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                                 <div
                                   className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
                                     isPast
-                                      ? 'bg-emerald-500 text-white shadow-xs'
+                                      ? 'bg-stone-800 text-white shadow-xs'
                                       : isCurrent
                                       ? 'bg-stone-900 text-white ring-4 ring-amber-200 ring-offset-1 font-black scale-110 shadow-xs'
                                       : 'bg-white text-stone-400 border border-stone-300'
@@ -937,7 +960,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                                     isCurrent
                                       ? 'text-stone-950 font-bold'
                                       : isPast
-                                      ? 'text-emerald-700'
+                                      ? 'text-stone-700'
                                       : 'text-stone-400'
                                   }`}
                                 >
@@ -955,7 +978,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                       <div className="p-2.5 rounded-xl bg-stone-50/80 border border-stone-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {isDirectSvc ? (
-                            <ConciergeBell className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            <ConciergeBell className="w-3.5 h-3.5 text-stone-700 shrink-0" />
                           ) : (
                             <Utensils className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                           )}
@@ -989,10 +1012,10 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                           <a
                             href={`tel:${req.guestPhone || req.guest_phone}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer shadow-2xs"
+                            className="inline-flex items-center gap-1 bg-stone-100 text-stone-700 hover:bg-stone-100 border border-stone-300 px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer shadow-2xs"
                             title={st("Call the guest to confirm the order")}
                           >
-                            <Phone className="w-3 h-3 text-emerald-600" />
+                            <Phone className="w-3 h-3 text-stone-700" />
                             <span>{st("Phone:")} {req.guestPhone || req.guest_phone}</span>
                           </a>
                         )}
@@ -1039,10 +1062,10 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                             ) : (
                               stage.step === 2 ? (
                                 <span
-                                  className="px-3 py-1.5 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold border border-blue-200 flex items-center gap-1.5 select-none shadow-2xs"
+                                  className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-700 text-[11px] font-bold border border-stone-300 flex items-center gap-1.5 select-none shadow-2xs"
                                   title={st("This order has been sent to the kitchen. Kitchen staff must accept it.")}
                                 >
-                                  <Clock className="w-3.5 h-3.5 text-blue-600" />
+                                  <Clock className="w-3.5 h-3.5 text-stone-700" />
                                   <span>{st("Awaiting kitchen acceptance")}</span>
                                 </span>
                               ) : stage.step === 3 ? (
@@ -1071,8 +1094,8 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
 
                         {/* Completed indicator */}
                         {isMultiStep && !stage.nextStatus && (
-                          <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span className="px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-bold border border-stone-300 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-stone-700" />
                             <span>{isDirectSvc ? st("Delivered") : st("Delivered")}</span>
                           </span>
                         )}
@@ -1081,7 +1104,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                         {!isMultiStep && isInProgress && (
                           <button
                             onClick={() => handleUpdateTaskStatus(req.id, 'Completed')}
-                            className="px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+                            className="px-4 py-1.5 rounded-full bg-stone-800 hover:bg-stone-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
                           >
                             <span>{st("Complete task")}</span>
                           </button>
@@ -1137,14 +1160,14 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                   <div
                     className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
                       isModalDirectSvc
-                        ? 'bg-indigo-100 text-indigo-900'
+                        ? 'bg-stone-100 text-stone-700'
                         : isModalFood
                         ? 'bg-amber-100 text-amber-900'
                         : 'bg-stone-100 text-stone-800'
                     }`}
                   >
                     {isModalDirectSvc ? (
-                      <ConciergeBell className="w-5 h-5 text-indigo-700" />
+                      <ConciergeBell className="w-5 h-5 text-stone-700" />
                     ) : isModalFood ? (
                       <ChefHat className="w-5 h-5 text-amber-800" />
                     ) : (
@@ -1163,7 +1186,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                       <span>{st("Location:")} {selectedDetailReq.location}</span>
                       <span>{st("• Guest:")} {selectedDetailReq.guestName || selectedDetailReq.guest_name || st("Hotel guest")}</span>
                       {(selectedDetailReq.guestPhone || selectedDetailReq.guest_phone) && (
-                        <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.2 rounded text-[10px]">{st("Phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
+                        <span className="bg-stone-100 text-stone-700 border border-stone-300 px-1.5 py-0.2 rounded text-[10px]">{st("Phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
                         </span>
                       )}
                       {(selectedDetailReq.roomPhone || selectedDetailReq.room_phone) && (
@@ -1186,7 +1209,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
               <div className="space-y-4 text-xs">
                 {/* Badges Bar */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 font-bold text-[11px] border border-indigo-100">{st("Department:")} {selectedDetailReq.department}
+                  <span className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 font-bold text-[11px] border border-stone-300">{st("Department:")} {selectedDetailReq.department}
                   </span>
                   <span className="px-2.5 py-1 rounded-full bg-stone-900 text-white font-bold text-[11px] flex items-center gap-1">
                     <MapPin className="w-3 h-3 text-amber-400" />
@@ -1209,7 +1232,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                     <div className="flex items-center justify-between relative mt-1">
                       <div className="absolute left-3 right-3 top-3 h-0.5 bg-stone-200 z-0" />
                       <div
-                        className="absolute left-3 top-3 h-0.5 bg-emerald-500 transition-all duration-300 z-0"
+                        className="absolute left-3 top-3 h-0.5 bg-stone-800 transition-all duration-300 z-0"
                         style={{
                           width: `${Math.min(
                             100,
@@ -1225,7 +1248,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                             <div
                               className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
                                 isPast
-                                  ? 'bg-emerald-500 text-white shadow-xs'
+                                  ? 'bg-stone-800 text-white shadow-xs'
                                   : isCurrent
                                   ? 'bg-stone-900 text-white ring-4 ring-amber-200 ring-offset-1 font-black scale-110 shadow-xs'
                                   : 'bg-white text-stone-400 border border-stone-300'
@@ -1238,7 +1261,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                                 isCurrent
                                   ? 'text-stone-950 font-bold'
                                   : isPast
-                                  ? 'text-emerald-700'
+                                  ? 'text-stone-700'
                                   : 'text-stone-400'
                               }`}
                             >
@@ -1294,7 +1317,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
                         {selectedDetailReq.guestName || selectedDetailReq.guest_name || st("Hotel guest")}
                       </span>
                       {(selectedDetailReq.guestPhone || selectedDetailReq.guest_phone) && (
-                        <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded text-[11px] font-mono">{st("Mobile phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
+                        <span className="bg-stone-100 text-stone-700 border border-stone-300 px-2 py-0.5 rounded text-[11px] font-mono">{st("Mobile phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
                         </span>
                       )}
                       {(selectedDetailReq.roomPhone || selectedDetailReq.room_phone) && (

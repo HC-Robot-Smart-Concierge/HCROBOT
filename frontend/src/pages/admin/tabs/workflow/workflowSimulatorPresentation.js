@@ -58,6 +58,7 @@ export function simulatorRobotStatus({ step, language = 'EN', isMoving, manualNa
   if (isPaused) return status('PAUSED', 'Paused', 'Tạm dừng', language, '#D97706');
   if (promotionInterrupted) return status('GUEST', 'Serving guest', 'Đang tiếp khách', language, '#0D9488');
   const params = step?.params || {};
+  if (params.guest_scene) return status('GUEST', 'Guest interaction', 'Tương tác với khách', language, '#0D9488');
   if (isMoving || step?.type === 'MOVE' || manualNavLabel?.startsWith('Toi:')) {
     if (step?.type === 'MOVE' && (params.show_media_on_move || params.media_url || /^PROMO_/.test(params.screen_mode || ''))) {
       return status('MOVE_MEDIA', 'Moving · displaying media', 'Di chuyển · trình chiếu', language, '#6366F1', true);

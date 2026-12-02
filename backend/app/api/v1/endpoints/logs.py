@@ -7,9 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-
 from app.core.database import get_db
-from app.models.logging import LogEvent, AuditLog
+from app.models.logging import ActorTypeEnum, LogEvent, AuditLog
 from app.repositories import AuditLogRepository, get_audit_log_repository
 from app.services.logger_service import (
     query_logs_async,
@@ -165,6 +164,8 @@ async def get_audit_trail(
     actor_id: Optional[str] = None,
     resource_type: Optional[str] = None,
     repo: AuditLogRepository = Depends(get_audit_log_repository),
+    actor_type: Optional[str] = None,
+    search: Optional[str] = Query(None, max_length=200),
 ):
     """
     Query dedicated security and configuration audit logs.
@@ -175,6 +176,8 @@ async def get_audit_trail(
         action=action,
         actor_id=actor_id,
         resource_type=resource_type,
+        actor_type=actor_type,
+        search=search,
     )
 
     return {

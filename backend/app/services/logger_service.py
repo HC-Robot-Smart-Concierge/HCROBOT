@@ -262,22 +262,45 @@ async def query_logs_async(
     query = select(LogEvent)
 
     if level and level.upper() != "ALL":
-        try:
-            query = query.where(LogEvent.level == LogLevelEnum(level.upper()))
-        except ValueError:
-            pass
+        valid_levels = []
+        for raw_lv in level.split(","):
+            lv_clean = raw_lv.strip().upper()
+            if not lv_clean or lv_clean == "ALL":
+                continue
+            try:
+                valid_levels.append(LogLevelEnum(lv_clean))
+            except ValueError:
+                pass
+        if valid_levels:
+            query = query.where(LogEvent.level.in_(valid_levels))
 
     if category and category.upper() != "ALL":
-        try:
-            query = query.where(LogEvent.category == LogCategoryEnum(category.upper()))
-        except ValueError:
-            pass
+        cat_alias_map = {"AI": "AI_VOICE", "SERVICE": "DISPATCH"}
+        valid_cats = []
+        for raw_cat in category.split(","):
+            cat_clean = raw_cat.strip().upper()
+            if not cat_clean or cat_clean == "ALL":
+                continue
+            cat_mapped = cat_alias_map.get(cat_clean, cat_clean)
+            try:
+                valid_cats.append(LogCategoryEnum(cat_mapped))
+            except ValueError:
+                pass
+        if valid_cats:
+            query = query.where(LogEvent.category.in_(valid_cats))
 
     if actor_type and actor_type.upper() != "ALL":
-        try:
-            query = query.where(LogEvent.actor_type == ActorTypeEnum(actor_type.upper()))
-        except ValueError:
-            pass
+        valid_actors = []
+        for raw_act in actor_type.split(","):
+            act_clean = raw_act.strip().upper()
+            if not act_clean or act_clean == "ALL":
+                continue
+            try:
+                valid_actors.append(ActorTypeEnum(act_clean))
+            except ValueError:
+                pass
+        if valid_actors:
+            query = query.where(LogEvent.actor_type.in_(valid_actors))
 
     if robot_id and robot_id.upper() != "ALL":
         query = query.where(LogEvent.robot_id == robot_id)
@@ -295,14 +318,17 @@ async def query_logs_async(
         query = query.where(LogEvent.timestamp <= date_to)
 
     if department and department.upper() != "ALL":
-        dept_term = f"%{department}%"
-        query = query.where(
-            or_(
-                LogEvent.module.ilike(dept_term),
-                LogEvent.message.ilike(dept_term),
-                LogEvent.event_type.ilike(dept_term),
-            )
-        )
+        dept_parts = [d.strip() for d in department.split(",") if d.strip() and d.strip().upper() != "ALL"]
+        if dept_parts:
+            dept_clauses = []
+            for d_part in dept_parts:
+                dept_term = f"%{d_part}%"
+                dept_clauses.extend([
+                    LogEvent.module.ilike(dept_term),
+                    LogEvent.message.ilike(dept_term),
+                    LogEvent.event_type.ilike(dept_term),
+                ])
+            query = query.where(or_(*dept_clauses))
 
     if search:
         search_term = f"%{search.strip()}%"

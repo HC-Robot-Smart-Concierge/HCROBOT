@@ -82,7 +82,7 @@ function base64ToUint8Array(base64) {
 // - 1.000ms (1.0s) là chuẩn vàng trong Voice Bot (Google Assistant, Retell, Vapi):
 //   + Đủ hấp thu khoảng ngắt nghỉ tự nhiên (~700ms - 800ms) giữa các vế câu mà không cướp lời.
 //   + Khi người nói dừng lời, chốt câu dứt khoát sau 1.0s, không bị trễ và không cộng dồn các lượt nói riêng biệt.
-const STAFF_CONVERSATIONAL_SILENCE_MS = 1000;
+const STAFF_CONVERSATIONAL_SILENCE_MS = 750;
 
 export const MessengerVideoCallModal = ({
   isOpen = false,
@@ -109,19 +109,22 @@ export const MessengerVideoCallModal = ({
   const [hasNoCamera, setHasNoCamera] = useState(false);
   const [remoteFallbackFrame, setRemoteFallbackFrame] = useState('');
   const [hasRemoteVideoFrame, setHasRemoteVideoFrame] = useState(false);
+  const [peerHasWebRtcVideo, setPeerHasWebRtcVideo] = useState(false);
 
   // Live Subtitle & Auto-Translation State (EN ⇄ VI)
-  // Mode: 'auto' (Tự động dịch thông minh 2 chiều) | 'bypass' (Thuần Việt - Không dịch)
-  const [translateMode, setTranslateMode] = useState('auto');
-  // Chế độ nhận diện ngôn ngữ đầu vào của Micro: 'auto' (Đa ngữ EN/VI theo âm thanh) | 'en' | 'vi'
-  const [inputLangMode, setInputLangMode] = useState('auto');
   const isInitialGuestVi =
     normalizeLanguageCode(guestLanguage) === 'vi' || guestLanguage === 'Tiếng Việt';
+  const initialTranslateMode = isInitialGuestVi ? 'bypass' : 'auto';
+  // Mode: 'auto' (Dịch phụ đề song ngữ Việt ⇄ Anh) | 'bypass' (Thuần Việt - Không dịch)
+  const [translateMode, setTranslateMode] = useState(initialTranslateMode);
+  // Chế độ nhận diện ngôn ngữ đầu vào của Micro: 'auto' (Đa ngữ EN/VI theo âm thanh) | 'en' | 'vi'
+  const [inputLangMode, setInputLangMode] = useState('auto');
   const [activeGuestLanguage, setActiveGuestLanguage] = useState(
     isInitialGuestVi ? 'Tiếng Việt' : 'English'
   );
   const [activeSubtitle, setActiveSubtitle] = useState(null);
   const [interimText, setInterimText] = useState('');
+  const [peerInterim, setPeerInterim] = useState(null);
   const [callTranscripts, setCallTranscripts] = useState([]);
   const [showTranslateSettings, setShowTranslateSettings] = useState(false);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
@@ -140,7 +143,10 @@ export const MessengerVideoCallModal = ({
   const remoteStreamRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
+  const recordingResourcesRef = useRef(null);
+  const remoteFallbackImageRef = useRef(null);
   const callStartTimeRef = useRef(null);
+  const lastWebSpeechResultAtRef = useRef(0);
   const timerIntervalRef = useRef(null);
   const iceCandidatesQueueRef = useRef([]);
   const isEndingRef = useRef(false);
@@ -158,10 +164,12 @@ export const MessengerVideoCallModal = ({
   const peerReconnectTimerRef = useRef(null);
   const serverLanIpRef = useRef(null);
   const serverHostIpsRef = useRef([]);
+  const lastInterimSentAtRef = useRef(0);
+  const peerInterimTimerRef = useRef(null);
   const interpreterAudioRef = useRef(null);
   const playInterpreterAudioRef = useRef(null);
   const activeGuestLanguageRef = useRef(isInitialGuestVi ? 'Tiếng Việt' : 'English');
-  const translateModeRef = useRef('auto');
+  const translateModeRef = useRef(initialTranslateMode);
   const inputLangModeRef = useRef('auto');
 
   // Quản lý gom lượt nói cho Staff (Staff Turn Accumulation & Conversational Endpointing)
@@ -274,8 +282,8 @@ export const MessengerVideoCallModal = ({
     // Tầng 1: Thử camera vật lý (tránh chọn nhầm OBS Virtual Camera nếu có webcam thật) + mic tiêu chuẩn
     try {
       let preferredVideoConstraint = role === 'staff'
-        ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
-        : { width: { ideal: 1280 }, height: { ideal: 720 } };
+        ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 } }
+        : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 } };
 
       if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
         try {
@@ -338,14 +346,110 @@ export const MessengerVideoCallModal = ({
     }
   };
 
-  // 3. Khởi tạo ghi hình cuộc gọi (Ưu tiên WebM VP8/Opus bitrate 600kbps tiết kiệm băng thông)
+  // 3. Khởi tạo ghi hình cuộc gọi ghép 2 màn hình (Khách chính + Lễ tân PiP) & mix âm thanh 2 chiều
   const startRecording = (stream) => {
     try {
-      if (!window.MediaRecorder) {
+      if (role !== 'staff' || !window.MediaRecorder) {
         return;
       }
 
+      if (recordingResourcesRef.current) {
+        if (recordingResourcesRef.current.drawInterval) {
+          clearInterval(recordingResourcesRef.current.drawInterval);
+        }
+        if (recordingResourcesRef.current.audioCtx && recordingResourcesRef.current.audioCtx.state !== 'closed') {
+          recordingResourcesRef.current.audioCtx.close().catch(() => {});
+        }
+        recordingResourcesRef.current = null;
+      }
+
       recordedChunksRef.current = [];
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 720;
+      const ctx = canvas.getContext('2d');
+
+      const drawFrame = () => {
+        if (!ctx) return;
+        ctx.fillStyle = '#121212';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 1. Vẽ video Khách (nền chính) từ WebRTC hoặc fallback video_frame
+        const remoteEl = remoteVideoRef.current;
+        const fallbackImg = remoteFallbackImageRef.current;
+        if (remoteEl && remoteEl.readyState >= 2 && remoteEl.videoWidth > 0) {
+          const vw = remoteEl.videoWidth;
+          const vh = remoteEl.videoHeight;
+          const scale = Math.min(canvas.width / vw, canvas.height / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          ctx.drawImage(remoteEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        } else if (fallbackImg && fallbackImg.complete && fallbackImg.naturalWidth > 0) {
+          const iw = fallbackImg.naturalWidth;
+          const ih = fallbackImg.naturalHeight;
+          const scale = Math.min(canvas.width / iw, canvas.height / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          ctx.drawImage(fallbackImg, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        }
+
+        // 2. Vẽ video Lễ tân (PiP góc dưới phải)
+        const localEl = localVideoRef.current;
+        if (localEl && localEl.readyState >= 2 && localEl.videoWidth > 0) {
+          const pipW = 260;
+          const pipH = 160;
+          const pipX = canvas.width - pipW - 24;
+          const pipY = canvas.height - pipH - 24;
+          ctx.save();
+          ctx.fillStyle = '#141413';
+          ctx.fillRect(pipX - 2, pipY - 2, pipW + 4, pipH + 4);
+          ctx.drawImage(localEl, pipX, pipY, pipW, pipH);
+          ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(pipX, pipY, pipW, pipH);
+          ctx.restore();
+        }
+      };
+
+      drawFrame();
+      const drawInterval = setInterval(drawFrame, 40);
+
+      // Mix âm thanh 2 chiều (Micro Lễ tân + Audio Khách) vào 1 Audio track
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = AudioCtx ? new AudioCtx() : null;
+      let mixedAudioTracks = [];
+      const connectedTrackIds = new Set();
+      let audioDest = null;
+
+      const attachAudioTracks = (mediaStream) => {
+        if (!audioCtx || !audioDest || !mediaStream) return;
+        mediaStream.getAudioTracks().forEach((track) => {
+          if (track.readyState === 'live' && !connectedTrackIds.has(track.id)) {
+            connectedTrackIds.add(track.id);
+            try {
+              const src = audioCtx.createMediaStreamSource(new MediaStream([track]));
+              src.connect(audioDest);
+            } catch {}
+          }
+        });
+      };
+
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        audioDest = audioCtx.createMediaStreamDestination();
+        attachAudioTracks(stream || remoteStreamRef.current);
+        attachAudioTracks(localStreamRef.current);
+        mixedAudioTracks = audioDest.stream.getAudioTracks();
+      } else {
+        const fallbackAudio = (stream || remoteStreamRef.current)?.getAudioTracks() || [];
+        mixedAudioTracks = fallbackAudio;
+      }
+
+      const canvasVideoTracks = typeof canvas.captureStream === 'function' ? canvas.captureStream(25).getVideoTracks() : [];
+      const compositeStream = new MediaStream([...canvasVideoTracks, ...mixedAudioTracks]);
+
       let mimeType = '';
       if (typeof MediaRecorder.isTypeSupported === 'function') {
         if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')) {
@@ -360,13 +464,14 @@ export const MessengerVideoCallModal = ({
       }
 
       const recorderOptions = {
-        videoBitsPerSecond: 600000, // 600 Kbps - rõ nét chuẩn web nhưng siêu nhẹ dung lượng
+        videoBitsPerSecond: 800000,
+        audioBitsPerSecond: 96000,
       };
       if (mimeType) {
         recorderOptions.mimeType = mimeType;
       }
 
-      const recorder = new MediaRecorder(stream, recorderOptions);
+      const recorder = new MediaRecorder(compositeStream, recorderOptions);
       recorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
           recordedChunksRef.current.push(event.data);
@@ -382,6 +487,12 @@ export const MessengerVideoCallModal = ({
 
       recorder.start(1000);
       mediaRecorderRef.current = recorder;
+      recordingResourcesRef.current = {
+        drawInterval,
+        audioCtx,
+        compositeStream,
+        attachAudioTracks,
+      };
     } catch (err) {
       console.warn('[VideoCall] Lỗi khởi tạo MediaRecorder (bỏ qua ghi hình):', err);
     }
@@ -397,8 +508,26 @@ export const MessengerVideoCallModal = ({
     const endedAt = new Date().toISOString();
     const transcripts = callTranscriptsRef.current ? [...callTranscriptsRef.current] : [];
 
+    const cleanupRecordingResources = () => {
+      if (recordingResourcesRef.current) {
+        if (recordingResourcesRef.current.drawInterval) {
+          clearInterval(recordingResourcesRef.current.drawInterval);
+        }
+        if (recordingResourcesRef.current.compositeStream) {
+          recordingResourcesRef.current.compositeStream.getTracks().forEach((t) => {
+            try { t.stop(); } catch {}
+          });
+        }
+        if (recordingResourcesRef.current.audioCtx && recordingResourcesRef.current.audioCtx.state !== 'closed') {
+          recordingResourcesRef.current.audioCtx.close().catch(() => {});
+        }
+        recordingResourcesRef.current = null;
+      }
+    };
+
     const finalizeAndSend = () => {
-      if (recordedChunksRef.current && recordedChunksRef.current.length > 0) {
+      cleanupRecordingResources();
+      if (role === 'staff' && recordedChunksRef.current && recordedChunksRef.current.length > 0) {
         const mime = recorder?.mimeType || 'video/webm';
         const blob = new Blob(recordedChunksRef.current, { type: mime });
         uploadCallRecording(sessionId, blob, durationSec, startedAt, endedAt, transcripts)
@@ -782,8 +911,12 @@ export const MessengerVideoCallModal = ({
         }
         setCallStatus('connected');
         callStatusRef.current = 'connected';
-        if (!mediaRecorderRef.current && remoteStreamRef.current) {
-          startRecording(remoteStreamRef.current);
+        if (role === 'staff') {
+          if (!mediaRecorderRef.current && remoteStreamRef.current) {
+            startRecording(remoteStreamRef.current);
+          } else if (recordingResourcesRef.current?.attachAudioTracks && remoteStreamRef.current) {
+            recordingResourcesRef.current.attachAudioTracks(remoteStreamRef.current);
+          }
         }
       };
 
@@ -878,10 +1011,11 @@ export const MessengerVideoCallModal = ({
           setCallStatus('ringing');
           callStatusRef.current = 'ringing';
         }
-        if (ws.readyState === WebSocket.OPEN) {
+        if (role === 'guest' && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({
             type: 'translate_mode_sync',
             mode: translateModeRef.current,
+            guestLang: activeGuestLanguageRef.current,
             manualLocked: isManualLockedRef.current,
           }));
         }
@@ -925,10 +1059,11 @@ export const MessengerVideoCallModal = ({
               clearTimeout(peerReconnectTimerRef.current);
               peerReconnectTimerRef.current = null;
             }
-            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+            if (role === 'guest' && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
               wsRef.current.send(JSON.stringify({
                 type: 'translate_mode_sync',
                 mode: translateModeRef.current,
+                guestLang: activeGuestLanguageRef.current,
                 manualLocked: isManualLockedRef.current,
               }));
             }
@@ -1020,8 +1155,15 @@ export const MessengerVideoCallModal = ({
                 handleEndCall(false);
               }
             }, 12000);
+          } else if (data.type === 'live_interim') {
+            if (data.senderRole !== role && data.text) {
+              setPeerInterim({ senderRole: data.senderRole, text: data.text });
+              if (peerInterimTimerRef.current) clearTimeout(peerInterimTimerRef.current);
+              peerInterimTimerRef.current = setTimeout(() => setPeerInterim(null), 3500);
+            }
           } else if (data.type === 'live_subtitle') {
             if (data.senderRole !== role) {
+              setPeerInterim(null);
               console.log(
                 `[VideoCall Flow] [${data.senderRole} -> ${role}] utteranceId=${data.utteranceId || 'unknown'} seq=${data.seq || 0} mode=${translateModeRef.current} step=SUBTITLE_RECEIVED src=${data.sourceLang || 'auto'} tgt=${data.targetLang || 'auto'} needsTrans=${data.needsTranslation}`
               );
@@ -1052,13 +1194,70 @@ export const MessengerVideoCallModal = ({
                 );
               }
 
+              let finalTranslatedText = data.translatedText;
+              let finalNeedsTranslation = Boolean(data.needsTranslation);
+              let finalSourceLang = data.sourceLang;
+              let finalTargetLang = data.targetLang;
+
+              // Nếu khách đang bật EN ('auto') nhưng staff chưa kịp sync nên gửi câu Tiếng Việt chưa dịch -> tự dịch ngay cho khách & nhắc staff sync
+              if (
+                role === 'guest' &&
+                translateModeRef.current === 'auto' &&
+                data.senderRole === 'staff' &&
+                !finalNeedsTranslation &&
+                data.originalText
+              ) {
+                if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+                  wsRef.current.send(JSON.stringify({
+                    type: 'translate_mode_sync',
+                    mode: 'auto',
+                    guestLang: 'English',
+                    manualLocked: true,
+                  }));
+                }
+                try {
+                  const fallbackTrans = await quickTranslateText({
+                    text: data.originalText,
+                    sourceLang: 'vi',
+                    targetLang: 'en',
+                    sessionId,
+                    senderRole: 'staff',
+                    withAudio: false,
+                  });
+                  if (
+                    fallbackTrans?.needs_translation &&
+                    fallbackTrans?.translated_text &&
+                    fallbackTrans.translated_text.trim().toLowerCase() !== data.originalText.trim().toLowerCase()
+                  ) {
+                    finalTranslatedText = fallbackTrans.translated_text;
+                    finalNeedsTranslation = true;
+                    finalSourceLang = 'vi';
+                    finalTargetLang = 'en';
+                  }
+                } catch {}
+              }
+
+              // Nếu câu đã dịch hoặc đang ở chế độ dịch -> tự bật song ngữ để hiển thị phụ đề rõ ràng
+              if (finalNeedsTranslation && translateModeRef.current === 'bypass') {
+                setTranslateMode('auto');
+                translateModeRef.current = 'auto';
+              }
+
+              const normalizedPayload = {
+                ...data,
+                translatedText: finalTranslatedText,
+                needsTranslation: finalNeedsTranslation,
+                sourceLang: finalSourceLang,
+                targetLang: finalTargetLang,
+              };
+
               // Hiển thị phụ đề cho người nhận (kể cả khi giữ nguyên câu gốc cùng ngôn ngữ khi đang ở chế độ dịch)
-              if (data.needsTranslation || translateModeRef.current !== 'bypass') {
-                setActiveSubtitle(data);
+              if (finalNeedsTranslation || translateModeRef.current !== 'bypass') {
+                setActiveSubtitle(normalizedPayload);
                 if (subtitleTimeoutRef.current) clearTimeout(subtitleTimeoutRef.current);
                 subtitleTimeoutRef.current = setTimeout(() => {
                   setActiveSubtitle(null);
-                }, 6000);
+                }, 8000);
               } else {
                 setActiveSubtitle(null);
               }
@@ -1067,49 +1266,14 @@ export const MessengerVideoCallModal = ({
                 speaker: data.senderRole === 'staff' ? 'Staff' : 'Guest',
                 speaker_name: data.senderRole === 'staff' ? calleeName : callerName,
                 raw_transcript: data.originalText,
-                translated_text: data.translatedText,
-                needs_translation: data.needsTranslation,
-                source_lang: data.sourceLang,
-                target_lang: data.targetLang,
+                translated_text: finalTranslatedText,
+                needs_translation: finalNeedsTranslation,
+                source_lang: finalSourceLang,
+                target_lang: finalTargetLang,
                 timestamp: new Date().toISOString(),
               };
               setCallTranscripts((prev) => [...prev, transcriptItem]);
               callTranscriptsRef.current.push(transcriptItem);
-
-              if (data.needsTranslation && data.audioBase64 && playInterpreterAudioRef.current) {
-                playInterpreterAudioRef.current(data.audioBase64, data.translatedText, {
-                  utteranceId: data.utteranceId,
-                  seq: data.seq,
-                  timestamp: data.timestamp,
-                });
-              } else if (data.needsTranslation && !data.audioBase64 && data.translatedText && role === 'guest') {
-                // Dự phòng bên nhận (Robot): nếu gói live_audio từ Staff không đến trong 2.2s (mạng chập chờn / TTS staff lỗi),
-                // Robot tự tổng hợp TTS giọng Jenny đọc bản dịch tiếng Anh cho khách để không bị câm loa
-                const targetUtt = data.utteranceId;
-                const targetText = data.translatedText;
-                const targetSeq = data.seq;
-                setTimeout(() => {
-                  if (
-                    !playedUtteranceIdsRef.current.has(targetUtt) &&
-                    !isEndingRef.current &&
-                    callStatusRef.current !== 'ended' &&
-                    playInterpreterAudioRef.current
-                  ) {
-                    console.log(`[VideoCall Flow] [${role}] Safety TTS synthesis on receiver for utt=${targetUtt}`);
-                    synthesizeSpeech(targetText, { language: 'en-US', voice: 'en-US-JennyNeural', timeoutMs: 5000 })
-                      .then((audioData) => {
-                        if (audioData?.audio_base64 && !playedUtteranceIdsRef.current.has(targetUtt)) {
-                          playInterpreterAudioRef.current(audioData.audio_base64, targetText, {
-                            utteranceId: targetUtt,
-                            seq: targetSeq,
-                            timestamp: Date.now(),
-                          });
-                        }
-                      })
-                      .catch(() => {});
-                  }
-                }, 2200);
-              }
             }
           } else if (data.type === 'live_audio') {
             if (data.senderRole !== role && data.audioBase64 && playInterpreterAudioRef.current) {
@@ -1148,16 +1312,30 @@ export const MessengerVideoCallModal = ({
           } else if (data.type === 'video_frame') {
             if (data.senderRole !== role && data.frame) {
               setRemoteFallbackFrame(data.frame);
+              if (!remoteFallbackImageRef.current) {
+                remoteFallbackImageRef.current = new Image();
+              }
+              remoteFallbackImageRef.current.src = data.frame;
+            }
+          } else if (data.type === 'webrtc_video_ready') {
+            if (data.senderRole !== role) {
+              setPeerHasWebRtcVideo(true);
             }
           } else if (data.type === 'translate_mode_change' || data.type === 'translate_mode_sync') {
             if (data.mode) {
               setTranslateMode(data.mode);
               translateModeRef.current = data.mode;
             }
+            const syncedLang = data.guestLang || (data.mode === 'bypass' ? 'Tiếng Việt' : 'English');
+            setActiveGuestLanguage(syncedLang);
+            activeGuestLanguageRef.current = syncedLang;
             if (data.manualLocked !== undefined) {
               isManualLockedRef.current = Boolean(data.manualLocked);
             }
             if (data.mode === 'bypass') {
+              setActiveSubtitle(null);
+              setPeerInterim(null);
+              setInterimText('');
               audioQueueRef.current = [];
               if (activeAudioSourceRef.current) {
                 try { activeAudioSourceRef.current.stop(); } catch (e) {}
@@ -1213,10 +1391,17 @@ export const MessengerVideoCallModal = ({
       setErrorMessage('');
       setRemoteFallbackFrame('');
       setHasRemoteVideoFrame(false);
+      setPeerHasWebRtcVideo(false);
       setActiveSubtitle(null);
       setInterimText('');
+      setPeerInterim(null);
       setCallTranscripts([]);
       callTranscriptsRef.current = [];
+      const defaultMode = isInitialGuestVi ? 'bypass' : 'auto';
+      setTranslateMode(defaultMode);
+      translateModeRef.current = defaultMode;
+      setActiveGuestLanguage(isInitialGuestVi ? 'Tiếng Việt' : 'English');
+      activeGuestLanguageRef.current = isInitialGuestVi ? 'Tiếng Việt' : 'English';
       if (setupWebRTCRef.current) {
         setupWebRTCRef.current();
       }
@@ -1263,13 +1448,19 @@ export const MessengerVideoCallModal = ({
     if (isIceReady && remoteVideoRef.current && remoteVideoRef.current.videoWidth > 0) {
       setHasRemoteVideoFrame(true);
       setRemoteFallbackFrame('');
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({
+          type: 'webrtc_video_ready',
+          senderRole: role,
+        }));
+      }
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => {
-    if (!isOpen || callStatus !== 'connected' || hasRemoteVideoFrame) return;
+    if (!isOpen || callStatus !== 'connected' || peerHasWebRtcVideo) return;
     const canvas = document.createElement('canvas');
-    canvas.width = 360;
+    canvas.width = 480;
     canvas.height = 270;
     const ctx = canvas.getContext('2d');
 
@@ -1281,7 +1472,16 @@ export const MessengerVideoCallModal = ({
       if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !ctx) return;
 
       try {
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        ctx.save();
+        if (videoEl.videoHeight > videoEl.videoWidth) {
+          // Camera điện thoại trả khung hình dọc -> xoay ngang 90 độ cho đúng chiều landscape
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(-Math.PI / 2);
+          ctx.drawImage(videoEl, -canvas.height / 2, -canvas.width / 2, canvas.height, canvas.width);
+        } else {
+          ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        }
+        ctx.restore();
         const frame = canvas.toDataURL('image/jpeg', 0.55);
         ws.send(JSON.stringify({
           type: 'video_frame',
@@ -1294,7 +1494,7 @@ export const MessengerVideoCallModal = ({
     }, 120);
 
     return () => clearInterval(timer);
-  }, [isOpen, callStatus, hasRemoteVideoFrame, hasNoCamera, isVideoDisabled, role]);
+  }, [isOpen, callStatus, peerHasWebRtcVideo, hasNoCamera, isVideoDisabled, role]);
 
   // Dừng riêng adapter thu âm STT từ localStreamRef (KHÔNG làm dừng track WebRTC gốc)
   const stopCallAudioSttAdapter = useCallback(() => {
@@ -1460,6 +1660,14 @@ export const MessengerVideoCallModal = ({
       return false;
     }
 
+    // Hệ thống chỉ hỗ trợ Tiếng Việt và Tiếng Anh; chặn ký tự ngoài Latin/Việt (Thái, Trung, Hàn, Nhật, Ả Rập...)
+    if (/[\u0400-\u04ff\u0600-\u06ff\u0900-\u097f\u0e00-\u0eff\u1780-\u17ff\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af]/.test(evalRes.cleanText)) {
+      console.warn(
+        `[VideoCall Flow] [${role}] step=STT_SKIPPED reason=NON_EN_VI_SCRIPT engine=${sttEngine}`
+      );
+      return false;
+    }
+
     if (pendingWebSpeechFallbackTimerRef.current) {
       clearTimeout(pendingWebSpeechFallbackTimerRef.current);
       pendingWebSpeechFallbackTimerRef.current = null;
@@ -1537,26 +1745,43 @@ export const MessengerVideoCallModal = ({
       // Tối ưu siêu nhạy (0.0018 thay vì 0.0028): bắt trọn cả tiếng nói nhỏ/thì thầm, không cần hét
       const SPEECH_RMS_THRESHOLD = 0.0018;
       const SILENCE_RMS_THRESHOLD = 0.0011;
-      // 950ms im lặng liên tục để chốt câu hoàn chỉnh, tránh ngắt cụt câu khi người dùng ngắt nhịp tự nhiên giữa các từ
-      const SILENCE_FRAMES_TO_FLUSH = Math.max(4, Math.round(950 / frameDurationMs));
-      // Tối thiểu 350ms âm thanh thực tế để loại bỏ tiếng click
-      const MIN_SPEECH_FRAMES = Math.max(2, Math.round(350 / frameDurationMs));
-      // Tối đa 9 giây âm thanh liên tục
-      const MAX_SPEECH_FRAMES = Math.round(9000 / frameDurationMs);
+      // 750ms im lặng liên tục để chốt câu dài/nhiều mệnh đề tự nhiên hơn (không ngắt khi nghỉ lấy hơi)
+      const SILENCE_FRAMES_TO_FLUSH = Math.max(3, Math.round(750 / frameDurationMs));
+      // Tối thiểu 300ms âm thanh thực tế để loại bỏ tiếng click
+      const MIN_SPEECH_FRAMES = Math.max(2, Math.round(300 / frameDurationMs));
+      // Tối đa 15 giây âm thanh liên tục cho các câu nói dài, phức tạp
+      const MAX_SPEECH_FRAMES = Math.round(15000 / frameDurationMs);
 
       const flushAudioSegment = async (chunksToFlush) => {
         if (!chunksToFlush || chunksToFlush.length < MIN_SPEECH_FRAMES || state.stopped) return;
-        // Nếu Web Speech API đang hoạt động bình thường ở phía Staff, không flush song song sang backend STT
-        // để tránh race condition làm vỡ câu nói thành 2 nửa.
-        // Audio Stream Adapter lúc này chỉ dùng VAD theo dõi mức năng lượng giọng nói (lastAudioVadSpeechAtRef).
-        if (role === 'staff' && speechRecognitionRef.current && !speechRecognitionRef.current._hasPermError) {
+        // Chỉ bỏ qua fallback Whisper ở phía Staff khi Web Speech API thực sự vừa trả kết quả (< 2.5s).
+        // Nếu Web Speech lỗi network/im lặng trên laptop, tự động fallback sang backend STT.
+        const hasRecentWebSpeech =
+          lastWebSpeechResultAtRef.current > 0 &&
+          Date.now() - lastWebSpeechResultAtRef.current < 2500;
+        if (
+          role === 'staff' &&
+          speechRecognitionRef.current &&
+          !speechRecognitionRef.current._hasPermError &&
+          hasRecentWebSpeech
+        ) {
           return;
         }
         const wavBlob = encodeWavBlobFromFloat32(chunksToFlush, ctx.sampleRate || 16000);
         if (!wavBlob || wavBlob.size < 2500) return;
 
-        const curInputMode = translateModeRef.current === 'bypass' ? 'vi' : inputLangModeRef.current;
-        const preferredLang = role === 'staff' ? 'vi' : 'en';
+        // Hệ thống chỉ hỗ trợ Tiếng Việt ('vi') và Tiếng Anh ('en'):
+        // Nhân viên mặc định nói Tiếng Việt ('vi'); Khách nói theo ngôn ngữ đang chọn ('vi' hoặc 'en').
+        const guestSelectedCode = normalizeLanguageCode(activeGuestLanguageRef.current) || 'en';
+        const curInputMode =
+          role === 'staff'
+            ? 'vi'
+            : translateModeRef.current === 'bypass'
+              ? 'vi'
+              : inputLangModeRef.current !== 'auto'
+                ? inputLangModeRef.current
+                : guestSelectedCode;
+        const preferredLang = role === 'staff' ? 'vi' : guestSelectedCode;
 
         state.inflight = true;
         try {
@@ -1795,6 +2020,8 @@ export const MessengerVideoCallModal = ({
           const combinedPreview = [combinedFinal, currentInterim].filter(Boolean).join(' ').trim();
           if (!combinedPreview) return;
 
+          lastWebSpeechResultAtRef.current = Date.now();
+
           if (isAiSpeakingRef.current) {
             console.log(`[VideoCall Flow] [staff] step=STT_SKIPPED reason=ECHO_AI_SPEAKING engine=web_speech len=${combinedPreview.length}`);
             return;
@@ -1802,15 +2029,43 @@ export const MessengerVideoCallModal = ({
 
           pendingTranscriptRef.current = combinedPreview;
           setInterimText(combinedPreview);
+
+          const nowTs = Date.now();
+          if (nowTs - lastInterimSentAtRef.current >= 450 && wsRef.current?.readyState === WebSocket.OPEN) {
+            lastInterimSentAtRef.current = nowTs;
+            wsRef.current.send(
+              JSON.stringify({
+                type: 'live_interim',
+                senderRole: role,
+                speaker: 'Staff',
+                text: combinedPreview,
+              })
+            );
+          }
+
           console.log(
             `[VideoCall Flow] [staff] step=STT_RESULT engine=web_speech startIdx=${startIdx} carryLen=${carry.length} finalLen=${turnFinalText.length} interimLen=${currentInterim.length} totalLen=${combinedPreview.length}`
           );
 
           if (staffTurnTimerRef.current) {
             clearTimeout(staffTurnTimerRef.current);
+            staffTurnTimerRef.current = null;
           }
-          const currentEpoch = staffTurnEpochRef.current;
+
           const currentResultsLen = event.results.length;
+          if (combinedFinal && !currentInterim && combinedFinal.length > 1) {
+            turnStartIndexRef.current = currentResultsLen;
+            turnCarryoverRef.current = '';
+            pendingTranscriptRef.current = '';
+            setInterimText('');
+            commitSpokenText(combinedFinal, {
+              engine: 'web_speech',
+              detectedLang: 'vi',
+            });
+            return;
+          }
+
+          const currentEpoch = staffTurnEpochRef.current;
 
           staffTurnTimerRef.current = setTimeout(() => {
             staffTurnTimerRef.current = null;
@@ -1867,6 +2122,19 @@ export const MessengerVideoCallModal = ({
 
         pendingTranscriptRef.current = cleanCandidate;
         setInterimText(cleanCandidate);
+        if (interim.trim() && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          const now = Date.now();
+          if (now - lastInterimSentAtRef.current >= 450) {
+            lastInterimSentAtRef.current = now;
+            try {
+              wsRef.current.send(JSON.stringify({
+                type: 'live_interim',
+                senderRole: role,
+                text: cleanCandidate,
+              }));
+            } catch {}
+          }
+        }
         console.log(
           `[VideoCall Flow] [${role}] step=STT_RESULT engine=web_speech final=${Boolean(finalChunk)} interimLen=${interim.length} totalLen=${cleanCandidate.length}`
         );
@@ -1988,8 +2256,28 @@ export const MessengerVideoCallModal = ({
       const targetConfig = resolveTranslationTarget(role, curMode, activeGuestLanguageRef.current);
       const { peerRole, targetLang, ttsLangCode, ttsVoice, isBypassMode } = targetConfig;
 
-      // 1. CHẾ ĐỘ THUẦN VIỆT (BYPASS DO NGƯỜI DÙNG CHỌN): Không dịch, không phát TTS
-      if (isBypassMode) {
+      // 1. CHẾ ĐỘ THUẦN VIỆT (BYPASS): Không dịch nếu cả 2 nói Tiếng Việt;
+      // nhưng hễ phát hiện câu nói Tiếng Anh -> tự động bật dịch Việt ⇄ Anh ngay câu đó
+      const hasVietnameseDiacritics = /[àáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ]/i.test(cleanText);
+      const detectedEnFromMeta = normalizeLanguageCode(meta.detectedLang) === 'en';
+      const looksLikeEnglishSentence =
+        !hasVietnameseDiacritics &&
+        (detectedEnFromMeta ||
+          /\b(hello|hi|hey|please|thank|thanks|help|room|water|towel|food|menu|order|check|where|what|when|how|can|could|would|need|want|need|sorry|excuse|morning|evening|night|hotel|reception|staff|pool|spa|gym|bar|coffee|breakfast|wifi|password|taxi|airport|luggage|broken|clean)\b/i.test(cleanText));
+
+      if (isBypassMode && looksLikeEnglishSentence && !isManualLockedRef.current) {
+        setTranslateMode('auto');
+        translateModeRef.current = 'auto';
+        setActiveGuestLanguage('English');
+        activeGuestLanguageRef.current = 'English';
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({
+            type: 'translate_mode_sync',
+            mode: 'auto',
+            manualLocked: false,
+          }));
+        }
+      } else if (isBypassMode) {
         const payload = {
           type: 'live_subtitle',
           senderRole: role,
@@ -2009,6 +2297,12 @@ export const MessengerVideoCallModal = ({
         return;
       }
 
+      const activeTargetConfig = isBypassMode
+        ? resolveTranslationTarget(role, 'auto', 'English')
+        : targetConfig;
+      const effectivePeerRole = activeTargetConfig.peerRole;
+      const effectiveTargetLang = activeTargetConfig.targetLang;
+
       // 2. XÁC ĐỊNH NGÔN NGỮ NGUỒN CỦA CÂU NÓI (CHUẨN HÓA DUY NHẤT 'vi' HOẶC 'en')
       const normalizedMetaLang = normalizeLanguageCode(meta.detectedLang);
       const normalizedInputMode = normalizeLanguageCode(inputLangModeRef.current);
@@ -2019,25 +2313,43 @@ export const MessengerVideoCallModal = ({
       const currentSeq = ++seqRef.current;
 
       console.log(
-        `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} mode=${curMode} step=TRANSLATE_REQUEST srcHint=${hintLang} tgt=${targetLang} len=${cleanText.length}`
+        `[VideoCall Flow] [${role} -> ${effectivePeerRole}] utteranceId=${utteranceId} seq=${currentSeq} mode=${translateModeRef.current} step=TRANSLATE_REQUEST srcHint=${hintLang} tgt=${effectiveTargetLang} len=${cleanText.length}`
       );
+
+      // Gửi ngay bản text gốc qua live_interim để đối phương thấy tức thì trong lúc chờ API dịch
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            type: 'live_interim',
+            senderRole: role,
+            speaker: role === 'staff' ? 'Staff' : 'Guest',
+            text: cleanText,
+          })
+        );
+      }
+
+      const recentContext = (callTranscriptsRef.current || [])
+        .slice(-2)
+        .map((t) => `${t.speaker}: ${t.raw_transcript}`)
+        .filter(Boolean);
 
       const res = await quickTranslateText({
         text: cleanText,
         sourceLang: hintLang,
-        targetLang,
+        targetLang: effectiveTargetLang,
         sessionId,
         senderRole: role,
         withAudio: false,
+        context: recentContext,
       });
 
       const normalizedResSource = normalizeLanguageCode(res.source_lang);
       const resolvedSourceLang = normalizedResSource || (hintLang !== 'auto' ? hintLang : (role === 'staff' ? 'vi' : 'en'));
-      const needsTranslation = Boolean(res.needs_translation) && resolvedSourceLang !== targetLang;
+      const needsTranslation = Boolean(res.needs_translation) && resolvedSourceLang !== effectiveTargetLang;
       const finalTranslatedText = needsTranslation ? (res.translated_text || cleanText) : cleanText;
 
       console.log(
-        `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} mode=${curMode} step=TRANSLATED src=${resolvedSourceLang} tgt=${targetLang} needsTrans=${needsTranslation}`
+        `[VideoCall Flow] [${role} -> ${effectivePeerRole}] utteranceId=${utteranceId} seq=${currentSeq} mode=${translateModeRef.current} step=TRANSLATED src=${resolvedSourceLang} tgt=${effectiveTargetLang} needsTrans=${needsTranslation}`
       );
 
       const payload = {
@@ -2049,7 +2361,7 @@ export const MessengerVideoCallModal = ({
         translatedText: finalTranslatedText,
         needsTranslation,
         sourceLang: resolvedSourceLang,
-        targetLang,
+        targetLang: effectiveTargetLang,
         audioBase64: null,
         timestamp: Date.now(),
       };
@@ -2062,128 +2374,8 @@ export const MessengerVideoCallModal = ({
       }
       displaySubtitleLocally(payload);
 
-      // 3. Nếu câu nói đã cùng ngôn ngữ với đích nhận (vd: Khách nói tiếng Việt gửi cho Staff target='vi',
-      // hoặc Staff nói tiếng Anh gửi cho Khách target='en'):
-      // Giữ nguyên câu gốc, KHÔNG dịch vòng, KHÔNG gọi TTS thừa, và KHÔNG tự chuyển mode sang Thuần Việt!
-      if (!needsTranslation || !finalTranslatedText.trim()) {
-        return;
-      }
-
-      // 4. Tổng hợp giọng đọc TTS cho bản dịch (có 1 lần retry nhanh nếu timeout/provider lỗi tạm thời)
-      const currentEpoch = callEpochRef.current;
-      setTtsStatus({ utteranceId, status: 'generating', message: 'Đang tạo âm thanh bản dịch...' });
-
-      console.log(
-        `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=TTS_REQUEST lang=${ttsLangCode} voice=${ttsVoice} len=${finalTranslatedText.length}`
-      );
-
-      const requestTtsWithRetry = async () => {
-        const firstAttempt = await synthesizeSpeech(finalTranslatedText, {
-          language: ttsLangCode,
-          voice: ttsVoice,
-          timeoutMs: 6500,
-        });
-        if (firstAttempt?.audio_base64) {
-          return firstAttempt;
-        }
-        const retryableCodes = [TTS_ERROR_CODES.TTS_TIMEOUT, TTS_ERROR_CODES.TTS_PROVIDER_ERROR];
-        if (retryableCodes.includes(firstAttempt?.error_code)) {
-          console.log(
-            `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=TTS_RETRY reason=${firstAttempt.error_code}`
-          );
-          return await synthesizeSpeech(finalTranslatedText, {
-            language: ttsLangCode,
-            voice: ttsVoice,
-            timeoutMs: 4500,
-          });
-        }
-        return firstAttempt;
-      };
-
-      requestTtsWithRetry()
-        .then((audioData) => {
-          if (
-            isEndingRef.current ||
-            callStatusRef.current !== 'connected' ||
-            translateModeRef.current === 'bypass' ||
-            currentEpoch !== callEpochRef.current
-          ) {
-            return;
-          }
-          if (audioData?.audio_base64 && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-            setTtsStatus(null);
-            console.log(
-              `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=TTS_READY provider=${audioData.provider_used || 'edge'} bytes=${audioData.audio_base64.length}`
-            );
-            wsRef.current.send(JSON.stringify({
-              type: 'live_audio',
-              callId: sessionId,
-              utteranceId,
-              seq: currentSeq,
-              senderRole: role,
-              audioBase64: audioData.audio_base64,
-              translatedText: finalTranslatedText,
-              targetLang,
-              timestamp: Date.now(),
-            }));
-            console.log(
-              `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=TTS_SENT bytes=${audioData.audio_base64.length}`
-            );
-          } else {
-            const errCode = audioData?.error_code || TTS_ERROR_CODES.TTS_AUDIO_EMPTY;
-            const errDetail = audioData?.error_detail || audioData?.error || 'TTS returned empty audio';
-            console.warn(
-              `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=TTS_EMPTY code=${errCode} detail="${errDetail}"`
-            );
-            setTtsStatus({
-              utteranceId,
-              status: 'failed',
-              code: errCode,
-              message: `Không thể tạo âm thanh (${errCode})`,
-            });
-            setTimeout(() => setTtsStatus(null), 3500);
-            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-              wsRef.current.send(JSON.stringify({
-                type: 'live_audio_status',
-                callId: sessionId,
-                utteranceId,
-                seq: currentSeq,
-                senderRole: role,
-                status: 'failed',
-                errorCode: errCode,
-                error: errDetail,
-                timestamp: Date.now(),
-              }));
-            }
-          }
-        })
-        .catch((err) => {
-          const errCode = TTS_ERROR_CODES.TTS_PROVIDER_ERROR;
-          const errDetail = err?.message || String(err);
-          console.warn(
-            `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=TTS_EMPTY code=${errCode} detail="${errDetail}"`
-          );
-          setTtsStatus({
-            utteranceId,
-            status: 'failed',
-            code: errCode,
-            message: `Lỗi tạo âm thanh (${errCode})`,
-          });
-          setTimeout(() => setTtsStatus(null), 3500);
-          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({
-              type: 'live_audio_status',
-              callId: sessionId,
-              utteranceId,
-              seq: currentSeq,
-              senderRole: role,
-              status: 'failed',
-              errorCode: errCode,
-              error: errDetail,
-              timestamp: Date.now(),
-            }));
-          }
-        });
+      // Chỉ hiển thị phụ đề dịch trực tiếp Việt ⇄ Anh cho cả 2 bên, không phát giọng TTS robot đè lên cuộc gọi
+      return;
     } catch (err) {
       console.warn('[VideoCall Flow] Subtitle/Translation process error:', err);
       displaySubtitleLocally({
@@ -2332,6 +2524,9 @@ export const MessengerVideoCallModal = ({
     setShowTranslateSettings(false);
 
     if (newMode === 'bypass') {
+      setActiveSubtitle(null);
+      setPeerInterim(null);
+      setInterimText('');
       audioQueueRef.current = [];
       if (activeAudioSourceRef.current) {
         try { activeAudioSourceRef.current.stop(); } catch (e) {}
@@ -2498,138 +2693,52 @@ export const MessengerVideoCallModal = ({
 
       {/* Video Call Modal Window */}
       <div className="relative w-full h-full lg:h-[620px] lg:max-w-4xl bg-[#1A1A1A] rounded-none lg:rounded-3xl overflow-hidden shadow-2xl border-0 lg:border lg:border-stone-800 flex flex-col">
-        {/* TOP BAR (GOOGLE MEET MINIMALIST HEADER) */}
-        <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 pt-[max(0.75rem,env(safe-area-inset-top))] bg-gradient-to-b from-[#141413]/90 via-[#141413]/50 to-transparent robot-safe-x">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="text-white text-xs sm:text-sm font-semibold tracking-wide truncate max-w-[120px] sm:max-w-[180px] md:max-w-xs flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-              <span className="truncate">{role === 'guest' ? (calleeName || 'Nhân viên hỗ trợ') : (callerName || 'Khách hàng')}</span>
-              {roomNumber && (
-                <span className="hidden sm:inline-block text-[11px] text-stone-300 bg-white/10 px-2 py-0.5 rounded-full font-normal">
-                  Phòng {roomNumber}
-                </span>
-              )}
-            </div>
+        {/* TOP BAR (GOOGLE MEET MINIMALIST HEADER - LANDSCAPE FRIENDLY) */}
+        <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-3 sm:px-5 py-1.5 sm:py-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] bg-gradient-to-b from-black/75 via-black/30 to-transparent robot-safe-x">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+            {roomNumber && (
+              <span className="text-[11px] text-white bg-[#141413]/90 border border-white/20 px-2.5 py-0.5 rounded-full font-medium">
+                {roomNumber}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {callStatus === 'connected' && (
-              <div className="flex items-center gap-1 sm:gap-1.5">
-                <div className="flex items-center bg-[#202124]/90 backdrop-blur-md p-1 rounded-full border border-white/10 shadow-lg">
-                  {/* 1. NÚT THÔNG DỊCH AI (EN ⇄ VI) */}
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTranslateMode('auto')}
-                    className={`flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold transition-all cursor-pointer ${
-                      translateMode === 'auto'
-                        ? 'bg-amber-500/25 text-amber-300 border border-amber-500/60 shadow-sm'
-                        : 'text-stone-300 hover:text-white hover:bg-white/10'
-                    }`}
-                    title="Bật chế độ Thông dịch AI: Khách nói tiếng Anh ➔ Dịch tiếng Việt (phát âm Hoài My); Nhân viên nói tiếng Việt ➔ Dịch tiếng Anh (phát âm Jenny); Tự động giữ nguyên nếu cùng ngôn ngữ"
-                  >
-                    <Languages className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-                    <span>EN ⇄ VI</span>
-                  </button>
-
-                  {/* 2. NÚT THUẦN VIỆT (KHÔNG DỊCH) */}
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTranslateMode('bypass')}
-                    className={`flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold transition-all cursor-pointer ${
-                      translateMode === 'bypass'
-                        ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/60 shadow-sm'
-                        : 'text-stone-300 hover:text-white hover:bg-white/10'
-                    }`}
-                    title="Bật chế độ Thuần Việt: Cả 2 bên nói tiếng Việt trực tiếp, không dịch, không phát âm AI"
-                  >
-                    <span>Thuần Việt</span>
-                  </button>
-
-                  {/* 3. NÚT CHỌN NGÔN NGỮ ĐẦU VÀO MICRO (AUTO EN/VI | EN | VI) */}
-                  {translateMode === 'auto' && (
-                    <button
-                      type="button"
-                      onClick={cycleInputLangMode}
-                      className="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold text-sky-300 hover:bg-white/10 transition-all cursor-pointer"
-                      title="Chuyển chế độ nhận diện ngôn ngữ đầu vào của Micro: Đa ngữ tự động (AUTO EN/VI) / Cố định EN / Cố định VI"
-                    >
-                      <span>Nghe: {inputLangMode === 'auto' ? 'Đa ngữ' : inputLangMode.toUpperCase()}</span>
-                    </button>
-                  )}
-
-                  {/* 4. NÚT TEST NHANH GIỌNG ĐỌC AI & PHỤ ĐỀ */}
-                  <button
-                    type="button"
-                    onClick={() => setShowTestPanel(!showTestPanel)}
-                    className={`hidden md:flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold transition-all cursor-pointer ${
-                      showTestPanel
-                        ? 'bg-amber-500 text-stone-950 font-bold shadow-md'
-                        : 'text-stone-300 hover:text-white hover:bg-white/10'
-                    }`}
-                    title="Mở bảng công cụ Thử nghiệm Nhanh: 1-click test giọng đọc Edge TTS & phiên dịch tức thì"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>🧪 Thử AI</span>
-                  </button>
-                </div>
-
-                {isAiSpeaking && (
-                  <span className="flex items-center gap-1 text-[10px] text-emerald-300 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-500/50 animate-pulse font-medium">
-                    <Volume2 className="w-3 h-3 text-emerald-400" />
-                    <span className="hidden sm:inline">AI Đang nói</span>
-                  </span>
-                )}
-
-                {ttsStatus?.status === 'generating' && (
-                  <span className="flex items-center gap-1 text-[10px] text-amber-300 bg-amber-950/80 px-2.5 py-1 rounded-full border border-amber-500/50 animate-pulse font-medium">
-                    <Loader2 className="w-3 h-3 animate-spin text-amber-400" />
-                    <span className="hidden sm:inline">Đang tạo giọng...</span>
-                  </span>
-                )}
-
-                {ttsStatus?.status === 'failed' && (
-                  <span
-                    className="flex items-center gap-1 text-[10px] text-rose-300 bg-rose-950/80 px-2.5 py-1 rounded-full border border-rose-500/50 font-medium"
-                    title={ttsStatus.message}
-                  >
-                    <AlertCircle className="w-3 h-3 text-rose-400" />
-                    <span className="hidden sm:inline">{ttsStatus.code || 'Lỗi TTS'}</span>
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* LIVE STT LISTENING BADGE / 1-CLICK TOGGLE MIC */}
-            {callStatus === 'connected' && (
-              <button
-                type="button"
-                onClick={toggleMic}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-medium border cursor-pointer transition-all active:scale-95 ${
-                  isMicMuted
-                    ? 'bg-red-950/80 text-red-300 border-red-500/70 shadow-sm animate-pulse'
-                    : 'bg-[#202124]/90 hover:bg-white/10 border-white/10 text-stone-200'
-                }`}
-                title={
-                  isMicMuted
-                    ? 'Micro đang TẮT - Nhấn để BẬT lại micro'
-                    : `Micro đang BẬT (${micLangBadgeLabel}) - Nhấn để TẮT tạm thời`
-                }
+              <div
+                className="flex items-center gap-1 p-0.5 rounded-full bg-[#141413] border border-white/20"
+                role="group"
+                aria-label="Chọn ngôn ngữ giao tiếp"
               >
-                {isMicMuted ? (
-                  <>
-                    <MicOff className="w-2.5 h-2.5 text-red-400" />
-                    <span className="font-bold text-red-300">Mic: TẮT</span>
-                  </>
-                ) : (
-                  <>
-                    <Mic className="w-2.5 h-2.5 text-emerald-400 animate-pulse" />
-                    <span className="hidden sm:inline">Mic:</span>
-                    <span className="text-emerald-300 font-semibold">
-                      {micLangBadgeLabel}
-                    </span>
-                  </>
-                )}
-              </button>
+                <Languages className="w-3.5 h-3.5 text-stone-300 ml-2 mr-0.5 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => handleToggleTranslateMode('bypass', 'Tiếng Việt')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
+                    translateMode === 'bypass'
+                      ? 'bg-emerald-500 text-stone-950 shadow-sm'
+                      : 'text-white/80 hover:text-white hover:bg-[#262523]'
+                  }`}
+                  title="Tiếng Việt (không dịch)"
+                  aria-label="Chọn Tiếng Việt"
+                >
+                  VI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleTranslateMode('auto', 'English')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
+                    translateMode === 'auto'
+                      ? 'bg-amber-400 text-stone-950 shadow-sm'
+                      : 'text-white/80 hover:text-white hover:bg-[#262523]'
+                  }`}
+                  title="Tiếng Anh (tự động dịch Việt - Anh)"
+                  aria-label="Chọn Tiếng Anh"
+                >
+                  EN
+                </button>
+              </div>
             )}
 
             {/* CALL DURATION BADGE */}
@@ -2646,10 +2755,10 @@ export const MessengerVideoCallModal = ({
 
             <button
               onClick={toggleFullscreen}
-              className="w-8 h-8 rounded-full bg-[#202124]/90 hover:bg-white/10 text-stone-300 border border-white/10 flex items-center justify-center transition-colors cursor-pointer"
-              title="Toàn màn hình"
+              className="w-8 h-8 rounded-full bg-[#141413] hover:bg-[#262523] text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+              title={role === 'guest' && translateMode === 'auto' ? 'Fullscreen' : 'Toàn màn hình'}
             >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" /> : <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />}
             </button>
           </div>
         </div>
@@ -2684,7 +2793,11 @@ export const MessengerVideoCallModal = ({
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs sm:text-sm shadow-2xl border border-amber-300 cursor-pointer"
             >
               <Volume2 className="w-4 h-4 text-stone-950" />
-              <span>Nhấn để bật tiếng loa phiên dịch (Autoplay Unlock)</span>
+              <span>
+                {role === 'guest' && translateMode === 'auto'
+                  ? 'Tap to enable speaker audio'
+                  : 'Nhấn để bật âm thanh loa'}
+              </span>
             </button>
           </div>
         )}
@@ -2797,7 +2910,9 @@ export const MessengerVideoCallModal = ({
               </div>
 
               <h2 className="text-white text-sm sm:text-base font-medium">
-                Đang kết nối với nhân viên...
+                {role === 'guest' && translateMode === 'auto'
+                  ? 'Connecting to support staff...'
+                  : 'Đang kết nối với nhân viên...'}
               </h2>
 
               {errorMessage && (
@@ -2814,71 +2929,93 @@ export const MessengerVideoCallModal = ({
               <div className="w-12 h-12 rounded-full bg-stone-800 border border-stone-700 flex items-center justify-center text-stone-300 mb-3 shadow-lg">
                 <PhoneOff className="w-5 h-5 text-red-400" />
               </div>
-              <h3 className="text-white text-sm sm:text-base font-semibold">Cuộc gọi đã kết thúc</h3>
+              <h3 className="text-white text-sm sm:text-base font-semibold">
+                {role === 'guest' && translateMode === 'auto'
+                  ? 'Call ended'
+                  : 'Cuộc gọi đã kết thúc'}
+              </h3>
             </div>
           )}
 
-          {/* FLOATING CINEMA SUBTITLE BAR (GOOGLE MEET CLOSED CAPTIONS STYLE) */}
-          {(activeSubtitle || (interimText && translateMode !== 'bypass')) && (
-            <div className="absolute bottom-20 sm:bottom-24 lg:bottom-26 left-3 right-3 sm:left-6 sm:right-6 z-25 flex justify-center pointer-events-none animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <div className="bg-[#202124]/95 backdrop-blur-md border border-white/10 rounded-2xl px-5 py-3 sm:px-6 sm:py-3.5 max-w-2xl text-center shadow-2xl space-y-1.5 pointer-events-auto">
-                {interimText && !activeSubtitle && (
-                  <p className="text-stone-300 text-xs sm:text-sm italic font-mono animate-pulse">
-                    "{interimText}..."
-                  </p>
-                )}
-
-                {activeSubtitle && (
-                  <>
-                    <div className="flex items-center justify-center gap-2 mb-0.5 flex-wrap">
-                      <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-white/10 text-stone-200 border border-white/10">
-                        {activeSubtitle.senderRole === role
-                          ? 'Bạn'
-                          : (activeSubtitle.senderRole === 'staff' ? calleeName : callerName)}
-                      </span>
-                      <span className="text-[10px] font-semibold text-amber-400 flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
-                        <Languages className="w-3 h-3" />
-                        <span>
-                          {activeSubtitle.needsTranslation
-                            ? `${(activeSubtitle.sourceLang || 'en').toUpperCase()} ➔ ${(activeSubtitle.targetLang || 'vi').toUpperCase()}`
-                            : `${(activeSubtitle.sourceLang || 'vi').toUpperCase()} (Gốc)`}
+          {/* FLOATING LIVE CAPTIONS FEED (TRANSPARENT OVERLAY - ONLY WHEN TRANSLATION ENABLED) */}
+          {translateMode !== 'bypass' &&
+            (callTranscripts.some((item) => (role === 'staff' ? item.speaker === 'Guest' : item.speaker === 'Staff')) ||
+              activeSubtitle ||
+              peerInterim) && (
+            <div className="absolute bottom-16 sm:bottom-20 left-3 right-32 sm:left-6 sm:right-44 lg:right-52 z-25 flex justify-start pointer-events-none animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div className="bg-transparent max-w-xl w-full text-left space-y-1.5 [text-shadow:0_2px_6px_rgba(0,0,0,0.95)]">
+                {callTranscripts
+                  .filter((item) => (role === 'staff' ? item.speaker === 'Guest' : item.speaker === 'Staff'))
+                  .slice(-2)
+                  .map((item, idx, arr) => {
+                  const isStaffSpeaker = item.speaker === 'Staff';
+                  const isLatest = idx === arr.length - 1 && !peerInterim;
+                  return (
+                    <div
+                      key={`${item.timestamp}-${idx}`}
+                      className={`border-l-2 pl-2.5 transition-opacity ${
+                        isStaffSpeaker ? 'border-emerald-400' : 'border-amber-400'
+                      } ${isLatest ? 'opacity-100' : 'opacity-80'}`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[10px] uppercase font-bold tracking-wider ${
+                          isStaffSpeaker ? 'text-emerald-300' : 'text-amber-300'
+                        }`}>
+                          {isStaffSpeaker
+                            ? (role === 'guest' && translateMode === 'auto' ? 'Support Staff' : calleeName)
+                            : callerName}
                         </span>
-                      </span>
-                      {activeSubtitle.needsTranslation && (
-                        <span className="text-[10px] font-medium text-emerald-300 flex items-center gap-1 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                          <Volume2 className={`w-2.5 h-2.5 ${isAiSpeaking ? 'animate-bounce text-emerald-300' : ''}`} />
-                          <span>AI Voice</span>
-                        </span>
+                        {item.needs_translation && (
+                          <span className="text-[9px] text-stone-200/90">
+                            {(item.source_lang || 'en').toUpperCase()} ➔ {(item.target_lang || 'vi').toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-white font-bold leading-snug ${isLatest ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'}`}>
+                        {item.translated_text || item.raw_transcript}
+                      </p>
+                      {item.needs_translation && item.raw_transcript !== item.translated_text && (
+                        <p className="text-stone-200/85 text-[11px] italic leading-tight">
+                          "{item.raw_transcript}"
+                        </p>
                       )}
                     </div>
+                  );
+                })}
 
-                    {activeSubtitle.needsTranslation && activeSubtitle.originalText !== activeSubtitle.translatedText && (
-                      <p className="text-stone-400 text-[11px] sm:text-xs italic leading-tight">
-                        "{activeSubtitle.originalText}"
-                      </p>
-                    )}
-
-                    <p className="text-white text-xs sm:text-sm md:text-base font-semibold leading-relaxed tracking-wide">
-                      {activeSubtitle.translatedText || activeSubtitle.originalText}
+                {peerInterim && (
+                  <div className="border-l-2 border-sky-400 pl-2.5 opacity-95">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-sky-300">
+                      {peerInterim.senderRole === 'staff'
+                        ? (role === 'guest' && translateMode === 'auto' ? 'Support Staff' : calleeName)
+                        : callerName}{' '}
+                      {role === 'guest' && translateMode === 'auto' ? '(speaking...)' : '(đang nói...)'}
+                    </span>
+                    <p className="text-white text-xs sm:text-sm italic">
+                      "{peerInterim.text}..."
                     </p>
-                  </>
+                  </div>
                 )}
               </div>
             </div>
           )}
 
-          {/* PICTURE-IN-PICTURE: LOCAL SELF VIDEO (GOOGLE MEET STYLE) */}
-          <div className="absolute bottom-20 sm:bottom-24 right-3 sm:right-4 w-24 h-32 sm:w-28 sm:h-36 lg:w-44 lg:h-56 rounded-2xl overflow-hidden bg-[#202124] border border-white/15 shadow-2xl z-20 transition-all">
+          {/* PICTURE-IN-PICTURE: LOCAL SELF VIDEO (LANDSCAPE-OPTIMIZED) */}
+          <div className="absolute bottom-16 sm:bottom-20 right-3 sm:right-4 w-28 h-20 sm:w-36 sm:h-24 lg:w-44 lg:h-32 rounded-2xl overflow-hidden bg-[#141413] border border-white/20 shadow-2xl z-20 transition-all">
             {hasNoCamera ? (
               <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#202124] to-[#141414] p-2 text-center select-none">
                 <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#3c4043] flex items-center justify-center mb-1.5 shadow-inner">
                   <Mic className={`w-5 h-5 ${isMicMuted ? 'text-red-400' : 'text-emerald-400 animate-pulse'}`} />
                 </div>
                 <span className="text-[10px] sm:text-[11px] font-semibold text-white">
-                  {role === 'guest' ? 'Robot Kiosk' : 'Nhân viên'}
+                  {role === 'guest'
+                    ? (translateMode === 'auto' ? 'Guest Kiosk' : 'Màn hình khách')
+                    : 'Nhân viên'}
                 </span>
                 <span className="text-[9px] text-stone-400 leading-tight">
-                  {isMicMuted ? 'Micro đã tắt' : 'Đang bật Micro'}
+                  {isMicMuted
+                    ? (role === 'guest' && translateMode === 'auto' ? 'Mic muted' : 'Đã tắt micro')
+                    : (role === 'guest' && translateMode === 'auto' ? 'Mic active' : 'Đang bật micro')}
                 </span>
               </div>
             ) : (
@@ -2892,35 +3029,31 @@ export const MessengerVideoCallModal = ({
                   className={`w-full h-full object-cover ${isVideoDisabled ? 'hidden' : 'block'}`}
                 />
                 {isVideoDisabled && (
-                  <div className="w-full h-full flex flex-col items-center justify-center bg-[#202124] text-stone-400">
-                    <VideoOff className="w-5 h-5 mb-1 text-stone-500" />
-                    <span className="text-[10px]">Camera tắt</span>
+                  <div className="w-full h-full flex items-center justify-center bg-[#141413]">
+                    <VideoOff className="w-5 h-5 text-white" />
                   </div>
                 )}
               </>
             )}
-            <div className="absolute bottom-2 left-2 text-[10px] text-white/90 bg-[#202124]/80 backdrop-blur-md border border-white/10 px-2 py-0.5 rounded-full font-medium">
-              Bạn
-            </div>
           </div>
         </div>
 
-        {/* BOTTOM ACTION CONTROLS BAR (GOOGLE MEET FLOATING DOCK STYLE) */}
-        <div className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/90 via-black/40 to-transparent flex items-center justify-center z-30 shrink-0 robot-safe-x">
-          <div className="flex items-center gap-2 sm:gap-3 bg-[#202124]/90 backdrop-blur-md px-3 sm:px-5 py-2 sm:py-2.5 rounded-full border border-white/10 shadow-2xl">
+        {/* BOTTOM ACTION CONTROLS BAR (AURORA BLACK/WHITE DOCK - LANDSCAPE COMPACT) */}
+        <div className="p-2 sm:p-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/80 via-black/35 to-transparent flex items-center justify-center z-30 shrink-0 robot-safe-x">
+          <div className="flex items-center gap-2 sm:gap-2.5 bg-[#141413]/90 backdrop-blur-md px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full border border-white/20 shadow-2xl">
             {/* 1. MUTE MIC BUTTON */}
             <button
               type="button"
               onClick={toggleMic}
-              title={isMicMuted ? 'Bật mic' : 'Tắt mic'}
-              aria-label={isMicMuted ? 'Bật micro' : 'Tắt micro'}
-              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm ${
+              title={isMicMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute mic' : 'Bật micro') : (role === 'guest' && translateMode === 'auto' ? 'Mute mic' : 'Tắt micro')}
+              aria-label={isMicMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute microphone' : 'Bật micro') : (role === 'guest' && translateMode === 'auto' ? 'Mute microphone' : 'Tắt micro')}
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                 isMicMuted
-                  ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
-                  : 'bg-[#3c4043] hover:bg-[#474a4d] text-white hover:shadow-md'
+                  ? 'bg-[#141413] border-red-500 text-red-400'
+                  : 'bg-[#141413] hover:bg-[#262523] border-white/25 text-white'
               }`}
             >
-              {isMicMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+              {isMicMuted ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5 text-white" />}
             </button>
 
             {/* 2. CAMERA TOGGLE (STAFF ONLY) */}
@@ -2930,13 +3063,13 @@ export const MessengerVideoCallModal = ({
                 onClick={toggleVideo}
                 title={isVideoDisabled ? 'Bật máy ảnh' : 'Tắt máy ảnh'}
                 aria-label={isVideoDisabled ? 'Bật camera' : 'Tắt camera'}
-                className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm ${
+                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                   isVideoDisabled
-                    ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
-                    : 'bg-[#3c4043] hover:bg-[#474a4d] text-white hover:shadow-md'
+                    ? 'bg-[#141413] border-red-500 text-red-400'
+                    : 'bg-[#141413] hover:bg-[#262523] border-white/25 text-white'
                 }`}
               >
-                {isVideoDisabled ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
+                {isVideoDisabled ? <VideoOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Video className="w-4 h-4 sm:w-5 sm:h-5 text-white" />}
               </button>
             )}
 
@@ -2944,30 +3077,29 @@ export const MessengerVideoCallModal = ({
             <button
               type="button"
               onClick={toggleSpeaker}
-              title={isSpeakerMuted ? 'Bật loa' : 'Tắt loa'}
-              aria-label={isSpeakerMuted ? 'Bật loa' : 'Tắt loa'}
-              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm ${
+              title={isSpeakerMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute speaker' : 'Bật loa') : (role === 'guest' && translateMode === 'auto' ? 'Mute speaker' : 'Tắt loa')}
+              aria-label={isSpeakerMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute speaker' : 'Bật loa') : (role === 'guest' && translateMode === 'auto' ? 'Mute speaker' : 'Tắt loa')}
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                 isSpeakerMuted
-                  ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
-                  : 'bg-[#3c4043] hover:bg-[#474a4d] text-white hover:shadow-md'
+                  ? 'bg-[#141413] border-red-500 text-red-400'
+                  : 'bg-[#141413] hover:bg-[#262523] border-white/25 text-white'
               }`}
             >
-              {isSpeakerMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              {isSpeakerMuted ? <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" /> : <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-white" />}
             </button>
 
             {/* DIVIDER */}
-            <div className="w-px h-6 bg-white/15 mx-1 hidden sm:block" />
+            <div className="w-px h-5 bg-white/20 mx-0.5 hidden sm:block" />
 
-            {/* 4. END CALL BUTTON (GOOGLE MEET RED PILL) */}
+            {/* 4. END CALL BUTTON (ICON ONLY) */}
             <button
               type="button"
               onClick={() => handleEndCall(true)}
-              title="Rời khỏi cuộc gọi"
-              aria-label="Rời khỏi cuộc gọi"
-              className="px-5 sm:px-6 h-11 sm:h-12 rounded-full bg-red-600 hover:bg-red-500 active:bg-red-700 text-white font-medium text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-600/30 transition-all cursor-pointer active:scale-95"
+              title={role === 'guest' && translateMode === 'auto' ? 'End call' : 'Rời khỏi cuộc gọi'}
+              aria-label={role === 'guest' && translateMode === 'auto' ? 'End call' : 'Rời khỏi cuộc gọi'}
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-red-600 hover:bg-red-500 active:bg-red-700 text-white flex items-center justify-center shadow-lg shadow-red-600/30 transition-all cursor-pointer active:scale-95"
             >
               <PhoneOff className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-              <span className="font-semibold hidden xs:inline sm:inline">Kết thúc</span>
             </button>
           </div>
         </div>

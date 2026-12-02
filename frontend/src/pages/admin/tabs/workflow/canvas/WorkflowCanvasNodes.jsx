@@ -1,8 +1,10 @@
 import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Monitor, Play, Repeat, RotateCw, UserRound } from 'lucide-react';
-import { isChargerMove } from '../../../../../utils/workflowExecution';
-import { STEP_SCRATCH_THEMES, OTTO_STEP_TYPES } from '../workflowConstants';
+import { isChargerMove, workflowStepLabel } from '../../../../../utils/workflowExecution';
+import { useLanguage } from '../../../../../context/LanguageContext';
+import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
+import { STEP_SCRATCH_THEMES } from '../workflowConstants';
 
 export const OK_COLOR = '#16a34a';
 export const ERROR_COLOR = '#dc2626';
@@ -15,8 +17,9 @@ const HEADER = 58;
 const handleStyle = (color) => ({ width: 11, height: 11, background: color, border: '2px solid #fff' });
 
 function StartNode({ data }) {
+  const rc = useRobotControlText();
   return <div className="flex items-center gap-1.5 rounded-full bg-stone-900 text-white px-4 py-2 text-xs font-bold shadow">
-    <Play className="w-3.5 h-3.5" />{data?.parallel ? 'Bắt đầu · Làn Xe' : 'Bắt đầu'}
+    <Play className="w-3.5 h-3.5" />{rc(data?.parallel ? 'Start · Robot lane' : 'Start')}
     <Handle type="source" id="ok" position={Position.Right} style={handleStyle(OK_COLOR)} />
   </div>;
 }
@@ -38,9 +41,10 @@ function GuestEventNode({ selected }) {
 }
 
 function EndNode() {
+  const rc = useRobotControlText();
   return <div className="flex items-center gap-1.5 rounded-full bg-white border-2 border-stone-800 text-stone-800 px-4 py-2 text-xs font-bold shadow">
     <Handle type="target" position={Position.Left} style={handleStyle('#57534e')} />
-    <Flag className="w-3.5 h-3.5" />Kết thúc
+    <Flag className="w-3.5 h-3.5" />{rc('End')}
   </div>;
 }
 
@@ -62,10 +66,12 @@ function BatteryNode({ data, selected }) {
 }
 
 function StepNode({ data, selected }) {
+  const rc = useRobotControlText();
+  const { language } = useLanguage();
   const { step, index, outputs, issues = [], lane } = data;
   const theme = STEP_SCRATCH_THEMES[step.type] || STEP_SCRATCH_THEMES.WAIT;
   const Icon = theme.icon;
-  const typeLabel = OTTO_STEP_TYPES.find((t) => t.type === step.type)?.label || step.type;
+  const typeLabel = workflowStepLabel(step.type, language);
   const retries = step.params?.on_error?.retry_count || 0;
   const charger = isChargerMove(step);
   const border = issues.length ? '#f59e0b' : selected ? theme.accent : theme.border;
@@ -92,8 +98,9 @@ function StepNode({ data, selected }) {
     {outputs.map((out, i) => {
       const top = 24 + i * OUTPUT_ROW;
       const color = out.error ? ERROR_COLOR : OK_COLOR;
+      const label = out.error ? rc('Error') : out.handle === 'timeout' ? rc('Timeout') : out.handle === 'cancel' ? rc('Cancel') : out.label;
       return <React.Fragment key={out.handle}>
-        {(out.label || out.error) && <span className="absolute right-3 text-[9px] font-semibold" style={{ top: top - 7, color }}>{out.error ? 'Lỗi' : out.label}</span>}
+        {label && <span className="absolute right-3 text-[9px] font-semibold" style={{ top: top - 7, color }}>{label}</span>}
         <Handle type="source" id={out.handle} position={Position.Right} style={{ ...handleStyle(color), top }} />
       </React.Fragment>;
     })}

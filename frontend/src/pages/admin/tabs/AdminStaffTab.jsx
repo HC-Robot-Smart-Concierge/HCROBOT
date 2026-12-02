@@ -1,6 +1,15 @@
+import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useRef } from 'react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import {
+  FilterBar,
+  FilterClearButton,
+  FilterMultiSelect,
+  FilterSearch,
+  FilterSelect,
+} from '../../../components/common/FilterBar';
 import {
   fetchStaffRoster,
   fetchDepartments,
@@ -27,9 +36,9 @@ export const AdminStaffTab = ({ currentUser }) => {
   const [departments, setDepartments] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState('All');
+  const [departmentFilters, setDepartmentFilters] = useState([]);
   const [fallbackFilter, setFallbackFilter] = useState('All');
-  const [notification, setNotification] = useState(null);
+  const [notification, showNotification, dismissToast] = useTemporaryNotification();
 
   const [currentPage, setCurrentPage] = useState(() => {
     try {
@@ -90,11 +99,6 @@ export const AdminStaffTab = ({ currentUser }) => {
     department_id: '',
     is_fallback_agent: false,
   });
-
-  const showNotification = (msg) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(null), 3500);
-  };
 
   const loadData = async () => {
     setIsLoading(true);
@@ -273,13 +277,18 @@ export const AdminStaffTab = ({ currentUser }) => {
 
     const staffDept = (s.department || '').toLowerCase();
     const staffDeptId = (s.department_id || '').toLowerCase();
-    const filterDept = departmentFilter.toLowerCase();
+    const staffDeptRel = (s.department_rel?.name || '').toLowerCase();
     const matchesDept =
-      departmentFilter === 'All' ||
-      staffDeptId === filterDept ||
-      staffDept === filterDept ||
-      (s.department_rel?.name || '').toLowerCase() === filterDept ||
-      (filterDept.length > 3 && (staffDept.includes(filterDept) || filterDept.includes(staffDept)));
+      departmentFilters.length === 0 ||
+      departmentFilters.some((rawDept) => {
+        const filterDept = String(rawDept || '').toLowerCase();
+        return (
+          staffDeptId === filterDept ||
+          staffDept === filterDept ||
+          staffDeptRel === filterDept ||
+          (filterDept.length > 3 && (staffDept.includes(filterDept) || filterDept.includes(staffDept)))
+        );
+      });
 
     const matchesFallback =
       fallbackFilter === 'All' ||
@@ -289,6 +298,16 @@ export const AdminStaffTab = ({ currentUser }) => {
     return matchesSearch && matchesDept && matchesFallback;
   });
 
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || departmentFilters.length > 0 || fallbackFilter !== 'All'
+  );
+
+  const handleClearFilters = () => {
+    setSearchQuery('');
+    setDepartmentFilters([]);
+    setFallbackFilter('All');
+  };
+
   const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) {
@@ -296,25 +315,13 @@ export const AdminStaffTab = ({ currentUser }) => {
       return;
     }
     handlePageChange(1);
-  }, [searchQuery, departmentFilter, fallbackFilter]);
+  }, [searchQuery, departmentFilters, fallbackFilter]);
 
   const paginatedStaff = filteredStaff.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
-      {/* Toast Notification */}
-      {notification && (
-        <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-2xl animate-in fade-in slide-in-from-bottom-3"
-          style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#BFBFBD',
-          }}
-        >
-          {notification}
-        </div>
-      )}
+      <ToastNotification message={notification} onClose={dismissToast} />
 
       {/* Header Bar - seamlessly aligned with sidebar brand header */}
       <div
@@ -346,68 +353,37 @@ export const AdminStaffTab = ({ currentUser }) => {
       {/* Content Body */}
       <div className="p-4 space-y-3">
 
-      {/* Controls: Search & Filters */}
-      <div
-        className="p-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-2.5"
-        style={{
-          backgroundColor: '#E9E5DC',
-          borderColor: '#BFBFBD',
-        }}
-      >
-        {/* Search */}
-        <div className="w-full sm:w-72">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-        placeholder={t('staffSearchPlaceholder')}
-            className="w-full px-3 py-1.5 rounded-lg text-xs font-normal border focus:outline-none"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          />
-        </div>
-
-        {/* Filters */}
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          {/* Department Filter */}
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          >
-            <option value="All">{t('staffFilterAllDepts')}</option>
-            {deptOptions.map((dept) => (
-              <option key={dept.id || dept.name} value={dept.id || dept.name}>
-                {dept.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Fallback Filter */}
-          <select
-            value={fallbackFilter}
-            onChange={(e) => setFallbackFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer"
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
-            }}
-          >
-            <option value="All">{t('staffFilterAllTypes')}</option>
-            <option value="fallback">{t('staffFilterFallback')}</option>
-            <option value="standard">{t('staffFilterStandard')}</option>
-          </select>
-        </div>
-      </div>
+      <FilterBar search={
+        <FilterSearch
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+          clearLabel={language === 'EN' ? 'Clear search' : 'Xóa từ khóa'}
+          placeholder={t('staffSearchPlaceholder')}
+        />
+      }>
+        <FilterMultiSelect
+          label={t('staffFilterAllDepts')}
+          allLabel={t('staffFilterAllDepts')}
+          selectedLabel={(n) => (language === 'EN' ? `${n} Departments` : `${n} phòng ban`)}
+          values={departmentFilters}
+          options={deptOptions.map((dept) => ({
+            value: dept.id || dept.name,
+            label: dept.name,
+          }))}
+          onChange={setDepartmentFilters}
+        />
+        <FilterSelect label={t('staffFilterAllTypes')} value={fallbackFilter} onChange={(e) => setFallbackFilter(e.target.value)}>
+          <option value="All">{t('staffFilterAllTypes')}</option>
+          <option value="fallback">{t('staffFilterFallback')}</option>
+          <option value="standard">{t('staffFilterStandard')}</option>
+        </FilterSelect>
+        {hasActiveFilters && (
+          <FilterClearButton onClick={handleClearFilters}>
+            {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+          </FilterClearButton>
+        )}
+      </FilterBar>
 
       {/* Staff Table */}
       <div

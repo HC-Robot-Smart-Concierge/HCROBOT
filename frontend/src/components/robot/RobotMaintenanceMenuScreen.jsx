@@ -203,7 +203,7 @@ export const RobotMaintenanceMenuScreen = ({
 
   const [activeCategory, setActiveCategory] = useState(MAINTENANCE_CATEGORIES[0].id);
   const [catalogItems, setCatalogItems] = useState(FALLBACK_MAINTENANCE_CATALOG);
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState(true);
 
   // Selection & Room states
   const [selectedIssue, setSelectedIssue] = useState(null);
@@ -243,7 +243,7 @@ export const RobotMaintenanceMenuScreen = ({
     announce,
     toggleVoice,
   } = useMenuVoiceInteraction({
-    lastVoiceTranscript,
+    lastVoiceTranscript: isLoadingCatalog ? null : lastVoiceTranscript,
     voiceReplyText,
     speak,
     onStartTalk,
@@ -325,11 +325,10 @@ export const RobotMaintenanceMenuScreen = ({
   useEffect(() => {
     let isMounted = true;
     const loadCatalog = async () => {
-      setIsLoadingCatalog(true);
       try {
-        const items = await fetchMaintenanceCatalog({ is_active: true });
-        if (isMounted && Array.isArray(items) && items.length > 0) {
-          setCatalogItems(items);
+        const items = await fetchMaintenanceCatalog();
+        if (isMounted && Array.isArray(items)) {
+          setCatalogItems(items.filter((item) => item.is_active));
         }
       } catch (err) {
         console.warn('[RobotMaintenanceMenuScreen] Using fallback catalog:', err);
@@ -852,7 +851,14 @@ export const RobotMaintenanceMenuScreen = ({
       {isPinModalOpen && (
         <RoomPinModal
           isOpen={isPinModalOpen}
-          onClose={() => setIsPinModalOpen(false)}
+          language={language}
+          speak={speak}
+          onClose={(reason) => {
+            if (reason === 'manual' && typeof onStopSpeaking === 'function') {
+              onStopSpeaking();
+            }
+            setIsPinModalOpen(false);
+          }}
           roomNumber={targetRoom}
           isSelectingRoomInitial={!targetRoom}
           sessionId={sessionId}

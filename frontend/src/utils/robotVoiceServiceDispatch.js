@@ -14,8 +14,8 @@ import {
 } from '../services/operationsApi';
 import { createConciergeRequest } from '../services/conciergeApi';
 import { bellRequestMessage } from '../components/robot/RobotBellmanMenuScreen';
-import { INITIAL_FOOD_ITEMS } from '../components/robot/RobotFoodMenuScreen';
-import { ROOM_SERVICE_CATALOG } from '../components/robot/RobotRoomServiceScreen';
+import { INITIAL_FOOD_ITEMS, getFoodItemDisplayName } from '../components/robot/RobotFoodMenuScreen';
+import { ROOM_SERVICE_CATALOG, getRoomServiceItemDisplayName } from '../components/robot/RobotRoomServiceScreen';
 import { matchCatalogItemsByVoice, normalizeVoiceText } from './menuVoiceAssistant';
 
 const ROOM_SERVICE_AMENITY_HINTS = [
@@ -118,7 +118,7 @@ export async function dispatchVerifiedServiceRequest({
         department: 'Bell Services',
         spokenMessage: isEn
           ? `Your lost & found report for Room ${room} has been sent to Bell Services (ticket #${code}).`
-          : `Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của Phòng ${room} và chuyển tới bộ phận Bellman / Lễ tân, mã phiếu #${code}.`,
+          : `Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của Phòng ${room} và chuyển tới bộ phận Hành lý và Lễ tân, mã phiếu #${code}.`,
         rawResult: res,
       };
     }
@@ -159,8 +159,24 @@ export async function dispatchVerifiedServiceRequest({
     });
 
     const code = res?.order_number || res?.ticket_code || res?.id || '';
-    const deptLabel = isServiceReq ? 'Room Service' : (isEn ? 'Kitchen' : 'Bếp');
-    const summaryList = orderItems.map((i) => `${i.qty}x ${i.name}`).join(', ');
+    const deptLabel = isServiceReq ? (isEn ? 'Room Service' : 'Buồng phòng') : (isEn ? 'Kitchen' : 'Bếp');
+    const summaryList = matched.length > 0
+      ? matched
+          .map(({ item, qty }) => {
+            const label = isServiceReq
+              ? getRoomServiceItemDisplayName(item, isEn)
+              : getFoodItemDisplayName(item, isEn);
+            return `${qty}x ${label || item.name}`;
+          })
+          .join(', ')
+      : orderItems
+          .map((i) => {
+            if (isEn && !text) {
+              return `${i.qty}x ${isServiceReq ? 'In-room service' : 'In-room dining order'}`;
+            }
+            return `${i.qty}x ${i.name}`;
+          })
+          .join(', ');
     return {
       ticketCode: code,
       department: isServiceReq ? 'Room Service' : 'Kitchen',
@@ -183,8 +199,8 @@ export async function dispatchVerifiedServiceRequest({
       ticketCode: code,
       department: 'Concierge',
       spokenMessage: isEn
-        ? `Concierge has been notified for Room ${room}${code ? ` (#${code})` : ''}.`
-        : `Dạ Rora đã gửi thông báo tới bộ phận Concierge cho Phòng ${room}${code ? ` (#${code})` : ''} ạ.`,
+        ? `Our support staff has been notified for Room ${room}${code ? ` (#${code})` : ''}.`
+        : `Dạ Rora đã gửi thông báo tới bộ phận hỗ trợ khách hàng cho Phòng ${room}${code ? ` (#${code})` : ''} ạ.`,
       rawResult: res,
     };
   }

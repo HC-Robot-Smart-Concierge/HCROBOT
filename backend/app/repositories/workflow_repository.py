@@ -2,9 +2,12 @@ from datetime import datetime
 from typing import Callable, Optional, List, Sequence, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.models.workflow import RobotWorkflow, RobotWaypoint
 from app.repositories.base import BaseRepository
+
+GUEST_SCENARIO_TRIGGER = "GUEST_SIMULATION"
 
 
 class WorkflowRepository(BaseRepository[RobotWorkflow]):
@@ -17,13 +20,14 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
 
     async def list_workflows(self) -> Sequence[RobotWorkflow]:
         """Fetch all workflows ordered by ID."""
-        stmt = select(RobotWorkflow).order_by(RobotWorkflow.id.asc())
+        stmt = select(RobotWorkflow).where(RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER).order_by(RobotWorkflow.id.asc())
         res = await self.db.execute(stmt)
         return res.scalars().all()
 
     async def get_by_id(self, workflow_id: str) -> Optional[RobotWorkflow]:
         """Fetch a single workflow by ID."""
-        stmt = select(RobotWorkflow).where(RobotWorkflow.id == workflow_id)
+        stmt = select(RobotWorkflow).where(
+            RobotWorkflow.id == workflow_id, RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER)
         res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 
@@ -35,8 +39,29 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
 
     async def get_for_update(self, workflow_id: str) -> Optional[RobotWorkflow]:
         result = await self.db.execute(select(RobotWorkflow).where(
-            RobotWorkflow.id == workflow_id).with_for_update())
+            RobotWorkflow.id == workflow_id, RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER).with_for_update())
         return result.scalar_one_or_none()
+
+    async def list_guest_scenario_copies(self) -> dict:
+        result = await self.db.execute(select(RobotWorkflow.id, RobotWorkflow.execution_config).where(
+            RobotWorkflow.trigger_type == GUEST_SCENARIO_TRIGGER))
+        return {key: config["guest_scenario_copy"] for key, config in result if "guest_scenario_copy" in config}
+
+    async def save_guest_scenario_copy(self, scenario_id: str, copy: dict) -> bool:
+        stmt = insert(RobotWorkflow).values(
+            id=scenario_id, name=copy["name"]["vi"], trigger_type=GUEST_SCENARIO_TRIGGER,
+            is_active=False, steps=[], execution_config={"guest_scenario_copy": copy},
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[RobotWorkflow.id],
+            set_={"name": stmt.excluded.name, "execution_config": stmt.excluded.execution_config,
+                  "updated_at": datetime.utcnow()},
+            where=RobotWorkflow.trigger_type == GUEST_SCENARIO_TRIGGER,
+        ).returning(RobotWorkflow.id)
+        result = await self.db.execute(stmt)
+        saved = result.scalar_one_or_none() is not None
+        await self.db.commit()
+        return saved
 
     async def seed_defaults(self, core_workflows: List[Dict[str, Any]]) -> None:
         """Seeds default workflows if not already present."""

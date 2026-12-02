@@ -63,7 +63,7 @@ export function useSimulatedGuest(options) {
     updateGuestActivity(actor.current, latest.current);
     if (actor.current.mode === 'leaving') latest.current.onPresenceChange(false);
     publish();
-  }, [step?.step_id, stepRun, isPlaying, publish]);
+  }, [step?.step_id, step?.params?.guest_scene?.activity, stepRun, isPlaying, publish]);
 
   const visible = Boolean(guest);
   useEffect(() => {

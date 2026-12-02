@@ -262,26 +262,9 @@ async def get_room_service_catalog(
     Tự động khởi tạo dữ liệu mẫu nếu bảng rỗng, và loại bỏ hoàn toàn nước khoáng khỏi phần dịch vụ.
     """
     from app.models.room_service import RoomServiceCatalogItem
-    from sqlalchemy import select, delete, or_
+    from sqlalchemy import select
 
-    # 1. Đảm bảo bảng room_service_catalog_items đã được tạo
-    from app.core.database import engine, Base
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    # 2. Xóa sạch bất kỳ item nào là nước khoáng khỏi bảng dịch vụ nếu có
-    await db.execute(
-        delete(RoomServiceCatalogItem).where(
-            or_(
-                RoomServiceCatalogItem.id == "AMENITY-06",
-                RoomServiceCatalogItem.name.ilike("%nước khoáng%"),
-                RoomServiceCatalogItem.name.ilike("%nuoc khoang%"),
-            )
-        )
-    )
-    await db.commit()
-
-    # 3. Lấy dữ liệu hiện tại
+    # 1. Lấy dữ liệu hiện tại
     stmt = select(RoomServiceCatalogItem).order_by(RoomServiceCatalogItem.display_order.asc(), RoomServiceCatalogItem.created_at.asc())
     result = await db.execute(stmt)
     items = result.scalars().all()
@@ -322,10 +305,6 @@ async def create_room_service_service(
 ):
     """Nhân viên Room Service thêm một dịch vụ hoặc tiện ích buồng phòng mới."""
     from app.models.room_service import RoomServiceCatalogItem
-
-    from app.core.database import engine, Base
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
 
     # Chống spam / double-click: kiểm tra nếu cùng tên dịch vụ vừa được tạo trong 10 giây
     from datetime import timedelta

@@ -11,6 +11,7 @@ from app.services.ai.constants import (
     BELLMAN_MENU_TRIGGER_KEYWORDS,
     SERVICE_KEYWORDS,
     contains_keyword,
+    get_room_pin_prompt,
 )
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.prompt_guard import check_prompt_injection, get_rejection_reply
@@ -782,6 +783,8 @@ def ensure_followup_question(
     trigger_video_call: bool = False,
 ) -> str:
     """Append a polite further-assistance question after every completed request."""
+    if require_pin and not missing_room:
+        return get_room_pin_prompt(lang_code)
     base = (reply or "").strip()
     if not base:
         return base

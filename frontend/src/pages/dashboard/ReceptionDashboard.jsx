@@ -1,4 +1,16 @@
+import { StaffRequestEmpty } from '../../components/dashboard/StaffRequestQueue';
+import {
+  FilterBar,
+  FilterButton,
+  FilterChoices,
+  FilterClearButton,
+  FilterDate,
+  FilterMultiSelect,
+  FilterSearch,
+  FilterSelect,
+} from '../../components/common/FilterBar';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { RefreshButton } from '../../components/common/RefreshButton';
 import {
   CheckCircle2,
   Clock,
@@ -15,19 +27,23 @@ import {
   DoorOpen,
   LogOut,
   LogIn,
-  Search,
   Copy,
   Building2,
   AlertCircle,
   X,
   Receipt,
   Download,
+  Utensils,
+  ConciergeBell,
+  Wallet,
 } from 'lucide-react';
 import { Pagination } from '../../components/common/Pagination';
 import { handleNumericKeyDown, sanitizeDigitsOnly, sanitizePhoneNumber } from '../../utils/numberInputHelper';
 import { exportServiceBillsToExcel } from '../../utils/excelExport';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import { useStaffText, staffStatusLabel } from '../../context/StaffLanguage';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeRequestText } from '../../utils/localizeRequestText';
 import {
   fetchReceptionDashboard,
   fetchReceptionServiceBills,
@@ -78,23 +94,22 @@ const normalizeRequest = (request = {}) => ({
   attachedMedia: request.attached_media || request.attachedMedia || [],
   transcript: request.transcript || [],
   assistanceStatus: request.assistance_status || request.assistanceStatus || 'Connected',
-  assignedTo: request.assigned_to || request.assignedTo || request.assigned_staff_name || '',
-  assignedRole: request.assigned_role || request.assignedRole || 'Lễ tân trực ca',
   activityLog: request.activity_log || request.activityLog || [],
   status: request.status || 'Pending',
 });
 
-export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigate }) => {
+export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
   const st = useStaffText();
+  const { language } = useLanguage();
+  const lt = (value) => localizeRequestText(value, language);
   const displayFloor = (floor) => st('Floor {0}', String(floor || '—').replace(/^(tầng|floor)\s*/i, ''));
-  const staffName = currentUser?.full_name || currentUser?.name || 'Nhân viên Lễ tân';
 
   const [activeTab, setActiveTab] = useState('requests'); // 'requests' | 'rooms' | 'bills'
 
   const [serviceBills, setServiceBills] = useState([]);
   const [isLoadingBills, setIsLoadingBills] = useState(false);
   const [billSearchQuery, setBillSearchQuery] = useState('');
-  const [billRoomFilter, setBillRoomFilter] = useState('all'); // 'all' | room_number
+  const [billRoomFilters, setBillRoomFilters] = useState([]);
   const [billSettlementFilter, setBillSettlementFilter] = useState('unsettled'); // 'unsettled' | 'settled' | 'all'
   const [billTypeFilter, setBillTypeFilter] = useState('all'); // 'all' | 'food' | 'service'
   const [billDateFrom, setBillDateFrom] = useState('');
@@ -205,7 +220,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
     return serviceBills.filter((bill) => {
       if (billSettlementFilter === 'unsettled' && bill.is_settled) return false;
       if (billSettlementFilter === 'settled' && !bill.is_settled) return false;
-      if (billRoomFilter !== 'all' && String(bill.room_number || '') !== billRoomFilter) return false;
+      if (billRoomFilters.length > 0 && !billRoomFilters.includes(String(bill.room_number || ''))) return false;
       if (billTypeFilter === 'food' && bill.is_service_request) return false;
       if (billTypeFilter === 'service' && !bill.is_service_request) return false;
       if (billDateFrom) {
@@ -227,7 +242,25 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
         String(bill.items_summary || '').toLowerCase().includes(q)
       );
     });
-  }, [serviceBills, billSearchQuery, billRoomFilter, billSettlementFilter, billTypeFilter, billDateFrom, billDateTo]);
+  }, [serviceBills, billSearchQuery, billRoomFilters, billSettlementFilter, billTypeFilter, billDateFrom, billDateTo]);
+
+  const hasActiveBillFilters = Boolean(
+    billSearchQuery.trim() ||
+      billRoomFilters.length > 0 ||
+      billSettlementFilter !== 'unsettled' ||
+      billTypeFilter !== 'all' ||
+      billDateFrom ||
+      billDateTo
+  );
+
+  const handleClearBillFilters = () => {
+    setBillSearchQuery('');
+    setBillRoomFilters([]);
+    setBillSettlementFilter('unsettled');
+    setBillTypeFilter('all');
+    setBillDateFrom('');
+    setBillDateTo('');
+  };
 
   const billSummary = useMemo(() => {
     let foodTotal = 0;
@@ -250,10 +283,10 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
     if (!target) return;
     const currentTicket = target.ticketCode || target.ticket_code || target.id;
     if (!targetRequest || (activeRequest && activeRequest.ticketCode === currentTicket)) {
-      setActiveRequest((prev) => (prev ? { ...prev, status: targetStatus, assignedTo: staffName } : null));
+      setActiveRequest((prev) => (prev ? { ...prev, status: targetStatus } : null));
     }
 
-    await updateReceptionRequest(currentTicket, { status: targetStatus, assigned_to: staffName });
+    await updateReceptionRequest(currentTicket, { status: targetStatus });
     onNotify(
       targetStatus === 'Completed'
         ? st("Completed request {0}.", currentTicket)
@@ -352,10 +385,10 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
   const isInProgress = activeRequest?.status === 'In Progress';
 
   const statusColor = isCompleted
-    ? 'text-[#258955]'
+    ? 'text-[#8C8C8C]'
     : isInProgress
-    ? 'text-[#3D72B9]'
-    : 'text-[#C9222A]';
+    ? 'text-[#262626]'
+    : 'text-[#262626]';
 
   const totalPages = Math.max(1, Math.ceil(recentRequests.length / pageSize));
   useEffect(() => {
@@ -418,32 +451,17 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
             <p>{st('Manage guest requests, room occupancy and check-in details.')}</p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (activeTab === 'requests') loadData();
-                else if (activeTab === 'bills') loadServiceBills();
-                else loadRooms();
-              }}
-              disabled={isLoading || isLoadingRooms || isLoadingBills}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-[#E0DDD8] rounded-lg hover:bg-stone-50 transition-colors shadow-2xs cursor-pointer"
-              title={st("Refresh data")}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isLoading || isLoadingRooms || isLoadingBills ? 'animate-spin' : ''}`} />
-              <span>{st("Refresh")}</span>
-            </button>
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('Requests')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-[#E0DDD8] rounded-lg hover:bg-stone-50 transition-colors shadow-2xs cursor-pointer"
-              >
-                <span>{st("View all requests")}</span>
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          {activeTab !== 'requests' && (
+            <div className="flex items-center gap-2">
+              <RefreshButton
+                onClick={() => {
+                  if (activeTab === 'bills') loadServiceBills();
+                  else loadRooms();
+                }}
+                loading={isLoadingRooms || isLoadingBills}
+              />
+            </div>
+          )}
         </StaffPageHeader>
 
         {/* Tab switchers */}
@@ -453,10 +471,9 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
             onClick={() => setActiveTab('requests')}
             aria-pressed={activeTab === 'requests'}
           >
-            <Clock className="h-3.5 w-3.5" />
             <span>{st("Incoming requests")}</span>
             {recentRequests.length > 0 && (
-              <span className="px-1.5 py-0.2 bg-stone-100 text-stone-700 text-[10px] rounded-full">
+              <span className="px-1.5 py-0.5 bg-[#E9E5DC] text-[#262626] border border-[#BFBFBD] text-[10px] font-bold rounded-full">
                 {recentRequests.length}
               </span>
             )}
@@ -470,10 +487,9 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
             }}
             aria-pressed={activeTab === 'rooms'}
           >
-            <KeyRound className="h-3.5 w-3.5 text-amber-600" />
             <span>{st("Rooms & PINs")}</span>
             {rooms.length > 0 && (
-              <span className="px-1.5 py-0.2 bg-amber-100 text-amber-800 text-[10px] font-bold rounded-full">
+              <span className="px-1.5 py-0.5 bg-[#E9E5DC] text-[#262626] border border-[#BFBFBD] text-[10px] font-bold rounded-full">
                 {roomStats.occupied}/{roomStats.total}
               </span>
             )}
@@ -487,10 +503,9 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
             }}
             aria-pressed={activeTab === 'bills'}
           >
-            <Receipt className="h-3.5 w-3.5 text-emerald-600" />
-            <span>{st("Hóa đơn dịch vụ")}</span>
+            <span>{st("Service Bills")}</span>
             {unsettledBillCount > 0 && (
-              <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full">
+              <span className="px-1.5 py-0.5 bg-[#E9E5DC] text-[#262626] border border-[#BFBFBD] text-[10px] font-bold rounded-full">
                 {unsettledBillCount}
               </span>
             )}
@@ -511,17 +526,17 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                         {activeRequest.ticketCode}
                       </span>
                       {extractWakeupTimeLabel(activeRequest) && (
-                        <span className="inline-flex items-center gap-1 rounded bg-cyan-50 px-2.5 py-1 font-semibold text-cyan-800 border border-cyan-200">
-                          <Clock className="h-3 w-3" /> {st('Wake-up:')} {extractWakeupTimeLabel(activeRequest)}
+                        <span className="inline-flex items-center gap-1 rounded bg-[#F2EFE9] px-2.5 py-1 font-semibold text-[#262626] border border-[#BFBFBD]">
+                          {st('Wake-up:')} {lt(extractWakeupTimeLabel(activeRequest))}
                         </span>
                       )}
                       <span>{st('Created:')} {activeRequest.createdLabel || st('Just now')}</span>
                       <span className={`font-bold ${statusColor}`}>● {st(staffStatusLabel(activeRequest.status))}</span>
                       {isViewingHistory && (
-                        <span className="px-2 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded">{st("Reviewing history")} </span>
+                        <span className="px-2 py-0.5 text-[10px] font-semibold bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD] rounded">{st("Reviewing history")} </span>
                       )}
                     </div>
-                    <h2 className="mt-2 text-base font-bold text-[#211F1D]">{activeRequest.title || st('Reception & reservation request')}</h2>
+                    <h2 className="mt-2 text-base font-bold text-[#211F1D]">{lt(activeRequest.title) || st('Reception & reservation request')}</h2>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -540,11 +555,11 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                       title={isCompleted ? st('Click to mark as pending') : st('Click to mark as completed')}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[11px] font-bold transition-colors shadow-xs cursor-pointer ${
                         isCompleted
-                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200'
-                          : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          ? 'bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD] hover:bg-[#E9E5DC]'
+                          : 'bg-[#262626] text-white hover:bg-black'
                       }`}
                     >
-                      <CheckCircle2 className={`h-3.5 w-3.5 ${isCompleted ? 'text-emerald-600' : 'text-white'}`} />
+                      <CheckCircle2 className={`h-3.5 w-3.5 ${isCompleted ? 'text-[#262626]' : 'text-white'}`} />
                       {isCompleted ? st('Completed') : st('Mark completed')}
                     </button>
                   </div>
@@ -554,7 +569,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
                   <article className="reception-panel rounded-xl bg-[#F4F3F0] p-4 border border-[#E8E5E0]">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#77726D] flex items-center gap-1">
-                      <MapPin className="h-3 w-3" /> {st("Location")} </p>
+                      {st("Location")} </p>
                     <p className="mt-1 text-[13px] font-semibold text-[#2B2825]">{st(activeRequest.location)}</p>
                     <p className="mt-0.5 text-[11px] text-[#6F6A65]">
                       {st(activeRequest.locationDetails?.floor || 'Lobby area')} • {st(activeRequest.locationDetails?.category || 'Standard Room')}
@@ -563,23 +578,23 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
 
                   <article className="reception-panel rounded-xl bg-[#F4F3F0] p-4 border border-[#E8E5E0]">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#77726D] flex items-center gap-1">
-                      <User className="h-3 w-3" /> {st("Guest Profile")} </p>
+                      {st("Guest Profile")} </p>
                     <div className="mt-1 flex items-center gap-2">
-                      <p className="truncate text-[13px] font-semibold text-[#2B2825]">{activeRequest.guestName || st('Hotel guest')}</p>
+                      <p className="truncate text-[13px] font-semibold text-[#2B2825]">{lt(activeRequest.guestName) || st('Hotel guest')}</p>
                       <span className="rounded bg-black px-1.5 py-0.5 text-[9px] font-bold text-white">
                         {st(activeRequest.guestTier || 'Standard')}
                       </span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-[#6F6A65]">
-                      {activeRequest.guestStayDetails || st('Guest staying at the hotel')}
-                      {activeRequest.guestPhone ? ` • SĐT: ${activeRequest.guestPhone}` : ''}
+                      {lt(activeRequest.guestStayDetails) || st('Guest staying at the hotel')}
+                      {activeRequest.guestPhone ? ` • ${st('Phone:')} ${activeRequest.guestPhone}` : ''}
                     </p>
                   </article>
                 </div>
 
                 <article className="reception-panel mt-4 rounded-xl bg-white p-5 border border-[#E8E5E0]">
                   <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#57524D]">{st("Issue Description")}</h3>
-                  <p className="mt-2 text-[13px] leading-relaxed text-[#3F3B37]">{activeRequest.description || st('No description provided.')}</p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-[#3F3B37]">{lt(activeRequest.description) || st('No description provided.')}</p>
 
                   {activeRequest.attachedMedia && activeRequest.attachedMedia.length > 0 && (
                     <div className="mt-4 pt-3 border-t border-[#F0ECE6]">
@@ -626,28 +641,8 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                 )}
               </div>
             ) : (
-              <div className="reception-panel rounded-2xl border border-stone-200 bg-white p-10 text-center shadow-xs">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-                  <CheckCircle2 className="h-8 w-8" />
-                </div>
-                <h3 className="mt-4 text-base font-bold text-stone-900">{st("No pending requests")} </h3>
-                <p className="mx-auto mt-1.5 max-w-md text-xs text-stone-500 leading-relaxed">{st("All Reception requests have been completed. Ready to receive new requests from guests and HCRobot.")} </p>
-                <div className="reception-request-actions">
-                  <button
-                    type="button"
-                    onClick={loadData}
-                    className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-black transition-colors cursor-pointer"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />{st("Check for new requests")} </button>
-                  {onNavigate && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('Requests')}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer"
-                    >{st("View request history")} </button>
-                  )}
-                </div>
-              </div>
+              <StaffRequestEmpty description={st('All Reception requests have been completed. Ready to receive new requests from guests and HCRobot.')}
+                onRefresh={loadData} onViewAll={onNavigate && (() => onNavigate('Requests'))} />
             )}
 
             {/* Danh sách các yêu cầu gần đây */}
@@ -658,8 +653,6 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                     <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900">{st("Recent Reception requests")} </h3>
                     <p className="text-[11px] text-stone-500">{st("Recently received and processed support requests")} </p>
                   </div>
-                  <span className="text-xs font-semibold text-stone-500">
-                    {recentRequests.length} {st("requests")} </span>
                 </div>
 
                 <div className="mt-3 divide-y divide-stone-100">
@@ -679,8 +672,8 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                         }}
                         className={`flex items-center justify-between py-3 px-3 rounded-xl transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-amber-50/60 border border-amber-200'
-                            : 'hover:bg-stone-50 border border-transparent'
+                            ? 'bg-[#F2EFE9] border border-[#BFBFBD]'
+                            : 'hover:bg-[#FAF9F6] border border-transparent'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -690,17 +683,17 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <p className="text-xs font-semibold text-stone-900 truncate">
-                                {r.title}
+                                {lt(r.title)}
                               </p>
                               {extractWakeupTimeLabel(r) && (
-                                <span className="shrink-0 inline-flex items-center gap-1 rounded bg-cyan-50 px-2 py-0.5 text-[10px] font-bold text-cyan-800 border border-cyan-200">
-                                  <Clock className="h-2.5 w-2.5" /> {extractWakeupTimeLabel(r)}
+                                <span className="shrink-0 inline-flex items-center gap-1 rounded bg-[#F2EFE9] px-2 py-0.5 text-[10px] font-bold text-[#262626] border border-[#BFBFBD]">
+                                  {lt(extractWakeupTimeLabel(r))}
                                 </span>
                               )}
                             </div>
                             <p className="text-[11px] text-stone-500">
-                              {r.room_number || r.location || st("Lobby")} • {r.guest_name || st("Hotel guest")}
-                              {(r.guest_phone || r.guestPhone) ? ` • SĐT: ${r.guest_phone || r.guestPhone}` : ''}
+                              {r.room_number || r.location || st("Lobby")} • {lt(r.guest_name) || st("Hotel guest")}
+                              {(r.guest_phone || r.guestPhone) ? ` • ${st('Phone:')} ${r.guest_phone || r.guestPhone}` : ''}
                             </p>
                           </div>
                         </div>
@@ -715,13 +708,13 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                             title={isDone ? st('Click to mark as pending') : st('Click to mark as completed')}
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
                               isDone
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200'
-                                : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-600'
+                                ? 'bg-[#F2EFE9] text-[#262626] border-[#BFBFBD] hover:bg-[#E9E5DC]'
+                                : 'bg-white text-[#262626] border-[#BFBFBD] hover:bg-[#262626] hover:text-white hover:border-[#262626]'
                             }`}
                           >
                             {isDone ? `✓ ${st('Completed')}` : st('Mark completed')}
                           </button>
-                          <ChevronRight className="h-4 w-4 text-stone-400" />
+                          <ChevronRight className="h-4 w-4 text-[#8C8C8C]" />
                         </div>
                       </div>
                     );
@@ -749,158 +742,134 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
         {activeTab === 'bills' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="reception-panel p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-2xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#77726D]">{st("Tổng hóa đơn")}</p>
-                <p className="mt-1.5 text-2xl font-black text-stone-900 font-mono">{billSummary.count}</p>
-              </div>
-              <div className="reception-panel p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-2xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#77726D]">{st("Gọi món (Bếp)")}</p>
-                <p className="mt-1.5 text-xl font-black text-amber-700 font-mono">{billSummary.foodTotal.toLocaleString('vi-VN')} đ</p>
-              </div>
-              <div className="reception-panel p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-2xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#77726D]">{st("Room Service")}</p>
-                <p className="mt-1.5 text-xl font-black text-blue-700 font-mono">{billSummary.serviceTotal.toLocaleString('vi-VN')} đ</p>
-              </div>
-              <div className="reception-panel p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 shadow-2xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">{st("Tổng doanh thu")}</p>
-                <p className="mt-1.5 text-xl font-black text-emerald-700 font-mono">{billSummary.grandTotal.toLocaleString('vi-VN')} đ</p>
-              </div>
+              {[
+                { key: 'count', label: st('Total Bills'), value: billSummary.count, Icon: Receipt, big: true },
+                { key: 'food', label: st('Food Orders (Kitchen)'), value: `${billSummary.foodTotal.toLocaleString('vi-VN')} đ`, Icon: Utensils },
+                { key: 'service', label: st('Room Service'), value: `${billSummary.serviceTotal.toLocaleString('vi-VN')} đ`, Icon: ConciergeBell },
+                { key: 'total', label: st('Total Revenue'), value: `${billSummary.grandTotal.toLocaleString('vi-VN')} đ`, Icon: Wallet },
+              ].map(({ key, label, value, Icon, big }) => (
+                <div key={key} className="reception-panel p-3.5 rounded-xl bg-white border border-[#BFBFBD]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8C8C] truncate">{label}</span>
+                    <Icon className="w-3.5 h-3.5 shrink-0 text-[#8C8C8C]" />
+                  </div>
+                  <div className={`mt-1.5 font-bold font-mono text-[#262626] ${big ? 'text-2xl' : 'text-xl'}`}>{value}</div>
+                </div>
+              ))}
             </div>
 
-            <div className="reception-panel p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-2xs flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-                <div className="relative flex-1 min-w-[200px] max-w-xs">
-                  <Search className="h-3.5 w-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={billSearchQuery}
-                    onChange={(e) => setBillSearchQuery(e.target.value)}
-                    placeholder={st("Tìm mã bill, phòng, tên, SĐT, món...")}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs border border-stone-200 rounded-lg focus:outline-none focus:border-stone-400"
-                  />
-                </div>
-                <select
-                  value={billRoomFilter}
-                  onChange={(e) => setBillRoomFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-stone-200 rounded-lg bg-white text-stone-700"
-                >
-                  <option value="all">{st("Tất cả phòng")}</option>
-                  {billRoomOptions.map((rn) => (
-                    <option key={rn} value={rn}>{st("Phòng {0}", rn)}</option>
-                  ))}
-                </select>
-                <select
-                  value={billSettlementFilter}
-                  onChange={(e) => setBillSettlementFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-stone-200 rounded-lg bg-white text-stone-700"
-                >
-                  <option value="unsettled">{st("Đang ở (Chưa check-out)")}</option>
-                  <option value="settled">{st("Đã check-out (Lịch sử)")}</option>
-                  <option value="all">{st("Tất cả hóa đơn")}</option>
-                </select>
-                <select
-                  value={billTypeFilter}
-                  onChange={(e) => setBillTypeFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-medium border border-stone-200 rounded-lg bg-white text-stone-700"
-                >
-                  <option value="all">{st("Tất cả dịch vụ")}</option>
-                  <option value="food">{st("Gọi món (Bếp)")}</option>
-                  <option value="service">{st("Dịch vụ phòng (Room Service)")}</option>
-                </select>
-                <input
-                  type="date"
-                  value={billDateFrom}
-                  onChange={(e) => setBillDateFrom(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs border border-stone-200 rounded-lg text-stone-700"
-                  title={st("Từ ngày")}
-                />
-                <input
-                  type="date"
-                  value={billDateTo}
-                  onChange={(e) => setBillDateTo(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs border border-stone-200 rounded-lg text-stone-700"
-                  title={st("Đến ngày")}
-                />
-              </div>
-
+            <FilterBar search={
+              <FilterSearch
+                value={billSearchQuery}
+                onChange={(e) => setBillSearchQuery(e.target.value)}
+                onClear={() => setBillSearchQuery('')}
+                clearLabel={st('Clear search')}
+                placeholder={st("Search bill ID, room, guest, phone, item...")}
+              />
+            }>
+              <FilterMultiSelect
+                label={st("Room")}
+                allLabel={st("All rooms")}
+                selectedLabel={(n) => (language === 'EN' ? `${n} Rooms` : `${n} phòng`)}
+                values={billRoomFilters}
+                options={billRoomOptions.map((room) => ({
+                  value: room,
+                  label: st("Room {0}", room),
+                }))}
+                onChange={setBillRoomFilters}
+              />
+              <FilterChoices label={st('Status:')} value={billSettlementFilter} onChange={setBillSettlementFilter}
+                options={[
+                  { value: 'all', label: st('All bills') },
+                  { value: 'unsettled', label: st('In-house (not checked out)') },
+                  { value: 'settled', label: st('Checked out (history)') },
+                ]} />
+              <FilterSelect label={st("Category:")} value={billTypeFilter} onChange={(e) => setBillTypeFilter(e.target.value)}>
+                <option value="all">{st("All services")}</option>
+                <option value="food">{st("Food Orders (Kitchen)")}</option>
+                <option value="service">{st("Room Service")}</option>
+              </FilterSelect>
+              <FilterDate label={st("From date")} value={billDateFrom} onChange={(e) => setBillDateFrom(e.target.value)} />
+              <FilterDate label={st("To date")} value={billDateTo} onChange={(e) => setBillDateTo(e.target.value)} />
+              {hasActiveBillFilters && (
+                <FilterClearButton onClick={handleClearBillFilters}>
+                  {language === 'EN' ? 'Clear filters' : 'Xóa bộ lọc'}
+                </FilterClearButton>
+              )}
               <button
                 type="button"
                 disabled={filteredBills.length === 0}
                 onClick={() => {
                   const dateTag = new Date().toISOString().slice(0, 10);
                   exportServiceBillsToExcel(filteredBills, `hoa-don-dich-vu-${dateTag}.xls`);
-                  onNotify(st("Đã xuất {0} hóa đơn ra file Excel.", filteredBills.length));
+                  onNotify(st("Exported {0} bills to Excel.", filteredBills.length));
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#262626] hover:bg-black disabled:opacity-40 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>{st("Xuất Excel (.xls)")}</span>
+                <span>{st("Export Excel (.xls)")}</span>
               </button>
-            </div>
+            </FilterBar>
 
-            <div className="reception-panel rounded-2xl bg-white border border-[#E8E5E0] shadow-2xs overflow-x-auto">
+            <div className="reception-panel rounded-xl bg-white border border-[#BFBFBD] overflow-x-auto">
               {isLoadingBills ? (
-                <div className="p-10 text-center text-xs text-stone-500">{st("Đang tải hóa đơn dịch vụ...")}</div>
+                <div className="p-10 text-center text-xs text-[#8C8C8C]">{st("Loading service bills...")}</div>
               ) : filteredBills.length === 0 ? (
-                <div className="p-10 text-center text-xs text-stone-500">
-                  {st("Chưa có hóa đơn gọi món / Room Service nào hoàn thành.")}
+                <div className="p-10 text-center text-xs text-[#8C8C8C]">
+                  {st("No completed food or Room Service bills yet.")}
                 </div>
               ) : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-stone-200 bg-stone-50 text-[11px] uppercase tracking-wider text-stone-600">
-                      <th className="py-3 px-3 font-bold">Mã Bill</th>
-                      <th className="py-3 px-3 font-bold">Giờ đặt / Giao xong</th>
-                      <th className="py-3 px-3 font-bold">Phòng</th>
-                      <th className="py-3 px-3 font-bold">Khách hàng & SĐT</th>
-                      <th className="py-3 px-3 font-bold">Loại dịch vụ</th>
-                      <th className="py-3 px-3 font-bold">Món / Dịch vụ đặt</th>
-                      <th className="py-3 px-3 font-bold text-right">Tổng tiền</th>
+                    <tr className="border-b border-[#BFBFBD] bg-[#FAF9F6] text-[11px] uppercase tracking-wider text-[#8C8C8C]">
+                      <th className="py-3 px-3 font-bold">{st("Bill ID")}</th>
+                      <th className="py-3 px-3 font-bold">{st("Ordered / Completed")}</th>
+                      <th className="py-3 px-3 font-bold">{st("Room")}</th>
+                      <th className="py-3 px-3 font-bold">{st("Guest & Phone")}</th>
+                      <th className="py-3 px-3 font-bold">{st("Service Type")}</th>
+                      <th className="py-3 px-3 font-bold">{st("Items / Services")}</th>
+                      <th className="py-3 px-3 font-bold text-right">{st("Total")}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-stone-100">
+                  <tbody className="divide-y divide-[#E9E5DC]">
                     {filteredBills.map((bill) => (
-                      <tr key={bill.id} className="hover:bg-stone-50/70">
-                        <td className="py-3 px-3 font-mono font-bold text-stone-800 whitespace-nowrap">
+                      <tr key={bill.id} className="hover:bg-[#FAF9F6]">
+                        <td className="py-3 px-3 font-mono font-bold text-[#262626] whitespace-nowrap">
                           {bill.order_number}
                         </td>
-                        <td className="py-3 px-3 text-stone-600 whitespace-nowrap">
-                          <div>Đặt: {formatBillTime(bill.created_at)}</div>
-                          <div className="text-[11px] text-emerald-700">Xong: {formatBillTime(bill.completed_at)}</div>
+                        <td className="py-3 px-3 text-[#262626] whitespace-nowrap">
+                          <div>{st("Ordered:")} {formatBillTime(bill.created_at)}</div>
+                          <div className="text-[11px] text-[#8C8C8C]">{st("Done:")} {formatBillTime(bill.completed_at)}</div>
                         </td>
-                        <td className="py-3 px-3 font-bold text-stone-900 whitespace-nowrap">
-                          Phòng {bill.room_number}
+                        <td className="py-3 px-3 font-bold text-[#262626] whitespace-nowrap">
+                          {st("Room {0}", bill.room_number)}
                         </td>
                         <td className="py-3 px-3">
-                          <div className="font-semibold text-stone-900">{bill.guest_name}</div>
-                          <div className="text-[11px] text-stone-500">{bill.guest_phone || '—'}</div>
+                          <div className="font-semibold text-[#262626]">{lt(bill.guest_name)}</div>
+                          <div className="text-[11px] text-[#8C8C8C]">{bill.guest_phone || '—'}</div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            bill.is_service_request
-                              ? 'bg-blue-50 text-blue-700 border-blue-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
-                          }`}>
-                            {bill.service_category}
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border bg-[#F2EFE9] text-[#262626] border-[#BFBFBD]">
+                            {bill.is_service_request ? st("Room Service") : st("Food order")}
                           </span>
                         </td>
                         <td className="py-3 px-3 max-w-xs">
                           {Array.isArray(bill.items) && bill.items.length > 0 ? (
                             <ul className="space-y-0.5">
                               {bill.items.map((it, idx) => (
-                                <li key={`${bill.id}-it-${idx}`} className="text-stone-700">
+                                <li key={`${bill.id}-it-${idx}`} className="text-[#262626]">
                                   <span className="font-semibold">{it.qty}x</span> {it.name}
                                   {Number(it.subtotal || 0) > 0 && (
-                                    <span className="text-stone-500"> ({Number(it.subtotal).toLocaleString('vi-VN')} đ)</span>
+                                    <span className="text-[#8C8C8C]"> ({Number(it.subtotal).toLocaleString('vi-VN')} đ)</span>
                                   )}
                                 </li>
                               ))}
                             </ul>
                           ) : (
-                            <span className="text-stone-600">{bill.items_summary || '—'}</span>
+                            <span className="text-[#8C8C8C]">{bill.items_summary || '—'}</span>
                           )}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                        <td className="py-3 px-3 text-right font-mono font-bold text-[#262626] whitespace-nowrap">
                           {Number(bill.total_amount || 0).toLocaleString('vi-VN')} đ
                         </td>
                       </tr>
@@ -919,118 +888,45 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
           <div className="space-y-5">
             {/* KPI stats cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="reception-panel p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-2xs">
-                <div className="flex items-center justify-between text-[#77726D]">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider">{st("Total rooms")}</span>
-                  <Building2 className="h-4 w-4 text-stone-500" />
+              {[
+                { key: 'total', label: st('Total rooms'), value: roomStats.total, Icon: Building2 },
+                { key: 'occupied', label: st('Occupied'), value: roomStats.occupied, extra: `${roomStats.occupancyRate}%`, Icon: User },
+                { key: 'vacant', label: st('Vacant'), value: roomStats.available, Icon: DoorOpen },
+                { key: 'pin', label: st('Kiosk PIN security'), value: st('4-digit PIN / ID'), Icon: ShieldCheck, small: true },
+              ].map(({ key, label, value, extra, Icon, small }) => (
+                <div key={key} className="reception-panel p-3.5 rounded-xl bg-white border border-[#BFBFBD]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8C8C8C] truncate">{label}</span>
+                    <Icon className="w-3.5 h-3.5 shrink-0 text-[#8C8C8C]" />
+                  </div>
+                  <div className="flex items-baseline gap-1.5 mt-1.5">
+                    <span className={small ? 'text-sm font-bold text-[#262626]' : 'text-2xl font-bold font-mono text-[#262626]'}>{value}</span>
+                    {extra && <span className="text-[11px] font-mono text-[#8C8C8C]">{extra}</span>}
+                  </div>
                 </div>
-                <div className="mt-2 text-2xl font-black text-stone-900 font-mono">
-                  {roomStats.total}
-                </div>
-                <div className="mt-0.5 text-[10px] text-stone-500">{st("Configured in the system")}</div>
-              </div>
-
-              <div className="reception-panel p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-2xs">
-                <div className="flex items-center justify-between text-emerald-700">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider">{st("Occupied")}</span>
-                  <User className="h-4 w-4 text-emerald-600" />
-                </div>
-                <div className="mt-2 text-2xl font-black text-emerald-700 font-mono">
-                  {roomStats.occupied}
-                </div>
-                <div className="mt-0.5 text-[10px] text-emerald-600/80">{st("Occupancy:")} {roomStats.occupancyRate}%</div>
-              </div>
-
-              <div className="reception-panel p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-2xs">
-                <div className="flex items-center justify-between text-stone-600">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider">{st("Vacant")}</span>
-                  <DoorOpen className="h-4 w-4 text-stone-500" />
-                </div>
-                <div className="mt-2 text-2xl font-black text-stone-700 font-mono">
-                  {roomStats.available}
-                </div>
-                <div className="mt-0.5 text-[10px] text-stone-500">{st("Ready for check-in")}</div>
-              </div>
-
-              <div className="reception-panel p-4 rounded-xl bg-white border border-[#E8E5E0] shadow-2xs">
-                <div className="flex items-center justify-between text-amber-700">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider">{st("Kiosk PIN security")}</span>
-                  <ShieldCheck className="h-4 w-4 text-amber-600" />
-                </div>
-                <div className="mt-2 text-sm font-bold text-amber-800">{st("4-digit PIN / ID")} </div>
-                <div className="mt-0.5 text-[10px] text-stone-500">{st("Robot voice verification")}</div>
-              </div>
+              ))}
             </div>
 
-            {/* Filter and search toolbar */}
-            <div className="reception-panel flex flex-wrap items-center justify-between gap-3 p-3 bg-white rounded-xl border border-[#E8E5E0] shadow-2xs">
-              <div className="flex items-center gap-2 flex-1 min-w-[240px]">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
-                  <input
-                    type="text"
-                    value={roomSearchQuery}
-                    onChange={(e) => setRoomSearchQuery(e.target.value)}
-                    placeholder={st("Search by room, guest name or ID...")}
-                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-stone-200 focus:outline-none focus:border-amber-500 bg-stone-50/50"
-                  />
-                  {roomSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setRoomSearchQuery('')}
-                      aria-label={st('Clear search')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setRoomStatusFilter('all')}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                    roomStatusFilter === 'all'
-                      ? 'bg-stone-900 text-white'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >{st("All (")}{rooms.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRoomStatusFilter('occupied')}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                    roomStatusFilter === 'occupied'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >{st("Occupied (")}{roomStats.occupied})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRoomStatusFilter('available')}
-                  className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors cursor-pointer ${
-                    roomStatusFilter === 'available'
-                      ? 'bg-stone-700 text-white'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >{st("Vacant (")}{roomStats.available})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSyncFromRAG}
-                  disabled={isSyncingRAG}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-lg font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-50 ml-2"
-                  title={st("Sync rooms from the system room directory (301–310, 401–410)")}
-                >
-                  <RefreshCw className={`h-3 w-3 ${isSyncingRAG ? 'animate-spin' : ''}`} />
-                  <span>{st("Sync rooms")}</span>
-                </button>
-              </div>
-            </div>
+            <FilterBar search={
+              <FilterSearch value={roomSearchQuery} onChange={(e) => setRoomSearchQuery(e.target.value)}
+                onClear={() => setRoomSearchQuery('')} clearLabel={st('Clear search')}
+                placeholder={st("Search by room, guest name or ID...")} />
+            }>
+              {[
+                { id: 'all', label: st("All ("), count: rooms.length },
+                { id: 'occupied', label: st("Occupied ("), count: roomStats.occupied },
+                { id: 'available', label: st("Vacant ("), count: roomStats.available },
+              ].map(({ id, label, count }) => (
+                <FilterButton key={id} active={roomStatusFilter === id} onClick={() => setRoomStatusFilter(id)}>
+                  {label}{count})
+                </FilterButton>
+              ))}
+              <FilterButton onClick={handleSyncFromRAG} disabled={isSyncingRAG}
+                title={st("Sync rooms from the system room directory (301–310, 401–410)")}>
+                <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isSyncingRAG ? 'animate-spin' : ''}`} />
+                {st("Sync rooms")}
+              </FilterButton>
+            </FilterBar>
 
             {/* Room List Table */}
             <div className="reception-panel rounded-xl border border-[#E8E5E0] bg-white overflow-hidden shadow-2xs">
@@ -1066,7 +962,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                             {/* Số phòng & Tầng */}
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono font-black text-sm text-stone-900 bg-amber-50/90 border border-amber-200/80 px-2.5 py-0.5 rounded-md">
+                                <span className="font-mono font-black text-sm text-stone-900 bg-[#F2EFE9] border border-[#BFBFBD] px-2.5 py-0.5 rounded-md">
                                   {room.room_number}
                                 </span>
                                 <div>
@@ -1083,10 +979,10 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                             {/* Trạng thái */}
                             <td className="py-3 px-4">
                               {isOccupied ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />{st("Occupied")} </span>
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#262626] text-white border border-[#262626]">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-white" />{st("Occupied")} </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-stone-100 text-stone-600 border border-stone-200">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#F2EFE9] text-[#8C8C8C] border border-[#BFBFBD]">
                                   <span className="h-1.5 w-1.5 rounded-full bg-stone-400" />{st("Vacant")} </span>
                               )}
                             </td>
@@ -1096,9 +992,8 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                               {isOccupied ? (
                                 <div>
                                   <div className="flex items-center gap-1.5">
-                                    <User className="h-3 w-3 text-stone-400" />
                                     <span className="font-semibold text-stone-800">
-                                      {room.guest_name || st("Hotel guest")}
+                                      {lt(room.guest_name) || st("Hotel guest")}
                                     </span>
                                   </div>
                                   <div className="text-[10px] text-stone-500 font-mono mt-0.5 space-x-1.5">
@@ -1106,7 +1001,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                                       <span>{st("Phone:")} {room.current_guest_phone || room.guest_phone}</span>
                                     )}
                                     {(room.room_phone || room.roomPhone) && (
-                                      <span className="text-amber-800 font-medium">({room.room_phone || room.roomPhone})</span>
+                                      <span className="text-[#8C8C8C] font-medium">({room.room_phone || room.roomPhone})</span>
                                     )}
                                   </div>
                                 </div>
@@ -1130,7 +1025,6 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                             <td className="py-3 px-4">
                               {room.pin_code ? (
                                 <div className="inline-flex items-center gap-1.5 bg-stone-100 px-2 py-1 rounded-lg border border-stone-200">
-                                  <KeyRound className="h-3 w-3 text-amber-600" />
                                   <span className="font-mono font-bold tracking-widest text-xs text-stone-900">
                                     {isPinRevealed ? room.pin_code : '••••••'}
                                   </span>
@@ -1145,7 +1039,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                                   <button
                                     type="button"
                                     onClick={() => handleCopyPin(room.pin_code, room.room_number)}
-                                    className="text-stone-400 hover:text-amber-700 p-0.5 transition-colors cursor-pointer"
+                                    className="text-stone-400 hover:text-[#262626] p-0.5 transition-colors cursor-pointer"
                                     title={st("Copy PIN")}
                                   >
                                     <Copy className="h-3 w-3" />
@@ -1162,18 +1056,16 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                                 <button
                                   type="button"
                                   onClick={() => setCheckOutTargetRoom(room)}
-                                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-[#262626] bg-white hover:bg-[#F2EFE9] border border-[#BFBFBD] rounded-lg transition-colors cursor-pointer"
                                 >
-                                  <LogOut className="h-3 w-3" />
                                   <span>{st("Check-out")}</span>
                                 </button>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenCheckIn(room)}
-                                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-bold text-white bg-stone-900 hover:bg-black rounded-lg transition-colors shadow-2xs cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-bold text-white bg-[#262626] hover:bg-black rounded-lg transition-colors cursor-pointer"
                                 >
-                                  <LogIn className="h-3 w-3" />
                                   <span>{st("Check-in")}</span>
                                 </button>
                               )}
@@ -1197,7 +1089,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
             <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]">
                     <KeyRound className="h-4 w-4" />
                   </div>
                   <div>
@@ -1220,7 +1112,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
 
               <form onSubmit={handleSubmitCheckIn} className="mt-4 space-y-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">{st("Guest’s full name")} <span className="text-rose-500">*</span>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">{st("Guest’s full name")} <span className="text-[#8C8C8C]">*</span>
                   </label>
                   <input
                     type="text"
@@ -1228,7 +1120,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                     placeholder={st("e.g. Alex Nguyen")}
                     value={checkInForm.guest_name}
                     onChange={(e) => setCheckInForm((prev) => ({ ...prev, guest_name: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-white"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-[#262626] focus:ring-1 focus:ring-[#262626] bg-white"
                   />
                 </div>
 
@@ -1247,7 +1139,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                         const digits = sanitizePhoneNumber(e.target.value, 15);
                         setCheckInForm((prev) => ({ ...prev, guest_phone: digits }));
                       }}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-[#262626] focus:ring-1 focus:ring-[#262626] bg-white"
                     />
                   </div>
                   <div>
@@ -1258,13 +1150,13 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                       placeholder={st("e.g. Ext 301")}
                       value={checkInForm.room_phone}
                       onChange={(e) => setCheckInForm((prev) => ({ ...prev, room_phone: e.target.value }))}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-[#262626] focus:ring-1 focus:ring-[#262626] bg-white"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">{st("ID / passport number")} <span className="text-rose-500">*</span>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">{st("ID / passport number")} <span className="text-[#8C8C8C]">*</span>
                   </label>
                   <input
                     type="text"
@@ -1284,13 +1176,13 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                         pin_code: autoPin || prev.pin_code,
                       }));
                     }}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-white"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 focus:outline-none focus:border-[#262626] focus:ring-1 focus:ring-[#262626] bg-white"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-stone-700">{st("4-digit Kiosk PIN (generated from ID)")} <span className="text-rose-500">*</span>
+                    <label className="block text-xs font-bold text-stone-700">{st("4-digit Kiosk PIN (generated from ID)")} <span className="text-[#8C8C8C]">*</span>
                     </label>
                   </div>
                   <input
@@ -1305,7 +1197,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                       const digits = sanitizeDigitsOnly(e.target.value, 4);
                       setCheckInForm((prev) => ({ ...prev, pin_code: digits }));
                     }}
-                    className="w-full font-mono font-bold tracking-widest text-center px-3 py-2 text-sm rounded-lg border border-stone-300 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-amber-50/30 text-stone-900"
+                    className="w-full font-mono font-bold tracking-widest text-center px-3 py-2 text-sm rounded-lg border border-stone-300 focus:outline-none focus:border-[#262626] focus:ring-1 focus:ring-[#262626] bg-[#FAF9F6] text-[#262626]"
                   />
                   <p className="mt-1 text-[10px] text-stone-500">{st("The 4-digit PIN is generated from the last 4 digits of the guest’s ID for ordering at the Robot Kiosk.")} </p>
                 </div>
@@ -1320,12 +1212,12 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                   <button
                     type="submit"
                     disabled={isSubmittingRoom}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-stone-900 hover:bg-black rounded-lg shadow-sm cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#262626] hover:bg-black rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     {isSubmittingRoom ? (
                       <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-white" />
                     )}
                     <span>{st("Confirm check-in")}</span>
                   </button>
@@ -1341,13 +1233,13 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
         {checkOutTargetRoom && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
             <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 mx-auto">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD] mx-auto">
                 <AlertCircle className="h-6 w-6" />
               </div>
               <h3 className="mt-3 text-center text-sm font-bold text-stone-900">
                 {st('Check out room {0}?', checkOutTargetRoom.room_number)}
               </h3>
-              <p className="mt-1 text-center text-xs text-stone-500 leading-relaxed">{st("Guest")} <span className="font-bold text-stone-800">{checkOutTargetRoom.guest_name || st("Hotel guest")}</span> {st("will be checked out. The Kiosk PIN will be revoked and the room will become available for the next guest.")} </p>
+              <p className="mt-1 text-center text-xs text-stone-500 leading-relaxed">{st("Guest")} <span className="font-bold text-stone-800">{lt(checkOutTargetRoom.guest_name) || st("Hotel guest")}</span> {st("will be checked out. The Kiosk PIN will be revoked and the room will become available for the next guest.")} </p>
 
               <div className="mt-5 flex items-center justify-center gap-2">
                 <button
@@ -1360,7 +1252,7 @@ export const ReceptionDashboard = ({ currentUser, onNotify = () => {}, onNavigat
                   type="button"
                   onClick={handleConfirmCheckOut}
                   disabled={isSubmittingRoom}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#262626] hover:bg-black rounded-lg cursor-pointer disabled:opacity-50"
                 >
                   {isSubmittingRoom && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
                   <span>{st("Confirm check-out")}</span>

@@ -954,27 +954,335 @@ export const detectDestinationPoi = (rawPrompt, activeRoomNumber = null) => {
   return null;
 };
 
-// Danh sách các cơ sở vật chất chính của khách sạn cho bộ chọn nhanh
 // Bộ chọn nhanh điểm đến — theo bảng tra cứu RAG (hotel_facilities_floor_layout_rag.md, mục 10)
 export const HOTEL_KEY_FACILITIES = [
-  { key: 'front_desk', name: 'Sảnh Chính & Quầy Lễ Tân', floor: 'TẦNG TRỆT' },
-  { key: 'room_301', name: 'Phòng Nghỉ Tiêu Chuẩn (301 - 310)', floor: 'TẦNG 3' },
-  { key: 'room_401', name: 'Phòng Nghỉ Cao Cấp (401 - 410)', floor: 'TẦNG 4' },
-  { key: 'infinity_pool', name: 'Hồ Bơi Vô Cực', floor: 'TẦNG 5' },
-  { key: 'locker_room', name: 'Phòng Thay Đồ & Tắm', floor: 'TẦNG 5' },
-  { key: 'spa', name: 'Thảo Mộc Spa & Massage', floor: 'TẦNG 5' },
-  { key: 'gym', name: 'Trung Tâm Fitness & Gym', floor: 'TẦNG 5' },
-  { key: 'rooftop_coffee', name: 'Rooftop Coffee (City View)', floor: 'TẦNG 6' },
-  { key: 'bar', name: 'Sky Lounge Bar', floor: 'TẦNG 6' },
-  { key: 'gift_shop', name: 'Aurora Gift Shop', floor: 'TẦNG 6' },
-  { key: 'karaoke', name: 'Phòng VIP Karaoke', floor: 'TẦNG 6' },
-  { key: 'restaurant', name: 'Bếp Trung Tâm & Room Service 24/7', floor: 'TẦNG 2' },
-  { key: 'parking_bike', name: 'Bãi Xe Máy & Xe Đạp', floor: 'HẦM B1' },
-  { key: 'parking_car', name: 'Bãi Đỗ Ô Tô & Sạc EV', floor: 'HẦM B2' },
+  { key: 'front_desk', name: 'Sảnh Chính & Quầy Lễ Tân', nameEn: 'Front Desk & Main Lobby', floor: 'TẦNG TRỆT', floorEn: 'GROUND' },
+  { key: 'room_301', name: 'Phòng Nghỉ Tiêu Chuẩn (301 - 310)', nameEn: 'Standard Guest Rooms (301 - 310)', floor: 'TẦNG 3', floorEn: 'FLOOR 3' },
+  { key: 'room_401', name: 'Phòng Nghỉ Cao Cấp (401 - 410)', nameEn: 'Deluxe Guest Rooms (401 - 410)', floor: 'TẦNG 4', floorEn: 'FLOOR 4' },
+  { key: 'infinity_pool', name: 'Hồ Bơi Vô Cực', nameEn: 'Infinity Swimming Pool', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'locker_room', name: 'Phòng Thay Đồ & Tắm', nameEn: 'Locker Room & Showers', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'spa', name: 'Thảo Mộc Spa & Massage', nameEn: 'Thao Moc Herbal Spa & Massage', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'gym', name: 'Trung Tâm Fitness & Gym', nameEn: 'Fitness & Gym Center', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'rooftop_coffee', name: 'Rooftop Coffee (City View)', nameEn: 'Rooftop Coffee with City View', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'bar', name: 'Sky Lounge Bar', nameEn: 'Sky Lounge Bar', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'gift_shop', name: 'Aurora Gift Shop', nameEn: 'Aurora Gift Shop', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'karaoke', name: 'Phòng VIP Karaoke', nameEn: 'VIP Karaoke Rooms', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'restaurant', name: 'Bếp Trung Tâm & Room Service 24/7', nameEn: 'Central Kitchen & 24/7 In-Room Dining', floor: 'TẦNG 2', floorEn: 'FLOOR 2' },
+  { key: 'parking_bike', name: 'Bãi Xe Máy & Xe Đạp', nameEn: 'Motorbike & Bike Parking', floor: 'HẦM B1', floorEn: 'BASEMENT B1' },
+  { key: 'parking_car', name: 'Bãi Đỗ Ô Tô & Sạc EV', nameEn: 'Car Parking & EV Charging', floor: 'HẦM B2', floorEn: 'BASEMENT B2' },
 ];
+
+const DESTINATION_LOCALIZATION = {
+  infinity_pool: {
+    vi: {
+      name: 'Hồ Bơi Vô Cực',
+      floorLevel: 'TẦNG 5',
+      time: '3 Phút',
+      step1Text: 'Chặng 1: Đi từ sảnh chính đến Thang máy A và bấm lên Tầng 5.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái đi hết hành lang qua cửa kính là đến Hồ bơi vô cực.',
+    },
+    en: {
+      name: 'Infinity Pool',
+      floorLevel: 'FLOOR 5',
+      time: '3 min',
+      step1Text: 'Step 1: Walk from the main lobby to Elevator A and press Floor 5.',
+      step2Text: 'Step 2: Exit the elevator, turn left and walk down the corridor through the glass door to the Infinity Pool.',
+    },
+  },
+  gym: {
+    vi: {
+      name: 'Phòng Tập Thể Hình',
+      floorLevel: 'TẦNG 5',
+      time: '3 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 5.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống cuối hành lang để vào Phòng tập thể hình.',
+    },
+    en: {
+      name: 'Fitness & Gym Center',
+      floorLevel: 'FLOOR 5',
+      time: '3 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 5.',
+      step2Text: 'Step 2: Exit the elevator and walk straight ahead to enter the Fitness & Gym Center.',
+    },
+  },
+  spa: {
+    vi: {
+      name: 'Thảo Mộc Spa & Xông Hơi',
+      floorLevel: 'TẦNG 5',
+      time: '3 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 5.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái 15m vào cửa phòng Spa.',
+    },
+    en: {
+      name: 'Herbal Spa & Massage',
+      floorLevel: 'FLOOR 5',
+      time: '3 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 5.',
+      step2Text: 'Step 2: Exit the elevator and turn left 15m to the Spa entrance.',
+    },
+  },
+  restaurant: {
+    vi: {
+      name: 'Bếp Trung Tâm & Gọi Món 24/7 (Quầy Nhận Món)',
+      floorLevel: 'TẦNG 2',
+      time: '2 Phút',
+      step1Text: 'Chặng 1: Đi từ sảnh tiếp tân ra Thang máy A và bấm lên Tầng 2.',
+      step2Text: 'Chặng 2: Khách sạn không có nhà hàng tại chỗ; khu Tầng 2 là Bếp Trung Tâm & Quầy Nhận Món phục vụ gọi món tận phòng 24/7.',
+    },
+    en: {
+      name: 'Central Kitchen & 24/7 Dining (Pickup Counter)',
+      floorLevel: 'FLOOR 2',
+      time: '2 min',
+      step1Text: 'Step 1: Walk from reception to Elevator A and press Floor 2.',
+      step2Text: 'Step 2: Floor 2 houses our Central Kitchen & Pickup Counter for 24/7 in-room dining.',
+    },
+  },
+  kitchen: {
+    vi: {
+      name: 'Khu Bếp Chính',
+      floorLevel: 'TẦNG 2',
+      time: '2 Phút',
+      step1Text: 'Chặng 1: Đi từ sảnh tiếp tân ra Thang máy A và bấm lên Tầng 2.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang bên phải rẽ vào cửa Khu Bếp Chính.',
+    },
+    en: {
+      name: 'Main Kitchen',
+      floorLevel: 'FLOOR 2',
+      time: '2 min',
+      step1Text: 'Step 1: Walk from reception to Elevator A and press Floor 2.',
+      step2Text: 'Step 2: Exit the elevator and follow the right corridor into the Main Kitchen.',
+    },
+  },
+  preparation_area: {
+    vi: {
+      name: 'Khu Sơ Chế Thực Phẩm',
+      floorLevel: 'TẦNG 2',
+      time: '2.5 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 2.',
+      step2Text: 'Chặng 2: Đi qua sảnh nhận món sang phòng sơ chế thực phẩm góc bên trái.',
+    },
+    en: {
+      name: 'Food Preparation Area',
+      floorLevel: 'FLOOR 2',
+      time: '2.5 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 2.',
+      step2Text: 'Step 2: Walk past the pickup counter to the preparation room on the far left.',
+    },
+  },
+  warehouse: {
+    vi: {
+      name: 'Kho Nguyên Liệu & Thực Phẩm',
+      floorLevel: 'TẦNG 2',
+      time: '2 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 2.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang vào Kho thực phẩm bên tay phải.',
+    },
+    en: {
+      name: 'Food & Supply Warehouse',
+      floorLevel: 'FLOOR 2',
+      time: '2 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 2.',
+      step2Text: 'Step 2: Exit the elevator and walk straight down the corridor to the warehouse on the right.',
+    },
+  },
+  restroom_f2: {
+    vi: {
+      name: 'Nhà Vệ Sinh Tầng 2',
+      floorLevel: 'TẦNG 2',
+      time: '2 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 2.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống cuối hành lang để vào Nhà Vệ Sinh Nam/Nữ.',
+    },
+    en: {
+      name: 'Floor 2 Restroom',
+      floorLevel: 'FLOOR 2',
+      time: '2 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 2.',
+      step2Text: 'Step 2: Exit the elevator and walk to the end of the corridor to the Restrooms.',
+    },
+  },
+  rooftop_coffee: {
+    vi: {
+      name: 'Cà Phê Sân Thượng',
+      floorLevel: 'TẦNG 6',
+      time: '4 Phút',
+      step1Text: 'Chặng 1: Di chuyển tới Thang máy A và bấm lên Tầng 6 (Cao nhất).',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang qua cửa trung tâm vào khu vực Cà phê sân thượng.',
+    },
+    en: {
+      name: 'Rooftop Coffee & View',
+      floorLevel: 'FLOOR 6',
+      time: '4 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 6 (Top Floor).',
+      step2Text: 'Step 2: Exit the elevator and walk straight through the center door to Rooftop Coffee.',
+    },
+  },
+  bar: {
+    vi: {
+      name: 'Quầy Bar Sân Thượng',
+      floorLevel: 'TẦNG 6',
+      time: '4 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 6.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Quầy Bar ở giữa.',
+    },
+    en: {
+      name: 'Sky Lounge Bar',
+      floorLevel: 'FLOOR 6',
+      time: '4 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 6.',
+      step2Text: 'Step 2: Exit the elevator and follow the corridor to the Sky Lounge Bar in the center.',
+    },
+  },
+  karaoke: {
+    vi: {
+      name: 'Phòng Hát Karaoke',
+      floorLevel: 'TẦNG 6',
+      time: '4 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 6.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái theo hành lang vào Phòng hát Karaoke.',
+    },
+    en: {
+      name: 'VIP Karaoke Room',
+      floorLevel: 'FLOOR 6',
+      time: '4 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 6.',
+      step2Text: 'Step 2: Exit the elevator and turn left along the corridor to the VIP Karaoke Room.',
+    },
+  },
+  front_desk: {
+    vi: {
+      name: 'Quầy Lễ Tân',
+      floorLevel: 'TẦNG TRỆT',
+      time: '1 Phút',
+      step1Text: 'Đi thẳng qua cửa kính sảnh chính, quầy lễ tân nằm ngay bên tay phải quý khách.',
+      step2Text: '',
+    },
+    en: {
+      name: 'Front Desk',
+      floorLevel: 'GROUND',
+      time: '1 min',
+      step1Text: 'Walk straight through the main lobby glass doors; the Front Desk is immediately on your right.',
+      step2Text: '',
+    },
+  },
+  restroom_ground: {
+    vi: {
+      name: 'Nhà Vệ Sinh Sảnh Chính',
+      floorLevel: 'TẦNG TRỆT',
+      time: '1 Phút',
+      step1Text: 'Từ sảnh chính, đi về phía tay phải sau quầy lễ tân để vào Nhà Vệ Sinh.',
+      step2Text: '',
+    },
+    en: {
+      name: 'Lobby Restroom',
+      floorLevel: 'GROUND',
+      time: '1 min',
+      step1Text: 'From the main lobby, walk to the right past the Front Desk to reach the Restroom.',
+      step2Text: '',
+    },
+  },
+  parking_car: {
+    vi: {
+      name: 'Bãi Đỗ Xe Ô Tô (Hầm B2)',
+      floorLevel: 'HẦM B2',
+      time: '2 Phút',
+      step1Text: 'Chặng 1: Di chuyển tới Thang máy A và bấm xuống Hầm B2.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang tới khu vực đỗ xe ô tô Hầm B2.',
+    },
+    en: {
+      name: 'Car Parking (Basement B2)',
+      floorLevel: 'BASEMENT B2',
+      time: '2 min',
+      step1Text: 'Step 1: Go to Elevator A and press Basement B2.',
+      step2Text: 'Step 2: Exit the elevator and walk straight down the corridor to the B2 Car Parking area.',
+    },
+  },
+  parking_bike: {
+    vi: {
+      name: 'Bãi Giữ Xe Máy (Hầm B1)',
+      floorLevel: 'HẦM B1',
+      time: '2 Phút',
+      step1Text: 'Chặng 1: Di chuyển tới Thang máy A và bấm xuống Hầm B1.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo làn di chuyển vào Bãi đỗ xe máy Hầm B1.',
+    },
+    en: {
+      name: 'Motorbike Parking (Basement B1)',
+      floorLevel: 'BASEMENT B1',
+      time: '2 min',
+      step1Text: 'Step 1: Go to Elevator A and press Basement B1.',
+      step2Text: 'Step 2: Exit the elevator and follow the lane straight into the B1 Motorbike Parking area.',
+    },
+  },
+  gift_shop: {
+    vi: {
+      name: 'Cửa Hàng Lưu Niệm',
+      floorLevel: 'TẦNG 6',
+      time: '4 Phút',
+      step1Text: 'Chặng 1: Di chuyển tới Thang máy A và bấm lên Tầng 6.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi qua cửa trung tâm và rẽ vào Cửa Hàng Lưu Niệm bên trái.',
+    },
+    en: {
+      name: 'Gift Shop',
+      floorLevel: 'FLOOR 6',
+      time: '4 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 6.',
+      step2Text: 'Step 2: Exit the elevator, pass through the center door, and turn left into the Gift Shop.',
+    },
+  },
+};
+
+export const getLocalizedDestination = (destKey, isEn = false) => {
+  const base = HOTEL_DESTINATIONS[destKey] || HOTEL_DESTINATIONS.infinity_pool;
+  if (!base) {
+    return isEn
+      ? {
+          id: 'default',
+          name: 'Hotel Destination',
+          floorLevel: 'GROUND',
+          time: '2 min',
+          distance: '50m',
+          step1Text: 'Follow the main corridor signs.',
+          step2Text: 'Arrive at destination.',
+          isDifferentFloor: false,
+        }
+      : {
+          id: 'default',
+          name: 'Điểm Đến Khách Sạn',
+          floorLevel: 'TẦNG TRỆT',
+          time: '2 Phút',
+          distance: '50m',
+          step1Text: 'Đi theo chỉ dẫn hành lang.',
+          step2Text: 'Đến nơi.',
+          isDifferentFloor: false,
+        };
+  }
+
+  const mapped = DESTINATION_LOCALIZATION[base.id];
+  if (mapped) {
+    const loc = isEn ? mapped.en : mapped.vi;
+    return { ...base, ...loc };
+  }
+
+  if (base.id && base.id.startsWith('room_')) {
+    if (!isEn) return base;
+    const rNum = base.id.replace('room_', '');
+    const fl = rNum.startsWith('4') ? '4' : '3';
+    return {
+      ...base,
+      name: `Guest Room ${rNum}`,
+      floorLevel: `FLOOR ${fl}`,
+      time: String(base.time || '').replace(/Phút/i, 'min'),
+      step1Text: `Step 1: Walk to Elevator A in the lobby and press Floor ${fl}.`,
+      step2Text: `Step 2: Exit the elevator and follow the corridor signs to Room ${rNum}.`,
+    };
+  }
+
+  return base;
+};
 
 export const FloorMap = ({
   destinationKey = 'infinity_pool',
+  language = 'Tiếng Việt',
   onSelectDestination,
   className = '',
   onClose,
@@ -987,6 +1295,7 @@ export const FloorMap = ({
   onStepChange = null,
   onQrExtraChange = null, // báo đường chặng 1 (theo vị trí robot) cho nơi khác tạo mã QR
 }) => {
+  const isEn = language === 'English' || language === 'EN';
   // Điểm đến được chọn (hỗ trợ chuyển đổi nhanh trực tiếp giữa các cơ sở vật chất)
   const [selectedDestKey, setSelectedDestKey] = useState(destinationKey);
   const [isDestSelectorOpen, setIsDestSelectorOpen] = useState(false);
@@ -995,8 +1304,8 @@ export const FloorMap = ({
     setSelectedDestKey(destinationKey);
   }, [destinationKey]);
 
-  // Lấy dữ liệu điểm đến hiện tại
-  const currentDest = HOTEL_DESTINATIONS[selectedDestKey] || HOTEL_DESTINATIONS.infinity_pool;
+  // Lấy dữ liệu điểm đến hiện tại theo ngôn ngữ giao tiếp
+  const currentDest = getLocalizedDestination(selectedDestKey, isEn);
 
   // Hỗ trợ chuyển đổi nhanh giữa Wi-Fi LAN và Tailscale VPN trên màn hình Robot
   const networkHosts = useMemo(() => getDetectedNetworkHosts(), []);
@@ -1232,7 +1541,7 @@ export const FloorMap = ({
             type="button"
             onClick={() => setIsDestSelectorOpen((prev) => !prev)}
             className="flex items-center gap-1.5 sm:gap-2 bg-white/95 hover:bg-stone-50 text-stone-900 px-3 py-1.5 rounded-full border border-[#E3DFD5] hover:border-stone-400 shadow-xs cursor-pointer active:scale-95 transition-all min-w-0"
-            title="Nhấn để đổi cơ sở vật chất / điểm đến"
+            title={isEn ? 'Tap to switch facility or destination' : 'Nhấn để đổi cơ sở vật chất / điểm đến'}
           >
             <span className="font-extrabold text-xs text-stone-900 truncate max-w-[130px] sm:max-w-[190px]">
               {currentDest.name}
@@ -1257,8 +1566,10 @@ export const FloorMap = ({
               />
               <div className="absolute top-full left-0 mt-1.5 z-50 w-64 max-h-[280px] overflow-y-auto no-scrollbar rounded-2xl bg-white/95 backdrop-blur-xl border border-[#E3DFD5] shadow-2xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-150">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 px-2.5 py-1 border-b border-[#E3DFD5] flex items-center justify-between">
-                  <span>Chọn cơ sở vật chất</span>
-                  <span className="text-[9px] font-mono text-stone-400">{HOTEL_KEY_FACILITIES.length} ĐIỂM ĐẾN</span>
+                  <span>{isEn ? 'Select destination' : 'Chọn cơ sở vật chất'}</span>
+                  <span className="text-[9px] font-mono text-stone-400">
+                    {HOTEL_KEY_FACILITIES.length} {isEn ? 'PLACES' : 'ĐIỂM ĐẾN'}
+                  </span>
                 </div>
                 {HOTEL_KEY_FACILITIES.map((fac) => {
                   const isSelected = fac.key === selectedDestKey;
@@ -1279,7 +1590,7 @@ export const FloorMap = ({
                           : 'text-stone-800 hover:bg-[#EFECE4]/80 hover:text-stone-950'
                       }`}
                     >
-                      <span className="truncate pr-2">{fac.name}</span>
+                      <span className="truncate pr-2">{isEn && fac.nameEn ? fac.nameEn : fac.name}</span>
                       <span
                         className={`text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded shrink-0 ${
                           isSelected
@@ -1287,7 +1598,7 @@ export const FloorMap = ({
                             : 'bg-[#EFECE4] text-stone-600 border border-[#E3DFD5]'
                         }`}
                       >
-                        {fac.floor}
+                        {isEn && fac.floorEn ? fac.floorEn : fac.floor}
                       </span>
                     </button>
                   );
@@ -1314,10 +1625,10 @@ export const FloorMap = ({
                   ? 'bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
-              title="Xem bản đồ chỉ đường"
+              title={isEn ? 'View route map' : 'Xem bản đồ chỉ đường'}
             >
               <MapIcon className="w-3.5 h-3.5 text-stone-700" />
-              <span>Bản Đồ</span>
+              <span>{isEn ? 'Map' : 'Bản Đồ'}</span>
             </button>
 
             <button
@@ -1333,10 +1644,10 @@ export const FloorMap = ({
                   ? 'bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
               }`}
-              title="Quét mã QR lưu vào điện thoại"
+              title={isEn ? 'Scan QR code to save on phone' : 'Quét mã QR lưu vào điện thoại'}
             >
               <QrCode className="w-3.5 h-3.5 text-stone-700" />
-              <span>Mã QR</span>
+              <span>{isEn ? 'QR Code' : 'Mã QR'}</span>
             </button>
           </div>
 
@@ -1355,8 +1666,8 @@ export const FloorMap = ({
                     ? 'bg-stone-900 text-white shadow-xs'
                     : 'text-stone-600 hover:text-stone-900 hover:bg-white/60'
                 }`}
-                title="Chặng 1: Sảnh đến Thang máy A"
-                aria-label="Chặng 1"
+                title={isEn ? 'Step 1: Lobby to Elevator A' : 'Chặng 1: Sảnh đến Thang máy A'}
+                aria-label={isEn ? 'Step 1' : 'Chặng 1'}
               >
                 1
               </button>
@@ -1375,8 +1686,8 @@ export const FloorMap = ({
                     ? 'bg-stone-900 text-white shadow-xs'
                     : 'text-stone-600 hover:text-stone-900 hover:bg-white/60'
                 }`}
-                title={`Chặng 2: Thang máy đến ${currentDest.name}`}
-                aria-label="Chặng 2"
+                title={isEn ? `Step 2: Elevator to ${currentDest.name}` : `Chặng 2: Thang máy đến ${currentDest.name}`}
+                aria-label={isEn ? 'Step 2' : 'Chặng 2'}
               >
                 2
               </button>
@@ -1392,8 +1703,8 @@ export const FloorMap = ({
                 onClose();
               }}
               className="w-8 h-8 rounded-full bg-stone-900 hover:bg-black text-white flex items-center justify-center shadow-md active:scale-95 cursor-pointer transition-all border border-stone-800"
-              title="Đã nhớ (Đóng)"
-              aria-label="Đã nhớ"
+              title={isEn ? 'Got it (Close)' : 'Đã nhớ (Đóng)'}
+              aria-label={isEn ? 'Got it' : 'Đã nhớ'}
             >
               <Check className="w-4 h-4 stroke-[2.5]" />
             </button>
@@ -1549,7 +1860,7 @@ export const FloorMap = ({
             <div className="flex flex-col items-start text-left gap-1.5 min-w-0 max-w-[280px] sm:max-w-[320px]">
               <div className="flex items-center gap-1.5 text-[11px] text-stone-500 font-bold uppercase tracking-wider">
                 <Smartphone className="w-3.5 h-3.5 text-stone-700 shrink-0" />
-                <span>Lưu trên điện thoại</span>
+                <span>{isEn ? 'Save on your phone' : 'Lưu trên điện thoại'}</span>
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -1574,7 +1885,9 @@ export const FloorMap = ({
               </div>
 
               <p className="text-[11px] text-stone-600 leading-snug mt-0.5">
-                Quét mã bằng camera điện thoại để xem bản đồ và chỉ dẫn đường đi trực tiếp.
+                {isEn
+                  ? 'Scan with your phone camera to open the live map and step-by-step directions.'
+                  : 'Quét mã bằng camera điện thoại để xem bản đồ và chỉ dẫn đường đi trực tiếp.'}
               </p>
 
               <div className="w-full flex items-center gap-1 pt-0.5">
@@ -1586,7 +1899,7 @@ export const FloorMap = ({
                       ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
                       : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
                   }`}
-                  title={`Quét qua Wi-Fi nội bộ (${networkHosts.lanIp})`}
+                  title={isEn ? `Scan over local Wi-Fi (${networkHosts.lanIp})` : `Quét qua Wi-Fi nội bộ (${networkHosts.lanIp})`}
                 >
                   Wi-Fi ({networkHosts.lanIp})
                 </button>
@@ -1598,7 +1911,7 @@ export const FloorMap = ({
                       ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
                       : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
                   }`}
-                  title={`Quét qua Tailscale (${networkHosts.tailscaleIp})`}
+                  title={isEn ? `Scan over Tailscale (${networkHosts.tailscaleIp})` : `Quét qua Tailscale (${networkHosts.tailscaleIp})`}
                 >
                   Tailscale ({networkHosts.tailscaleIp})
                 </button>
@@ -1606,7 +1919,7 @@ export const FloorMap = ({
 
               {qrCountdown !== null && qrCountdown >= 0 && (
                 <div className="px-2 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[10px] font-mono mt-0.5">
-                  Tự động đóng sau {qrCountdown}s
+                  {isEn ? `Auto-closes in ${qrCountdown}s` : `Tự động đóng sau ${qrCountdown}s`}
                 </div>
               )}
 
@@ -1622,7 +1935,7 @@ export const FloorMap = ({
                   className="w-full py-2 px-3 rounded-xl bg-[#EFECE4] hover:bg-stone-200 text-stone-800 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-[#E3DFD5] active:scale-95"
                 >
                   <MapIcon className="w-3.5 h-3.5 text-stone-700" />
-                  <span>Xem Bản Đồ</span>
+                  <span>{isEn ? 'View Map' : 'Xem Bản Đồ'}</span>
                 </button>
               </div>
             </div>

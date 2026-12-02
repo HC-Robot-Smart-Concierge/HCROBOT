@@ -57,18 +57,18 @@ const COPY = {
   },
 };
 
-function presentation(guest, language, ticket) {
+function presentation(guest, language, ticket, scripted) {
   const text = COPY[language === 'VI' ? 'VI' : 'EN'];
   const state = guest?.mode === 'interacting' ? guest.activity : guest?.mode;
   const status = text[state] || text.none;
-  const bubble = guest?.reply ? text.replies[guest.reply] :
+  const bubble = scripted ? null : guest?.reply ? text.replies[guest.reply] :
     ticket && guest?.mode === 'interacting' ? text.requestSent : text.bubbles[state];
   return { text, status, bubble };
 }
 
-export function SimulatorGuestControls({ simulation, language, isPlaying, isPaused, isCharging, promotionInterrupted, ticket }) {
+export function SimulatorGuestControls({ simulation, language, isPlaying, isPaused, isCharging, promotionInterrupted, ticket, scripted }) {
   const { guest, arrive, leave, reply, disabled, canArrive } = simulation;
-  const { text, status, bubble } = presentation(guest, language, ticket);
+  const { text, status, bubble } = presentation(guest, language, ticket, scripted);
   const departing = guest?.mode === 'leaving';
   const canReply = guest && ['interacting', 'waiting'].includes(guest.mode);
   const buttonClass = 'flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40';
@@ -86,7 +86,7 @@ export function SimulatorGuestControls({ simulation, language, isPlaying, isPaus
         </p>
       </div>
     </div>
-    <div className="flex flex-wrap gap-1.5">
+    {!scripted && <div className="flex flex-wrap gap-1.5">
       <button type="button" onClick={arrive} disabled={disabled || !canArrive || Boolean(guest)} className={`${buttonClass} border-teal-200 bg-teal-50 text-teal-800`}>
         <UserPlus size={14} />{text.arrive}
       </button>
@@ -96,13 +96,13 @@ export function SimulatorGuestControls({ simulation, language, isPlaying, isPaus
       <button type="button" onClick={leave} disabled={disabled || !guest || departing} className={`${buttonClass} border-stone-300 bg-white text-stone-700`}>
         <LogOut size={14} />{text.leave}
       </button>
-    </div>
+    </div>}
   </section>;
 }
 
-export function SimulatorGuestMarker({ guest, language, ticket }) {
+export function SimulatorGuestMarker({ guest, language, ticket, scripted }) {
   if (!guest) return null;
-  const { text, status, bubble } = presentation(guest, language, ticket);
+  const { text, status, bubble } = presentation(guest, language, ticket, scripted);
   const position = meterToSvg(guest.pose.x, guest.pose.y);
   const route = [guest.pose, ...guest.route].map((p) => {
     const svg = meterToSvg(p.x, p.y);

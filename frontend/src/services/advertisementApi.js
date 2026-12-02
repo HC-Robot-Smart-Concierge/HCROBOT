@@ -33,6 +33,21 @@ export async function fetchActiveAdvertisements() {
 }
 
 /**
+ * Lấy cấu hình tự động bật quảng cáo chờ (Standby) cho màn hình Robot
+ */
+export async function fetchAdvertisementSettings() {
+  try {
+    const res = await fetch(`${API_BASE}/settings`);
+    if (!res.ok) {
+      return null;
+    }
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Tải lên hình ảnh / video quảng cáo lên Cloudinary và lưu cấu hình
  * @param {FormData} formData
  */

@@ -1,12 +1,45 @@
 """Destination POI extraction helper for interactive robot navigation responses."""
 
 import re
+import unicodedata
 
 from app.services.ai.session_manager import (
     extract_room_number,
     is_valid_hotel_room,
     session_manager,
 )
+
+
+def _strip_accents(text: str) -> str:
+    normalized = unicodedata.normalize("NFD", text or "")
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn").replace("đ", "d").replace("Đ", "D")
+
+
+def _match_custom_guest_map_poi(p_lower: str) -> str | None:
+    """Match dynamic destinations configured by Admin in guest_floor_maps.json."""
+    try:
+        from app.api.v1.endpoints.guest_maps import load_guest_map_config
+
+        cfg = load_guest_map_config()
+        if not cfg.has_custom_config or not cfg.destinations:
+            return None
+
+        p_plain = _strip_accents(p_lower)
+        candidates = sorted(cfg.destinations, key=lambda d: len(d.name or ""), reverse=True)
+        for dest in candidates:
+            name_lower = (dest.name or "").strip().lower()
+            name_plain = _strip_accents(name_lower)
+            id_phrase = (dest.id or "").strip().lower().replace("_", " ")
+            # Match main title before parentheses, e.g. "Hồ Bơi Vô Cực (Infinity Pool)" -> "hồ bơi vô cực"
+            short_name = name_lower.split("(")[0].strip()
+            short_plain = _strip_accents(short_name)
+
+            tokens = [t for t in {name_lower, name_plain, short_name, short_plain, id_phrase} if len(t) >= 3]
+            if any(tok in p_lower or tok in p_plain for tok in tokens):
+                return dest.id
+    except Exception:
+        return None
+    return None
 
 
 def _detect_destination_poi(prompt: str, reply: str = "", room_number: str | None = None, session_id: str | None = None) -> str | None:
@@ -183,6 +216,12 @@ def _detect_destination_poi(prompt: str, reply: str = "", room_number: str | Non
     ]
     if any(k in p_lower for k in general_overview_queries) and not is_general_room_query:
         return None
+
+    # 0. Ưu tiên nhận diện các cơ sở vật chất/điểm đến động do Admin cấu hình trong Sơ Đồ Tầng
+    if (has_nav_intent or len(p_words) <= 6) and (not is_service_order_context or has_explicit_nav):
+        custom_poi = _match_custom_guest_map_poi(p_lower)
+        if custom_poi:
+            return custom_poi
 
     # NẾU KHÔNG CÓ Ý ĐỊNH HỎI ĐƯỜNG -> TUYỆT ĐỐI KHÔNG BẬT BẢN ĐỒ CHỈ ĐƯỜNG
     if not has_nav_intent:

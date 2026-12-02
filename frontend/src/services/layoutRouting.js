@@ -80,11 +80,13 @@ export const rasterizeLayout = (layout, map) => {
     if (OBSTACLE_TYPES.has(obj.type)) forBoxCells(obj, map, 0, block);
   }
   const grid = buildWalkableGrid({ width, height, pixels }, Math.max(1, Math.round(CLEARANCE_M / map.resolution)));
-  // Cửa: mở khe qua tường (cả vùng nở an toàn)
-  const wallGrow = Math.round((0.12 + CLEARANCE_M) / map.resolution);
+  // Cửa: mở khe qua tường. Dọc tường chỉ mở đúng bề rộng cửa (trừ vùng an toàn 2 bên khung)
+  // để đường đi nằm giữa khe cửa; xuyên qua tường thì mở rộng hết bề dày tường + vùng nở.
+  const through = 2 * (0.12 + CLEARANCE_M);
   for (const obj of layout?.objects || []) {
     if (obj.type !== 'door' && obj.type !== 'double_door') continue;
-    forBoxCells(obj, map, wallGrow, (x, y) => { grid.blocked[y * width + x] = 0; });
+    const gap = { ...obj, w: Math.max(map.resolution * 2, obj.w - 2 * CLEARANCE_M), h: obj.h + through };
+    forBoxCells(gap, map, 0, (x, y) => { grid.blocked[y * width + x] = 0; });
   }
   return grid;
 };

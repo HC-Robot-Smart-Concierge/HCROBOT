@@ -267,7 +267,7 @@ const lineClear = (grid, a, b, minDist = 0) => {
 export const findGridPath = (grid, start, goal, opts = {}) => {
   const prefer = Math.max(1, opts.preferCells ?? 6);
   const dist = distanceField(grid);
-  const WALL_PENALTY = 4;
+  const WALL_PENALTY = 10;
   const nearWall = (i) => (dist[i] >= prefer ? 0 : WALL_PENALTY * ((prefer - dist[i]) / prefer) ** 2);
   const s = nearestFree(grid, start.x, start.y);
   const g = nearestFree(grid, goal.x, goal.y);
@@ -321,15 +321,39 @@ export const findGridPath = (grid, start, goal, opts = {}) => {
       const raw = [];
       for (let k = ci; k !== -1; k = came[k]) raw.push({ x: k % W, y: Math.floor(k / W) });
       raw.reverse();
-      // Rút gọn: bỏ điểm thừa khi nhìn thẳng được mà vẫn giữ khoảng cách với tường
-      // (không đòi cách xa hơn chính các điểm gốc — để vẫn qua được khe cửa hẹp)
-      const minAlong = (p, q) => Math.min(prefer * 0.7, dist[p.y * W + p.x], dist[q.y * W + q.x]);
+      // Rút gọn: bỏ điểm thừa khi nhìn thẳng được, nhưng đoạn thẳng phải giữ khoảng cách với tường
+      // ít nhất bằng chỗ hẹp nhất của đường gốc (vd: giữa khe cửa) — không cắt sát khung cửa / góc tường.
+      // Hai đầu (thang máy, điểm đến) có thể sát tường nên được nới dần theo quãng đường rời khỏi đó.
+      const rd = raw.map((p) => dist[p.y * W + p.x]);
+      const ends = prefer;
+      const eff = rd.map((d, k) => (k < ends || k > raw.length - 1 - ends ? Infinity : d));
+      const target = prefer * 0.7;
+      const segClear = (ai, bi, need) => {
+        const a = raw[ai];
+        const b = raw[bi];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        const steps = Math.ceil(len * 2) || 1;
+        for (let s = 0; s <= steps; s += 1) {
+          const t = s / steps;
+          const x = Math.round(a.x + (b.x - a.x) * t);
+          const y = Math.round(a.y + (b.y - a.y) * t);
+          const k = y * W + x;
+          if (grid.blocked[k]) return false;
+          // trừ ~1 ô: dung sai làm tròn lưới (đường thẳng không trùng ô của đường bậc thang gốc)
+          const req = Math.min(need, rd[ai] + t * len, rd[bi] + (1 - t) * len) - 1;
+          if (dist[k] < req) return false;
+        }
+        return true;
+      };
       const out = [raw[0]];
-      let anchor = raw[0];
+      let ai = 0;
+      let neck = Infinity;
       for (let i = 2; i < raw.length; i += 1) {
-        if (!lineClear(grid, anchor, raw[i], minAlong(anchor, raw[i]) - 0.01)) {
-          anchor = raw[i - 1];
-          out.push(anchor);
+        neck = Math.min(neck, eff[i - 1]);
+        if (!segClear(ai, i, Math.min(target, neck))) {
+          ai = i - 1;
+          neck = Infinity;
+          out.push(raw[ai]);
         }
       }
       if (raw.length > 1) out.push(raw[raw.length - 1]);

@@ -7,8 +7,8 @@
  */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NavLayoutLayer, NAV_THEME, metersToCell } from '../components/robot/guestNavSymbols.jsx';
-import { rasterizeLayout, routeOnGrid, isFloorLayoutKey } from './layoutRouting.js';
+import { NavLayoutLayer, NAV_THEME, metersToCell, findLayoutElevators } from '../components/robot/guestNavSymbols.jsx';
+import { rasterizeLayout, routeFromNearest, routeOnGrid, isFloorLayoutKey } from './layoutRouting.js';
 import { guestFrameFor, cellToFrame, framePath, GUEST_FRAME } from './guestFrame.js';
 
 /**
@@ -27,19 +27,26 @@ export const buildGuestView = (layout, map, key) => {
   const view = { version: 1, frame: GUEST_FRAME, svg: markup, routes: {} };
   const elevator = (layout.objects || []).find((o) => o.type === 'elevator');
   if (elevator) view.elevator = cellToFrame(metersToCell(elevator.x, elevator.y, map), f);
-  if (isFloorLayoutKey(key) && elevator) {
+  const elevators = findLayoutElevators(layout);
+  const toFrame = (r) => {
+    const pts = r.points.map((p) => cellToFrame(p, f));
+    return { d: framePath(pts, f, map), start: pts[0], end: pts[pts.length - 1], lengthM: +r.lengthM.toFixed(1) };
+  };
+  if (isFloorLayoutKey(key) && elevators.length) {
     const grid = rasterizeLayout(layout, map);
+    // routes: từ thang gần nhất; routesByElevator: từ từng thang (để khớp thang khách đi lên ở chặng 1)
+    view.routesByElevator = {};
     for (const d of layout.objects || []) {
       if (d.type !== 'destination' || !d.destKey) continue;
-      const r = routeOnGrid(grid, map, elevator, d);
-      if (!r) continue;
-      const pts = r.points.map((p) => cellToFrame(p, f));
-      view.routes[d.destKey] = {
-        d: framePath(pts, f, map),
-        start: pts[0],
-        end: pts[pts.length - 1],
-        lengthM: +r.lengthM.toFixed(1),
-      };
+      const best = routeFromNearest(grid, map, elevators, d);
+      if (best) view.routes[d.destKey] = { ...toFrame(best.r), elevator: best.target.name };
+      if (elevators.length > 1) {
+        for (const e of elevators) {
+          const r = routeOnGrid(grid, map, e, d);
+          if (!r) continue;
+          (view.routesByElevator[e.name] ||= {})[d.destKey] = toFrame(r);
+        }
+      }
     }
   }
   return view;

@@ -12,7 +12,7 @@ import { RosbridgeClient, ROS_TOPICS, ROS_MSG_TYPES, quaternionToYaw } from './r
 import { composeMapPose } from '../pages/admin/tabs/physicalMapNavigation.js';
 import { listMapLayouts, fetchWaypoints } from './workflowApi.js';
 import { fetchGuestNavLayout } from './guestNavLayoutApi.js';
-import { findLayoutElevator } from '../components/robot/guestNavSymbols.jsx';
+import { findLayoutElevators } from '../components/robot/guestNavSymbols.jsx';
 
 const ROSBRIDGE_URL = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.0.1:9090';
 // Map dùng khi backend không báo được Nav2 đang nạp map nào
@@ -379,12 +379,14 @@ export async function loadGuideMap() {
   const pgm = parsePgm(await res.arrayBuffer());
   // Layout vẽ tay (nếu có) + đích thang máy: ưu tiên icon Thang máy trong layout, sau đó waypoint
   const navLayout = await fetchGuestNavLayout(mapId).catch(() => null);
-  let elevator = findLayoutElevator(navLayout);
-  if (!elevator) {
+  let elevators = findLayoutElevators(navLayout);
+  if (!elevators.length) {
     const waypoints = await fetchWaypoints(mapId).catch(() => []);
-    const wp = (waypoints || []).find((w) => w.map_id === mapId && ELEVATOR_NAME.test(w.name || ''));
-    elevator = wp ? { name: wp.name, x: wp.x, y: wp.y } : null;
+    elevators = (waypoints || [])
+      .filter((w) => w.map_id === mapId && ELEVATOR_NAME.test(w.name || ''))
+      .map((wp) => ({ name: wp.name, x: wp.x, y: wp.y }));
   }
+  const elevator = elevators[0] || null;
   const map = {
     mapId,
     width: pgm.width,
@@ -398,6 +400,7 @@ export async function loadGuideMap() {
     image: renderGuestImage(pgm, { erased: navLayout?.erased }),
     grid: buildWalkableGrid(pgm, Math.max(1, Math.round(0.1 / layout.resolution))),
     elevator,
+    elevators,
     navLayout,
   };
 }

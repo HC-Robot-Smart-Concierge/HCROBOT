@@ -463,6 +463,18 @@ export const findLayoutRobotHome = (layout) => {
   return o ? { x: o.x, y: o.y, yaw: ((o.rotation || 0) * Math.PI) / 180, isDefault: true } : null;
 };
 
+/** Tất cả thang máy trong layout (mét) — map thật có thể có nhiều thang. */
+export const elevatorName = (e, i, count) => {
+  const label = (e.label || '').trim();
+  // Nhãn mặc định "Thang máy" (trùng nhau) => đánh A/B/C theo thứ tự để phân biệt
+  if (label && !(count > 1 && /^thang máy$/i.test(label))) return label;
+  return count > 1 ? `Thang máy ${String.fromCharCode(65 + i)}` : (label || 'Thang máy');
+};
+export const findLayoutElevators = (layout) => {
+  const list = (layout?.objects || []).filter((o) => o.type === 'elevator');
+  return list.map((e, i) => ({ name: elevatorName(e, i, list.length), x: e.x, y: e.y }));
+};
+
 export const findLayoutElevator = (layout) => {
   const e = (layout?.objects || []).find((o) => o.type === 'elevator');
   return e ? { name: e.label || 'Thang máy', x: e.x, y: e.y } : null;

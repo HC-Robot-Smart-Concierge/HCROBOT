@@ -107,6 +107,16 @@ export const routeOnGrid = (grid, map, startM, goalM) => {
   };
 };
 
+/**
+ * Nhiều thang máy: thử đường tới/từ từng cái, lấy đường ngắn nhất.
+ * Trả về { r, target } (r = kết quả routeOnGrid) hoặc null nếu không cái nào đi được.
+ */
+const pickShortest = (cands) => cands.filter((c) => c.r).sort((a, b) => a.r.lengthM - b.r.lengthM)[0] || null;
+export const routeToNearest = (grid, map, from, targets = []) =>
+  pickShortest(targets.map((t) => ({ target: t, r: routeOnGrid(grid, map, from, t) })));
+export const routeFromNearest = (grid, map, sources = [], to) =>
+  pickShortest(sources.map((s) => ({ target: s, r: routeOnGrid(grid, map, s, to) })));
+
 /** Điểm đến trong layout theo mã (vd: room_301). */
 export const findLayoutDestination = (layout, destKey) =>
   (layout?.objects || []).find((o) => o.type === 'destination' && o.destKey === destKey) || null;

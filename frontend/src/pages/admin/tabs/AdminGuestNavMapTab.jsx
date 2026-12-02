@@ -8,7 +8,7 @@ import { parsePgm, buildWalkableGrid, renderGuestImage } from '../../../services
 import { hasFloorSketch, buildFloorSketch } from '../../../services/floorSketches';
 import { buildGuestView } from '../../../services/guestView';
 import {
-  DEFAULT_FLOOR_SIZE, floorLayoutKey, isFloorLayoutKey, floorMapFromLayout, rasterizeLayout, routeOnGrid,
+  DEFAULT_FLOOR_SIZE, floorLayoutKey, isFloorLayoutKey, floorMapFromLayout, rasterizeLayout, routeFromNearest,
 } from '../../../services/layoutRouting';
 import { fetchGuestNavLayout, saveGuestNavLayout, deleteGuestNavLayout } from '../../../services/guestNavLayoutApi';
 import {
@@ -184,10 +184,10 @@ export const AdminGuestNavMapTab = ({ onNotify }) => {
   }, [map, isFloor, settled, navPgm]);
   const routeChecks = useMemo(() => {
     const out = {};
-    const elevator = settled.objects.find((o) => o.type === 'elevator');
-    if (!routeGrid || !elevator) return out;
+    const elevators = settled.objects.filter((o) => o.type === 'elevator');
+    if (!routeGrid || !elevators.length) return out;
     for (const d of settled.objects) {
-      if (d.type === 'destination') out[d.id] = routeOnGrid(routeGrid, map, elevator, d);
+      if (d.type === 'destination') out[d.id] = routeFromNearest(routeGrid, map, elevators, d)?.r || null;
     }
     return out;
   }, [routeGrid, map, settled]);

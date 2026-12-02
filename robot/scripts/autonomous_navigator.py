@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 Autonomous Navigation & Obstacle Avoidance Demo Node for HC-Robot
-in Expanded 8m x 6m Hotel Lobby Arena.
+in the 19.60 m x 12.60 m hotel lobby.
 Features:
-- Closed-loop PID Waypoint navigation across 8x6m arena
+- Closed-loop PID Waypoint navigation across the lobby
 - Real-time 360-degree LiDAR ray obstacle detection & reactive avoidance
 - Terminal telemetry with laser ray distances
 """
@@ -12,13 +12,14 @@ import sys
 import math
 import time
 import json
-import heapq
 import subprocess
 import urllib.request
 import threading
 try:
+    from .lobby_navigation import plan_lobby_route
     from .zone_geometry import distance_to_zone, zone_points, effective_speed_limit
 except ImportError:
+    from lobby_navigation import plan_lobby_route
     from zone_geometry import distance_to_zone, zone_points, effective_speed_limit
 
 import rclpy
@@ -30,63 +31,56 @@ from sensor_msgs.msg import LaserScan, JointState
 from visualization_msgs.msg import Marker, MarkerArray
 from tf2_ros import TransformBroadcaster
 
-# Danh sách Vùng Chức Năng Mặc Định chuẩn Hotel Concierge Lobby Arena (10m x 6m)
 DEFAULT_HOTEL_ZONES = [
     {
-        "id": "zone-keepout-staff",
-        "name": "Khu Vực Quầy Lễ Tân Nội Bộ (Cấm Vào)",
+        "id": "lobby-v2-keepout-desk",
+        "name": "Khu vực bên trong quầy lễ tân",
         "type": "KEEP_OUT",
-        "x": 11.44,
-        "y": 6.4,
-        "width": 2.80,
-        "height": 3.60,
-        "speed_limit": 0.0,
-        "description": "Khu vực quầy lễ tân nội bộ, robot tuyệt đối không đi vào.",
+        "speed_limit": 0,
+        "x": 10.735,
+        "y": 6.315,
+        "width": 1.33,
+        "height": 4.17
     },
     {
-        "id": "zone-speed-frontdesk",
-        "name": "Khu Vực Quầy Tiếp Tân (Giới Hạn Tốc Độ)",
+        "id": "lobby-v2-speed-reception",
+        "name": "Lối tiếp khách trước quầy lễ tân",
         "type": "SPEED_ZONE",
-        "x": 11.44,
-        "y": 2.8,
-        "width": 4.80,
-        "height": 2.40,
-        "speed_limit": 0.20,
-        "description": "Khu vực đón tiếp đông khách, tự động giới hạn tốc độ tối đa 0.20 m/s.",
+        "speed_limit": 0.2,
+        "x": 8.75,
+        "y": 6.75,
+        "width": 2.2,
+        "height": 2.6
     },
     {
-        "id": "zone-nostop-doorway",
-        "name": "Cửa Thông Sảnh Chính (Cấm Dừng)",
+        "id": "lobby-v2-nostop-east-exit",
+        "name": "Khoảng trống trước cửa thoát hiểm",
         "type": "NO_STOP",
-        "x": 12.84,
-        "y": 9.8,
-        "width": 2.40,
-        "height": 2.80,
-        "speed_limit": 0.30,
-        "description": "Nút thắt lưu thông chính giữa 2 gian sảnh, robot chỉ được phép đi qua, cấm dừng đỗ.",
-    },
+        "speed_limit": 0.3,
+        "x": 19,
+        "y": 3.5,
+        "width": 1.2,
+        "height": 1.48
+    }
 ]
 
-# Sơ đồ Mặt Bằng Sảnh Tầng Trệt (Ground Floor - Lobby Arena 9.80m x 6.30m)
-# Robot xuất phát và túc trực tại Khu vực Phía Bắc của Lobby (3.6, 4.8)
 WAYPOINTS = [
-    (7.2, 9.6, "1. Vị Trí Chờ Robot Sảnh (Phía Bắc)", "PARK", "ROBOT_STANDBY"),
-    (6.0, 9.6, "2. Trạm Sạc Robot Sảnh", "CHARGER", "CHARGER_STATION"),
-    (3.6, 7.2, "3. Khu Sofa Khách Chờ Sảnh (Lobby Lounge)", "WAYPOINT", "LOBBY_LOUNGE"),
-    (0.90, 6.25, "4. Cửa Chính Ra Vào Sảnh (Main Entrance)", "WAYPOINT", "MAIN_ENTRANCE"),
-    (11.44, 2.8, "5. Trước Quầy Tiếp Tân (Front Desk)", "WAYPOINT", "FRONT_DESK"),
-    (11.44, 6.4, "6. Trước Phòng Nội Bộ (Staff Only)", "WAYPOINT", "STAFF_ONLY"),
-    (15.6, 6.96, "7. Cụm Thang Máy Tầng 1 (Elevator)", "WAYPOINT", "ELEVATOR"),
-    (15.2, 2.4, "8. Khu Vệ Sinh Sảnh (Restrooms)", "WAYPOINT", "RESTROOMS"),
-    (16.0, 4.8, "9. Lối Thoát Hiểm Khẩn Cấp (Emergency Exit)", "WAYPOINT", "STAIRS"),
+    (7.2, 9.6, "Vị trí chờ robot", "PARK", "lobby-v2-ROBOT_STANDBY"),
+    (7.2, 11.25, "Trạm sạc robot", "CHARGER", "lobby-v2-CHARGER_STATION"),
+    (0.9, 6.25, "Cửa chính sảnh (Main Entrance)", "WAYPOINT", "lobby-v2-MAIN_ENTRANCE"),
+    (8.95, 6.78, "Trước quầy lễ tân (Front Desk)", "WAYPOINT", "lobby-v2-FRONT_DESK"),
+    (12.07, 6.25, "Lối nhân viên sau quầy lễ tân", "WAYPOINT", "lobby-v2-STAFF_ONLY"),
+    (17.35, 6.96, "Cụm thang máy tầng trệt", "WAYPOINT", "lobby-v2-ELEVATOR"),
+    (16.9, 2.15, "Lối vào nhà vệ sinh sảnh", "WAYPOINT", "lobby-v2-RESTROOMS"),
+    (17.65, 3.5, "Lối thoát hiểm", "WAYPOINT", "lobby-v2-STAIRS"),
+    (3.25, 10.4, "Khu ghế chờ sảnh", "WAYPOINT", "lobby-v2-LOBBY_LOUNGE"),
+    (8.1, 6.25, "Khu vực trung tâm sảnh", "WAYPOINT", "lobby-v2-CENTRAL_LOBBY"),
 ]
 
-# Tọa độ xuất phát ban đầu tại Phía Bắc Lobby (3.6m, 4.8m, Yaw: -90° quay mũi xuống Nam)
 SPAWN_X = 7.2
 SPAWN_Y = 9.6
 SPAWN_YAW = -math.pi / 2
 
-# Danh sach toan bo 9 Model Marker chuan trong Gazebo
 GAZEBO_WAYPOINT_MODELS = {
     'ROBOT_STANDBY': 'wp_marker_standby',
     'CHARGER_STATION': 'wp_marker_charger',
@@ -97,8 +91,10 @@ GAZEBO_WAYPOINT_MODELS = {
     'STAIRS': 'wp_marker_emergency',
     'LOBBY_LOUNGE': 'wp_marker_lounge',
     'STAFF_ONLY': 'wp_marker_staff',
+    'CENTRAL_LOBBY': 'wp_marker_central',
 }
-SIMULATOR_MAP_QUERY = '?map_id=simulator-lobby'
+SIMULATOR_MAP_ID = 'simulator-lobby-v2'
+SIMULATOR_MAP_QUERY = f'?map_id={SIMULATOR_MAP_ID}'
 
 
 class AutonomousNavigator(Node):
@@ -130,6 +126,7 @@ class AutonomousNavigator(Node):
         self.no_stop_stop_detected = 0.0
         self.zone_violation_msg = None
         self.clearing_no_stop = False
+        self.layout_pub = self.create_publisher(String, '/simulator/lobby_layout', 10)
         self.marker_timer = self.create_timer(1.0, self.publish_all_markers)
         self.received_live_zones = False
         self.received_live_waypoints = False
@@ -137,7 +134,7 @@ class AutonomousNavigator(Node):
         self.fetch_backend_zones_async()
         self.fetch_backend_waypoints_async()
         
-        # Robot position & orientation (Khoi tao tai Goc Tren Ben Phai Lobby: 3.7, 5.0, -90°)
+        # Initial pose matches the robot include in hotel_room.world.
         self.current_x = SPAWN_X
         self.current_y = SPAWN_Y
         self.current_yaw = SPAWN_YAW
@@ -171,8 +168,8 @@ class AutonomousNavigator(Node):
         self.timer = self.create_timer(0.05, self.control_loop)
         
         self.get_logger().info("==========================================================")
-        self.get_logger().info(" HC-ROBOT AUTONOMOUS LIDAR NAVIGATION (10m x 6m LOBBY)   ")
-        self.get_logger().info(" Standby tai Goc Tren Ben Phai Lobby (X=3.70, Y=5.00)     ")
+        self.get_logger().info(" HC-ROBOT AUTONOMOUS LIDAR NAVIGATION (19.60m x 12.60m LOBBY)")
+        self.get_logger().info(f" Standby (X={SPAWN_X:.2f}, Y={SPAWN_Y:.2f})")
         self.get_logger().info(" Tích hợp Zone: Keep-out, Speed Limit, No-Stop trực tiếp ")
         self.get_logger().info("==========================================================")
 
@@ -412,9 +409,9 @@ class AutonomousNavigator(Node):
             return
         WAYPOINTS = points
         standard_models = GAZEBO_WAYPOINT_MODELS
-        marker_points = {standard_models[p[4]]: p for p in points if p[4] in standard_models}
+        marker_points = {standard_models[p[4].removeprefix('lobby-v2-')]: p for p in points if p[4].removeprefix('lobby-v2-') in standard_models}
         free_models = [model for model in standard_models.values() if model not in marker_points]
-        custom_points = [p for p in points if p[4] not in standard_models]
+        custom_points = [p for p in points if p[4].removeprefix('lobby-v2-') not in standard_models]
         marker_points.update(zip(free_models, custom_points))
 
         for model in standard_models.values():
@@ -426,203 +423,9 @@ class AutonomousNavigator(Node):
         self.publish_waypoint_markers()
 
     def publish_all_markers(self):
+        self.layout_pub.publish(String(data=SIMULATOR_MAP_ID))
         self.publish_zone_markers()
         self.publish_waypoint_markers()
-
-    def calculate_safe_path(self, start_x, start_y, target_x, target_y):
-        """Sinh chuoi waypoint toi uu ne vat can trong sanh 19.60m x 12.60m bang Roadmap + Shortcut Smoothing."""
-        start = (float(start_x), float(start_y))
-        goal = (float(target_x), float(target_y))
-
-        obstacles = [
-            # Clearance around the two openings in hotel_room.world.
-            (0.00, 0.25, 0.00, 5.75, "WEST_SOUTH"),
-            (0.00, 0.25, 6.75, 12.60, "WEST_NORTH"),
-            (19.35, 19.60, 0.00, 3.00, "EAST_SOUTH"),
-            (19.35, 19.60, 4.06, 12.60, "EAST_NORTH"),
-            (9.70, 13.10, 4.00, 8.65, "RECEPTION"),
-            (5.60, 7.45, 5.35, 7.15, "PLANT_POT"),
-            (12.50, 12.85, 11.00, 12.60, "PART_TOP"),
-            (12.60, 12.95, 0.00, 1.45, "PART_BOT"),
-            (0.00, 2.30, 8.30, 12.60, "SOFA_TL"),
-            (0.00, 4.70, 0.00, 1.60, "SOFA_BL"),
-            (15.30, 19.60, 7.60, 10.00, "SOFA_TR"),
-            (17.80, 19.60, 4.06, 7.80, "ELEV_EXIT"),
-            (17.80, 19.60, 0.00, 3.00, "WC_EAST"),
-            (15.30, 18.00, 0.00, 1.90, "WC_SOUTH"),
-        ]
-
-        def ccw(A, B, C):
-            return (C[1] - A[1]) * (B[0] - A[0]) > (B[1] - A[1]) * (C[0] - A[0])
-
-        def seg_intersect(A, B, C, D):
-            return ccw(A, C, D) != ccw(B, C, D) and ccw(A, B, C) != ccw(A, B, D)
-
-        def is_line_clear(p1, p2, ignore_rec=False):
-            for minX, maxX, minY, maxY, name in obstacles:
-                if ignore_rec and name == "RECEPTION":
-                    continue
-                tl, tr, bl, br = (minX, maxY), (maxX, maxY), (minX, minY), (maxX, minY)
-                if (seg_intersect(p1, p2, tl, tr) or
-                    seg_intersect(p1, p2, tr, br) or
-                    seg_intersect(p1, p2, br, bl) or
-                    seg_intersect(p1, p2, bl, tl)):
-                    return False
-            return True
-
-        nav_nodes = {
-            'W_ENTRY':     (0.90,  6.25, "Lối vào cửa trước"),
-            'E_EXIT':      (17.30, 3.53, "Lối ra cửa sau"),
-            'W_NORTH':     (7.20,  9.60,  "Hành lang Bắc Tây (Standby)"),
-            'W_NORTH_L':   (4.80,  9.60,  "Hành lang Tây Bắc"),
-            'W_MID_L':     (4.20,  7.20,  "Khu Sofa Khách Chờ Sảnh"),
-            'W_MID_POT_W': (4.60,  5.50,  "Hành lang Tây né Cây cảnh"),
-            'W_SOUTH_L':   (4.80,  3.20,  "Hành lang Tây Nam"),
-            'W_SOUTH':     (7.60,  2.60,  "Hành lang Nam Tây"),
-            'C_NORTH_DOOR':(12.84, 9.80,  "Cửa Thông Sảnh Bắc"),
-            'C_SOUTH_DOOR':(12.84, 2.60,  "Hành lang Sảnh Nam"),
-            'C_FRONT_DESK':(11.44, 2.80,  "Trước Quầy Lễ Tân"),
-            'C_STAFF_DOOR':(11.44, 4.20,  "Cửa Phòng Nội Bộ"),
-            'C_STAFF_IN':  (11.44, 6.40,  "Phòng Nội Bộ Quầy Lễ Tân"),
-            'E_NORTH':     (15.50, 9.80,  "Hành lang Bắc Đông"),
-            'E_MID':       (15.60, 6.50,  "Hành lang Cụm Thang Máy"),
-            'E_SOUTH':     (15.50, 2.60,  "Hành lang Nhà Vệ Sinh"),
-        }
-
-        nav_edges = [
-            ('W_ENTRY', 'W_MID_L'), ('E_EXIT', 'E_SOUTH'),
-            ('W_NORTH', 'W_NORTH_L'),
-            ('W_NORTH_L', 'W_MID_L'),
-            ('W_MID_L', 'W_MID_POT_W'),
-            ('W_MID_POT_W', 'W_SOUTH_L'),
-            ('W_SOUTH_L', 'W_SOUTH'),
-            ('W_NORTH', 'C_NORTH_DOOR'),
-            ('W_SOUTH', 'C_FRONT_DESK'),
-            ('W_SOUTH', 'C_SOUTH_DOOR'),
-            ('C_FRONT_DESK', 'C_SOUTH_DOOR'),
-            ('C_FRONT_DESK', 'C_STAFF_DOOR'),
-            ('C_STAFF_DOOR', 'C_STAFF_IN'),
-            ('C_NORTH_DOOR', 'E_NORTH'),
-            ('C_SOUTH_DOOR', 'E_SOUTH'),
-            ('E_NORTH', 'E_MID'),
-            ('E_MID', 'E_SOUTH'),
-        ]
-
-        is_inside_staff = lambda p: 10.04 <= p[0] <= 12.82 and 4.40 <= p[1] <= 8.40
-        from_staff = is_inside_staff(start)
-        to_staff = is_inside_staff(goal)
-
-        staff_approach = (11.44, 2.80, "Trước Quầy Lễ Tân")
-        staff_door = (11.44, 4.20, "Cửa Phòng Nội Bộ")
-
-        def find_raw_path(p_start, p_goal, ignore_rec=False):
-            if is_line_clear(p_start, p_goal, ignore_rec):
-                return [(p_start[0], p_start[1], "Xuất phát"), (p_goal[0], p_goal[1], "Mục tiêu")]
-
-            node_keys = list(nav_nodes.keys())
-            start_edges = []
-            goal_edges = []
-            for k in node_keys:
-                pos = (nav_nodes[k][0], nav_nodes[k][1])
-                if is_line_clear(p_start, pos, ignore_rec):
-                    start_edges.append((k, math.hypot(p_start[0] - pos[0], p_start[1] - pos[1])))
-                if is_line_clear(p_goal, pos, ignore_rec):
-                    goal_edges.append((k, math.hypot(p_goal[0] - pos[0], p_goal[1] - pos[1])))
-
-            if not start_edges:
-                closest_k = min(node_keys, key=lambda k: math.hypot(p_start[0] - nav_nodes[k][0], p_start[1] - nav_nodes[k][1]))
-                start_edges.append((closest_k, math.hypot(p_start[0] - nav_nodes[closest_k][0], p_start[1] - nav_nodes[closest_k][1])))
-            if not goal_edges:
-                closest_k = min(node_keys, key=lambda k: math.hypot(p_goal[0] - nav_nodes[k][0], p_goal[1] - nav_nodes[k][1]))
-                goal_edges.append((closest_k, math.hypot(p_goal[0] - nav_nodes[closest_k][0], p_goal[1] - nav_nodes[closest_k][1])))
-
-            adj = {k: [] for k in node_keys}
-            for u, v in nav_edges:
-                d = math.hypot(nav_nodes[u][0] - nav_nodes[v][0], nav_nodes[u][1] - nav_nodes[v][1])
-                adj[u].append((v, d))
-                adj[v].append((u, d))
-
-            adj['START'] = start_edges
-            adj['GOAL'] = []
-            for ge_node, ge_dist in goal_edges:
-                adj[ge_node].append(('GOAL', ge_dist))
-
-            all_n = ['START', 'GOAL'] + node_keys
-            dist = {k: float('inf') for k in all_n}
-            prev = {k: None for k in all_n}
-            dist['START'] = 0.0
-            pq = [(0.0, 'START')]
-
-            while pq:
-                d, u = heapq.heappop(pq)
-                if d > dist[u]:
-                    continue
-                if u == 'GOAL':
-                    break
-                for v, weight in adj.get(u, []):
-                    if dist[u] + weight < dist[v]:
-                        dist[v] = dist[u] + weight
-                        prev[v] = u
-                        heapq.heappush(pq, (dist[v], v))
-
-            curr = 'GOAL'
-            path_keys = []
-            while curr:
-                path_keys.append(curr)
-                curr = prev.get(curr)
-            path_keys.reverse()
-
-            if not path_keys or path_keys[0] != 'START':
-                return [(p_start[0], p_start[1], "Xuất phát"), (p_goal[0], p_goal[1], "Mục tiêu")]
-
-            raw_pts = []
-            for k in path_keys:
-                if k == 'START':
-                    raw_pts.append((p_start[0], p_start[1], "Xuất phát"))
-                elif k == 'GOAL':
-                    raw_pts.append((p_goal[0], p_goal[1], "Mục tiêu"))
-                else:
-                    raw_pts.append(nav_nodes[k])
-
-            # String-pulling smoothing
-            if len(raw_pts) <= 2:
-                return raw_pts
-            smoothed = [raw_pts[0]]
-            i = 0
-            while i < len(raw_pts) - 1:
-                furthest = i + 1
-                for j in range(len(raw_pts) - 1, i + 1, -1):
-                    if is_line_clear((smoothed[-1][0], smoothed[-1][1]), (raw_pts[j][0], raw_pts[j][1]), ignore_rec):
-                        furthest = j
-                        break
-                smoothed.append(raw_pts[furthest])
-                i = furthest
-
-            return smoothed
-
-        if not from_staff and to_staff:
-            approach_route = find_raw_path(start, (staff_approach[0], staff_approach[1]), False)
-            pts = approach_route + [staff_door, (goal[0], goal[1], f"Mục tiêu ({goal[0]:.2f}, {goal[1]:.2f})")]
-        elif from_staff and not to_staff:
-            leave_route = find_raw_path((staff_approach[0], staff_approach[1]), goal, False)
-            pts = [(start[0], start[1], "Xuất phát"), staff_door, staff_approach] + leave_route[1:]
-        elif from_staff and to_staff:
-            pts = [(start[0], start[1], "Xuất phát"), (goal[0], goal[1], f"Mục tiêu ({goal[0]:.2f}, {goal[1]:.2f})")]
-        else:
-            pts = find_raw_path(start, goal, False)
-
-        # Deduplicate
-        filtered = [pts[0]]
-        for i in range(1, len(pts)):
-            prev = filtered[-1]
-            cur = pts[i]
-            if math.hypot(cur[0] - prev[0], cur[1] - prev[1]) > 0.15:
-                filtered.append(cur)
-
-        if math.hypot(filtered[-1][0] - goal[0], filtered[-1][1] - goal[1]) > 0.05:
-            filtered.append((goal[0], goal[1], f"Đích đến ({goal[0]:.2f}, {goal[1]:.2f})"))
-
-        return filtered
 
     def goal_callback(self, msg: PoseStamped):
         """Tiếp nhận điểm đích A -> B từ RViz2 '2D Goal Pose' hoặc Web API."""
@@ -644,7 +447,12 @@ class AutonomousNavigator(Node):
                 self.status_pub.publish(status_msg)
                 return
 
-        self.sub_waypoints = self.calculate_safe_path(self.current_x, self.current_y, gx, gy)
+        route = plan_lobby_route((self.current_x, self.current_y), (gx, gy), self.zones)
+        if not route:
+            self.status_pub.publish(String(data='REJECTED:NO_CLEAR_ROUTE'))
+            return
+
+        self.sub_waypoints = [(x, y, f"({x:.2f}, {y:.2f})") for x, y in route]
         self.custom_goal = self.sub_waypoints[0]
         self.mode = "POINT_TO_POINT"
         self.standby_stopped = False
@@ -896,6 +704,7 @@ class AutonomousNavigator(Node):
 
         # 4. Điều hướng mục tiêu cơ bản
         target_yaw = math.atan2(dy, dx)
+        target_heading = math.atan2(math.sin(target_yaw - self.current_yaw), math.cos(target_yaw - self.current_yaw))
         d_safe = 0.65       # Vùng cảnh báo vật cản 65cm
         d_stop = 0.25       # Khoảng cách phanh dừng khẩn cấp 25cm
 
@@ -907,7 +716,7 @@ class AutonomousNavigator(Node):
                 if abs(self.min_left_dist - self.min_right_dist) > 0.15:
                     self.avoidance_dir = 1.0 if self.min_left_dist > self.min_right_dist else -1.0
                 elif self.avoidance_dir == 0.0:
-                    self.avoidance_dir = 1.0 if angle_diff >= 0 else -1.0
+                    self.avoidance_dir = 1.0 if target_heading >= 0 else -1.0
                 self.avoidance_locked_until = now + 2.0
             obstacle_urgency = max(0.0, min(1.0, (d_safe - self.min_front_dist) / (d_safe - d_stop)))
             avoidance_offset = self.avoidance_dir * (1.10 * obstacle_urgency)

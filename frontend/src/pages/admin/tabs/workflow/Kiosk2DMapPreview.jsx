@@ -2,22 +2,39 @@ import React from 'react';
 import { Compass, MapPin, Gauge, ShieldCheck } from 'lucide-react';
 
 import { LobbyFloorPlan } from './LobbyFloorPlan';
-import {
-  calculateSafeWaypoints, GAZEBO_LOBBY_WAYPOINTS, meterToSvg, resolveMoveTarget, ROBOT_INITIAL_POSE,
-} from './workflowSimulatorUtils';
+import { meterToSvg, originalLobbyWaypoint, resolveMoveTarget, resolveSimulatorWaypoint, ROBOT_INITIAL_POSE, SIMULATOR_HOTEL_ZONES } from './workflowSimulatorUtils';
+import { LOBBY_PADDING, LOBBY_SVG_WIDTH, LOBBY_SVG_HEIGHT, LOBBY_VIEW_BOX } from './simulatorLobbyLayout';
+import { planSimulatorRoute, simulatorGoalViolation } from './simulatorNavigation';
 
-export const Kiosk2DMapPreview = ({ activeStep }) => {
+// Footprints in the existing live kiosk floor image.
+const kioskObstacles = [
+  [0, 0.25, 0, 5.75], [0, 0.25, 6.75, 12.60],
+  [19.35, 19.60, 0, 3], [19.35, 19.60, 4.06, 12.60],
+  [9.70, 13.10, 4, 8.65], [5.60, 7.45, 5.35, 7.15],
+  [12.50, 12.85, 11, 12.60], [12.60, 12.95, 0, 1.45],
+  [0, 2.30, 8.30, 12.60], [0, 4.70, 0, 1.60],
+  [15.30, 19.60, 7.60, 10], [17.80, 19.60, 4.06, 7.80],
+  [17.80, 19.60, 0, 3], [15.30, 18, 0, 1.90],
+].map(([minX, maxX, minY, maxY]) => ({ minX, maxX, minY, maxY }));
+
+export const Kiosk2DMapPreview = ({ activeStep, preview = false }) => {
   const params = activeStep?.params || {};
   const isMove = activeStep?.type === 'MOVE';
   const waypointName = params.waypoint_name || params.target_value || 'Quầy Lễ Tân';
   const speed = params.speed || 0.4;
 
-  const target = resolveMoveTarget(activeStep);
-  const start = GAZEBO_LOBBY_WAYPOINTS[params.from_waypoint] || ROBOT_INITIAL_POSE;
+  const x = parseFloat(params.target_x), y = parseFloat(params.target_y);
+  const liveTarget = Number.isFinite(x) && Number.isFinite(y)
+    ? { x, y }
+    : originalLobbyWaypoint(params.target_waypoint_id || params.target_value);
+  const target = preview ? resolveMoveTarget(activeStep) : liveTarget;
+  const origin = preview ? resolveSimulatorWaypoint(params.from_waypoint) : originalLobbyWaypoint(params.from_waypoint);
+  const start = origin || ROBOT_INITIAL_POSE;
   const startPixel = meterToSvg(start.x, start.y);
-  const targetPixel = meterToSvg(target.x, target.y);
-  const route = isMove
-    ? calculateSafeWaypoints(start, target).map(point => {
+  const targetPixel = target && meterToSvg(target.x, target.y);
+  const zones = preview ? SIMULATOR_HOTEL_ZONES : [];
+  const route = isMove && target && !simulatorGoalViolation(target, zones)
+    ? planSimulatorRoute(start, target, zones, preview ? undefined : kioskObstacles)?.map(point => {
         const { x, y } = meterToSvg(point.x, point.y);
         return `${x},${y}`;
       }).join(' ')
@@ -38,15 +55,18 @@ export const Kiosk2DMapPreview = ({ activeStep }) => {
 
       {/* Interactive 2D Floor Plan Blueprint */}
       <div className="relative rounded-2xl bg-[#09101d] border-2 border-cyan-400/40 p-2 overflow-hidden shadow-xl">
-        <svg viewBox="35 35 490 315" className="w-full h-auto select-none" aria-label="Bản đồ sảnh tầng trệt">
-          <LobbyFloorPlan />
+        <svg viewBox={LOBBY_VIEW_BOX} className="w-full h-auto select-none" aria-label="Bản đồ sảnh tầng trệt">
+          {preview
+            ? <LobbyFloorPlan />
+            : <image href="/maps/3.png" x={LOBBY_PADDING} y={LOBBY_PADDING} width={LOBBY_SVG_WIDTH}
+                height={LOBBY_SVG_HEIGHT} preserveAspectRatio="none" pointerEvents="none" />}
           {route && <polyline points={route} fill="none" stroke="#0891b2" strokeWidth="2.5" strokeDasharray="4 4" />}
           <circle cx={startPixel.x} cy={startPixel.y} r="5" fill="#0891b2" stroke="white" strokeWidth="2">
             <title>RC-001</title>
           </circle>
-          <circle cx={targetPixel.x} cy={targetPixel.y} r="5" fill="#f59e0b" stroke="white" strokeWidth="2">
+          {targetPixel && <circle cx={targetPixel.x} cy={targetPixel.y} r="5" fill="#f59e0b" stroke="white" strokeWidth="2">
             <title>{waypointName}</title>
-          </circle>
+          </circle>}
         </svg>
       </div>
 

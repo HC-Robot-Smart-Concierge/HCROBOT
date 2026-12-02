@@ -8,7 +8,7 @@ from app.repositories import MapRepository, get_map_repository
 from app.schemas.map import Waypoint, ZoneSchema
 from app.services.zone_geometry import point_in_zone
 
-from .map_world_sync import ensure_default_zones
+from .map_world_sync import NEW_LOBBY_MAP_ID, ensure_default_zones, ensure_new_lobby_layout
 
 router = APIRouter()
 
@@ -61,6 +61,7 @@ def _waypoint_out(w, *, include_map_id: bool = True) -> Waypoint:
         floor=w.floor,
         type=w.type or "WAYPOINT",
         description=w.description,
+        updated_at=getattr(w, "updated_at", None),
         **extra,
     )
 
@@ -134,6 +135,8 @@ async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository)
 @router.get("/waypoints", response_model=List[Waypoint], summary="Lấy danh sách các điểm Waypoints / Endpoints")
 async def get_waypoints(map_id: Optional[str] = None, repo: MapRepository = Depends(get_map_repository)):
     """map_id: chỉ lấy điểm của map đó; bỏ trống để lấy tất cả (tương thích ngược)."""
+    if map_id == NEW_LOBBY_MAP_ID:
+        await ensure_new_lobby_layout(repo)
     wps = await repo.list_waypoints(map_id)
     return [_waypoint_out(w) for w in wps]
 
@@ -164,7 +167,10 @@ async def delete_waypoint(waypoint_id: str, repo: MapRepository = Depends(get_ma
 @router.get("/zones", response_model=List[ZoneSchema], summary="Lấy danh sách các Vùng Chức Năng (Zones)")
 async def get_zones(map_id: Optional[str] = None, repo: MapRepository = Depends(get_map_repository)):
     """map_id: chỉ lấy vùng của map đó; bỏ trống để lấy tất cả (tương thích ngược)."""
-    await ensure_default_zones(repo)
+    if map_id == NEW_LOBBY_MAP_ID:
+        await ensure_new_lobby_layout(repo)
+    else:
+        await ensure_default_zones(repo)
     zones = await repo.list_zones(map_id)
     return [_zone_out(z) for z in zones]
 

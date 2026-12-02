@@ -1,5 +1,5 @@
 const API_BASE = '/api/v1';
-export const SIMULATOR_MAP_ID = 'simulator-lobby';
+export const SIMULATOR_MAP_ID = 'simulator-lobby-v2';
 
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 

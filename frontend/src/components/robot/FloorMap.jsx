@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { calculateFloorRoute } from '../../services/indoorNavigation/index.js';
-import { useGuideMap, useRobotMapPose, worldToCell } from '../../services/robotFloorPose.js';
+import { useGuideMapWithStatus, useRobotMapPose, worldToCell, preloadGuideMap } from '../../services/robotFloorPose.js';
 import { NavLayoutLayer, NAV_THEME, metersToCell, findLayoutRobotHome, findLayoutElevators } from './guestNavSymbols.jsx';
 import {
   floorLayoutKey, floorMapFromLayout, rasterizeLayout, routeOnGrid, findLayoutDestination,
@@ -37,28 +37,66 @@ import { guestFrameFor, cellToFrame, encodeFramePoints } from '../../services/gu
 
 // Layout tầng khách sạn (Admin vẽ) – nạp theo tầng, giữ trong bộ nhớ
 const floorLayoutCache = new Map();
+const floorLayoutInflight = new Map();
+
+const loadFloorLayoutCached = (key) => {
+  if (floorLayoutInflight.has(key)) return floorLayoutInflight.get(key);
+  const p = fetchGuestNavLayout(key)
+    .then((l) => {
+      floorLayoutCache.set(key, l);
+      return l;
+    })
+    .finally(() => {
+      floorLayoutInflight.delete(key);
+    });
+  floorLayoutInflight.set(key, p);
+  return p;
+};
+
+export const preloadFloorMapLayouts = (floorIds = ['1', '2', '3', '4', '5', '6', '7', '8']) => {
+  preloadGuideMap().catch(() => {});
+  floorIds.forEach((fid) => {
+    const key = floorLayoutKey(fid);
+    if (key && !floorLayoutCache.has(key)) {
+      loadFloorLayoutCached(key).catch(() => {});
+    }
+  });
+};
+
 const useHotelFloorLayout = (floorId) => {
   const key = floorId ? floorLayoutKey(floorId) : null;
   const [layout, setLayout] = useState(() => (key ? floorLayoutCache.get(key) ?? null : null));
+  const [loading, setLoading] = useState(() => Boolean(key && !floorLayoutCache.has(key)));
   useEffect(() => {
-    if (!key) { setLayout(null); return undefined; }
+    if (!key) {
+      setLayout(null);
+      setLoading(false);
+      return undefined;
+    }
     let alive = true;
     let retryTimer = null;
     let attempt = 0;
-    setLayout(floorLayoutCache.get(key) ?? null);
-    const load = () => fetchGuestNavLayout(key)
-      .then((l) => { floorLayoutCache.set(key, l); if (alive) setLayout(l); })
+    const cached = floorLayoutCache.get(key) ?? null;
+    setLayout(cached);
+    setLoading(!floorLayoutCache.has(key));
+    const load = () => loadFloorLayoutCached(key)
+      .then((l) => {
+        if (!alive) return;
+        setLayout(l);
+        setLoading(false);
+      })
       .catch(() => {
         if (!alive) return;
         // Lỗi tạm => giữ bản đã nạp (nếu có) và thử lại, không kẹt ở map cũ
         if (!floorLayoutCache.has(key)) setLayout(null);
+        setLoading(false);
         attempt += 1;
         retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
       });
     load();
     return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); };
   }, [key]);
-  return layout;
+  return { layout, loading };
 };
 
 // Danh sách cấu hình 8 Tầng trong khách sạn
@@ -1431,7 +1469,7 @@ export const FloorMap = ({
 
   // Chặng 1 trên map thật Nav2 đang nạp: vị trí robot từ ROS 2 (/tf + /odom) -> waypoint "Thang máy".
   // Thiếu map / waypoint / vị trí => physicalLeg1 = null => giữ nguyên map khách sạn như cũ.
-  const guideMap = useGuideMap(true);
+  const { guide: guideMap, loading: isGuideMapLoading } = useGuideMapWithStatus(true);
   const livePose = useRobotMapPose(Boolean(guideMap));
   // Không có robot / mất tín hiệu ROS => dùng icon "Vị trí robot (mặc định)" Admin đặt ở sảnh
   const homePose = useMemo(() => findLayoutRobotHome(guideMap?.navLayout), [guideMap]);
@@ -1491,7 +1529,7 @@ export const FloorMap = ({
   }, [currentDest, guideMap, robotPose]);
 
   // Chặng 2: thang máy -> điểm đến, trên layout Admin vẽ cho tầng đích (nếu có đủ thang máy + điểm đến)
-  const destFloorLayout = useHotelFloorLayout(currentDest.isDifferentFloor ? currentDest.floorId : null);
+  const { layout: destFloorLayout, loading: isDestFloorLoading } = useHotelFloorLayout(currentDest.isDifferentFloor ? currentDest.floorId : null);
   const floorRoute = useMemo(() => {
     if (!currentDest.isDifferentFloor || !destFloorLayout) return null;
     const all = findLayoutElevators(destFloorLayout);
@@ -1507,6 +1545,11 @@ export const FloorMap = ({
   }, [currentDest, destFloorLayout, leg1ElevatorName]);
   const floorLeg = activeStep === 2 ? floorRoute : null;
   const guideLeg = physicalLeg1 || groundLeg || floorLeg;
+  const isWaitingFloorLayout = !guideLeg && (
+    activeStep === 1
+      ? isGuideMapLoading
+      : (currentDest.isDifferentFloor ? isDestFloorLoading : isGuideMapLoading)
+  );
 
   // Đường xuất phát từ robot cho trang QR: tính không phụ thuộc chặng đang xem trên kiosk
   const qrExtra = useMemo(() => {
@@ -1787,6 +1830,13 @@ export const FloorMap = ({
           >
             {guideLeg ? (
               <GuideLegView leg={guideLeg} />
+            ) : isWaitingFloorLayout ? (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 bg-[#FAF8F5] text-stone-600 select-none">
+                <div className="w-7 h-7 rounded-full border-2 border-stone-300 border-t-stone-800 animate-spin" />
+                <span className="text-xs font-semibold tracking-wide">
+                  {isEn ? 'Loading floor map...' : 'Đang tải sơ đồ bản đồ...'}
+                </span>
+              </div>
             ) : (
             <>
             {/* Ảnh mặt bằng gốc của tầng - key bắt buộc để mobile Safari render lại texture khi đổi tầng */}

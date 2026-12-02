@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
-import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
+import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi, preloadFloorMapLayouts } from '../../components/robot/FloorMap';
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Star, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
@@ -175,6 +175,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return null;
     }
   });
+
+  useEffect(() => {
+    preloadFloorMapLayouts();
+  }, []);
 
   useEffect(() => {
     const onIpChanged = (e) => {
@@ -815,6 +819,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
     clearRouteGuidanceTimers();
+    setNavigationDestinationKey(null);
+    setNavigationStep(1);
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
     setIsTaxiModalOpen(false);
@@ -1051,6 +1057,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isProcessingRef.current = false;
     setIsProcessing(false);
     clearRouteGuidanceTimers();
+    setNavigationDestinationKey(null);
+    setNavigationStep(1);
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
     setIsTaxiModalOpen(false);
@@ -3175,6 +3183,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsProcessing(false);
     clearRouteGuidanceTimers();
     setNavigationDestinationKey(null);
+    setNavigationStep(1);
     setIsFacilitiesModalOpen(false);
     stopSpeaking();
     stopListening();

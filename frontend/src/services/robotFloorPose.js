@@ -432,38 +432,65 @@ export async function loadGuideMap() {
 /** Hook: dữ liệu map Nav2 (nạp 1 lần khi bật). null nếu không dùng được. */
 // Giữ map Nav2 đã nạp để lần chỉ đường sau hiện ngay (vẫn nạp lại nền để nhận layout Admin vừa lưu)
 let guideCache = null;
+let guideLoadPromise = null;
 const GUIDE_CACHE_MS = 5 * 60 * 1000;
 
-export function useGuideMap(enabled = true) {
-  const [guide, setGuide] = useState(() => (guideCache && Date.now() - guideCache.at < GUIDE_CACHE_MS ? guideCache.data : null));
+export function preloadGuideMap() {
+  if (guideCache && Date.now() - guideCache.at < GUIDE_CACHE_MS) {
+    return Promise.resolve(guideCache.data);
+  }
+  if (guideLoadPromise) return guideLoadPromise;
+  guideLoadPromise = loadGuideMap()
+    .then((g) => {
+      if (g.elevator) {
+        guideCache = { data: g, at: Date.now() };
+      }
+      return g;
+    })
+    .finally(() => {
+      guideLoadPromise = null;
+    });
+  return guideLoadPromise;
+}
+
+export function useGuideMapWithStatus(enabled = true) {
+  const cached = guideCache && Date.now() - guideCache.at < GUIDE_CACHE_MS ? guideCache.data : null;
+  const [guide, setGuide] = useState(() => cached);
+  const [loading, setLoading] = useState(() => Boolean(enabled && !cached));
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!enabled) {
+      setLoading(false);
+      return undefined;
+    }
     let alive = true;
     let retryTimer = null;
     let attempt = 0;
+    if (!guideCache) setLoading(true);
     // Lỗi tạm (backend đang khởi động lại, mạng chập chờn) => thử lại, không kẹt ở bản đồ cố định
     const retryLater = () => {
       attempt += 1;
       retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
     };
     function load() {
-      loadGuideMap()
+      preloadGuideMap()
         .then((g) => {
           if (!alive) return;
           if (!g.elevator) {
             console.warn(`[GuideMap] Map "${g.map.mapId}" chưa có waypoint "Thang máy" -> dùng bản đồ cố định.`);
             if (!guideCache) setGuide(null);
+            setLoading(false);
             retryLater();
             return;
           }
-          guideCache = { data: g, at: Date.now() };
           setGuide(g);
+          setLoading(false);
         })
         .catch((e) => {
           console.warn('[GuideMap] Không dùng được map Nav2:', e.message);
           if (!alive) return;
           // Giữ bản đã nạp trước đó (nếu có) thay vì quay về map cũ
           if (!guideCache) setGuide(null);
+          setLoading(false);
           retryLater();
         });
     }
@@ -473,7 +500,11 @@ export function useGuideMap(enabled = true) {
       if (retryTimer) clearTimeout(retryTimer);
     };
   }, [enabled]);
-  return guide;
+  return { guide, loading };
+}
+
+export function useGuideMap(enabled = true) {
+  return useGuideMapWithStatus(enabled).guide;
 }
 
 /** Hook: vị trí robot (mét, frame map) từ /tf + /odom; null khi chưa có hoặc mất tín hiệu. */

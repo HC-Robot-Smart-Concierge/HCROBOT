@@ -840,6 +840,7 @@
     const NAV_MAP_PARAM = urlParams.get('nm');   // map Nav2 của Tầng Trệt (robot)
     const LEG1_PARAM = urlParams.get('l1');      // đường từ vị trí robot, px khung 1840x1174
     const ELEVATOR_PARAM = urlParams.get('el');  // tên thang máy khách đi ở chặng 1
+    const LEG2_PARAM = urlParams.get('l2');      // đường chặng 2 kiosk tính sẵn (khung tầng đích)
 
     function safeSvg(markup) {
       // Chỉ nhận SVG tĩnh do editor tạo; bỏ qua nếu có dấu hiệu script
@@ -865,7 +866,7 @@
       return d + ' L ' + last.x + ' ' + last.y;
     }
     function fetchGuestView(key) {
-      return fetch('/api/v1/guest-nav/layouts/' + encodeURIComponent(key))
+      return fetch('/api/v1/guest-nav/layouts/' + encodeURIComponent(key), { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) { return d && d.guestView && safeSvg(d.guestView.svg) ? d.guestView : null; })
         .catch(function () { return null; });
@@ -885,6 +886,12 @@
       // Chặng 2: thang máy -> điểm đến trên layout tầng đích (đường tính sẵn khi Admin lưu)
       if (dest.isDiff && dest.floorId) {
         jobs.push(fetchGuestView('floor-' + dest.floorId).then(function (gv) {
+          if (!gv) return;
+          const livePts = parsePoints(LEG2_PARAM);
+          if (livePts) {
+            GUEST_LEGS[2] = { svg: gv.svg, path: roundedPath(livePts, 18), start: livePts[0], end: livePts[livePts.length - 1] };
+            return;
+          }
           const byEl = gv && gv.routesByElevator && ELEVATOR_PARAM && gv.routesByElevator[ELEVATOR_PARAM];
           const r = (byEl && byEl[currentDestKey]) || (gv && gv.routes && gv.routes[currentDestKey]);
           if (!r || !r.d) return;

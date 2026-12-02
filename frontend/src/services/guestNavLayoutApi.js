@@ -8,7 +8,7 @@ const authHeaders = () => {
 
 /** Trả về layout hoặc null nếu map chưa có layout. */
 export async function fetchGuestNavLayout(mapId) {
-  const res = await fetch(`${API_BASE}/layouts/${encodeURIComponent(mapId)}`);
+  const res = await fetch(`${API_BASE}/layouts/${encodeURIComponent(mapId)}`, { cache: 'no-store' });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Không tải được layout (${res.status})`);
   return res.json();

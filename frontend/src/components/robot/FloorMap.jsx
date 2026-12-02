@@ -698,7 +698,7 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null, extra = nu
 
   // Đường chặng 1 theo vị trí robot (nếu có) cho trang QR vẽ trên layout mới
   const extraQuery = extra && extra.nm && extra.l1
-    ? `&nm=${encodeURIComponent(extra.nm)}&l1=${encodeURIComponent(extra.l1)}${extra.el ? `&el=${encodeURIComponent(extra.el)}` : ''}`
+    ? `&nm=${encodeURIComponent(extra.nm)}&l1=${encodeURIComponent(extra.l1)}${extra.el ? `&el=${encodeURIComponent(extra.el)}` : ''}${extra.l2 ? `&l2=${encodeURIComponent(extra.l2)}` : ''}`
     : '';
   const cacheKey = `${safeDestKey}__${resolvedHostIp}__${extraQuery}`;
   const now = Date.now();
@@ -1471,8 +1471,8 @@ export const FloorMap = ({
 
   // Chặng 2: thang máy -> điểm đến, trên layout Admin vẽ cho tầng đích (nếu có đủ thang máy + điểm đến)
   const destFloorLayout = useHotelFloorLayout(currentDest.isDifferentFloor ? currentDest.floorId : null);
-  const floorLeg = useMemo(() => {
-    if (activeStep !== 2 || !currentDest.isDifferentFloor || !destFloorLayout) return null;
+  const floorRoute = useMemo(() => {
+    if (!currentDest.isDifferentFloor || !destFloorLayout) return null;
     const all = findLayoutElevators(destFloorLayout);
     const destObj = findLayoutDestination(destFloorLayout, currentDest.id);
     if (!all.length || !destObj) return null;
@@ -1483,7 +1483,8 @@ export const FloorMap = ({
     const best = routeFromNearest(rasterizeLayout(destFloorLayout, map), map, elevators, destObj);
     if (!best) return null;
     return { ...best.r, map, navLayout: destFloorLayout, robot: false, goalName: destObj.label || currentDest.name, startName: best.target.name };
-  }, [activeStep, currentDest, destFloorLayout, leg1ElevatorName]);
+  }, [currentDest, destFloorLayout, leg1ElevatorName]);
+  const floorLeg = activeStep === 2 ? floorRoute : null;
   const guideLeg = physicalLeg1 || groundLeg || floorLeg;
 
   // Đường xuất phát từ robot cho trang QR: tính không phụ thuộc chặng đang xem trên kiosk
@@ -1501,19 +1502,21 @@ export const FloorMap = ({
     if (!r) return null;
     const f = guestFrameFor(map);
     const pts = r.points.map((p) => cellToFrame(p, f));
-    return { nm: map.mapId, l1: encodeFramePoints(pts), el: currentDest.isDifferentFloor ? leg1ElevatorName : null };
-  }, [guideMap, robotPose, currentDest, leg1Choice, leg1ElevatorName]);
+    const l2 = floorRoute ? encodeFramePoints(floorRoute.points.map((p) => cellToFrame(p, guestFrameFor(floorRoute.map)))) : null;
+    return { nm: map.mapId, l1: encodeFramePoints(pts), el: currentDest.isDifferentFloor ? leg1ElevatorName : null, l2 };
+  }, [guideMap, robotPose, currentDest, leg1Choice, leg1ElevatorName, floorRoute]);
 
   // Link QR: giữ nguyên cơ chế cũ (token 15 phút, chọn Wi-Fi/Tailscale), kèm đường chặng 1 nếu có
   const qrNm = qrExtra?.nm || null;
   const qrL1 = qrExtra?.l1 || null;
   const qrEl = qrExtra?.el || null;
+  const qrL2 = qrExtra?.l2 || null;
   const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(currentDest.id, preferredHostIp, qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl } : null);
-  }, [currentDest.id, preferredHostIp, qrNm, qrL1, qrEl]);
+    return getMobileGuestMapUrl(currentDest.id, preferredHostIp, qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
+  }, [currentDest.id, preferredHostIp, qrNm, qrL1, qrEl, qrL2]);
   useEffect(() => {
-    onQrExtraChange?.(qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl } : null);
-  }, [qrNm, qrL1, qrEl, onQrExtraChange]);
+    onQrExtraChange?.(qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
+  }, [qrNm, qrL1, qrEl, qrL2, onQrExtraChange]);
 
   // Tự động chuyển chặng từ 1 sang 2 sau 10 giây (nếu không có điều phối ngoài) để khách thấy toàn bộ hành trình
   useEffect(() => {

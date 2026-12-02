@@ -37,7 +37,7 @@ def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554):
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
             app = create_aiohttp_app()
-            web.run_app(app, host="0.0.0.0", port=port, access_log=None, loop=loop)
+            web.run_app(app, host="0.0.0.0", port=port, access_log=None, loop=loop, handle_signals=False)
         else:
             server = ThreadedHTTPServer(("0.0.0.0", port), MJPEGHandler)
             logger.info(f"Camera stream started: http://0.0.0.0:{port}/stream")

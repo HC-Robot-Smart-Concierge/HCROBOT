@@ -55,7 +55,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   const [customUrl, setCustomUrl] = useState(streamUrl);
   const [snapshotUrl, setSnapshotUrl] = useState(null);
   const [streamKey, setStreamKey] = useState(() => Date.now());
-  const [streamMode, setStreamMode] = useState('webrtc');
+  const [streamMode, setStreamMode] = useState('mjpeg');
   const [webrtcStatus, setWebrtcStatus] = useState('connecting');
   const videoRef = useRef(null);
   const pcRef = useRef(null);
@@ -644,10 +644,10 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
                 }
               }}
               className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#262626] text-[#F2EFE9] border-[#404040] hover:bg-[#333333]"
-              title={streamMode === 'webrtc' ? 'Mode: WebRTC P2P (click to switch to MJPEG)' : 'Mode: MJPEG (click to switch to WebRTC)'}
+              title={rc("Toggle stream mode")}
             >
-              <Circle className={`w-2 h-2 fill-current ${webrtcStatus === 'connected' && streamMode === 'webrtc' ? 'text-[#F2EFE9]' : 'text-[#8C8C8C]'}`} />
-              <span>{streamMode === 'webrtc' ? 'WebRTC Live' : 'MJPEG'}</span>
+              <Circle className={`w-2 h-2 fill-current ${isConnected ? 'text-[#F2EFE9]' : 'text-[#8C8C8C]'}`} />
+              <span>{isConnected ? 'LIVE' : 'OFFLINE'}</span>
             </button>
             <button
               onClick={() => setShowSettings(!showSettings)}
@@ -776,9 +776,9 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             )}
           </div>
         )}
-        <div className="robot-camera-footer" title={streamMode === 'webrtc' ? 'WebRTC P2P Stream' : streamUrl}>
+        <div className="robot-camera-footer" title={streamUrl}>
           <span><span className={`robot-status-dot ${isConnected ? 'is-online' : ''}`} /> {isConnected ? rc('Pi5 Online') : rc('Pi5 Offline')}</span>
-          <span>{streamMode === 'webrtc' ? 'WebRTC · Ultra Low Latency' : '1080p · MJPEG'}</span>
+          <span>{isConnected ? 'HD · Live' : 'Offline'}</span>
         </div>
       </div>
 

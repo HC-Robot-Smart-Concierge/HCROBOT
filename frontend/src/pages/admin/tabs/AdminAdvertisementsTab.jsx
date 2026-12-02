@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import {
   fetchAdvertisements,
+  fetchAdvertisementSettings,
+  updateAdvertisementSettings,
   uploadAdvertisement,
   createAdvertisement,
   updateAdvertisement,
@@ -160,6 +162,10 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const [ads, setAds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [playbackSettings, setPlaybackSettings] = useState(null);
+  const [idleSecondsDraft, setIdleSecondsDraft] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState(null);
 
   // Filter & Search states
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'IMAGE' | 'VIDEO'
@@ -203,21 +209,45 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const loadData = async () => {
     setLoading(true);
     setError(null);
-    try {
-      const data = await fetchAdvertisements();
-      if (Array.isArray(data)) {
-        setAds(data);
-      }
-    } catch (err) {
-      setError(err.message || t('adsNotifyLoadError'));
-    } finally {
-      setLoading(false);
+    setSettingsError(null);
+    const [adsResult, settingsResult] = await Promise.allSettled([
+      fetchAdvertisements(),
+      fetchAdvertisementSettings(),
+    ]);
+    if (adsResult.status === 'fulfilled' && Array.isArray(adsResult.value)) {
+      setAds(adsResult.value);
+    } else {
+      setError(t('adsNotifyLoadError'));
     }
+    if (settingsResult.status === 'fulfilled' && settingsResult.value) {
+      setPlaybackSettings(settingsResult.value);
+      setIdleSecondsDraft(String(settingsResult.value.idle_timeout_seconds));
+    } else {
+      setPlaybackSettings(null);
+      setSettingsError('adsPlaybackLoadError');
+    }
+    setLoading(false);
   };
 
   useEffect(() => {
     loadData();
   }, []);
+
+  const savePlaybackSettings = async (changes) => {
+    if (savingSettings || loading || !playbackSettings) return;
+    setSavingSettings(true);
+    setSettingsError(null);
+    try {
+      const saved = await updateAdvertisementSettings(changes);
+      setPlaybackSettings(saved);
+      if ('idle_timeout_seconds' in changes) setIdleSecondsDraft(String(saved.idle_timeout_seconds));
+      onNotify(t('adsPlaybackSaved'));
+    } catch {
+      setSettingsError('adsPlaybackSaveError');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const resetUploadForm = () => {
     setUploadFile(null);
@@ -441,6 +471,9 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const totalActive = ads.filter((a) => a.is_active).length;
   const totalVideos = ads.filter((a) => a.media_type === 'VIDEO').length;
   const totalImages = ads.filter((a) => a.media_type === 'IMAGE').length;
+  const idleSeconds = Number(idleSecondsDraft);
+  const validIdleSeconds = Number.isInteger(idleSeconds) && idleSeconds >= 5 && idleSeconds <= 2_147_483_647;
+  const settingsBusy = loading || savingSettings || !playbackSettings;
 
   return (
     <div className="w-full flex flex-col min-h-full pb-6 select-none font-sans" style={{ color: '#262626' }}>
@@ -460,7 +493,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
         {/* Action buttons */}
         <div className="flex items-center gap-2 shrink-0">
-          <RefreshButton onClick={loadData} loading={loading} iconOnly />
+          <RefreshButton onClick={loadData} loading={loading || savingSettings} iconOnly />
 
           <button
             onClick={() => {
@@ -490,6 +523,57 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
       {/* Content Body */}
       <div className="p-4 sm:p-5 space-y-4">
+        <form
+          aria-labelledby="ads-playback-title"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BFBFBD] bg-white px-4 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (validIdleSeconds) void savePlaybackSettings({ idle_timeout_seconds: idleSeconds });
+          }}
+        >
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h3 id="ads-playback-title" className="text-sm font-bold">{t('adsPlaybackTitle')}</h3>
+              <button
+                type="button"
+                role={playbackSettings ? 'switch' : undefined}
+                aria-labelledby="ads-playback-title"
+                aria-checked={playbackSettings?.auto_standby_enabled}
+                disabled={settingsBusy}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${
+                  playbackSettings?.auto_standby_enabled ? 'border-[#262626] bg-[#262626] text-white' : 'border-[#BFBFBD] bg-[#F2EFE9]'
+                }`}
+                onClick={() => void savePlaybackSettings({ auto_standby_enabled: !playbackSettings.auto_standby_enabled })}
+              >
+                {playbackSettings ? t(playbackSettings.auto_standby_enabled ? 'adsPlaybackOn' : 'adsPlaybackOff') : '—'}
+              </button>
+            </div>
+            {settingsError && <p role="alert" className="mt-1 text-xs text-red-700">{t(settingsError)}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="ads-idle-delay" className="text-xs font-medium">{t('adsPlaybackDelay')}</label>
+            <input
+              id="ads-idle-delay"
+              type="number"
+              min="5"
+              max="2147483647"
+              step="1"
+              required
+              disabled={settingsBusy}
+              value={idleSecondsDraft}
+              onChange={(event) => setIdleSecondsDraft(event.target.value)}
+              className="w-20 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9] px-2 py-1.5 text-xs disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={settingsBusy || !validIdleSeconds || idleSeconds === playbackSettings?.idle_timeout_seconds}
+              className="rounded-lg bg-[#262626] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {t(savingSettings ? 'adsBtnSavingEdit' : 'adsPlaybackSaveDelay')}
+            </button>
+          </div>
+        </form>
+
         {/* Stats counter cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>

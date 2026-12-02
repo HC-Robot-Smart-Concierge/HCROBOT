@@ -33,6 +33,31 @@ export async function fetchActiveAdvertisements() {
 }
 
 /**
+ * Lấy cấu hình tự động bật quảng cáo chờ (Standby) cho màn hình Robot
+ */
+export async function fetchAdvertisementSettings() {
+  try {
+    const res = await fetch(`${API_BASE}/settings`, { cache: 'no-store' });
+    if (!res.ok) {
+      return null;
+    }
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function updateAdvertisementSettings(changes) {
+  const response = await fetch(`${API_BASE}/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  if (!response.ok) throw new Error('Unable to save advertisement settings');
+  return response.json();
+}
+
+/**
  * Tải lên hình ảnh / video quảng cáo lên Cloudinary và lưu cấu hình
  * @param {FormData} formData
  */

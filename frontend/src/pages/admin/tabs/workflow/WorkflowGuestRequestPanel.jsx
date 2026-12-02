@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RoomPinModal } from '../../../../components/robot/RoomPinModal';
 import { fetchReceptionRequestById } from '../../../../services/operationsApi';
 import { isValidHotelRoom } from '../../../../utils/roomHelper';
+import { requestSpeech } from '../../../../utils/workflowSpeech';
 import {
   guestRequestRequiresRoom,
   resolveCreateRequestConfig,
@@ -10,7 +11,7 @@ import {
 
 export function WorkflowGuestRequestPanel({
   workflowId, step, followUpConfirmation = false, phase, session, setSession, onNext, onCancel, english,
-  preview = false, verifiedRoom = '', sessionId, onRoomVerified,
+  preview = false, verifiedRoom = '', sessionId, onRoomVerified, speak,
 }) {
   const label = (en, vi) => english ? en : vi;
   const config = resolveCreateRequestConfig(workflowId, step);
@@ -36,6 +37,10 @@ export function WorkflowGuestRequestPanel({
   const [staffStatus, setStaffStatus] = useState('pending');
   const mounted = useRef(false);
   const sending = useRef(false);
+  const speechRef = useRef(speak);
+  speechRef.current = speak;
+  const advanceTimer = useRef(null);
+  const speechLanguage = english ? 'en-US' : 'vi-VN';
   const { draft, ticket } = activeSession;
 
   const labels = {
@@ -66,7 +71,10 @@ export function WorkflowGuestRequestPanel({
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      clearTimeout(advanceTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -112,6 +120,17 @@ export function WorkflowGuestRequestPanel({
       !draft ||
       (phase === 'confirm' && !preview && needsRoom && draft.room !== effectiveRoom));
 
+  const voiceState = error ? 'error'
+    : phase === 'wait' && ticket ? (['accepted', 'closed'].includes(staffStatus) ? staffStatus : 'wait')
+      : ticket ? (ticket.narrated ? null : 'sent')
+        : needsDetails ? 'details' : phase === 'confirm' ? 'confirm' : null;
+  useEffect(() => {
+    if (!voiceState) return undefined;
+    // The kiosk stops the previous step's speech as it opens a form.
+    const timer = setTimeout(() => speechRef.current?.(requestSpeech(voiceState, speechLanguage, ticket), speechLanguage), 0);
+    return () => clearTimeout(timer);
+  }, [voiceState, speechLanguage, ticket]);
+
   async function confirm() {
     if (!draft || sending.current || ticket) return;
     sending.current = true;
@@ -122,10 +141,28 @@ export function WorkflowGuestRequestPanel({
         ? { id: 'preview', code: label('Preview', 'Mô phỏng'), department: labels[draft.kind] || '' }
         : await submitGuestRequest(draft);
       if (mounted.current) {
-        setSession({ draft, ticket: { ...receipt, stepId: currentStepId } });
-        if (followUpConfirmation) {
-          onNext();
+        const announce = speechRef.current;
+        setSession({ draft, ticket: { ...receipt, stepId: currentStepId, narrated: Boolean(announce) } });
+        if (!announce) {
+          if (followUpConfirmation) onNext();
+          return;
         }
+        const text = preview
+          ? label('The sample request was recorded in the simulator.', 'Yêu cầu mẫu đã được ghi nhận trong mô phỏng.')
+          : requestSpeech('sent', speechLanguage, receipt);
+        if (!followUpConfirmation) {
+          announce(text, speechLanguage);
+          return;
+        }
+        let advanced = false;
+        const advance = () => {
+          if (advanced || !mounted.current) return;
+          advanced = true;
+          clearTimeout(advanceTimer.current);
+          onNext();
+        };
+        advanceTimer.current = setTimeout(advance, 26000);
+        announce(text, speechLanguage, advance);
       }
     } catch (err) {
       if (mounted.current) {

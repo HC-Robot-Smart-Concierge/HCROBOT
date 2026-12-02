@@ -66,7 +66,10 @@ function presentation(guest, language, ticket, scripted) {
   return { text, status, bubble };
 }
 
-export function SimulatorGuestControls({ simulation, language, isPlaying, isPaused, isCharging, promotionInterrupted, ticket, scripted }) {
+export function SimulatorGuestControls({
+  simulation, language, isPlaying, isPaused, isCharging, promotionInterrupted, ticket, scripted,
+  placingGuest, onToggleGuestPlacement,
+}) {
   const { guest, arrive, leave, reply, disabled, canArrive } = simulation;
   const { text, status, bubble } = presentation(guest, language, ticket, scripted);
   const departing = guest?.mode === 'leaving';
@@ -90,6 +93,15 @@ export function SimulatorGuestControls({ simulation, language, isPlaying, isPaus
       <button type="button" onClick={arrive} disabled={disabled || !canArrive || Boolean(guest)} className={`${buttonClass} border-teal-200 bg-teal-50 text-teal-800`}>
         <UserPlus size={14} />{text.arrive}
       </button>
+      {onToggleGuestPlacement && (
+        <button type="button" onClick={onToggleGuestPlacement} aria-pressed={placingGuest}
+          disabled={disabled || !canArrive}
+          className={`${buttonClass} border-teal-200 ${placingGuest ? 'bg-teal-700 text-white' : 'bg-white text-teal-800'}`}>
+          {language === 'VI'
+            ? (placingGuest ? 'Chạm lên sàn để đặt khách' : 'Đặt khách trên bản đồ')
+            : (placingGuest ? 'Tap the floor to place a guest' : 'Place guest on map')}
+        </button>
+      )}
       <button type="button" onClick={reply} disabled={disabled || !canReply} className={`${buttonClass} border-stone-300 bg-white text-stone-700`}>
         <MessageCircle size={14} />{text.reply}
       </button>

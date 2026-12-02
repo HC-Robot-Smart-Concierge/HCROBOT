@@ -20,11 +20,11 @@ export function useSimulatedGuest(options) {
     setGuest(null);
   }, []);
 
-  const arrive = useCallback(() => {
+  const arrive = useCallback((startPose) => {
     const current = latest.current;
     if (!current.isPlaying || current.isPaused || current.isCharging ||
         guestActivity(current.workflow, current.step, current.endpoints) === 'leaving') return;
-    actor.current = createSimulatedGuest(current);
+    actor.current = createSimulatedGuest({ ...current, startPose });
     current.onPresenceChange(true);
     publish();
   }, [publish]);
@@ -52,7 +52,7 @@ export function useSimulatedGuest(options) {
     previous.current = { key, isPlaying };
     if (before.key !== key || (isPlaying && !before.isPlaying)) {
       reset();
-      if (isPlaying && hasSimulatedGuest(workflow, latest.current.chargeRoutineId)) arrive();
+      if (isPlaying && latest.current.autoArrive !== false && hasSimulatedGuest(workflow, latest.current.chargeRoutineId)) arrive();
     } else if (!isPlaying && before.isPlaying) {
       leave();
     }

@@ -72,10 +72,11 @@ function routeTo(guest, target) {
   guest.route = calculateSafeWaypoints(guest.pose, target).slice(1).map(point);
 }
 
-export function createSimulatedGuest({ workflow, step, robot, endpoints }) {
+export function createSimulatedGuest({ workflow, step, robot, endpoints, startPose }) {
   const activity = guestActivity(workflow, step, endpoints);
   const guest = {
-    pose: { ...ENTRANCE }, route: [], mode: 'approaching', activity,
+    pose: isLobbyWalkablePoint(startPose) ? point(startPose) : { ...ENTRANCE },
+    route: [], mode: 'approaching', activity,
     lastRobot: point(robot), followed: false, reply: null, replySeconds: 0,
   };
   updateGuestActivity(guest, { workflow, step, robot, endpoints });

@@ -20,6 +20,7 @@ import {
 } from '../../components/robot/RobotTaxiModal';
 import { assistanceReplyIntent, canOpenVoiceVideoCall, isTaxiAction } from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
+import { workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { WorkflowGuestRequestPanel } from '../admin/tabs/workflow/WorkflowGuestRequestPanel';
 import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
@@ -749,7 +750,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Workflow Native Runner Hook (tích hợp Micro & Loa máy tính)
   const {
     stepRun, guestRequest, setGuestRequest, systemRequestState,
-    feedbackState, submitWorkflowStepFeedback, skipFeedback,
+    feedbackState, submitWorkflowStepFeedback, skipFeedback, narrateRecommendations,
     activeWorkflow,
     isWorkflowRunning,
     currentStepIndex,
@@ -764,6 +765,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     cancelChoice,
   } = useWorkflowRunner({
     speak,
+    preferredLanguage: language,
     stopSpeaking,
     startListening,
     stopListening,
@@ -779,6 +781,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       const talk = workflowTalkRef.current;
       return laneOfWorkflow(workflow?.id) === 'guest' ||
         (talk?.workflowId === workflow?.id && talk?.wrapUpSteps?.includes(step.step_id));
+    },
+    shouldAnnounceFeedbackPrompt: (step, workflow) => {
+      const talk = workflowTalkRef.current;
+      return !(talk?.workflowId === workflow?.id && talk.wrapUpSteps?.includes(step.step_id));
     },
     beforeFeedbackAdvance: (step, next, advance, workflowId) => {
       const talk = workflowTalkRef.current;
@@ -911,7 +917,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   };
   const beginWorkflowTalk = (step) => {
     const params = step.params || {};
-    const prompt = params.initial_prompt || params.speech_text || params.text;
+    const voiceLanguage = workflowSpeechLanguage(step, languageRef.current);
+    const prompt = workflowStepSpeech(step, voiceLanguage);
     const following = activeWorkflow?.steps[resolveNextStepIndex(activeWorkflow.steps, currentStepIndex)];
     const talk = { interacted: false, hasFeedback: following?.type === 'FEEDBACK', isAdGuestTalking };
     workflowFarewellRef.current = false;
@@ -925,7 +932,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsStandby(false);
     setCurrentState('RT-02');
     if (prompt && prompt.trim()) {
-      speak(prompt, params.language || 'vi-VN', () => setTimeout(openMic, 120), null, null, parseFloat(params.voice_speed) || 1.0);
+      speak(prompt, voiceLanguage, () => setTimeout(openMic, 120), null, null, parseFloat(params.voice_speed) || 1.0);
     } else {
       openMic();
     }
@@ -1016,15 +1023,32 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return undefined;
     }
     const controller = new AbortController();
+    const deadline = setTimeout(() => {
+      setServiceRecommendations({ key: recommendationKey, items: [] });
+      controller.abort();
+    }, 3600);
     fetchServiceRecommendations({
       language: recommendationLanguage, ageGroup: recommendationAge, gender: recommendationGender, signal: controller.signal,
     }).then((items) => {
       if (!controller.signal.aborted) setServiceRecommendations({ key: recommendationKey, items });
     }).catch(() => {
       if (!controller.signal.aborted) setServiceRecommendations({ key: recommendationKey, items: [] });
-    });
-    return () => controller.abort();
+    }).finally(() => clearTimeout(deadline));
+    return () => {
+      clearTimeout(deadline);
+      controller.abort();
+    };
   }, [needsRecommendations, recommendationKey, recommendationLanguage, recommendationAge, recommendationGender]);
+
+  useEffect(() => {
+    if (!isRecommendationStep) return undefined;
+    if (!needsRecommendations || serviceRecommendations?.key === recommendationKey) {
+      narrateRecommendations(serviceRecommendations?.key === recommendationKey && needsRecommendations
+        ? serviceRecommendations.items : [], stepRun);
+      return undefined;
+    }
+    return undefined;
+  }, [isRecommendationStep, needsRecommendations, serviceRecommendations, recommendationKey, stepRun, narrateRecommendations]);
   const stopPhoneCameraTest = () => {
     if (!phoneCameraTestActive) return;
     stopWorkflow();
@@ -3854,6 +3878,23 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         transcript={transcript}
         volumeLevel={volumeLevel}
         serviceSuggestions={workflowSuggestions}
+        workflowDisplay={isWorkflowRunning && activeWorkflow?.id !== 'wf-06-idle-promo' && ((activeStep?.type === 'SHOW' && !showGuestAdPlaylist) || activeStep?.type === 'MOVE' || activeStep?.type === 'LISTEN' || (activeStep?.type === 'COMMUNICATE' && !isWorkflowGuestTalking) || activeStep?.type === 'CREATE_REQUEST' || activeStep?.type === 'CHOICE' || activeStep?.type === 'RECOMMEND') ? (
+          <KioskDisplayPreview
+            activeStep={activeStep}
+            stepRun={stepRun}
+            transcript={transcript}
+            isListening={isListening}
+            silenceRemaining={silenceRemaining}
+            waitingForGuest={waitingForAdGuest}
+            onNextStep={waitingForAdGuest ? undefined : nextStep}
+            choiceRemaining={choiceRemaining}
+            onChooseOption={chooseOption}
+            onCancelChoice={cancelChoice}
+            requestState={systemRequestState}
+            feedbackState={feedbackState}
+            onSubmitFeedback={submitWorkflowStepFeedback}
+          />
+        ) : null}
         onSelectSuggestion={(prompt) => {
           handleStopTalkAndProcess(prompt, { force: true });
         }}
@@ -4956,6 +4997,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             <WorkflowGuestRequestPanel key={activeWorkflow.id + ':' + stepRun} workflowId={activeWorkflow.id}
               step={activeStep} followUpConfirmation={hasFollowUpConfirmationStep(activeWorkflow?.steps, currentStepIndex)}
               phase={requestPhase} session={guestRequest} setSession={setGuestRequest}
+              speak={speak}
               english={language === 'English'} verifiedRoom={authenticatedRoom} sessionId={sessionId}
               onRoomVerified={room => { setAuthenticatedRoom(room); setActiveRoomNumber(room); }}
               onNext={() => {

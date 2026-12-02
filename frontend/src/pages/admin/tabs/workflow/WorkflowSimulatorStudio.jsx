@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   isPolygonZone,
   translateZone,
@@ -70,6 +71,7 @@ import {
 } from '../studio/studioConstants';
 import {
   ROBOT_INITIAL_POSE,
+  isLobbyWalkablePoint,
   GAZEBO_LOBBY_WAYPOINTS,
   STANDARD_LOBBY_WAYPOINTS,
   meterToSvg,
@@ -83,6 +85,8 @@ import {
   resolveMoveTarget,
 } from './workflowSimulatorUtils';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../../../utils/workflowGuestRequest';
+import { recommendationSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
+import { useWorkflowPreviewRecommendations } from '../../../../hooks/useWorkflowPreviewRecommendations';
 import { WorkflowGuestRequestPanel } from './WorkflowGuestRequestPanel';
 import { useLanguage } from '../../../../context/LanguageContext';
 import { isLegacyWorkflowTemplate, workflowName, workflowStepLabel } from '../../../../utils/workflowExecution';
@@ -100,13 +104,30 @@ import { buildGuestJourneys } from './simulatorGuestJourneys';
 import { simulatorRobotStatus } from './workflowSimulatorPresentation';
 import { SimulatorMapMode } from './SimulatorMapMode';
 import { simulatorGoalViolation, planSimulatorRoute, buildSimulatorMotion, sampleSimulatorMotion } from './simulatorNavigation';
+import { expandWorkflowRoutes } from '../../../../utils/physicalMapRoute';
+import { parallelOf, robotIds } from '../../../../utils/workflowLanes';
+import { createSimulationSessionId } from '../../../../services/workflowSimulationApi';
+import { hasSimulatorScreenStep, usePublishSimulatorScreen, useSimulatorParallelScreen } from './useSimulatorScreen';
 
 // Kich thuoc ViewBox co so (om sat map 490x315 voi le 3px de anh map to toi da)
 const BASE_VB_WIDTH = 496;
 const BASE_VB_HEIGHT = 321;
+const VIEWER_ORIGIN_KEY = 'hcrobot_simulation_viewer_origin';
+
+function getPhoneScreenUrl(screenPath, preferredOrigin) {
+  if (!screenPath) return null;
+  try {
+    const origin = new URL(preferredOrigin.trim() || window.location.origin);
+    if (origin.protocol !== 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)) return null;
+    return new URL(screenPath, origin.origin).href;
+  } catch {
+    return null;
+  }
+}
 
 export const WorkflowSimulatorStudio = ({
   workflows = [],
+  routes = [],
   guestScenarios,
   initialWorkflowId = null,
   onClose = null,
@@ -115,6 +136,12 @@ export const WorkflowSimulatorStudio = ({
 }) => {
   const rc = useRobotControlText();
   const { language } = useLanguage();
+  const [screenSessionId] = useState(createSimulationSessionId);
+  const [sharePreference, setSharePreference] = useState(null);
+  const [viewerOrigin, setViewerOrigin] = useState(() =>
+    localStorage.getItem(VIEWER_ORIGIN_KEY) || import.meta.env.VITE_SIMULATION_VIEWER_ORIGIN || '');
+  const [placingGuest, setPlacingGuest] = useState(false);
+  const browserMotionOnlyRef = useRef(false);
   const [guestRequest, setGuestRequest] = useState({});
   // Khoi tao danh sach workflow thuc te tu props (Khong dung fallback seed gia lap)
   const [localWorkflows, setLocalWorkflows] = useState(() =>
@@ -161,7 +188,37 @@ export const WorkflowSimulatorStudio = ({
     availableWorkflows.find((w) => w.id === selectedWorkflowId) ||
     availableWorkflows[0] ||
     null;
-  const steps = activeWorkflow?.steps || [];
+  const hasScreen = Boolean(parallelOf(activeWorkflow)?.screen_step_id) ||
+    Boolean(activeWorkflow?.steps?.some(hasSimulatorScreenStep));
+  const browserMotionOnly = sharePreference ?? hasScreen;
+  const screenSession = browserMotionOnly ? screenSessionId : null;
+  browserMotionOnlyRef.current = browserMotionOnly;
+  const simulationPlan = useMemo(() => {
+    if (!browserMotionOnly || !activeWorkflow) return null;
+    try {
+      const connected = new Set(robotIds(activeWorkflow));
+      const parallel = parallelOf(activeWorkflow);
+      const source = {
+        ...activeWorkflow,
+        steps: activeWorkflow.steps.filter((step) => parallel
+          ? connected.has(step.step_id)
+          : step.type !== 'FOLLOW_ROUTE' || connected.has(step.step_id)),
+      };
+      const expanded = expandWorkflowRoutes(source, routes);
+      const finalStep = expanded.steps.at(-1);
+      const repeats = source.steps.find((step) => step.type === 'FOLLOW_ROUTE' && step.params?.repeat_forever);
+      if (repeats && finalStep?.params?.source_route_step_id === repeats.step_id) {
+        expanded.steps[expanded.steps.length - 1] = {
+          ...finalStep,
+          params: { ...finalStep.params, next_step_id: repeats.step_id },
+        };
+      }
+      return expanded;
+    } catch (error) {
+      return { steps: [], error: error.message };
+    }
+  }, [activeWorkflow, browserMotionOnly, routes]);
+  const steps = simulationPlan?.steps ?? activeWorkflow?.steps ?? [];
   const stepCountLabel = (count) => language === 'VI' ? `${count} bước` : `${count} ${count === 1 ? 'step' : 'steps'}`;
   const isGuestDemo = Boolean(activeWorkflow?.guestDemo);
   const isGuestDemoRef = useRef(isGuestDemo);
@@ -318,6 +375,8 @@ export const WorkflowSimulatorStudio = ({
   const [visitedSteps, setVisitedSteps] = useState(() => new Set());
   const [simGuestPresent, setSimGuestPresent] = useState(false);
   const [guestRunId, setGuestRunId] = useState(0);
+  const [guestReached, setGuestReached] = useState(false);
+  const browserMoveCue = useRef(null);
   const promotionProgressRef = useRef({ key: null, percent: 0 });
 
   // Duong di hien tai cua robot: { waypoints: [{x, y}], label: string }
@@ -1159,7 +1218,7 @@ export const WorkflowSimulatorStudio = ({
   useEffect(() => {
     let animId;
     const smoothUpdate = () => {
-      if (isRosConnectedRef.current && targetTelemetryPoseRef.current) {
+      if (!browserMotionOnlyRef.current && isRosConnectedRef.current && targetTelemetryPoseRef.current) {
         const cur = robotPoseRef.current;
         const target = targetTelemetryPoseRef.current;
         const lerpFactor = 0.28;
@@ -1187,6 +1246,15 @@ export const WorkflowSimulatorStudio = ({
   }, []);
 
   const activeStep = isPlaying && currentStepIndex < steps.length ? steps[currentStepIndex] : null;
+  const parallelScreen = useSimulatorParallelScreen(activeWorkflow, browserMotionOnly && isPlaying, guestRunId, isPaused, guestReached);
+  const parallelScreenRef = useRef(false);
+  parallelScreenRef.current = parallelScreen.parallel;
+  const guestHold = Boolean(parallelScreen.guestStep);
+  const screenStep = parallelScreen.parallel ? parallelScreen.step : activeStep;
+  const screenCue = `${guestRunId}:${parallelScreen.parallel ? parallelScreen.cue : stepRun}`;
+  const screenDelivery = usePublishSimulatorScreen(screenSession, screenStep, screenCue, isPaused);
+  const sharedScreenPath = screenSession && `/robot/simulation/${screenSession}`;
+  const phoneScreenUrl = getPhoneScreenUrl(sharedScreenPath, viewerOrigin);
   const waitingForAdGuest = activeWorkflow?.execution_config?.execution_mode !== 'ROBOT' && isGuestWaitingAd(activeStep, steps);
   const waitingForAdGuestRef = useRef(false);
   waitingForAdGuestRef.current = waitingForAdGuest;
@@ -1194,6 +1262,15 @@ export const WorkflowSimulatorStudio = ({
   const showingIdlePromo = activeWorkflow?.id === 'wf-06-idle-promo' && activeStep?.type === 'SHOW';
   const promotionInterrupted = showingIdlePromo && simGuestPresent;
   const requestPhase = guestScene ? null : guestRequestPhase(activeWorkflow?.id, activeStep);
+  const narrationStep = !guestScene && !requestPhase ? screenStep : null;
+  const narrationCue = narrationStep ? `${screenCue}:${narrationStep.step_id}` : null;
+  const voiceLanguage = workflowSpeechLanguage(narrationStep, language);
+  const narrationSuggestions = useWorkflowPreviewRecommendations(narrationStep, narrationCue, voiceLanguage);
+  const narrationText = narrationStep?.type === 'RECOMMEND'
+    ? (narrationSuggestions.ready ? recommendationSpeech(narrationStep, narrationSuggestions.items, voiceLanguage) : '')
+    : waitingForAdGuest
+      ? narrationStep?.params?.speech_text || narrationStep?.params?.text || ''
+      : workflowStepSpeech(narrationStep, voiceLanguage, { preview: true });
   const isMoving = Boolean(currentPath && !currentPath.preview && currentPath.waypoints && currentPath.waypoints.length > 0);
 
   const robotStatus = simulatorRobotStatus({
@@ -1213,9 +1290,9 @@ export const WorkflowSimulatorStudio = ({
     setLinearSpeed(0);
     if (timerRef.current) clearTimeout(timerRef.current);
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-    if (stopSpeakingRef.current) stopSpeakingRef.current();
+    if (!parallelScreenRef.current) stopSpeakingRef.current?.();
 
-    if (!isGuestDemoRef.current && rosClientRef.current?.isConnected) {
+    if (!browserMotionOnlyRef.current && !isGuestDemoRef.current && rosClientRef.current?.isConnected) {
       rosClientRef.current.publishCmdVel(0.0, 0.0);
     }
 
@@ -1244,6 +1321,10 @@ export const WorkflowSimulatorStudio = ({
 
   // Ket noi ROS 2 Bridge ngam (Co autoReconnect de luon dong bo voi Gazebo)
   useEffect(() => {
+    if (browserMotionOnly) {
+      setIsRosConnected(false);
+      return undefined;
+    }
     let receivedWorldPose = false;
     const resetTelemetry = () => {
       receivedWorldPose = false;
@@ -1361,8 +1442,10 @@ export const WorkflowSimulatorStudio = ({
       if (unbindOdom) unbindOdom();
       if (unbindGoalReached) unbindGoalReached();
       client.disconnect();
+      if (rosClientRef.current === client) rosClientRef.current = null;
+      targetTelemetryPoseRef.current = null;
     };
-  }, [handleStepFinish]);
+  }, [browserMotionOnly, handleStepFinish]);
 
   // Both manual goals and workflow moves use the same zone rules.
   const handleNavigateToGoal = useCallback(
@@ -1370,9 +1453,10 @@ export const WorkflowSimulatorStudio = ({
       const { language, mapLoadStatus } = navigationContextRef.current;
       if (mapLoadStatus === 'loading') return;
       if (!fromWorkflow && (interactionModeRef.current !== 'CONTROL' || isPlayingRef.current)) return;
-      const gazeboConnected = rosClientRef.current?.isConnected;
+      const gazeboConnected = !browserMotionOnlyRef.current && rosClientRef.current?.isConnected;
       const localStartPose = gazeboConnected ? null : startPoseOverride;
-      const startPose = localStartPose || targetTelemetryPoseRef.current || robotPoseRef.current;
+      const telemetryPose = browserMotionOnlyRef.current ? null : targetTelemetryPoseRef.current;
+      const startPose = localStartPose || telemetryPose || robotPoseRef.current;
       const startPoint = { x: Number(startPose.x), y: Number(startPose.y) };
       const goalPoint = { x: Number(Number(targetX).toFixed(2)), y: Number(Number(targetY).toFixed(2)) };
       const violation = simulatorGoalViolation(goalPoint, zonesRef.current, language);
@@ -1387,7 +1471,7 @@ export const WorkflowSimulatorStudio = ({
       }
       if (timerRef.current) clearTimeout(timerRef.current);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      stopSpeakingRef.current?.();
+      if (!parallelScreenRef.current) stopSpeakingRef.current?.();
       setZoneAlert(null);
       if (localStartPose) {
         const pose = { ...startPoint, yaw: localStartPose.yaw ?? robotPoseRef.current.yaw };
@@ -1433,8 +1517,9 @@ export const WorkflowSimulatorStudio = ({
 
   // Thuc thi buoc hien tai (Chi trigger khi chuyen buoc hoac bam Play/Pause)
   useEffect(() => {
-    if (!isPlaying || isPaused || !activeStep || promotionInterrupted) {
-      if (promotionInterrupted) stopSpeakingRef.current?.();
+    if (!isPlaying || isPaused || guestHold || !activeStep || promotionInterrupted) {
+      if (guestHold) setLinearSpeed(0);
+      if (guestHold || promotionInterrupted) stopSpeakingRef.current?.();
       return;
     }
 
@@ -1471,48 +1556,22 @@ export const WorkflowSimulatorStudio = ({
 
 
 
-    // Phat giong noi TTS neu buoc co loi thoai hoac buoc SHOW co thuyet minh
-    if (
-      (stepType === 'GREET' ||
-        stepType === 'SPEAK' ||
-        (stepType === 'CHOICE' && Boolean(params.prompt)) ||
-        (stepType === 'SHOW' && Boolean(params.speech_text || params.text)))
-    ) {
-      const voiceText =
-        stepType === 'GREET'
-          ? params.greeting_text || params.text || 'Xin chao quy khach'
-          : stepType === 'CHOICE'
-            ? params.prompt
-            : params.speech_text || params.text || '';
-      const voiceSpeed = parseFloat(params.speed || params.voice_speed) || 1.0;
-      const lang = params.language || 'vi-VN';
-
-      if (voiceText.trim() && speakRef.current) {
-        speakRef.current(voiceText, lang, null, null, null, voiceSpeed);
-      }
-    }
-
     // XU LY DI CHUYEN NE TUONG (MOVE)
     if (stepType === 'MOVE') {
       const { x: targetX, y: targetY } = resolveMoveTarget(activeStep, endpointsRef.current);
       const wpName = params.waypoint_name || params.target_value || rc('Destination');
 
       let startOverride = null;
-      if (params.from_waypoint && params.from_waypoint !== 'CURRENT') {
+      const resumingLocalMove = browserMotionOnly && browserMoveCue.current === promotionKey;
+      if (browserMotionOnly) browserMoveCue.current = promotionKey;
+      const followsRoute = browserMotionOnly && Boolean(params.source_route_step_id);
+      if (!resumingLocalMove && !followsRoute && params.from_waypoint && params.from_waypoint !== 'CURRENT') {
         const fromWp =
           endpointsRef.current.find((e) => e.id === params.from_waypoint || e.key === params.from_waypoint || e.name === params.from_waypoint) ||
           GAZEBO_LOBBY_WAYPOINTS[params.from_waypoint];
         if (fromWp) {
           startOverride = { x: fromWp.x, y: fromWp.y, yaw: robotPoseRef.current.yaw };
         }
-      }
-
-      // THUC THI PHAT THANH / QUANG BA SONG SONG KHI DANG DI CHUYEN (Concurrent Broadcast)
-      const broadcastText = (params.broadcast_speech || params.speech_text || '').trim();
-      if (broadcastText && speakRef.current) {
-        const lang = params.language || 'vi-VN';
-        const voiceSpeed = parseFloat(params.speed || params.voice_speed) || 1.0;
-        speakRef.current(broadcastText, lang, null, null, null, voiceSpeed);
       }
 
       handleNavigateToGoal(targetX, targetY, wpName, true, startOverride);
@@ -1538,7 +1597,7 @@ export const WorkflowSimulatorStudio = ({
       } else if (stepType === 'LISTEN') {
         waitDurationSec = parseInt(params.timeout || params.timeout_sec) || 4;
       } else if (stepType === 'RECOMMEND') {
-        waitDurationSec = 3.5;
+        waitDurationSec = 10;
       } else if (stepType === 'CREATE_REQUEST') {
         waitDurationSec = 3;
       } else if (stepType === 'FEEDBACK') {
@@ -1573,7 +1632,26 @@ export const WorkflowSimulatorStudio = ({
       if (timerRef.current) clearTimeout(timerRef.current);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isPlaying, isPaused, currentStepIndex, stepRun, selectedWorkflowId, handleStepFinish, handleNavigateToGoal, promotionInterrupted, showingIdlePromo, guestRunId, guestScene, language, waitingForAdGuest]);
+  }, [isPlaying, isPaused, guestHold, browserMotionOnly, currentStepIndex, stepRun, selectedWorkflowId, handleStepFinish, handleNavigateToGoal, promotionInterrupted, showingIdlePromo, guestRunId, guestScene, language, waitingForAdGuest]);
+
+  const spokenCueRef = useRef(null);
+  useEffect(() => {
+    spokenCueRef.current = null;
+    if (!narrationCue) return undefined;
+    const stop = stopSpeakingRef.current;
+    return () => stop?.();
+  }, [narrationCue]);
+
+  useEffect(() => {
+    if (isPaused) {
+      spokenCueRef.current = null;
+      return;
+    }
+    if (!narrationCue || !narrationText?.trim() || spokenCueRef.current === narrationCue) return;
+    spokenCueRef.current = narrationCue;
+    const rate = Number(narrationStep.params?.voice_speed || narrationStep.params?.speed) || 1;
+    speakRef.current?.(narrationText, voiceLanguage, null, null, null, rate);
+  }, [isPaused, narrationCue, narrationText, narrationStep, voiceLanguage]);
 
   const guestPlayback = useGuestScenarioPlayback({
     step: guestScene ? activeStep : null, runKey: `${selectedWorkflowId}:${guestRunId}:${stepRun}`,
@@ -1586,12 +1664,18 @@ export const WorkflowSimulatorStudio = ({
   const chargeRoutineId = useMemo(() => findChargeRoutine(localWorkflows).id, [localWorkflows]);
   const isChargeRoutineRunning = isPlaying && activeWorkflow?.id === chargeRoutineId;
   const simulatedGuest = useSimulatedGuest({
-    workflow: activeWorkflow, step: guestMapStep, stepRun, runId: guestRunId,
+    workflow: activeWorkflow, step: parallelScreen.parallel ? parallelScreen.guestStep : guestMapStep,
+    stepRun, runId: guestRunId, autoArrive: !parallelScreen.parallel,
     isPlaying, isPaused, isCharging: isChargeRoutineRunning, chargeRoutineId,
     robot: robotPose, endpoints, simSpeed: 1, onPresenceChange: setSimGuestPresent,
   });
   const greetedAdGuestRef = useRef(false);
   const simulatedGuestMode = simulatedGuest.guest?.mode;
+  const guestPose = simulatedGuest.guest?.pose;
+  const guestNearRobot = Boolean(guestPose && Math.hypot(guestPose.x - robotPose.x, guestPose.y - robotPose.y) <= 1.8);
+  useEffect(() => {
+    setGuestReached((reached) => parallelScreen.parallel && simGuestPresent && (reached || guestNearRobot));
+  }, [parallelScreen.parallel, simGuestPresent, guestNearRobot]);
   useEffect(() => {
     if (!simGuestPresent) greetedAdGuestRef.current = false;
     if (!waitingForAdGuest || isPaused || !simGuestPresent || simulatedGuestMode !== 'interacting' || greetedAdGuestRef.current) return;
@@ -1602,6 +1686,10 @@ export const WorkflowSimulatorStudio = ({
   // Bo dieu khien
   const handleStartSim = () => {
     if (mapLoadStatus === 'loading') return;
+    if (simulationPlan?.error) {
+      onNotify(simulationPlan.error, 'warning');
+      return;
+    }
     if (activeWorkflow?.execution_config?.ui_start_disconnected) {
       onNotify('Nối node Bắt đầu với một bước trước khi chạy workflow.', 'warning');
       return;
@@ -1646,7 +1734,7 @@ export const WorkflowSimulatorStudio = ({
       }
     }
 
-    if (!rosClientRef.current?.isConnected) {
+    if (browserMotionOnly || !rosClientRef.current?.isConnected) {
       robotPoseRef.current = initialPose;
       setRobotPose(initialPose);
     }
@@ -1656,7 +1744,7 @@ export const WorkflowSimulatorStudio = ({
     setIsPaused((prev) => !prev);
     if (!isPaused) {
       setLinearSpeed(0);
-      if (!isGuestDemo && rosClientRef.current?.isConnected) {
+      if (!browserMotionOnly && !isGuestDemo && rosClientRef.current?.isConnected) {
         rosClientRef.current.publish('/nav_mode', 'std_msgs/String', { data: 'STOP' });
         rosClientRef.current.publishCmdVel(0, 0);
       }
@@ -1669,11 +1757,13 @@ export const WorkflowSimulatorStudio = ({
   const handleStopSim = () => {
     setLinearSpeed(0);
     currentPathRef.current = null;
-    if (!isGuestDemo && rosClientRef.current?.isConnected) {
+    if (!browserMotionOnly && !isGuestDemo && rosClientRef.current?.isConnected) {
       rosClientRef.current.publish('/nav_mode', 'std_msgs/String', { data: 'STOP' });
       rosClientRef.current.publishCmdVel(0, 0);
     }
     simulatedGuest.reset();
+    setPlacingGuest(false);
+    setGuestReached(false);
     setIsPlaying(false);
     setIsPaused(false);
     setCurrentStepIndex(0);
@@ -1691,6 +1781,10 @@ export const WorkflowSimulatorStudio = ({
   };
 
   const handleNextStep = () => {
+    if (guestHold) {
+      if (!isPaused && parallelScreen.guestStep.type !== 'CHOICE') parallelScreen.advanceGuest();
+      return;
+    }
     if (guestScene) {
       guestPlayback.skip();
       return;
@@ -1724,11 +1818,21 @@ export const WorkflowSimulatorStudio = ({
   const handleMapClick = (e) => {
     if (e.shiftKey || e.target?.closest?.('[data-sim-guest]')) return;
     if (wasDraggingRef.current || dragState || dragEndpointState) return;
-    if (e.target?.closest?.('[data-endpoint]') && !zoneDrawType) return;
+    if (!placingGuest && e.target?.closest?.('[data-endpoint]') && !zoneDrawType) return;
     if (isMapEditing && !zoneDrawType && e.target?.closest?.('[data-zone]')) return;
     const { x: svgX, y: svgY } = getSvgPointFromClient(e.clientX, e.clientY);
     if (svgX < 35 || svgX > 525 || svgY < 35 || svgY > 350) return;
     const meter = svgToMeter(svgX, svgY);
+    if (placingGuest) {
+      if (simulatedGuest.disabled || !simulatedGuest.canArrive) return;
+      if (!isLobbyWalkablePoint(meter)) {
+        onNotify(language === 'VI' ? 'Chọn vị trí trống trên sàn để đặt khách.' : 'Choose a free floor position for the guest.', 'warning');
+        return;
+      }
+      simulatedGuest.arrive(meter);
+      setPlacingGuest(false);
+      return;
+    }
     if (isMapEditing) {
       if (zoneDrawType && zoneDrawShape === 'polygon') {
         const vertices = zoneDraft?.vertices || [];
@@ -1752,7 +1856,7 @@ export const WorkflowSimulatorStudio = ({
   };
 
   const handleDispatchToRobot = async () => {
-    if (isGuestDemo) return;
+    if (isGuestDemo || browserMotionOnly) return;
     try {
       await executeWorkflow(selectedWorkflowId);
       onNotify(rc('Workflow sent to the robot'), 'success');
@@ -2488,7 +2592,7 @@ export const WorkflowSimulatorStudio = ({
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* NÚT PHÁT: ICON BUTTON CAO CẤP */}
-          {!isGuestDemo && <button
+          {!isGuestDemo && !browserMotionOnly && <button
             type="button"
             onClick={handleDispatchToRobot}
             className="h-8 w-8 rounded-lg text-white flex items-center justify-center shadow-xs transition-all cursor-pointer shrink-0 hover:bg-[#363636]"
@@ -2528,9 +2632,68 @@ export const WorkflowSimulatorStudio = ({
         </span>
       </div>
 
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-stone-300 px-3 py-1.5 text-xs">
+        <label className="flex items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            checked={browserMotionOnly}
+            disabled={isPlaying || isMoving}
+            onChange={(event) => setSharePreference(event.target.checked)}
+          />
+          {language === 'VI' ? 'Giả lập xe và chia sẻ màn hình' : 'Simulate vehicle and share screen'}
+        </label>
+        {sharedScreenPath && (
+          <>
+            <a href={sharedScreenPath} target="_blank" rel="noreferrer" className="font-medium text-teal-800 underline">
+              {language === 'VI' ? 'Mở màn hình robot' : 'Open robot screen'}
+            </a>
+            <label className="flex flex-wrap items-center gap-1">
+              {language === 'VI' ? 'Địa chỉ Funnel cho điện thoại' : 'Funnel address for phone'}
+              <input type="url" value={viewerOrigin} onChange={(event) => {
+                const value = event.target.value;
+                setViewerOrigin(value);
+                localStorage.setItem(VIEWER_ORIGIN_KEY, value);
+              }}
+                placeholder="https://…ts.net:8443" className="w-56 rounded border border-stone-300 px-2 py-1" />
+            </label>
+            {phoneScreenUrl && <>
+              <button type="button" className="rounded border border-stone-300 px-2 py-1" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(phoneScreenUrl);
+                  onNotify(language === 'VI' ? 'Đã sao chép link màn hình.' : 'Screen link copied.', 'success');
+                } catch {
+                  onNotify(language === 'VI' ? 'Mở mã QR để lấy link màn hình.' : 'Open the QR code to get the screen link.', 'warning');
+                }
+              }}>
+                {language === 'VI' ? 'Sao chép link điện thoại' : 'Copy phone link'}
+              </button>
+              <details className="relative">
+                <summary className="cursor-pointer font-medium text-teal-800">{language === 'VI' ? 'Mã QR ghép màn hình' : 'Pair screen by QR'}</summary>
+                <div className="absolute right-0 top-full z-40 mt-2 grid w-52 justify-items-center gap-2 rounded-xl border bg-white p-4 shadow-lg">
+                  <QRCodeSVG value={phoneScreenUrl} size={160} marginSize={2} />
+                  <a className="text-teal-800 underline" href={phoneScreenUrl} target="_blank" rel="noreferrer">
+                    {language === 'VI' ? 'Mở link điện thoại' : 'Open phone link'}
+                  </a>
+                </div>
+              </details>
+            </>}
+            <span role="status" className={screenDelivery.error ? 'text-red-700' : 'text-stone-600'}>
+              {screenDelivery.error
+                ? (language === 'VI' ? 'Chưa gửi được màn hình' : 'Could not share screen') + ` (${screenDelivery.error})`
+                : !screenDelivery.ready
+                  ? (language === 'VI' ? 'Đang kết nối máy chủ…' : 'Connecting to server…')
+                  : screenDelivery.viewers > 0
+                    ? (language === 'VI' ? `Đã kết nối ${screenDelivery.viewers} màn hình` : `${screenDelivery.viewers} screen(s) connected`)
+                    : (language === 'VI' ? 'Đang chờ thiết bị mở link' : 'Waiting for a screen to open the link')}
+            </span>
+          </>
+        )}
+      </div>
+
       <SimulatorGuestControls simulation={simulatedGuest} language={language} isPlaying={isPlaying}
         isPaused={isPaused} isCharging={isChargeRoutineRunning} promotionInterrupted={promotionInterrupted}
-        ticket={guestRequest.ticket} scripted={isGuestDemo} />
+        ticket={guestRequest.ticket} scripted={isGuestDemo}
+        placingGuest={placingGuest} onToggleGuestPlacement={() => setPlacingGuest((placing) => !placing)} />
 
       {/* KHONG GIAN SA BAN 2D TOAN MAN HINH (FULL-WIDTH GROUND FLOOR VIEWPORT) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -2709,21 +2872,22 @@ export const WorkflowSimulatorStudio = ({
               <WorkflowGuestRequestPanel key={activeStep.step_id + ':' + stepRun} workflowId={activeWorkflow.id} step={activeStep}
                 followUpConfirmation={hasFollowUpConfirmationStep(steps, currentStepIndex)}
                 phase={requestPhase} session={guestRequest} setSession={setGuestRequest} preview english={language === 'EN'}
+                speak={speak}
                 onNext={() => handleStepFinish()} onCancel={handleStopSim} />
             </div>
           )}
           {/* KHUNG LUA CHON CUA KHACH (BUOC CHOICE) - dung chung voi man hinh robot */}
-          {!guestScene && activeStep?.type === 'CHOICE' && (
+          {!guestScene && (parallelScreen.guestStep || activeStep)?.type === 'CHOICE' && (
             <div
               className="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 w-[min(520px,92%)] rounded-2xl border shadow-2xl p-3 bg-white/95 backdrop-blur-xs"
               style={{ borderColor: '#BFBFBD' }}
             >
               <KioskChoicePrompt
-                step={activeStep}
+                step={parallelScreen.guestStep || activeStep}
                 disabled={isPaused}
-                remainingSec={Math.ceil((getChoiceTimeoutSec(activeStep) * (100 - stepProgress)) / 100)}
-                onChoose={(optionId) => handleStepFinish({ type: OUTCOME.CHOSEN, optionId })}
-                onCancel={() => handleStepFinish({ type: OUTCOME.CANCEL })}
+                remainingSec={guestHold ? null : Math.ceil((getChoiceTimeoutSec(activeStep) * (100 - stepProgress)) / 100)}
+                onChoose={(optionId) => (guestHold ? parallelScreen.advanceGuest : handleStepFinish)({ type: OUTCOME.CHOSEN, optionId })}
+                onCancel={() => (guestHold ? parallelScreen.advanceGuest : handleStepFinish)({ type: OUTCOME.CANCEL })}
               />
             </div>
           )}
@@ -2807,13 +2971,6 @@ export const WorkflowSimulatorStudio = ({
             </defs>
 
             <rect x="0" y="0" width="560" height="385" fill="#F4F2ED" />
-
-            <text x="35" y="24" className="text-xs font-mono font-bold tracking-wider" fill="#1c1917" fontFamily="sans-serif">
-              {rc('Ground floor')}
-            </text>
-            <text x="95" y="24" className="text-[10px] font-mono" fill="#8C8C8C" fontFamily="sans-serif">
-              {rc('Hotel lobby')} · 19.60 m × 12.60 m
-            </text>
 
             <LobbyFloorPlan />
             {/* LOP 3 VUNG CHUC NANG (KEEP-OUT, SPEED ZONE, NO-STOP) TRUOC MAT BANG SAU TUONG SAN */}
@@ -3165,6 +3322,7 @@ export const WorkflowSimulatorStudio = ({
                   onPointerUp={(e) => { if (isMapEditing) handleSvgPointerUp(e); }}
                   onClick={(e) => {
                     if (zoneDrawType || e.shiftKey) return;
+                    if (placingGuest) return;
                     e.stopPropagation();
                     if (wasDraggingRef.current) return;
                     if (isMapEditing) {

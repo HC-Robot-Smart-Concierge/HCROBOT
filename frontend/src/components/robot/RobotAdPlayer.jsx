@@ -14,6 +14,7 @@ const FACILITY_LABELS = {
 
 export const RobotAdPlayer = ({
   isOpen = false,
+  paused = null,
   onClose,
   onStop,
   ads = [],
@@ -85,7 +86,7 @@ export const RobotAdPlayer = ({
 
   // Điều phối chuyển slide theo thời lượng
   useEffect(() => {
-    if (!isOpen || !currentAd || playlist.length === 0) return;
+    if (!isOpen || paused || !currentAd || playlist.length === 0) return;
 
     // Reset progress
     setProgress(0);
@@ -111,7 +112,14 @@ export const RobotAdPlayer = ({
       if (slideTimerRef.current) clearTimeout(slideTimerRef.current);
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     };
-  }, [isOpen, currentIndex, currentAd?.id, isVideo, durationSec, playlist.length]);
+  }, [isOpen, paused, currentIndex, currentAd?.id, isVideo, durationSec, playlist.length]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (paused === null || !video) return;
+    if (paused) video.pause();
+    else video.play().catch(() => {});
+  }, [isOpen, paused, currentAd?.media_url]);
 
   if (!isOpen) return null;
 
@@ -147,7 +155,7 @@ export const RobotAdPlayer = ({
               key={currentAd.media_url}
               src={currentAd.media_url}
               poster={currentAd.thumbnail_url || undefined}
-              autoPlay
+              autoPlay={!paused}
               playsInline
               muted={isMuted}
               loop={playlist.length <= 1}

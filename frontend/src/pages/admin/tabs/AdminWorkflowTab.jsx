@@ -300,6 +300,7 @@ export const AdminWorkflowTab = () => {
         <div className="flex-1 min-h-0 overflow-hidden">
           <WorkflowSimulatorStudio
             workflows={workflows}
+            routes={routes}
             guestScenarios={guestScenarios}
             initialWorkflowId={simulatingWorkflow?.id || (workflows.length > 0 ? workflows[0].id : null)}
             onClose={() => {

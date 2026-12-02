@@ -160,6 +160,7 @@ export const MobileRobotScreen = ({
   transcript = '',
   volumeLevel = 0,
   serviceSuggestions = [],
+  workflowDisplay = null,
   onSelectSuggestion,
   workflowTrigger,
   onOpenFacilities,
@@ -273,6 +274,14 @@ export const MobileRobotScreen = ({
           <p className="mt-2 text-sm text-stone-400">{isEn ? 'The robot display is optimized for landscape mode.' : 'Ứng dụng Robot được thiết kế để sử dụng ở chế độ ngang.'}</p>
         </div>
       </div>
+
+      {workflowDisplay && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-auto bg-[#F5F2EB] p-3 sm:p-5">
+          <div className="max-h-full w-full max-w-3xl overflow-auto rounded-2xl bg-white shadow-xl">
+            {workflowDisplay}
+          </div>
+        </div>
+      )}
 
       <div className="robot-landscape-content h-full w-full flex flex-col">
         <header className="h-11 shrink-0 flex items-center justify-between gap-3 border-b border-stone-200/50 px-4 robot-safe-x bg-[#F5F2EB]/95 backdrop-blur-sm relative z-50">

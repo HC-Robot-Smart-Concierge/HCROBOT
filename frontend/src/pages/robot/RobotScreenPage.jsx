@@ -48,7 +48,7 @@ import {
   describeBatteryStatus,
   findChargeRoutine,
 } from '../../utils/batteryPolicy';
-import { fetchActiveAdvertisements } from '../../services/advertisementApi';
+import { fetchActiveAdvertisements, fetchAdvertisementSettings } from '../../services/advertisementApi';
 import { RobotAdPlayer } from '../../components/robot/RobotAdPlayer';
 import { RoomPinModal, getRoomPinPrompt } from '../../components/robot/RoomPinModal';
 import { RoomPickerModal } from '../../components/robot/RoomPickerModal';
@@ -365,11 +365,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   useEffect(() => () => clearRouteGuidanceTimers(), [clearRouteGuidanceTimers]);
 
   // Standby Poster Mode (Tự động chiếu quảng cáo khi rảnh rỗi không tương tác theo cấu hình Admin)
-  const [isStandby, setIsStandby] = useState(false);
-  const [adIdleSettings, setAdIdleSettings] = useState({
-    auto_standby_enabled: true,
-    idle_timeout_seconds: 60,
-  });
+  const [standbySource, setStandbySource] = useState(null);
+  const [adIdleSettings, setAdIdleSettings] = useState(null);
+  const isStandby = standbySource !== null;
+  const applyAdIdleSettings = useCallback((settings) => {
+    if (!settings) return;
+    setAdIdleSettings((current) =>
+      !current || settings.revision > current.revision ? settings : current);
+  }, []);
+
+  useEffect(() => {
+    if (adIdleSettings?.auto_standby_enabled === false) {
+      setStandbySource((source) => source === 'auto' ? null : source);
+    }
+  }, [adIdleSettings]);
   const CONVERSATION_IDLE_TIMEOUT_MS = 30000; // 30 giây rảnh rỗi tự động kết thúc phiên và hủy session phòng
   const lastInteractionTimeRef = useRef(Date.now());
 
@@ -379,24 +388,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   useEffect(() => {
     let isMounted = true;
-    const loadActiveAds = async () => {
-      try {
-        const [data, settings] = await Promise.all([
-          fetchActiveAdvertisements(),
-          Promise.resolve(null),
-        ]);
-        if (isMounted && Array.isArray(data)) {
-          setActiveAds(data);
-        }
-        if (isMounted && settings && typeof settings === 'object') {
-          setAdIdleSettings({
-            auto_standby_enabled: Boolean(settings.auto_standby_enabled),
-            idle_timeout_seconds: Number(settings.idle_timeout_seconds) || 60,
-          });
-        }
-      } catch (e) {
-        console.warn('Failed to load active advertisements for robot:', e);
-      }
+    const loadActiveAds = () => {
+      fetchAdvertisementSettings().then((settings) => {
+        if (isMounted) applyAdIdleSettings(settings);
+      });
+      fetchActiveAdvertisements().then((data) => {
+        if (isMounted && Array.isArray(data)) setActiveAds(data);
+      }).catch((error) => console.warn('Failed to load active advertisements for robot:', error));
     };
     loadActiveAds();
     const interval = setInterval(loadActiveAds, 30000);
@@ -404,7 +402,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [applyAdIdleSettings]);
 
   const handleGuestEmotionDetectedRef = useRef(null);
   const handleGuestDemographicsDetectedRef = useRef(null);
@@ -419,18 +417,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     onNotificationReceived: (event) => {
       if (event && event.type === 'ADVERTISEMENT_PUSH' && event.advertisement && !isServingGuest && !guestPresent && batteryGuard.canStartGuestSession) {
         setPushedAd(event.advertisement);
-        setIsStandby(true);
+        setStandbySource('push');
       }
-      if (event && event.type === 'ADVERTISEMENT_SETTINGS_UPDATED' && event.settings) {
-        const nextEnabled = Boolean(event.settings.auto_standby_enabled);
-        const nextSeconds = Number(event.settings.idle_timeout_seconds) || 60;
-        setAdIdleSettings({
-          auto_standby_enabled: nextEnabled,
-          idle_timeout_seconds: nextSeconds,
-        });
-        if (!nextEnabled && !pushedAd) {
-          setIsStandby(false);
-        }
+      if (event?.type === 'ADVERTISEMENT_SETTINGS_UPDATED') {
+        applyAdIdleSettings(event.settings);
       }
       if (event && event.type === 'GUEST_PERCEPTION_UPDATE') {
         if (event.is_face_detected === true && !guestPresentRef.current) {
@@ -455,7 +445,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (!batteryGuard.canStartGuestSession && event?.workflow?.id !== chargeRoutine.id) return;
       if (Array.isArray(event?.workflow?.steps) && event.workflow.steps.length > 0) {
         if (event.workflow.id === 'wf-06-idle-promo') return;
-        setIsStandby(false);
+        setStandbySource(null);
         startWorkflow(event.workflow);
       }
     },
@@ -600,7 +590,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       startListening(language, {
         onFinal: (finalText) => {
           if (finalText && finalText.trim().length > 0) {
-            setIsStandby(false);
+            setStandbySource(null);
             lastInteractionTimeRef.current = Date.now();
             handleStopTalkAndProcess(finalText.trim());
           }
@@ -824,7 +814,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isServingGuest,
     startRoutine: (routine) => {
       pausedPromo.current = null;
-      setIsStandby(false);
+      setStandbySource(null);
       startWorkflow(routine);
     },
     interruptGuest: () => {
@@ -906,7 +896,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const openMic = () => handleStartTalkRef.current?.({ silent: true, keepIdleTimer: true });
     parallelTalkOpenRef.current = true;
     lastInteractionTimeRef.current = Date.now();
-    setIsStandby(false);
+    setStandbySource(null);
     setCurrentState('RT-02');
     if (prompt && prompt.trim()) {
       speak(prompt, params.language || 'vi-VN', () => setTimeout(openMic, 120), null, null, parseFloat(params.voice_speed) || 1.0);
@@ -921,7 +911,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     busy: Boolean(isSpeaking || isSpeechActive || isProcessing || isVideoCallOpen || (transcript && transcript.trim())),
     activeAds,
     lastInteractionRef: lastInteractionTimeRef,
-    onEnterPatrol: () => { setGuestPresent(false); setIsStandby(false); closeParallelTalk(true); },
+    onEnterPatrol: () => { setGuestPresent(false); setStandbySource(null); closeParallelTalk(true); },
     onBeginTalk: beginParallelTalk,
     onEndTalk: () => closeParallelTalk(),
   });
@@ -931,7 +921,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (!isIdlePromo) return;
     pausedPromo.current = { workflow: activeWorkflow, index: currentStepIndex };
     stopWorkflow();
-    setIsStandby(false);
+    setStandbySource(null);
     lastInteractionTimeRef.current = Date.now();
     setCurrentState('RT-02');
   };
@@ -944,7 +934,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const checkpoint = pausedPromo.current;
     if (!checkpoint) return;
     pausedPromo.current = null;
-    setIsStandby(false);
+    setStandbySource(null);
     startWorkflow(checkpoint.workflow, checkpoint.index ?? 0);
   }, [guestPresent, currentState, isStandby, isWorkflowRunning, batteryGuard.canStartGuestSession,
     isProcessing, isSpeaking, isVideoCallOpen, isPinModalOpen, isTaxiModalOpen, isFoodMenuOpen,
@@ -1146,7 +1136,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const resetStandbyTimer = useCallback(() => {
     lastInteractionTimeRef.current = Date.now();
     if (isStandby) {
-      setIsStandby(false);
+      setStandbySource(null);
     }
   }, [isStandby]);
 
@@ -1198,10 +1188,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
 
       // 3. Khi robot đã ở trạng thái ngủ nhẹ RT-01 và rảnh rỗi hoàn toàn
-      if (currentState === 'RT-01' && !isStandby && adIdleSettings.auto_standby_enabled) {
-        const standbyTimeoutMs = Math.max(5, Number(adIdleSettings.idle_timeout_seconds) || 60) * 1000;
-        if (idleDuration >= standbyTimeoutMs) {
-          setIsStandby(true);
+      if (guestPresentRef.current) {
+        lastInteractionTimeRef.current = Date.now();
+        return;
+      }
+      if (!isStandby && adIdleSettings?.auto_standby_enabled) {
+        if (idleDuration >= adIdleSettings.idle_timeout_seconds * 1000) {
+          setStandbySource('auto');
           setActiveRoomNumber(null);
           setAuthenticatedRoom(null);
           flushSession(sessionId).catch(() => { });
@@ -1213,7 +1206,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const handleUserActivity = () => {
       lastInteractionTimeRef.current = Date.now();
       if (isStandby) {
-        setIsStandby(false);
+        setStandbySource(null);
       }
     };
 
@@ -1262,7 +1255,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       clearFollowUpTimer();
       if (isIdlePromo) pausePromoForGuest();
       if (isStandby) {
-        setIsStandby(false);
+        setStandbySource(null);
         if (currentState === 'RT-01') {
           setCurrentState('RT-03');
         }
@@ -1364,7 +1357,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       announceLowBattery();
       return;
     }
-    setIsStandby(false);
+    setStandbySource(null);
     resetStandbyTimer();
 
     if (isIdlePromo) pausePromoForGuest();
@@ -1491,7 +1484,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     // Khi RoomPickerModal mở, KHÔNG chặn mic: Cho phép khách nói số phòng bằng giọng nói song song với chạm cảm ứng
     if (!options?.keepIdleTimer) lastInteractionTimeRef.current = Date.now();
-    if (isStandby) setIsStandby(false);
+    if (isStandby) setStandbySource(null);
     activeChatRequestIdRef.current += 1;
     if (chatAbortControllerRef.current) {
       try { chatAbortControllerRef.current.abort(); } catch (e) { }
@@ -1512,7 +1505,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     startListening(languageRef.current || language, {
       onFinal: (finalText) => {
         if (finalText && finalText.trim().length > 0) {
-          setIsStandby(false);
+          setStandbySource(null);
           lastInteractionTimeRef.current = Date.now();
           if (handleStopTalkAndProcessRef.current) {
             handleStopTalkAndProcessRef.current(finalText.trim());
@@ -1761,7 +1754,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const force = Boolean(options?.force);
     clearFollowUpTimer();
     lastInteractionTimeRef.current = Date.now();
-    if (isStandby) setIsStandby(false);
+    if (isStandby) setStandbySource(null);
 
     if (force) {
       activeChatRequestIdRef.current += 1;
@@ -2533,7 +2526,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 startListening(languageRef.current || language, {
                   onFinal: (finalText) => {
                     if (finalText && finalText.trim().length > 0) {
-                      setIsStandby(false);
+                      setStandbySource(null);
                       lastInteractionTimeRef.current = Date.now();
                       handleStopTalkAndProcess(finalText.trim());
                     }
@@ -2778,7 +2771,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                           startListening(languageRef.current || language, {
                             onFinal: (finalText) => {
                               if (finalText && finalText.trim().length > 0) {
-                                setIsStandby(false);
+                                setStandbySource(null);
                                 lastInteractionTimeRef.current = Date.now();
                                 handleStopTalkAndProcess(finalText.trim());
                               }
@@ -2821,7 +2814,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     startListening(languageRef.current || language, {
                       onFinal: (finalText) => {
                         if (finalText && finalText.trim().length > 0) {
-                          setIsStandby(false);
+                          setStandbySource(null);
                           lastInteractionTimeRef.current = Date.now();
                           handleStopTalkAndProcess(finalText.trim());
                         }
@@ -3454,17 +3447,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             parallelRun.requestGuest();
             return;
           }
-          setIsStandby(false);
+          setStandbySource(null);
           resetStandbyTimer();
         }}
         ads={showParallelAds ? parallelRun.ads : activeAds}
-        pushedAd={showParallelAds ? null : pushedAd}
+        pushedAd={!showParallelAds && standbySource === 'push' ? pushedAd : null}
         language={language}
         guestGender={guestGender}
         guestAgeGroup={guestAgeGroup}
         onUserInteract={() => {
           if (showParallelAds) return;
-          setIsStandby(false);
+          setStandbySource(null);
           resetStandbyTimer();
         }}
       />
@@ -4069,7 +4062,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowQuickMenu(false);
-                    setIsStandby(true);
+                    setStandbySource('manual');
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
@@ -4512,7 +4505,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setIsStandby((prev) => !prev);
+              setStandbySource((source) => source ? null : 'manual');
             }}
             className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider transition-all cursor-pointer ${isStandby
               ? 'bg-stone-200 text-stone-900 shadow-sm'

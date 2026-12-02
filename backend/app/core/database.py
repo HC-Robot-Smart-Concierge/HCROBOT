@@ -80,6 +80,10 @@ async def init_db() -> None:
         if conn.dialect.name == "postgresql":
             await conn.execute(text("ALTER TABLE zones ADD COLUMN IF NOT EXISTS yaw DOUBLE PRECISION NOT NULL DEFAULT 0"))
             await conn.execute(text("ALTER TABLE zones ADD COLUMN IF NOT EXISTS vertices JSON"))
+            await conn.execute(text(
+                "ALTER TABLE IF EXISTS advertisement_playback_settings "
+                "ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0"
+            ))
         else:
             from sqlalchemy import inspect
             columns = await conn.run_sync(lambda connection: inspect(connection).get_columns("zones"))

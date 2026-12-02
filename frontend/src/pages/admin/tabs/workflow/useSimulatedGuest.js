@@ -31,7 +31,7 @@ export function useSimulatedGuest(options) {
 
   const leave = useCallback(() => {
     const current = latest.current;
-    departSimulatedGuest(actor.current, current.robot, current.workflow?.id);
+    departSimulatedGuest(actor.current, current.robot, current.workflow?.id, current.zones);
     current.onPresenceChange(false);
     publish();
   }, [publish]);
@@ -76,7 +76,7 @@ export function useSimulatedGuest(options) {
       const elapsed = Math.min((now - previousTime) / 1000, 0.1) * (current.simSpeed || 1);
       previousTime = now;
       if (!actor.current) return;
-      if (!advanceSimulatedGuest(actor.current, current.robot, elapsed)) {
+      if (!advanceSimulatedGuest(actor.current, current.robot, elapsed, current.zones)) {
         reset();
         return;
       }

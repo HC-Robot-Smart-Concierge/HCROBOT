@@ -1,15 +1,14 @@
 import { isPointInZone, isPolygonZone, zoneCorners, segmentDistance, segmentsIntersect } from '../physicalMapZones';
-import { calculateSafeWaypoints, LOBBY_OBSTACLES } from './workflowSimulatorUtils';
+import { LOBBY_HEIGHT, LOBBY_OBSTACLES, LOBBY_WIDTH } from './simulatorLobbyLayout';
 
 const CLEARANCE = 0.2;
 const GRID = 0.2;
-const WIDTH = 19.6, HEIGHT = 12.6;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const cross = (a, b) => a.x * b.y - a.y * b.x;
 const subtract = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
 const pointAt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const insideMap = (p) => Number.isFinite(p.x) && Number.isFinite(p.y) &&
-  p.x >= CLEARANCE && p.x <= WIDTH - CLEARANCE && p.y >= CLEARANCE && p.y <= HEIGHT - CLEARANCE;
+  p.x >= CLEARANCE && p.x <= LOBBY_WIDTH - CLEARANCE && p.y >= CLEARANCE && p.y <= LOBBY_HEIGHT - CLEARANCE;
 
 function vertices(zone) {
   if (isPolygonZone(zone)) return zone.vertices;
@@ -29,9 +28,9 @@ export function simulatorGoalViolation(target, zones, language = 'EN') {
   return null;
 }
 
-function collisionChecker(zones) {
+function collisionChecker(zones, fixtures = LOBBY_OBSTACLES) {
   const obstacles = [
-    ...LOBBY_OBSTACLES.map((box) => ({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2,
+    ...fixtures.map((box) => ({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2,
       width: box.maxX - box.minX, height: box.maxY - box.minY })),
     ...zones.filter((z) => z.type === 'KEEP_OUT'),
   ].map((zone) => ({ zone, points: vertices(zone) }));
@@ -52,15 +51,13 @@ export function isSimulatorRouteClear(path, zones = []) {
   return path.length > 0 && clear(path[0], path[0]) && path.slice(1).every((p, i) => clear(path[i], p));
 }
 
-// Use the existing lobby route if clear, then search a small grid around edited zones.
-// Check whole segments (and clearance), not just waypoints, including concave polygons.
-export function planSimulatorRoute(start, goal, zones = []) {
-  const clear = collisionChecker(zones);
+// Check whole segments, including clearance. A direct route avoids a grid search.
+export function planSimulatorRoute(start, goal, zones = [], fixtures = LOBBY_OBSTACLES) {
+  const clear = collisionChecker(zones, fixtures);
   if (!clear(start, start) || !clear(goal, goal)) return null;
-  const original = calculateSafeWaypoints(start, goal);
-  if (original.slice(1).every((p, i) => clear(original[i], p))) return original;
+  if (clear(start, goal)) return distance(start, goal) > 1e-8 ? [start, goal] : [goal];
 
-  const cols = Math.round(WIDTH / GRID) + 1, rows = Math.round(HEIGHT / GRID) + 1;
+  const cols = Math.round(LOBBY_WIDTH / GRID) + 1, rows = Math.round(LOBBY_HEIGHT / GRID) + 1;
   const position = (id) => ({ x: (id % cols) * GRID, y: Math.floor(id / cols) * GRID });
   const valid = new Map();
   const isOpen = (id) => {

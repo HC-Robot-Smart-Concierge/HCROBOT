@@ -9,9 +9,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-# Lobby destinations in metres on the 19.60 x 12.60 m Gazebo/web map.
-# Keep in sync with GAZEBO_LOBBY_WAYPOINTS in the web simulator utils and
-# WAYPOINTS in robot/scripts/autonomous_navigator.py.
+# Stored destinations for the original lobby templates. The simulator resolves
+# these stock points against its own layout; physical routes keep their map frame.
 LOBBY_WAYPOINTS: Dict[str, Dict[str, Any]] = {
     "MAIN_ENTRANCE": {"x": 0.90, "y": 6.25, "name": "Cửa Chính Ra Vào Sảnh (Main Entrance)"},
     "FRONT_DESK": {"x": 11.44, "y": 2.80, "name": "Trước Quầy Lễ Tân (Front Desk)"},

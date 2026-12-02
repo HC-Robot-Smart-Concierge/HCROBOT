@@ -103,6 +103,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         dest_key = cached_ai.get("destination_key")
         reply = ensure_followup_question(reply, action=act, lang_code=lang_code)
 
+        # Cache cũ có thể lưu "hồ bơi" (mặc định khi chỉ nghe thấy "chỉ đường") cho câu thực ra hỏi tiện ích khác
+        # (vd nhận giọng ghi "ka ra ô kê") => dò lại theo câu hỏi + câu trả lời đã cache
+        if dest_key == "infinity_pool":
+            dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid) or dest_key
+
         # Đảm bảo không bị mất destination_key nếu cache cũ lưu None
         if not dest_key:
             from app.services.ai.scenario_service import scenario_service
@@ -319,14 +324,15 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     if destination_key:
         session_manager.set_active_topic(sid, topic=destination_key, destination_key=destination_key)
 
-    # Lưu kết quả vào Redis Cache (bỏ qua nếu là câu hỏi tra cứu trạng thái đơn món, yêu cầu dịch vụ hoặc có số phòng)
+    # Lưu kết quả vào Redis Cache (bỏ qua nếu là tra cứu trạng thái, dịch vụ, số phòng hoặc chỉ đường/bản đồ phụ thuộc session)
     if act not in [
+        "show_map",
         "query_order_status", "open_food_menu", "open_room_service_menu",
         "open_maintenance_menu", "open_bellman_menu", "room_service",
         "housekeeping", "laundry", "maintenance", "bellman",
         "taxi", "book_taxi", "taxi_booking", "concierge",
         "restaurant", "wake_up", "reception", "cancel_service",
-    ] and not has_room_in_prompt and not is_menu_action:
+    ] and not destination_key and not has_room_in_prompt and not is_menu_action:
         try:
             await redis_service.set_ai_cache(
                 request.prompt,

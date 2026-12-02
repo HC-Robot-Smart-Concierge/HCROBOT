@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
-import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
+import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi, preloadFloorMapLayouts } from '../../components/robot/FloorMap';
 import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Star, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -176,6 +176,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return null;
     }
   });
+
+  useEffect(() => {
+    preloadFloorMapLayouts();
+  }, []);
 
   useEffect(() => {
     const onIpChanged = (e) => {
@@ -852,6 +856,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
     clearRouteGuidanceTimers();
+    setNavigationDestinationKey(null);
+    setNavigationStep(1);
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
     setIsTaxiModalOpen(false);
@@ -1088,6 +1094,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isProcessingRef.current = false;
     setIsProcessing(false);
     clearRouteGuidanceTimers();
+    setNavigationDestinationKey(null);
+    setNavigationStep(1);
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
     setIsTaxiModalOpen(false);
@@ -2389,7 +2397,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         // Nếu Backend đã xử lý hành động dịch vụ / tra cứu trạng thái / quảng cáo cơ sở vật chất -> Bỏ qua fastDestKey để không tự mở bản đồ
         const effectiveFastDest = (isServiceAction || (Boolean(chatRes.advertisement) && chatRes.action !== 'show_map')) ? null : fastDestKey;
-        const rawNavKey = chatRes.destination_key || effectiveFastDest || roomFallbackKey;
+        // Backend trả "hồ bơi" khi chỉ nghe thấy "chỉ đường" (mặc định chung chung). Nếu kiosk đã nhận ra
+        // tên tiện ích cụ thể khác (vd "ka ra ô kê" -> karaoke) thì tin kiosk, tránh mở nhầm map hồ bơi.
+        const backendDest = (chatRes.destination_key === 'infinity_pool' && effectiveFastDest && effectiveFastDest !== 'infinity_pool')
+          ? effectiveFastDest
+          : chatRes.destination_key;
+        const rawNavKey = backendDest || effectiveFastDest || roomFallbackKey;
         let navTargetKey = (isInvalidRoomReply || isStatusInquiry || isServiceAction) ? null : rawNavKey;
         if (navTargetKey && navTargetKey.startsWith('room_')) {
           const rNum = navTargetKey.replace('room_', '');
@@ -3214,6 +3227,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsProcessing(false);
     clearRouteGuidanceTimers();
     setNavigationDestinationKey(null);
+    setNavigationStep(1);
     setIsFacilitiesModalOpen(false);
     stopSpeaking();
     stopListening();

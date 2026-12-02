@@ -85,7 +85,7 @@ async def test_api_validates_references_and_guards_in_use_route_deletion():
         response = await client.delete("/workflows/route-1")
         assert response.status_code == 409
         repo.get_by_id.return_value = None
-        response = await client.post("/workflows", json={"name": "Invalid", "steps": [
+        response = await client.post("/workflows", json={"name": "Invalid", "execution_config": {"execution_mode": "ROBOT"}, "steps": [
             {"step_id": "a", "type": "FOLLOW_ROUTE", "title": "Route", "params": {"route_id": "missing"}},
         ]})
         assert response.status_code == 422

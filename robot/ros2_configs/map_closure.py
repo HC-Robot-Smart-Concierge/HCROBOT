@@ -1,4 +1,4 @@
-"""Is the scanned room closed? This is what "scan finished" means for HC-Robot.
+"""Check the room's wall contour and unobserved cells inside it.
 
 Flood-fill from the robot through every cell that is not wall; unknown cells are
 passable. A gap in the walls lets the fill reach the map border = the map leaks.
@@ -21,6 +21,11 @@ OCCUPIED = 65  # same as Nav2 occupied_thresh 0.65
 class Closure:
     closed: bool
     leaks: List[Point] = field(default_factory=list)  # map-frame metres, at each opening
+    interior_unknown_cells: int = 0
+
+    @property
+    def complete(self) -> bool:
+        return self.closed and self.interior_unknown_cells == 0
 
 
 def _walls(data, width, height, gap_cells):
@@ -63,13 +68,13 @@ def _escape_path(wall, width, height, start):
             while i != -1:
                 path.append(i)
                 i = parent[i]
-            return path  # border ... start
+            return path, parent  # border ... start
         for j in (i - 1 if x > 0 else -1, i + 1 if x < width - 1 else -1,
                   i - width if y > 0 else -1, i + width if y < height - 1 else -1):
             if j >= 0 and j not in parent and not wall[j]:
                 parent[j] = i
                 queue.append(j)
-    return None
+    return None, parent
 
 
 def map_closure(
@@ -97,11 +102,16 @@ def map_closure(
         return None
     seal = math.ceil(seal_radius_m / resolution)
     leaks: List[Point] = []
+    closed = False
+    interior_unknown_cells = 0
     for _ in range(max_iterations):
         if len(leaks) >= max_leaks:
             break
-        path = _escape_path(wall, width, height, start)
+        path, reached = _escape_path(wall, width, height, start)
         if path is None:
+            if not leaks:
+                closed = True
+                interior_unknown_cells = sum(data[i] < 0 for i in reached)
             break
         # Outermost known-free cell on the way out = the opening in the wall.
         gate = next((i for i in path if 0 <= data[i] < OCCUPIED), path[-1])
@@ -114,4 +124,4 @@ def map_closure(
             for x in range(max(0, gx - seal), min(width, gx + seal + 1)):
                 if (x - gx) ** 2 + (y - gy) ** 2 <= seal * seal and y * width + x != start:
                     wall[y * width + x] = 1
-    return Closure(closed=not leaks, leaks=leaks)
+    return Closure(closed=closed, leaks=leaks, interior_unknown_cells=interior_unknown_cells)

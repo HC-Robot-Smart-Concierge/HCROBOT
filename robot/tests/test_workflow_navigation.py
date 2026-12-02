@@ -1,10 +1,13 @@
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace as NS
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ros2_configs'))
 from workflow_navigation_logic import readiness_reason, goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end
+from workflow_battery import BatteryBranchMixin, LowBattery, nearest_charger
+from workflow_guest_hold import GuestHold, GuestHoldMixin
 
 
 def test_route_grouping_respects_distinct_step_occurrences_and_branch_boundaries():
@@ -83,3 +86,70 @@ def test_wrong_map_aborts_immediately():
     from workflow_navigation_logic import ReadinessDebouncer
     reason = 'Map đang định vị không khớp map của workflow.'
     assert ReadinessDebouncer().update(reason, 10.0) == reason
+
+
+def test_waypoint_move_does_not_read_charger_position():
+    def unavailable_pose():
+        pytest.fail('A fixed waypoint should not query the charger selection pose')
+
+    waypoint = {'target_type': 'WAYPOINT', 'target_x': 0.16, 'target_y': 1.12}
+    assert nearest_charger(waypoint, unavailable_pose) is waypoint
+    candidates = {'charger_candidates': [{'target_x': 0.0, 'target_y': 0.0}, {'target_x': 3.0, 'target_y': 4.0}]}
+    assert nearest_charger(candidates, lambda: (3.0, 3.0))['target_x'] == 3.0
+
+
+def test_battery_branch_preempts_guest_hold_at_configured_threshold():
+    class Worker(GuestHoldMixin, BatteryBranchMixin):
+        def _abandon_goal(self):
+            pass
+
+        def emit(self, kind, message=None):
+            events.append(kind)
+
+        def spin_idle(self):
+            pass
+
+        def check_control(self):
+            self.last_control = {'battery_percent': next(readings), 'battery_at': time.time()}
+
+    events = []
+    readings = iter([35, 34])
+    worker = Worker()
+    worker.plan = {'steps': []}
+    worker.setup_guest_hold({'config': {'parallel': {'enabled': True}}})
+    worker.setup_battery_branch({'config': {'event_branches': [
+        {'event': 'LOW_BATTERY', 'threshold_percent': 35, 'next_step_id': 'END'},
+    ]}})
+
+    with pytest.raises(LowBattery) as low:
+        worker._pause_for_guest('guest')
+    assert low.value.percent == 34 and not worker.guest_holding
+    worker.run_battery_branch(low.value)
+    worker.check_battery()
+    assert events == ['GUEST_HOLD', 'EVENT_TRIGGERED', 'COMPLETED']
+
+
+def test_pi_guest_detection_uses_the_active_wired_screen_node():
+    worker = GuestHoldMixin()
+    worker.setup_guest_hold({
+        'config': {'parallel': {'enabled': True}},
+        'lanes': {'guest': [{'type': 'GREET'}, {'type': 'RECOMMEND'}]},
+    })
+    worker.last_control = {'guest_request_seq': 1, 'guest_request_step_id': 'previous-ad'}
+    worker.check_guest_interrupt()
+    assert worker.guest_seq_seen == 1
+
+    worker.last_control['guest_screen_step_id'] = 'wired-ad'
+    worker.last_control['guest_request_seq'] = 2
+    worker.check_guest_interrupt()
+    worker.last_control.update(guest_request_seq=3, guest_request_step_id='wired-ad', guest_request_source='PI_CAMERA')
+    with pytest.raises(GuestHold, match='camera Pi'):
+        worker.check_guest_interrupt()
+
+    worker.face_confirmed = True
+    worker.face_present.last = time.monotonic()
+    worker.last_control['guest_screen_step_id'] = None
+    worker.check_guest_interrupt()
+    worker.last_control['guest_screen_step_id'] = 'wired-ad'
+    with pytest.raises(GuestHold, match='Camera Pi'):
+        worker.check_guest_interrupt()

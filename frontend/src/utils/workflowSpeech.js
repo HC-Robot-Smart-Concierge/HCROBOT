@@ -3,6 +3,23 @@ const englishLanguage = (language) => /^(english|en(?:-|$))/i.test(language || '
 export const workflowSpeechLanguage = (step, language) =>
   step?.params?.language || (englishLanguage(language) ? 'en-US' : 'vi-VN');
 
+export const isGuestConversationStep = (step) => step?.type === 'GREET' || step?.type === 'COMMUNICATE';
+
+export const CHARGING_FAREWELL_PREVIEW_SECONDS = 8;
+
+export const chargingFarewell = (language) => englishLanguage(language)
+  ? 'I need to return to my charging station to rest. See you again!'
+  : 'Dạ, em phải về trạm sạc để nghỉ ngơi. Hẹn gặp lại quý khách ạ.';
+
+export function chargingFarewellStep(language) {
+  return {
+    step_id: '__charging_farewell',
+    type: 'SPEAK',
+    title: englishLanguage(language) ? 'Farewell' : 'Lời chào kết thúc',
+    params: { speech_text: chargingFarewell(language), language, duration_sec: CHARGING_FAREWELL_PREVIEW_SECONDS },
+  };
+}
+
 export function recommendationSpeech(step, recommendations, language) {
   const p = step?.params || {};
   const english = englishLanguage(language);

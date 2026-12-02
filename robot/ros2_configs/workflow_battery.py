@@ -30,11 +30,12 @@ def low_battery_percent(control, branch, now):
     return percent if percent < branch.get('threshold_percent', 20) else None
 
 
-def nearest_charger(params, robot_xy):
-    """MOVE params for the charger nearest the robot; plain moves are returned unchanged."""
+def nearest_charger(params, read_robot_xy):
+    """Resolve a charger MOVE, only reading the robot position when it has candidates."""
     candidates = params.get('charger_candidates')
     if not candidates:
         return params
+    robot_xy = read_robot_xy()
     best = min(candidates, key=lambda c: math.dist((c['target_x'], c['target_y']), robot_xy))
     return {**params, **best}
 
@@ -46,7 +47,7 @@ class BatteryBranchMixin:
         self.battery_branch = low_battery_branch(plan.get('config'))
 
     def check_battery(self):
-        if self.battery_branch is None or self.in_battery_branch or self.guest_holding:
+        if self.battery_branch is None or self.in_battery_branch:
             return
         percent = low_battery_percent(self.last_control, self.battery_branch, time.time())
         if percent is not None:
@@ -55,8 +56,8 @@ class BatteryBranchMixin:
     def run_battery_branch(self, low):
         """Low battery wins over the current step: cancel it, run the branch, end the run."""
         self.in_battery_branch = True  # runs once, and no guest holds on the way to the charger
-        self._abandon_goal()
         self.emit('EVENT_TRIGGERED', f"{low} dưới {self.battery_branch.get('threshold_percent', 20)}%: bỏ dở tuyến.")
+        self._abandon_goal()
         steps = self.plan['steps']
         target = self.battery_branch.get('next_step_id')
         if target != 'END':

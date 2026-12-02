@@ -1,5 +1,6 @@
 """Workflow-first setup: save a template, then assign map parameters to its steps."""
 from copy import deepcopy
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -13,6 +14,7 @@ from app.repositories import get_map_repository
 from app.services import physical_route_geometry
 from app.services.hardware.ros2_map_utils import build_speed_pixels
 from app.services.hardware.ros2_runtime_service import ros2_runtime_service
+from app.services.workflow_runtime import due_slot
 
 
 def test_speed_mask_covers_legacy_zones_and_keeps_strictest_limit():
@@ -69,15 +71,19 @@ def setup():
 
 
 @pytest.mark.asyncio
-async def test_save_template_first_bind_each_step_then_activate(setup):
+async def test_enable_before_binding_routes_and_wait_to_run(setup):
     app, repo = setup
+    scheduled_time = datetime(2026, 11, 16, 1, tzinfo=timezone.utc)
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
         saved = await client.post('/workflows', json=template())
         assert saved.status_code == 200, saved.text
         assert saved.json()['is_active'] is False
         assert saved.json()['steps'][0]['params'].get('route_id') is None
-        assert (await client.put('/workflows/template', json={'is_active': True})).status_code == 422
-        assert (await client.post('/workflows/template/execute', json={})).status_code == 409
+        enabled = await client.put('/workflows/template', json={'is_active': True})
+        assert enabled.status_code == 200 and enabled.json()['is_active'] is True
+        blocked = await client.post('/workflows/template/execute', json={})
+        assert blocked.status_code == 409 and 'Physical Map' in blocked.json()['detail']
+        assert due_slot(repo.items['template'], scheduled_time) is None
 
         first = await client.put('/workflows/template/steps/outbound/route', json={
             'route_id': 'route-a', 'map_id': 'map_a', 'expected_route_id': None})
@@ -90,8 +96,9 @@ async def test_save_template_first_bind_each_step_then_activate(setup):
         assert body['execution_config']['repeat_count'] == 3
         assert body['execution_config']['schedules'][0]['days'] == [0, 2]
         assert body['description'] == 'Keep this description'
-        assert body['is_active'] is False
-        assert (await client.put('/workflows/template', json={'is_active': True})).status_code == 422
+        assert body['is_active'] is True
+        assert (await client.post('/workflows/template/execute', json={})).status_code == 409
+        assert due_slot(repo.items['template'], scheduled_time) is None
 
         binding = {'route_id': 'route-a', 'map_id': 'map_a', 'expected_route_id': 'route-a'}
         for invalid_count in (0, 101, '4'):
@@ -107,8 +114,8 @@ async def test_save_template_first_bind_each_step_then_activate(setup):
         second = await client.put('/workflows/template/steps/return/route', json={
             'route_id': 'route-a', 'map_id': 'map_a', 'expected_route_id': None})
         assert second.status_code == 200, second.text
-        assert second.json()['is_active'] is False
-        assert (await client.put('/workflows/template', json={'is_active': True})).status_code == 200
+        assert second.json()['is_active'] is True
+        assert due_slot(repo.items['template'], scheduled_time) == 'template:20261116T0100'
 
 
 @pytest.mark.asyncio
@@ -141,13 +148,18 @@ async def test_complete_physical_workflow_cannot_span_two_maps(setup):
 
 
 @pytest.mark.asyncio
-async def test_active_template_is_rejected_but_disabled_schedule_can_be_drafted_without_slots(setup):
+async def test_active_template_can_be_created_while_waiting_for_routes(setup):
+    app, _ = setup
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        saved = await client.post('/workflows', json={**template(), 'is_active': True})
+        assert saved.status_code == 200 and saved.json()['is_active'] is True
+
+
+@pytest.mark.asyncio
+async def test_disabled_schedule_can_be_drafted_without_slots(setup):
     app, repo = setup
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
         data = template()
-        data['is_active'] = True
-        assert (await client.post('/workflows', json=data)).status_code == 422
-        data['is_active'] = False
         data['execution_config']['schedules'] = []
         assert (await client.post('/workflows', json=data)).status_code == 200
         assert (await client.put('/workflows/template', json={'is_active': True})).status_code == 422
@@ -185,7 +197,9 @@ async def test_route_and_keepout_saves_reject_conflicts_in_both_directions(setup
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
         near_wall = await client.post('/workflows', json=payload((.7, .45), (2.3, .8)))
-        assert near_wall.status_code == 422 and '25 cm' in near_wall.json()['detail']
+        assert near_wall.status_code == 422 and '15 cm' in near_wall.json()['detail']
+        acceptable = await client.post('/workflows', json=payload((.8, .45), (2.3, .8)))
+        assert acceptable.status_code == 200, acceptable.text
         inside = await client.post('/workflows', json=payload((1.5, 1.5), (2.3, 1.5)))
         assert inside.status_code == 422 and 'điểm 1' in inside.json()['detail']
         crossing = await client.post('/workflows', json=payload((.7, 1.5), (2.3, 1.5)))

@@ -11,10 +11,13 @@ import {
   listSavedMaps,
   fetchRos2RuntimeStatus,
   startRos2Mapping,
+  deleteSavedMapFile,
   saveRos2Map,
   startRos2Navigation,
   startRos2Explore,
   stopRos2Explore,
+  DEFAULT_PHYSICAL_MAP_ID,
+  isDefaultPhysicalMap,
 } from '../../services/workflowApi';
 import {
   RosbridgeClient,
@@ -24,7 +27,7 @@ import {
   parseLaserScan,
   quaternionToYaw,
 } from '../../services/rosbridgeService';
-import { defaultMapName, describeExploreResult, piRequestErrorMessage } from './exploreResult';
+import { defaultMapName, describeExploreResult, isExploreCoverageVerified, piRequestErrorMessage } from './exploreResult';
 import {
   Activity,
   BatteryCharging,
@@ -100,7 +103,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [scanPoints, setScanPoints] = useState([]);
   const [gridData, setGridData] = useState([]);
   const [gridMetadata, setGridMetadata] = useState({ width: 200, height: 200, resolution: 0.05, origin_x: -5.0, origin_y: -5.0 });
-  const [selectedMapId, setSelectedMapId] = useState('phong_lam_viec');
+  const [selectedMapId, setSelectedMapId] = useState(DEFAULT_PHYSICAL_MAP_ID);
 
   const [telemetry, setTelemetry] = useState({
     x: 0.0,
@@ -136,6 +139,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [saveMapName, setSaveMapName] = useState('floor1_map');
   const [isSavedMapsModalOpen, setIsSavedMapsModalOpen] = useState(false);
   const [savedMapsList, setSavedMapsList] = useState([]);
+  const [deletingSavedMap, setDeletingSavedMap] = useState(null);
+  const [savedMapsAction, setSavedMapsAction] = useState(null);
   const [isSavingMap, setIsSavingMap] = useState(false);
   const [isMapLocked, setIsMapLocked] = useState(false);
   const [mapMode, setMapMode] = useState('MAPPING');
@@ -147,9 +152,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [isExploring, setIsExploring] = useState(false);
   const [exploredCount, setExploredCount] = useState(0);
   const [isExploreModalOpen, setIsExploreModalOpen] = useState(false);
-  // Ket qua cuoi cua frontier_explorer (/explore/status) + bang Luu map mo ra vi quet xong
+  // The explorer can exit after completion or a safety stop.
   const [exploreResult, setExploreResult] = useState(null);
+  const [exploreNeedsReview, setExploreNeedsReview] = useState(false);
   const [saveFromExplore, setSaveFromExplore] = useState(false);
+  const exploreResultRef = useRef(null);
   const [exploreError, setExploreError] = useState('');
 
   // Workflow Manager
@@ -231,7 +238,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         const listData = await listSavedMaps();
         if (listData?.maps && listData.maps.length > 0) {
           setSavedMapsList(listData.maps);
-          if (listData.active_map_id) setSelectedMapId(listData.active_map_id);
+          const selected = listData.maps.find((map) => map.map_id === listData.active_map_id)
+            || listData.maps.find((map) => isDefaultPhysicalMap(map.map_id))
+            || listData.maps[0];
+          setSelectedMapId(selected.map_id);
         }
         if (typeof listData?.is_map_locked === 'boolean') {
           setIsMapLocked(listData.is_map_locked);
@@ -254,7 +264,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   // moi co explorer: giu isExploring=true trong luc cho de nut khong nhay ve "Quet".
   useEffect(() => {
     let isMounted = true;
+    let polling = false;
     const pollExploreStatus = async () => {
+      if (polling) return;
+      polling = true;
       try {
         const data = await fetchRos2RuntimeStatus();
         if (!isMounted) return;
@@ -263,14 +276,18 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         if (data?.mode === 'EXPLORING') {
           exploreSeenRef.current = true;
           setIsExploring(true);
-        } else if (!waitingForExplorer) {
+        } else if (exploreSeenRef.current || !waitingForExplorer) {
           if (exploreSeenRef.current && data?.mode === 'MAPPING') {
-            // Explorer da bao ket qua va tu thoat; SLAM van giu map => hoi ten de luu ngay.
+            // Explorer exit also happens after a safety stop. SLAM keeps the live map.
             setMapMode('MAPPING');
             setIsMapLocked(false);
-            setSaveMapName(defaultMapName());
-            setSaveFromExplore(true);
-            setIsSaveMapModalOpen(true);
+            const verified = isExploreCoverageVerified(exploreResultRef.current);
+            setExploreNeedsReview(!verified);
+            if (verified) {
+              setSaveMapName(defaultMapName());
+              setSaveFromExplore(true);
+              setIsSaveMapModalOpen(true);
+            }
           }
           exploreSeenRef.current = false;
           exploreStartedAtRef.current = 0;
@@ -278,6 +295,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         }
       } catch {
         // Backend/WSL dang ban: giu nguyen trang thai
+      } finally {
+        polling = false;
       }
     };
 
@@ -509,7 +528,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     // 9. Ket qua tu quet (frontier_explorer phat roi tu thoat): noi dung bang Luu map
     const unsubExplore = client.subscribe('/explore/status', 'std_msgs/String', (msg) => {
       try {
-        setExploreResult(typeof msg.data === 'string' ? JSON.parse(msg.data) : msg.data);
+        const result = typeof msg.data === 'string' ? JSON.parse(msg.data) : msg.data;
+        exploreResultRef.current = result;
+        setExploreResult(result);
       } catch {
         // bo qua goi tin hong
       }
@@ -576,6 +597,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       }
       await startRos2Mapping();
       await waitForRos2Runtime('MAPPING');
+      exploreResultRef.current = null;
+      setExploreResult(null);
+      setExploreNeedsReview(false);
       setMapMode('MAPPING');
       setIsMapLocked(false);
       rosClientRef.current?.connect();
@@ -592,7 +616,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     if (isRos2RuntimeBusy) return;
     const mapName = typeof requestedMapName === 'string' && requestedMapName
       ? requestedMapName
-      : (selectedMapId || 'phong_lam_viec');
+      : (selectedMapId || DEFAULT_PHYSICAL_MAP_ID);
     setIsRos2RuntimeBusy(true);
     setNavNotification(rc("Loading static map \"{0}\" and starting AMCL + Nav2...", [mapName]));
     try {
@@ -701,8 +725,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setTimeout(() => setNavNotification(''), 6500);
       return;
     }
-    setSaveMapName(defaultMapName());
-    setSaveFromExplore(false);
+    setSaveMapName(exploreNeedsReview ? `${defaultMapName()}_nhap` : defaultMapName());
+    setSaveFromExplore(exploreNeedsReview);
     setIsSaveMapModalOpen(true);
   };
 
@@ -744,12 +768,20 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     }
     const trimmedName = saveMapName.trim();
     if (!trimmedName) return;
+    const saveDraftOnly = exploreNeedsReview;
     setIsSavingMap(true);
     setNavNotification(rc("Saving ROS 2 map \"{0}\" as YAML/PGM...", [trimmedName]));
 
     try {
       // 1. Backend laptop gọi map_saver_cli và chỉ trả SUCCESS khi YAML/PGM đã tồn tại.
       await saveRos2Map(trimmedName);
+
+      if (saveDraftOnly) {
+        setNavNotification(rc('Saved draft "{0}". Live mapping is still running.', [trimmedName]));
+        setIsSaveMapModalOpen(false);
+        setSaveFromExplore(false);
+        return;
+      }
 
       setSelectedMapId(trimmedName);
       setIsMapLocked(true);
@@ -776,13 +808,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
   const handleOpenSavedMapsModal = async () => {
     setIsSavedMapsModalOpen(true);
+    setSavedMapsAction(null);
     try {
       // 1. Tải danh sách bản đồ từ Pi 5
       const pi5Res = await fetch(`${PI5_API}/map/saved_list`).catch(() => null);
       let pi5Maps = [];
       if (pi5Res && pi5Res.ok) {
         const data = await pi5Res.json();
-        pi5Maps = data.maps || [];
+        pi5Maps = (data.maps || []).map((item) => ({
+          ...item,
+          pi_in_use: data.map_mode === 'NAVIGATION' && data.active_map_name === item.name,
+        }));
       }
 
       // 2. Tải danh sách bản đồ lưu trên máy tính (backend robot/maps & static/maps)
@@ -801,7 +837,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       localMaps.forEach((m) => {
         const existing = mergedMap.get(m.name);
         if (existing) {
-          mergedMap.set(m.name, { ...existing, has_local_file: true });
+          mergedMap.set(m.name, { ...existing, has_local_file: true, local_map_id: m.map_id });
         } else {
           mergedMap.set(m.name, {
             name: m.name,
@@ -811,6 +847,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             resolution: m.resolution,
             has_ros2_yaml: true,
             has_local_file: true,
+            local_map_id: m.map_id,
             created_at: m.created_at,
             source: 'LOCAL_DISK',
           });
@@ -844,15 +881,27 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     setTimeout(() => setNavNotification(''), 4000);
   };
 
-  const handleDeleteSavedMap = async (mapName) => {
+  const handleDeleteSavedMap = async (mapItem) => {
+    const mapName = mapItem.name;
+    if (deletingSavedMap || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapName)) return;
     if (!window.confirm(rc("Delete map file \"{0}\"?", [mapName]))) return;
+    setDeletingSavedMap(mapName);
+    setSavedMapsAction(null);
     try {
-      await fetch(`/api/v1/map/saved/${encodeURIComponent(mapName)}`, { method: 'DELETE'}).catch(() => null);
-      await fetch(`${PI5_API}/map/saved/${mapName}`, { method: 'DELETE'}).catch(() => null);
+      if (mapItem.has_local_file) await deleteSavedMapFile(mapItem.local_map_id || mapName);
+      if (mapItem.source === 'PI5') {
+        const res = await fetch(`${PI5_API}/map/saved/${encodeURIComponent(mapName)}`, { method: 'DELETE' });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || data?.status !== 'SUCCESS') {
+          throw new Error(data?.detail || data?.message || 'Pi 5');
+        }
+      }
       setSavedMapsList((prev) => prev.filter((m) => m.name !== mapName));
-      setNavNotification(rc("Deleted map file \"{0}\"", [mapName]));
+      setSavedMapsAction({ text: rc("Deleted map file \"{0}\"", [mapName]), error: false });
     } catch (err) {
-      setNavNotification(rc("Could not delete: {0}", [err.message]));
+      setSavedMapsAction({ text: rc("Could not delete: {0}", [err.message]), error: true });
+    } finally {
+      setDeletingSavedMap(null);
     }
   };
 
@@ -1092,10 +1141,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setGridData(new Array(200 * 200).fill(-1));
       setScanPoints([]);
       setHasLiveRosMap(false);
-      setExploreResult(null);
-      setSaveFromExplore(false);
-      // Khong tu luu: quet xong Web hien bang de nguoi dung dat ten roi moi luu.
+      // The Web offers to save after it receives a verified result.
       const result = await startRos2Explore('auto_explored_map', false);
+      exploreResultRef.current = null;
+      setExploreResult(null);
+      setExploreNeedsReview(false);
+      setSaveFromExplore(false);
       setExploredCount(0);
       exploreStartedAtRef.current = Date.now();
       exploreSeenRef.current = false;
@@ -1127,22 +1178,30 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     publishCmdVel(0, 0);
     try {
       await stopRos2Explore();
+      exploreSeenRef.current = false;
+      const previous = exploreResultRef.current;
+      const result = previous?.state === 'INCOMPLETE' ? previous : { state: 'STOPPED' };
+      exploreResultRef.current = result;
+      setExploreResult(result);
+      setExploreNeedsReview(true);
       await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST' }).catch(() => null);
       setNavNotification(rc("Automatic scanning stopped. The robot is stationary. SLAM is still running: you can save the map or keep driving manually."));
+      return true;
     } catch (err) {
       setNavNotification(rc("Could not stop exploration: {0}. Press E-STOP if the robot is still moving!", [err.message]));
+      return false;
+    } finally {
+      setTimeout(() => setNavNotification(''), 6000);
     }
-    setTimeout(() => setNavNotification(''), 6000);
   };
 
   // Explorer paused (BLOCKED: stuck / frontiers it cannot reach) keeps running, so the
   // auto "scan finished -> save" dialog never opens. Let the operator keep what was scanned.
   const handleStopAndSaveExplore = async () => {
-    await handleStopExplore();
-    exploreSeenRef.current = false; // the poll must not open the dialog a second time
+    if (!await handleStopExplore()) return;
     setMapMode('MAPPING');
     setIsMapLocked(false);
-    setSaveMapName(defaultMapName());
+    setSaveMapName(`${defaultMapName()}_nhap`);
     setSaveFromExplore(true);
     setIsSaveMapModalOpen(true);
   };
@@ -1658,7 +1717,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
                     title={rc('Map for Navigation')}
                   >
-                    {savedMapsList.length === 0 && <option value="phong_lam_viec">phong_lam_viec</option>}
+                    {savedMapsList.length === 0 && <option value={DEFAULT_PHYSICAL_MAP_ID}>{DEFAULT_PHYSICAL_MAP_ID}</option>}
                     {savedMapsList.map((mapItem) => (
                       <option key={mapItem.map_id || mapItem.name} value={mapItem.map_id || mapItem.name}>
                         {mapItem.name || mapItem.map_id}
@@ -1731,6 +1790,16 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         title={rc('Stop all autonomous navigation and motors immediately')}
                       >
                         {rc('Emergency Stop')}
+                      </button>
+                    </div>
+                  )}
+                  {!isExploring && exploreNeedsReview && mapMode === 'MAPPING' && (
+                    <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%_-_1.5rem)] max-w-md rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 shadow-md">
+                      <p className="font-bold">{rc('Automatic scanning stopped before completion')}</p>
+                      {exploreResult?.state === 'INCOMPLETE' && exploreResult.message && <p className="mt-1">{exploreResult.message}</p>}
+                      <p className="mt-1">{rc('The live map is still available. Use manual driving to scan more.')}</p>
+                      <button type="button" onClick={handleOpenSaveMapModal} className="mt-2 rounded-md border border-amber-400 bg-white px-2.5 py-1 font-semibold hover:bg-amber-100">
+                        {rc('Save draft map')}
                       </button>
                     </div>
                   )}
@@ -2034,7 +2103,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             <div className="flex items-center justify-between border-b pb-3"style={{ borderColor: '#BFBFBD'}}>
               <div className="flex items-center gap-2">
                 <Save className="w-4 h-4 text-blue-600"/>
-                <h3 className="text-sm font-bold"style={{ color: '#262626'}}> {rc("Save, Lock Map & Start Navigation")} </h3>
+                <h3 className="text-sm font-bold"style={{ color: '#262626'}}>
+                  {rc(exploreNeedsReview ? 'Save draft map' : 'Save, Lock Map & Start Navigation')}
+                </h3>
               </div>
               <button
                 type="button"
@@ -2048,7 +2119,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
             {/* Mo ra vi robot tu quet xong: bao ket qua truoc khi dat ten */}
             {saveFromExplore && (() => {
-              const info = describeExploreResult(exploreResult);
+              const result = exploreNeedsReview && exploreResult?.state === 'BLOCKED' ? { state: 'STOPPED' } : exploreResult;
+              const info = describeExploreResult(result);
               const tone = info.tone === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 : info.tone === 'warning'
@@ -2059,7 +2131,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <span className="font-bold block mb-0.5">{info.title}</span>
                   {info.detail}
                   <span className="block mt-1 opacity-80">
-                    Đặt tên rồi bấm Lưu. Bấm Hủy nếu muốn lái tay quét thêm (SLAM vẫn giữ bản đồ), lưu sau bằng nút “2. LƯU & KHÓA”.
+                    {rc(exploreNeedsReview
+                      ? 'The live map is still available. Use manual driving to scan more.'
+                      : 'Name the map and save it, or cancel to keep mapping.')}
                   </span>
                 </div>
               );
@@ -2088,7 +2162,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
               <div className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-800 flex items-center gap-2">
                 <Save className="w-4 h-4 text-emerald-600 shrink-0"/>
-                <span> {rc("Save the live ROS 2 map, lock it, and switch to")} <strong> {rc("static-map Navigation")} </strong>.</span>
+                <span>
+                  {exploreNeedsReview
+                    ? rc('Save the current scan as a draft and keep mapping.')
+                    : <>{rc('Save the live ROS 2 map, lock it, and switch to')} <strong>{rc('static-map Navigation')}</strong>.</>}
+                </span>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#BFBFBD'}}>
@@ -2108,7 +2186,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   style={{ backgroundColor: '#262626', color: '#FFFFFF'}}
                 >
                   <Save className="w-3.5 h-3.5"/>
-                  <span>{isSavingMap ? rc("Saving & switching mode..."): rc("Save & Start Navigation")}</span>
+                  <span>{rc(exploreNeedsReview
+                    ? (isSavingMap ? 'Saving draft map...' : 'Save draft map')
+                    : (isSavingMap ? 'Saving & switching mode...' : 'Save & Start Navigation'))}</span>
                 </button>
               </div>
             </form>
@@ -2135,6 +2215,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               > {rc("×")} </button>
             </div>
 
+            {savedMapsAction && (
+              <p role="status" className={`text-xs ${savedMapsAction.error ? 'text-red-700' : 'text-emerald-700'}`}>
+                {savedMapsAction.text}
+              </p>
+            )}
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               {savedMapsList.length === 0 ? (
                 <div className="py-8 text-center text-xs text-stone-500 font-mono"> {rc("No saved maps yet.")} <br /> {rc("Scan the room and select \"SAVE MAP\" to save your first map.")} </div>
@@ -2142,7 +2227,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 savedMapsList.map((mapItem) => (
                   <div
                     key={mapItem.name}
-                    className="p-3 rounded-xl border flex items-center justify-between gap-3 hover:bg-stone-50 transition-all"
+                    className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 hover:bg-stone-50 transition-all"
                     style={{ borderColor: '#E3DFD5', backgroundColor: '#FAF8F5'}}
                   >
                     <div className="flex flex-col gap-0.5">
@@ -2185,11 +2270,14 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         title={rc("Load this map into SLAM")}
                       > {rc("Load Map")} </button>
                       <button
-                        onClick={() => handleDeleteSavedMap(mapItem.name)}
-                        className="p-1 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
-                        title={rc("Delete this map")}
+                        type="button"
+                        disabled={Boolean(deletingSavedMap) || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapItem.name)}
+                        onClick={() => handleDeleteSavedMap(mapItem)}
+                        className="flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        title={mapItem.pi_in_use ? rc('Map in use') : rc('Delete this map')}
                       >
-                        <Trash2 className="w-3.5 h-3.5"/>
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        {deletingSavedMap === mapItem.name ? rc('Deleting map…') : rc('Delete this map')}
                       </button>
                     </div>
                   </div>

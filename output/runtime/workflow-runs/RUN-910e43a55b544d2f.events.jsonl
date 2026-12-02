@@ -1,0 +1,52 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796233555.4012086}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796233555.4103813}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796233555.4131732}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796233577.6930923}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796233584.565871}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796233584.5676537}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796233594.1023138}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796233594.1044223}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796233600.1994393}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1796233600.2012427}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 3, "round_index": 0, "at": 1796233608.6684275}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 4, "round_index": 0, "at": 1796233608.6710248}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 4, "round_index": 0, "at": 1796233608.67337}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 5, "round_index": 0, "at": 1796233608.6754262}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 5, "round_index": 0, "at": 1796233619.0358398}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 6, "round_index": 0, "at": 1796233619.0382838}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 6, "round_index": 0, "at": 1796233629.4690974}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 7, "round_index": 0, "at": 1796233629.471182}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 7, "round_index": 0, "at": 1796233635.4679062}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 8, "round_index": 0, "at": 1796233635.470162}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 8, "round_index": 0, "at": 1796233636.6509912}
+{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 8, "round_index": 0, "at": 1796233644.0520072}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 8, "round_index": 0, "at": 1796233713.3902109}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 8, "round_index": 0, "at": 1796233713.4044347}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 9, "round_index": 0, "at": 1796233713.406421}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 9, "round_index": 0, "at": 1796233713.4091587}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 9, "round_index": 0, "at": 1796233721.3300736}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 10, "round_index": 0, "at": 1796233721.3314722}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 10, "round_index": 0, "at": 1796233729.8625298}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 11, "round_index": 0, "at": 1796233729.8633783}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 11, "round_index": 0, "at": 1796233739.1347997}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 12, "round_index": 0, "at": 1796233739.1365523}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 12, "round_index": 0, "at": 1796233745.4828224}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 13, "round_index": 0, "at": 1796233745.4848628}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 13, "round_index": 0, "at": 1796233746.5224152}
+{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 13, "round_index": 0, "at": 1796233751.871818}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 13, "round_index": 0, "at": 1796233790.333226}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 13, "round_index": 0, "at": 1796233790.3465333}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 14, "round_index": 0, "at": 1796233790.3485394}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 14, "round_index": 0, "at": 1796233790.3537672}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 14, "round_index": 0, "at": 1796233797.296577}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 15, "round_index": 0, "at": 1796233797.2978864}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 15, "round_index": 0, "at": 1796233808.2120643}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 16, "round_index": 0, "at": 1796233808.2140026}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 16, "round_index": 0, "at": 1796233817.732876}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 17, "round_index": 0, "at": 1796233817.7342212}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 17, "round_index": 0, "at": 1796233824.4635544}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 18, "round_index": 0, "at": 1796233824.4651167}
+{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 18, "round_index": 0, "at": 1796233831.4679768}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 18, "round_index": 0, "at": 1796233944.4137306}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 18, "round_index": 0, "at": 1796233944.4313369}
+{"type": "FAILED", "message": "Pi hoặc LiDAR không sẵn sàng.", "step_index": 18, "round_index": 0, "at": 1796233951.5100558}

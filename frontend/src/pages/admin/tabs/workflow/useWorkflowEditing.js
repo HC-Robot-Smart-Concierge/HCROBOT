@@ -13,7 +13,7 @@ const newWorkflow = () => ({
 /** Shortcut kept from main: a vehicle workflow already wired route -> wait. */
 const newRouteWorkflow = () => ({
   id: `wf-${Date.now().toString(36)}`, name: 'Chạy tuyến trên xe thật', description: '',
-  trigger_type: 'MANUAL', is_active: false,
+  trigger_type: 'MANUAL', is_active: true,
   execution_config: { ...executionConfig(), execution_mode: 'ROBOT' },
   steps: [
     { step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi theo tuyến', params: { route_id: '', repeat_count: 1 } },

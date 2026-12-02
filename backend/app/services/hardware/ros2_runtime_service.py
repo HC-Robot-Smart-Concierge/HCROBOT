@@ -455,16 +455,19 @@ class Ros2RuntimeService:
         except (OSError, subprocess.TimeoutExpired):
             return "OFFLINE"
 
-    def get_status(self) -> dict:
+    def get_status(self, *, refresh_map: bool = False) -> dict:
         rosbridge_online = self._port_open(9090)
         foxglove_online = self._port_open(8765)
         mode = self._detect_mode() if rosbridge_online else "OFFLINE"
         if mode != "OFFLINE":
             self._last_mode = mode
-        if mode == "NAVIGATION" and self._last_map is None:
+        active_map = self._last_map
+        if mode == "NAVIGATION" and (refresh_map or active_map is None):
             active_yaml = self._active_navigation_yaml()
             if active_yaml:
-                self._last_map = PurePosixPath(active_yaml).stem
+                active_map = self._last_map = PurePosixPath(active_yaml).stem
+            elif refresh_map:
+                active_map = None
         if rosbridge_online and foxglove_online:
             status = "ONLINE"
         elif rosbridge_online or foxglove_online:
@@ -474,7 +477,7 @@ class Ros2RuntimeService:
         return {
             "status": status,
             "mode": mode,
-            "active_map": self._last_map,
+            "active_map": active_map,
             "rosbridge_online": rosbridge_online,
             "foxglove_online": foxglove_online,
             "rosbridge_url": "ws://127.0.0.1:9090",

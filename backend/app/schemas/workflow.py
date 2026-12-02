@@ -93,6 +93,9 @@ class WorkflowGuestReport(BaseModel):
     robot_id: str = "RC-001"
     state: Literal["REQUEST", "ENGAGED", "DONE"]
     idle_ms: int = Field(default=0, ge=0, le=600000)
+    run_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    source: Literal["SCREEN", "PI_CAMERA"] = "SCREEN"
 
 
 class WorkflowBatterySimulation(BaseModel):
@@ -104,6 +107,7 @@ class WorkflowScreenReport(BaseModel):
     source: Literal["kiosk", "phone_test"]
     sequence: int = Field(ge=1)
     workflow_id: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    run_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
     workflow_name: Optional[str] = Field(default=None, max_length=200)
     step_title: Optional[str] = Field(default=None, max_length=250)
     step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)

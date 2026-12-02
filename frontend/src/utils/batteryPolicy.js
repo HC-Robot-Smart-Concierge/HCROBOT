@@ -113,6 +113,11 @@ export const LOW_BATTERY_GUEST_NOTICE = {
   en: 'My battery is low, so I am pausing service to recharge. Please visit the front desk for help.',
 };
 
+export const LOW_BATTERY_BRANCH_NOTICE = {
+  vi: 'Năng lượng đã cạn. Tôi phải nhanh chóng tìm chỗ sạc thôi. Bye bye!',
+  en: 'I’m out of energy. I need to find a charger quickly. Bye bye!',
+};
+
 /** One-line status for banners, or null while the battery is fine. */
 export function describeBatteryStatus({ mode, percent, isRoutineRunning = false, isWaitingForCharge = false, english = false }) {
   if (mode === BATTERY_MODE.OK) return null;

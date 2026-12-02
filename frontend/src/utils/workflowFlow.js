@@ -106,6 +106,42 @@ export function resolveNextStepIndex(steps, currentIndex, outcome) {
   return followLink(list, params.timeout_next_step_id ?? cancelTarget, sequential);
 }
 
+export function reachesWiredEnd(steps, currentIndex, outcome) {
+  if (resolveNextStepIndex(steps, currentIndex, outcome) >= 0) return false;
+  let index = currentIndex;
+  let step = steps[index];
+  if (step?.type === 'COMMUNICATE' && outcome?.type === OUTCOME.SKIP_FEEDBACK) {
+    const following = resolveNextStepIndex(steps, index);
+    if (steps[following]?.type === 'FEEDBACK') {
+      index = following;
+      step = steps[index];
+    }
+  }
+  if (!step) return false;
+  const params = step.params || {};
+  // The backend represents a return to SHOW as END plus return_step_id.
+  if (params.return_step_id || params.open_end) return false;
+  let handle = 'ok';
+  let target = params.next_step_id;
+  if (step.type === 'CHOICE') {
+    const option = outcome?.type === OUTCOME.CHOSEN
+      ? getChoiceOptions(step).find((item) => item.id === outcome.optionId)
+      : null;
+    if (option) {
+      handle = `opt:${option.id}`;
+      target = option.next_step_id;
+    } else if (outcome?.type === OUTCOME.CANCEL) {
+      handle = 'cancel';
+      target = params.cancel_next_step_id ?? FLOW_END;
+    } else {
+      handle = 'timeout';
+      target = params.timeout_next_step_id ?? params.cancel_next_step_id ?? FLOW_END;
+    }
+  }
+  if (Array.isArray(params.ui_disconnected_outputs) && params.ui_disconnected_outputs.includes(handle)) return false;
+  return target === FLOW_END || (!target && index === steps.length - 1);
+}
+
 function resolveAdGuestSequence(steps, adIndex) {
   const first = resolveNextStepIndex(steps, adIndex);
   const greeting = steps[first]?.type === 'GREET' ? first : -1;

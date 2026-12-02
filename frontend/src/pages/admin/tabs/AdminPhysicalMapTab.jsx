@@ -18,16 +18,18 @@ import {
   saveZone,
   deleteZone,
   listMapLayouts,
+  deleteSavedMapFile,
   fetchMapLayoutImage,
   fetchRos2RuntimeStatus,
   startRos2Navigation,
   updateRos2KeepoutMask,
+  DEFAULT_PHYSICAL_MAP_ID, isDefaultPhysicalMap,
 } from '../../../services/workflowApi';
 import { buildCostmapImage, pathMsgToPoints } from './physicalMapCostmap';
-import { drawPolygonZone } from './physicalMapZoneDrawing';
+import { drawPolygonZone, drawRoomLabel } from './physicalMapZoneDrawing';
 import {
   amclPoseIsReliable, composeMapPose, laserPointToMap, localizationFromManager, navigationBlockingReason,
-  obstacleClearanceAt, routePointWallViolation, sendNav2Endpoint, TURN_CLEARANCE_M,
+  obstacleClearanceAt, routeLegWallViolation, routePointWallViolation, sendNav2Endpoint, TURN_CLEARANCE_M,
 } from './physicalMapNavigation';
 import {
   endpointPlacementViolation,
@@ -49,7 +51,7 @@ import {
   translateZone,
   removeZoneVertex,
   insertZoneVertex,
-  polygonEdgeAtPoint,
+  polygonEdgeAtPoint, closestPointOnSegment,
 } from './physicalMapZones';
 import SpeedZoneLimitInput from './SpeedZoneLimitInput';
 import {
@@ -92,6 +94,8 @@ import {
   ShieldBan,
   LocateFixed,
   Gauge,
+  DoorClosed,
+  Wand2,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -99,17 +103,26 @@ import {
 } from 'lucide-react';
 import { PANEL_SECTIONS, fitCanvasSize, loadPanelState, nextPanelState, savePanelState } from './physicalMapPanel';
 import PhysicalMapPopup from './PhysicalMapPopup';
+import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
 import { useCurrentWorkflows } from './workflow/WorkflowCurrentStatus';
-import { routePoint, routeIsClosed, routePointRole, pickRoutePoints } from '../../../utils/physicalMapRoute';
+import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint } from '../../../utils/physicalMapRoute';
 import {
-  DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, wheelZoomFactor, zoomViewAt,
+  DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, rotateCanvasPoint, wheelZoomFactor, zoomViewAt,
 } from './physicalMapView';
+import {
+  DEFAULT_MAP_APPEARANCE, drawMapSchematic, estimateMapRotation, getRotatedScanBounds, getScannedRows, loadMapAppearances,
+  makeMapDisplayCanvas, makeMapSchematic, saveMapAppearance,
+} from './physicalMapAppearance';
+import {
+  drawSchematicEndpoint, drawSchematicLabel, drawSchematicRoute, SCHEMATIC_ANNOTATIONS,
+} from './physicalMapSchematicAnnotations';
 
 // Icon cho tung phan cua thanh ben phai (thu tu = PANEL_SECTIONS)
 const PANEL_ICONS = {
   telemetry: Gauge,
   nav2: Compass,
+  APPEARANCE: Wand2,
   pose: LocateFixed,
   WAYPOINTS: MapPin,
   ROUTES: Navigation,
@@ -122,17 +135,16 @@ const PI5_API = `http://${PI5_IP}:8000/api/v1`;
 const PI5_WS = `ws://${PI5_IP}:8000/api/v1/map/ws`;
 const ROSBRIDGE_DEFAULT_URL = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.0.1:9090';
 
-// Thong so vat ly chuan tu robot/maps/layout2.yaml (111 x 71 cells, resolution: 0.05m)
-export const LAYOUT2_CONFIG = {
-  mapId: 'layout2',
-  name: 'Bản Đồ Thực Tế Lab',
-  widthCells: 111,
-  heightCells: 71,
+const DEFAULT_MAP_CONFIG = {
+  mapId: DEFAULT_PHYSICAL_MAP_ID,
+  name: DEFAULT_PHYSICAL_MAP_ID,
+  widthCells: 95,
+  heightCells: 98,
   resolution: 0.05,
-  widthMeters: 5.55,
-  heightMeters: 3.55,
-  originX: -0.711,
-  originY: -1.765,
+  widthMeters: 4.75,
+  heightMeters: 4.9,
+  originX: -0.856,
+  originY: -2.159,
 };
 
 const SELECTED_MAP_STORAGE_KEY = 'hcrobot.physicalMap.mapId';
@@ -140,7 +152,7 @@ const SELECTED_MAP_STORAGE_KEY = 'hcrobot.physicalMap.mapId';
 // Doi thong so tu API /map/layouts (doc tu .yaml + .pgm) sang cau hinh ve canvas
 export const layoutToMapConfig = (layout) => ({
   mapId: layout.map_id,
-  name: layout.name,
+  name: isDefaultPhysicalMap(layout.map_id) ? DEFAULT_PHYSICAL_MAP_ID : layout.name,
   widthCells: layout.width,
   heightCells: layout.height,
   resolution: layout.resolution,
@@ -157,53 +169,6 @@ export const layoutToMapConfig = (layout) => ({
 // Toc do quet an toan mac dinh de RPLiDAR A1M8 (5.5Hz) quet net 360 do, triet tieu truot banh va meo point cloud
 export const DEFAULT_SAFE_SPEED_PERCENT = 25;
 export const DEFAULT_SAFE_LINEAR_SPEED = 0.12;
-// Danh sach diem moc co dinh phong Lab dong bo voi robot/maps/layout2.json
-export const DEFAULT_LAB_WAYPOINTS = [
-  { id: 'dock', name: 'Trạm Sạc (Home)', x: 0.0, y: 0.0, yaw: 0.0, type: 'CHARGER', color: '#10B981' },
-  { id: 'desk', name: 'Bàn Kỹ Thuật Lab', x: 3.2, y: 0.8, yaw: 1.57, type: 'WAYPOINT', color: '#3B82F6' },
-  { id: 'door', name: 'Cửa Ra Vào', x: 1.0, y: -1.0, yaw: -1.57, type: 'WAYPOINT', color: '#F59E0B' },
-  { id: 'test_zone', name: 'Khu Thử Nghiệm LiDAR', x: 2.5, y: -0.5, yaw: 0.0, type: 'WAYPOINT', color: '#8B5CF6' },
-  { id: 'center_gate', name: 'Lối Đi Trung Tâm', x: 1.8, y: 0.3, yaw: 0.0, type: 'WAYPOINT', color: '#06B6D4' },
-  { id: 'rack_shelf', name: 'Kệ Thiết Bị Linh Kiện', x: 0.5, y: 1.2, yaw: 0.0, type: 'PARK', color: '#6B7280' },
-];
-
-// Danh sach Vung Chuc Nang mac dinh trong phong Lab
-export const DEFAULT_LAB_ZONES = [
-  {
-    id: 'zone-keepout-lab-center',
-    name: 'Phân Vùng Kỹ Thuật (Cấm Vào)',
-    type: 'KEEP_OUT',
-    x: 2.05,
-    y: -0.75,
-    width: 0.80,
-    height: 1.40,
-    speed_limit: 0.0,
-    description: 'Vách ngăn kỹ thuật trung tâm, cấm robot đi vào.',
-  },
-  {
-    id: 'zone-speed-lab-entrance',
-    name: 'Cửa Ra Vào (Giới Hạn Tốc Độ)',
-    type: 'SPEED_ZONE',
-    x: 1.0,
-    y: -1.0,
-    width: 1.20,
-    height: 1.00,
-    speed_limit: 0.12,
-    description: 'Khu vực người qua lại gần cửa, robot giảm tốc độ tối đa 0.12m/s.',
-  },
-  {
-    id: 'zone-nostop-corridor',
-    name: 'Lối Đi Trung Tâm (Cấm Dừng)',
-    type: 'NO_STOP',
-    x: 1.8,
-    y: 0.3,
-    width: 1.00,
-    height: 1.20,
-    speed_limit: 0.15,
-    description: 'Lối đi huyết mạch nối bàn lab và trạm sạc, robot cấm dừng đỗ.',
-  },
-];
-
 // Mau va mau sac chuan cho cac loai Vung Chuc Nang
 export const ZONE_TEMPLATES = [
   {
@@ -238,16 +203,19 @@ export const ZONE_TEMPLATES = [
   },
 ];
 
-// Khung vat can hinh hoc chinh de ve vector min hoa (loai bo gai goc loi lom tu SLAM)
-export const LAB_GEOMETRIC_OBSTACLES = [
-  { id: 'center_partition', x: 2.05, y: -0.75, width: 0.70, height: 1.35, label: 'Phân Vùng Trung Tâm' },
-  { id: 'desk_top_left', x: 0.60, y: 0.55, width: 0.45, height: 0.45, label: 'Bàn Kỹ Thuật' },
-  { id: 'pillar_mid_left', x: 1.10, y: -0.40, width: 0.40, height: 0.40, label: 'Cột Kỹ Thuật' },
-  { id: 'pillar_bot_left', x: 0.35, y: -1.30, width: 0.40, height: 0.40, label: 'Kệ Thiết Bị' },
-];
+const ROOM_ZONE = {
+  type: 'ROOM',
+  badge: 'Phòng',
+  color: '#6366F1',
+  bgColor: 'rgba(99, 102, 241, 0.16)',
+};
+
+const zoneTemplate = (type) => type === ROOM_ZONE.type
+  ? ROOM_ZONE
+  : ZONE_TEMPLATES.find((template) => template.type === type) || ZONE_TEMPLATES[2];
 
 // config.view (tuy chon) = zoom/keo map (physicalMapView.js); khong co = "vua khung" nhu cu.
-export const transformWorldToCanvas = (worldX, worldY, canvasWidth, canvasHeight, config = LAYOUT2_CONFIG) => {
+export const transformWorldToCanvas = (worldX, worldY, canvasWidth, canvasHeight, config = DEFAULT_MAP_CONFIG) => {
   const { scale, offsetX, offsetY } = mapFrame(canvasWidth, canvasHeight, config);
 
   const relX = worldX - config.originX;
@@ -259,7 +227,7 @@ export const transformWorldToCanvas = (worldX, worldY, canvasWidth, canvasHeight
   return { x: px, y: py, scale };
 };
 
-export const transformCanvasToWorld = (canvasX, canvasY, canvasWidth, canvasHeight, config = LAYOUT2_CONFIG) => {
+export const transformCanvasToWorld = (canvasX, canvasY, canvasWidth, canvasHeight, config = DEFAULT_MAP_CONFIG) => {
   const { scale, offsetX, offsetY } = mapFrame(canvasWidth, canvasHeight, config);
 
   const relX = (canvasX - offsetX) / scale;
@@ -269,6 +237,14 @@ export const transformCanvasToWorld = (canvasX, canvasY, canvasWidth, canvasHeig
   const worldY = relY + config.originY;
 
   return { worldX, worldY, scale };
+};
+
+const mapPointerPosition = (event, canvas, rotationRadians) => {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const x = (event.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (event.clientY - rect.top) * (canvas.height / rect.height);
+  return rotateCanvasPoint(x, y, canvas.width, canvas.height, -rotationRadians);
 };
 
 export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, initialRoute = null, onRouteSaved }) => {
@@ -336,7 +312,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   // Che do ROS 2 (Nav2 tren laptop WSL): trang thai stack, lop costmap, thoi diem gui goal
   const [nav2Runtime, setNav2Runtime] = useState({ mode: 'OFFLINE', activeMap: null });
   const [isStartingNav2, setIsStartingNav2] = useState(false);
-  const [showCostmap, setShowCostmap] = useState(true);
+  const [showCostmap, setShowCostmap] = useState(false);
   const costmapRef = useRef(null); // { canvas, originX, originY, widthM, heightM }
   const [costmapVersion, setCostmapVersion] = useState(0);
   const lastGoalSentAtRef = useRef(0);
@@ -345,15 +321,23 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   const [speedPercent, setSpeedPercent] = useState(DEFAULT_SAFE_SPEED_PERCENT);
   const [maxLinearSpeed, setMaxLinearSpeed] = useState(DEFAULT_SAFE_LINEAR_SPEED);
   // Danh sach Endpoints (Waypoints) va Zones quan ly thoi gian thuc
-  const [endpoints, setEndpoints] = useState(DEFAULT_LAB_WAYPOINTS);
-  const [zones, setZones] = useState(DEFAULT_LAB_ZONES);
+  const [endpoints, setEndpoints] = useState([]);
+  const [zones, setZones] = useState([]);
+  const orderedZones = useMemo(() => [
+    ...zones.filter((zone) => zone.type === ROOM_ZONE.type),
+    ...zones.filter((zone) => zone.type !== ROOM_ZONE.type),
+  ], [zones]);
   const [routeDraft, setRouteDraft] = useState(() => initialRoute ? JSON.parse(JSON.stringify(initialRoute)) : null);
   const [routeBinding, setRouteBinding] = useState(null);
   const [isPickingRoute, setIsPickingRoute] = useState(false);
+  const [selectedRoutePointId, setSelectedRoutePointId] = useState(null);
+  const [routeInsertBefore, setRouteInsertBefore] = useState(null);
 
   // Che do Ghim nhieu Endpoint truc tiep tren ban do (Click de them)
   const [isAddEndpointMode, setIsAddEndpointMode] = useState(false);
-  const [addEndpointType, setAddEndpointType] = useState('PARK'); // 'CHARGER' | 'PARK'
+  const [addEndpointType, setAddEndpointType] = useState('PARK'); // CHARGER | PARK | WAYPOINT
+  const [addEndpointName, setAddEndpointName] = useState(null);
+  const [guidePointName, setGuidePointName] = useState('');
   const [navigatingEndpointId, setNavigatingEndpointId] = useState(null);
   const [hoveredEndpointId, setHoveredEndpointId] = useState(null);
   const clickStartRef = useRef(null);
@@ -415,38 +399,117 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   const panLastRef = useRef(null); // vi tri chuot lan truoc khi keo map (px canvas)
 
   // Ve vung bang chuot: chon loai vung roi keo hinh chu nhat tren map
-  const [zoneDrawType, setZoneDrawType] = useState(null); // null | 'KEEP_OUT' | 'SPEED_ZONE' | 'NO_STOP'
+  const [zoneDrawType, setZoneDrawType] = useState(null);
   const [zoneDrawShape, setZoneDrawShape] = useState('polygon');
+  const [newRoomName, setNewRoomName] = useState('');
+  const [dirtyRooms, setDirtyRooms] = useState(() => new Map());
+  const roomWritesRef = useRef(new Map());
+  const hasUnsavedMapZones = hasUnsavedZones || dirtyRooms.size > 0;
   const [zoneDraft, setZoneDraft] = useState(null); // { type, a: {x,y}, b: {x,y} } toa do the gioi
 
   // Ban do dang chon (thong so tu .yaml) va anh map (.pgm giai ma thanh canvas)
   const [mapLayouts, setMapLayouts] = useState([]);
-  const [mapConfig, setMapConfig] = useState(LAYOUT2_CONFIG);
+  const [mapConfig, setMapConfig] = useState(DEFAULT_MAP_CONFIG);
+  const [deletingMapId, setDeletingMapId] = useState(null);
+  const [mapAppearances, setMapAppearances] = useState(loadMapAppearances);
+  const [showOriginalMap, setShowOriginalMap] = useState(false);
+  const appearance = { ...DEFAULT_MAP_APPEARANCE, ...mapAppearances[mapConfig.mapId] };
+  const rotationRadians = showOriginalMap ? 0 : (Number(appearance.rotation) || 0) * Math.PI / 180;
+  const updateMapAppearance = (next, fitView = false) => {
+    setMapAppearances((settings) => ({ ...settings, [mapConfig.mapId]: next }));
+    saveMapAppearance(mapConfig.mapId, next);
+    if (fitView || next.rotation !== appearance.rotation || showOriginalMap) setMapView(DEFAULT_VIEW);
+    setShowOriginalMap(false);
+  };
   const followRunningMapOnOpen = useRef(!routeLibraryMode);
   const activeRouteOnMap = activeRoute?.map_id === mapConfig.mapId ? activeRoute : null;
   // Zoom/keo map (lan chuot, keo vung trong / chuot phai, nut goc duoi phai). Doi map => ve "vua khung".
   const [mapView, setMapView] = useState(DEFAULT_VIEW);
-  const viewConfig = useMemo(() => ({ ...mapConfig, view: mapView }), [mapConfig, mapView]);
-  const viewConfigRef = useRef(viewConfig);
-  viewConfigRef.current = viewConfig;
   useEffect(() => {
     setMapView(DEFAULT_VIEW);
+    setShowOriginalMap(false);
     setZoneDrawType(null);
     setZoneDraft(null);
+    setNewRoomName('');
+    setDirtyRooms(new Map());
     setDragState(null);
     setSelectedZoneVertex(null);
     setZoneEdgeHover(null);
     zoneEditRef.current = null;
     clickStartRef.current = null;
   }, [mapConfig.mapId]);
+  const [loadedMapImage, setLoadedMapImage] = useState(null);
+  const mapImage = loadedMapImage?.mapId === mapConfig.mapId ? loadedMapImage.image : null;
+  const mapPixels = useMemo(() => mapImage?.getContext?.('2d')?.getImageData(0, 0, mapImage.width, mapImage.height), [mapImage]);
+  const validateRoutePoint = useCallback((point, clearance) => {
+    if (![Number(point.x), Number(point.y)].every(Number.isFinite)) return 'Tọa độ không hợp lệ.';
+    const restricted = zones.find((zone) => routeKeepoutOverlap([point], zone)
+      || (zone.type === 'NO_STOP' && isPointInZone(point.x, point.y, zone)));
+    if (restricted) return `Điểm tuyến nằm trong hoặc sát vùng “${restricted.name || restricted.id}”.`;
+    return routePointWallViolation(point, mapConfig, mapPixels, clearance);
+  }, [zones, mapConfig, mapPixels]);
+  const validateRouteLeg = useCallback((a, b) => {
+    const zone = zones.find((candidate) => routeKeepoutOverlap([a, b], candidate));
+    if (zone) return `Đường nối chạm vùng cấm “${zone.name || zone.id}”. Thêm điểm trung gian để đi vòng.`;
+    return routeLegWallViolation(a, b, mapConfig, mapPixels);
+  }, [zones, mapConfig, mapPixels]);
+  const draftRoute = routeDraft?.execution_config?.route;
+  const selectedRoutePointIndex = draftRoute?.map_id === mapConfig.mapId
+    ? draftRoute.points.findIndex((point) => point.id === selectedRoutePointId) : -1;
+  const invalidRoutePoints = useMemo(() => {
+    if (draftRoute?.map_id !== mapConfig.mapId || !mapPixels) return [];
+    return draftRoute.points.flatMap((point, index) => {
+      const error = validateRoutePoint(point);
+      return error ? [{ index, error }] : [];
+    });
+  }, [draftRoute, mapConfig.mapId, mapPixels, validateRoutePoint]);
+  const invalidRouteLegs = useMemo(() => {
+    if (draftRoute?.map_id !== mapConfig.mapId || !mapPixels) return [];
+    return draftRoute.points.slice(1).flatMap((point, index) => {
+      const error = validateRouteLeg(draftRoute.points[index], point);
+      return error ? [{ index, error }] : [];
+    });
+  }, [draftRoute, mapConfig.mapId, mapPixels, validateRouteLeg]);
+  const firstInvalidPoint = invalidRoutePoints[0];
+  const firstInvalidLeg = invalidRouteLegs[0];
+  const routeIssue = firstInvalidPoint
+    ? `Điểm ${firstInvalidPoint.index + 1} · ${firstInvalidPoint.error}`
+    : firstInvalidLeg ? `Chặng ${firstInvalidLeg.index + 1}–${firstInvalidLeg.index + 2} · ${firstInvalidLeg.error}` : '';
+  const displayPixels = useMemo(() => {
+    if (mapPixels || !mapImage) return mapPixels;
+    // The PNG fallback is for display. Route validation uses the saved occupancy grid.
+    const canvas = document.createElement('canvas');
+    canvas.width = mapImage.naturalWidth;
+    canvas.height = mapImage.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.drawImage(mapImage, 0, 0);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  }, [mapImage, mapPixels]);
+  const scannedRows = useMemo(() => displayPixels ? getScannedRows(displayPixels, mapConfig) : null, [displayPixels, mapConfig]);
+  const scannedBounds = useMemo(() => rotationRadians
+    ? getRotatedScanBounds(scannedRows, mapConfig.widthMeters, mapConfig.heightMeters, rotationRadians) : null,
+  [scannedRows, mapConfig, rotationRadians]);
+  const viewGeometry = useMemo(() => ({ ...mapConfig, rotationRadians, scannedBounds }), [mapConfig, rotationRadians, scannedBounds]);
+  const viewConfig = useMemo(() => ({ ...viewGeometry, view: mapView }), [viewGeometry, mapView]);
+  const viewConfigRef = useRef(viewConfig);
+  viewConfigRef.current = viewConfig;
   useEffect(() => {
-    setMapView((v) => clampView(v, canvasSize.width, canvasSize.height, mapConfig));
-  }, [canvasSize, mapConfig]);
+    setMapView((v) => clampView(v, canvasSize.width, canvasSize.height, viewGeometry));
+  }, [canvasSize, viewGeometry]);
   const zoomMapBy = (factor) =>
-    setMapView((v) => zoomViewAt(v, factor, canvasSize.width / 2, canvasSize.height / 2, canvasSize.width, canvasSize.height, mapConfig));
-  const [mapImage, setMapImage] = useState(null);
-  const mapPixels = useMemo(() => mapImage?.getContext('2d').getImageData(0, 0, mapImage.width, mapImage.height), [mapImage]);
-  const isLegacyMap = mapConfig.mapId === LAYOUT2_CONFIG.mapId;
+    setMapView((v) => zoomViewAt(v, factor, canvasSize.width / 2, canvasSize.height / 2, canvasSize.width, canvasSize.height, viewGeometry));
+  const { filterNoise, smoothWalls, hideUnknown, schematic } = appearance;
+  const hideRasterUnknown = hideUnknown || Boolean(scannedBounds);
+  const showSchematic = Boolean(displayPixels) && schematic && !showOriginalMap;
+  const mapSchematic = useMemo(() => {
+    if (!showSchematic) return null;
+    return makeMapSchematic(displayPixels, mapConfig, { filterNoise, smoothWalls });
+  }, [showSchematic, displayPixels, mapConfig, filterNoise, smoothWalls]);
+  const displayMapImage = useMemo(() => {
+    if (showSchematic) return null;
+    if (!displayPixels || showOriginalMap || (!filterNoise && !smoothWalls && !hideRasterUnknown)) return mapImage;
+    return makeMapDisplayCanvas(displayPixels, mapConfig, { filterNoise, smoothWalls, hideUnknown: hideRasterUnknown });
+  }, [showSchematic, displayPixels, showOriginalMap, mapImage, mapConfig, filterNoise, smoothWalls, hideRasterUnknown]);
   const navigationMapReady = isRosConnected && nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId;
   const managerLoc = localizationFromManager(locManager.msg, locManager.at);
   const isLocalized = managerLoc.fresh ? managerLoc.localized : localizationReady;
@@ -461,8 +524,10 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         if (!isMounted) return;
         setMapLayouts(layouts);
         const storedId = initialRoute?.execution_config?.route?.map_id || localStorage.getItem(SELECTED_MAP_STORAGE_KEY);
-        const stored = layouts.find((m) => m.map_id === storedId);
-        if (stored) setMapConfig(layoutToMapConfig(stored));
+        const selected = layouts.find((m) => m.map_id === storedId)
+          || layouts.find((m) => isDefaultPhysicalMap(m.map_id))
+          || layouts[0];
+        if (selected) setMapConfig(layoutToMapConfig(selected));
       })
       .catch((err) => console.warn('[AdminPhysicalMapTab] Failed to list map layouts:', err));
     return () => {
@@ -478,22 +543,12 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     setMapConfig((current) => current.mapId === layout.map_id ? current : layoutToMapConfig(layout));
   }, [activeRoute?.map_id, mapLayouts]);
 
-  const handleSelectMap = (mapId) => {
+  const applyMapSelection = (config) => {
     followRunningMapOnOpen.current = false;
-    if (mapId === mapConfig.mapId) return;
-    if (
-      (hasUnsavedEndpoints || hasUnsavedZones || routeDraft) &&
-      !window.confirm('Điểm mốc / vùng của map hiện tại chưa lưu. Vẫn chuyển map và bỏ thay đổi?')
-    ) {
-      return;
-    }
-    const layout = mapLayouts.find((m) => m.map_id === mapId);
-    if (!layout) return;
-    localStorage.setItem(SELECTED_MAP_STORAGE_KEY, mapId);
-    if (!routeLibraryMode) handleStop();
+    localStorage.setItem(SELECTED_MAP_STORAGE_KEY, config.mapId);
     localizationRef.current = { mapId: null, requestedAt: 0, confirmed: false };
     setLocalizationReady(false);
-    setMapConfig(layoutToMapConfig(layout));
+    setMapConfig(config);
     setRouteDraft(null);
     setIsPickingRoute(false);
     setSelectedEndpoint(null);
@@ -506,57 +561,78 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     dirtyEndpointsRef.current.clear();
     setHasUnsavedEndpoints(false);
     setHasUnsavedZones(false);
+  };
+
+  const handleSelectMap = (mapId) => {
+    followRunningMapOnOpen.current = false;
+    if (mapId === mapConfig.mapId) return;
+    if (
+      (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft) &&
+      !window.confirm('Điểm mốc / vùng của map hiện tại chưa lưu. Vẫn chuyển map và bỏ thay đổi?')
+    ) {
+      return;
+    }
+    const layout = mapLayouts.find((m) => m.map_id === mapId);
+    if (!layout) return;
+    if (!routeLibraryMode) handleStop();
+    applyMapSelection(layoutToMapConfig(layout));
     setNavStatus(`Đã chuyển sang bản đồ "${layout.name}"`);
+  };
+
+  const mapDeleteBlockedReason = (mapId) => {
+    if (isDefaultPhysicalMap(mapId)) return 'Bản đồ mặc định';
+    if (nav2Runtime.activeMap === mapId && ['NAVIGATION', 'STARTING'].includes(nav2Runtime.mode)) {
+      return 'Bản đồ đang sử dụng';
+    }
+    return '';
+  };
+
+  const handleDeleteMap = async ({ map_id: mapId, name }) => {
+    if (deletingMapId || mapDeleteBlockedReason(mapId)) return;
+    const viewingMap = mapId === mapConfig.mapId;
+    const unsaved = viewingMap && (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft);
+    const warning = unsaved ? '\n\nCác thay đổi chưa lưu trên bản đồ này sẽ bị bỏ.' : '';
+    if (!window.confirm(`Xóa bản đồ "${name}" khỏi danh sách đã lưu?${warning}`)) return;
+
+    setDeletingMapId(mapId);
+    try {
+      await deleteSavedMapFile(mapId);
+      const remaining = mapLayouts.filter((layout) => layout.map_id !== mapId);
+      setMapLayouts(remaining);
+      if (viewingMap) {
+        const fallback = remaining.find((layout) => layout.map_id === nav2Runtime.activeMap)
+          || remaining.find((layout) => isDefaultPhysicalMap(layout.map_id))
+          || remaining[0];
+        applyMapSelection(fallback ? layoutToMapConfig(fallback) : DEFAULT_MAP_CONFIG);
+      }
+      setNavStatus(`Đã xóa bản đồ "${name}"`);
+    } catch (error) {
+      setNavStatus(error.message);
+    } finally {
+      setDeletingMapId(null);
+    }
   };
 
   // Nap anh map + diem moc / vung cua map dang chon
   useEffect(() => {
     let isMounted = true;
     const mapId = mapConfig.mapId;
-    const isLegacy = mapId === LAYOUT2_CONFIG.mapId;
-    setMapImage(null);
-    setEndpoints(isLegacy ? DEFAULT_LAB_WAYPOINTS : []);
-    setZones(isLegacy ? DEFAULT_LAB_ZONES : []);
+    setLoadedMapImage(null);
+    setEndpoints([]);
+    setZones([]);
 
     fetchMapLayoutImage(mapId)
       .then((img) => {
-        if (isMounted) setMapImage(img);
+        if (isMounted) setLoadedMapImage({ mapId, image: img });
       })
       .catch((err) => {
         console.warn(`[AdminPhysicalMapTab] Failed to load map image "${mapId}":`, err);
-        if (!isLegacy) return;
-        // Du phong khi backend chua chay: anh tinh layout2.png trong frontend/public
-        const img = new Image();
-        img.src = '/maps/layout2.png';
-        img.onload = () => {
-          if (isMounted) setMapImage(img);
-        };
       });
 
     const loadData = async () => {
-      if (isLegacy) {
-        try {
-          // Diem moc mac dinh di kem layout2.json
-          const res = await fetch('/maps/layout2.json');
-          if (res.ok) {
-            const data = await res.json();
-            if (isMounted && Array.isArray(data.waypoints) && data.waypoints.length > 0) {
-              setEndpoints(data.waypoints);
-            }
-            if (isMounted && Array.isArray(data.zones) && data.zones.length > 0) {
-              setZones(data.zones);
-            }
-          }
-        } catch (err) {
-          console.warn('[AdminPhysicalMapTab] Failed to fetch /maps/layout2.json:', err);
-        }
-      }
-
-      // Dong bo tu CSDL, chi lay diem / vung thuoc map dang chon.
-      // layout2 giu mac dinh neu CSDL rong; map moi thi danh sach rong la dung.
       try {
         const dbWps = await fetchWaypoints(mapId);
-        if (isMounted && Array.isArray(dbWps) && (dbWps.length > 0 || !isLegacy)) {
+        if (isMounted && Array.isArray(dbWps)) {
           setEndpoints(dbWps);
         }
       } catch (e) {
@@ -565,7 +641,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
       try {
         const dbZones = await fetchZones(mapId);
-        if (isMounted && Array.isArray(dbZones) && (dbZones.length > 0 || !isLegacy)) {
+        if (isMounted && Array.isArray(dbZones)) {
           setZones(dbZones.map((zone) => zone.type === 'SLOW_SPEED' ? { ...zone, type: 'SPEED_ZONE' } : zone));
         }
       } catch (e) {
@@ -978,7 +1054,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     window.alert(message);
   };
 
-  const handleAddEndpoint = (type = 'PARK', customCoords = null) => {
+  const handleAddEndpoint = (type = 'PARK', customCoords = null, name = null) => {
     const tmpl = getEndpointTemplateInfo(type);
     const count = endpoints.length + 1;
     const typeLabel = type === 'CHARGER' ? 'Trạm Sạc' : type === 'PARK' ? 'Điểm Đỗ' : 'Điểm Mốc';
@@ -991,7 +1067,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     }
     const newEp = {
       id: `wp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      name: `${typeLabel} #${count}`,
+      name: name || `${typeLabel} #${count}`,
       type,
       x: Number(spot.x.toFixed(2)),
       y: Number(spot.y.toFixed(2)),
@@ -1010,6 +1086,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     if (rosClientRef.current?.isConnected) {
       rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(nextList));
     }
+    return newEp;
   };
 
   const handleNavigateToEndpoint = (ep) => {
@@ -1138,11 +1215,42 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       rosClientRef.current.publish('/hotel_zones', 'std_msgs/String', createZoneSyncMsg(saved));
     }
     if (pi5WsRef.current?.readyState === WebSocket.OPEN) {
-      pi5WsRef.current.send(JSON.stringify({ type: 'SYNC_ZONES', zones: saved }));
+      pi5WsRef.current.send(JSON.stringify({ type: 'SYNC_ZONES', zones: saved.filter((zone) => zone.type !== ROOM_ZONE.type) }));
     }
   }).catch((err) => console.warn('Chưa đồng bộ được vùng đã lưu:', err.message));
 
+  const queueRoomWrite = (roomId, write) => {
+    // Keep a room's edits and deletion in order even when the network is slow.
+    const writes = roomWritesRef.current;
+    const next = (writes.get(roomId) || Promise.resolve()).catch(() => {}).then(write);
+    writes.set(roomId, next);
+    return next.finally(() => {
+      if (writes.get(roomId) === next) writes.delete(roomId);
+    });
+  };
+
+  const saveRoom = async (room) => {
+    const name = room.name.trim();
+    if (!name) throw new Error('Nhập tên cho phòng trước khi lưu.');
+    await queueRoomWrite(room.id, () => saveZone({ ...room, name }));
+    setDirtyRooms((current) => {
+      if (current.get(room.id) !== room) return current;
+      const next = new Map(current);
+      next.delete(room.id);
+      return next;
+    });
+  };
+
   const persistZone = (zone, prefix, previousZone = null) => {
+    if (zone.type === ROOM_ZONE.type) {
+      setDirtyRooms((current) => new Map(current).set(zone.id, zone));
+      saveRoom(zone).then(() => {
+        if (viewConfigRef.current.mapId === zone.map_id) setNavStatus(prefix);
+      }).catch((err) => {
+        if (viewConfigRef.current.mapId === zone.map_id) setNavStatus(`Chưa lưu được phòng “${zone.name}”: ${err.message}`);
+      });
+      return;
+    }
     saveZone({ ...zone, map_id: mapConfig.mapId })
       .then(() => Promise.all([publishSavedZones(), refreshNav2Keepout(prefix)]))
       .catch((err) => {
@@ -1160,7 +1268,10 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
   // rect = { x, y, width, height } (vung ve bang chuot); khong co thi dat 1x1 m giua map.
   const handleAddZone = (type = 'KEEP_OUT', rect = null) => {
-    const tmpl = ZONE_TEMPLATES.find((t) => t.type === type) || ZONE_TEMPLATES[0];
+    const isRoom = type === ROOM_ZONE.type;
+    const roomName = newRoomName.trim();
+    if (isRoom && !roomName) return false;
+    const tmpl = zoneTemplate(type);
     const count = zones.length + 1;
     const prefix = type === 'KEEP_OUT' ? 'Cấm Vào' : type === 'SPEED_ZONE' ? 'Giới Hạn Tốc Độ' : 'Cấm Dừng';
     const geometry = rect || {
@@ -1170,8 +1281,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       height: 1.0,
     };
     const newZone = {
-      id: `zone-${Date.now().toString(36)}`,
-      name: `${prefix} #${count}`,
+      id: `zone-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: isRoom ? roomName : `${prefix} #${count}`,
       type,
       ...geometry,
       speed_limit: tmpl.defaultSpeed,
@@ -1188,7 +1299,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     setSelectedZone(newZone);
     setSelectedEndpoint(null);
     openPanelSection('ZONES');
-    persistZone(newZone, `Đã tạo vùng "${newZone.name}" (${newZone.width} x ${newZone.height} m)`);
+    if (isRoom) setNewRoomName('');
+    persistZone(newZone, `Đã lưu ${isRoom ? 'phòng' : 'vùng'} “${newZone.name}” (${newZone.width} × ${newZone.height} m)`);
     return true;
   };
 
@@ -1227,7 +1339,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
   const toggleZoneDraw = (type) => {
     setZoneDraft(null);
-    setZoneDrawType((cur) => (cur === type ? null : type));
+    setZoneDrawType((cur) => (cur === type && type !== ROOM_ZONE.type ? null : type));
     setShowZones(true);
     setIsAddEndpointMode(false);
     setIsPoseSetMode(false);
@@ -1237,8 +1349,9 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     closePopup();
   };
 
-  const startPointPlacement = (type) => {
+  const startPointPlacement = (type, name = null) => {
     setAddEndpointType(type);
+    setAddEndpointName(name);
     setIsAddEndpointMode(true);
     setShowEndpoints(true);
     setIsPoseSetMode(false);
@@ -1268,7 +1381,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     setSelectedZone(updated);
     const nextList = zones.map((z) => (z.id === updated.id ? updated : z));
     setZones(nextList);
-    setHasUnsavedZones(true);
+    if (updated.type === ROOM_ZONE.type) {
+      setDirtyRooms((current) => new Map(current).set(updated.id, updated));
+    } else {
+      setHasUnsavedZones(true);
+    }
 
     return true;
   };
@@ -1294,24 +1411,54 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     if (!isZoneSpeedValid) return;
     setIsSavingZones(true);
     let savedAny = false;
+    const roomSaves = Promise.allSettled([...dirtyRooms.values()].map(saveRoom));
     try {
-      for (const z of zones) {
-        await saveZone({ ...z, map_id: mapConfig.mapId });
-        savedAny = true;
+      if (hasUnsavedZones) {
+        for (const z of zones.filter((zone) => zone.type !== ROOM_ZONE.type)) {
+          await saveZone({ ...z, map_id: mapConfig.mapId });
+          savedAny = true;
+        }
+        setHasUnsavedZones(false);
+        await Promise.all([publishSavedZones(), refreshNav2Keepout('Đã lưu vùng chức năng')]);
       }
-      setHasUnsavedZones(false);
-      await Promise.all([publishSavedZones(), refreshNav2Keepout('Đã lưu vùng chức năng')]);
     } catch (err) {
       console.warn('[AdminPhysicalMapTab] Failed to save zones:', err);
       if (savedAny) await Promise.all([publishSavedZones(), refreshNav2Keepout('Đã đồng bộ các vùng lưu thành công')]);
       rejectZoneRule(err.message);
     } finally {
+      const results = await roomSaves;
+      const failure = results.find((result) => result.status === 'rejected');
+      if (viewConfigRef.current.mapId === mapConfig.mapId) {
+        if (failure) rejectZoneRule(`Chưa lưu được phòng: ${failure.reason.message}`);
+        else if (results.length && !hasUnsavedZones) setNavStatus('Đã lưu tên và vùng phòng.');
+      }
       setIsSavingZones(false);
     }
   };
 
   const handleDeleteZone = (id) => {
     const target = zones.find((z) => z.id === id);
+    if (target?.type === ROOM_ZONE.type) {
+      const dirtyRoom = dirtyRooms.get(id);
+      setZones((current) => current.filter((zone) => zone.id !== id));
+      setSelectedZone((current) => current?.id === id ? null : current);
+      setDirtyRooms((current) => {
+        const next = new Map(current);
+        next.delete(id);
+        return next;
+      });
+      queueRoomWrite(id, () => deleteZone(id).catch((err) => {
+        if (err.status !== 404) throw err;
+      })).then(() => {
+        if (viewConfigRef.current.mapId === target.map_id) setNavStatus(`Đã xóa phòng “${target.name}”`);
+      }).catch((err) => {
+        if (viewConfigRef.current.mapId !== target.map_id) return;
+        setZones((current) => current.some((zone) => zone.id === id) ? current : [...current, target]);
+        if (dirtyRoom) setDirtyRooms((current) => new Map(current).set(id, dirtyRoom));
+        rejectZoneRule(`Chưa xóa được phòng “${target.name}”: ${err.message}`);
+      });
+      return;
+    }
     const nextList = zones.filter((z) => z.id !== id);
     setZones(nextList);
     if (selectedZone?.id === id) {
@@ -1345,25 +1492,44 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     ctx.imageSmoothingQuality = 'high';
 
     // 1. Xoa canvas voi mau nen Slate hien dai
-    ctx.fillStyle = '#0F172A';
+    ctx.fillStyle = mapSchematic ? '#EAF0F5' : '#0F172A';
     ctx.fillRect(0, 0, width, height);
+
+    const frame = mapFrame(width, height, viewConfig);
+    const { scale, offsetX, offsetY, roomW, roomH, displayBounds } = frame;
+    if (scannedBounds && !hideUnknown) {
+      // Paint the backing in screen coordinates so it stays upright when the layers rotate.
+      const padding = 8;
+      ctx.fillStyle = mapSchematic ? '#D6E0E9' : '#C9CDD4';
+      ctx.fillRect(displayBounds.x - padding, displayBounds.y - padding,
+        displayBounds.width + padding * 2, displayBounds.height + padding * 2);
+    }
+
+    // Rotate the background and all map overlays as one view. Pointer events invert this transform.
+    ctx.save();
+    if (rotationRadians) {
+      ctx.translate(width / 2, height / 2);
+      ctx.rotate(rotationRadians);
+      ctx.translate(-width / 2, -height / 2);
+    }
 
     // 2. Tinh toan padding va ti le thu phong
     // (cung cong thuc voi worldToCanvas, gom ca zoom/keo map)
-    const { scale, offsetX, offsetY, roomW, roomH } = mapFrame(width, height, viewConfig);
-
-    // Nen phong Lab
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(offsetX, offsetY, roomW, roomH);
-
-    // 3. Render Ban do SLAM cua map dang chon
-    if (mapImage) {
-      ctx.save();
-      ctx.globalAlpha = 0.95;
-      // Phong to (moi o >= 3 px): ve o luoi sac net thay vi lam mo
-      if (scale * (mapConfig.resolution || 0.05) >= 3) ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(mapImage, offsetX, offsetY, roomW, roomH);
-      ctx.restore();
+    if (mapSchematic) {
+      drawMapSchematic(ctx, mapSchematic, frame, hideRasterUnknown);
+    } else {
+      if (!scannedBounds) {
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(offsetX, offsetY, roomW, roomH);
+      }
+      if (displayMapImage) {
+        ctx.save();
+        ctx.globalAlpha = 0.95;
+        // Phong to (moi o >= 3 px): ve o luoi sac net thay vi lam mo
+        if (scale * (mapConfig.resolution || 0.05) >= 3) ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(displayMapImage, offsetX, offsetY, roomW, roomH);
+        ctx.restore();
+      }
     }
 
     // 3b. Lop costmap Nav2 (che do ROS 2): do = vat can/vung cam, cam = vung noi an toan
@@ -1377,32 +1543,39 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       ctx.restore();
     }
 
-    // Luoi toa do 0.5m
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= mapConfig.widthMeters; x += 0.5) {
-      const px = offsetX + x * scale;
-      ctx.beginPath();
-      ctx.moveTo(px, offsetY);
-      ctx.lineTo(px, offsetY + roomH);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= mapConfig.heightMeters; y += 0.5) {
-      const py = offsetY + y * scale;
-      ctx.beginPath();
-      ctx.moveTo(offsetX, py);
-      ctx.lineTo(offsetX + roomW, py);
-      ctx.stroke();
+    if (!mapSchematic && !scannedBounds) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= mapConfig.widthMeters; x += 0.5) {
+        const px = offsetX + x * scale;
+        ctx.beginPath();
+        ctx.moveTo(px, offsetY);
+        ctx.lineTo(px, offsetY + roomH);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= mapConfig.heightMeters; y += 0.5) {
+        const py = offsetY + y * scale;
+        ctx.beginPath();
+        ctx.moveTo(offsetX, py);
+        ctx.lineTo(offsetX + roomW, py);
+        ctx.stroke();
+      }
     }
 
+    const schematicLabels = [];
     // 4. VE CAC VUNG CHUC NANG (ZONES: KEEP-OUT, SPEED-ZONE, NO-STOP)
-    if (showZones && zones.length > 0) {
-      for (const zone of zones) {
+    if (showZones) {
+      for (const zone of orderedZones) {
         const isSelected = selectedZone?.id === zone.id;
+        const isRoom = zone.type === ROOM_ZONE.type;
+        const template = zoneTemplate(zone.type);
+        const annotation = mapSchematic && SCHEMATIC_ANNOTATIONS[zone.type];
+        const color = annotation?.color || template.color;
+        const fill = annotation ? `${color}25` : template.bgColor;
         if (isPolygonZone(zone)) {
-          drawPolygonZone(ctx, zone.vertices.map((p) => worldToCanvas(p.x, p.y, width, height)), {
-            color: zone.type === 'KEEP_OUT' ? '#EF4444' : zone.type === 'SPEED_ZONE' ? '#F59E0B' : '#FB7185',
-            label: zone.name, selected: isSelected,
+          const points = zone.vertices.map((p) => worldToCanvas(p.x, p.y, width, height));
+          drawPolygonZone(ctx, points, {
+            color, label: isRoom || annotation ? null : zone.name, selected: isSelected, hatched: !isRoom && (!annotation || zone.type === 'KEEP_OUT'),
             selectedVertex: isSelected ? selectedZoneVertex : null,
             edgeHover: isSelected && zoneEdgeHover?.zoneId === zone.id ? {
               edgeIndex: zoneEdgeHover.edgeIndex,
@@ -1410,6 +1583,13 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
             } : null,
             active: zone.type === 'SPEED_ZONE' && isPointInZone(robotPose.x, robotPose.y, zone),
           });
+          if (isRoom || annotation) {
+            const anchor = isPointInZone(zone.x, zone.y, zone)
+              ? worldToCanvas(zone.x, zone.y, width, height)
+              : points.reduce((top, point) => point.y < top.y ? point : top);
+            if (annotation) drawSchematicLabel(ctx, anchor, zone.name, zone.type, rotationRadians, schematicLabels, isRoom ? 0 : -12);
+            else drawRoomLabel(ctx, anchor, zone.name, color);
+          }
           continue;
         }
         const halfW = (Number(zone.width) || 1.0) / 2;
@@ -1428,12 +1608,6 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
         const isKeepOut = zone.type === 'KEEP_OUT';
         const isSpeed = zone.type === 'SPEED_ZONE';
-        const color = isKeepOut ? '#EF4444' : isSpeed ? '#F59E0B' : '#FB7185';
-        const fill = isKeepOut
-          ? 'rgba(239, 68, 68, 0.16)'
-          : isSpeed
-            ? 'rgba(245, 158, 11, 0.16)'
-            : 'rgba(244, 63, 94, 0.16)';
 
         // Nen vung. Xe dang trong vung giam toc => sang len + vien phat sang (de khan gia thay)
         const robotInsideSpeedZone = isSpeed && isPointInZone(robotPose.x, robotPose.y, zone);
@@ -1450,29 +1624,31 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         }
 
         // Pattern soc chéo
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(tl.x, tl.y, zw, zh);
-        ctx.clip();
-        ctx.strokeStyle = isKeepOut
-          ? 'rgba(239, 68, 68, 0.28)'
-          : isSpeed
-            ? 'rgba(245, 158, 11, 0.28)'
-            : 'rgba(244, 63, 94, 0.28)';
-        ctx.lineWidth = 1.2;
-        for (let i = -zh; i <= zw; i += 12) {
+        if (!isRoom && (!annotation || isKeepOut)) {
+          ctx.save();
           ctx.beginPath();
-          ctx.moveTo(tl.x + i, tl.y);
-          ctx.lineTo(tl.x + i + zh, tl.y + zh);
-          ctx.stroke();
+          ctx.rect(tl.x, tl.y, zw, zh);
+          ctx.clip();
+          ctx.strokeStyle = isKeepOut
+            ? 'rgba(239, 68, 68, 0.28)'
+            : isSpeed
+              ? 'rgba(245, 158, 11, 0.28)'
+              : 'rgba(244, 63, 94, 0.28)';
+          ctx.lineWidth = 1.2;
+          for (let i = -zh; i <= zw; i += 12) {
+            ctx.beginPath();
+            ctx.moveTo(tl.x + i, tl.y);
+            ctx.lineTo(tl.x + i + zh, tl.y + zh);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
-        ctx.restore();
 
         // Vien bao net dut
         ctx.save();
         ctx.strokeStyle = isSelected ? '#FFFFFF' : color;
         ctx.lineWidth = isSelected ? 2.2 : 1.2;
-        ctx.setLineDash(isKeepOut ? [6, 4] : isSpeed ? [5, 3] : [4, 3]);
+        ctx.setLineDash(isRoom ? [] : isKeepOut ? [6, 4] : isSpeed ? [5, 3] : [4, 3]);
         ctx.strokeRect(tl.x, tl.y, zw, zh);
         ctx.restore();
 
@@ -1502,6 +1678,13 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
           ctx.fillText('↻', 0, tl.y - 23);
         }
 
+        if (isRoom || annotation) {
+          ctx.restore();
+          if (annotation) drawSchematicLabel(ctx, center, zone.name, zone.type, rotationRadians, schematicLabels, isRoom ? 0 : -12);
+          else drawRoomLabel(ctx, center, zone.name, color);
+          continue;
+        }
+
         // Nhãn tên vùng nhỏ gọn tinh tế
         const labelText = zone.name || (isKeepOut ? 'CẤM VÀO' : isSpeed ? `${zone.speed_limit}m/s` : 'CẤM DỪNG');
         ctx.fillStyle = isSelected ? '#0F172A' : 'rgba(15, 23, 42, 0.85)';
@@ -1522,14 +1705,14 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     // 4b. Vung dang ve bang chuot (chua tha): khung net dut + kich thuoc
     if (zoneDraft?.vertices) {
       drawPolygonZone(ctx, zoneDraft.vertices.map((p) => worldToCanvas(p.x, p.y, width, height)), {
-        color: ZONE_TEMPLATES.find((t) => t.type === zoneDraft.type)?.color || '#22D3EE', draft: true,
+        color: zoneTemplate(zoneDraft.type).color, draft: true,
         hover: zoneDraft.cursor && worldToCanvas(zoneDraft.cursor.x, zoneDraft.cursor.y, width, height),
       });
     } else if (zoneDraft) {
       const { a, b } = zoneDraft;
       const tl = worldToCanvas(Math.min(a.x, b.x), Math.max(a.y, b.y), width, height);
       const br = worldToCanvas(Math.max(a.x, b.x), Math.min(a.y, b.y), width, height);
-      const tmpl = ZONE_TEMPLATES.find((t) => t.type === zoneDraft.type) || ZONE_TEMPLATES[0];
+      const tmpl = zoneTemplate(zoneDraft.type);
       ctx.save();
       ctx.fillStyle = tmpl.bgColor;
       ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
@@ -1580,7 +1763,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       }
     }
 
-    // 7. Ve cac Diem Moc Endpoints (Waypoints tu layout2.json)
+    // 7. Ve cac diem moc cua ban do
     if (showEndpoints && endpoints.length > 0) {
       for (const ep of endpoints) {
         const { x: wpx, y: wpy } = worldToCanvas(ep.x, ep.y, width, height);
@@ -1591,7 +1774,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
           (navigatingEndpointId === ep.id ||
             (selectedGoal && Math.hypot(ep.x - selectedGoal.x, ep.y - selectedGoal.y) < 0.15));
         const tmpl = getEndpointTemplateInfo(ep.type);
-        const epColor = tmpl.color || ep.color || '#3B82F6';
+        const epColor = (mapSchematic && SCHEMATIC_ANNOTATIONS[tmpl.type]?.color) || tmpl.color || ep.color || '#3B82F6';
 
         // Endpoint sat vat can (< 25 cm): ve vong quay dau mau vang => xe toi do khong xoay duoc
         const epClearance = obstacleClearanceAt(navigationRef.current.costmap, ep.x, ep.y, TURN_CLEARANCE_M);
@@ -1609,7 +1792,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
           ctx.setLineDash([]);
           ctx.font = 'bold 9px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillStyle = '#FBBF24';
+          ctx.fillStyle = mapSchematic ? '#895209' : '#FBBF24';
           ctx.fillText(`⚠ sát vật ${Math.round(epClearance * 100)}cm`, wpx, wpy + 26);
           ctx.restore();
         }
@@ -1637,6 +1820,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
           ctx.setLineDash([3, 2]);
           ctx.stroke();
           ctx.setLineDash([]);
+        }
+
+        if (mapSchematic) {
+          drawSchematicEndpoint(ctx, { x: wpx, y: wpy }, ep.name, tmpl.type, rotationRadians, schematicLabels, isNavTarget || isHovered || isSelected);
+          continue;
         }
 
         // Diem tron filled
@@ -1704,16 +1892,19 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       ctx.save();
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      ctx.strokeStyle = '#16A34A';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
-      ctx.stroke();
+      if (mapSchematic) drawSchematicRoute(ctx, points, true);
+      else {
+        ctx.strokeStyle = '#16A34A';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
+        ctx.stroke();
+      }
       if (target) {
         ctx.beginPath();
         ctx.arc(target.x, target.y, 7, 0, Math.PI * 2);
-        ctx.fillStyle = '#16A34A';
+        ctx.fillStyle = mapSchematic ? SCHEMATIC_ANNOTATIONS.ROUTE.color : '#16A34A';
         ctx.fill();
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
@@ -1724,8 +1915,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
     const route = routeDraft?.execution_config?.route;
     const routeOnMap = route?.map_id === mapConfig.mapId ? route : null;
-    const routeCanvasPoints = routeOnMap ? routeOnMap.points.map((p) => worldToCanvas(p.x, p.y, width, height)) : [];
-    if (routeCanvasPoints.length > 1) {
+    const routePreview = isPickingRoute && dragState?.type === 'ROUTE_POINT' ? dragState.preview : null;
+    const routePoints = routePreview || routeOnMap?.points || [];
+    const routeCanvasPoints = routePoints.map((p) => worldToCanvas(p.x, p.y, width, height));
+    if (mapSchematic) drawSchematicRoute(ctx, routeCanvasPoints);
+    else if (routeCanvasPoints.length > 1) {
       ctx.save();
       ctx.strokeStyle = '#22D3EE';
       ctx.lineWidth = 3;
@@ -1733,6 +1927,18 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       ctx.beginPath();
       ctx.moveTo(routeCanvasPoints[0].x, routeCanvasPoints[0].y);
       routeCanvasPoints.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (!routePreview && invalidRouteLegs.length) {
+      ctx.save();
+      ctx.strokeStyle = '#E11D48';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      invalidRouteLegs.forEach(({ index }) => {
+        ctx.moveTo(routeCanvasPoints[index].x, routeCanvasPoints[index].y);
+        ctx.lineTo(routeCanvasPoints[index + 1].x, routeCanvasPoints[index + 1].y);
+      });
       ctx.stroke();
       ctx.restore();
     }
@@ -1763,14 +1969,21 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     ctx.translate(rpx, rpy);
     ctx.rotate(-effectiveYaw);
 
-    const robW = 0.33 * scale;
-    const robH = 0.17 * scale;
+    const robW = Math.max(mapSchematic ? 22 : 0, 0.33 * scale);
+    const robH = Math.max(mapSchematic ? 15 : 0, 0.17 * scale);
 
-    ctx.fillStyle = navigationRef.current.poseAt ? '#F59E0B' : '#64748B';
-    ctx.fillRect(-robW / 2, -robH / 2, robW, robH);
+    ctx.fillStyle = navigationRef.current.poseAt ? (mapSchematic ? '#234458' : '#F59E0B') : '#64748B';
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 2;
-    ctx.strokeRect(-robW / 2, -robH / 2, robW, robH);
+    if (mapSchematic) {
+      ctx.beginPath();
+      ctx.roundRect(-robW / 2, -robH / 2, robW, robH, 5);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillRect(-robW / 2, -robH / 2, robW, robH);
+      ctx.strokeRect(-robW / 2, -robH / 2, robW, robH);
+    }
 
     // Mui xe phia truoc (Heading indicator)
     ctx.fillStyle = '#DC2626';
@@ -1788,6 +2001,9 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     ctx.fill();
 
     ctx.restore();
+    if (mapSchematic && navigationRef.current.poseAt) {
+      drawSchematicLabel(ctx, { x: rpx, y: rpy }, 'Robot', 'ROBOT', rotationRadians, schematicLabels, 26);
+    }
 
     // 9b. Vi tri ban dau dang chon (2D Pose Estimate): vong tron + mui ten huong dau xe
     if (poseDraft) {
@@ -1830,22 +2046,23 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       );
     }
 
-    // 10. Toa do truc goc Oxy (0, 0)
-    const { x: opx, y: opy } = worldToCanvas(0.0, 0.0, width, height);
-    ctx.beginPath();
-    ctx.arc(opx, opy, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#10B981';
-    ctx.fill();
-    ctx.fillStyle = '#10B981';
-    ctx.font = 'bold 9px monospace';
-    ctx.fillText('Gốc map (0,0)', opx + 6, opy + 12);
+    if (!mapSchematic) {
+      const { x: opx, y: opy } = worldToCanvas(0.0, 0.0, width, height);
+      ctx.beginPath();
+      ctx.arc(opx, opy, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#10B981';
+      ctx.fill();
+      ctx.font = 'bold 9px monospace';
+      ctx.fillText('Gốc map (0,0)', opx + 6, opy + 12);
+    }
 
     if (routeCanvasPoints.length) {
-      const closed = routeIsClosed(routeOnMap.points);
+      const closed = routeIsClosed(routePoints);
+      const invalidPoints = new Set(invalidRoutePoints.map(({ index }) => index));
       ctx.save();
       ctx.lineWidth = 2;
       routeCanvasPoints.forEach((point, index) => {
-        if (index) {
+        if (index && !mapSchematic) {
           const previous = routeCanvasPoints[index - 1];
           const angle = Math.atan2(point.y - previous.y, point.x - previous.x);
           const x = (point.x + previous.x) / 2, y = (point.y + previous.y) / 2;
@@ -1855,6 +2072,14 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
           ctx.moveTo(x, y); ctx.lineTo(x - 10 * Math.cos(angle + 0.5), y - 10 * Math.sin(angle + 0.5)); ctx.stroke();
         }
         if (closed && index === routeCanvasPoints.length - 1) return;
+        if (!routePreview && invalidPoints.has(index)) {
+          ctx.beginPath(); ctx.arc(point.x, point.y, 16, 0, Math.PI * 2);
+          ctx.strokeStyle = '#E11D48'; ctx.stroke();
+        }
+        if (routePoints[index].id === selectedRoutePointId) {
+          ctx.beginPath(); ctx.arc(point.x, point.y, 19, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FCD34D'; ctx.stroke();
+        }
         ctx.beginPath(); ctx.arc(point.x, point.y, 12, 0, Math.PI * 2);
         const isStart = index === 0, isEnd = !closed && index === routeCanvasPoints.length - 1;
         const color = isStart ? '#059669' : isEnd ? '#E11D48' : '#0E7490';
@@ -1862,7 +2087,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(String(index + 1), point.x, point.y);
         if (isStart || isEnd) {
-          const label = routePointRole(routeOnMap.points, index);
+          const label = routePointRole(routePoints, index);
           ctx.font = 'bold 12px sans-serif';
           const labelWidth = ctx.measureText(label).width + 12;
           ctx.fillStyle = color;
@@ -1872,8 +2097,14 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       });
       ctx.restore();
     }
+    ctx.restore();
   }, [
-    mapImage,
+    displayMapImage,
+    mapSchematic,
+    hideUnknown,
+    hideRasterUnknown,
+    scannedBounds,
+    rotationRadians,
     mapConfig,
     showCostmap,
     costmapVersion,
@@ -1887,7 +2118,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     navPath,
     selectedGoal,
     endpoints,
-    zones,
+    orderedZones,
     selectedEndpoint,
     selectedZone,
     selectedZoneVertex,
@@ -1900,6 +2131,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     hoveredEndpointId,
     zoneDraft,
     routeDraft,
+    isPickingRoute,
+    dragState,
+    selectedRoutePointId,
+    invalidRoutePoints,
+    invalidRouteLegs,
     activeRouteOnMap,
     canvasSize,
     viewConfig,
@@ -1912,12 +2148,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     if (!canvas) return undefined;
     const onWheel = (e) => {
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
-      const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+      const config = viewConfigRef.current;
+      const point = mapPointerPosition(e, canvas, config.rotationRadians);
+      if (!point) return;
       const factor = wheelZoomFactor(e.deltaY, e.deltaMode);
-      setMapView((v) => zoomViewAt(v, factor, mx, my, canvas.width, canvas.height, viewConfigRef.current));
+      setMapView((v) => zoomViewAt(v, factor, point.x, point.y, canvas.width, canvas.height, config));
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
@@ -1926,29 +2161,79 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   // ==========================================
   // TUONG TAC CHUOT (SELECT, DRAG & DROP)
   // ==========================================
-  const validateRoutePoint = (point) => {
-    if (![Number(point.x), Number(point.y)].every(Number.isFinite)) return 'Tọa độ không hợp lệ.';
-    const restricted = zones.find((zone) => routeKeepoutOverlap([point], zone)
-      || (zone.type === 'NO_STOP' && isPointInZone(point.x, point.y, zone)));
-    if (restricted) return `Không thể đặt điểm tuyến trong hoặc sát vùng “${restricted.name || restricted.id}”.`;
-    return routePointWallViolation(point, mapConfig, mapPixels);
+  const updateRoutePoints = (previousPoints, points) => setRouteDraft((previous) => {
+    const route = previous?.execution_config?.route;
+    if (route?.points !== previousPoints) return previous;
+    return { ...previous, execution_config: { ...previous.execution_config, route: { ...route, points } } };
+  });
+
+  const handleDeleteRoutePoint = (pointId) => {
+    if (draftRoute?.map_id !== mapConfig.mapId || dragState?.type === 'ROUTE_POINT') return;
+    const points = removeRoutePoint(draftRoute.points, pointId);
+    if (points === draftRoute.points) return;
+    updateRoutePoints(draftRoute.points, points);
+    setSelectedRoutePointId(null);
+    setRouteInsertBefore(null);
+    setNavStatus('Đã xóa điểm khỏi tuyến.');
   };
 
-  const validateRouteLeg = (a, b) => {
-    const zone = zones.find((candidate) => routeKeepoutOverlap([a, b], candidate));
-    return zone ? `Chặng tuyến chạm vùng cấm “${zone.name || zone.id}”. Hãy đặt điểm trung gian vòng qua vùng.` : null;
+  const handleRoutePointKeyDown = (e) => {
+    if (e.key === 'Escape' && dragState?.type === 'ROUTE_POINT') {
+      e.preventDefault();
+      handleCanvasPointerCancel();
+      return;
+    }
+    if (e.key !== 'Delete' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || selectedRoutePointIndex < 0
+      || e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handleDeleteRoutePoint(selectedRoutePointId);
+  };
+
+  const routeCanvasTarget = (points, pointer, canvas) => {
+    const drawn = points.map(({ x, y }) => worldToCanvas(x, y, canvas.width, canvas.height));
+    const count = routeIsClosed(points) ? drawn.length - 1 : drawn.length;
+    let pointIndex = -1;
+    let distance = 12;
+    for (let index = 0; index < count; index += 1) {
+      const gap = Math.hypot(pointer.x - drawn[index].x, pointer.y - drawn[index].y);
+      if (gap > distance || (gap === distance && pointIndex >= 0)) continue;
+      pointIndex = index;
+      distance = gap;
+    }
+    if (pointIndex >= 0) return { pointIndex };
+
+    let edge = null;
+    distance = 8;
+    for (let index = 1; index < drawn.length; index += 1) {
+      const projected = closestPointOnSegment(pointer, drawn[index - 1], drawn[index]);
+      const gap = Math.hypot(pointer.x - projected.x, pointer.y - projected.y);
+      if (gap > distance || (gap === distance && edge)) continue;
+      edge = { insertBefore: index, projected };
+      distance = gap;
+    }
+    return { pointIndex, ...edge };
+  };
+
+  const routeDragPoints = (drag, pointer, canvas) => {
+    if (!pointer) return drag.preview;
+    const { worldX, worldY } = canvasToWorld(pointer.x, pointer.y, canvas.width, canvas.height);
+    const origin = drag.base[drag.index];
+    return relocateRoutePoint(drag.base, drag.index,
+      Number((origin.x + worldX - drag.startWorld.x).toFixed(3)),
+      Number((origin.y + worldY - drag.startWorld.y).toFixed(3)));
   };
 
   const handleCanvasMouseDown = (e) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const point = mapPointerPosition(e, canvas, rotationRadians);
+    if (!point) return;
+    const { x: canvasX, y: canvasY } = point;
     e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture?.(e.pointerId);
     zoneEditRef.current = null;
     setZoneEdgeHover(null);
-    const rect = canvas.getBoundingClientRect();
-    const canvasX = (e.clientX - rect.left) * (canvas.width / rect.width);
-    const canvasY = (e.clientY - rect.top) * (canvas.height / rect.height);
     const { worldX, worldY } = canvasToWorld(canvasX, canvasY, canvas.width, canvas.height);
 
     // Chuot phai / chuot giua = keo map (dung duoc ca khi dang o che do ghim/ve vung/dat vi tri)
@@ -1960,35 +2245,39 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       return;
     }
 
-    if (isPickingRoute && routeDraft?.execution_config?.route?.map_id === mapConfig.mapId) {
-      const routePoints = routeDraft.execution_config.route.points;
-      if (routeIsClosed(routePoints)) {
-        setNavStatus('Tuyến đã khép kín. Bấm “Mở tuyến” để thêm điểm.');
+    if (isPickingRoute && draftRoute?.map_id === mapConfig.mapId) {
+      const original = draftRoute.points;
+      const closed = routeIsClosed(original);
+      const target = routeInsertBefore === null ? routeCanvasTarget(original, point, canvas) : { pointIndex: -1 };
+      const { pointIndex, projected } = target;
+      const insertBefore = routeInsertBefore ?? target.insertBefore ?? null;
+      if (closed && pointIndex < 0 && insertBefore === null) {
+        setNavStatus('Chọn một đoạn của tuyến để chèn điểm.');
         return;
       }
-      const start = routePoints[0] && worldToCanvas(routePoints[0].x, routePoints[0].y, canvas.width, canvas.height);
-      const closeToStart = Boolean(start && Math.hypot(canvasX - start.x, canvasY - start.y) <= 18);
-      const ep = endpoints.find((item) => {
-        const point = worldToCanvas(item.x, item.y, canvas.width, canvas.height);
-        return Math.hypot(canvasX - point.x, canvasY - point.y) <= 18;
-      });
-      const point = closeToStart ? routePoints[0] : routePoint(ep ? ep.x : worldX, ep ? ep.y : worldY, ep);
-      const invalid = validateRoutePoint(point);
-      if (invalid) { setNavStatus(invalid); return; }
       try {
-        const nextPoints = pickRoutePoints(routePoints, point, closeToStart);
-        if (nextPoints.length > 1 && nextPoints.length > routePoints.length) {
-          const legError = validateRouteLeg(nextPoints.at(-2), nextPoints.at(-1));
-          if (legError) { setNavStatus(legError); return; }
+        let base = original;
+        const added = pointIndex < 0;
+        const index = added ? insertBefore ?? original.length : pointIndex;
+        if (added) {
+          const ep = insertBefore === null ? endpoints.find((item) => {
+            const position = worldToCanvas(item.x, item.y, canvas.width, canvas.height);
+            return Math.hypot(canvasX - position.x, canvasY - position.y) <= 18;
+          }) : null;
+          const position = projected
+            ? canvasToWorld(projected.x, projected.y, canvas.width, canvas.height)
+            : { worldX, worldY };
+          base = pickRoutePoints(original, routePoint(ep?.x ?? position.worldX, ep?.y ?? position.worldY, ep), false, insertBefore);
         }
-        setRouteDraft((previous) => ({ ...previous, execution_config: { ...previous.execution_config,
-          route: { ...previous.execution_config.route, points: nextPoints } } }));
-        if (routeIsClosed(nextPoints)) {
-          setIsPickingRoute(false); openPanelSection('ROUTES');
-          setNavStatus('Đã khép kín tuyến và thêm chặng quay về điểm đầu. Bấm “Lưu tuyến” để lưu.');
-        } else setNavStatus(closeToStart
-          ? 'Thêm điểm khác trước khi bấm lại điểm đầu để khép kín tuyến.'
-          : `Đã thêm ${point.name} vào tuyến. Bấm “Xong” để chỉnh sửa và lưu tuyến.`);
+        const id = base[index].id;
+        const closeOnClick = !added && index === 0 && !closed && original.length > 1 && id === selectedRoutePointId;
+        setSelectedRoutePointId(id);
+        clickStartRef.current = { type: 'ROUTE_POINT', startX: canvasX, startY: canvasY, hasMoved: false };
+        setDragState({
+          type: 'ROUTE_POINT', index, added, insertBefore, closeOnClick, original, base, preview: base,
+          startWorld: { x: worldX, y: worldY },
+        });
+        isDraggingRef.current = true;
       } catch (err) { setNavStatus(err.message); }
       return;
     }
@@ -2003,7 +2292,19 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
     // 0b. Che do Ghim Endpoint: Click de dat endpoint moi ngay tai vi tri click tren ban do
     if (isAddEndpointMode) {
-      handleAddEndpoint(addEndpointType, { x: worldX, y: worldY });
+      const point = { x: worldX, y: worldY };
+      if (addEndpointName) {
+        const issue = validateRoutePoint(point, TURN_CLEARANCE_M);
+        if (issue) {
+          rejectZoneRule(issue);
+          return;
+        }
+      }
+      const added = handleAddEndpoint(addEndpointType, point, addEndpointName);
+      if (added && addEndpointName) {
+        setIsAddEndpointMode(false);
+        setAddEndpointName(null);
+      }
       return;
     }
 
@@ -2130,8 +2431,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
     // 2. Kiem tra click trúng Zone
     if (showZones) {
-      for (let i = zones.length - 1; i >= 0; i--) {
-        const zone = zones[i];
+      for (let i = orderedZones.length - 1; i >= 0; i--) {
+        const zone = orderedZones[i];
         if (isPointInZone(worldX, worldY, zone)) {
           setSelectedZone(zone);
           setSelectedEndpoint(null);
@@ -2170,9 +2471,15 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   const handleCanvasMouseMove = (e) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const canvasX = (e.clientX - rect.left) * (canvas.width / rect.width);
-    const canvasY = (e.clientY - rect.top) * (canvas.height / rect.height);
+    const point = mapPointerPosition(e, canvas, rotationRadians);
+    if (!point) return;
+    const { x: canvasX, y: canvasY } = point;
+
+    if (!dragState && isPickingRoute && draftRoute?.map_id === mapConfig.mapId) {
+      const target = routeInsertBefore === null ? routeCanvasTarget(draftRoute.points, point, canvas) : null;
+      setZoneCursor(target?.pointIndex >= 0 ? 'grab' : target?.insertBefore != null ? 'copy' : null);
+      return;
+    }
 
     if (zoneDrawType && zoneDrawShape === 'polygon' && zoneDraft?.vertices && !dragState) {
       const { worldX, worldY } = canvasToWorld(canvasX, canvasY, canvas.width, canvas.height);
@@ -2230,13 +2537,21 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       }
     }
 
+    if (dragState.type === 'ROUTE_POINT') {
+      if (clickStartRef.current?.hasMoved) {
+        const preview = routeDragPoints(dragState, point, canvas);
+        setDragState((current) => current?.type === 'ROUTE_POINT' ? { ...current, preview } : current);
+      }
+      return;
+    }
+
     if (dragState.type === 'PAN') {
       const last = panLastRef.current;
       panLastRef.current = { x: canvasX, y: canvasY };
       if (last) {
         const dx = canvasX - last.x;
         const dy = canvasY - last.y;
-        setMapView((v) => panView(v, dx, dy, canvas.width, canvas.height, mapConfig));
+        setMapView((v) => panView(v, dx, dy, canvas.width, canvas.height, viewGeometry));
       }
       return;
     }
@@ -2311,7 +2626,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     }
   };
 
-  const handleCanvasMouseUp = () => {
+  const handleCanvasMouseUp = (event) => {
     const finishedDrag = dragState;
     const wasPoseDrag = finishedDrag?.type === 'POSE';
     const clickCandidate = clickStartRef.current;
@@ -2322,13 +2637,46 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
     panLastRef.current = null;
     if (finishedDrag?.type === 'PAN') return;
+    if (finishedDrag?.type === 'ROUTE_POINT') {
+      const { original, base, index, added, insertBefore, closeOnClick } = finishedDrag;
+      if (!isPickingRoute || draftRoute?.points !== original) return;
+      const canvas = canvasRef.current;
+      const pointer = event && canvas && mapPointerPosition(event, canvas, rotationRadians);
+      const moved = clickCandidate && (clickCandidate.hasMoved || (pointer
+        && Math.hypot(pointer.x - clickCandidate.startX, pointer.y - clickCandidate.startY) > 6));
+      if (!moved && !added && !closeOnClick) {
+        setNavStatus(`Đã chọn điểm ${index + 1}. Kéo để đổi vị trí hoặc nhấn Delete để xóa.`);
+        return;
+      }
+      const points = moved ? routeDragPoints(finishedDrag, pointer, canvas) : base;
+      const issue = validateRoutePoint(points[index]);
+      if (issue) {
+        if (added) setSelectedRoutePointId(null);
+        setNavStatus(issue);
+        return;
+      }
+      try {
+        if (!moved && closeOnClick) {
+          const closed = pickRoutePoints(original, original[0], true);
+          updateRoutePoints(original, closed);
+          if (closed !== original) setNavStatus('Đã khép kín tuyến và thêm chặng quay về điểm đầu.');
+        } else {
+          updateRoutePoints(original, points);
+          setNavStatus(added
+            ? (insertBefore === null ? `Đã thêm điểm ${index + 1}.` : `Đã chèn điểm ${index + 1} vào tuyến.`)
+            : `Đã dời điểm ${index + 1}.`);
+        }
+        setRouteInsertBefore(null);
+      } catch (err) { setNavStatus(err.message); }
+      return;
+    }
 
     // Tha chuot sau khi ve: tao vung (qua nho = bam nham, bo qua) va thoat che do ve
     if (finishedDrag?.type === 'ZONE_DRAW') {
       const draft = zoneDraft;
       setZoneDraft(null);
-      setZoneDrawType(null);
       const rect = draft && zoneFromCorners(draft.a, draft.b);
+      if (rect || draft?.type !== ROOM_ZONE.type) setZoneDrawType(null);
       if (rect) {
         handleAddZone(draft.type, rect);
       } else {
@@ -2385,6 +2733,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
   const handleCanvasPointerCancel = () => {
     panLastRef.current = null;
+    if (dragState?.type === 'ROUTE_POINT' && dragState.added) setSelectedRoutePointId(null);
     if (dragState?.orig && dragState.type.startsWith('ZONE')) {
       setZones((prev) => prev.map((z) => z.id === dragState.id ? dragState.orig : z));
       setSelectedZone(dragState.orig);
@@ -2590,6 +2939,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       const key = e.key.toLowerCase();
       if (key === 'escape') {
         setIsPickingRoute(false);
+        setRouteInsertBefore(null);
         setSelectedZoneVertex(null);
         // Huy ve vung dang do dang
         setZoneDrawType(null);
@@ -2597,7 +2947,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         setIsAddEndpointMode(false);
         setIsPoseSetMode(false);
         setPoseDraft(null);
-        setDragState((cur) => (cur?.type === 'ZONE_DRAW' ? null : cur));
+        setDragState((cur) => (['ZONE_DRAW', 'ROUTE_POINT'].includes(cur?.type) ? null : cur));
         return;
       }
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
@@ -2671,6 +3021,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     </div>
   );
   const zoneShapePicker = renderZoneShapePicker();
+  const selectedRoom = selectedZone?.type === ROOM_ZONE.type;
+  const drawingZoneLabel = zoneDrawType === ROOM_ZONE.type ? 'phòng' : zoneTemplate(zoneDrawType).badge;
   const popupAction = mapActions.find((action) => action.key === panel.section);
   const popupTitle = PANEL_SECTIONS.find((section) => section.key === panel.section)?.label
     || popupAction?.title
@@ -2680,30 +3032,41 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     <div className="flex flex-col h-full bg-slate-900 text-slate-100 overflow-hidden font-sans">
       {/* Main Workspace: Canvas Map Area + Right Control Panel */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
-        {/* Left: Canvas Lab Viewport */}
-        <div className="flex-1 min-w-0 relative flex flex-col items-center justify-center p-3 bg-slate-950 overflow-hidden select-none">
+        {/* Map canvas */}
+        <div className={`flex-1 min-w-0 relative flex flex-col items-center justify-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-slate-200' : 'bg-slate-950'}`}>
           {/* Canvas Render Element */}
           {/* Khung chua canvas: kich thuoc do bang ResizeObserver -> canvas dung bang khung (map to ra
               khi thu gon panel ben phai). Canvas absolute de kich thuoc canvas khong day khung ra. */}
           <div ref={canvasHostRef} className="relative w-full flex-1 min-h-0">
-            <div className="absolute top-3 left-3 z-30 flex items-center gap-2 rounded-lg border border-cyan-800 bg-slate-950/95 p-2 shadow-lg text-xs">
-              {routeLibraryMode && <select aria-label="Bản đồ của tuyến" value={mapConfig.mapId} onChange={(e) => handleSelectMap(e.target.value)} className="max-w-40 p-1 rounded bg-slate-800">{mapLayouts.length ? mapLayouts.map((map) => <option key={map.map_id} value={map.map_id}>{map.name}</option>) : <option value={mapConfig.mapId}>{mapConfig.mapId}</option>}</select>}
+            <div className="absolute top-3 left-3 z-30 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-cyan-800 bg-slate-950/95 p-2 shadow-lg text-xs">
+              {routeLibraryMode && <select aria-label="Bản đồ của tuyến" value={mapConfig.mapId} onChange={(e) => handleSelectMap(e.target.value)} className="max-w-40 p-1 rounded bg-slate-800">{mapLayouts.length ? mapLayouts.map((map) => <option key={map.map_id} value={map.map_id}>{isDefaultPhysicalMap(map.map_id) ? DEFAULT_PHYSICAL_MAP_ID : map.name}</option>) : <option value={mapConfig.mapId}>{mapConfig.name}</option>}</select>}
               <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-cyan-300"><Navigation className="w-4 h-4" />Thư viện tuyến</button>
-              {isPickingRoute && <><span className="text-slate-300">{routeDraft?.execution_config?.route?.points.length || 0} điểm</span><button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="px-3 py-1 rounded bg-cyan-700 font-bold">Xong</button></>}
+              {isPickingRoute && <>
+                <span className="text-slate-300">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} điểm</span>
+                {selectedRoutePointIndex >= 0 && <button type="button" onClick={() => handleDeleteRoutePoint(selectedRoutePointId)}
+                  className="flex items-center gap-1 rounded bg-rose-950 px-2 py-1 font-semibold text-rose-200" title="Delete">
+                  <Trash2 className="h-3.5 w-3.5" /> Xóa điểm {selectedRoutePointIndex + 1}
+                </button>}
+                <button type="button" onClick={() => { setIsPickingRoute(false); setRouteInsertBefore(null); openPanelSection('ROUTES'); }} className="px-3 py-1 rounded bg-cyan-700 font-bold">Xong</button>
+              </>}
             </div>
             <canvas
               tabIndex={0}
-              aria-label="Bản đồ: bấm cạnh đa giác để thêm đỉnh, kéo đỉnh để sửa, nhấn Delete để xóa đỉnh đã chọn"
+              aria-label={isPickingRoute
+                ? 'Bản đồ tuyến: bấm cạnh để chèn, kéo điểm để dời, nhấn Delete để xóa điểm đã chọn'
+                : 'Bản đồ: bấm cạnh đa giác để thêm đỉnh, kéo đỉnh để sửa, nhấn Delete để xóa đỉnh đã chọn'}
               ref={canvasRef}
               width={canvasSize.width}
               height={canvasSize.height}
               onPointerDown={handleCanvasMouseDown}
+              onKeyDown={isPickingRoute ? handleRoutePointKeyDown : undefined}
               onPointerMove={handleCanvasMouseMove}
               onPointerUp={handleCanvasMouseUp}
               onPointerCancel={handleCanvasPointerCancel}
               onPointerLeave={() => {
                 setHoveredEndpointId(null);
                 setZoneEdgeHover(null);
+                  setZoneCursor(null);
                 if (dragState?.type === 'PAN') handleCanvasMouseUp();
               }}
               style={{ touchAction: 'none', cursor: !zoneDrawType && !isPoseSetMode && !isAddEndpointMode ? (dragState ? 'grabbing' : zoneCursor || undefined) : undefined }}
@@ -2730,6 +3093,22 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                       : ''
                 }`}
             />
+            {mapSchematic && (
+              <details className="absolute right-3 top-3 z-10 max-w-[calc(100%_-_1.5rem)] rounded-xl border border-slate-300/80 bg-white/95 text-xs text-slate-700 shadow-md backdrop-blur-sm">
+                <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
+                  <Layers aria-hidden="true" className="h-4 w-4 text-indigo-600" />
+                  Chú thích bản đồ
+                </summary>
+                <ul className="grid grid-cols-2 gap-1.5 border-t border-slate-200 p-2 min-[520px]:grid-cols-3">
+                  {Object.values(SCHEMATIC_ANNOTATIONS).map(({ label, color, tint }) => (
+                    <li key={label} className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium" style={{ color, backgroundColor: tint }}>
+                      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {/* Zoom map: lan chuot = zoom quanh con tro; keo vung trong / chuot phai = di chuyen map */}
             <div
               role="group"
@@ -2762,7 +3141,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
               <div className="h-px bg-slate-700 my-0.5" />
               <button
                 type="button"
-                onClick={() => setMapView(fitWidthView(canvasSize.width, canvasSize.height, mapConfig))}
+                onClick={() => setMapView(fitWidthView(canvasSize.width, canvasSize.height, viewGeometry))}
                 className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-800 cursor-pointer"
                 title="Vừa chiều ngang: map dọc phủ kín bề ngang, kéo lên/xuống để xem phần còn lại"
                 aria-label="Vừa chiều ngang"
@@ -2835,10 +3214,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
           {zoneDrawType && (
             <div className="absolute top-16 left-1/2 -translate-x-1/2 z-10 px-3 py-2 rounded-lg bg-amber-950/95 border border-amber-700 text-[11px] font-semibold text-amber-200 shadow-xl max-w-[90%]">
+              {zoneDrawType === ROOM_ZONE.type && <p className="mb-2 truncate text-indigo-200">{newRoomName.trim()}</p>}
               <div className="mb-2">{renderZoneShapePicker({ keepDrawing: true })}</div>
               {zoneDrawShape === 'polygon' ? (
                 <>
-                  <p>Vẽ {ZONE_TEMPLATES.find((t) => t.type === zoneDrawType)?.badge}: chấm từng đỉnh theo thứ tự quanh vùng. Bấm đỉnh đầu hoặc Hoàn tất để đóng hình.</p>
+                  <p>Vẽ {drawingZoneLabel} bằng cách chấm từng đỉnh quanh vùng. Bấm đỉnh đầu hoặc Hoàn tất để đóng hình.</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <span>{zoneDraft?.vertices?.length || 0}/64 đỉnh</span>
                     <button type="button" disabled={(zoneDraft?.vertices?.length || 0) < 3} onClick={finishPolygon} className="rounded bg-emerald-700 px-2 py-1 text-white disabled:opacity-40 cursor-pointer">Hoàn tất</button>
@@ -2846,7 +3226,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                     <button type="button" onClick={() => { setZoneDraft(null); setZoneDrawType(null); }} className="rounded border border-amber-700 px-2 py-1 cursor-pointer">Hủy (Esc)</button>
                   </div>
                 </>
-              ) : <>Vẽ vùng {ZONE_TEMPLATES.find((t) => t.type === zoneDrawType)?.badge}: nhấn giữ chuột ở 1 góc → kéo tới góc đối diện → thả chuột (Esc để hủy)</>}
+              ) : <p>Vẽ {drawingZoneLabel} bằng cách kéo từ một góc đến góc đối diện. Nhấn Esc để hủy.</p>}
             </div>
           )}
 
@@ -2859,7 +3239,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
           {isAddEndpointMode && (
             <div className="absolute top-16 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-lg bg-blue-950/95 border border-blue-500 text-xs font-semibold text-blue-200 shadow-2xl flex items-center gap-2">
               <MapPin className="w-3.5 h-3.5 text-blue-400 animate-bounce" />
-              <span>Chế độ ghim Endpoint: Click vị trí bất kỳ trên bản đồ để thêm {addEndpointType === 'CHARGER' ? 'Trạm Sạc' : addEndpointType === 'PARK' ? 'Điểm Đỗ' : 'Waypoint'}</span>
+              <span>Bấm vào bản đồ để đặt {addEndpointName || (addEndpointType === 'CHARGER' ? 'Trạm sạc' : addEndpointType === 'PARK' ? 'Điểm đỗ' : 'Waypoint')}</span>
               <button
                 type="button"
                 onClick={() => setIsAddEndpointMode(false)}
@@ -2875,26 +3255,18 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
             <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center flex-nowrap whitespace-nowrap gap-2 px-3.5 py-2 rounded-xl border shadow-2xl backdrop-blur-md bg-slate-900/95 border-slate-700 text-xs text-slate-100 max-w-[95%] overflow-x-auto">
               {/* Loai Vung Dropdown */}
               <div className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{
-                    backgroundColor:
-                      selectedZone.type === 'KEEP_OUT'
-                        ? '#EF4444'
-                        : selectedZone.type === 'SPEED_ZONE'
-                          ? '#F59E0B'
-                          : '#FB7185',
-                  }}
-                />
-                <select
-                  value={selectedZone.type || 'KEEP_OUT'}
-                  onChange={(e) => handleUpdateSelectedZone('type', e.target.value)}
-                  className="px-2 py-1 rounded bg-slate-800 border border-slate-700 font-bold text-[11px] text-white focus:outline-none cursor-pointer"
-                >
-                  <option value="KEEP_OUT">Cấm Vào (KEEP OUT)</option>
-                  <option value="SPEED_ZONE">Giới Hạn Tốc Độ</option>
-                  <option value="NO_STOP">Cấm Dừng (NO STOP)</option>
-                </select>
+                {selectedRoom ? <span className="flex items-center gap-1 text-indigo-200"><DoorClosed className="h-4 w-4" />Phòng</span> : <>
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: zoneTemplate(selectedZone.type).color }} />
+                  <select
+                    value={selectedZone.type || 'KEEP_OUT'}
+                    onChange={(e) => handleUpdateSelectedZone('type', e.target.value)}
+                    className="px-2 py-1 rounded bg-slate-800 border border-slate-700 font-bold text-[11px] text-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="KEEP_OUT">Cấm Vào (KEEP OUT)</option>
+                    <option value="SPEED_ZONE">Giới Hạn Tốc Độ</option>
+                    <option value="NO_STOP">Cấm Dừng (NO STOP)</option>
+                  </select>
+                </>}
               </div>
 
               {/* Input Ten Vung */}
@@ -2902,10 +3274,11 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                 type="text"
                 value={selectedZone.name || ''}
                 onChange={(e) => handleUpdateSelectedZone('name', e.target.value)}
-                placeholder="Đặt tên vùng..."
+                aria-label={selectedRoom ? 'Tên phòng' : 'Tên vùng'}
+                placeholder={selectedRoom ? 'Đặt tên phòng...' : 'Đặt tên vùng...'}
+                maxLength={100}
                 className="w-40 sm:w-48 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold text-white focus:outline-none"
               />
-
               {/* Neu la SPEED_ZONE: input toc do */}
               {selectedZone.type === 'SPEED_ZONE' && <SpeedZoneLimitInput
                 zone={selectedZone}
@@ -2976,12 +3349,12 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
               <button
                 type="button"
                 onClick={handleSaveZones}
-                disabled={isSavingZones || !hasUnsavedZones || !isZoneSpeedValid}
-                className={`p-1.5 rounded-lg border cursor-pointer transition-colors shrink-0 flex items-center justify-center ${hasUnsavedZones
+                disabled={isSavingZones || !hasUnsavedMapZones || !isZoneSpeedValid}
+                className={`p-1.5 rounded-lg border cursor-pointer transition-colors shrink-0 flex items-center justify-center ${hasUnsavedMapZones
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500 animate-pulse'
                   : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'
                   }`}
-                title={isSavingZones ? 'Đang lưu...' : 'Lưu vùng vào CSDL'}
+                title={isSavingZones ? 'Đang lưu...' : selectedRoom ? 'Lưu phòng' : 'Lưu vùng vào CSDL'}
               >
                 <Save className={`w-3.5 h-3.5 ${isSavingZones ? 'animate-spin' : ''}`} />
               </button>
@@ -3050,6 +3423,15 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                 onChange={(e) => handleUpdateSelectedEndpoint('name', e.target.value)}
                 placeholder="Đặt tên điểm mốc..."
                 className="w-40 sm:w-48 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-xs font-semibold text-white focus:outline-none"
+              />
+              <input
+                type="text"
+                aria-label="Tầng của điểm mốc"
+                placeholder="Tầng 1"
+                maxLength={50}
+                value={selectedEndpoint.floor ?? 'Sảnh Tầng 1'}
+                onChange={(e) => handleUpdateSelectedEndpoint('floor', e.target.value)}
+                className="w-28 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none"
               />
 
               {/* Toa do X, Y */}
@@ -3158,19 +3540,38 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         {/* Chi hien phan duoc chon tu thanh icon ben phai. */}
         {panel.open && (
           <PhysicalMapPopup key={panel.section} title={popupTitle} onClose={closePopup}>
+            {panel.section === 'APPEARANCE' && <PhysicalMapAppearanceControls
+              key={mapConfig.mapId}
+              appearance={appearance}
+              hasImage={Boolean(displayPixels)}
+              showOriginal={showOriginalMap}
+              onChange={updateMapAppearance}
+              onToggleOriginal={() => {
+                setMapView(DEFAULT_VIEW);
+                setShowOriginalMap((current) => !current);
+              }}
+              estimateRotation={() => displayPixels ? estimateMapRotation(displayPixels, mapConfig) : null}
+            />}
             {panel.section === 'ROUTES' && <PhysicalMapRoutePlanner
               unsavedEndpoints={hasUnsavedEndpoints}
               key={mapConfig.mapId}
               mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
               onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
+              routeIssue={routeIssue}
+              selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
+              onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
               onRouteSaved={onRouteSaved}
               binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
               onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
-              onPickPoints={() => {
+              onPickPoints={(insertBefore = null) => {
+                setRouteInsertBefore(insertBefore);
+                setSelectedRoutePointId(null);
                 setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);
                 setIsPoseSetMode(false); setPoseDraft(null); setZoneDrawType(null); setZoneDraft(null);
                 setSelectedEndpoint(null); setSelectedZone(null); closePopup();
-                setNavStatus('Đang vẽ tuyến: bấm các điểm trên map theo thứ tự, rồi bấm Xong để lưu tuyến.');
+                setNavStatus(insertBefore === null
+                  ? 'Bấm để thêm điểm, bấm cạnh để chèn, kéo để dời điểm hoặc nhấn Delete để xóa điểm đã chọn.'
+                  : `Bấm vị trí muốn chèn trên chặng ${insertBefore}–${routeIsClosed(draftRoute.points) && insertBefore === draftRoute.points.length - 1 ? 1 : insertBefore + 1}.`);
               }}
             />}
             {panel.section === 'ADD' && (
@@ -3191,6 +3592,52 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                   </div>
                   <p className="text-[11px] text-slate-500">Click trên map để đặt điểm. Nhấn Esc để hủy.</p>
                 </div>
+                <form className="space-y-2 border-t border-slate-800 pt-3" onSubmit={(event) => {
+                  event.preventDefault();
+                  const name = guidePointName.trim();
+                  if (!name) return;
+                  startPointPlacement('WAYPOINT', name);
+                  setGuidePointName('');
+                }}>
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Đích dẫn khách ở sảnh</h3>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="min-w-0 flex-1 space-y-1 text-xs text-slate-300">
+                      <span>Tên điểm đến</span>
+                      <input
+                        type="text"
+                        value={guidePointName}
+                        onChange={(event) => setGuidePointName(event.target.value)}
+                        maxLength={100}
+                        className="block w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                      />
+                    </label>
+                    <button type="submit" disabled={!guidePointName.trim()}
+                      className="rounded-lg border border-slate-700 px-2.5 py-2 text-xs font-semibold text-blue-200 hover:border-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
+                      Chọn vị trí
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400">Đặt điểm ở chỗ robot có thể dừng.</p>
+                </form>
+                <form className="space-y-2 border-t border-slate-800 pt-3" onSubmit={(event) => {
+                  event.preventDefault();
+                  if (newRoomName.trim()) toggleZoneDraw(ROOM_ZONE.type);
+                }}>
+                  <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-200">
+                    <DoorClosed className="h-4 w-4" /> Phòng hoặc khu vực
+                  </h3>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="min-w-0 flex-1 space-y-1 text-xs text-slate-300">
+                      <span>Tên phòng</span>
+                      <input type="text" value={newRoomName} maxLength={100}
+                        onChange={(event) => setNewRoomName(event.target.value)}
+                        className="block w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-100 focus:border-indigo-400 focus:outline-none" />
+                    </label>
+                    <button type="submit" disabled={!newRoomName.trim()}
+                      className="rounded-lg border border-slate-700 px-2.5 py-2 text-xs font-semibold text-indigo-200 hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50">
+                      Vẽ vùng phòng
+                    </button>
+                  </div>
+                </form>
                 <div className="space-y-2 border-t border-slate-800 pt-3">
                   <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Vùng / Zone</h3>
                   {zoneShapePicker}
@@ -3288,20 +3735,48 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                   <select
                     value={mapConfig.mapId}
                     onChange={(e) => handleSelectMap(e.target.value)}
-                    disabled={mapLayouts.length === 0}
+                    disabled={Boolean(deletingMapId) || mapLayouts.length === 0}
                     className="bg-slate-900 text-[11px] font-semibold text-slate-200 outline-none cursor-pointer disabled:cursor-not-allowed flex-1 min-w-0"
                   >
                     {mapLayouts.length === 0 && (
-                      <option value={mapConfig.mapId}>{mapConfig.mapId}{isLegacyMap ? ' (gốc Lab)' : ''}</option>
+                      <option value={mapConfig.mapId}>{mapConfig.name}</option>
                     )}
                     {mapLayouts.map((m) => (
                       <option key={m.map_id} value={m.map_id}>
-                        {m.name}
-                        {m.map_id === LAYOUT2_CONFIG.mapId ? ' (gốc Lab)' : ''} • {m.width_m}×{m.height_m}m
+                        {isDefaultPhysicalMap(m.map_id) ? `${DEFAULT_PHYSICAL_MAP_ID} (mặc định)` : m.name} • {m.width_m}×{m.height_m}m
                       </option>
                     ))}
                   </select>
                 </label>
+                <details className="rounded-lg border border-slate-800 bg-slate-900 text-xs">
+                  <summary className="cursor-pointer px-3 py-2 font-semibold text-slate-200">Quản lý bản đồ</summary>
+                  {mapLayouts.length ? (
+                    <ul className="max-h-48 divide-y divide-slate-800 overflow-y-auto border-t border-slate-800">
+                      {mapLayouts.map((layout) => {
+                        const blockedReason = mapDeleteBlockedReason(layout.map_id);
+                        return (
+                          <li key={layout.map_id} className="flex items-center justify-between gap-2 px-3 py-2">
+                            <span className="min-w-0 break-words text-slate-200">{layout.name}</span>
+                            {blockedReason ? (
+                              <span className="shrink-0 text-[10px] text-slate-400">{blockedReason}</span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={Boolean(deletingMapId)}
+                                onClick={() => handleDeleteMap(layout)}
+                                aria-label={`Xóa bản đồ ${layout.name}`}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-rose-300 hover:bg-rose-950 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                {deletingMapId === layout.map_id ? 'Đang xóa…' : 'Xóa'}
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : <p className="px-3 pb-2 text-slate-400">Chưa có bản đồ đã lưu.</p>}
+                </details>
                 <div className="flex flex-wrap items-center gap-2">
                   {/* Toggle Target */}
                   <div className="flex items-center bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs">
@@ -3522,11 +3997,12 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                     <select
                       aria-label="Loại điểm mốc cần ghim"
                       value={addEndpointType}
-                      onChange={(e) => setAddEndpointType(e.target.value)}
+                      onChange={(e) => { setAddEndpointType(e.target.value); setAddEndpointName(null); }}
                       className="min-w-0 flex-1 rounded bg-slate-900 p-1 text-slate-100 outline-none"
                     >
                       <option value="CHARGER">Trạm Sạc</option>
                       <option value="PARK">Điểm Đỗ</option>
+                      <option value="WAYPOINT">{addEndpointName || 'Waypoint'}</option>
                     </select>
                   </label>
                 )}
@@ -3641,8 +4117,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
                   <button
                     onClick={handleSaveZones}
-                    disabled={isSavingZones || !hasUnsavedZones || !isZoneSpeedValid}
-                    className={`px-2.5 py-1 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${hasUnsavedZones
+                    disabled={isSavingZones || !hasUnsavedMapZones || !isZoneSpeedValid}
+                    className={`px-2.5 py-1 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${hasUnsavedMapZones
                       ? 'bg-emerald-600 text-white shadow-sm animate-pulse'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       }`}
@@ -3657,9 +4133,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                 <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
                   {zones.map((zone) => {
                     const isSelected = selectedZone?.id === zone.id;
-                    const isKeepOut = zone.type === 'KEEP_OUT';
                     const isSpeed = zone.type === 'SPEED_ZONE';
-                    const color = isKeepOut ? '#EF4444' : isSpeed ? '#F59E0B' : '#FB7185';
+                    const color = zoneTemplate(zone.type).color;
                     return (
                       <div
                         key={zone.id}
@@ -3675,7 +4150,9 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                           }`}
                       >
                         <div className="flex items-center gap-2 overflow-hidden">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                          {zone.type === ROOM_ZONE.type
+                            ? <DoorClosed className="h-4 w-4 shrink-0 text-indigo-300" />
+                            : <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />}
                           <div className="truncate">
                             <span className="text-xs font-semibold text-slate-200 block truncate">{zone.name}</span>
                             <span className="text-[10px] text-slate-400 font-mono block">
@@ -3855,7 +4332,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
             {panel.open ? <PanelRightClose className="w-5 h-5" /> : <PanelRightOpen className="w-5 h-5" />}
           </button>
           <div className="w-7 h-px bg-[#BFBFBD] my-1" />
-          {PANEL_SECTIONS.filter((section) => !routeLibraryMode || section.key === 'ROUTES').map(({ key, label }) => {
+          {PANEL_SECTIONS.filter((section) => !routeLibraryMode || ['ROUTES', 'APPEARANCE'].includes(section.key)).map(({ key, label }) => {
             const Icon = PANEL_ICONS[key];
             const active = panel.open && panel.section === key;
             const count = key === 'WAYPOINTS' ? endpoints.length : key === 'ZONES' ? zones.length : null;

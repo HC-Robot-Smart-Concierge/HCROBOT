@@ -3,6 +3,12 @@ export const SIMULATOR_MAP_ID = 'simulator-lobby';
 
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 
+export const DEFAULT_PHYSICAL_MAP_ID = 'MAP_MAIN';
+
+export function isDefaultPhysicalMap(mapId) {
+  return mapId?.toUpperCase() === DEFAULT_PHYSICAL_MAP_ID;
+}
+
 /**
  * Fetch persistent LiDAR waypoints from database (only those of mapId when given)
  */
@@ -108,13 +114,21 @@ export async function saveWorkflow(workflow) {
   return res.json();
 }
 
-export async function activatePhysicalWorkflow(workflow) {
-  const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflow.id)}`, {
+async function updateWorkflow(workflowId, fields) {
+  const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ is_active: true, execution_config: workflow.execution_config }),
+    body: JSON.stringify(fields),
   });
-  if (!res.ok) throw await errorFromResponse(res, 'Không kích hoạt được workflow trên xe thật');
+  if (!res.ok) throw await errorFromResponse(res, 'Không cập nhật được workflow');
   return res.json();
+}
+
+export function setWorkflowActive(workflowId, isActive) {
+  return updateWorkflow(workflowId, { is_active: isActive });
+}
+
+export function activatePhysicalWorkflow(workflow) {
+  return updateWorkflow(workflow.id, { is_active: true, execution_config: workflow.execution_config });
 }
 
 export async function previewWorkflowSchedule(executionConfig, signal) {
@@ -313,7 +327,7 @@ export async function deleteZone(zoneId) {
   const res = await fetch(`${API_BASE}/map/zones/${zoneId}`, {
     method: 'DELETE',
   });
-  if (!res.ok) throw new Error('Lỗi khi xóa Vùng Chức Năng');
+  if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi xóa Vùng Chức Năng');
   return res.json();
 }
 
@@ -381,6 +395,12 @@ export function getMapWebSocketUrl() {
 export async function listSavedMaps() {
   const res = await fetch(`${API_BASE}/map/list_saved_maps`);
   if (!res.ok) throw new Error('Không thể lấy danh sách bản đồ đã lưu');
+  return res.json();
+}
+
+export async function deleteSavedMapFile(mapId) {
+  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}`, { method: 'DELETE' });
+  if (!res.ok) throw await errorFromResponse(res, 'Không thể xóa bản đồ');
   return res.json();
 }
 

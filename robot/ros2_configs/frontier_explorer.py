@@ -54,7 +54,7 @@ EXIT_DELAY_SEC = 3.0
 from map_closure import map_closure  # noqa: E402
 from robot_status import lidar_clearances  # noqa: E402
 from retreat_logic import (  # noqa: E402
-    RetreatTrail, ReverseFollower, body_scan, travel_coverage, turn_clear,
+    RetreatTrail, ReverseFollower, body_scan, both_sides_tight, flank_coverage, travel_coverage, turn_clear,
 )
 from recovery_costmap import CostmapGrid, grid_sweep_clear, scan_sweep_clear  # noqa: E402
 from robot_geometry import TURN_CLEARANCE_RADIUS_M  # noqa: E402
@@ -93,8 +93,8 @@ class FrontierExplorer(Node):
         self.max_blocked_rounds = max(1, int(p("max_blocked_rounds", 3).value))
         self.blocked_rounds = 0
         self.blocked_progress_mark = -1
-        # "Scan finished" = the walls around the robot form a closed contour (map_closure.py).
-        # Openings become targets; interior blind pockets no longer block DONE.
+        # A completed scan needs a closed contour and observed space inside it.
+        # Openings remain exploration targets around which Nav2 looks for a safe goal.
         self.require_closed_map = bool(p("require_closed_map", True).value)
         self.closure_max_gap_m = float(p("closure_max_gap_m", 0.10).value)
         self.goal_is_leak = False
@@ -145,6 +145,7 @@ class FrontierExplorer(Node):
         self.draining_future = None
         self.draining_deadline = 0.0
         self.pending_unstick = False
+        self.pending_reverse_only = False
         self.settle = None  # (frontier, het_gio)
         self.maneuver = None  # thoat ket: {"dir", "start", "until"}
         self.watchdog = MotionWatchdog(self.stuck_timeout_sec)
@@ -295,11 +296,12 @@ class FrontierExplorer(Node):
             s.angle_min, s.angle_increment, s.ranges, s.range_min, s.range_max, direction)
 
     def _needs_retreat(self):
-        if self._now() < self.retreat_retry_after:
-            return False
-        points, coverage = self._retreat_scan(self._now())
-        return (coverage and not turn_clear(points, coverage, self.turn_radius_m)
-                and bool(self.trail.route(self._odom_pose())))
+        now = self._now()
+        points, coverage = self._retreat_scan(now)
+        return (both_sides_tight(points, self.turn_radius_m)
+                or (now >= self.retreat_retry_after and coverage
+                    and not turn_clear(points, coverage, self.turn_radius_m)
+                    and bool(self.trail.route(self._odom_pose()))))
 
     def _lookup(self, parent, child):
         try:
@@ -405,7 +407,9 @@ class FrontierExplorer(Node):
             self.draining_future = None
         if self.pending_unstick:
             self.pending_unstick = False
-            if self._start_unstick(now):
+            reverse_only = self.pending_reverse_only
+            self.pending_reverse_only = False
+            if self._start_unstick(now, reverse_only=reverse_only):
                 return
         if self.settle is not None:
             spot, until = self.settle
@@ -436,18 +440,16 @@ class FrontierExplorer(Node):
         target, goal = self._pick_target(frontiers, robot)
         is_leak = False
         closure = self._closure(robot) if target is None and self.require_closed_map else None
-        if closure is not None and closure.closed:
-            # User definition of "finished": the walls form a closed contour. Pockets
-            # left inside (under furniture, black objects) do not keep the robot busy.
+        if closure is not None and closure.complete:
             self.empty_checks += 1
             if self.empty_checks >= self.done_checks:
-                self._finish_closed(frontiers)
+                self._finish_closed()
             return
-        if closure is not None:
+        if closure is not None and not closure.closed:
             leaks = [Frontier(goal=p, size=1, centroid=p) for p in closure.leaks]
             target, goal = self._pick_target(leaks, robot)
             if target is None:
-                self._wait_for_frontiers(frontiers or leaks, now, leaks=closure.leaks)
+                self._wait_for_frontiers(frontiers or leaks, now, closure)
                 return
             is_leak = True
             self.get_logger().info(
@@ -456,7 +458,7 @@ class FrontierExplorer(Node):
             )
         if target is None:
             if frontiers and self.blocked_retry_at is not None:
-                self._wait_for_frontiers(frontiers, now)
+                self._wait_for_frontiers(frontiers, now, closure)
                 return
             if frontiers and self.retry_rounds < self.max_retry_rounds:
                 reopened = self.memory.retry_round()
@@ -468,8 +470,8 @@ class FrontierExplorer(Node):
                         f"đã bỏ (vòng {self.retry_rounds}/{self.max_retry_rounds})"
                     )
                     return
-            if frontiers:
-                self._wait_for_frontiers(frontiers, now)
+            if frontiers or self.require_closed_map:
+                self._wait_for_frontiers(frontiers, now, closure)
                 return
             self.empty_checks += 1
             if self.empty_checks >= self.done_checks:
@@ -482,16 +484,13 @@ class FrontierExplorer(Node):
         self.goal_is_leak = is_leak
         self._send_goal(goal, target.goal, robot, len(frontiers))
 
-    def _finish_closed(self, frontiers):
-        """DONE by the user's definition: the room's walls form a closed contour."""
+    def _finish_closed(self):
         self.finished = True
-        inner = (f" Còn {len(frontiers)} chỗ khuất bên trong (gầm bàn, đồ màu đen) nhưng tường bao đã kín."
-                 if frontiers else "")
         result = {
             "state": "DONE", "closed": True, "visited": self.visited, "stuck": self.stuck_count,
-            "frontiers_left": len(frontiers),
-            "message": (f"Đã quét xong: map khép kín, thăm {self.visited} chỗ, "
-                        f"thoát kẹt {self.stuck_count} lần.{inner}"),
+            "frontiers_left": 0, "interior_unknown_cells": 0,
+            "message": (f"Tường bao đã khép kín và vùng bên trong đã được quan sát. "
+                        f"Robot đã thăm {self.visited} chỗ."),
         }
         self.get_logger().info(f"🎉 {result['message']}")
         if self.save_map_name:
@@ -504,15 +503,14 @@ class FrontierExplorer(Node):
         frontiers = self._frontiers() if self.map_msg is not None else []
         result = exploration_result(self.visited, self.stuck_count, frontiers)
         closure = self._closure(self._robot_xy()) if self.require_closed_map else None
-        if closure is not None and closure.closed:
-            result.update(state="DONE", closed=True,
-                          message=f"{note} Tường bao đã khép kín nên coi như quét xong (thăm {self.visited} chỗ).")
-        elif closure is not None:
-            result.update(closed=False, leaks=[list(p) for p in closure.leaks],
-                          message=f"{note} {result['message']} Map chưa khép kín, còn hở ở "
-                                  f"{_points_text(closure.leaks)}.")
-        else:
-            result["message"] = f"{note} {result['message']}"
+        detail = self._remaining_coverage(frontiers, closure)
+        result.update(state="INCOMPLETE" if self.visited else "FAILED",
+                      message=f"{note} {detail}. Có thể giữ phần bản đồ đã quét.")
+        if closure is not None:
+            result["closed"] = closure.closed
+            result["leaks"] = [list(p) for p in closure.leaks]
+            if closure.closed:
+                result["interior_unknown_cells"] = closure.interior_unknown_cells
         self.finished = True
         self.pending_unstick = False
         self.maneuver = None
@@ -522,7 +520,19 @@ class FrontierExplorer(Node):
         self.get_logger().warn(f"🏁 Kết thúc tự quét ({result['state']}): {result['message']}")
         self._report_and_exit(result)
 
-    def _wait_for_frontiers(self, frontiers, now, leaks=None):
+    def _remaining_coverage(self, frontiers, closure):
+        if closure is not None:
+            if closure.leaks:
+                return f"Tường bao còn hở ở {_points_text(closure.leaks)}"
+            if closure.interior_unknown_cells:
+                area = closure.interior_unknown_cells * self.map_msg.info.resolution ** 2
+                area_text = f"{area:.2f} m²" if area >= 0.01 else "dưới 0.01 m²"
+                return f"Tường bao đã kín, bên trong vẫn còn {area_text} chưa được LiDAR quan sát"
+        if frontiers:
+            return f"Còn {len(frontiers)} vùng chưa khám phá"
+        return "Chưa xác nhận hoàn tất lượt quét"
+
+    def _wait_for_frontiers(self, frontiers, now, closure=None):
         """Keep SLAM and the exploration session alive while unresolved regions remain."""
         self.empty_checks = 0
         if self.blocked_retry_at is None:
@@ -530,8 +540,7 @@ class FrontierExplorer(Node):
                 self.blocked_progress_mark = self.visited
                 self.blocked_rounds = 0
             self.blocked_retry_at = now + self.blocked_retry_sec
-            what = (f"Map chưa khép kín, còn hở ở {_points_text(leaks)}"
-                    if leaks else f"Còn {len(frontiers)} vùng chưa khám phá")
+            what = self._remaining_coverage(frontiers, closure)
             message = (
                 f"{what}; chưa tìm được đích an toàn để đi tiếp. "
                 f"Giữ phiên quét, kiểm tra lại sau {self.blocked_retry_sec:.0f} giây "
@@ -563,6 +572,15 @@ class FrontierExplorer(Node):
             self._cancel_current(now)
             self._goal_finished(success=True, seq=self.goal_seq)
             return
+        if self.goal_handle is not None:
+            points, _ = self._retreat_scan(now)
+            if both_sides_tight(points, self.turn_radius_m):
+                self.get_logger().info("Hai bên sát; hủy đích Nav2 trước khi thử lùi thẳng")
+                self._cancel_current(now)
+                self.pending_unstick = True
+                self.pending_reverse_only = True
+                self._goal_finished(success=False, seq=self.goal_seq)
+                return
         # 2. Đứng yên quá lâu dù đang có đích: Pi chặn lệnh / vướng => huỷ, thoát kẹt, chọn chỗ khác.
         if self.goal_handle is not None and self.watchdog.is_stuck(now, self._odom_pose()):
             self.stuck_count += 1
@@ -779,16 +797,21 @@ class FrontierExplorer(Node):
             return
         self._publish_motion(move.vx, move.wz)
 
-    def _start_unstick(self, now):
-        if self._start_sonar_escape(now):
-            return True
+    def _start_unstick(self, now, reverse_only=False):
         points, coverage = self._retreat_scan(now)
+        reverse_only = reverse_only or both_sides_tight(points, self.turn_radius_m)
+        if not reverse_only and coverage and self._start_sonar_escape(now):
+            return True
         start = self._odom_pose()
         snapshot = self._costmap_snapshot(now)
-        missing = self._recovery_missing(now, start, coverage, snapshot)
-        if (missing and not coverage and start is not None and snapshot is not None
-                and self._start_partial_unstick(now, start, points, snapshot)):
+        if reverse_only:
+            if not self._start_straight_unstick(now, start, points, snapshot, reverse_only=True):
+                self._wait_for_reverse(now)
             return True
+        if not coverage:
+            if self._start_straight_unstick(now, start, points, snapshot) or self._start_sonar_escape(now):
+                return True
+        missing = self._recovery_missing(now, start, coverage, snapshot)
         if missing:
             # Just after canceling a turn, the bridge may still be suppressing
             # distorted scans. Hold still and let fresh scans/TF arrive first.
@@ -826,27 +849,34 @@ class FrontierExplorer(Node):
         )
         return True
 
-    def _start_partial_unstick(self, now, start, points, snapshot):
-        """A sparse RPLiDAR scan can leave one 15 deg sector empty for good (black,
-        glass, doorway), so full 360 deg coverage never arrives and the robot froze
-        with clear space behind it. Creep straight out when the half it drives into
-        is fully observed and the swept path is clear on LiDAR points + costmap."""
+    def _wait_for_reverse(self, now):
+        self.maneuver = {"awaiting_sensors": True, "reverse_only": True, "blocked_since": now}
+        self._publish_vx(0.0)
+
+    def _start_straight_unstick(self, now, start, points, snapshot, reverse_only=False):
+        """Check each travel direction independently when turning is unsuitable."""
+        if start is None or snapshot is None:
+            return False
         c = self._clearances()
-        direction = choose_unstick_direction(c.get("front"), c.get("rear"),
-                                             min_front_cm=30.0, min_rear_cm=25.0)
-        if direction is None or not self._travel_coverage(now, direction):
-            return False
-        vx = self.unstick_speed if direction == "forward" else -self.unstick_speed
-        if not self._motion_allowed(vx, 0.0, points, True, snapshot):
-            return False
-        self.maneuver = {"dir": direction, "start": start, "until": now + 4.0, "partial_scan": True}
-        side = "trước" if direction == "forward" else "sau"
-        self.get_logger().info(
-            f"↩️ LiDAR thiếu tia ở vài hướng nhưng phía {side} nhìn đủ: "
-            f"{'tiến' if direction == 'forward' else 'lùi'} thẳng {self.unstick_dist_m:.2f} m "
-            f"(trước {self._cm(c.get('front'))} cm, sau {self._cm(c.get('rear'))} cm)"
-        )
-        return True
+        front = c.get("front") if not reverse_only and self._travel_coverage(now, "forward") else None
+        rear = c.get("rear") if self._travel_coverage(now, "backward") else None
+        for _ in range(2):
+            direction = choose_unstick_direction(front, rear, min_front_cm=30.0, min_rear_cm=25.0)
+            if direction is None:
+                break
+            forward = direction == "forward"
+            vx = self.unstick_speed if forward else -self.unstick_speed
+            if self._motion_allowed(vx, 0.0, points, True, snapshot):
+                self.maneuver = {"dir": direction, "start": start, "until": now + 4.0,
+                                 "partial_scan": True, "reverse_only": reverse_only}
+                action = "Hai bên sát, chỉ lùi thẳng" if reverse_only else ("Tiến thẳng" if forward else "Lùi thẳng")
+                self.get_logger().info(f"↩️ {action} để thoát kẹt; LiDAR đủ phía di chuyển và costmap cho phép")
+                return True
+            if forward:
+                front = None
+            else:
+                rear = None
+        return False
 
     def _publish_vx(self, vx):
         self._publish_motion(vx, 0.0)
@@ -907,15 +937,22 @@ class FrontierExplorer(Node):
                 # still rejects an odometry jump once observations resume.
                 self.trail.record(pose, turn_clear(points, coverage, self.turn_radius_m))
             return
+        tight = both_sides_tight(points, self.turn_radius_m)
+        if tight and not m.get("reverse_only"):
+            self._wait_for_reverse(now)
+            return
         if "sonar_escape" in m:
             self._sonar_escape_step(m, now, pose)
             return
         snapshot = self._costmap_snapshot(now)
         if m.get("awaiting_sensors"):
+            if m.get("reverse_only"):
+                if not self._start_straight_unstick(now, pose, points, snapshot, reverse_only=True):
+                    self._wait_recovery(now, "Hai bên sát; đường lùi bị chắn hoặc chưa đủ dữ liệu phía sau", fatal=True)
+                return
             self._publish_vx(0.0)
             missing = self._recovery_missing(now, pose, coverage, snapshot)
-            if (missing and not coverage and pose is not None and snapshot is not None
-                    and self._start_partial_unstick(now, pose, points, snapshot)):
+            if not coverage and self._start_straight_unstick(now, pose, points, snapshot):
                 return
             if missing:
                 m.pop("ready_since", None)
@@ -987,14 +1024,29 @@ class FrontierExplorer(Node):
             self._publish_motion(vx, wz)
             return
         vx = self.unstick_speed if m["dir"] == "forward" else -self.unstick_speed
-        if not self._motion_allowed(vx, 0.0, points, coverage, snapshot):
-            self._wait_recovery(now, "Vật cản trên đoạn thoát kẹt ngắn theo costmap/LiDAR")
-            return
-        moved = 0.0 if pose is None else math.hypot(pose[0] - m["start"][0], pose[1] - m["start"][1])
+        moved = math.hypot(pose[0] - m["start"][0], pose[1] - m["start"][1])
         side = "front" if m["dir"] == "forward" else "rear"
         gap = self._clearances().get(side)
+        if m.get("reverse_only"):
+            if moved >= self.unstick_dist_m and not tight:
+                scan = self._fresh_scan(now)
+                if scan is not None and flank_coverage(
+                    scan.angle_min, scan.angle_increment, scan.ranges, scan.range_min, scan.range_max,
+                ):
+                    self._retry_navigation(now, f"Đã lùi {moved:.2f} m ra khỏi khe; tiếp tục tự quét")
+                    return
+            if now >= m["until"] or moved >= 3 * self.unstick_dist_m:
+                self._stop_recovery("Đã hết đoạn lùi thoát khe mà hai bên chưa đủ thoáng hoặc xe chưa lùi được")
+                return
+            if gap is None or gap < 23.0:
+                self._wait_recovery(now, "Hai bên sát; khoảng hở phía sau không đủ để lùi tiếp", fatal=True)
+                return
+        if not self._motion_allowed(vx, 0.0, points, coverage, snapshot):
+            self._wait_recovery(now, "Vật cản trên đoạn thoát kẹt ngắn theo costmap/LiDAR",
+                                fatal=bool(m.get("reverse_only")))
+            return
         too_close = gap is not None and gap < (28.0 if side == "front" else 23.0)
-        if moved >= self.unstick_dist_m or now > m["until"] or too_close:
+        if not m.get("reverse_only") and (moved >= self.unstick_dist_m or now > m["until"] or too_close):
             for _ in range(3):
                 self._publish_vx(0.0)
             self.maneuver = None

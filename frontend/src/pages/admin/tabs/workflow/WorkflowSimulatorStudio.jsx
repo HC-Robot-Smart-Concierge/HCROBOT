@@ -85,13 +85,13 @@ import {
   resolveMoveTarget,
 } from './workflowSimulatorUtils';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../../../utils/workflowGuestRequest';
-import { recommendationSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
+import { chargingFarewellStep, isGuestConversationStep, recommendationSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
 import { useWorkflowPreviewRecommendations } from '../../../../hooks/useWorkflowPreviewRecommendations';
 import { WorkflowGuestRequestPanel } from './WorkflowGuestRequestPanel';
 import { useLanguage } from '../../../../context/LanguageContext';
 import { isLegacyWorkflowTemplate, workflowName, workflowStepLabel } from '../../../../utils/workflowExecution';
 import { KioskChoicePrompt } from './KioskChoicePrompt';
-import { OUTCOME, canAdvanceWorkflowStep, findBrokenFlowLinks, getChoiceTimeoutSec, isGuestWaitingAd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
+import { OUTCOME, canAdvanceWorkflowStep, findBrokenFlowLinks, getChoiceTimeoutSec, isGuestWaitingAd, reachesWiredEnd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
 import {
   findChargeRoutine,
 } from '../../../../utils/batteryPolicy';
@@ -376,6 +376,9 @@ export const WorkflowSimulatorStudio = ({
   const [simGuestPresent, setSimGuestPresent] = useState(false);
   const [guestRunId, setGuestRunId] = useState(0);
   const [guestReached, setGuestReached] = useState(false);
+  const [simulatorFarewell, setSimulatorFarewell] = useState(false);
+  const simulatorFarewellRef = useRef(false);
+  const hadSimConversationRef = useRef(false);
   const browserMoveCue = useRef(null);
   const promotionProgressRef = useRef({ key: null, percent: 0 });
 
@@ -1176,6 +1179,8 @@ export const WorkflowSimulatorStudio = ({
   const speakRef = useRef(speak);
   const stopSpeakingRef = useRef(stopSpeaking);
   const stepsRef = useRef(steps);
+  const workflowIdRef = useRef(activeWorkflow?.id);
+  workflowIdRef.current = activeWorkflow?.id;
   const isPlayingRef = useRef(isPlaying);
   const currentStepIndexRef = useRef(currentStepIndex);
   const robotPoseRef = useRef(robotPose);
@@ -1245,13 +1250,14 @@ export const WorkflowSimulatorStudio = ({
     return () => cancelAnimationFrame(animId);
   }, []);
 
-  const activeStep = isPlaying && currentStepIndex < steps.length ? steps[currentStepIndex] : null;
-  const parallelScreen = useSimulatorParallelScreen(activeWorkflow, browserMotionOnly && isPlaying, guestRunId, isPaused, guestReached);
+  const farewellStep = useMemo(() => chargingFarewellStep(workflowSpeechLanguage(null, language)), [language]);
+  const activeStep = isPlaying ? (simulatorFarewell ? farewellStep : steps[currentStepIndex] || null) : null;
+  const parallelScreen = useSimulatorParallelScreen(activeWorkflow, browserMotionOnly && isPlaying, guestRunId, isPaused, guestReached, language);
   const parallelScreenRef = useRef(false);
   parallelScreenRef.current = parallelScreen.parallel;
   const guestHold = Boolean(parallelScreen.guestStep);
   const screenStep = parallelScreen.parallel ? parallelScreen.step : activeStep;
-  const screenCue = `${guestRunId}:${parallelScreen.parallel ? parallelScreen.cue : stepRun}`;
+  const screenCue = `${guestRunId}:${simulatorFarewell ? 'end' : parallelScreen.parallel ? parallelScreen.cue : stepRun}`;
   const screenDelivery = usePublishSimulatorScreen(screenSession, screenStep, screenCue, isPaused);
   const sharedScreenPath = screenSession && `/robot/simulation/${screenSession}`;
   const phoneScreenUrl = getPhoneScreenUrl(sharedScreenPath, viewerOrigin);
@@ -1286,7 +1292,7 @@ export const WorkflowSimulatorStudio = ({
   // Chuyen buoc ke tiep
   // outcome: { type: 'CHOSEN' | 'TIMEOUT' | 'CANCEL', optionId } cho buoc CHOICE; bo trong = xong buoc
   const handleStepFinish = useCallback((outcome) => {
-    if (!canAdvanceWorkflowStep(waitingForAdGuestRef.current, outcome)) return;
+    if (simulatorFarewellRef.current || !canAdvanceWorkflowStep(waitingForAdGuestRef.current, outcome)) return;
     setLinearSpeed(0);
     if (timerRef.current) clearTimeout(timerRef.current);
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
@@ -1301,6 +1307,20 @@ export const WorkflowSimulatorStudio = ({
     // Luon reset currentPath ngay lap tuc de khong trigger lap lai o buoc sau
     setCurrentPath(null);
     currentPathRef.current = null;
+
+    if (isPlayingRef.current && !parallelScreenRef.current && !isGuestDemoRef.current && !isLoopModeRef.current) {
+      const currentSteps = stepsRef.current;
+      const index = currentStepIndexRef.current;
+      const step = currentSteps[index];
+      if (isGuestConversationStep(step) && !guestRequestPhase(workflowIdRef.current, step)) {
+        hadSimConversationRef.current = true;
+      }
+      if (hadSimConversationRef.current && reachesWiredEnd(currentSteps, index, outcome)) {
+        simulatorFarewellRef.current = true;
+        setSimulatorFarewell(true);
+        return;
+      }
+    }
 
     setCurrentStepIndex((prev) => {
       const totalSteps = stepsRef.current?.length || 0;
@@ -1517,7 +1537,7 @@ export const WorkflowSimulatorStudio = ({
 
   // Thuc thi buoc hien tai (Chi trigger khi chuyen buoc hoac bam Play/Pause)
   useEffect(() => {
-    if (!isPlaying || isPaused || guestHold || !activeStep || promotionInterrupted) {
+    if (!isPlaying || isPaused || simulatorFarewell || guestHold || !activeStep || promotionInterrupted) {
       if (guestHold) setLinearSpeed(0);
       if (guestHold || promotionInterrupted) stopSpeakingRef.current?.();
       return;
@@ -1632,7 +1652,18 @@ export const WorkflowSimulatorStudio = ({
       if (timerRef.current) clearTimeout(timerRef.current);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isPlaying, isPaused, guestHold, browserMotionOnly, currentStepIndex, stepRun, selectedWorkflowId, handleStepFinish, handleNavigateToGoal, promotionInterrupted, showingIdlePromo, guestRunId, guestScene, language, waitingForAdGuest]);
+  }, [isPlaying, isPaused, simulatorFarewell, guestHold, browserMotionOnly, currentStepIndex, stepRun, selectedWorkflowId, handleStepFinish, handleNavigateToGoal, promotionInterrupted, showingIdlePromo, guestRunId, guestScene, language, waitingForAdGuest]);
+
+  useEffect(() => {
+    if (!simulatorFarewell || !isPlaying || isPaused) return undefined;
+    const timer = setTimeout(() => {
+      simulatorFarewellRef.current = false;
+      setSimulatorFarewell(false);
+      setIsPlaying(false);
+      setCurrentStepIndex(0);
+    }, farewellStep.params.duration_sec * 1000);
+    return () => clearTimeout(timer);
+  }, [simulatorFarewell, isPlaying, isPaused, farewellStep]);
 
   const spokenCueRef = useRef(null);
   useEffect(() => {
@@ -1704,6 +1735,9 @@ export const WorkflowSimulatorStudio = ({
     setCurrentPath(null);
     setLinearSpeed(0);
     setGuestRequest({});
+    hadSimConversationRef.current = false;
+    simulatorFarewellRef.current = false;
+    setSimulatorFarewell(false);
     setGuestRunId((id) => id + 1);
     setSimGuestPresent(false);
     setIsPlaying(true);
@@ -1755,6 +1789,9 @@ export const WorkflowSimulatorStudio = ({
   };
 
   const handleStopSim = () => {
+    hadSimConversationRef.current = false;
+    simulatorFarewellRef.current = false;
+    setSimulatorFarewell(false);
     setLinearSpeed(0);
     currentPathRef.current = null;
     if (!browserMotionOnly && !isGuestDemo && rosClientRef.current?.isConnected) {

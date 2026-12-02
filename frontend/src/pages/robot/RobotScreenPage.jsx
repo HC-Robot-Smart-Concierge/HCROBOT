@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
 import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
+import { useAuth } from '../../context/AuthContext';
+import { useRobotEscort } from '../../hooks/useRobotEscort';
 import { PhoneCall, Sparkles, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Star, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
@@ -18,16 +20,16 @@ import {
   isConciergeVoiceIntent,
   isDismissVoiceIntent,
 } from '../../components/robot/RobotTaxiModal';
-import { assistanceReplyIntent, canOpenVoiceVideoCall, isTaxiAction } from '../../utils/robotConversationGuards';
+import { assistanceReplyIntent, blocksVoiceWayfinding, canOpenVoiceVideoCall, isTaxiAction } from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
 import { workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { WorkflowGuestRequestPanel } from '../admin/tabs/workflow/WorkflowGuestRequestPanel';
 import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
 import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
-import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, resolveNextStepIndex, usesAdPlaylist } from '../../utils/workflowFlow';
+import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, resolveNextStepIndex, usesAdPlaylist } from '../../utils/workflowFlow';
 import { usePiGuestFace } from '../../hooks/usePiGuestFace';
-import { adPlaylist, guestTalkEndIntent, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId } from '../../utils/workflowParallelRun';
+import { RUN_STALE_MS, adPlaylist, guestTalkEndIntent, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
 import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview';
 import { fetchWorkflows } from '../../services/workflowApi';
@@ -48,6 +50,7 @@ import { useRobotBattery } from '../../hooks/useRobotBattery';
 import { useLowBatteryGuard } from '../../hooks/useLowBatteryGuard';
 import {
   BATTERY_MODE,
+  LOW_BATTERY_BRANCH_NOTICE,
   LOW_BATTERY_GUEST_NOTICE,
   describeBatteryStatus,
   findChargeRoutine,
@@ -160,6 +163,7 @@ const FloatingCinemaSubtitle = ({ fullText, isSpeaking, onClose, isEn = false })
 };
 
 export const RobotScreenPage = ({ onLogout = () => { } }) => {
+  const { isRobot } = useAuth();
   const query = new URLSearchParams(window.location.search);
   const phoneCameraTest = query.get('test') === 'phone-camera';
   const phoneCameraWorkflowId = query.get('workflow') || DEFAULT_PHONE_CAMERA_WORKFLOW_ID;
@@ -385,11 +389,22 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const guestPresentRef = useRef(false);
   const lastNoSpeechStopAtRef = useRef(0);
 
+  const [batteryBranchRun, setBatteryBranchRun] = useState(null);
+  const [spokenBatteryRunId, setSpokenBatteryRunId] = useState(null);
+  const batteryStatusTimerRef = useRef(null);
+  const batteryNoticeRunId = batteryBranchRun?.triggered ? batteryBranchRun.id : null;
+  const batteryScreenActive = Boolean(batteryNoticeRunId
+    && (batteryBranchRun.active || spokenBatteryRunId !== batteryNoticeRunId));
+  const batteryScreenRef = useRef(false);
+  batteryScreenRef.current = batteryScreenActive;
+
+  useEffect(() => () => clearTimeout(batteryStatusTimerRef.current), []);
+
   // Lắng nghe lệnh đẩy quảng cáo & đồng bộ nhận diện khách (Biểu cảm, Giới tính, Độ tuổi) từ Admin/Pi 5 qua WebSocket
   useNotificationWebSocket({
     department: 'All',
     onNotificationReceived: (event) => {
-      if (phoneCameraTest) return;
+      if (phoneCameraTest || batteryScreenRef.current) return;
       if (event && event.type === 'ADVERTISEMENT_PUSH' && event.advertisement && !isServingGuest && !guestPresent && batteryGuard.canStartGuestSession) {
         setPushedAd(event.advertisement);
         setIsStandby(true);
@@ -415,7 +430,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     },
     // Studio "Gửi tới robot" -> chạy kịch bản trên màn hình này bằng cùng bộ quyết định rẽ nhánh
     onWorkflowDispatch: (event) => {
-      if (phoneCameraTest) return;
+      if (phoneCameraTest || batteryScreenRef.current) return;
       // Pin yếu: chỉ nhận kịch bản về trạm sạc
       if (!batteryGuard.canStartGuestSession && event?.workflow?.id !== chargeRoutine.id) return;
       if (Array.isArray(event?.workflow?.steps) && event.workflow.steps.length > 0) {
@@ -424,8 +439,24 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         startWorkflow(event.workflow);
       }
     },
-    // Xe thật đang chạy workflow song song: màn hình theo pha của xe
-    onRobotRunStatus: (payload) => { if (!phoneCameraTest) parallelRun.handleRunStatus(payload); },
+    onRobotRunStatus: (payload) => {
+      if (phoneCameraTest || payload?.robot_id !== 'RC-001') return;
+      parallelRun.handleRunStatus(payload);
+      if (!payload.battery_branch) return;
+
+      const id = payload.run_id;
+      const triggered = payload.battery_branch_triggered === true;
+      const active = payload.status === 'RUNNING' && payload.phase !== 'DONE';
+      setBatteryBranchRun((current) => current?.id === id
+        && current.active === active && current.triggered === triggered
+        ? current : { id, active, triggered });
+      clearTimeout(batteryStatusTimerRef.current);
+      if (active) {
+        batteryStatusTimerRef.current = setTimeout(() => {
+          setBatteryBranchRun((current) => current?.id === id ? { ...current, active: false } : current);
+        }, RUN_STALE_MS);
+      }
+    },
   });
 
   // Session Memory & Room Number States
@@ -507,9 +538,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Hooks
   const {
-    speak,
+    speak: speakMessage,
     prime,
-    cancel: stopSpeaking,
+    cancel: cancelSpeech,
     isSpeaking,
     isSpeechPending = false,
     isSpeechActive = false,
@@ -520,6 +551,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     enVoice,
     updateVoiceSettings,
   } = useSpeechSynthesis();
+  const speak = (...args) => batteryScreenRef.current ? Promise.resolve() : speakMessage(...args);
+  const stopSpeaking = useCallback(() => {
+    if (!batteryScreenRef.current) cancelSpeech();
+  }, [cancelSpeech]);
   const isSpeakingRef = useRef(false);
   const isSpeechActiveRef = useRef(false);
   useEffect(() => {
@@ -533,7 +568,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isTranscribing = false,
     finishVoiceCapture,
     error: speechError = null,
-    startListening,
+    startListening: listenForGuest,
     stopListening,
     resetTranscript,
     hasSupport,
@@ -541,6 +576,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   } = useSpeechRecognition({
     isSpeaking: Boolean(isSpeaking || isSpeechPending || isSpeechActive),
   }) || {};
+  const startListening = useCallback((...args) => {
+    if (!batteryScreenRef.current) return listenForGuest?.(...args);
+  }, [listenForGuest]);
 
   const isListeningRef = useRef(false);
   useEffect(() => {
@@ -824,11 +862,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isRoutineRunning: isChargeRoutineRunning,
     isServingGuest,
     startRoutine: (routine) => {
+      if (batteryBranchRun?.active || batteryScreenRef.current) return;
       pausedPromo.current = null;
       setIsStandby(false);
       startWorkflow(routine);
     },
     interruptGuest: () => {
+      if (batteryBranchRun?.active || batteryScreenRef.current) return;
       stopWorkflow();
       stopSpeaking();
       stopListening();
@@ -964,7 +1004,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       const isEn = languageRef.current === 'English';
       speak(isEn ? 'Please rate your experience if you have a moment.' : 'Quý khách có thể chấm điểm cho em nếu có thời gian ạ.',
         isEn ? 'en-US' : 'vi-VN', advance);
-    } else if (speech === 'goodbye') {
+    } else if (speech === 'goodbye' && !reachesWiredEnd(activeWorkflow.steps, currentStepIndex, outcome)) {
       speakWorkflowGoodbye(advance);
     } else {
       advance();
@@ -973,7 +1013,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const parallelRun = useParallelWorkflowRun({
     activeWorkflow, activeStep, isWorkflowRunning, currentStepIndex, stepRun,
     startWorkflow, stopWorkflow,
-    canStart: batteryGuard.canStartGuestSession,
+    canStart: batteryGuard.canStartGuestSession && !batteryScreenActive,
     busy: Boolean(isSpeaking || isSpeechPending || workflowFarewellRef.current || isSpeechActive || isProcessing || isVideoCallOpen || (transcript && transcript.trim())),
     activeAds,
     lastInteractionRef: lastInteractionTimeRef,
@@ -990,11 +1030,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const showParallelAds = parallelRun.showAds && !isVideoCallOpen;
   const showGuestWaitAds = waitingForAdGuest && !parallelRun.active && !isVideoCallOpen;
   const showGuestAdPlaylist = showGuestWaitAds && usesAdPlaylist(activeStep);
-  const piGuestWorkflowId = !phoneCameraTest && isWorkflowRunning
-    && (!parallelRun.active || laneOfWorkflow(activeWorkflow?.id) === 'guest')
+  const parallelPiGuestId = !phoneCameraTest && parallelRun.hasGuestLane ? parallelRun.runId : null;
+  const standalonePiGuestId = !phoneCameraTest && isWorkflowRunning && !parallelRun.active
     && activeWorkflow?.steps?.some((step, _, steps) => isGuestWaitingAd(step, steps)
       || (step.type === 'RECOMMEND' && step.params?.ai_suggestion !== false)) ? activeWorkflow.id : null;
-  const piGuest = usePiGuestFace(piGuestWorkflowId);
+  const piGuestWorkflowId = parallelPiGuestId || standalonePiGuestId;
+  const piGuest = usePiGuestFace(piGuestWorkflowId,
+    { analyzeProfile: !parallelPiGuestId || parallelRun.phase === 'GUEST_HOLD' });
+  const { updatePiGuest } = parallelRun;
+  useEffect(() => {
+    updatePiGuest(parallelPiGuestId, piGuest);
+  }, [parallelPiGuestId, piGuest, updatePiGuest]);
   const phoneCameraTestActive = phoneCameraTest && isWorkflowRunning && activeWorkflow?.id === phoneCameraWorkflowId;
   const isRecommendationStep = activeStep?.type === 'RECOMMEND';
   const needsRecommendations = (isRecommendationStep && activeStep.params?.ai_suggestion !== false) || isAdGuestGreeting || isAdGuestTalking;
@@ -1079,6 +1125,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     reportedStep ? currentStepIndex : undefined,
     reportedStep?.step_id,
     activity,
+    activeParallelLane ? parallelRun.runId : null,
   );
   const greetedAdGuestRef = useRef(false);
   const adGuestPresentRef = useRef(false);
@@ -1415,6 +1462,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Bộ giám sát thời gian rảnh rỗi độc lập: kiểm tra mỗi 1 giây
   useEffect(() => {
     const checkIdleInterval = setInterval(() => {
+      if (batteryScreenRef.current) return;
       // The ad workflow owns its silence clock while it is listening for a guest.
       if (isAdGuestTalking) return;
       // 1. Kiểm tra trạng thái đang bận giao tiếp hoặc tương tác thực sự:
@@ -1619,6 +1667,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Khi người dùng lại gần Camera -> Tắt Standby, chuyển về trạng thái sẵn sàng giao tiếp trực tiếp
   const handleGuestApproached = (detection) => {
+    if (batteryScreenRef.current) return;
     // Workflow song song: chỉ LiDAR hoặc chạm màn hình mới được dừng xe, camera không mở hội thoại
     if (parallelRun.active) return;
     setGuestPresent(true);
@@ -1741,6 +1790,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // 1. Khi kích hoạt lắng nghe (Bấm nút hoặc Tự động rảnh tay)
   const handleStartTalk = (options = {}) => {
+    if (batteryScreenRef.current) return;
     if (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || (phoneCameraTest && !isWorkflowRunning)) return;
     if (workflowTalkRef.current?.nativeFeedback) return;
     const isSilent = Boolean(options?.silent);
@@ -2020,6 +2070,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setCurrentState('RT-02');
     speak(msg, isEn ? 'en-US' : 'vi-VN');
   }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance]);
+
+  const escort = useRobotEscort(isRobot && !phoneCameraTest, sessionId, (message, en) => {
+    setAiResponseText(message);
+    speak(message, en ? 'en-US' : 'vi-VN');
+  });
 
   // 2. Gửi tới Ollama RAG Backend
   const handleStopTalkAndProcess = async (userText, options = {}) => {
@@ -2365,6 +2420,31 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
 
     try {
+      if (isRobot && !phoneCameraTest && !shouldBlockRouteGuidance) {
+        const guidance = await escort.consume(query, {
+          en: isEnQuery, hotelDestination: HOTEL_DESTINATIONS[detectDestinationPoi(query)], signal: chatSignal,
+        });
+        if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
+        if (guidance) {
+          clearTimeout(fillerTimerRef.current);
+          clearTimeout(processingSafetyTimerRef.current);
+          isProcessingRef.current = false;
+          setIsProcessing(false);
+          setNavigationDestinationKey(null);
+          setIsAutoQrModalOpen(false);
+          setCurrentState('RT-02');
+          setAiResponseText(guidance.message);
+          speak(guidance.message, fillerLang, () => {
+            if (!guidance.listen) return;
+            setTimeout(() => {
+              if (currentChatId === activeChatRequestIdRef.current && !chatSignal.aborted) {
+                handleStartTalkRef.current?.({ silent: true });
+              }
+            }, 120);
+          });
+          return;
+        }
+      }
       // Gửi toàn bộ truy vấn tới RAG Backend duy nhất (Single Source of Truth)
       const chatRes = await sendChatPrompt(
         query,
@@ -2656,14 +2736,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         // ĐỒNG BỘ BẢN ĐỒ KHI RAG BACKEND PHÁT HIỆN YÊU CẦU CHỈ ĐƯỜNG (destination_key)
         const isStatusInquiry = isStatusAction || isStatusQueryPrompt || isWaitingRoomForStatusQueryRef.current;
-        const isServiceAction = [
-          'room_service', 'housekeeping', 'laundry', 'maintenance', 'bellman',
-          'open_maintenance_menu', 'open_bellman_menu', 'open_food_menu', 'open_room_service_menu',
-          'book_taxi', 'taxi', 'taxi_booking', 'query_order_status'
-        ].includes(chatRes.action) ||
-          ['maintenance', 'bellman', 'food_menu', 'room_service'].includes(chatRes.trigger_menu) ||
-          Boolean(chatRes.require_room_pin) ||
-          Boolean(chatRes.pending_service_action);
+        const isServiceAction = blocksVoiceWayfinding(chatRes);
 
         const isInvalidRoomReply = /không có phòng|does not have room|không tồn tại/i.test(replyText);
         const isRoomDirectionQuery = !isInvalidRoomReply && !isStatusInquiry && !isServiceAction && !isOrderIntent && ['phòng', 'room', 'lên phòng', 'về phòng', 'đến phòng', 'tìm phòng'].some(k => lowerQuery.includes(k));
@@ -2680,19 +2753,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           if (!isValidHotelRoom(rNum)) {
             navTargetKey = null;
           }
-        }
-        // Nếu hành động mở menu bảo trì / món ăn / dịch vụ phòng thì TUYỆT ĐỐI không bật chỉ đường bản đồ
-        if (
-          chatRes.action === 'open_maintenance_menu' ||
-          chatRes.trigger_menu === 'maintenance' ||
-          chatRes.action === 'open_bellman_menu' ||
-          chatRes.trigger_menu === 'bellman' ||
-          chatRes.action === 'open_food_menu' ||
-          chatRes.trigger_menu === 'food_menu' ||
-          chatRes.action === 'open_room_service_menu' ||
-          chatRes.trigger_menu === 'room_service'
-        ) {
-          navTargetKey = null;
         }
         if (navTargetKey && !HOTEL_DESTINATIONS[navTargetKey]) {
           navTargetKey = null;
@@ -3538,6 +3598,60 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!batteryNoticeRunId) return undefined;
+
+    cancelSpeech();
+    stopWorkflow();
+    closeWorkflowTalk({ force: true, releaseMicrophone: true });
+    clearEmotionAssistance();
+    pausedPromo.current = null;
+    setGuestPresent(false);
+    setIsStandby(false);
+    setPushedAd(null);
+    setActiveFacilityAd(null);
+    setNavigationDestinationKey(null);
+    isRoomPickerOpenRef.current = false;
+    setIsRoomPickerOpen(false);
+    setShowWorkflowMenu(false);
+    setIsVideoCallOpen(false);
+    setVideoCallSessionId(null);
+    setVideoCallTicketCode(null);
+
+    const english = languageRef.current === 'English';
+    const startedAt = Date.now();
+    let speechDone = false;
+    let finishTimer;
+    speakMessage(
+      english ? LOW_BATTERY_BRANCH_NOTICE.en : LOW_BATTERY_BRANCH_NOTICE.vi,
+      english ? 'en-US' : 'vi-VN',
+      () => {
+        speechDone = true;
+        finishTimer = setTimeout(() => setSpokenBatteryRunId(batteryNoticeRunId),
+          Math.max(0, 4000 - (Date.now() - startedAt)));
+      },
+    );
+
+    return () => {
+      clearTimeout(finishTimer);
+      if (!speechDone) cancelSpeech();
+    };
+    // The notice is tied to the run ID, including when the terminal status arrives first.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batteryNoticeRunId]);
+
+  if (batteryScreenActive) {
+    const english = language === 'English';
+    return (
+      <main className="flex h-[100dvh] w-full flex-col items-center justify-center gap-2 overflow-hidden bg-aurora-canvas px-6 text-center font-sans text-stone-800">
+        <RobotFace mode="sad" size={isPhoneLayout ? 'mobile' : null} isSpeakingActive={isSpeaking} className="max-h-[70dvh]" />
+        <p role="status" className="max-w-2xl text-lg font-medium sm:text-2xl">
+          {english ? LOW_BATTERY_BRANCH_NOTICE.en : LOW_BATTERY_BRANCH_NOTICE.vi}
+        </p>
+      </main>
+    );
+  }
+
   if (isFoodMenuOpen) {
     return (
       <RobotFoodMenuScreen
@@ -3728,6 +3842,21 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   return (
     <div className="w-full h-[100dvh] bg-aurora-canvas overflow-hidden font-sans select-none relative">
+      {escort.active && (
+        <div className="absolute right-4 top-4 z-[100] flex items-center gap-3 rounded-xl bg-stone-900 px-4 py-2 text-sm text-white shadow">
+          <span role="status">{escort.active.name}</span>
+          <button
+            type="button"
+            disabled={escort.activeStatus === 'CANCELLING'}
+            className="rounded-lg bg-red-700 px-3 py-2 font-semibold disabled:opacity-60"
+            onClick={() => escort.cancel().catch(() => setAiResponseText(
+              escort.active.en ? 'Could not send the stop request.' : 'Chưa gửi được lệnh dừng. Quý khách thử lại ạ.'
+            ))}
+          >
+            {escort.active.en ? 'Stop guidance' : 'Dừng dẫn đường'}
+          </button>
+        </div>
+      )}
       {/* Màn hình Trình chiếu Quảng cáo Cloudinary (Khi rảnh rỗi hoặc nhận lệnh push từ Admin) */}
       <RobotAdPlayer
         isOpen={showParallelAds || showGuestAdPlaylist || (isStandby && !isWorkflowRunning && !guestPresent)}

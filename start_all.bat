@@ -1,7 +1,7 @@
 @echo off
 title HC-Robot Master 1-Click Launcher
 
-set MAP_NAME=phong_lam_viec
+set MAP_NAME=MAP_MAIN
 if not "%~1"=="" set MAP_NAME=%~1
 
 echo ============================================================

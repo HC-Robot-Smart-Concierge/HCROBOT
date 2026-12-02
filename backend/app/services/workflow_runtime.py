@@ -17,10 +17,11 @@ from app.repositories.workflow_repository import WorkflowRepository
 from app.schemas.workflow import WorkflowExecutionConfig, WorkflowScreenReport
 from app.services.workflow_battery import POLL_SECONDS, has_battery_branch, run_percent, simulation
 from app.services.workflow_guest_hold import (
-    apply_guest_report, clear_guest_hold, guest_control_fields, new_guest_state, run_phase, status_payload,
+    apply_guest_report, clear_guest_hold, guest_control_fields, guest_source_step_ids, new_guest_state, run_phase,
+    status_payload,
 )
 from app.services.workflow_plan import physical_plan
-from app.services.workflow_routes import current_route_snapshot
+from app.services.workflow_routes import current_route_snapshot, unconfigured_route_steps
 from app.services.workflow_schedule import ZONE_OFFSETS
 
 logger = logging.getLogger(__name__)
@@ -39,15 +40,18 @@ WORKER_CHECK_SECONDS = 5.0
 # Nobody running Navigation claimed it: fail with a clear reason and free the robot.
 # Generous because created_at comes from the creating machine's clock (~20 s skew seen).
 PENDING_TIMEOUT_SECONDS = 60.0
-NO_WORKER_ERROR = ('Không có backend nào đang chạy Navigation (ROS 2/Nav2) cho robot để nhận lượt chạy. '
-                   'Bật Navigation trên máy điều khiển robot rồi chạy lại.')
+LOCAL_PENDING = 'PENDING_LOCAL'
+NO_WORKER_ERROR = ('Chưa có bộ thực thi nhận được định vị mới và Nav2 trên đúng bản đồ của workflow. '
+                   'Kiểm tra Navigation trên máy điều khiển robot rồi chạy lại.')
+NO_LOCAL_WORKER_ERROR = ('Backend nhận lệnh chưa thấy Nav2 và định vị đúng map hoặc đã khởi động lại. '
+                         'Mở Bản đồ vật lý trên máy điều khiển robot, kiểm tra định vị rồi chạy lại.')
 
 
 def due_slot(workflow, now):
     if not workflow.is_active or workflow.trigger_type != "SCHEDULE":
         return None
     config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
-    if config.execution_mode != "ROBOT" or config.route:
+    if config.execution_mode != "ROBOT" or config.route or unconfigured_route_steps(workflow.steps or []):
         return None
     for item in config.schedules:
         local = now.astimezone(timezone(timedelta(hours=ZONE_OFFSETS[item.timezone])))
@@ -57,11 +61,14 @@ def due_slot(workflow, now):
 
 
 def run_view(run):
-    return {key: getattr(run, key) for key in (
+    view = {key: getattr(run, key) for key in (
         "id", "workflow_id", "name", "robot_id", "status", "current_step_index",
         "completed_steps", "round_index", "total_steps", "error", "events",
         "created_at", "started_at", "completed_at",
     )}
+    if view['status'] == LOCAL_PENDING:
+        view['status'] = 'PENDING'
+    return view
 
 
 def atomic_json(path, data):
@@ -90,17 +97,19 @@ class WorkflowRuntime:
         self.owner = uuid.uuid4().hex
         self.running = {}
         self.screen_reports = {}
-        self._can_execute = False
-        self._can_execute_at = float('-inf')
+        self._worker_map = None
+        self._worker_checked_at = float('-inf')
         self.task = None
         self.control_task = None
         self.battery_task = None
 
-    async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None):
+    async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None, *, run_id=None, local_only=False):
         plan = await physical_plan(workflow, repo)
         from app.repositories.map_repository import MapRepository
+        from app.services.physical_route_geometry import validate_run_routes
         from app.services.zone_geometry import point_in_zone
         zones = await MapRepository(repo.db).list_zones(plan['map_id'])
+        await asyncio.to_thread(validate_run_routes, plan['steps'], plan['map_id'], self.root / 'robot' / 'maps', zones)
         for step in plan['steps']:
             if step['type'] != 'MOVE':
                 continue
@@ -112,17 +121,22 @@ class WorkflowRuntime:
         if robot_id != plan['config']['robot_id']:
             raise ValueError("Robot được chọn không khớp cấu hình workflow.")
         async with self.sessions() as db:
+            if run_id and (existing := await db.get(WorkflowRun, run_id)) is not None:
+                return run_view(existing)
             if slot and await db.scalar(select(WorkflowRun.id).where(WorkflowRun.schedule_slot == slot)):
                 return None
-            run = WorkflowRun(id=f"RUN-{uuid.uuid4().hex[:16]}", workflow_id=workflow.id,
+            run = WorkflowRun(id=run_id or f"RUN-{uuid.uuid4().hex[:16]}", workflow_id=workflow.id,
                               name=workflow.name, robot_id=robot_id, active_robot_id=robot_id,
-                              schedule_slot=slot, status='PENDING', payload=plan,
+                              schedule_slot=slot, status=LOCAL_PENDING if local_only else 'PENDING',
+                              owner=self.owner if local_only else None, payload=plan,
                               total_steps=len(plan['steps']), events=[])
             db.add(run)
             try:
                 await db.commit()
             except IntegrityError:
                 await db.rollback()
+                if run_id and (existing := await db.get(WorkflowRun, run_id)) is not None:
+                    return run_view(existing)
                 if not slot:
                     raise ValueError("Robot đang có lượt chạy khác. Dừng hoặc chờ lượt đó hoàn tất.")
                 # A busy scheduled slot is skipped, never unexpectedly replayed later.
@@ -139,6 +153,11 @@ class WorkflowRuntime:
                     await db.rollback()
                     return None
             return run_view(run)
+
+    async def get_run(self, run_id):
+        async with self.sessions() as db:
+            run = await db.get(WorkflowRun, run_id)
+            return run_view(run) if run else None
 
     async def list_runs(self, workflow_id=None):
         async with self.sessions() as db:
@@ -169,15 +188,17 @@ class WorkflowRuntime:
         async with self.sessions() as db:
             run = await db.scalar(select(WorkflowRun).where(
                 WorkflowRun.active_robot_id == 'RC-001',
-                WorkflowRun.status.in_(['PENDING', 'RUNNING', 'CANCELLING']),
+                WorkflowRun.status.in_(['PENDING', LOCAL_PENDING, 'RUNNING', 'CANCELLING']),
             ))
         robot = None
         if run:
             steps = run.payload.get('steps') or []
-            index = run.current_step_index if run.status != 'PENDING' else None
+            pending = run.status in ('PENDING', LOCAL_PENDING)
+            index = None if pending else run.current_step_index
             step = steps[index] if index is not None and 0 <= index < len(steps) else {}
             robot = {
-                'workflow_id': run.workflow_id, 'workflow_name': run.name, 'status': run.status,
+                'workflow_id': run.workflow_id, 'workflow_name': run.name,
+                'status': 'PENDING' if pending else run.status,
                 'step_index': index, 'step_title': step.get('title'),
                 'step_id': (step.get('params') or {}).get('source_route_step_id') or step.get('step_id'),
             }
@@ -210,7 +231,8 @@ class WorkflowRuntime:
             self.refresh_control(item)
         async with self.sessions() as db:
             # Conditional updates prevent a simultaneous worker claim from losing cancellation.
-            await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.status == 'PENDING')
+            await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id,
+                             WorkflowRun.status.in_(['PENDING', LOCAL_PENDING]))
                              .values(status='CANCELLED', active_robot_id=None, completed_at=datetime.utcnow()))
             await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.status == 'RUNNING')
                              .values(status='CANCELLING'))
@@ -239,6 +261,18 @@ class WorkflowRuntime:
             item['cancel_requested'] = True
             self.refresh_control(item)
 
+    def active_guest_step(self, item):
+        if item.get('phase') != 'MOVING' or not item.get('guest_sources'):
+            return None
+        now = time.monotonic()
+        reports = (entry for entry in self.screen_reports.values()
+                   if entry[1].source == 'kiosk' and entry[1].run_id == item['run_id']
+                   and now - entry[0] < SCREEN_STATUS_TTL)
+        latest = max(reports, key=lambda entry: entry[0], default=None)
+        if latest and latest[1].step_id in item['guest_sources']:
+            return latest[1].step_id
+        return None
+
     def refresh_control(self, item):
         now = time.time()
         # The local heartbeat is independent of scheduler/DB latency, but it
@@ -258,29 +292,35 @@ class WorkflowRuntime:
         }
         if item.get('parallel'):
             control.update(guest_control_fields(item['guest']))
+            control['guest_screen_step_id'] = self.active_guest_step(item)
         if item.get('battery'):
             control['battery_percent'], control['battery_at'] = item['battery']
         atomic_json(item['control'], control)
 
-    def report_guest(self, robot_id, state, idle_ms):
+    def report_guest(self, robot_id, state, idle_ms, *, run_id=None, source='SCREEN', step_id=None):
         """Robot screen: REQUEST stops the vehicle, ENGAGED renews the hold, DONE releases it."""
-        found = next(((run_id, item) for run_id, item in self.running.items()
-                      if item.get('parallel') and item.get('robot_id') == robot_id
-                      and item['process'].poll() is None), None)
-        if found is None:
+        if not run_id or (source == 'PI_CAMERA' and state != 'REQUEST'):
             return {'accepted': False, 'run_id': None}
-        run_id, item = found
+        item = self.running.get(run_id)
+        if not item or not item.get('parallel') or item.get('robot_id') != robot_id \
+                or item['process'].poll() is not None:
+            return {'accepted': False, 'run_id': None}
         if item.get('lanes') is not None and not item['lanes'].get('guest'):
             return {'accepted': False, 'run_id': run_id}  # nobody would talk to the guest
+        if state == 'REQUEST':
+            if not step_id or step_id != self.active_guest_step(item) or item.get('cancel_requested'):
+                return {'accepted': False, 'run_id': run_id}
         accepted = apply_guest_report(item['guest'], item.get('phase'), state, idle_ms,
                                       item['parallel'].get('no_interaction_sec', 20), time.time())
         if accepted:
+            if state == 'REQUEST':
+                item['guest'].update(request_source=source, request_step_id=step_id)
             self.refresh_control(item)
         return {'accepted': accepted, 'run_id': run_id}
 
     async def publish_status(self, run, item, force=False):
         """Tell the robot screen on a phase change, and every 10 s so a reopened screen catches up."""
-        if not item.get('parallel'):
+        if not item.get('parallel') and not item.get('battery_branch'):
             return
         now = time.monotonic()
         if not force and item.get('phase_sent') == item.get('phase') \
@@ -324,26 +364,37 @@ class WorkflowRuntime:
                 item['battery'] = None if percent is None else (percent, time.time())
                 self.refresh_control(item)
 
-    async def can_execute(self):
-        """Claim runs only where the robot's Navigation stack runs (or WORKFLOW_WORKER=1/0 forces it)."""
+    def _worker_command(self, *args):
+        if os.name == 'nt':
+            from app.services.hardware.ros2_runtime_service import ros2_runtime_service
+            return ros2_runtime_service._wsl_command('run_workflow.sh', *args)
+        return ['bash', str(self.root / 'robot/ros2_configs/run_workflow.sh'), *args]
+
+    def _probe_worker_map(self):
+        from app.services.hardware.ros2_runtime_service import Ros2RuntimeError
+        try:
+            result = subprocess.run(self._worker_command('--probe-localization'),
+                                    capture_output=True, encoding='utf-8', errors='replace', timeout=7,
+                                    creationflags=int(getattr(subprocess, 'CREATE_NO_WINDOW', 0)))
+        except (OSError, subprocess.TimeoutExpired, Ros2RuntimeError):
+            return None
+        if result.returncode != 0:
+            return None
+        prefix = 'HCROBOT_READY_MAP='
+        return next((line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)), None)
+
+    async def can_execute(self, map_id):
+        """Claim only runs for the map this worker can see, with an explicit config override."""
         forced = os.getenv('WORKFLOW_WORKER')
         if forced is not None and forced.strip():
             return forced.strip().lower() in {'1', 'true', 'yes', 'on'}
-        if os.name != 'nt':
-            return True  # Linux host: ROS runs alongside the backend (no WSL probe).
-        now = time.monotonic()
-        if now - self._can_execute_at < WORKER_CHECK_SECONDS:
-            return self._can_execute
-        from app.services.hardware.ros2_runtime_service import ros2_runtime_service
-        try:
-            # get_status shells out to wsl.exe (up to ~3 s): keep the lease loop running.
-            status = await asyncio.to_thread(ros2_runtime_service.get_status)
-            self._can_execute = status.get('mode') == 'NAVIGATION'
-        except Exception:
-            logger.exception('Cannot check ROS 2 runtime before claiming workflow runs')
-            self._can_execute = False
-        self._can_execute_at = now
-        return self._can_execute
+        return await self.localized_map() == map_id and map_id is not None
+
+    async def localized_map(self):
+        if time.monotonic() - self._worker_checked_at >= WORKER_CHECK_SECONDS:
+            self._worker_map = await asyncio.to_thread(self._probe_worker_map)
+            self._worker_checked_at = time.monotonic()
+        return self._worker_map
 
     async def loop(self):
         while True:
@@ -372,17 +423,22 @@ class WorkflowRuntime:
                         await self.enqueue(workflow, repo, slot=slot)
                 except ValueError as exc:
                     logger.warning('Invalid scheduled workflow %s: %s', workflow.id, exc)
-            await db.execute(update(WorkflowRun).where(
-                WorkflowRun.status == 'PENDING',
-                WorkflowRun.created_at < now - timedelta(seconds=PENDING_TIMEOUT_SECONDS),
-            ).values(status='FAILED', active_robot_id=None, completed_at=now, error=NO_WORKER_ERROR))
+            for status, error in (('PENDING', NO_WORKER_ERROR), (LOCAL_PENDING, NO_LOCAL_WORKER_ERROR)):
+                await db.execute(update(WorkflowRun).where(
+                    WorkflowRun.status == status,
+                    WorkflowRun.created_at < now - timedelta(seconds=PENDING_TIMEOUT_SECONDS),
+                ).values(status='FAILED', active_robot_id=None, completed_at=now, error=error))
             await db.commit()
-            pending = (await db.scalars(select(WorkflowRun).where(WorkflowRun.status == 'PENDING'))).all()
-            if pending and not await self.can_execute():
-                pending = []  # leave them to the backend that drives the robot
+            # Local runs have a distinct state so an older backend using the shared
+            # database cannot claim them with its unqualified PENDING query.
+            claimable = (WorkflowRun.status == 'PENDING') | (
+                (WorkflowRun.status == LOCAL_PENDING) & (WorkflowRun.owner == self.owner))
+            pending = (await db.scalars(select(WorkflowRun).where(claimable))).all()
             for run in pending:
+                if not await self.can_execute(run.payload.get('map_id')):
+                    continue  # leave it to the backend that can see this map
                 claimed = await db.execute(update(WorkflowRun).where(
-                    WorkflowRun.id == run.id, WorkflowRun.status == 'PENDING'
+                    WorkflowRun.id == run.id, claimable,
                 ).values(status='RUNNING', owner=self.owner, heartbeat_at=now, started_at=now))
                 await db.commit()
                 if claimed.rowcount:
@@ -400,9 +456,7 @@ class WorkflowRuntime:
         args = [str(request), str(control), str(events)]
         if os.name == 'nt':
             args = [ros2_runtime_service._to_wsl_path(Path(p)) for p in args]
-            command = ros2_runtime_service._wsl_command('run_workflow.sh', *args)
-        else:
-            command = ['bash', str(self.root / 'robot/ros2_configs/run_workflow.sh'), *args]
+        command = self._worker_command(*args)
         try:
             log = open(self.directory / f'{run.id}.log', 'ab')
             try:
@@ -414,7 +468,8 @@ class WorkflowRuntime:
             parallel = parallel if parallel and parallel.get('enabled') else None
             self.running[run.id] = dict(process=process, control=control, events=events, offset=0, terminal=None,
                                        db_confirmed_at=time.monotonic(), cancel_requested=False,
-                                       robot_id=run.robot_id, parallel=parallel, lanes=run.payload.get('lanes'),
+                                       run_id=run.id, robot_id=run.robot_id, parallel=parallel, lanes=run.payload.get('lanes'),
+                                       guest_sources=guest_source_step_ids(run.payload.get('lanes') or {}),
                                        battery_branch=has_battery_branch(run.payload.get('config')),
                                        phase='MOVING', guest=new_guest_state())
         except OSError as exc:
@@ -452,6 +507,8 @@ class WorkflowRuntime:
                             run.current_step_index = event.get('step_index', run.current_step_index)
                             run.round_index = event.get('round_index', run.round_index)
                             item['phase'] = run_phase(item.get('phase'), event['type'])
+                            if item['phase'] == 'CHARGING':
+                                item['battery_branch_triggered'] = True
                             if event['type'] == 'STEP_STARTED':
                                 item['step_title'] = event.get('message')
                             if event['type'] == 'GUEST_RESUME' and item.get('guest'):

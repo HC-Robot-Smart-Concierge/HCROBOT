@@ -120,7 +120,7 @@ function clearGuest(wf) {
 function setGuestEntry(wf, step, target) {
   parallelOf(wf).guest_step_id = target;
   step.params.guest_link = true;
-  delete step.params.wait_for_guest; // on the real robot the Pi camera decides, not the ad step
+  delete step.params.wait_for_guest; // parallel runs use the guest wire with detection from the Pi
 }
 
 /** A screen step already wired to a talk step (before its branch existed) becomes "Có khách". */

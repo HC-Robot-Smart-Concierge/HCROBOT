@@ -14,6 +14,7 @@ import {
   fetchGuestScenarioCopies,
   saveGuestScenarioCopy,
   saveWorkflow,
+  setWorkflowActive,
   deleteWorkflow,
   fetchWaypoints,
   executeWorkflow,
@@ -126,8 +127,7 @@ export const AdminWorkflowTab = () => {
       if (step.params?.route_id && !routes.some((r) => r.id === step.params.route_id)) { refuse('Tuyến đã chọn không còn khả dụng. Chọn lại hoặc để trống để cấu hình sau trên Map.'); return; }
       if (step.params.repeat_forever !== true && (!Number.isInteger(step.params.repeat_count) || step.params.repeat_count < 1 || step.params.repeat_count > 100)) { refuse('Số vòng của bước Đi theo tuyến phải từ 1 đến 100.'); return; }
     }
-    const isDraft = pendingStart || pendingRoutes.length > 0;
-    const configError = executionError(toSave, { allowDraft: isDraft || !editingWorkflow.is_active, forSave: true });
+    const configError = executionError(toSave, { allowDraft: pendingStart || !toSave.is_active, forSave: true });
     if (configError) {
       refuse(configError);
       return;
@@ -138,11 +138,11 @@ export const AdminWorkflowTab = () => {
     }
     try {
       setIsSaving(true);
-      await saveWorkflow(isDraft ? { ...toSave, is_active: false } : toSave);
+      await saveWorkflow(pendingStart ? { ...toSave, is_active: false } : toSave);
       showNotification(pendingStart
         ? `Đã lưu bản nháp "${editingWorkflow.name}". Nối node Bắt đầu trước khi chạy.`
         : pendingRoutes.length
-          ? `Đã lưu bản nháp "${editingWorkflow.name}". Sang Physical Map → Tuyến đường, chọn workflow và bước để gán tuyến.`
+          ? `Đã lưu "${editingWorkflow.name}". Sang Physical Map → Thư viện tuyến đường để gán tuyến trước khi chạy.`
           : `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`);
       setIsEditorOpen(false);
       setEditingWorkflow(null);
@@ -169,12 +169,8 @@ export const AdminWorkflowTab = () => {
   };
 
   const handleToggleActive = async (wf) => {
-    if (!wf.is_active && wf.execution_config?.execution_mode === 'ROBOT' && unconfiguredRouteSteps(wf).length) {
-      showNotification('Workflow còn bước chưa có tuyến. Sang Physical Map → Tuyến đường để cấu hình tham số trước khi bật.');
-      return;
-    }
     try {
-      await saveWorkflow({ ...wf, is_active: !wf.is_active });
+      await setWorkflowActive(wf.id, !wf.is_active);
       await loadData();
     } catch (err) {
       showNotification('Lỗi cập nhật: ' + err.message);
@@ -325,7 +321,7 @@ export const AdminWorkflowTab = () => {
             {listedWorkflows.map((wf) => {
               const stepCount = wf.steps?.length || 0;
               const displayName = workflowName(wf, language);
-              const draftSteps = wf.guestDemo || wf.execution_config?.execution_mode !== 'ROBOT' ? 0 : unconfiguredRouteSteps(wf).length;
+              const pendingRoutes = wf.guestDemo || wf.execution_config?.execution_mode !== 'ROBOT' ? 0 : unconfiguredRouteSteps(wf).length;
               const dispatchLabel = rc(wf.execution_config?.execution_mode === 'ROBOT' ? 'Run on robot' : 'Send to screen');
               return (
                 <article
@@ -363,9 +359,9 @@ export const AdminWorkflowTab = () => {
                       {(language === 'EN' ? wf.description_en || wf.description : wf.description) || rc('No description')}
                     </p>
                     {!wf.guestDemo && <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf, language)}</p>}
-                    {draftSteps > 0 && <p className="mt-1 text-[11px] text-amber-800">
-                      {language === 'VI' ? `Bản nháp · Chờ gán tuyến cho ${draftSteps} bước trên bản đồ xe thật.`
-                        : `Draft · Assign a route to ${draftSteps} ${draftSteps === 1 ? 'step' : 'steps'} on the physical map.`}
+                    {pendingRoutes > 0 && <p className="mt-1 text-[11px] text-amber-800">
+                      {language === 'VI' ? `Chờ gán tuyến cho ${pendingRoutes} bước trên bản đồ xe thật.`
+                        : `Assign a route to ${pendingRoutes} ${pendingRoutes === 1 ? 'step' : 'steps'} on the physical map before running.`}
                     </p>}
 
                     {/* Steps Pipeline Preview */}
@@ -408,8 +404,9 @@ export const AdminWorkflowTab = () => {
                       </button>
                       {!wf.guestDemo && <button
                         type="button"
+                        disabled={pendingRoutes > 0}
                         onClick={() => handleDispatchToRobot(wf)}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
                         style={{ backgroundColor: '#262626', borderColor: '#262626', color: '#FFFFFF' }}
                         title={`${rc('Run workflow')} · ${dispatchLabel}`}
                       >

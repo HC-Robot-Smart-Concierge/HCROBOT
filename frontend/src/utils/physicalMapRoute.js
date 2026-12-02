@@ -9,15 +9,16 @@ export function workflowRouteTargets(workflows) {
     && (workflow.steps || []).some((step) => step.type === 'FOLLOW_ROUTE'));
 }
 
-export function physicalWorkflowForMap(workflow, routes, mapId) {
-  if (unconfiguredRouteSteps(workflow).length) throw new Error('Còn bước chưa có tuyến. Cấu hình và lưu gán tất cả các bước Đi theo tuyến trước.');
+export function physicalWorkflowForMap(workflow, routes, mapId, { allowPendingRoutes = false } = {}) {
+  const pending = unconfiguredRouteSteps(workflow);
+  if (pending.length && !allowPendingRoutes) throw new Error('Gán tuyến cho các bước Đi theo tuyến còn thiếu trước khi chạy.');
   const candidate = { ...workflow, is_active: true,
     execution_config: { ...executionConfig(workflow.execution_config), execution_mode: 'ROBOT' } };
-  const error = executionError(candidate);
+  const error = executionError(candidate, { forSave: pending.length > 0 });
   if (error) throw new Error(error);
-  const expanded = expandWorkflowRoutes(candidate, routes.filter((route) => route.is_active));
+  const expanded = expandWorkflowRoutes({ ...candidate, steps: (candidate.steps || []).filter((step) => !pending.includes(step)) }, routes);
   const moves = expanded.steps.filter((step) => step.type === 'MOVE' && !isChargerMove(step)); // a charger is picked at run time
-  if (!moves.length) throw new Error('Workflow cần ít nhất một bước di chuyển.');
+  if (!moves.length && !pending.length) throw new Error('Workflow cần ít nhất một bước di chuyển.');
   if (moves.some((step) => step.params?.map_id !== mapId)) throw new Error('Các bước di chuyển phải dùng cùng bản đồ đang mở.');
   return candidate;
 }
@@ -61,11 +62,44 @@ export function closeRoutePoints(points) {
   return [...points, { ...points[0], id: routePoint(points[0].x, points[0].y).id }];
 }
 
-export function pickRoutePoints(points, point, closeToStart = false) {
+export function pickRoutePoints(points, point, closeToStart = false, insertBefore = null) {
+  if (insertBefore !== null) {
+    if (points.length >= 200) throw new Error('Tuyến tối đa 200 điểm.');
+    if (!Number.isInteger(insertBefore) || insertBefore <= 0 || insertBefore >= points.length) {
+      throw new Error('Chặng cần chèn điểm đã thay đổi. Chọn lại chặng trên bản đồ.');
+    }
+    return [...points.slice(0, insertBefore), point, ...points.slice(insertBefore)];
+  }
   if (routeIsClosed(points)) return points;
   if (closeToStart) return closeRoutePoints(points);
   if (points.length >= 200) throw new Error('Tuyến tối đa 200 điểm.');
   return [...points, point];
+}
+
+export function removeRoutePoint(points, pointId) {
+  const closed = routeIsClosed(points);
+  const editable = closed ? points.slice(0, -1) : points;
+  const remaining = editable.filter((point) => point.id !== pointId);
+  if (remaining.length === editable.length) return points;
+  return closed ? closeRoutePoints(remaining) : remaining;
+}
+
+export function relocateRoutePoint(points, index, x, y) {
+  const point = points[index];
+  if (!point || (point.x === x && point.y === y)) return points;
+  const closed = routeIsClosed(points);
+  const last = points.length - 1;
+  if (closed && index === last) index = 0;
+  const original = points[index];
+  const moved = {
+    ...original, x, y, endpoint_id: null,
+    name: original.endpoint_id ? 'Điểm trung gian' : original.name,
+  };
+  return points.map((entry, i) => {
+    if (i === index) return moved;
+    if (closed && index === 0 && i === last) return { ...moved, id: entry.id };
+    return entry;
+  });
 }
 
 export function routePointRole(points, index) {

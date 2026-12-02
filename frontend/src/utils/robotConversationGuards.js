@@ -1,5 +1,19 @@
 export const isTaxiAction = (action) => ['taxi', 'book_taxi', 'taxi_booking'].includes(action);
 
+const SERVICE_ACTIONS = new Set([
+  'room_service', 'housekeeping', 'laundry', 'maintenance', 'bellman',
+  'open_maintenance_menu', 'open_bellman_menu', 'open_food_menu', 'open_room_service_menu',
+  'query_order_status',
+]);
+const SERVICE_MENUS = new Set(['maintenance', 'bellman', 'food_menu', 'room_service']);
+
+export function blocksVoiceWayfinding(response) {
+  const pendingAction = response.pending_service_action;
+  return SERVICE_ACTIONS.has(response.action) || isTaxiAction(response.action)
+    || SERVICE_MENUS.has(response.trigger_menu) || Boolean(response.require_room_pin)
+    || Boolean(pendingAction && pendingAction !== 'show_map');
+}
+
 export function canOpenVoiceVideoCall(response, taxiInProgress = false) {
   return Boolean(response?.trigger_video_call)
     && !taxiInProgress

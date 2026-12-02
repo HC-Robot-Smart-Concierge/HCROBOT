@@ -825,6 +825,7 @@ export const MobileRobotScreen = ({
                 language={language}
                 onSelectDestination={onSelectDestination}
                 onClose={handleDismissMap}
+                showInlineQr={currentState === 'RT-05'}
                 showQrModalExternal={showQrModalExternal}
                 qrCountdown={qrCountdown}
                 onCloseQrModal={onCloseQrModal || (() => {})}

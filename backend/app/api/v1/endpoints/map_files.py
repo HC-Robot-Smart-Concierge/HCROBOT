@@ -14,7 +14,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import FileResponse
 
-from app.services.hardware.ros2_runtime_service import Ros2RuntimeService
+from app.services.hardware.ros2_runtime_service import Ros2RuntimeService, ros2_runtime_service
 from app.services.hardware.rplidar_service import MAPS_DIR, rplidar_service
 
 logger = logging.getLogger(__name__)
@@ -205,14 +205,18 @@ async def list_saved_maps():
     """Trả về danh sách tất cả các bản đồ có sẵn trên đĩa máy tính (robot/maps và static/maps)."""
     maps = []
     seen = set()
-    robot_maps_dir = get_robot_maps_dir()
-    if os.path.exists(robot_maps_dir):
-        for f in os.listdir(robot_maps_dir):
-            if not f.endswith(".yaml"):
+    for folder in dict.fromkeys((get_robot_maps_dir(), get_static_maps_dir())):
+        if not os.path.isdir(folder):
+            continue
+        for f in os.listdir(folder):
+            if not f.endswith(".yaml") or f.startswith("pending_"):
                 continue
             mname = f[:-5]
-            seen.add(mname)
-            mtime = os.path.getmtime(os.path.join(robot_maps_dir, f))
+            name_key = os.path.normcase(mname)
+            if name_key in seen:
+                continue
+            seen.add(name_key)
+            mtime = os.path.getmtime(os.path.join(folder, f))
             maps.append({
                 "map_id": mname,
                 "name": mname,
@@ -225,12 +229,13 @@ async def list_saved_maps():
 
     if os.path.exists(MAPS_DIR):
         for f in os.listdir(MAPS_DIR):
-            if not f.endswith(".json"):
+            if not f.endswith(".json") or f.startswith("pending_"):
                 continue
             mid = f[:-5]
-            if mid in seen:
+            name_key = os.path.normcase(mid)
+            if name_key in seen:
                 continue
-            seen.add(mid)
+            seen.add(name_key)
             try:
                 with open(os.path.join(MAPS_DIR, f), "r", encoding="utf-8") as fp:
                     meta = json.load(fp)
@@ -319,20 +324,59 @@ async def get_map_layout_image(map_name: str):
     )
 
 
+def _image_used_by_another_map(path: Path, map_name: str) -> bool:
+    for sibling in path.parent.glob("*.yaml"):
+        if sibling.stem == map_name:
+            continue
+        try:
+            metadata = yaml.safe_load(sibling.read_text(encoding="utf-8"))
+            if isinstance(metadata, dict) and metadata.get("image"):
+                if (sibling.parent / str(metadata["image"])).samefile(path):
+                    return True
+        except (OSError, yaml.YAMLError, UnicodeError):
+            continue
+    return False
+
+
 @router.delete("/saved/{map_name}", summary="Xóa file bản đồ trên máy tính")
 async def delete_saved_map(map_name: str):
     """Xóa file bản đồ trên máy tính (robot/maps và static/maps)."""
     safe_name = _sanitize_map_name(map_name)
-    if not safe_name:
+    if not safe_name or safe_name != map_name or safe_name.startswith("pending_"):
         raise HTTPException(status_code=400, detail="Tên bản đồ không hợp lệ")
+    name_key = os.path.normcase(safe_name)
+    if safe_name.casefold() == "map_main":
+        raise HTTPException(status_code=409, detail="Đây là bản đồ mặc định của hệ thống.")
+
+    runtime = await asyncio.to_thread(ros2_runtime_service.get_status, refresh_map=True)
+    active_map = os.path.normcase(runtime.get("active_map") or "")
+    in_use_by_ros = active_map == name_key and (
+        runtime["mode"] in ("NAVIGATION", "EXPLORING") or runtime["status"] == "STARTING"
+    )
+    in_use_by_lidar = rplidar_service.is_map_locked and os.path.normcase(rplidar_service.saved_map_id or "") == name_key
+    if in_use_by_ros or in_use_by_lidar:
+        raise HTTPException(status_code=409, detail="Bản đồ đang được sử dụng. Hãy chuyển sang bản đồ khác trước khi xóa.")
+    if runtime["mode"] == "NAVIGATION" and not active_map:
+        raise HTTPException(status_code=409, detail="Chưa xác định được bản đồ Nav2 đang sử dụng. Vui lòng thử lại.")
+
+    robot_maps = Path(get_robot_maps_dir())
+    folders = {robot_maps, Path(get_static_maps_dir()), Path(MAPS_DIR), robot_maps / "keepout", robot_maps / "speed"}
+    filenames = {f"{safe_name}{ext}" for ext in (".pgm", ".json", ".yaml")}
+    # Keep list entries available for a retry if an image cannot be removed.
+    paths = sorted(
+        (path for folder in folders if folder.is_dir() for path in folder.iterdir() if path.name in filenames),
+        key=lambda path: (path.suffix != ".pgm", path.suffix),
+    )
     deleted = False
-    for folder in [get_robot_maps_dir(), get_static_maps_dir(), MAPS_DIR]:
-        for ext in [".yaml", ".pgm", ".json"]:
-            fpath = os.path.join(folder, f"{safe_name}{ext}")
-            if os.path.exists(fpath):
-                try:
-                    os.remove(fpath)
-                    deleted = True
-                except Exception:
-                    pass
+    for path in paths:
+        if path.suffix == ".pgm" and _image_used_by_another_map(path, safe_name):
+            continue
+        try:
+            path.unlink()
+            deleted = True
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            logger.exception("Không thể xóa file bản đồ %s", path)
+            raise HTTPException(status_code=500, detail=f"Không thể xóa hết file của bản đồ '{safe_name}'.") from exc
     return {"status": "SUCCESS", "message": f"Đã xóa file bản đồ '{safe_name}'", "deleted": deleted}

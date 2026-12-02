@@ -1,4 +1,5 @@
 import { createGoalPoseMsg, ROS_MSG_TYPES, ROS_TOPICS } from '../../../services/rosbridgeService';
+import { segmentDistance, segmentsIntersect } from './physicalMapZones';
 
 export function amclPoseIsReliable(msg) {
   const pose = msg?.pose?.pose;
@@ -66,28 +67,77 @@ export function laserPointToMap(point, pose) {
 // > 11 cm (mo khoa lai tu 13 cm) => tam xe can cach tuong ~21.5 cm. Lay 25 cm (= robot_geometry
 // TURN_CLEARANCE_RADIUS_M, frontier_explorer goal_clearance_m) cho ca sai so o costmap.
 export const TURN_CLEARANCE_M = 0.25;
+export const ROUTE_WALL_CLEARANCE_M = 0.15;
 
-export function routePointWallViolation(point, map, image) {
-  if (!image) return 'Chờ tải bản đồ đã lưu để kiểm tra khoảng hở với tường.';
+const WAIT_MAP = 'Chờ tải bản đồ đã lưu để kiểm tra khoảng hở với tường.';
+
+function routeGrid(map, image, clearance = ROUTE_WALL_CLEARANCE_M) {
   const yaw = map.originYaw ?? 0;
-  const dx = point.x - map.originX, dy = point.y - map.originY;
-  const x = (dx * Math.cos(yaw) + dy * Math.sin(yaw)) / map.resolution;
-  const y = (-dx * Math.sin(yaw) + dy * Math.cos(yaw)) / map.resolution;
-  const col = Math.floor(x), row = Math.floor(y);
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const gridPoint = (point) => {
+    const dx = point.x - map.originX, dy = point.y - map.originY;
+    return { x: (dx * cos + dy * sin) / map.resolution, y: (-dx * sin + dy * cos) / map.resolution };
+  };
   const occupancy = (cx, cy) => {
     const value = image.data[4 * ((image.height - 1 - cy) * image.width + cx)] / 255;
     return map.negate ? value : 1 - value;
   };
-  if (col < 0 || row < 0 || col >= image.width || row >= image.height
-    || occupancy(col, row) >= (map.freeThreshold ?? 0.196)) {
+  return { gridPoint, occupancy, radius: clearance / map.resolution,
+    free: map.freeThreshold ?? 0.196, occupied: map.occupiedThreshold ?? 0.65 };
+}
+
+function pointCellGap(point, col, row) {
+  return Math.hypot(Math.max(col - point.x, point.x - col - 1, 0), Math.max(row - point.y, point.y - row - 1, 0));
+}
+
+export function routePointWallViolation(point, map, image, clearance = ROUTE_WALL_CLEARANCE_M) {
+  if (!image) return WAIT_MAP;
+  const { gridPoint, occupancy, radius, free, occupied } = routeGrid(map, image, clearance);
+  const position = gridPoint(point);
+  const { x, y } = position;
+  const col = Math.floor(x), row = Math.floor(y);
+  if (col < 0 || row < 0 || col >= image.width || row >= image.height) {
     return 'Chọn điểm tuyến trong ô trống đã quét trên bản đồ.';
   }
-  const radius = TURN_CLEARANCE_M / map.resolution;
+  const tooClose = `Điểm quá sát tường hoặc vật cản (dưới ${Math.round(clearance * 100)} cm).`;
+  const value = occupancy(col, row);
+  if (value > occupied) return tooClose;
+  if (value >= free) return 'Điểm nằm trong vùng chưa quét.';
   for (let gy = Math.max(0, Math.floor(y - radius)); gy < Math.min(image.height, Math.floor(y + radius) + 1); gy += 1) {
     for (let gx = Math.max(0, Math.floor(x - radius)); gx < Math.min(image.width, Math.floor(x + radius) + 1); gx += 1) {
-      if (occupancy(gx, gy) <= (map.occupiedThreshold ?? 0.65)) continue;
-      const gap = Math.hypot(Math.max(gx - x, x - gx - 1, 0), Math.max(gy - y, y - gy - 1, 0));
-      if (gap < radius) return 'Điểm tuyến quá sát tường hoặc vật cản. Chừa ít nhất 25 cm.';
+      if (occupancy(gx, gy) > occupied && pointCellGap(position, gx, gy) < radius - 1e-9) {
+        return tooClose;
+      }
+    }
+  }
+  return null;
+}
+
+function segmentCellGap(a, b, col, row) {
+  const corners = [{ x: col, y: row }, { x: col + 1, y: row },
+    { x: col + 1, y: row + 1 }, { x: col, y: row + 1 }];
+  if (corners.some((c, index) => segmentsIntersect(a, b, c, corners[(index + 1) % corners.length]))) return 0;
+  return Math.min(pointCellGap(a, col, row), pointCellGap(b, col, row),
+    ...corners.map((corner) => segmentDistance(corner, a, b)));
+}
+
+export function routeLegWallViolation(start, end, map, image) {
+  if (!image) return WAIT_MAP;
+  const { gridPoint, occupancy, radius, free, occupied } = routeGrid(map, image);
+  const a = gridPoint(start), b = gridPoint(end);
+  if (a.x === b.x && a.y === b.y) return null;
+  const firstCol = Math.max(0, Math.floor(Math.min(a.x, b.x) - radius));
+  const lastCol = Math.min(image.width - 1, Math.floor(Math.max(a.x, b.x) + radius));
+  const firstRow = Math.max(0, Math.floor(Math.min(a.y, b.y) - radius));
+  const lastRow = Math.min(image.height - 1, Math.floor(Math.max(a.y, b.y) + radius));
+
+  for (let row = firstRow; row <= lastRow; row += 1) {
+    for (let col = firstCol; col <= lastCol; col += 1) {
+      const value = occupancy(col, row);
+      if (value < free) continue;
+      const gap = segmentCellGap(a, b, col, row);
+      if (value > occupied && gap < radius - 1e-9) return `Đường nối cắt hoặc cách tường/vật cản dưới ${Math.round(ROUTE_WALL_CLEARANCE_M * 100)} cm. Thêm điểm trung gian để đi vòng.`;
+      if (value <= occupied && gap === 0) return 'Đường nối đi qua vùng chưa quét. Đổi tuyến qua phần bản đồ đã quét.';
     }
   }
   return null;

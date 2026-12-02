@@ -73,7 +73,10 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.round = self.index = 0
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.create_subscription(String, '/localization/state', self.on_localization, latched)
+        live = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                          durability=DurabilityPolicy.VOLATILE)
+        # As with the scheduler probe, use only new localization heartbeats.
+        self.create_subscription(String, '/localization/state', self.on_localization, live)
         self.create_subscription(String, '/robot/sensor_health', self.on_health, 10)
         self.create_subscription(OccupancyGrid, '/global_costmap/costmap', self.on_costmap, latched)
         self.create_subscription(GoalStatusArray, '/navigate_to_pose/_action/status', self.on_status, latched)
@@ -110,10 +113,12 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
 
     def on_localization(self, msg):
         try:
-            self.localization = json.loads(msg.data)
-            self.loc_at = time.monotonic()
+            state = json.loads(msg.data)
         except ValueError:
-            pass
+            return
+        if isinstance(state, dict):
+            self.localization = state
+            self.loc_at = time.monotonic()
 
     def on_health(self, msg):
         try:
@@ -204,6 +209,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         while True:
             rclpy.spin_once(self, timeout_sec=0.1)
             self.check_control()
+            self.check_battery()
             reason = self.reason()
             unavailable = [name for name, client in clients.items() if not client.server_is_ready()]
             if not reason and unavailable:
@@ -632,7 +638,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                     self.index = end - 1
                     step = steps[self.index]
                 else:
-                    self.run_guarded(lambda: self.move(nearest_charger(step['params'], self._route_robot_xy())))
+                    self.run_guarded(lambda: self.move(nearest_charger(step['params'], self._route_robot_xy)))
             elif step['type'] == 'WAIT':
                 self.run_guarded(lambda: self.wait(step['params'].get('duration_sec', 5)))
             else:

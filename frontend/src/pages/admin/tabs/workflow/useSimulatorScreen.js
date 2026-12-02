@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { publishSimulationScreen } from '../../../../services/workflowSimulationApi';
-import { getChoiceTimeoutSec, OUTCOME, resolveNextStepIndex } from '../../../../utils/workflowFlow';
+import { getChoiceTimeoutSec, OUTCOME, reachesWiredEnd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
 import { laneMembers, parallelOf } from '../../../../utils/workflowLanes';
+import { chargingFarewellStep, isGuestConversationStep, workflowSpeechLanguage } from '../../../../utils/workflowSpeech';
 
 const DISPLAY_TYPES = new Set(['SHOW', 'RECOMMEND', 'GREET', 'SPEAK', 'LISTEN', 'COMMUNICATE', 'CHOICE', 'CREATE_REQUEST', 'FEEDBACK']);
 
@@ -25,7 +26,7 @@ function secondsFor(step) {
   }
 }
 
-export function useSimulatorParallelScreen(workflow, enabled, runId, paused, guestPresent) {
+export function useSimulatorParallelScreen(workflow, enabled, runId, paused, guestPresent, language) {
   const lanes = useMemo(() => {
     const parallel = enabled && parallelOf(workflow);
     if (!parallel) return null;
@@ -42,7 +43,8 @@ export function useSimulatorParallelScreen(workflow, enabled, runId, paused, gue
   const [guestCursor, setGuestCursor] = useState(null);
   const handledGuest = useRef(false);
   const screenStep = lanes?.steps[screenCursor.index];
-  const guestStep = guestCursor && lanes?.steps[guestCursor.index];
+  const farewellStep = useMemo(() => chargingFarewellStep(workflowSpeechLanguage(null, language)), [language]);
+  const guestStep = guestCursor?.closing ? farewellStep : guestCursor && lanes?.steps[guestCursor.index];
 
   useEffect(() => {
     setScreenCursor({ index: lanes?.screenStart ?? -1, visit: 0 });
@@ -62,9 +64,14 @@ export function useSimulatorParallelScreen(workflow, enabled, runId, paused, gue
 
   const advanceGuest = useCallback((outcome) => {
     setGuestCursor((cursor) => {
-      if (!cursor || !lanes) return null;
+      if (!cursor || !lanes || cursor.closing) return null;
       const index = resolveNextStepIndex(lanes.steps, cursor.index, outcome);
-      return lanes.guest.has(lanes.steps[index]?.step_id) ? { index, visit: cursor.visit + 1 } : null;
+      const hadConversation = cursor.hadConversation || isGuestConversationStep(lanes.steps[cursor.index]);
+      if (lanes.guest.has(lanes.steps[index]?.step_id)) {
+        return { index, visit: cursor.visit + 1, hadConversation };
+      }
+      return hadConversation && reachesWiredEnd(lanes.steps, cursor.index, outcome)
+        ? { closing: true, visit: cursor.visit + 1 } : null;
     });
   }, [lanes]);
 

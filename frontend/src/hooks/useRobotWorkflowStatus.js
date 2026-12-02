@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { reportScreenWorkflow } from '../services/workflowApi';
 
-export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity) {
+export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId) {
   const [screenId] = useState(() => globalThis.crypto?.randomUUID?.() ?? `screen-${Date.now()}-${Math.random()}`);
   const sequence = useRef(0);
 
@@ -12,6 +12,7 @@ export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTit
       source,
       sequence: ++sequence.current,
       workflow_id: workflowId || null,
+      run_id: runId || undefined,
       workflow_name: workflowName?.slice(0, 200),
       step_title: stepTitle?.slice(0, 250),
       step_index: Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : undefined,
@@ -24,5 +25,5 @@ export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTit
       clearInterval(timer);
       controller.abort();
     };
-  }, [source, screenId, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity]);
+  }, [source, screenId, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId]);
 }

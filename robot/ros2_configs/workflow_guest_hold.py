@@ -30,15 +30,11 @@ class GuestHoldMixin:
     def setup_guest_hold(self, plan):
         config = (plan.get('config') or {}).get('parallel') or {}
         self.parallel = config if config.get('enabled') else None
-        # Only a guest lane that talks (COMMUNICATE) uses the camera; otherwise a person is
-        # just an obstacle: wait, then drive round.
-        guest_lane = (plan.get('lanes') or {}).get('guest') or []
-        self.face_enabled = bool(self.parallel) and any(step.get('type') == 'COMMUNICATE' for step in guest_lane)
+        self.face_enabled = bool(self.parallel and (plan.get('lanes') or {}).get('guest'))
         self.last_face_at = self.last_vision_at = None
         self.guest_holding = False
         self.guest_cooldown_until = 0.0
         self.guest_seq_seen = 0
-        self.on_route = False
         self.face_present = RouteBlockDetector(confirm_sec=0.35, max_gap_sec=FACE_MAX_GAP_SEC)
         self.face_absent = RouteBlockDetector(confirm_sec=0.8, max_gap_sec=FACE_MAX_GAP_SEC)
         self.face_confirmed = self.face_reported = False
@@ -70,12 +66,17 @@ class GuestHoldMixin:
     def check_guest_interrupt(self):
         if not self.parallel or self.guest_holding or self.in_battery_branch:
             return
+        screen_step = self.last_control.get('guest_screen_step_id')
         sequence = self.last_control.get('guest_request_seq') or 0
         if sequence > self.guest_seq_seen:
             self.guest_seq_seen = sequence
-            raise GuestHold('Khách chạm màn hình')
+            if screen_step and screen_step == self.last_control.get('guest_request_step_id'):
+                self.face_reported = self.face_confirmed
+                if self.last_control.get('guest_request_source') == 'PI_CAMERA':
+                    raise GuestHold('Màn hình nhận diện khách từ camera Pi')
+                raise GuestHold('Khách chạm màn hình')
         now = time.monotonic()
-        if (self.face_enabled and self.on_route and not self.face_reported and self.face_confirmed
+        if (screen_step and self.face_enabled and not self.face_reported and self.face_confirmed
                 and now - self.face_present.last <= FACE_MAX_GAP_SEC and now >= self.guest_cooldown_until):
             self.face_reported = True
             raise GuestHold('Camera Pi phát hiện khuôn mặt khách')
@@ -90,7 +91,7 @@ class GuestHoldMixin:
 
     def run_route(self, steps, end, continuing=False):
         """Drive steps[index:end]; a guest hold resumes at the first point not yet passed."""
-        self.on_route, self.route_resuming = True, continuing
+        self.route_resuming = continuing
         resumed = False
         try:
             while True:
@@ -103,7 +104,7 @@ class GuestHoldMixin:
                     self._pause_for_guest(str(hold))
                     resumed = self.route_resuming = True
         finally:
-            self.on_route = self.route_resuming = False
+            self.route_resuming = False
 
     def _skip_reached_points(self, steps, end):
         """True when the last point is already within reach, so the route is complete."""
@@ -169,6 +170,7 @@ class GuestHoldMixin:
         while True:
             self.spin_idle()
             self.check_control()
+            self.check_battery()
             now = time.monotonic()
             elapsed = now - started
             face_seen = face_seen or (self.last_face_at is not None and self.last_face_at >= started)

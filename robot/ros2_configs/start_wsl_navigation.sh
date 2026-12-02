@@ -6,13 +6,23 @@ export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAPS_DIR="$(cd "$SCRIPT_DIR/../maps" && pwd)"
-MAP_INPUT="${1:-phong_lam_viec}"
+MAP_INPUT="${1:-MAP_MAIN}"
 
 if [ -f "$MAP_INPUT" ]; then
     MAP_YAML="$(realpath "$MAP_INPUT")"
 else
     MAP_NAME="${MAP_INPUT%.yaml}"
     MAP_YAML="$MAPS_DIR/$MAP_NAME.yaml"
+    if [[ "${MAP_NAME,,}" == map_main ]]; then
+        # Use the on-disk ID reported by the map API, including on Windows mounts.
+        for candidate in "$MAPS_DIR"/[Mm][Aa][Pp]_[Mm][Aa][Ii][Nn].yaml; do
+            [ -f "$candidate" ] || continue
+            MAP_YAML="$candidate"
+            if [ "${candidate##*/}" = "$MAP_NAME.yaml" ]; then
+                break
+            fi
+        done
+    fi
 fi
 
 if [ ! -f "$MAP_YAML" ]; then

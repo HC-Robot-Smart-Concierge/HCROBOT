@@ -90,9 +90,8 @@ async def validate_saved_steps(steps, config, is_active, repo):
     if config.execution_mode != "ROBOT":
         return
     pending = unconfigured_route_steps(steps)
-    if pending and is_active:
-        raise HTTPException(status_code=422, detail="Workflow còn bước Đi theo tuyến chưa cấu hình. Lưu bản nháp tạm tắt rồi gán tuyến ở Physical Map.")
-    # Templates can be saved before map parameters exist, but cannot be activated.
+    # The workflow can be enabled while its route parameters are being assigned.
+    # Dispatch still requires every vehicle step to resolve into a runnable plan.
     await validated_route_steps([s for s in steps if s not in pending], repo)
     if not pending and (steps or is_active):
         await validate_physical_settings(steps, config, repo)
@@ -319,7 +318,8 @@ async def report_screen_workflow(payload: WorkflowScreenReport):
 @router.post("/runs/guest", summary="Màn hình robot báo khách: dừng xe, giữ xe, hoặc cho xe đi tiếp")
 async def report_run_guest(payload: WorkflowGuestReport):
     from app.services.workflow_runtime import workflow_runtime
-    return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms)
+    return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms,
+                                         run_id=payload.run_id, source=payload.source, step_id=payload.step_id)
 
 
 async def battery_simulation_state():
@@ -365,7 +365,7 @@ async def execute_workflow(
             raise HTTPException(status_code=422, detail="Xe thật sử dụng vận tốc cấu hình trong Nav2 và vùng giảm tốc.")
         from app.services.workflow_runtime import workflow_runtime
         try:
-            run = await workflow_runtime.enqueue(wf, repo, payload.robot_id or config.robot_id)
+            run = await workflow_runtime.enqueue(wf, repo, payload.robot_id or config.robot_id, local_only=True)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return WorkflowExecuteResponse(status=run["status"], message="Đã tạo lượt chạy; chờ kiểm tra Nav2 và định vị.",

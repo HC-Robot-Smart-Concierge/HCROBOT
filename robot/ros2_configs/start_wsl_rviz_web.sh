@@ -6,7 +6,7 @@ export ROS_DOMAIN_ID=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WS_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 MODE="${1:-navigation}"
-MAP_NAME="${2:-phong_lam_viec}"
+MAP_NAME="${2:-MAP_MAIN}"
 
 echo "=== [1/5] DON DEP CAC TIEN TRINH CU ==="
 # Viewer co the duoc mo lai ma khong duoc phep xoa phien mapping dang chay.

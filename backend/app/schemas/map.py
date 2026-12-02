@@ -19,7 +19,7 @@ class Waypoint(BaseModel):
     floor: str = "Sảnh Tầng 1"
     type: str = Field("WAYPOINT", description="Mẫu Endpoint Concierge: WAYPOINT, CHARGER, PARK")
     description: Optional[str] = None
-    map_id: Optional[str] = Field(None, description="Tên map SLAM chứa điểm này (vd: layout2)")
+    map_id: Optional[str] = Field(None, description="ID map SLAM chứa điểm này")
 
 
 class ZoneVertex(BaseModel):
@@ -41,7 +41,7 @@ class ZoneSchema(BaseModel):
     speed_limit: Optional[float] = Field(0.2, description="Tốc độ tối đa cho phép (m/s) nếu là SPEED_ZONE / SLOW_SPEED")
     floor: str = "Sảnh Tầng 1"
     description: Optional[str] = None
-    map_id: Optional[str] = Field(None, description="Tên map SLAM chứa vùng này (vd: layout2)")
+    map_id: Optional[str] = Field(None, description="ID map SLAM chứa vùng này")
 
     @model_validator(mode='after')
     def validate_speed_zone(self):

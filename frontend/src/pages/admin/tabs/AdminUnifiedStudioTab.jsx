@@ -269,8 +269,9 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
       const [wfs, wps, zs] = await Promise.all([fetchWorkflows(), fetchWaypoints(), fetchZones()]);
       setWorkflows(wfs || []);
       setWaypoints(wps || []);
-      setKeepOutZones(zs || []);
-      syncZonesToRos(zs || []);
+      const functionalZones = (zs || []).filter((zone) => zone.type !== 'ROOM');
+      setKeepOutZones(functionalZones);
+      syncZonesToRos(functionalZones);
       if (wfs && wfs.length > 0 && !activeWf) {
         setActiveWf(wfs[0]);
       }

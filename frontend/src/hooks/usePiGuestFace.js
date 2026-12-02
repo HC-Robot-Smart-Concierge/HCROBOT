@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const EMPTY = { present: false, status: 'loading', profile: null };
 const SNAPSHOT_URL = '/api/v1/operations/robot/camera/snapshot';
@@ -26,8 +26,10 @@ async function loadGuestProfile(photo, landmarks, signal) {
 }
 
 /** Read Pi frames for guest detection and service recommendations. */
-export function usePiGuestFace(workflowId) {
+export function usePiGuestFace(workflowId, { analyzeProfile = true } = {}) {
   const [state, setState] = useState({ ...EMPTY, workflowId: null });
+  const profileEnabled = useRef(analyzeProfile);
+  profileEnabled.current = analyzeProfile;
 
   useEffect(() => {
     if (!workflowId) return undefined;
@@ -37,6 +39,7 @@ export function usePiGuestFace(workflowId) {
     let seenFrames = 0;
     let missedFrames = 0;
     let visit = 0;
+    let profileRequested = false;
     const controller = new AbortController();
     const { signal } = controller;
     setState({ ...EMPTY, workflowId });
@@ -71,8 +74,12 @@ export function usePiGuestFace(workflowId) {
           missedFrames = 0;
           if (!present && seenFrames >= 2) {
             present = true;
-            const currentVisit = ++visit;
+            visit += 1;
             setState((current) => ({ ...current, profile: null }));
+          }
+          if (present && profileEnabled.current && !profileRequested) {
+            profileRequested = true;
+            const currentVisit = visit;
             loadGuestProfile(photo, landmarks, signal).then((profile) => {
               if (!signal.aborted && currentVisit === visit && profile) {
                 setState((current) => ({ ...current, profile }));
@@ -82,7 +89,11 @@ export function usePiGuestFace(workflowId) {
         } else {
           seenFrames = 0;
           missedFrames += 1;
-          if (missedFrames >= 3) present = false;
+          if (present && missedFrames >= 3) {
+            present = false;
+            profileRequested = false;
+            visit += 1;
+          }
         }
         setState((current) => ({ ...current, workflowId, status: 'ready', present }));
       } catch {
@@ -92,6 +103,8 @@ export function usePiGuestFace(workflowId) {
           detector = null;
         }
         present = false;
+        profileRequested = false;
+        visit += 1;
         seenFrames = 0;
         missedFrames = 0;
         setState((current) => ({ ...current, status, workflowId, present: false }));

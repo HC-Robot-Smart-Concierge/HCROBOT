@@ -4,6 +4,7 @@
 export const PANEL_SECTIONS = [
   { key: 'telemetry', label: 'Trạng thái xe' },
   { key: 'nav2', label: 'Nav2 & bản đồ' },
+  { key: 'APPEARANCE', label: 'Chỉnh hiển thị bản đồ' },
   { key: 'pose', label: 'Vị trí ban đầu' },
   { key: 'WAYPOINTS', label: 'Điểm mốc', tab: true },
   { key: 'ROUTES', label: 'Thư viện tuyến đường', tab: true },

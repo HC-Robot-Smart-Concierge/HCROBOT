@@ -168,7 +168,7 @@ export const WorkflowStepBlock = ({
               <button type="button" onClick={() => onConfigureRoute?.(index)} className="self-end px-3 py-2 rounded-lg bg-cyan-800 text-white font-bold">Cấu hình tuyến trên map</button>
             </div>
             {routes.find((route) => route.id === params.route_id) && <p className="text-stone-500">{routes.find((route) => route.id === params.route_id).execution_config.route.points.map((point) => point.name).join(' → ')}</p>}
-            <p className="text-stone-500">Có thể lưu workflow trước, rồi sang Physical Map chọn workflow và bước này để gán tuyến như một tham số. Chưa có tuyến thì workflow được lưu dưới dạng bản nháp tạm tắt.</p>
+            <p className="text-stone-500">Có thể bật và lưu workflow trước. Trong Bản đồ vật lý, chọn workflow và bước này để gán tuyến trước khi chạy.</p>
             {params.repeat_forever === true && <p className="text-amber-800 font-semibold">Xe chạy tuyến này liên tục đến khi bấm Dừng. Phải là bước cuối của Làn Xe.</p>}
             <p className="text-stone-500">Số vòng ở đây chỉ lặp bước này. Lịch và số vòng của cả workflow được đặt ở cấu hình chạy.</p>
             <p className="text-stone-500">Xe thật đi xuyên suốt tuyến qua các điểm trung gian; chỉ dừng căn hướng ở cuối tuyến hoặc tại bước Chờ.</p>

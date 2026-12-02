@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
-import { newMapRoute, routePoint, closeRoutePoints } from '../../../utils/physicalMapRoute';
+import { newMapRoute, routePoint, closeRoutePoints, pickRoutePoints, removeRoutePoint, relocateRoutePoint, routeWorkflow } from '../../../utils/physicalMapRoute';
 import { routePointWallViolation } from './physicalMapNavigation';
 import { routeKeepoutOverlap } from './physicalMapZones';
 
@@ -15,12 +15,40 @@ describe('Workflow route setup on a physical map', () => {
     expect(routeKeepoutOverlap([{ x: 1, y: 1 }], { ...zone, type: 'SPEED_ZONE' })).toBeNull();
   });
 
-  it('blocks points within 25 cm of a wall even when Navigation is off', () => {
+  it('requires 15 cm for route points and preserves the requested clearance for guides', () => {
     const map = { originX: 0, originY: 0, resolution: .1 };
     const image = { width: 12, height: 12, data: new Uint8ClampedArray(12 * 12 * 4).fill(254) };
     image.data[4 * ((11 - 4) * 12 + 5)] = 0;
-    expect(routePointWallViolation({ x: .7, y: .45 }, map, image)).toContain('25 cm');
-    expect(routePointWallViolation({ x: .95, y: .45 }, map, image)).toBeNull();
+    expect(routePointWallViolation({ x: .74, y: .45 }, map, image)).toContain('15 cm');
+    expect(routePointWallViolation({ x: .75, y: .45 }, map, image)).toBeNull();
+    expect(routePointWallViolation({ x: .8, y: .45 }, map, image, .25)).toContain('25 cm');
+  });
+
+  it('shows editing controls instead of a persistent warning over an invalid draft', () => {
+    const draft = newMapRoute('map_a');
+    draft.execution_config.route.points = [routePoint(0, 0), routePoint(1, 1)];
+    const issue = 'Điểm 2 · Điểm tuyến quá sát tường hoặc vật cản.';
+    const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft}
+      onDraftChange={() => {}} routeIssue={issue} />);
+    expect(html).not.toContain(issue);
+    expect(html).toContain('Vẽ và chỉnh tuyến trên map');
+    expect(html).toContain('kéo điểm để dời');
+    expect(html).toContain('aria-label="Chèn điểm giữa 1 và 2"');
+    expect(html).toContain('aria-label="Chọn điểm 2"');
+    expect(html).toContain('aria-label="Xóa điểm 2"');
+    expect(html).toContain('Lưu tuyến</button>');
+  });
+
+  it('inserts inside open and closed routes and reconnects the loop after deleting its start', () => {
+    const a = routePoint(0, 0), b = routePoint(1, 0), c = routePoint(1, 1), middle = routePoint(.5, -.1);
+    expect(pickRoutePoints([a, b, c], middle, false, 1)).toEqual([a, middle, b, c]);
+    const loop = closeRoutePoints([a, b, c]);
+    const inserted = pickRoutePoints(loop, middle, false, 3);
+    expect(inserted).toEqual([a, b, c, middle, loop[3]]);
+    const updated = removeRoutePoint(inserted, a.id);
+    expect(updated.slice(0, -1)).toEqual([b, c, middle]);
+    expect(updated.at(-1)).toMatchObject({ x: b.x, y: b.y });
+    expect(updated.at(-1).id).not.toBe(b.id);
   });
 
   it('shows endpoint roles and an explicit loop control for free map positions', () => {
@@ -30,7 +58,7 @@ describe('Workflow route setup on a physical map', () => {
     expect(html).toContain('Điểm đầu');
     expect(html).toContain('Điểm cuối');
     expect(html).toContain('Khép kín tuyến');
-    expect(html).toContain('Bấm lại điểm đầu');
+    expect(html).toContain('bấm lại điểm đầu');
     draft.execution_config.route.points = closeRoutePoints(draft.execution_config.route.points);
     const loop = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft} onDraftChange={() => {}} />);
     expect(loop).toContain('Điểm đầu / cuối');
@@ -38,11 +66,34 @@ describe('Workflow route setup on a physical map', () => {
     expect(loop).toContain('Mở tuyến');
     expect(loop).not.toContain('aria-label="Xóa điểm 4"');
   });
+
+  it('keeps IDs and the return leg when dragging the start of a closed route', () => {
+    const start = routePoint(0, 0, { id: 'wp', name: 'Cửa', yaw: 0.4 });
+    const loop = closeRoutePoints([start, routePoint(1, 0), routePoint(1, 1)]);
+    const moved = relocateRoutePoint(loop, 0, 0.25, 0.4);
+    expect(moved.map(({ id }) => id)).toEqual(loop.map(({ id }) => id));
+    expect(moved[0]).toMatchObject({ x: 0.25, y: 0.4, endpoint_id: null, yaw: 0.4 });
+    expect(moved.at(-1)).toEqual({ ...moved[0], id: loop.at(-1).id });
+    expect(loop[0]).toBe(start);
+    expect(relocateRoutePoint(loop, 0, 0, 0)).toBe(loop);
+  });
+
+  it('saves sequential numbers after inserting, dragging and deleting points', () => {
+    const draft = newMapRoute('map_a');
+    const a = routePoint(0, 0), b = routePoint(1, 1), c = routePoint(2, 0);
+    const mid = routePoint(0.5, 0.5);
+    const points = pickRoutePoints([a, b, c], mid, false, 1);
+    draft.execution_config.route.points = removeRoutePoint(relocateRoutePoint(points, 1, 0.5, 0.75), b.id);
+    const steps = routeWorkflow(draft).steps;
+    expect(steps.map((step) => step.step_id)).toEqual([a.id, mid.id, c.id]);
+    expect(steps.map((step) => step.title.split('.')[0])).toEqual(['1', '2', '3']);
+    expect(steps[1].params.target_y).toBe(0.75);
+  });
   it('offers workflow and step parameter setup without requiring a preexisting route', () => {
     const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
       onDraftChange={() => {}} onBindingChange={() => {}} />);
     expect(html).toContain('Workflow cần cấu hình tuyến');
-    expect(html).toContain('Có thể để trống tuyến khi lưu bản nháp');
+    expect(html).toContain('Tạo và lưu workflow có bước Đi theo tuyến để gán tuyến tại đây.');
     expect(html).toContain('map_a');
   });
   it('keeps the embedded builder map focused on its already-selected workflow step', () => {

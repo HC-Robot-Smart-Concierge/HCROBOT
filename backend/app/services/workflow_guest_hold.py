@@ -9,11 +9,13 @@ def new_guest_state():
 
 
 def run_phase(previous, event_type):
-    """Phase after one executor event. Only GUEST_RESUME or a terminal event ends a hold."""
+    """Phase after one executor event, including a battery branch that can preempt a hold."""
     if event_type in TERMINAL_EVENTS:
         return "DONE"
-    if previous == "DONE":
+    if previous in {"DONE", "CHARGING"}:
         return previous
+    if event_type == "EVENT_TRIGGERED":
+        return "CHARGING"
     if event_type == "GUEST_HOLD":
         return "GUEST_HOLD"
     if previous == "GUEST_HOLD" and event_type != "GUEST_RESUME":
@@ -47,17 +49,31 @@ def clear_guest_hold(guest):
 
 def guest_control_fields(guest):
     return {"guest_hold_until": guest["hold_until"], "guest_done": guest["done"],
-            "guest_request_seq": guest["request_seq"]}
+            "guest_request_seq": guest["request_seq"], "guest_request_source": guest.get("request_source"),
+            "guest_request_step_id": guest.get("request_step_id")}
+
+
+def guest_source_step_ids(lanes):
+    """Match the graph's Có khách wires, including its default for older workflows."""
+    screen = lanes.get("screen") or []
+    if not lanes.get("guest") or not screen:
+        return []
+    marked = [step["step_id"] for step in screen if (step.get("params") or {}).get("guest_link")]
+    return marked or [screen[0]["step_id"]]
 
 
 def status_payload(run, item):
-    parallel = item["parallel"]
+    parallel = item.get("parallel") or {}
     lanes = item.get("lanes") or {}
     return {
         "type": "ROBOT_RUN_STATUS", "robot_id": run.robot_id, "run_id": run.id,
         "workflow_id": run.workflow_id, "workflow_name": run.name, "status": run.status,
         "phase": item.get("phase") or "MOVING", "step_title": item.get("step_title"),
         "step_index": run.current_step_index, "total_steps": run.total_steps,
-        "parallel": True, "no_interaction_sec": parallel.get("no_interaction_sec", 20),
+        "parallel": bool(parallel), "no_interaction_sec": parallel.get("no_interaction_sec", 20),
+        "battery_branch": bool(item.get("battery_branch")),
+        "battery_branch_triggered": bool(item.get("battery_branch_triggered")),
+        "cooldown_sec": parallel.get("cooldown_sec", 30),
         "screen_steps": lanes.get("screen") or [], "guest_steps": lanes.get("guest") or [],
+        "guest_source_step_ids": item.get("guest_sources") or [],
     }

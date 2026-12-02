@@ -29,7 +29,7 @@ def reachable_chargers(points, map_id):
     for point in points:
         try:
             name = ros2_runtime_service.normalize_map_name(map_id)
-            validate_route_wall_clearance([point], ros2_runtime_service.maps_dir / f"{name}.yaml")
+            validate_route_wall_clearance([point], ros2_runtime_service.maps_dir / f"{name}.yaml", clearance_m=0.25)
         except ValueError:
             bad.append(f"{point.name} ({point.x:.2f}, {point.y:.2f})")
             continue

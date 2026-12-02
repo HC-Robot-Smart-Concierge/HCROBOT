@@ -1,4 +1,4 @@
-"""'Scan finished' = closed wall contour (map_closure) + half-scan unstick coverage."""
+"""Wall closure, interior scan coverage and half-scan unstick coverage."""
 
 import math
 import os
@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ros2_configs"))
 
 from map_closure import map_closure  # noqa: E402
-from retreat_logic import body_scan, travel_coverage  # noqa: E402
+from retreat_logic import body_scan, both_sides_tight, flank_coverage, travel_coverage  # noqa: E402
 
 RES = 0.05
 ROBOT = (1.5, 1.2)
@@ -33,11 +33,13 @@ def closure(**kw):
 
 
 def test_closed_room_is_finished():
-    assert closure().closed
+    result = closure()
+    assert result.complete
+    assert result.interior_unknown_cells == 0  # unobserved area outside the walls is excluded
 
 
 def test_single_missing_wall_cell_is_tolerated():
-    assert closure(gaps=[(30, 5)]).closed
+    assert closure(gaps=[(30, 5)]).complete
 
 
 def test_wall_gap_is_reported_at_the_opening():
@@ -52,9 +54,18 @@ def test_gap_and_wide_doorway_are_two_leaks():
     assert len(c.leaks) == 2
 
 
-def test_unknown_pocket_inside_room_does_not_open_it():
+def test_closed_room_with_unknown_interior_is_not_finished():
     pocket = [(x, y) for y in range(20, 26) for x in range(20, 26)]
-    assert closure(unknown=pocket).closed
+    result = closure(unknown=pocket)
+    assert result.closed
+    assert not result.complete
+    assert result.interior_unknown_cells == len(pocket)
+
+
+def test_unknown_cell_can_block_completion_without_forming_a_frontier_cluster():
+    result = closure(unknown=[(25, 20)])
+    assert not result.complete
+    assert result.interior_unknown_cells == 1
 
 
 def test_robot_off_map_gives_no_verdict():
@@ -91,3 +102,15 @@ def test_flank_sector_belongs_to_the_half_it_faces():
 
 def test_no_return_rays_count_as_observed():
     assert travel_coverage(*_scan(fill=float("inf")), "forward")
+
+
+def test_both_flanks_inside_turn_radius_trigger_straight_reverse():
+    assert both_sides_tight([(0.05, 0.18), (0.0, -0.19)])
+    assert not both_sides_tight([(0.05, 0.18), (0.01, 0.20), (0.0, -0.28)])
+    assert not both_sides_tight([(0.20, 0.02), (-0.20, -0.02)])
+
+
+def test_both_flanks_must_be_observed_to_confirm_exit_from_tight_space():
+    assert flank_coverage(*_scan(hole=(30, 45)))
+    assert not flank_coverage(*_scan(hole=(75, 90)))
+    assert not flank_coverage(*_scan(hole=(255, 270)))

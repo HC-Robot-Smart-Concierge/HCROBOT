@@ -68,7 +68,7 @@ async def resolve_route_steps(steps, repo):
         forever = params.get("repeat_forever") is True
         count = 1 if forever else params.get("repeat_count", 1)
         if not isinstance(route_id, str) or not route_id.strip():
-            raise ValueError("Chọn tuyến cho mỗi bước Đi theo tuyến")
+            raise ValueError("Chọn tuyến cho mỗi bước Đi theo tuyến trong Physical Map trước khi chạy.")
         if type(count) is not int or not 1 <= count <= 100:
             raise ValueError("Số vòng của bước Đi theo tuyến phải từ 1 đến 100")
         if route_id not in cache:

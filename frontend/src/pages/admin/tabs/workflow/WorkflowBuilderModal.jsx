@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BatteryLow, Layers, Repeat, Settings2, Trash2, Workflow, X } from 'lucide-react';
+import { BatteryLow, Layers, Settings2, Trash2, Workflow, X } from 'lucide-react';
 import { OTTO_STEP_TYPES } from './workflowConstants';
 import { WorkflowStepBlock } from './WorkflowStepBlock';
-import { WorkflowExecutionSettings } from './WorkflowExecutionSettings';
 import { WorkflowMetaPanel } from './WorkflowMetaPanel';
 import { WorkflowTriggerPanel } from './WorkflowTriggerPanel';
 import { WorkflowCurrentStatus } from './WorkflowCurrentStatus';
@@ -21,7 +20,6 @@ import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 const TABS = [
   ['steps', 'Diagram', Workflow],
   ['workflow', 'Information', Settings2],
-  ['execution', 'Run and repeat', Repeat],
 ];
 const noop = () => {};
 
@@ -101,7 +99,7 @@ export const WorkflowBuilderModal = ({
               ? 'Connect the ports to link steps. Select a step to edit it.'
               : 'Connect the ports to link steps. Select the Trigger node to set how it starts or schedule it.')}</p>
             {!guestEditor && <WorkflowCurrentStatus current={currentWorkflows} compact />}
-            {pendingRoute && <p className="mt-1 text-xs text-amber-800">Có thể lưu bản nháp trước, rồi sang Physical Map → Tuyến đường chọn workflow và bước để gán tuyến.</p>}
+            {pendingRoute && <p className="mt-1 text-xs text-amber-800">{rc('Save the workflow and assign routes in Physical Map before running it.')}</p>}
           </div>
           <div className="flex items-center gap-2">
             {guestEditor && <span className="max-w-52 truncate text-xs font-semibold" title={workflow.name}>{workflow.name}</span>}
@@ -123,7 +121,7 @@ export const WorkflowBuilderModal = ({
         </div>
 
         <div role="tablist" aria-label={rc('Workflow setup')} className="flex gap-1 px-4 pt-2 shrink-0 border-b border-stone-300">
-          {TABS.filter(([key]) => !guestEditor || key !== 'execution').map(([key, label, Icon]) => <button key={key} type="button" role="tab" aria-selected={panel === key} onClick={() => setPanel(key)}
+          {TABS.map(([key, label, Icon]) => <button key={key} type="button" role="tab" aria-selected={panel === key} onClick={() => setPanel(key)}
             className={`flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold ${panel === key ? 'bg-white text-stone-900 border border-b-0 border-stone-300' : 'text-stone-600 hover:bg-white/60'}`}>
             <Icon className="w-4 h-4" />{rc(label)}
           </button>)}
@@ -175,10 +173,8 @@ export const WorkflowBuilderModal = ({
               </div>}
             </aside>
           </>}
-          {panel !== 'steps' && <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
-            {panel === 'workflow' && (guestEditor?.metadata || <WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />)}
-            {panel === 'execution' && <DriveAndAdsPanel workflow={workflow} onWorkflowChange={onWorkflowChange} />}
-            {panel === 'execution' && <WorkflowExecutionSettings workflow={workflow} onChange={onWorkflowMetaChange} />}
+          {panel === 'workflow' && <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
+            {guestEditor?.metadata || <WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}
           </div>}
         </div>
 
@@ -204,7 +200,7 @@ export const WorkflowBuilderModal = ({
           {guestEditor?.error && <p role="alert" className="mx-3 text-xs font-semibold text-rose-800">{guestEditor.error}</p>}
           {saveError && <p role="alert" className="mx-3 min-w-0 flex-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">Chưa lưu được: {saveError}</p>}
           <button type="button" onClick={onSave} disabled={isLoading} className="px-5 py-2 rounded-lg text-xs font-bold shadow-xs disabled:opacity-50 hover:bg-[#363636]" style={{ backgroundColor: '#262626', color: '#FFFFFF' }}>
-            {rc(isLoading ? 'Saving…' : pendingRoute ? 'Save draft and assign routes later' : 'Save workflow')}
+            {rc(isLoading ? 'Saving…' : 'Save workflow')}
           </button>
         </div>
       </div>

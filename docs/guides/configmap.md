@@ -85,6 +85,7 @@ Tất cả là SVG tự vẽ trong `guestNavSymbols.jsx`, không phụ thuộc t
 | Ký hiệu | Vai trò |
 |---|---|
 | **Thang máy** | Đích của chặng 1 (Tầng Trệt) và điểm xuất phát của chặng 2 (tầng khác). Mỗi tầng nên có **đúng 1** icon. |
+| **Vị trí robot (mặc định)** *(Tầng Trệt)* | Chỗ robot đứng chờ khách. Dùng làm điểm xuất phát chặng 1 khi **không có tín hiệu vị trí từ ROS** (không có robot, mất kết nối). Góc xoay của icon = hướng mặt robot. Icon chỉ hiện trong editor, màn hình khách hiện chấm "Bạn đang ở đây". |
 | **Điểm đến** | Phải chọn mã ở ô *Điểm đến (mã có sẵn)*; mỗi mã chỉ đặt 1 lần. Nhãn tự điền theo mã. |
 | **Cửa / Cửa đôi** | Mở khe qua tường. Tâm cửa phải nằm trên hoặc sát tường (lệch < ~25 cm). Phòng có tường kín mà thiếu cửa thì không có đường vào. |
 | **Tường** | Vật cản. |
@@ -132,6 +133,8 @@ Map Nav2 đang nạp lấy từ `GET /api/v1/map/ros2/runtime` (`active_map`); k
 | Chặng | Ưu tiên 1 | Ưu tiên 2 | Dự phòng |
 |---|---|---|---|
 | Chặng 1 | Layout Tầng Trệt + vị trí robot → icon Thang máy | Map Nav2 đã làm gọn + vị trí robot → waypoint "Thang máy" | Ảnh `floor_1.png` + đường cố định cũ |
+
+"Vị trí robot" = vị trí thật từ `/tf` + `/odom` nếu có; nếu không (không có robot / mất tín hiệu > 3 s) = icon **Vị trí robot (mặc định)** trên layout Tầng Trệt. Chân bản đồ ghi rõ "Vị trí thật của robot" hoặc "Vị trí đứng mặc định của robot". Link QR (`l1`) dùng cùng điểm xuất phát.
 | Chặng 2 | Layout tầng đích: thang máy → icon điểm đến cùng mã | — | Ảnh `floor_*.png` + `routeTarget` cũ |
 | Điểm đến ở Tầng Trệt | Layout Tầng Trệt: robot → icon điểm đến | — | Đường cố định cũ |
 
@@ -246,7 +249,8 @@ Kiểm tra thủ công không cần robot: chạy một rosbridge giả phát `/
 
 ## 8. Giới hạn hiện tại
 
-- Chưa thử với robot thật và chưa thử bằng giọng nói thật (chỉ thử bằng rosbridge giả và menu).
+- Chưa thử với robot thật và chưa thử bằng giọng nói thật (chỉ thử bằng rosbridge giả, vị trí mặc định và menu).
+- Lần đầu mở chỉ đường sau khi tải trang có thể thấy map cũ ~1–2 giây trong lúc nạp map Nav2; các lần sau hiện ngay (giữ bộ nhớ tạm 5 phút).
 - Chữ trong layout trên trang QR xoay theo bản đồ (giống ảnh cũ).
 - Nếu tầng có nhiều icon Thang máy, chỉ icon đầu tiên được dùng.
 - Đổi map Nav2 (quét lại) thì phải vẽ lại / chỉnh layout Tầng Trệt.

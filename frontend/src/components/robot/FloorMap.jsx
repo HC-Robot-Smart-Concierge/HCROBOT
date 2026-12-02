@@ -68,7 +68,11 @@ const useHotelFloorLayout = (floorId) => {
   const key = floorId ? floorLayoutKey(floorId) : null;
   const [layout, setLayout] = useState(() => (key ? floorLayoutCache.get(key) ?? null : null));
   const [loading, setLoading] = useState(() => Boolean(key && !floorLayoutCache.has(key)));
+  // Đổi tầng: lần vẽ đầu tiên state vẫn là layout tầng trước (effect chạy sau khi vẽ) => ảnh map cũ lóe lên.
+  // Ghi nhớ state thuộc tầng nào; lệch tầng thì đọc thẳng cache / coi như đang tải.
+  const [stateKey, setStateKey] = useState(key);
   useEffect(() => {
+    setStateKey(key);
     if (!key) {
       setLayout(null);
       setLoading(false);
@@ -97,6 +101,11 @@ const useHotelFloorLayout = (floorId) => {
     load();
     return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); };
   }, [key]);
+  if (stateKey !== key) {
+    return key
+      ? { layout: floorLayoutCache.get(key) ?? null, loading: !floorLayoutCache.has(key) }
+      : { layout: null, loading: false };
+  }
   return { layout, loading };
 };
 

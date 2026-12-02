@@ -447,7 +447,7 @@
             <!-- Nhóm Thế Giới Bản Đồ (Chặng 1 xoay -90° từ Sảnh nhìn lên Thang máy; Chặng 2 xoay +90° từ Thang máy nhìn thẳng lên Phòng đích) -->
             <g id="svgWorldGroup" transform="translate(0, 1840) rotate(-90)">
               <rect x="0" y="0" width="1840" height="1174" rx="22" fill="#FFFFFF" stroke="#E3DFD5" stroke-width="5" />
-              <image id="floorImage" href="/maps/floor_1.png" x="0" y="0" width="1840" height="1174" preserveAspectRatio="none" />
+              <image id="floorImage" href="/maps/floor_1.png" x="0" y="0" width="1840" height="1174" preserveAspectRatio="none" style="display:none" />
               <!-- Layout mới do Admin vẽ (tab "Map chỉ đường"), đã quy về khung 1840x1174. Trống => dùng ảnh cũ -->
               <g id="layoutLayer"></g>
 
@@ -837,6 +837,8 @@
     // === LAYOUT MỚI (Admin vẽ) — chỉ thay nền + đường, giữ nguyên toàn bộ cơ chế xoay/camera/vé ===
     // GUEST_LEGS[1|2] = { svg, path, start, end } ; null => dùng ảnh + đường cũ như trước
     const GUEST_LEGS = { 1: null, 2: null };
+    // Đang tải layout mới => để trống khung map (không lóe ảnh + đường cũ); tải xong/lỗi/quá 8s mới quyết định
+    let legsPending = true;
     const NAV_MAP_PARAM = urlParams.get('nm');   // map Nav2 của Tầng Trệt (robot)
     const LEG1_PARAM = urlParams.get('l1');      // đường từ vị trí robot, px khung 1840x1174
     const ELEVATOR_PARAM = urlParams.get('el');  // tên thang máy khách đi ở chặng 1
@@ -898,8 +900,13 @@
           GUEST_LEGS[2] = { svg: gv.svg, path: r.d, start: r.start, end: r.end };
         }));
       }
-      await Promise.all(jobs);
-      if (GUEST_LEGS[1] || GUEST_LEGS[2]) updateStepView();
+      // Lỗi bất ngờ trong 1 job cũng không được để khung map trống mãi
+      const all = Promise.all(jobs).catch(function () {});
+      await Promise.race([all, new Promise(function (r) { setTimeout(r, 8000); })]);
+      legsPending = false;
+      updateStepView();
+      // Mạng chậm (>8s): layout về muộn vẫn vẽ lại thay cho ảnh cũ
+      all.then(function () { if (GUEST_LEGS[1] || GUEST_LEGS[2]) updateStepView(); });
     }
 
     // Preload sẵn ảnh tầng để khi chuyển Chặng 1 <-> Chặng 2 không bị khựng load ảnh
@@ -1137,11 +1144,15 @@
       const guestLeg = GUEST_LEGS[activeStep];
       const layoutLayer = document.getElementById('layoutLayer');
       if (layoutLayer) layoutLayer.innerHTML = guestLeg ? guestLeg.svg : '';
-      floorImg.style.display = guestLeg ? 'none' : '';
+      const waiting = legsPending && !guestLeg;
+      floorImg.style.display = (guestLeg || waiting) ? 'none' : '';
+      startPinGroup.style.display = waiting ? 'none' : '';
+      destPinGroup.style.display = waiting ? 'none' : '';
+      const pathD = waiting ? '' : leg.path;
 
-      halo.setAttribute('d', leg.path);
-      track.setAttribute('d', leg.path);
-      route.setAttribute('d', leg.path);
+      halo.setAttribute('d', pathD);
+      track.setAttribute('d', pathD);
+      route.setAttribute('d', pathD);
 
       startPinGroup.setAttribute('transform', `translate(${leg.start.x}, ${leg.start.y})`);
       destPinGroup.setAttribute('transform', `translate(${leg.end.x}, ${leg.end.y})`);

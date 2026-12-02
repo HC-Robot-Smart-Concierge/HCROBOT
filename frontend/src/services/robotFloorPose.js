@@ -435,8 +435,9 @@ let guideCache = null;
 let guideLoadPromise = null;
 const GUIDE_CACHE_MS = 5 * 60 * 1000;
 
-export function preloadGuideMap() {
-  if (guideCache && Date.now() - guideCache.at < GUIDE_CACHE_MS) {
+// force=true: bỏ qua cache còn hạn để nhận ngay layout Admin vừa lưu (vẫn gộp các lần nạp đang chạy)
+export function preloadGuideMap(force = false) {
+  if (!force && guideCache && Date.now() - guideCache.at < GUIDE_CACHE_MS) {
     return Promise.resolve(guideCache.data);
   }
   if (guideLoadPromise) return guideLoadPromise;
@@ -454,7 +455,8 @@ export function preloadGuideMap() {
 }
 
 export function useGuideMapWithStatus(enabled = true) {
-  const cached = guideCache && Date.now() - guideCache.at < GUIDE_CACHE_MS ? guideCache.data : null;
+  // Hết hạn vẫn hiện bản đã nạp ngay (tránh lóe map cũ), preloadGuideMap tự nạp lại phía sau
+  const cached = guideCache ? guideCache.data : null;
   const [guide, setGuide] = useState(() => cached);
   const [loading, setLoading] = useState(() => Boolean(enabled && !cached));
   useEffect(() => {
@@ -472,14 +474,14 @@ export function useGuideMapWithStatus(enabled = true) {
       retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
     };
     function load() {
-      preloadGuideMap()
+      preloadGuideMap(true)
         .then((g) => {
           if (!alive) return;
           if (!g.elevator) {
             console.warn(`[GuideMap] Map "${g.map.mapId}" chưa có waypoint "Thang máy" -> dùng bản đồ cố định.`);
             if (!guideCache) setGuide(null);
             setLoading(false);
-            retryLater();
+            // Thiếu dữ liệu (không phải lỗi mạng) => không thử lại liên tục; lần mở map sau sẽ nạp lại
             return;
           }
           setGuide(g);

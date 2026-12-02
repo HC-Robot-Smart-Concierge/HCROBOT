@@ -103,6 +103,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         dest_key = cached_ai.get("destination_key")
         reply = ensure_followup_question(reply, action=act, lang_code=lang_code)
 
+        # Cache cũ có thể lưu "hồ bơi" (mặc định khi chỉ nghe thấy "chỉ đường") cho câu thực ra hỏi tiện ích khác
+        # (vd nhận giọng ghi "ka ra ô kê") => dò lại theo câu hỏi + câu trả lời đã cache
+        if dest_key == "infinity_pool":
+            dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid) or dest_key
+
         # Đảm bảo không bị mất destination_key nếu cache cũ lưu None
         if not dest_key:
             from app.services.ai.scenario_service import scenario_service

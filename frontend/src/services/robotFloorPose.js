@@ -439,23 +439,38 @@ export function useGuideMap(enabled = true) {
   useEffect(() => {
     if (!enabled) return undefined;
     let alive = true;
-    loadGuideMap()
-      .then((g) => {
-        if (!alive) return;
-        if (!g.elevator) {
-          console.warn(`[GuideMap] Map "${g.map.mapId}" chưa có waypoint "Thang máy" -> dùng bản đồ cố định.`);
-          setGuide(null);
-          return;
-        }
-        guideCache = { data: g, at: Date.now() };
-        setGuide(g);
-      })
-      .catch((e) => {
-        console.warn('[GuideMap] Không dùng được map Nav2:', e.message);
-        if (alive) setGuide(null);
-      });
+    let retryTimer = null;
+    let attempt = 0;
+    // Lỗi tạm (backend đang khởi động lại, mạng chập chờn) => thử lại, không kẹt ở bản đồ cố định
+    const retryLater = () => {
+      attempt += 1;
+      retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
+    };
+    function load() {
+      loadGuideMap()
+        .then((g) => {
+          if (!alive) return;
+          if (!g.elevator) {
+            console.warn(`[GuideMap] Map "${g.map.mapId}" chưa có waypoint "Thang máy" -> dùng bản đồ cố định.`);
+            if (!guideCache) setGuide(null);
+            retryLater();
+            return;
+          }
+          guideCache = { data: g, at: Date.now() };
+          setGuide(g);
+        })
+        .catch((e) => {
+          console.warn('[GuideMap] Không dùng được map Nav2:', e.message);
+          if (!alive) return;
+          // Giữ bản đã nạp trước đó (nếu có) thay vì quay về map cũ
+          if (!guideCache) setGuide(null);
+          retryLater();
+        });
+    }
+    load();
     return () => {
       alive = false;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [enabled]);
   return guide;

@@ -43,11 +43,20 @@ const useHotelFloorLayout = (floorId) => {
   useEffect(() => {
     if (!key) { setLayout(null); return undefined; }
     let alive = true;
+    let retryTimer = null;
+    let attempt = 0;
     setLayout(floorLayoutCache.get(key) ?? null);
-    fetchGuestNavLayout(key)
+    const load = () => fetchGuestNavLayout(key)
       .then((l) => { floorLayoutCache.set(key, l); if (alive) setLayout(l); })
-      .catch(() => { if (alive) setLayout(null); });
-    return () => { alive = false; };
+      .catch(() => {
+        if (!alive) return;
+        // Lỗi tạm => giữ bản đã nạp (nếu có) và thử lại, không kẹt ở map cũ
+        if (!floorLayoutCache.has(key)) setLayout(null);
+        attempt += 1;
+        retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
+      });
+    load();
+    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); };
   }, [key]);
   return layout;
 };
@@ -925,7 +934,9 @@ export const detectDestinationPoi = (rawPrompt, activeRoomNumber = null) => {
   if (['hồ bơi', 'ho boi', 'bể bơi', 'pool', 'bơi'].some((k) => p.includes(k))) return 'infinity_pool';
   if (['rooftop', 'cafe', 'cà phê', 'coffee'].some((k) => p.includes(k))) return 'rooftop_coffee';
   if (['quầy bar', 'quay bar', 'sky bar', 'sky lounge', 'uống rượu', 'bar', 'quầy ba', 'quay ba', 'quán ba', 'quan ba', 'sky ba', 'rooftop ba', 'ba ở đâu', 'ba o dau', 'lên ba', 'len ba', 'đi ba', 'di ba', 'uống ở ba'].some((k) => p.includes(k))) return 'bar';
-  if (['karaoke', 'hát karaoke', 'phòng hát'].some((k) => p.includes(k))) return 'karaoke';
+  // Nhận giọng tiếng Việt hay ghi "ka ra ô kê", "ca-ra-ô-kê"... => bỏ dấu + khoảng trắng rồi so
+  const compact = p.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '');
+  if (['karaoke', 'hát karaoke', 'phòng hát'].some((k) => p.includes(k)) || /[kc]araok/.test(compact)) return 'karaoke';
   if (['gym', 'thể hình', 'the hinh', 'fitness', 'tập gym'].some((k) => p.includes(k))) return 'gym';
   if (['spa', 'massage', 'xông hơi', 'mát xa'].some((k) => p.includes(k))) return 'spa';
   if (['lưu niệm', 'gift shop', 'cửa hàng quà'].some((k) => p.includes(k))) return 'gift_shop';
@@ -1423,18 +1434,28 @@ export const FloorMap = ({
   const guideMap = useGuideMap(true);
   const livePose = useRobotMapPose(Boolean(guideMap));
   // Không có robot / mất tín hiệu ROS => dùng icon "Vị trí robot (mặc định)" Admin đặt ở sảnh
-  const robotPose = useMemo(
-    () => livePose || findLayoutRobotHome(guideMap?.navLayout),
-    [livePose, guideMap],
-  );
-  // Chặng 1: robot -> thang máy gần nhất (tính sẵn, dùng chung cho chặng 2 và link QR)
-  const leg1Choice = useMemo(() => {
-    if (!currentDest.isDifferentFloor || !guideMap || !robotPose) return null;
-    const { map, grid } = guideMap;
-    const start = worldToCell(robotPose, map);
-    if (start.x < 0 || start.y < 0 || start.x > map.width || start.y > map.height) return null;
-    return routeToNearest(grid, map, robotPose, guideMap.elevators || [guideMap.elevator]);
-  }, [currentDest.isDifferentFloor, guideMap, robotPose]);
+  const homePose = useMemo(() => findLayoutRobotHome(guideMap?.navLayout), [guideMap]);
+  // Vị trí ROS nằm ngoài map (vd robot đang chạy map khác / pose cũ) => dùng vị trí mặc định
+  const livePoseOnMap = useMemo(() => {
+    if (!livePose || !guideMap) return null;
+    const c = worldToCell(livePose, guideMap.map);
+    return c.x >= 0 && c.y >= 0 && c.x <= guideMap.map.width && c.y <= guideMap.map.height ? livePose : null;
+  }, [livePose, guideMap]);
+  // Chặng 1: robot -> thang máy gần nhất (tính sẵn, dùng chung cho chặng 2 và link QR).
+  // Không tìm được đường từ vị trí ROS thì thử từ vị trí mặc định ở sảnh.
+  const leg1Pick = useMemo(() => {
+    if (!guideMap) return null;
+    const targets = guideMap.elevators || [guideMap.elevator];
+    for (const pose of [livePoseOnMap, homePose]) {
+      if (!pose) continue;
+      if (!currentDest.isDifferentFloor) return { pose, choice: null };
+      const choice = routeToNearest(guideMap.grid, guideMap.map, pose, targets);
+      if (choice) return { pose, choice };
+    }
+    return null;
+  }, [currentDest.isDifferentFloor, guideMap, livePoseOnMap, homePose]);
+  const robotPose = leg1Pick?.pose || livePoseOnMap || homePose || null;
+  const leg1Choice = leg1Pick?.choice || null;
   const leg1ElevatorName = leg1Choice?.target?.name || null;
   const physicalLeg1 = useMemo(() => {
     if (activeStep !== 1 || !leg1Choice) return null;

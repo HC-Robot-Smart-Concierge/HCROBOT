@@ -2347,7 +2347,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         // Nếu Backend đã xử lý hành động dịch vụ / tra cứu trạng thái / quảng cáo cơ sở vật chất -> Bỏ qua fastDestKey để không tự mở bản đồ
         const effectiveFastDest = (isServiceAction || (Boolean(chatRes.advertisement) && chatRes.action !== 'show_map')) ? null : fastDestKey;
-        const rawNavKey = chatRes.destination_key || effectiveFastDest || roomFallbackKey;
+        // Backend trả "hồ bơi" khi chỉ nghe thấy "chỉ đường" (mặc định chung chung). Nếu kiosk đã nhận ra
+        // tên tiện ích cụ thể khác (vd "ka ra ô kê" -> karaoke) thì tin kiosk, tránh mở nhầm map hồ bơi.
+        const backendDest = (chatRes.destination_key === 'infinity_pool' && effectiveFastDest && effectiveFastDest !== 'infinity_pool')
+          ? effectiveFastDest
+          : chatRes.destination_key;
+        const rawNavKey = backendDest || effectiveFastDest || roomFallbackKey;
         let navTargetKey = (isInvalidRoomReply || isStatusInquiry || isServiceAction) ? null : rawNavKey;
         if (navTargetKey && navTargetKey.startsWith('room_')) {
           const rNum = navTargetKey.replace('room_', '');

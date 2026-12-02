@@ -27,6 +27,7 @@ export const NAV_SYMBOLS = [
   { group: 'Khu vực', type: 'room', name: 'Phòng / khu vực', w: 1.2, h: 0.9, label: 'Khu vực' },
   { group: 'Khu vực', type: 'label', name: 'Nhãn chữ', w: 0.8, h: 0.2, label: 'Nhãn' },
   { group: 'Khu vực', type: 'destination', name: 'Điểm đến', w: 0.4, h: 0.4 },
+  { group: 'Di chuyển', type: 'robot_home', name: 'Vị trí robot (mặc định)', w: 0.35, h: 0.35 },
   { group: 'Di chuyển', type: 'elevator', name: 'Thang máy', w: 0.4, h: 0.4, label: 'Thang máy' },
   { group: 'Di chuyển', type: 'stairs', name: 'Cầu thang', w: 0.4, h: 0.6 },
   { group: 'Di chuyển', type: 'escalator', name: 'Thang cuốn', w: 0.3, h: 0.7 },
@@ -158,6 +159,15 @@ export const NavSymbolShape = ({ type, w, h, u = 1 }) => {
         </g>
       );
     }
+    case 'robot_home':
+      // Robot nhìn từ trên: thân tròn + mũi tên hướng mặt (quay theo góc xoay của icon)
+      return (
+        <g>
+          <circle cx={w / 2} cy={h / 2} r={m / 2} fill={T.blueSoft} stroke={T.blue} strokeWidth={sw * 1.2} />
+          <circle cx={w / 2} cy={h / 2} r={m * 0.2} fill={T.blue} />
+          <path d={`M${w * 0.62} ${h * 0.3} L${w * 0.9} ${h / 2} L${w * 0.62} ${h * 0.7} Z`} fill={T.blue} />
+        </g>
+      );
     case 'charger':
       return (
         <g>
@@ -417,7 +427,10 @@ export const NavObject = ({ obj, map, selected = false, ...handlers }) => {
 export const NavLayoutLayer = ({ layout, map }) => {
   if (!layout) return null;
   const order = (t) => (t === 'room' ? 0 : t === 'label' ? 3 : 1);
-  const objects = [...(layout.objects || [])].sort((a, b) => order(a.type) - order(b.type));
+  // Icon "Vị trí robot (mặc định)" chỉ để Admin đặt; màn hình khách đã có chấm "Bạn đang ở đây"
+  const objects = [...(layout.objects || [])]
+    .filter((o) => o.type !== 'robot_home')
+    .sort((a, b) => order(a.type) - order(b.type));
   return (
     <g>
       {objects.filter((o) => o.type === 'room').map((o) => <NavObject key={o.id} obj={o} map={map} />)}
@@ -441,6 +454,15 @@ export const NavLayoutLayer = ({ layout, map }) => {
 };
 
 /** Vị trí thang máy trong layout (mét) — dùng làm đích chặng 1. */
+/**
+ * Vị trí robot mặc định (mét, frame map) — dùng khi không có tín hiệu vị trí thật từ ROS.
+ * Hướng mặt robot = góc xoay của icon (0° = quay sang phải / trục x của map).
+ */
+export const findLayoutRobotHome = (layout) => {
+  const o = (layout?.objects || []).find((x) => x.type === 'robot_home');
+  return o ? { x: o.x, y: o.y, yaw: ((o.rotation || 0) * Math.PI) / 180, isDefault: true } : null;
+};
+
 export const findLayoutElevator = (layout) => {
   const e = (layout?.objects || []).find((o) => o.type === 'elevator');
   return e ? { name: e.label || 'Thang máy', x: e.x, y: e.y } : null;

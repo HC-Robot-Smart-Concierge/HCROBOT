@@ -403,8 +403,12 @@ export async function loadGuideMap() {
 }
 
 /** Hook: dữ liệu map Nav2 (nạp 1 lần khi bật). null nếu không dùng được. */
+// Giữ map Nav2 đã nạp để lần chỉ đường sau hiện ngay (vẫn nạp lại nền để nhận layout Admin vừa lưu)
+let guideCache = null;
+const GUIDE_CACHE_MS = 5 * 60 * 1000;
+
 export function useGuideMap(enabled = true) {
-  const [guide, setGuide] = useState(null);
+  const [guide, setGuide] = useState(() => (guideCache && Date.now() - guideCache.at < GUIDE_CACHE_MS ? guideCache.data : null));
   useEffect(() => {
     if (!enabled) return undefined;
     let alive = true;
@@ -416,6 +420,7 @@ export function useGuideMap(enabled = true) {
           setGuide(null);
           return;
         }
+        guideCache = { data: g, at: Date.now() };
         setGuide(g);
       })
       .catch((e) => {

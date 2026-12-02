@@ -22,7 +22,7 @@ router = APIRouter()
 OBJECT_TYPES = {
     "room", "elevator", "stairs", "escalator", "door", "wc_male", "wc_female", "wc",
     "exit", "charger", "reception", "table_rect", "table_round", "chair", "sofa_l",
-    "counter_l", "plant", "label", "destination",
+    "counter_l", "plant", "label", "destination", "robot_home",
     "pool", "gym", "spa_icon", "bar_icon", "coffee", "karaoke", "shop", "kitchen", "warehouse", "locker", "bed", "parking", "car", "motorbike", "double_door",
 }
 MAX_OBJECTS = 800

@@ -809,6 +809,11 @@ export const AdminGuestNavMapTab = ({ onNotify }) => {
                     : 'Chưa có icon Thang máy: màn hình khách sẽ dùng waypoint "Thang máy" của map (nếu có) làm đích.'}
                 </div>
               )}
+              {!isFloor && map && !objects.some((o) => o.type === 'robot_home') && (
+                <div className="text-[11px] font-semibold p-2 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 flex gap-1.5">
+                  <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" /> Chưa có icon "Vị trí robot (mặc định)": khi không có tín hiệu robot, chặng 1 sẽ dùng map cũ. Đặt icon này ở chỗ robot đứng chờ khách.
+                </div>
+              )}
               <p>Chọn tường hoặc vật thể để chỉnh.</p>
               <p className="text-[11px]">{isFloor ? 'Tầng' : 'Map'} này có {walls.length} tường, {objects.length} vật thể.</p>
 

@@ -27,7 +27,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { calculateFloorRoute } from '../../services/indoorNavigation/index.js';
 import { useGuideMap, useRobotMapPose, worldToCell, findGridPath, roundedPath } from '../../services/robotFloorPose.js';
-import { NavLayoutLayer, NAV_THEME, metersToCell } from './guestNavSymbols.jsx';
+import { NavLayoutLayer, NAV_THEME, metersToCell, findLayoutRobotHome } from './guestNavSymbols.jsx';
 import {
   floorLayoutKey, floorMapFromLayout, rasterizeLayout, routeOnGrid, findLayoutDestination,
 } from '../../services/layoutRouting.js';
@@ -1404,7 +1404,12 @@ export const FloorMap = ({
   // Chặng 1 trên map thật Nav2 đang nạp: vị trí robot từ ROS 2 (/tf + /odom) -> waypoint "Thang máy".
   // Thiếu map / waypoint / vị trí => physicalLeg1 = null => giữ nguyên map khách sạn như cũ.
   const guideMap = useGuideMap(true);
-  const robotPose = useRobotMapPose(Boolean(guideMap));
+  const livePose = useRobotMapPose(Boolean(guideMap));
+  // Không có robot / mất tín hiệu ROS => dùng icon "Vị trí robot (mặc định)" Admin đặt ở sảnh
+  const robotPose = useMemo(
+    () => livePose || findLayoutRobotHome(guideMap?.navLayout),
+    [livePose, guideMap],
+  );
   const physicalLeg1 = useMemo(() => {
     if (activeStep !== 1 || !currentDest.isDifferentFloor || !guideMap || !robotPose) return null;
     const { map, grid, elevator } = guideMap;
@@ -1423,6 +1428,7 @@ export const FloorMap = ({
       goal,
       yaw: robotPose.yaw,
       robot: true,
+      poseIsDefault: Boolean(robotPose.isDefault),
       goalName: elevator.name,
       pathString: roundedPath(pts, 3),
       lengthM: pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0) * map.resolution,
@@ -1438,7 +1444,7 @@ export const FloorMap = ({
     if (!r) return null;
     return {
       ...r, map: guideMap.map, image: guideMap.image, navLayout: guideMap.navLayout,
-      yaw: robotPose.yaw, robot: true, goalName: destObj.label || currentDest.name,
+      yaw: robotPose.yaw, robot: true, poseIsDefault: Boolean(robotPose.isDefault), goalName: destObj.label || currentDest.name,
     };
   }, [currentDest, guideMap, robotPose]);
 
@@ -2024,7 +2030,7 @@ const GuideLegView = ({ leg }) => {
         )}
       </svg>
       <div className="absolute bottom-2 left-2 text-[10px] font-semibold text-stone-600 bg-white/90 border border-[#E3DFD5] rounded-full px-2 py-0.5">
-        {robot ? `Vị trí thật của robot · ~${lengthM.toFixed(1)} m tới ${goalName}` : `Từ ${startName} · ~${lengthM.toFixed(0)} m tới ${goalName}`}
+        {robot ? `${leg.poseIsDefault ? 'Vị trí đứng mặc định của robot' : 'Vị trí thật của robot'} · ~${lengthM.toFixed(1)} m tới ${goalName}` : `Từ ${startName} · ~${lengthM.toFixed(0)} m tới ${goalName}`}
       </div>
     </div>
   );

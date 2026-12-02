@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { calculateFloorRoute } from '../../services/indoorNavigation/index.js';
-import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
 import { useGuideMap, useRobotMapPose, worldToCell } from '../../services/robotFloorPose.js';
 import { NavLayoutLayer, NAV_THEME, metersToCell, findLayoutRobotHome, findLayoutElevators } from './guestNavSymbols.jsx';
 import {
@@ -35,6 +34,7 @@ import {
 } from '../../services/layoutRouting.js';
 import { fetchGuestNavLayout } from '../../services/guestNavLayoutApi.js';
 import { guestFrameFor, cellToFrame, encodeFramePoints } from '../../services/guestFrame.js';
+import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
 
 // Layout tầng khách sạn (Admin vẽ) – nạp theo tầng, giữ trong bộ nhớ
 const floorLayoutCache = new Map();
@@ -926,7 +926,7 @@ export const detectDestinationPoi = (rawPrompt, activeRoomNumber = null) => {
   if (['hồ bơi', 'ho boi', 'bể bơi', 'pool', 'bơi'].some((k) => p.includes(k))) return 'infinity_pool';
   if (['rooftop', 'cafe', 'cà phê', 'coffee'].some((k) => p.includes(k))) return 'rooftop_coffee';
   if (['quầy bar', 'quay bar', 'sky bar', 'sky lounge', 'uống rượu', 'bar', 'quầy ba', 'quay ba', 'quán ba', 'quan ba', 'sky ba', 'rooftop ba', 'ba ở đâu', 'ba o dau', 'lên ba', 'len ba', 'đi ba', 'di ba', 'uống ở ba'].some((k) => p.includes(k))) return 'bar';
-  if (['karaoke', 'hát karaoke', 'phòng hát'].some((k) => p.includes(k))) return 'karaoke';
+  if (['karaoke', 'hát karaoke', 'phòng hát', 'ka ra ô kê', 'ca-ra-ô-kê', 'ca ra ô kê', 'ka-ra-ô-kê'].some((k) => p.includes(k)) || /(?:^|\s)[kc]a[\s\-]*ra[\s\-]*[oô][\s\-]*k[eê](?=\s|$|[?.!,])/i.test(p)) return 'karaoke';
   if (['gym', 'thể hình', 'the hinh', 'fitness', 'tập gym'].some((k) => p.includes(k))) return 'gym';
   if (['spa', 'massage', 'xông hơi', 'mát xa'].some((k) => p.includes(k))) return 'spa';
   if (['lưu niệm', 'gift shop', 'cửa hàng quà'].some((k) => p.includes(k))) return 'gift_shop';

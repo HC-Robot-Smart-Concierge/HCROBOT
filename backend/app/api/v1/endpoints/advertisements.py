@@ -5,14 +5,18 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.core.database import get_db
-from app.models.advertisement import Advertisement
+from app.models.advertisement import Advertisement, AdvertisementPlaybackSettings
 from app.schemas.advertisement import (
     AdvertisementResponse,
     AdvertisementCreate,
     AdvertisementUpdate,
     AdvertisementPushRequest,
+    AdvertisementSettings,
+    AdvertisementSettingsUpdate,
 )
 from app.services.cloudinary_service import cloudinary_service
 from app.services.notification_manager import NotificationConnectionManager
@@ -23,6 +27,39 @@ router = APIRouter()
 
 # Notification manager instance for broadcasting ad push events
 from app.api.v1.endpoints.operations.shared import notification_manager
+
+PLAYBACK_SETTINGS_ID = 1
+
+
+@router.get("/settings", response_model=AdvertisementSettings, summary="Đọc cài đặt phát quảng cáo tự động")
+async def get_advertisement_settings(db: AsyncSession = Depends(get_db)):
+    row = await db.get(AdvertisementPlaybackSettings, PLAYBACK_SETTINGS_ID)
+    return AdvertisementSettings.model_validate(row) if row else AdvertisementSettings()
+
+
+@router.patch("/settings", response_model=AdvertisementSettings, summary="Lưu cài đặt phát quảng cáo tự động")
+async def update_advertisement_settings(payload: AdvertisementSettingsUpdate, db: AsyncSession = Depends(get_db)):
+    changes = payload.model_dump(exclude_none=True)
+    if not changes:
+        return await get_advertisement_settings(db)
+
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert
+    statement = (
+        insert(AdvertisementPlaybackSettings)
+        .values(id=PLAYBACK_SETTINGS_ID, revision=1, **changes)
+        .on_conflict_do_update(
+            index_elements=["id"],
+            set_={**changes, "revision": AdvertisementPlaybackSettings.revision + 1},
+        )
+        .returning(AdvertisementPlaybackSettings)
+    )
+    row = (await db.execute(statement)).scalar_one()
+    settings = AdvertisementSettings.model_validate(row)
+    await db.commit()
+    await notification_manager.broadcast_to_department(
+        "All", {"type": "ADVERTISEMENT_SETTINGS_UPDATED", "settings": settings.model_dump()}
+    )
+    return settings
 
 
 @router.get("", response_model=List[AdvertisementResponse], summary="Lấy danh sách tất cả quảng cáo (Admin)")

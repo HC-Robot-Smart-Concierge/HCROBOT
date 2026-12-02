@@ -52,7 +52,7 @@ export function guestPlaybackPlan(step, language, override) {
   return { moments, mainIndex: before.length, outcome, choices };
 }
 
-export function useGuestScenarioPlayback({ step, runKey, paused, language, speakRef, stopSpeakingRef, onFinish, onProgress }) {
+export function useGuestScenarioPlayback({ step, runKey, paused, language, speakRef, stopSpeakingRef, guestApproachingRef, onFinish, onProgress }) {
   const session = useRef(null);
   const [view, setView] = useState(null);
 
@@ -88,7 +88,8 @@ export function useGuestScenarioPlayback({ step, runKey, paused, language, speak
       const { moments, outcome } = current.plan;
       const duration = moments[current.index].duration;
       const extension = !speechDone && step.type !== 'CHOICE' ? 4500 : 0;
-      if (current.elapsed >= duration + extension) {
+      const waitingForArrival = moments[current.index].activity === 'approaching' && guestApproachingRef.current;
+      if (current.elapsed >= duration + extension && !waitingForArrival) {
         current.elapsed = 0;
         current.index++;
         if (current.index === moments.length) {
@@ -111,7 +112,7 @@ export function useGuestScenarioPlayback({ step, runKey, paused, language, speak
       clearInterval(timer);
       stopSpeakingRef.current?.();
     };
-  }, [step, runKey, paused, language, speakRef, stopSpeakingRef, onFinish, onProgress]);
+  }, [step, runKey, paused, language, speakRef, stopSpeakingRef, guestApproachingRef, onFinish, onProgress]);
 
   const choose = (outcome) => {
     const current = session.current;

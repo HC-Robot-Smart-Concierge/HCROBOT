@@ -37,7 +37,7 @@ export async function fetchActiveAdvertisements() {
  */
 export async function fetchAdvertisementSettings() {
   try {
-    const res = await fetch(`${API_BASE}/settings`);
+    const res = await fetch(`${API_BASE}/settings`, { cache: 'no-store' });
     if (!res.ok) {
       return null;
     }
@@ -45,6 +45,16 @@ export async function fetchAdvertisementSettings() {
   } catch {
     return null;
   }
+}
+
+export async function updateAdvertisementSettings(changes) {
+  const response = await fetch(`${API_BASE}/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  if (!response.ok) throw new Error('Unable to save advertisement settings');
+  return response.json();
 }
 
 /**

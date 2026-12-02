@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import List, Optional
 import math
 from pydantic import BaseModel, Field, model_validator
@@ -20,6 +21,7 @@ class Waypoint(BaseModel):
     type: str = Field("WAYPOINT", description="Mẫu Endpoint Concierge: WAYPOINT, CHARGER, PARK")
     description: Optional[str] = None
     map_id: Optional[str] = Field(None, description="Tên map SLAM chứa điểm này (vd: layout2)")
+    updated_at: Optional[datetime] = None
 
 
 class ZoneVertex(BaseModel):

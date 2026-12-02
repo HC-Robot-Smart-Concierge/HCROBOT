@@ -1,0 +1,19 @@
+{
+  "waypoints": [
+    {"id":"lobby-v2-ROBOT_STANDBY","type":"PARK","yaw":0,"floor":"Sảnh Tầng 1","x":7.2,"y":9.6,"name":"Vị trí chờ robot"},
+    {"id":"lobby-v2-CHARGER_STATION","type":"CHARGER","yaw":0,"floor":"Sảnh Tầng 1","x":7.2,"y":11.25,"name":"Trạm sạc robot"},
+    {"id":"lobby-v2-MAIN_ENTRANCE","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":0.9,"y":6.25,"name":"Cửa chính sảnh (Main Entrance)"},
+    {"id":"lobby-v2-FRONT_DESK","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":8.95,"y":6.78,"name":"Trước quầy lễ tân (Front Desk)"},
+    {"id":"lobby-v2-STAFF_ONLY","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":12.07,"y":6.25,"name":"Lối nhân viên sau quầy lễ tân"},
+    {"id":"lobby-v2-ELEVATOR","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":17.35,"y":6.96,"name":"Cụm thang máy tầng trệt"},
+    {"id":"lobby-v2-RESTROOMS","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":16.9,"y":2.15,"name":"Lối vào nhà vệ sinh sảnh"},
+    {"id":"lobby-v2-STAIRS","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":17.65,"y":3.5,"name":"Lối thoát hiểm"},
+    {"id":"lobby-v2-LOBBY_LOUNGE","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":3.25,"y":10.4,"name":"Khu ghế chờ sảnh"},
+    {"id":"lobby-v2-CENTRAL_LOBBY","type":"WAYPOINT","yaw":0,"floor":"Sảnh Tầng 1","x":8.1,"y":6.25,"name":"Khu vực trung tâm sảnh"}
+  ],
+  "zones": [
+    {"id":"lobby-v2-keepout-desk","name":"Khu vực bên trong quầy lễ tân","type":"KEEP_OUT","speed_limit":0,"x":10.735,"y":6.315,"width":1.33,"height":4.17},
+    {"id":"lobby-v2-speed-reception","name":"Lối tiếp khách trước quầy lễ tân","type":"SPEED_ZONE","speed_limit":0.2,"x":8.75,"y":6.75,"width":2.2,"height":2.6},
+    {"id":"lobby-v2-nostop-east-exit","name":"Khoảng trống trước cửa thoát hiểm","type":"NO_STOP","speed_limit":0.3,"x":19,"y":3.5,"width":1.2,"height":1.48}
+  ]
+}

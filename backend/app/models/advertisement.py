@@ -1,10 +1,18 @@
 import uuid
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, DateTime, Boolean, Text
+from sqlalchemy import String, Integer, DateTime, Boolean, Text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+
+class AdvertisementPlaybackSettings(Base):
+    __tablename__ = "advertisement_playback_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    auto_standby_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
+    idle_timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default="60")
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
 
 class Advertisement(Base):

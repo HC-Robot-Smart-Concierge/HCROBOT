@@ -1,9 +1,38 @@
 """Default operational zones for the simulator lobby."""
 
+import json
+from pathlib import Path
 from typing import List
 
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from app.models.map import Endpoint, SimulatorLayoutSeed, Zone
 from app.repositories import MapRepository
 from app.repositories.map_repository import SIMULATOR_MAP_ID
+
+
+NEW_LOBBY_MAP_ID = "simulator-lobby-v2"
+NEW_LOBBY_DEFAULTS = json.loads(
+    (Path(__file__).parent / "data" / "simulator_lobby_v2.json").read_text(encoding="utf-8")
+)
+
+
+async def ensure_new_lobby_layout(repo: MapRepository) -> None:
+    """Initialize this map once, without overwriting edits or recreating deleted objects."""
+    db = repo.db
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert
+    seeded = await db.execute(
+        insert(SimulatorLayoutSeed).values(map_id=NEW_LOBBY_MAP_ID)
+        .on_conflict_do_nothing().returning(SimulatorLayoutSeed.map_id)
+    )
+    if seeded.scalar_one_or_none() is None:
+        return
+    for model, rows in ((Endpoint, NEW_LOBBY_DEFAULTS["waypoints"]), (Zone, NEW_LOBBY_DEFAULTS["zones"])):
+        await db.execute(
+            insert(model).values([{**row, "map_id": NEW_LOBBY_MAP_ID} for row in rows]).on_conflict_do_nothing()
+        )
+    await db.commit()
 
 
 DEFAULT_ZONES: List[dict] = [

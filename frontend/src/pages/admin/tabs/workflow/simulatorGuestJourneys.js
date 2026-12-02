@@ -163,6 +163,13 @@ const journeys = [
     demoTicket(...maintenance, 'DEMO-02'), claim(...maintenance), ...finish] },
 ];
 
+function interactionWaypoint(key) {
+  if (key.startsWith('taxi') || key.startsWith('luggage_')) return 'MAIN_ENTRANCE';
+  if (['food', 'recommendation', 'lost-found'].includes(key)) return 'LOBBY_LOUNGE';
+  if (['hotel-information', 'directions', 'staff-request', 'staff-expression', 'room_move', 'status'].includes(key)) return 'FRONT_DESK';
+  return 'CENTRAL_LOBBY';
+}
+
 // Older saved scenarios use individual guest/staff nodes. Move them onto the
 // robot step's outgoing link so dialogue plays only on the branch that uses it.
 function groupGuestConversation(workflow, language) {
@@ -256,6 +263,7 @@ export function buildGuestJourneys(language, copies = {}) {
       name: copy?.name?.[locale] || label[index],
       description: index ? 'Guest interaction simulation' : 'Mô phỏng tương tác với khách',
       guestDemo: true,
+      simulationWaypoint: interactionWaypoint(key),
       steps: (copy?.order || [...defaultsById.keys()]).map((stepId) => {
         const defaults = defaultsById.get(stepId);
         const edited = copy?.steps?.[stepId];

@@ -1,171 +1,79 @@
 import { isPointInZone, isPolygonZone, zoneBounds } from '../physicalMapZones';
 import { simulatorShowStatus } from './workflowSimulatorPresentation';
+import { LOBBY_DOORS, LOBBY_FIXTURES, LOBBY_HEIGHT, LOBBY_OBSTACLES, LOBBY_PADDING, LOBBY_SCALE, LOBBY_WIDTH } from './simulatorLobbyLayout';
 
-// Danh sach toa do cac diem moc Sanh Tang Tret (Ground Floor - Lobby Arena 9.80m x 6.30m)
-// Robot mac dinh o vi tri truc Khu Vuc Phia Bac cua Lobby (x: 3.6, y: 4.8)
 export const ROBOT_INITIAL_POSE = { x: 7.2, y: 9.6, yaw: -Math.PI / 2 };
-const FRONT_DOOR_APPROACH = { x: 0.90, y: 6.25 };
+const entranceY = (LOBBY_DOORS.west.minY + LOBBY_DOORS.west.maxY) / 2;
+export const GUEST_ENTRANCE = { x: 0.55, y: entranceY };
 
-export const GAZEBO_LOBBY_WAYPOINTS = {
-  ROBOT_STANDBY: {
-    x: 7.2,
-    y: 9.6,
-    name: 'Vị Trí Chờ Robot Sảnh (Phía Bắc)',
-    badge: 'Robot Sảnh',
-    label: 'Vị Trí Robot Sảnh',
-    role: 'standby',
-    offset: 'bottom',
-  },
-  CHARGER_STATION: {
-    x: 6.0,
-    y: 9.6,
-    name: 'Trạm Sạc Robot Sảnh',
-    badge: 'Trạm Sạc',
-    label: 'Trạm Sạc Robot Sảnh',
-    role: 'charger',
-    offset: 'bottom',
-  },
-  LOBBY_LOUNGE: {
-    x: 3.6,
-    y: 7.2,
-    name: 'Khu Sofa Sảnh (Lobby Lounge)',
-    badge: 'Khu Sofa Sảnh',
-    label: 'Khu Sofa Sảnh',
-    role: 'lounge',
-    offset: 'top',
-  },
-  MAIN_ENTRANCE: {
-    ...FRONT_DOOR_APPROACH,
-    name: 'Cửa Chính Ra Vào Sảnh',
-    badge: 'Cửa Chính Sảnh',
-    label: 'Cửa Chính Ra Vào Sảnh',
-    role: 'entrance',
-    offset: 'top',
-  },
-  FRONT_DESK: {
-    x: 11.44,
-    y: 2.8,
-    name: 'Trước Quầy Lễ Tân (Front Desk)',
-    badge: 'Quầy Lễ Tân',
-    label: 'Trước Quầy Lễ Tân (Front Desk)',
-    role: 'facility',
-    offset: 'top',
-  },
-  ELEVATOR: {
-    x: 15.6,
-    y: 6.96,
-    name: 'Cụm Thang Máy Tầng 1',
-    badge: 'Thang Máy',
-    label: 'Cụm Thang Máy',
-    role: 'facility',
-    offset: 'bottom',
-  },
-  RESTROOMS: {
-    x: 15.2,
-    y: 2.4,
-    name: 'Nhà Vệ Sinh Sảnh (Restrooms)',
-    badge: 'Nhà Vệ Sinh (WC)',
-    label: 'Nhà Vệ Sinh (WC)',
-    role: 'facility',
-    offset: 'bottom',
-  },
-  STAIRS: {
-    x: 16.0,
-    y: 4.8,
-    name: 'Lối Thoát Hiểm Khẩn Cấp',
-    badge: 'Thoát Hiểm',
-    label: 'Lối Thoát Hiểm Khẩn Cấp',
-    role: 'facility',
-    offset: 'bottom',
-  },
-  STAFF_ONLY: {
-    x: 11.44,
-    y: 6.4,
-    name: 'Trước Phòng Nội Bộ (Staff Only)',
-    badge: 'Phòng Nội Bộ',
-    label: 'Trước Phòng Nội Bộ (Staff Only)',
-    role: 'staff',
-    offset: 'bottom',
-  },
-  CENTRAL_LOBBY: {
-    x: 8.4,
-    y: 6.4,
-    name: 'Khu Vực Trung Tâm Sảnh',
-    badge: 'Trung Tâm Sảnh',
-    label: 'Khu Vực Trung Tâm Sảnh',
-    role: 'area',
-    offset: 'top',
-  },
-  // Backward compatibility aliases
-  ZONE_LOBBY: { ...FRONT_DOOR_APPROACH, badge: 'Cửa Chính Sảnh', label: 'Cửa Chính Sảnh' },
-  DOCK_LOBBY: { x: 7.2, y: 9.6, badge: 'Robot Sảnh', label: 'Vị Trí Robot Sảnh' },
-  DOCK_01: { x: 7.2, y: 9.6, badge: 'Robot Sảnh', label: 'Vị Trí Robot Sảnh' },
-  HOTSPOT_LOBBY: { x: 8.4, y: 6.4, badge: 'Trung Tâm Sảnh', label: 'Khu Vực Trung Tâm Sảnh' },
-  RESTAURANT_GATE: { x: 11.44, y: 2.8, badge: 'Quầy Lễ Tân', label: 'Quầy Lễ Tân (Front Desk)' },
-  CORRIDOR_NORTH: { x: 15.2, y: 2.4, badge: 'Nhà Vệ Sinh (WC)', label: 'Nhà Vệ Sinh (WC)' },
-  LOBBY_NORTHEAST: { x: 15.6, y: 6.96, badge: 'Thang Máy', label: 'Cụm Thang Máy' },
-  ELEVATOR_CLUSTER: { x: 15.6, y: 6.96, badge: 'Thang Máy', label: 'Cụm Thang Máy' },
+const defaultPoints = {
+  ROBOT_STANDBY: { x: ROBOT_INITIAL_POSE.x, y: ROBOT_INITIAL_POSE.y, name: 'Vị trí chờ robot', type: 'PARK' },
+  CHARGER_STATION: { x: 7.2, y: 11.25, name: 'Trạm sạc robot', type: 'CHARGER' },
+  MAIN_ENTRANCE: { x: 0.9, y: entranceY, name: 'Cửa chính sảnh (Main Entrance)', role: 'entrance' },
+  FRONT_DESK: { x: 8.95, y: 6.78, name: 'Trước quầy lễ tân (Front Desk)' },
+  STAFF_ONLY: { x: 12.07, y: 6.25, name: 'Lối nhân viên sau quầy lễ tân' },
+  ELEVATOR: { x: 17.35, y: 6.96, name: 'Cụm thang máy tầng trệt' },
+  RESTROOMS: { x: 16.9, y: 2.15, name: 'Lối vào nhà vệ sinh sảnh' },
+  STAIRS: { x: 17.65, y: 3.50, name: 'Lối thoát hiểm' },
+  LOBBY_LOUNGE: { x: 3.25, y: 10.4, name: 'Khu ghế chờ sảnh' },
+  CENTRAL_LOBBY: { x: 8.1, y: 6.25, name: 'Khu vực trung tâm sảnh' },
 };
+const waypointAliases = {
+  DOCK_LOBBY: 'ROBOT_STANDBY', DOCK_01: 'ROBOT_STANDBY', ZONE_LOBBY: 'MAIN_ENTRANCE',
+  HOTSPOT_LOBBY: 'CENTRAL_LOBBY', RESTAURANT_GATE: 'FRONT_DESK', CORRIDOR_NORTH: 'RESTROOMS',
+  LOBBY_NORTHEAST: 'ELEVATOR', ELEVATOR_CLUSTER: 'ELEVATOR', 'wp-reception': 'FRONT_DESK',
+};
+const waypointPrefix = 'lobby-v2-';
 
-// Danh sach 8 diem moc chuan Lobby de su dung thong nhat giua Builder va Studio
-export const STANDARD_LOBBY_WAYPOINTS = [
-  { id: 'ROBOT_STANDBY', key: 'ROBOT_STANDBY', name: 'Vị Trí Chờ Robot Sảnh', type: 'PARK', x: 7.2, y: 9.6, floor: 'Sảnh Tầng 1' },
-  { id: 'CHARGER_STATION', key: 'CHARGER_STATION', name: 'Trạm Sạc Robot Sảnh', type: 'CHARGER', x: 6.0, y: 9.6, floor: 'Sảnh Tầng 1' },
-  { id: 'MAIN_ENTRANCE', key: 'MAIN_ENTRANCE', name: 'Cửa Chính Sảnh (Main Entrance)', type: 'WAYPOINT', ...FRONT_DOOR_APPROACH, floor: 'Sảnh Tầng 1' },
-  { id: 'FRONT_DESK', key: 'FRONT_DESK', name: 'Trước Quầy Lễ Tân (Front Desk)', type: 'WAYPOINT', x: 11.44, y: 2.8, floor: 'Sảnh Tầng 1' },
-  { id: 'STAFF_ONLY', key: 'STAFF_ONLY', name: 'Trước Phòng Nội Bộ (Staff Only)', type: 'WAYPOINT', x: 11.44, y: 6.4, floor: 'Sảnh Tầng 1' },
-  { id: 'ELEVATOR', key: 'ELEVATOR', name: 'Cụm Thang Máy Tầng 1', type: 'WAYPOINT', x: 15.6, y: 6.96, floor: 'Sảnh Tầng 1' },
-  { id: 'RESTROOMS', key: 'RESTROOMS', name: 'Nhà Vệ Sinh Sảnh (WC)', type: 'WAYPOINT', x: 15.2, y: 2.4, floor: 'Sảnh Tầng 1' },
-  { id: 'STAIRS', key: 'STAIRS', name: 'Lối Thoát Hiểm Khẩn Cấp', type: 'WAYPOINT', x: 16.0, y: 4.8, floor: 'Sảnh Tầng 1' },
-  { id: 'LOBBY_LOUNGE', key: 'LOBBY_LOUNGE', name: 'Khu Sofa Khách Chờ Sảnh', type: 'WAYPOINT', x: 3.6, y: 7.2, floor: 'Sảnh Tầng 1' },
-];
+export const STANDARD_LOBBY_WAYPOINTS = Object.entries(defaultPoints).map(([key, point]) => ({
+  id: waypointPrefix + key, key, type: 'WAYPOINT', yaw: 0, floor: 'Sảnh Tầng 1', ...point,
+}));
+export const LOBBY_WAYPOINTS = Object.fromEntries(STANDARD_LOBBY_WAYPOINTS.map((point) => [point.key, point]));
+for (const [alias, key] of Object.entries(waypointAliases)) LOBBY_WAYPOINTS[alias] = LOBBY_WAYPOINTS[key];
 
-// Danh sach 3 Vung Chuc Nang tieu chuan cho sa ban Gia lap Workflow & Gazebo (9.80m x 6.30m)
+export function simulatorWaypointKey(id) {
+  if (!id) return null;
+  const key = String(id).replace(/^lobby-v2-/, '');
+  return waypointAliases[key] || key;
+}
+
+export function simulatorParkingEndpoint(endpoints = []) {
+  return endpoints.reduce((latest, endpoint) => {
+    if (!['PARK', 'PARKING_SPOT'].includes(String(endpoint.type).toUpperCase()) ||
+        !Number.isFinite(endpoint.x) || !Number.isFinite(endpoint.y)) return latest;
+    return !latest || (endpoint.updated_at || '') >= (latest.updated_at || '') ? endpoint : latest;
+  }, null);
+}
+
+export function simulatorParkingPose(endpoints = []) {
+  const point = simulatorParkingEndpoint(endpoints);
+  return point ? { x: point.x, y: point.y, yaw: point.yaw ?? ROBOT_INITIAL_POSE.yaw } : ROBOT_INITIAL_POSE;
+}
+
+export function resolveSimulatorWaypoint(id, endpoints = []) {
+  if (!id || id === 'CURRENT') return null;
+  const key = simulatorWaypointKey(id);
+  if (key === 'ROBOT_STANDBY' && id !== waypointPrefix + key) {
+    return simulatorParkingEndpoint(endpoints) || LOBBY_WAYPOINTS.ROBOT_STANDBY;
+  }
+  return endpoints.find((point) => point.id === id || point.name === id || simulatorWaypointKey(point.id) === key || point.key === key)
+    || LOBBY_WAYPOINTS[key] || null;
+}
+
+const desk = LOBBY_FIXTURES.RECEPTION;
 export const SIMULATOR_HOTEL_ZONES = [
   {
-    id: 'zone-keepout-staff',
-    name: 'Phòng Nội Bộ Quầy Lễ Tân (Khu Vực Cấm Vào)',
-    type: 'KEEP_OUT',
-    badge: 'KEEP OUT',
-    color: '#DC2626',
-    bgColor: 'rgba(220, 38, 38, 0.16)',
-    borderColor: '#DC2626',
-    x: 11.44,
-    y: 6.4,
-    width: 2.80,
-    height: 3.60,
-    speed_limit: 0.0,
-    description: 'Khu vực quầy lễ tân nội bộ, robot tuyệt đối không đi vào hay nhận điểm đến.',
+    id: 'lobby-v2-keepout-desk', name: 'Khu vực bên trong quầy lễ tân', type: 'KEEP_OUT',
+    x: (desk.minX + desk.maxX) / 2, y: (desk.minY + desk.maxY) / 2,
+    width: desk.maxX - desk.minX, height: desk.maxY - desk.minY, speed_limit: 0,
   },
   {
-    id: 'zone-speed-frontdesk',
-    name: 'Hành Lang Tiếp Tân (Giới Hạn Tốc Độ)',
-    type: 'SPEED_ZONE',
-    badge: 'SPEED ZONE: 0.2m/s',
-    color: '#D97706',
-    bgColor: 'rgba(217, 119, 6, 0.16)',
-    borderColor: '#D97706',
-    x: 11.44,
-    y: 2.8,
-    width: 4.80,
-    height: 2.40,
-    speed_limit: 0.20,
-    description: 'Khu vực tiếp đón khách, tốc độ robot tự động hạ tối đa 0.20 m/s để đảm bảo an toàn.',
+    id: 'lobby-v2-speed-reception', name: 'Lối tiếp khách trước quầy lễ tân', type: 'SPEED_ZONE',
+    x: 8.75, y: 6.75, width: 2.2, height: 2.6, speed_limit: 0.2,
   },
   {
-    id: 'zone-nostop-doorway',
-    name: 'Lối Cửa Thông Sảnh (Khu Vực Cấm Dừng)',
-    type: 'NO_STOP',
-    badge: 'NO STOP',
-    color: '#E11D48',
-    bgColor: 'rgba(225, 29, 72, 0.16)',
-    borderColor: '#E11D48',
-    x: 12.84,
-    y: 9.8,
-    width: 2.40,
-    height: 2.80,
-    speed_limit: 0.30,
-    description: 'Lối đi huyết mạch giữa 2 gian sảnh, robot chỉ được phép đi qua, tuyệt đối cấm dừng/chờ.',
+    id: 'lobby-v2-nostop-east-exit', name: 'Khoảng trống trước cửa thoát hiểm', type: 'NO_STOP',
+    x: 19, y: 3.5, width: 1.2, height: 1.48, speed_limit: 0.3,
   },
 ];
 
@@ -203,11 +111,10 @@ export const zoneToSvgRect = (zone) => {
   };
   const zw = bounds.maxX - bounds.minX, zh = bounds.maxY - bounds.minY;
   const minX = bounds.minX, maxY = bounds.maxY;
-  // Dong bo ti le 1:1 voi 19.60m x 12.60m sang canvas 490x315 px (25 px/m) + padding 35px
-  const svgX = 35 + minX * 25;
-  const svgY = 35 + (12.60 - maxY) * 25;
-  const svgWidth = zw * 25;
-  const svgHeight = zh * 25;
+  const svgX = LOBBY_PADDING + minX * LOBBY_SCALE;
+  const svgY = LOBBY_PADDING + (LOBBY_HEIGHT - maxY) * LOBBY_SCALE;
+  const svgWidth = zw * LOBBY_SCALE;
+  const svgHeight = zh * LOBBY_SCALE;
 
   return {
     x: svgX,
@@ -217,48 +124,56 @@ export const zoneToSvgRect = (zone) => {
   };
 };
 
-// Targets written by earlier stock templates for the old 10 x 6 m lobby.
-// A MOVE step that still holds one of these exact points was never re-targeted,
-// so it runs at today's waypoint. (0, 0) is an unset placeholder for every key.
-// Mirrors upgrade_legacy_move_step in backend default_workflows.py.
-const LEGACY_TARGET_ALIASES = { DOCK_LOBBY: 'ROBOT_STANDBY', DOCK_01: 'ROBOT_STANDBY', 'wp-reception': 'FRONT_DESK' };
-const LEGACY_TARGET_POINTS = {
-  MAIN_ENTRANCE: [[5.2, 1.0]],
-  FRONT_DESK: [[6.4, 2.0], [5.2, 2.0]],
-  ELEVATOR: [[7.7, 4.2], [7.8, 4.5]],
-  CENTRAL_LOBBY: [[4.8, 2.5]],
-  ROBOT_STANDBY: [[3.2, 2.8]],
+// Stored MOVE steps carry coordinates from both earlier lobby layouts.
+// Retarget stock coordinates only. Named waypoints edited on this map take precedence;
+// explicit coordinates and physical-map references keep their own frame.
+const legacyPoints = {
+  ROBOT_STANDBY: [[3.2, 2.8], [7.2, 9.6]],
+  CHARGER_STATION: [[6, 9.6]],
+  MAIN_ENTRANCE: [[5.2, 1], [0.9, 6.25]],
+  FRONT_DESK: [[6.4, 2], [5.2, 2], [11.44, 2.8]],
+  STAFF_ONLY: [[11.44, 6.4]],
+  ELEVATOR: [[7.7, 4.2], [7.8, 4.5], [15.6, 6.96]],
+  RESTROOMS: [[15.2, 2.4]],
+  STAIRS: [[16, 4.8]],
+  LOBBY_LOUNGE: [[3.6, 7.2]],
+  CENTRAL_LOBBY: [[4.8, 2.5], [8.4, 6.4]],
 };
+const isChargerEndpoint = (point) => ['CHARGER', 'DOCKING_TARGET'].includes(String(point?.type || '').toUpperCase());
 
-const findLegacyMoveTarget = (params, x, y) => {
-  const rawKey = params.target_waypoint_id || params.target_value;
-  const key = LEGACY_TARGET_ALIASES[rawKey] || rawKey;
-  if (!LEGACY_TARGET_POINTS[key] && !(key in GAZEBO_LOBBY_WAYPOINTS)) return null;
-  const oldPoints = [...(LEGACY_TARGET_POINTS[key] || []), [0, 0]];
-  const isOld = oldPoints.some(([ox, oy]) => Math.abs(x - ox) < 0.005 && Math.abs(y - oy) < 0.005);
-  return isOld ? GAZEBO_LOBBY_WAYPOINTS[key] : null;
-};
-
-const isChargerEndpoint = (e) => ['CHARGER', 'DOCKING_TARGET'].includes(String(e?.type || '').toUpperCase());
+export function originalLobbyWaypoint(id) {
+  const coords = legacyPoints[simulatorWaypointKey(id)]?.at(-1);
+  return coords ? { x: coords[0], y: coords[1] } : null;
+}
 
 export function resolveMoveTarget(step, endpoints = []) {
   const params = step?.params || {};
-  // Going to charge follows the charging station shown on the map, wherever it was placed.
-  if (String(params.target_type || '').toUpperCase() === 'CHARGER') {
-    const charger = Array.isArray(endpoints) ? endpoints.find(isChargerEndpoint) : null;
-    if (charger && Number.isFinite(Number(charger.x)) && Number.isFinite(Number(charger.y))) {
-      return { x: Number(charger.x), y: Number(charger.y) };
-    }
-  }
-  const x = parseFloat(params.target_x);
-  const y = parseFloat(params.target_y);
-  if (Number.isFinite(x) && Number.isFinite(y)) {
-    const legacy = findLegacyMoveTarget(params, x, y);
-    return legacy ? { x: legacy.x, y: legacy.y } : { x, y };
-  }
-  const key = params.target_value || params.target_waypoint_id;
-  const endpoint = key && endpoints?.find(e => [e.id, e.key, e.name].includes(key));
-  return endpoint || GAZEBO_LOBBY_WAYPOINTS[key] || GAZEBO_LOBBY_WAYPOINTS.FRONT_DESK;
+  const id = params.target_waypoint_id || params.target_value;
+  const key = simulatorWaypointKey(id);
+  const x = parseFloat(params.target_x), y = parseFloat(params.target_y);
+  const hasCoordinates = Number.isFinite(x) && Number.isFinite(y);
+  const targetType = String(params.target_type || '').toUpperCase();
+  const explicit = ['COORDS', 'COORDINATE', 'COORDINATES'].includes(targetType);
+  const foreignMap = params.map_id && !String(params.map_id).startsWith('simulator-lobby');
+
+  if (foreignMap || explicit) return hasCoordinates ? { x, y } : null;
+  if (targetType === 'CHARGER') return endpoints.find(isChargerEndpoint) || LOBBY_WAYPOINTS.CHARGER_STATION;
+
+  const endpoint = resolveSimulatorWaypoint(id, endpoints);
+  if (!hasCoordinates) return endpoint;
+  const isOldDefault = [[0, 0], ...(legacyPoints[key] || [])]
+    .some(([px, py]) => Math.abs(px - x) < 0.005 && Math.abs(py - y) < 0.005);
+  return endpoint && (isOldDefault || endpoint.id === id || (params.map_id && params.map_id !== 'simulator-lobby'))
+    ? endpoint : { x, y };
+}
+
+export function simulatorStartPose(workflow, endpoints = []) {
+  const initialStep = workflow?.steps?.[0];
+  const id = workflow?.simulationWaypoint || (initialStep?.type === 'MOVE' ? initialStep.params?.from_waypoint : null);
+  const point = resolveSimulatorWaypoint(id, endpoints);
+  if (!point) return simulatorParkingPose(endpoints);
+  const yaw = workflow?.simulationWaypoint ? ROBOT_INITIAL_POSE.yaw : point.yaw ?? ROBOT_INITIAL_POSE.yaw;
+  return { x: point.x, y: point.y, yaw };
 }
 
 export const validateWorkflowStepZone = (step, zones = SIMULATOR_HOTEL_ZONES, customEndpoints = null, robotPose = null) => {
@@ -273,7 +188,9 @@ export const validateWorkflowStepZone = (step, zones = SIMULATOR_HOTEL_ZONES, cu
   }
 
   if (stepType === 'MOVE') {
-    const { x: targetX, y: targetY } = resolveMoveTarget(step, customEndpoints);
+    const target = resolveMoveTarget(step, customEndpoints || []);
+    if (!target) return { valid: false, error: "Không tìm thấy điểm đến trên bản đồ mô phỏng." };
+    const { x: targetX, y: targetY } = target;
 
     const zone = getActiveSimulatorZone(targetX, targetY, zones);
     if (zone && zone.type === 'KEEP_OUT') {
@@ -295,290 +212,27 @@ export const validateWorkflowStepZone = (step, zones = SIMULATOR_HOTEL_ZONES, cu
   return { valid: true };
 };
 
-// Chuyen toa do Met (ROS: X 0..9.80m, Y 0..6.30m) sang Toa do SVG Canvas (490x315 px + padding 35px, 50 px/m)
 export const meterToSvg = (mx, my) => {
-  const safeX = typeof mx === 'number' && !isNaN(mx) ? mx : 7.2;
-  const safeY = typeof my === 'number' && !isNaN(my) ? my : 9.6;
-  const clampedX = Math.max(0, Math.min(19.60, safeX));
-  const clampedY = Math.max(0, Math.min(12.60, safeY));
-  // Dong bo ti le 1:1 voi Gazebo 19.60m x 12.60m va ban do SVG 490x315
-  // San X: 35 -> 525 (rong 490px = 19.60m * 25 px/m)
-  // San Y: 35 -> 350 (cao 315px = 12.60m * 25 px/m)
-  const svgX = 35 + clampedX * 25;
-  const svgY = 35 + (12.60 - clampedY) * 25;
-  return { x: svgX, y: svgY };
-};
-
-// Chuyen nguoc tu Toa do SVG Canvas sang Toa do Met (ROS: X 0..19.60m, Y 0..12.60m)
-export const svgToMeter = (svgX, svgY) => {
-  const clampedSvgX = Math.max(35, Math.min(525, svgX));
-  const clampedSvgY = Math.max(35, Math.min(350, svgY));
-  const mx = (clampedSvgX - 35) / 25;
-  const my = (350 - clampedSvgY) / 25;
+  const x = Number.isFinite(mx) ? mx : ROBOT_INITIAL_POSE.x;
+  const y = Number.isFinite(my) ? my : ROBOT_INITIAL_POSE.y;
   return {
-    x: Number(mx.toFixed(2)),
-    y: Number(my.toFixed(2)),
+    x: LOBBY_PADDING + Math.max(0, Math.min(LOBBY_WIDTH, x)) * LOBBY_SCALE,
+    y: LOBBY_PADDING + (LOBBY_HEIGHT - Math.max(0, Math.min(LOBBY_HEIGHT, y))) * LOBBY_SCALE,
   };
 };
 
-// ========================================================
-// THUAT TOAN DINH TUYEN NE TUONG VA VAT CAN TRONG SANH 19.60m x 12.60m
-// Graph-based roadmap + Line-of-sight collision checking + String-pulling shortcut smoothing
-// ========================================================
+export const svgToMeter = (x, y) => ({
+  x: Number(Math.max(0, Math.min(LOBBY_WIDTH, (x - LOBBY_PADDING) / LOBBY_SCALE)).toFixed(2)),
+  y: Number(Math.max(0, Math.min(LOBBY_HEIGHT, LOBBY_HEIGHT - (y - LOBBY_PADDING) / LOBBY_SCALE)).toFixed(2)),
+});
 
-export const LOBBY_OBSTACLES = [
-  // Wall segments leave the west entrance (y=6.25) and east exit (y=3.53) clear.
-  { id: 'WEST_SOUTH', minX: 0, maxX: 0.25, minY: 0, maxY: 5.75 },
-  { id: 'WEST_NORTH', minX: 0, maxX: 0.25, minY: 6.75, maxY: 12.60 },
-  { id: 'EAST_SOUTH', minX: 19.35, maxX: 19.60, minY: 0, maxY: 3.00 },
-  { id: 'EAST_NORTH', minX: 19.35, maxX: 19.60, minY: 4.06, maxY: 12.60 },
-  { id: 'RECEPTION', minX: 9.70, maxX: 13.10, minY: 4.00, maxY: 8.65 },
-  { id: 'PLANT_POT', minX: 5.60, maxX: 7.45, minY: 5.35, maxY: 7.15 },
-  { id: 'PART_TOP',  minX: 12.50, maxX: 12.85, minY: 11.00, maxY: 12.60 },
-  { id: 'PART_BOT',  minX: 12.60, maxX: 12.95, minY: 0.00, maxY: 1.45 },
-  { id: 'SOFA_TL',   minX: 0.00, maxX: 2.30, minY: 8.30, maxY: 12.60 },
-  { id: 'SOFA_BL',   minX: 0.00, maxX: 4.70, minY: 0.00, maxY: 1.60 },
-  { id: 'SOFA_TR',   minX: 15.30, maxX: 19.60, minY: 7.60, maxY: 10.00 },
-  { id: 'ELEV_EXIT', minX: 17.80, maxX: 19.60, minY: 4.06, maxY: 7.80 },
-  { id: 'WC_EAST',   minX: 17.80, maxX: 19.60, minY: 0.00, maxY: 3.00 },
-  { id: 'WC_SOUTH',  minX: 15.30, maxX: 18.00, minY: 0.00, maxY: 1.90 },
-];
-
-// Used by the web-only guest overlay to avoid placing its marker inside furniture.
 export const isLobbyWalkablePoint = (point, margin = 0.25) =>
   Number.isFinite(point?.x) && Number.isFinite(point?.y) &&
-  point.x >= margin && point.x <= 19.60 - margin &&
-  point.y >= margin && point.y <= 12.60 - margin &&
+  point.x >= margin && point.x <= LOBBY_WIDTH - margin &&
+  point.y >= margin && point.y <= LOBBY_HEIGHT - margin &&
   !LOBBY_OBSTACLES.some((box) =>
     point.x >= box.minX - margin && point.x <= box.maxX + margin &&
     point.y >= box.minY - margin && point.y <= box.maxY + margin);
-
-const ccw = (A, B, C) => (C.y - A.y) * (B.x - A.x) > (B.y - A.y) * (C.x - A.x);
-
-const segmentsIntersect = (A, B, C, D) =>
-  ccw(A, C, D) !== ccw(B, C, D) && ccw(A, B, C) !== ccw(A, B, D);
-
-const isLineOfSightClear = (p1, p2, ignoreReception = false) => {
-  for (const box of LOBBY_OBSTACLES) {
-    if (ignoreReception && box.id === 'RECEPTION') continue;
-    const tl = { x: box.minX, y: box.maxY };
-    const tr = { x: box.maxX, y: box.maxY };
-    const bl = { x: box.minX, y: box.minY };
-    const br = { x: box.maxX, y: box.minY };
-    if (
-      segmentsIntersect(p1, p2, tl, tr) ||
-      segmentsIntersect(p1, p2, tr, br) ||
-      segmentsIntersect(p1, p2, br, bl) ||
-      segmentsIntersect(p1, p2, bl, tl)
-    ) {
-      return false;
-    }
-  }
-  return true;
-};
-
-const LOBBY_NAV_NODES = {
-  W_ENTRY:     FRONT_DOOR_APPROACH,
-  E_EXIT:      { x: 17.30, y: 3.53 },
-  W_NORTH:     { x: 7.20,  y: 9.60 },
-  W_NORTH_L:   { x: 4.80,  y: 9.60 },
-  W_MID_L:     { x: 4.20,  y: 7.20 },
-  W_MID_POT_W: { x: 4.60,  y: 5.50 },
-  W_SOUTH_L:   { x: 4.80,  y: 3.20 },
-  W_SOUTH:     { x: 7.60,  y: 2.60 },
-  C_NORTH_DOOR:{ x: 12.84, y: 9.80 },
-  C_SOUTH_DOOR:{ x: 12.84, y: 2.60 },
-  C_FRONT_DESK:{ x: 11.44, y: 2.80 },
-  C_STAFF_DOOR:{ x: 11.44, y: 4.20 },
-  C_STAFF_IN:  { x: 11.44, y: 6.40 },
-  E_NORTH:     { x: 15.50, y: 9.80 },
-  E_MID:       { x: 15.60, y: 6.50 },
-  E_SOUTH:     { x: 15.50, y: 2.60 },
-};
-
-const LOBBY_NAV_EDGES = [
-  ['W_ENTRY', 'W_MID_L'],
-  ['E_EXIT', 'E_SOUTH'],
-  ['W_NORTH', 'W_NORTH_L'],
-  ['W_NORTH_L', 'W_MID_L'],
-  ['W_MID_L', 'W_MID_POT_W'],
-  ['W_MID_POT_W', 'W_SOUTH_L'],
-  ['W_SOUTH_L', 'W_SOUTH'],
-  ['W_NORTH', 'C_NORTH_DOOR'],
-  ['W_SOUTH', 'C_FRONT_DESK'],
-  ['W_SOUTH', 'C_SOUTH_DOOR'],
-  ['C_FRONT_DESK', 'C_SOUTH_DOOR'],
-  ['C_FRONT_DESK', 'C_STAFF_DOOR'],
-  ['C_STAFF_DOOR', 'C_STAFF_IN'],
-  ['C_NORTH_DOOR', 'E_NORTH'],
-  ['C_SOUTH_DOOR', 'E_SOUTH'],
-  ['E_NORTH', 'E_MID'],
-  ['E_MID', 'E_SOUTH'],
-];
-
-const findRoadmapPath = (start, goal, ignoreReception = false) => {
-  if (isLineOfSightClear(start, goal, ignoreReception)) {
-    return [start, goal];
-  }
-
-  const nodeKeys = Object.keys(LOBBY_NAV_NODES);
-  const startEdges = [];
-  const goalEdges = [];
-
-  for (const k of nodeKeys) {
-    const pt = LOBBY_NAV_NODES[k];
-    if (isLineOfSightClear(start, pt, ignoreReception)) {
-      startEdges.push({ node: k, dist: Math.hypot(start.x - pt.x, start.y - pt.y) });
-    }
-    if (isLineOfSightClear(goal, pt, ignoreReception)) {
-      goalEdges.push({ node: k, dist: Math.hypot(goal.x - pt.x, goal.y - pt.y) });
-    }
-  }
-
-  if (startEdges.length === 0) {
-    let closestK = nodeKeys[0];
-    let minD = Infinity;
-    for (const k of nodeKeys) {
-      const d = Math.hypot(start.x - LOBBY_NAV_NODES[k].x, start.y - LOBBY_NAV_NODES[k].y);
-      if (d < minD) { minD = d; closestK = k; }
-    }
-    startEdges.push({ node: closestK, dist: minD });
-  }
-
-  if (goalEdges.length === 0) {
-    let closestK = nodeKeys[0];
-    let minD = Infinity;
-    for (const k of nodeKeys) {
-      const d = Math.hypot(goal.x - LOBBY_NAV_NODES[k].x, goal.y - LOBBY_NAV_NODES[k].y);
-      if (d < minD) { minD = d; closestK = k; }
-    }
-    goalEdges.push({ node: closestK, dist: minD });
-  }
-
-  // Build Adjacency list
-  const adj = {};
-  for (const k of nodeKeys) adj[k] = [];
-  for (const [u, v] of LOBBY_NAV_EDGES) {
-    const d = Math.hypot(LOBBY_NAV_NODES[u].x - LOBBY_NAV_NODES[v].x, LOBBY_NAV_NODES[u].y - LOBBY_NAV_NODES[v].y);
-    adj[u].push({ node: v, dist: d });
-    adj[v].push({ node: u, dist: d });
-  }
-
-  adj['START'] = startEdges;
-  adj['GOAL'] = [];
-  for (const ge of goalEdges) {
-    adj[ge.node].push({ node: 'GOAL', dist: ge.dist });
-  }
-
-  // Dijkstra
-  const allNodes = ['START', 'GOAL', ...nodeKeys];
-  const dist = {};
-  const prev = {};
-  const unvisited = new Set(allNodes);
-
-  for (const n of allNodes) dist[n] = Infinity;
-  dist['START'] = 0;
-
-  while (unvisited.size > 0) {
-    let curr = null;
-    let minD = Infinity;
-    for (const n of unvisited) {
-      if (dist[n] < minD) {
-        minD = dist[n];
-        curr = n;
-      }
-    }
-    if (!curr || minD === Infinity || curr === 'GOAL') break;
-    unvisited.delete(curr);
-
-    for (const neighbor of adj[curr] || []) {
-      if (!unvisited.has(neighbor.node)) continue;
-      const alt = dist[curr] + neighbor.dist;
-      if (alt < dist[neighbor.node]) {
-        dist[neighbor.node] = alt;
-        prev[neighbor.node] = curr;
-      }
-    }
-  }
-
-  // Reconstruct path
-  const path = [];
-  let curr = 'GOAL';
-  while (curr) {
-    path.unshift(curr);
-    curr = prev[curr];
-  }
-
-  if (path[0] !== 'START') {
-    return [start, goal];
-  }
-
-  const rawPts = path.map((k) => {
-    if (k === 'START') return start;
-    if (k === 'GOAL') return goal;
-    return LOBBY_NAV_NODES[k];
-  });
-
-  // String-pulling shortcut smoothing
-  if (rawPts.length <= 2) return rawPts;
-  const smoothed = [rawPts[0]];
-  let i = 0;
-  while (i < rawPts.length - 1) {
-    let furthest = i + 1;
-    for (let j = rawPts.length - 1; j > i + 1; j--) {
-      if (isLineOfSightClear(smoothed[smoothed.length - 1], rawPts[j], ignoreReception)) {
-        furthest = j;
-        break;
-      }
-    }
-    smoothed.push(rawPts[furthest]);
-    i = furthest;
-  }
-
-  return smoothed;
-};
-
-export const calculateSafeWaypoints = (from, to) => {
-  const pFrom = { x: Number(from.x.toFixed(2)), y: Number(from.y.toFixed(2)) };
-  const pTo = { x: Number(to.x.toFixed(2)), y: Number(to.y.toFixed(2)) };
-
-  const isInsideStaff = (pt) => pt.x >= 10.04 && pt.x <= 12.82 && pt.y >= 4.40 && pt.y <= 8.40;
-  const fromStaff = isInsideStaff(pFrom);
-  const toStaff = isInsideStaff(pTo);
-
-  const staffApproach = { x: 11.44, y: 2.80 };
-  const staffDoor = { x: 11.44, y: 4.20 };
-
-  let pts = [];
-  if (!fromStaff && toStaff) {
-    const approachRoute = findRoadmapPath(pFrom, staffApproach, false);
-    pts = [...approachRoute, staffDoor, pTo];
-  } else if (fromStaff && !toStaff) {
-    const leaveRoute = findRoadmapPath(staffApproach, pTo, false);
-    pts = [pFrom, staffDoor, staffApproach, ...leaveRoute.slice(1)];
-  } else if (fromStaff && toStaff) {
-    pts = [pFrom, pTo];
-  } else {
-    pts = findRoadmapPath(pFrom, pTo, false);
-  }
-
-  // Deduplicate points that are too close (< 0.15m)
-  const filtered = [pts[0]];
-  for (let i = 1; i < pts.length; i++) {
-    const prev = filtered[filtered.length - 1];
-    const cur = pts[i];
-    if (Math.hypot(cur.x - prev.x, cur.y - prev.y) > 0.15) {
-      filtered.push({ x: Number(cur.x.toFixed(2)), y: Number(cur.y.toFixed(2)) });
-    }
-  }
-
-  // Ensure last point is exactly destination
-  if (Math.hypot(filtered[filtered.length - 1].x - pTo.x, filtered[filtered.length - 1].y - pTo.y) > 0.05) {
-    filtered.push(pTo);
-  }
-
-  return filtered;
-};
 
 export const getStepActionDetail = (step, language = 'EN') => {
   if (!step) {
@@ -714,11 +368,11 @@ export const getStepActionDetail = (step, language = 'EN') => {
       const toWpKey = params.target_value || params.target_waypoint_id;
       const fromWpName =
         params.from_waypoint_name ||
-        (fromWpKey && GAZEBO_LOBBY_WAYPOINTS[fromWpKey]?.name) ||
+        (fromWpKey && LOBBY_WAYPOINTS[fromWpKey]?.name) ||
         'Vị trí hiện tại';
       const toWpName =
         params.waypoint_name ||
-        (toWpKey && GAZEBO_LOBBY_WAYPOINTS[toWpKey]?.name) ||
+        (toWpKey && LOBBY_WAYPOINTS[toWpKey]?.name) ||
         params.target_value ||
         'Điểm đến';
 
@@ -766,8 +420,8 @@ export const BUILTIN_SIMULATOR_WORKFLOWS = [
           target_type: 'LOCATION',
           target_value: 'MAIN_ENTRANCE',
           waypoint_name: 'Cửa Chính Ra Vào Sảnh (Main Entrance)',
-          target_x: FRONT_DOOR_APPROACH.x,
-          target_y: FRONT_DOOR_APPROACH.y,
+          target_x: LOBBY_WAYPOINTS.MAIN_ENTRANCE.x,
+          target_y: LOBBY_WAYPOINTS.MAIN_ENTRANCE.y,
           speed: 0.35,
         },
       },
@@ -838,8 +492,8 @@ export const BUILTIN_SIMULATOR_WORKFLOWS = [
           target_type: 'LOCATION',
           target_value: 'FRONT_DESK',
           waypoint_name: 'Trước Quầy Lễ Tân (Front Desk)',
-          target_x: GAZEBO_LOBBY_WAYPOINTS.FRONT_DESK.x,
-          target_y: GAZEBO_LOBBY_WAYPOINTS.FRONT_DESK.y,
+          target_x: LOBBY_WAYPOINTS.FRONT_DESK.x,
+          target_y: LOBBY_WAYPOINTS.FRONT_DESK.y,
           speed: 0.35,
         },
       },
@@ -887,8 +541,8 @@ export const BUILTIN_SIMULATOR_WORKFLOWS = [
           target_type: 'LOCATION',
           target_value: 'ELEVATOR',
           waypoint_name: 'Cum Thang May (Elevator)',
-          target_x: GAZEBO_LOBBY_WAYPOINTS.ELEVATOR.x,
-          target_y: GAZEBO_LOBBY_WAYPOINTS.ELEVATOR.y,
+          target_x: LOBBY_WAYPOINTS.ELEVATOR.x,
+          target_y: LOBBY_WAYPOINTS.ELEVATOR.y,
           speed: 0.35,
         },
       },
@@ -933,8 +587,8 @@ export const BUILTIN_SIMULATOR_WORKFLOWS = [
           target_type: 'STANDBY',
           target_value: 'ROBOT_STANDBY',
           waypoint_name: 'Vị Trí Chờ Robot Sảnh',
-          target_x: GAZEBO_LOBBY_WAYPOINTS.ROBOT_STANDBY.x,
-          target_y: GAZEBO_LOBBY_WAYPOINTS.ROBOT_STANDBY.y,
+          target_x: LOBBY_WAYPOINTS.ROBOT_STANDBY.x,
+          target_y: LOBBY_WAYPOINTS.ROBOT_STANDBY.y,
           speed: 0.35,
         },
       },

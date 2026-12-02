@@ -58,3 +58,16 @@ class AdvertisementPushRequest(BaseModel):
     advertisement_id: Optional[str] = Field(None, description="ID quảng cáo cần phát ngay. Nếu None, phát playlist active.")
     target_screen: str = Field("STANDBY", description="STANDBY hoặc FULLSCREEN")
     duration_seconds: Optional[int] = Field(None, description="Thời gian phát ghi đè")
+
+
+class AdvertisementSettings(BaseModel):
+    auto_standby_enabled: bool = True
+    idle_timeout_seconds: int = 60
+    revision: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AdvertisementSettingsUpdate(BaseModel):
+    auto_standby_enabled: Optional[bool] = Field(None, strict=True)
+    idle_timeout_seconds: Optional[int] = Field(None, strict=True, ge=5, le=2_147_483_647)

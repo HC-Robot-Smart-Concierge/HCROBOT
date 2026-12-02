@@ -2386,7 +2386,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         ].includes(chatRes.action) ||
           ['maintenance', 'bellman', 'food_menu', 'room_service'].includes(chatRes.trigger_menu) ||
           Boolean(chatRes.require_room_pin) ||
-          Boolean(chatRes.pending_service_action);
+          (Boolean(chatRes.pending_service_action) && chatRes.pending_service_action !== 'show_map' && chatRes.action !== 'show_map');
 
         const isInvalidRoomReply = /không có phòng|does not have room|không tồn tại/i.test(replyText);
         const isRoomDirectionQuery = !isInvalidRoomReply && !isStatusInquiry && !isServiceAction && !isOrderIntent && ['phòng', 'room', 'lên phòng', 'về phòng', 'đến phòng', 'tìm phòng'].some(k => lowerQuery.includes(k));

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
-import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
+import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
+import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Star, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
@@ -47,7 +48,7 @@ import {
   describeBatteryStatus,
   findChargeRoutine,
 } from '../../utils/batteryPolicy';
-import { fetchActiveAdvertisements } from '../../services/advertisementApi';
+import { fetchActiveAdvertisements, fetchAdvertisementSettings } from '../../services/advertisementApi';
 import { RobotAdPlayer } from '../../components/robot/RobotAdPlayer';
 import { RoomPinModal, getRoomPinPrompt } from '../../components/robot/RoomPinModal';
 import { RoomPickerModal } from '../../components/robot/RoomPickerModal';
@@ -188,6 +189,29 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const qrMapUrl = useMemo(() => {
     return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp);
   }, [navigationDestinationKey, preferredQrHostIp]);
+
+  const [customMapConfig, setCustomMapConfig] = useState(null);
+  useEffect(() => {
+    let active = true;
+    fetchGuestMapConfig()
+      .then((cfg) => {
+        if (active) setCustomMapConfig(cfg);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dynamicMapData = useMemo(
+    () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [customMapConfig]
+  );
+
+  const allAvailableDestinations = useMemo(
+    () => ({ ...HOTEL_DESTINATIONS, ...(dynamicMapData?.destinations || {}) }),
+    [dynamicMapData]
+  );
 
   const [language, setLanguage] = useState('Tiếng Việt');
   const languageRef = useRef('Tiếng Việt');
@@ -338,9 +362,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   useEffect(() => () => clearRouteGuidanceTimers(), [clearRouteGuidanceTimers]);
 
-  // Standby Poster Mode (Tự động chiếu quảng cáo khi rảnh rỗi không tương tác)
+  // Standby Poster Mode (Tự động chiếu quảng cáo khi rảnh rỗi không tương tác theo cấu hình Admin)
   const [isStandby, setIsStandby] = useState(false);
-  const STANDBY_IDLE_TIMEOUT_MS = 60000; // 60 giây rảnh rỗi ở trạng thái RT-01 mới tự động bật Standby
+  const [adIdleSettings, setAdIdleSettings] = useState({
+    auto_standby_enabled: true,
+    idle_timeout_seconds: 60,
+  });
   const CONVERSATION_IDLE_TIMEOUT_MS = 30000; // 30 giây rảnh rỗi tự động kết thúc phiên và hủy session phòng
   const lastInteractionTimeRef = useRef(Date.now());
 
@@ -352,9 +379,18 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     let isMounted = true;
     const loadActiveAds = async () => {
       try {
-        const data = await fetchActiveAdvertisements();
+        const [data, settings] = await Promise.all([
+          fetchActiveAdvertisements(),
+          fetchAdvertisementSettings().catch(() => null),
+        ]);
         if (isMounted && Array.isArray(data)) {
           setActiveAds(data);
+        }
+        if (isMounted && settings && typeof settings === 'object') {
+          setAdIdleSettings({
+            auto_standby_enabled: Boolean(settings.auto_standby_enabled),
+            idle_timeout_seconds: Number(settings.idle_timeout_seconds) || 60,
+          });
         }
       } catch (e) {
         console.warn('Failed to load active advertisements for robot:', e);
@@ -382,6 +418,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (event && event.type === 'ADVERTISEMENT_PUSH' && event.advertisement && !isServingGuest && !guestPresent && batteryGuard.canStartGuestSession) {
         setPushedAd(event.advertisement);
         setIsStandby(true);
+      }
+      if (event && event.type === 'ADVERTISEMENT_SETTINGS_UPDATED' && event.settings) {
+        const nextEnabled = Boolean(event.settings.auto_standby_enabled);
+        const nextSeconds = Number(event.settings.idle_timeout_seconds) || 60;
+        setAdIdleSettings({
+          auto_standby_enabled: nextEnabled,
+          idle_timeout_seconds: nextSeconds,
+        });
+        if (!nextEnabled && !pushedAd) {
+          setIsStandby(false);
+        }
       }
       if (event && event.type === 'GUEST_PERCEPTION_UPDATE') {
         if (event.is_face_detected === true && !guestPresentRef.current) {
@@ -1149,8 +1196,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
 
       // 3. Khi robot đã ở trạng thái ngủ nhẹ RT-01 và rảnh rỗi hoàn toàn
-      if (currentState === 'RT-01' && !isStandby) {
-        if (idleDuration >= STANDBY_IDLE_TIMEOUT_MS) {
+      if (currentState === 'RT-01' && !isStandby && adIdleSettings.auto_standby_enabled) {
+        const standbyTimeoutMs = Math.max(5, Number(adIdleSettings.idle_timeout_seconds) || 60) * 1000;
+        if (idleDuration >= standbyTimeoutMs) {
           setIsStandby(true);
           setActiveRoomNumber(null);
           setAuthenticatedRoom(null);
@@ -1195,6 +1243,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     parallelRun.isTalking,
     activeRoomNumber,
     isStandby,
+    adIdleSettings,
     currentState,
     sessionId,
     stopSpeaking,
@@ -2366,10 +2415,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         ) {
           navTargetKey = null;
         }
-        if (navTargetKey && !HOTEL_DESTINATIONS[navTargetKey]) {
+        if (navTargetKey && !allAvailableDestinations[navTargetKey]) {
           navTargetKey = null;
         }
-        const isRouteGuidance = Boolean(navTargetKey && HOTEL_DESTINATIONS[navTargetKey]);
+        const isRouteGuidance = Boolean(navTargetKey && allAvailableDestinations[navTargetKey]);
 
         if (isRouteGuidance) {
           replyText = replyText
@@ -2421,7 +2470,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         // NẾU LÀ YÊU CẦU CHỈ ĐƯỜNG ĐỊA ĐIỂM HỢP LỆ (RT-05):
         // Điều phối tuần tự đa chặng (Mỗi chặng 10 giây, xong rồi hiện QR) theo đúng yêu cầu nghiệp vụ
-        if (isRouteGuidance && navTargetKey && HOTEL_DESTINATIONS[navTargetKey]) {
+        if (isRouteGuidance && navTargetKey && allAvailableDestinations[navTargetKey]) {
           clearRouteGuidanceTimers();
           isProcessingRef.current = false;
           setIsProcessing(false);
@@ -2431,7 +2480,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }
 
           const isEn = (langCode === 'en-US' || detectedLang === 'English');
-          const destObj = getLocalizedDestination(navTargetKey, isEn);
+          const destObj =
+            (dynamicMapData?.isCustom && dynamicMapData.destinations?.[navTargetKey]) ||
+            getLocalizedDestination(navTargetKey, isEn);
           const cleanStep1 = (destObj.step1Text || '').replace(/^(?:Chặng 1|Step 1):\s*/i, '').replace(/[.]+$/, '').trim();
           const cleanStep2 = (destObj.step2Text || '').replace(/^(?:Chặng 2|Step 2):\s*/i, '').replace(/[.]+$/, '').trim();
 

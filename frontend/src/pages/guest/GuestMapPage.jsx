@@ -25,6 +25,7 @@ import {
   ROUTE_GROUND_TO_ELEVATOR,
 } from '../../components/robot/FloorMap';
 import { calculateFloorRoute } from '../../services/indoorNavigation/indoorPathfinder';
+import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
 
 const DESTINATION_ALIASES = {
   luxury_spa: 'spa',
@@ -51,17 +52,24 @@ export const computeOrthogonalHeadingAngle = (startPt) => {
   return startPt && startPt.x >= 920 ? 90 : -90;
 };
 
-const projectPointToSvgScreen = (x, y, rotZ) => {
+const projectPointToSvgScreen = (x, y, rotZ, baseW = 1840, baseH = 1174) => {
   if (rotZ === -90) {
-    return { sx: y, sy: 1840 - x };
+    return { sx: y, sy: baseW - x };
   }
   if (rotZ === 90) {
-    return { sx: 1174 - y, sy: x };
+    return { sx: baseH - y, sy: x };
   }
   return { sx: x, sy: y };
 };
 
-export const computeSmartRouteFrame = (pathStr, startPt, endPt, mode = 'heading') => {
+export const computeSmartRouteFrame = (
+  pathStr,
+  startPt,
+  endPt,
+  mode = 'heading',
+  baseW = 1840,
+  baseH = 1174
+) => {
   const nums = (String(pathStr || '').match(/-?\d+(\.\d+)?/g) || []).map(Number);
   let minX = Math.min(startPt.x, endPt.x);
   let maxX = Math.max(startPt.x, endPt.x);
@@ -82,18 +90,18 @@ export const computeSmartRouteFrame = (pathStr, startPt, endPt, mode = 'heading'
 
   const isHeading = mode === 'heading';
   const rotZ = isHeading ? computeOrthogonalHeadingAngle(startPt) : 0;
-  const svgW = rotZ === 0 ? 1840 : 1174;
-  const svgH = rotZ === 0 ? 1174 : 1840;
+  const svgW = rotZ === 0 ? baseW : baseH;
+  const svgH = rotZ === 0 ? baseH : baseW;
 
-  const sStart = projectPointToSvgScreen(startPt.x, startPt.y, rotZ);
-  const sEnd = projectPointToSvgScreen(endPt.x, endPt.y, rotZ);
+  const sStart = projectPointToSvgScreen(startPt.x, startPt.y, rotZ, baseW, baseH);
+  const sEnd = projectPointToSvgScreen(endPt.x, endPt.y, rotZ, baseW, baseH);
   let minSX = Math.min(sStart.sx, sEnd.sx);
   let maxSX = Math.max(sStart.sx, sEnd.sx);
   let minSY = Math.min(sStart.sy, sEnd.sy);
   let maxSY = Math.max(sStart.sy, sEnd.sy);
 
   for (let i = 0; i < nums.length - 1; i += 2) {
-    const pt = projectPointToSvgScreen(nums[i], nums[i + 1], rotZ);
+    const pt = projectPointToSvgScreen(nums[i], nums[i + 1], rotZ, baseW, baseH);
     if (pt.sx < minSX) minSX = pt.sx;
     if (pt.sx > maxSX) maxSX = pt.sx;
     if (pt.sy < minSY) minSY = pt.sy;
@@ -223,9 +231,29 @@ export const GuestMapPage = () => {
     }
   });
 
+  const [customMapConfig, setCustomMapConfig] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchGuestMapConfig()
+      .then((cfg) => {
+        if (active) setCustomMapConfig(cfg);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dynamicMap = useMemo(
+    () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [customMapConfig]
+  );
+
   const currentDest = useMemo(() => {
-    return HOTEL_DESTINATIONS[currentDestKey] || HOTEL_DESTINATIONS.infinity_pool;
-  }, [currentDestKey]);
+    const dests = dynamicMap.destinations;
+    return dests[currentDestKey] || dests.infinity_pool || Object.values(dests)[0];
+  }, [currentDestKey, dynamicMap]);
 
   // 1: Chặng 1 (Từ Sảnh Trệt đến Thang Máy A)
   // 2: Chặng 2 (Từ Thang Máy đến Điểm đến trên tầng mục tiêu)
@@ -260,35 +288,51 @@ export const GuestMapPage = () => {
 
   // Tầng hiển thị tương ứng với chặng đang chọn
   const activeFloor = useMemo(() => {
+    const floors = dynamicMap.floors;
+    const ground = dynamicMap.groundFloor || floors[0];
     if (!currentDest.isDifferentFloor) {
-      return HOTEL_FLOORS.find((f) => f.id === currentDest.floorId) || HOTEL_FLOORS[2];
+      return floors.find((f) => f.id === currentDest.floorId) || ground;
     }
-    const targetFloorId = activeLeg === 1 ? '3' : currentDest.floorId;
-    return HOTEL_FLOORS.find((f) => f.id === targetFloorId) || HOTEL_FLOORS[2];
-  }, [activeLeg, currentDest]);
+    if (activeLeg === 1) {
+      return ground;
+    }
+    return floors.find((f) => f.id === currentDest.floorId) || ground;
+  }, [activeLeg, currentDest, dynamicMap]);
 
   // Tọa độ đầu & cuối của chặng đang hiển thị
   const activeEndpoints = useMemo(() => {
+    const ground = dynamicMap.groundFloor;
+    const robotPt = (dynamicMap.isCustom && ground?.robot_coords) || { x: 350, y: 580 };
+    const groundElevPt = (dynamicMap.isCustom && ground?.elevator_coords) || { x: 1715, y: 560 };
+    const destElevPt = (dynamicMap.isCustom && activeFloor?.elevator_coords) || { x: 1715, y: 560 };
+
     if (activeLeg === 1) {
       return {
-        start: { x: 350, y: 580, label: 'BẠN Ở ĐÂY' },
-        end: { x: 1715, y: 560, label: 'THANG MÁY A' },
+        start: { x: robotPt.x, y: robotPt.y, label: 'BẠN Ở ĐÂY' },
+        end: { x: groundElevPt.x, y: groundElevPt.y, label: 'THANG MÁY' },
       };
     }
     return {
       start: currentDest.isDifferentFloor
-        ? { x: 1715, y: 560, label: 'RA THANG MÁY' }
-        : { x: 350, y: 580, label: 'BẠN Ở ĐÂY' },
+        ? { x: destElevPt.x, y: destElevPt.y, label: 'RA THANG MÁY' }
+        : { x: robotPt.x, y: robotPt.y, label: 'BẠN Ở ĐÂY' },
       end: {
         x: currentDest.coords.x,
         y: currentDest.coords.y,
         label: (currentDest.name || 'ĐÍCH ĐẾN').toUpperCase().slice(0, 16),
       },
     };
-  }, [activeLeg, currentDest]);
+  }, [activeLeg, currentDest, dynamicMap, activeFloor]);
 
   // Tính toán đường đi chuẩn qua cửa
   const activeRoutePath = useMemo(() => {
+    if (dynamicMap.isCustom) {
+      if (activeLeg === 1) {
+        return dynamicMap.groundToElevatorPath || '';
+      }
+      return currentDest.routeTarget || '';
+    }
+
     if (activeLeg === 1) {
       const leg1 = calculateFloorRoute({
         floorId: '3',
@@ -310,16 +354,21 @@ export const GuestMapPage = () => {
       targetRoomId: currentDest.id,
     });
     return leg2.valid && leg2.pathString ? leg2.pathString : currentDest.routeTarget;
-  }, [activeLeg, currentDest]);
+  }, [activeLeg, currentDest, dynamicMap]);
+
+  const floorW = activeFloor?.width || 1840;
+  const floorH = activeFloor?.height || 1174;
 
   const currentFrame = useMemo(() => {
     return computeSmartRouteFrame(
       activeRoutePath,
       activeEndpoints.start,
       activeEndpoints.end,
-      isHeadingUp ? 'heading' : 'focus25d'
+      isHeadingUp ? 'heading' : 'focus25d',
+      floorW,
+      floorH
     );
-  }, [activeRoutePath, activeEndpoints, isHeadingUp]);
+  }, [activeRoutePath, activeEndpoints, isHeadingUp, floorW, floorH]);
 
   // Khi chuyển chặng hoặc đổi điểm đến -> tự động căn giữa lộ trình bằng GPU
   useEffect(() => {
@@ -398,9 +447,9 @@ export const GuestMapPage = () => {
 
   const worldTransform =
     currentFrame.rotZ === -90
-      ? 'translate(0, 1840) rotate(-90)'
+      ? `translate(0, ${floorW}) rotate(-90)`
       : currentFrame.rotZ === 90
-        ? 'translate(1174, 0) rotate(90)'
+        ? `translate(${floorH}, 0) rotate(90)`
         : 'translate(0, 0) rotate(0)';
 
   // Giao diện Bản đồ Toàn màn hình chuẩn Google Maps (Bản đồ chiếm 100% diện tích, GPU 60-120fps)
@@ -627,7 +676,7 @@ export const GuestMapPage = () => {
                 }}
               >
                 <svg
-                  viewBox={currentFrame.rotZ === 0 ? '0 0 1840 1174' : '0 0 1174 1840'}
+                  viewBox={currentFrame.rotZ === 0 ? `0 0 ${floorW} ${floorH}` : `0 0 ${floorH} ${floorW}`}
                   className="w-full h-full block"
                   preserveAspectRatio="xMidYMid meet"
                 >
@@ -635,8 +684,8 @@ export const GuestMapPage = () => {
                     <rect
                       x="0"
                       y="0"
-                      width="1840"
-                      height="1174"
+                      width={floorW}
+                      height={floorH}
                       rx="22"
                       fill="#FFFFFF"
                       stroke="#E3DFD5"
@@ -646,8 +695,8 @@ export const GuestMapPage = () => {
                       href={activeFloor.image}
                       x="0"
                       y="0"
-                      width="1840"
-                      height="1174"
+                      width={floorW}
+                      height={floorH}
                       preserveAspectRatio="none"
                     />
 

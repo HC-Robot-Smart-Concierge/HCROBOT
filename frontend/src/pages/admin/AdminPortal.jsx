@@ -343,6 +343,16 @@ return (
                     >
                       {t('adminSubPersona')}
                     </button>
+                    <button
+                      onClick={() => setKnowledgeSubTab('floor_maps')}
+                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                      style={{
+                        background: knowledgeSubTab === 'floor_maps' ? '#262626' : 'transparent',
+                        color: knowledgeSubTab === 'floor_maps' ? '#FFFFFF' : '#8C8C8C',
+                      }}
+                    >
+                      {t('adminSubFloorMaps')}
+                    </button>
                   </div>
                 )}
 

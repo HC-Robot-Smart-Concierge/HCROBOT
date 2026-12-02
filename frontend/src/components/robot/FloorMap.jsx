@@ -34,6 +34,7 @@ import {
 } from '../../services/layoutRouting.js';
 import { fetchGuestNavLayout } from '../../services/guestNavLayoutApi.js';
 import { guestFrameFor, cellToFrame, encodeFramePoints } from '../../services/guestFrame.js';
+import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
 
 // Layout tầng khách sạn (Admin vẽ) – nạp theo tầng, giữ trong bộ nhớ
 const floorLayoutCache = new Map();
@@ -925,7 +926,7 @@ export const detectDestinationPoi = (rawPrompt, activeRoomNumber = null) => {
   if (['hồ bơi', 'ho boi', 'bể bơi', 'pool', 'bơi'].some((k) => p.includes(k))) return 'infinity_pool';
   if (['rooftop', 'cafe', 'cà phê', 'coffee'].some((k) => p.includes(k))) return 'rooftop_coffee';
   if (['quầy bar', 'quay bar', 'sky bar', 'sky lounge', 'uống rượu', 'bar', 'quầy ba', 'quay ba', 'quán ba', 'quan ba', 'sky ba', 'rooftop ba', 'ba ở đâu', 'ba o dau', 'lên ba', 'len ba', 'đi ba', 'di ba', 'uống ở ba'].some((k) => p.includes(k))) return 'bar';
-  if (['karaoke', 'hát karaoke', 'phòng hát'].some((k) => p.includes(k))) return 'karaoke';
+  if (['karaoke', 'hát karaoke', 'phòng hát', 'ka ra ô kê', 'ca-ra-ô-kê', 'ca ra ô kê', 'ka-ra-ô-kê'].some((k) => p.includes(k)) || /(?:^|\s)[kc]a[\s\-]*ra[\s\-]*[oô][\s\-]*k[eê](?=\s|$|[?.!,])/i.test(p)) return 'karaoke';
   if (['gym', 'thể hình', 'the hinh', 'fitness', 'tập gym'].some((k) => p.includes(k))) return 'gym';
   if (['spa', 'massage', 'xông hơi', 'mát xa'].some((k) => p.includes(k))) return 'spa';
   if (['lưu niệm', 'gift shop', 'cửa hàng quà'].some((k) => p.includes(k))) return 'gift_shop';
@@ -1321,8 +1322,36 @@ export const FloorMap = ({
     setSelectedDestKey(destinationKey);
   }, [destinationKey]);
 
+  const [customMapConfig, setCustomMapConfig] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchGuestMapConfig()
+      .then((cfg) => {
+        if (active) setCustomMapConfig(cfg);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dynamicMap = useMemo(
+    () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [customMapConfig]
+  );
+
   // Lấy dữ liệu điểm đến hiện tại theo ngôn ngữ giao tiếp
-  const currentDest = getLocalizedDestination(selectedDestKey, isEn);
+  const currentDest = useMemo(() => {
+    if (dynamicMap.isCustom) {
+      return (
+        dynamicMap.destinations[selectedDestKey] ||
+        Object.values(dynamicMap.destinations)[0] ||
+        getLocalizedDestination(selectedDestKey, isEn)
+      );
+    }
+    return getLocalizedDestination(selectedDestKey, isEn);
+  }, [dynamicMap, selectedDestKey, isEn]);
 
   // Hỗ trợ chuyển đổi nhanh giữa Wi-Fi LAN và Tailscale VPN trên màn hình Robot
   const networkHosts = useMemo(() => getDetectedNetworkHosts(), []);
@@ -1383,6 +1412,12 @@ export const FloorMap = ({
 
   // Tính toán lộ trình động thông minh với wall-clearance & graph-search
   const activeRoute = useMemo(() => {
+    if (dynamicMap.isCustom) {
+      if (activeStep === 1) {
+        return { pathString: dynamicMap.groundToElevatorPath || '', isValid: true };
+      }
+      return { pathString: currentDest.routeTarget || '', isValid: true };
+    }
     if (activeStep === 1) {
       return { pathString: ROUTE_GROUND_TO_ELEVATOR, isValid: true };
     }
@@ -1395,7 +1430,7 @@ export const FloorMap = ({
       currentDest.floorId
     );
     return { pathString: r.pathString || currentDest.routeTarget, isValid: r.isValid };
-  }, [activeStep, currentDest]);
+  }, [activeStep, currentDest, dynamicMap]);
 
   // Zoom & Pan state để phóng to loại bỏ viền trắng thừa của Canva
   const [zoomLevel, setZoomLevel] = useState(defaultZoom);
@@ -1413,10 +1448,14 @@ export const FloorMap = ({
   // Nếu chặng 1 -> Tầng 3 (Ground). Nếu chặng 2 -> Tầng mục tiêu của điểm đến.
   const activeFloorId = useMemo(() => {
     if (!currentDest.isDifferentFloor) return currentDest.floorId;
-    return activeStep === 1 ? '3' : currentDest.floorId;
-  }, [activeStep, currentDest]);
+    if (activeStep === 1) return dynamicMap.groundFloor?.id || '3';
+    return currentDest.floorId;
+  }, [activeStep, currentDest, dynamicMap]);
 
-  const activeFloor = HOTEL_FLOORS.find((f) => f.id === activeFloorId) || HOTEL_FLOORS[2];
+  const activeFloor =
+    dynamicMap.floors.find((f) => f.id === activeFloorId) ||
+    dynamicMap.groundFloor ||
+    dynamicMap.floors[0];
 
   // Chặng 1 trên map thật Nav2 đang nạp: vị trí robot từ ROS 2 (/tf + /odom) -> waypoint "Thang máy".
   // Thiếu map / waypoint / vị trí => physicalLeg1 = null => giữ nguyên map khách sạn như cũ.

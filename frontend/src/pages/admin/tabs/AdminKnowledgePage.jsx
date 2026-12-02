@@ -63,6 +63,7 @@ import {
 } from 'lucide-react';
 import { KnowledgeTableEditor } from '../../../components/admin/KnowledgeTableEditor';
 import { AdminKnowledgePersonaTab } from './knowledge/AdminKnowledgePersonaTab';
+import { AdminKnowledgeFloorMapTab } from './knowledge/AdminKnowledgeFloorMapTab';
 import {
   FilterBar,
   FilterButton,
@@ -104,10 +105,11 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   const { t, language } = useLanguage();
   const isEN = language === 'EN';
 
-  // Navigation View State ('sources' | 'scenarios' | 'persona')
+  // Navigation View State ('sources' | 'scenarios' | 'persona' | 'floor_maps')
   const [currentTab, setCurrentTab] = useState(() => {
     if (activeSubView === 'scenarios') return 'scenarios';
     if (activeSubView === 'persona') return 'persona';
+    if (activeSubView === 'floor_maps') return 'floor_maps';
     return 'sources';
   });
 
@@ -118,6 +120,8 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
           ? 'scenarios'
           : activeSubView === 'persona'
           ? 'persona'
+          : activeSubView === 'floor_maps'
+          ? 'floor_maps'
           : 'sources'
       );
     }
@@ -779,6 +783,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               ? t('knowledgeSourcesTitle')
               : currentTab === 'scenarios'
               ? t('knowledgeScenariosTitle')
+              : currentTab === 'floor_maps'
+              ? (isEN ? 'Floor Maps & QR Wayfinding' : 'Sơ Đồ Tầng & Chỉ Đường QR')
               : isEN ? 'AI Persona & Voice Tone Settings' : 'Cấu hình Nhân dạng & Giọng điệu AI'}
           </h2>
           <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
@@ -786,6 +792,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               ? t('knowledgeSourcesSubtitle')
               : currentTab === 'scenarios'
               ? t('knowledgeScenariosSubtitle')
+              : currentTab === 'floor_maps'
+              ? (isEN
+                  ? 'Manage dynamic floors, upload floor plans, and draw Leg 1 & Leg 2 navigation paths.'
+                  : 'Quản lý tầng động, tải ảnh sơ đồ và vẽ đường chỉ dẫn Chặng 1 (ra thang máy) & Chặng 2 (tới điểm đến).')
               : isEN
               ? 'Customize robot name, hotel branding, forms of address, and empathy scripts.'
               : 'Tùy biến tên robot, tên khách sạn, đại từ xưng hô, câu mời quét QR và kịch bản thấu cảm phát thanh.'}
@@ -1604,6 +1614,13 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {/* =================================================================== */}
       {currentTab === 'persona' && (
         <AdminKnowledgePersonaTab isEN={isEN} onShowToast={showNotification} />
+      )}
+
+      {/* =================================================================== */}
+      {/* VIEW 4: SƠ ĐỒ TẦNG & CHỈ ĐƯỜNG QR (FLOOR MAPS & WAYFINDING)         */}
+      {/* =================================================================== */}
+      {currentTab === 'floor_maps' && (
+        <AdminKnowledgeFloorMapTab onShowToast={showNotification} />
       )}
 
       {/* =================================================================== */}

@@ -16,12 +16,8 @@ from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_ru
 from app.services.room_waypoint import ROOM_OFFSET_M, find_room_stop
 from app.services.zone_geometry import point_in_zone, zone_points
 
-<<<<<<< HEAD
-from .map_world_sync import ensure_default_zones
 from .map_escort import destination_name, guidance_point
-=======
 from .map_world_sync import NEW_LOBBY_MAP_ID, ensure_default_zones, ensure_new_lobby_layout
->>>>>>> 0ed7c274b1804980049fe232b811a04dc485a54e
 
 router = APIRouter()
 

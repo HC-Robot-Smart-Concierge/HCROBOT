@@ -25,7 +25,7 @@ import {
   ROUTE_GROUND_TO_ELEVATOR,
 } from '../../components/robot/FloorMap';
 import { calculateFloorRoute } from '../../services/indoorNavigation/indoorPathfinder';
-import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
+import { buildDynamicMapData, useGuestMapConfig } from '../../services/guestMapApi';
 
 const DESTINATION_ALIASES = {
   luxury_spa: 'spa',
@@ -231,19 +231,7 @@ export const GuestMapPage = () => {
     }
   });
 
-  const [customMapConfig, setCustomMapConfig] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchGuestMapConfig()
-      .then((cfg) => {
-        if (active) setCustomMapConfig(cfg);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { config: customMapConfig } = useGuestMapConfig();
 
   const dynamicMap = useMemo(
     () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),

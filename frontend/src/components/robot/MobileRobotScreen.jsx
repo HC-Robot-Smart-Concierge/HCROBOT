@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { AudioWave } from './AudioWave';
 import { RobotFace } from './RobotFace';
-import { FloorMap, getLocalizedDestination } from './FloorMap';
+import { FloorMap, getLocalizedDestination, HOTEL_FLOORS, HOTEL_DESTINATIONS } from './FloorMap';
+import { buildDynamicMapData, useGuestMapConfig, localizeCustomDestination } from '../../services/guestMapApi';
 import {
   Clock,
   Menu,
@@ -218,7 +219,16 @@ export const MobileRobotScreen = ({
   const displayText = aiResponseText || spokenSubtitle;
   const isNavigating = currentState === 'RT-05' || isMapManualOpen;
 
-  const currentDestination = getLocalizedDestination(navigationDestinationKey || 'restroom_ground', isEn);
+  // Điểm đến Admin cấu hình (Floor Maps & QR) => cùng lời chỉ đường với màn hình ngang / giọng đọc / QR
+  const { config: guestMapConfig } = useGuestMapConfig();
+  const dynamicMap = useMemo(
+    () => buildDynamicMapData(guestMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [guestMapConfig]
+  );
+  const customNavDest = dynamicMap.isCustom ? dynamicMap.destinations?.[navigationDestinationKey] : null;
+  const currentDestination = customNavDest
+    ? localizeCustomDestination(customNavDest, isEn)
+    : getLocalizedDestination(navigationDestinationKey || 'restroom_ground', isEn);
 
   // Secret Multi-Tap Gesture (Chạm 5 lần liên tiếp trong 2s để mở đăng xuất chuẩn Kiosk)
   const tapCountRef = useRef(0);

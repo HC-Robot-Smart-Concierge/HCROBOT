@@ -1,11 +1,132 @@
+import { useEffect, useState } from 'react';
+
 const API_BASE = '/api/v1/guest-maps';
+
+// Lưu / tải ảnh / khôi phục: backend chỉ cho Admin đã đăng nhập (JWT)
+function authHeaders(extra = {}) {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('aurora_jwt_token') : null;
+  return { ...extra, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
+async function readError(res, fallback) {
+  if (res.status === 401) return 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.';
+  if (res.status === 403) return 'Chỉ quản trị viên được sửa sơ đồ tầng.';
+  const data = await res.json().catch(() => ({}));
+  if (Array.isArray(data.detail)) {
+    // Lỗi kiểm tra dữ liệu (422): lấy câu đầu tiên dễ đọc
+    const first = data.detail[0];
+    return first?.msg ? String(first.msg).replace(/^Value error, /, '') : fallback;
+  }
+  return data.detail || data.message || fallback;
+}
+
+// Cấu hình đã nạp gần nhất, dùng chung cho mọi màn hình (kiosk, map, trang khách):
+// lần mở map sau hiện ngay (không lóe bản mặc định), vẫn nạp lại nền để nhận thay đổi Admin vừa lưu
+let configCache = null;
+let configCacheJson = '';
+let configInflight = null;
+const configListeners = new Set();
+const CONFIG_REFRESH_MS = 60 * 1000;
+
+function publishConfig(cfg) {
+  const json = JSON.stringify(cfg ?? null);
+  if (json === configCacheJson) return; // không đổi => không vẽ lại
+  configCache = cfg;
+  configCacheJson = json;
+  configListeners.forEach((fn) => fn(cfg));
+}
+
+export function preloadGuestMapConfig() {
+  if (configInflight) return configInflight;
+  configInflight = fetchGuestMapConfig()
+    .then((cfg) => {
+      publishConfig(cfg);
+      return cfg;
+    })
+    .finally(() => {
+      configInflight = null;
+    });
+  return configInflight;
+}
+
+/**
+ * Hook: { config, loading } - loading chỉ true khi chưa từng nạp được cấu hình.
+ * Kiosk chạy liên tục => tự nạp lại mỗi 60s và khi màn hình hiện lại, để điểm đến Admin vừa thêm/sửa có hiệu lực ngay.
+ */
+export function useGuestMapConfig() {
+  const [config, setConfig] = useState(() => configCache);
+  const [loading, setLoading] = useState(() => !configCache);
+  useEffect(() => {
+    let alive = true;
+    let retryTimer = null;
+    let attempt = 0;
+    const onConfig = (cfg) => {
+      if (!alive) return;
+      setConfig(cfg);
+      setLoading(false);
+    };
+    configListeners.add(onConfig);
+    if (configCache) onConfig(configCache);
+    const load = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      preloadGuestMapConfig()
+        .then(() => {
+          attempt = 0;
+          if (alive) setLoading(false);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setLoading(false); // lỗi => dùng bản đã có / mặc định, thử lại phía sau
+          attempt += 1;
+          retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
+        });
+    };
+    load();
+    const interval = setInterval(load, CONFIG_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      configListeners.delete(onConfig);
+      clearInterval(interval);
+      if (retryTimer) clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+  return { config, loading };
+}
+
+/** Điểm đến Admin cấu hình có tên xuất hiện trong câu nói (giống _match_custom_guest_map_poi ở backend). */
+// Câu có ý hỏi đường (so trên bản bỏ dấu để nhận cả chữ STT không dấu)
+const NAV_INTENT_RE = /(o dau|cho nao|noi nao|tang may|chi duong|dan duong|duong di|duong den|duong toi|loi di|di den|di toi|di ra|di len|dan toi|dat toi|cach di|cach den|ban do|so do|where|direction|how (?:do i|to) get|\bmap\b|take me|guide me)/;
+
+export function matchCustomDestination(prompt, config = configCache) {
+  if (!config?.has_custom_config || !Array.isArray(config.destinations)) return null;
+  const strip = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  const p = String(prompt || '').toLowerCase();
+  const pPlain = strip(p);
+  // Chỉ nhận khi câu có ý hỏi đường, để câu như "spa mở cửa mấy giờ" không tự mở bản đồ
+  if (!NAV_INTENT_RE.test(pPlain)) return null;
+  const sorted = [...config.destinations].sort((a, b) => (b.name || '').length - (a.name || '').length);
+  for (const d of sorted) {
+    const name = String(d.name || '').trim().toLowerCase();
+    const short = name.split('(')[0].trim();
+    const idPhrase = String(d.id || '').trim().toLowerCase().replace(/_/g, ' ');
+    const tokens = [name, strip(name), short, strip(short), idPhrase].filter((t) => t.length >= 3);
+    if (tokens.some((t) => p.includes(t) || pPlain.includes(t))) return d.id;
+  }
+  return null;
+}
 
 /**
  * Fetch custom guest floor map & wayfinding configuration.
  */
 export async function fetchGuestMapConfig() {
   try {
-    const res = await fetch(API_BASE);
+    const res = await fetch(API_BASE, { cache: 'no-store' });
     if (!res.ok) {
       throw new Error(`Không thể tải cấu hình bản đồ tầng (${res.status})`);
     }
@@ -23,14 +144,15 @@ export async function saveGuestMapConfig(payload) {
   try {
     const res = await fetch(API_BASE, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.detail || `Lưu cấu hình bản đồ thất bại (${res.status})`);
+      throw new Error(await readError(res, `Lưu cấu hình bản đồ thất bại (${res.status})`));
     }
-    return await res.json();
+    const saved = await res.json();
+    publishConfig(saved);
+    return saved;
   } catch (err) {
     console.error('saveGuestMapConfig error:', err);
     throw err;
@@ -46,11 +168,11 @@ export async function uploadFloorMapImage(file) {
     formData.append('file', file);
     const res = await fetch(`${API_BASE}/upload-image`, {
       method: 'POST',
+      headers: authHeaders(),
       body: formData,
     });
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.detail || `Tải ảnh bản đồ thất bại (${res.status})`);
+      throw new Error(await readError(res, `Tải ảnh bản đồ thất bại (${res.status})`));
     }
     return await res.json();
   } catch (err) {
@@ -64,11 +186,13 @@ export async function uploadFloorMapImage(file) {
  */
 export async function resetGuestMapConfig() {
   try {
-    const res = await fetch(`${API_BASE}/reset`, { method: 'POST' });
+    const res = await fetch(`${API_BASE}/reset`, { method: 'POST', headers: authHeaders() });
     if (!res.ok) {
-      throw new Error(`Khôi phục bản đồ mặc định thất bại (${res.status})`);
+      throw new Error(await readError(res, `Khôi phục bản đồ mặc định thất bại (${res.status})`));
     }
-    return await res.json();
+    const cfg = await res.json();
+    publishConfig(cfg);
+    return cfg;
   } catch (err) {
     console.error('resetGuestMapConfig error:', err);
     throw err;
@@ -105,6 +229,12 @@ export function buildOrthogonalSvgPath(startPt, endPt, waypoints = []) {
   if (x1 === x2 || y1 === y2) return `M ${x1} ${y1} L ${x2} ${y2}`;
   const midX = Math.round((x1 + x2) / 2);
   return `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+}
+
+/** Điểm đến Admin cấu hình theo ngôn ngữ: tiếng Anh dùng step*TextEn (rỗng => giữ bản tiếng Việt). */
+export function localizeCustomDestination(dest, isEn) {
+  if (!dest || !isEn || !dest.step1TextEn) return dest || null;
+  return { ...dest, step1Text: dest.step1TextEn, step2Text: dest.step2TextEn || dest.step2Text };
 }
 
 /**
@@ -174,16 +304,22 @@ export function buildDynamicMapData(config, fallbackFloors, fallbackDestinations
       time: dest.time || '2 Phút',
       distance: dest.distance || '80m',
       isDifferentFloor,
+      // Admin tự nhập > tự sinh từ đường vẽ (backend auto_step*) > câu chung
       step1Text:
         dest.step1_text ||
+        dest.auto_step1_text ||
         (isDifferentFloor
           ? `Chặng 1: Đi từ vị trí Robot đến Thang máy và lên ${targetFloor.level}.`
           : `Đi theo đường dẫn trên sơ đồ ${groundFloor.level} tới ${dest.name}.`),
       step2Text:
         dest.step2_text ||
+        dest.auto_step2_text ||
         (isDifferentFloor
           ? `Chặng 2: Ra khỏi thang máy tại ${targetFloor.level}, đi theo chỉ dẫn tới ${dest.name}.`
           : ''),
+      // Tiếng Anh: Admin tự nhập > tự sinh từ đường vẽ
+      step1TextEn: dest.step1_text_en || dest.auto_step1_text_en || '',
+      step2TextEn: dest.step2_text_en || dest.auto_step2_text_en || '',
       coords: dest.coords,
       routeTarget,
     };

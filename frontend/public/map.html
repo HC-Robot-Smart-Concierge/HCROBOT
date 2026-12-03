@@ -448,8 +448,6 @@
             <g id="svgWorldGroup" transform="translate(0, 1840) rotate(-90)">
               <rect x="0" y="0" width="1840" height="1174" rx="22" fill="#FFFFFF" stroke="#E3DFD5" stroke-width="5" />
               <image id="floorImage" href="/maps/floor_1.png" x="0" y="0" width="1840" height="1174" preserveAspectRatio="none" style="display:none" />
-              <!-- Layout mới do Admin vẽ (tab "Map chỉ đường"), đã quy về khung 1840x1174. Trống => dùng ảnh cũ -->
-              <g id="layoutLayer"></g>
 
               <!-- Lớp 1: Đường hào quang vector nhẹ (Không dùng feDropShadow để mượt 120fps trên iPhone) -->
               <path id="svgHalo" d="" fill="none" stroke="#38BDF8" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" opacity="0.28" />
@@ -809,6 +807,7 @@
 
     // Parse Token hoặc Query
     let currentDestKey = 'infinity_pool';
+    let rawDestKey = '';
     let expiresAt = Date.now() + 15 * 60 * 1000;
     let ticketId = '';
 
@@ -821,7 +820,7 @@
         let b64 = tokenParam.replace(/-/g, '+').replace(/_/g, '/');
         while (b64.length % 4) b64 += '=';
         const parsed = JSON.parse(atob(b64));
-        if (parsed.d) currentDestKey = resolveDestKey(parsed.d);
+        if (parsed.d) { rawDestKey = String(parsed.d); currentDestKey = resolveDestKey(parsed.d); }
         if (parsed.e) expiresAt = Number(parsed.e);
         if (parsed.n) ticketId = parsed.n;
       } catch (e) {
@@ -830,30 +829,33 @@
     } else if (fallbackDestParam) {
       currentDestKey = resolveDestKey(fallbackDestParam);
     }
+    if (!rawDestKey) rawDestKey = fallbackDestParam || currentDestKey;
 
-    const dest = DESTINATIONS[currentDestKey] || DESTINATIONS.infinity_pool;
+    let dest = DESTINATIONS[currentDestKey] || DESTINATIONS.infinity_pool;
     let activeStep = dest.isDiff ? 1 : 2;
 
-    // === LAYOUT MỚI (Admin vẽ) — chỉ thay nền + đường, giữ nguyên toàn bộ cơ chế xoay/camera/vé ===
-    // GUEST_LEGS[1|2] = { svg, path, start, end } ; null => dùng ảnh + đường cũ như trước
-    const GUEST_LEGS = { 1: null, 2: null };
-    // Đang tải layout mới => để trống khung map (không lóe ảnh + đường cũ); tải xong/lỗi/quá 8s mới quyết định
+    // === SƠ ĐỒ TẦNG ADMIN (Knowledge & AI > Floor Maps & QR Wayfinding, /api/v1/guest-maps) ===
+    // CUSTOM = { ground, target, legs: {1,2} } ; null => dùng ảnh + đường mặc định
+    let CUSTOM = null;
+    // Đang tải cấu hình => để trống khung map (không lóe bản mặc định); tải xong/lỗi/quá 8s mới quyết định
     let legsPending = true;
-    const NAV_MAP_PARAM = urlParams.get('nm');   // map Nav2 của Tầng Trệt (robot)
-    const LEG1_PARAM = urlParams.get('l1');      // đường từ vị trí robot, px khung 1840x1174
-    const ELEVATOR_PARAM = urlParams.get('el');  // tên thang máy khách đi ở chặng 1
-    const LEG2_PARAM = urlParams.get('l2');      // đường chặng 2 kiosk tính sẵn (khung tầng đích)
+    const FRAME_W = 1840, FRAME_H = 1174;
 
-    function safeSvg(markup) {
-      // Chỉ nhận SVG tĩnh do editor tạo; bỏ qua nếu có dấu hiệu script
-      return typeof markup === 'string' && !/<script|\son\w+\s*=|javascript:/i.test(markup) ? markup : null;
+    function framePt(p, floor) {
+      // Toạ độ Admin đặt theo pixel ảnh tầng => quy về khung 1840x1174 của trang
+      return {
+        x: Math.round(Number(p.x) * FRAME_W / (floor.width || FRAME_W)),
+        y: Math.round(Number(p.y) * FRAME_H / (floor.height || FRAME_H)),
+      };
     }
-    function parsePoints(str) {
-      const pts = String(str || '').split(';').map(function (pair) {
-        const xy = pair.split(',').map(Number);
-        return { x: xy[0], y: xy[1] };
-      }).filter(function (p) { return isFinite(p.x) && isFinite(p.y) && p.x >= -50 && p.x <= 1890 && p.y >= -50 && p.y <= 1224; });
-      return pts.length >= 2 ? pts : null;
+    function validPt(p) { return p && isFinite(Number(p.x)) && isFinite(Number(p.y)); }
+    function orthoPoints(a, b, waypoints) {
+      // Giống buildOrthogonalSvgPath ở kiosk: có điểm uốn => đi qua; không có => gấp khúc vuông góc
+      const wps = (waypoints || []).filter(validPt);
+      if (wps.length) return [a].concat(wps, [b]);
+      if (a.x === b.x || a.y === b.y) return [a, b];
+      const midX = Math.round((a.x + b.x) / 2);
+      return [a, { x: midX, y: a.y }, { x: midX, y: b.y }, b];
     }
     function roundedPath(pts, r) {
       let d = 'M ' + pts[0].x + ' ' + pts[0].y;
@@ -867,46 +869,59 @@
       const last = pts[pts.length - 1];
       return d + ' L ' + last.x + ' ' + last.y;
     }
-    function fetchGuestView(key) {
-      return fetch('/api/v1/guest-nav/layouts/' + encodeURIComponent(key), { cache: 'no-store' })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { return d && d.guestView && safeSvg(d.guestView.svg) ? d.guestView : null; })
-        .catch(function () { return null; });
+    function legFrom(rawPts, floor) {
+      const pts = rawPts.map(function (p) { return framePt(p, floor); });
+      return { path: roundedPath(pts, 18), start: pts[0], end: pts[pts.length - 1] };
     }
-    async function loadGuestLegs() {
-      const jobs = [];
-      // Chặng xuất phát từ robot (chặng 1, hoặc chặng duy nhất nếu điểm đến ở Tầng Trệt)
-      const robotPts = parsePoints(LEG1_PARAM);
-      if (NAV_MAP_PARAM && robotPts) {
-        jobs.push(fetchGuestView(NAV_MAP_PARAM).then(function (gv) {
-          if (!gv) return;
-          GUEST_LEGS[dest.isDiff ? 1 : 2] = {
-            svg: gv.svg, path: roundedPath(robotPts, 18), start: robotPts[0], end: robotPts[robotPts.length - 1],
-          };
-        }));
-      }
-      // Chặng 2: thang máy -> điểm đến trên layout tầng đích (đường tính sẵn khi Admin lưu)
-      if (dest.isDiff && dest.floorId) {
-        jobs.push(fetchGuestView('floor-' + dest.floorId).then(function (gv) {
-          if (!gv) return;
-          const livePts = parsePoints(LEG2_PARAM);
-          if (livePts) {
-            GUEST_LEGS[2] = { svg: gv.svg, path: roundedPath(livePts, 18), start: livePts[0], end: livePts[livePts.length - 1] };
-            return;
-          }
-          const byEl = gv && gv.routesByElevator && ELEVATOR_PARAM && gv.routesByElevator[ELEVATOR_PARAM];
-          const r = (byEl && byEl[currentDestKey]) || (gv && gv.routes && gv.routes[currentDestKey]);
-          if (!r || !r.d) return;
-          GUEST_LEGS[2] = { svg: gv.svg, path: r.d, start: r.start, end: r.end };
-        }));
-      }
-      // Lỗi bất ngờ trong 1 job cũng không được để khung map trống mãi
-      const all = Promise.all(jobs).catch(function () {});
-      await Promise.race([all, new Promise(function (r) { setTimeout(r, 8000); })]);
+    function center(floor) { return { x: Math.round((floor.width || FRAME_W) / 2), y: Math.round((floor.height || FRAME_H) / 2) }; }
+
+    function applyCustomConfig(cfg) {
+      if (!cfg || !cfg.has_custom_config || !Array.isArray(cfg.floors) || !cfg.floors.length) return;
+      const floors = cfg.floors.slice().sort(function (a, b) { return (a.floor_number || 0) - (b.floor_number || 0); });
+      const ground = floors.find(function (f) { return f.is_ground; }) || floors[0];
+      const byId = {};
+      floors.forEach(function (f) { byId[f.id] = f; });
+      const dests = cfg.destinations || [];
+      const d = dests.find(function (x) { return x.id === rawDestKey; })
+        || dests.find(function (x) { return x.id === currentDestKey; });
+      const target = d && byId[d.floor_id];
+      if (!d || !target || !validPt(d.coords)) return; // điểm đến chưa cấu hình => giữ bản mặc định
+      const isDiff = target.id !== ground.id;
+      const robotPt = validPt(ground.robot_coords) ? ground.robot_coords : center(ground);
+      const groundElev = validPt(ground.elevator_coords) ? ground.elevator_coords : center(ground);
+      const startPt = isDiff ? (validPt(target.elevator_coords) ? target.elevator_coords : center(target)) : robotPt;
+      const legs = {
+        1: isDiff ? legFrom(orthoPoints(robotPt, groundElev, ground.ground_to_elevator_waypoints), ground) : null,
+        2: legFrom(orthoPoints(startPt, d.coords, d.waypoints), target),
+      };
+      CUSTOM = { ground: ground, target: target, legs: legs };
+      activeStep = isDiff ? 1 : 2;
+      dest = {
+        name: d.name,
+        shortLabel: String(d.name).toUpperCase().slice(0, 16),
+        floorId: target.id,
+        floorLevel: target.level,
+        isDiff: isDiff,
+        step1: d.step1_text || d.auto_step1_text || (isDiff
+          ? 'Chặng 1: Đi từ vị trí Robot đến Thang máy và lên ' + target.level + '.'
+          : 'Đi theo đường dẫn trên sơ đồ ' + ground.level + ' tới ' + d.name + '.'),
+        step2: d.step2_text || d.auto_step2_text || (isDiff ? 'Chặng 2: Ra khỏi thang máy tại ' + target.level + ', đi theo chỉ dẫn tới ' + d.name + '.' : ''),
+        coords: legs[2].end,
+        route: legs[2].path,
+      };
+      try { new Image().src = ground.image; new Image().src = target.image; } catch (e) {}
+    }
+
+    async function loadCustomMap() {
+      const job = fetch('/api/v1/guest-maps', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(applyCustomConfig)
+        .catch(function () {});
+      await Promise.race([job, new Promise(function (r) { setTimeout(r, 8000); })]);
       legsPending = false;
-      updateStepView();
-      // Mạng chậm (>8s): layout về muộn vẫn vẽ lại thay cho ảnh cũ
-      all.then(function () { if (GUEST_LEGS[1] || GUEST_LEGS[2]) updateStepView(); });
+      render();
+      // Mạng chậm (>8s): cấu hình về muộn vẫn vẽ lại
+      job.then(function () { if (CUSTOM) render(); });
     }
 
     // Preload sẵn ảnh tầng để khi chuyển Chặng 1 <-> Chặng 2 không bị khựng load ảnh
@@ -1036,7 +1051,12 @@
       const reopenBtn = document.getElementById('reopenBtn');
       if (canReopen) {
         if (titleEl) titleEl.innerText = 'Đã Đóng Chỉ Dẫn Đường Đi';
-        if (descEl) descEl.innerHTML = 'Bạn đã xác nhận nhớ lộ trình tới <strong>' + dest.name + '</strong>. Nếu lỡ tay bấm đóng, bạn có thể mở lại ngay bên dưới.';
+        if (descEl) {
+          // Tên điểm đến do Admin nhập => gắn bằng textContent, không ghép HTML (chặn XSS)
+          const strong = document.createElement('strong');
+          strong.textContent = dest.name;
+          descEl.replaceChildren('Bạn đã xác nhận nhớ lộ trình tới ', strong, '. Nếu lỡ tay bấm đóng, bạn có thể mở lại ngay bên dưới.');
+        }
         if (reopenBtn) reopenBtn.style.display = 'block';
       } else {
         if (titleEl) titleEl.innerText = 'Chỉ Dẫn Đã Hết Hạn';
@@ -1065,17 +1085,15 @@
       document.getElementById('destNameHeader').innerText = dest.name;
       document.getElementById('destFloorBadge').innerText = dest.floorLevel;
 
-      if (!dest.isDiff) {
-        document.getElementById('stepSwitcher').style.display = 'none';
-        document.getElementById('nextLegQuickBtn').style.display = 'none';
-        activeStep = 2;
-      }
+      document.getElementById('stepSwitcher').style.display = dest.isDiff ? '' : 'none';
+      document.getElementById('nextLegQuickBtn').style.display = dest.isDiff ? '' : 'none';
+      if (!dest.isDiff) activeStep = 2;
 
       updateStepView();
     }
 
     function getActiveLegPoints() {
-      const g = GUEST_LEGS[activeStep];
+      const g = CUSTOM && CUSTOM.legs[activeStep];
       if (g) {
         return activeStep === 1
           ? { path: g.path, start: g.start, end: g.end, startLabel: 'BẠN Ở ĐÂY', endLabel: 'THANG MÁY A' }
@@ -1125,27 +1143,24 @@
       if (activeStep === 1) {
         btn1.classList.add('active');
         btn2.classList.remove('active');
-        floorImg.setAttribute('href', FLOOR_IMAGES['3']);
-        floorBadge.innerText = 'SẢNH TRỆT';
+        floorImg.setAttribute('href', CUSTOM ? CUSTOM.ground.image : FLOOR_IMAGES['3']);
+        floorBadge.innerText = CUSTOM ? CUSTOM.ground.level : 'SẢNH TRỆT';
         instNum.innerText = '1';
         instText.innerText = dest.step1 || 'Đi từ sảnh Lobby đến Thang máy A và bấm lên tầng mục tiêu.';
         if (nextLegBtnText) nextLegBtnText.innerText = 'Chặng 2 →';
       } else {
         btn2.classList.add('active');
         btn1.classList.remove('active');
-        floorImg.setAttribute('href', FLOOR_IMAGES[dest.floorId] || `/maps/floor_${dest.floorId}.png`);
+        floorImg.setAttribute('href', CUSTOM ? CUSTOM.target.image : (FLOOR_IMAGES[dest.floorId] || `/maps/floor_${dest.floorId}.png`));
         floorBadge.innerText = dest.floorLevel;
         instNum.innerText = dest.isDiff ? '2' : '1';
         instText.innerText = (dest.isDiff ? dest.step2 : dest.step1) || `Ra khỏi thang máy, đi theo chỉ dẫn tới ${dest.name}.`;
         if (nextLegBtnText) nextLegBtnText.innerText = '← Chặng 1';
       }
 
-      // Có layout mới cho chặng này => ẩn ảnh cũ, vẽ layout; không có => giữ ảnh cũ
-      const guestLeg = GUEST_LEGS[activeStep];
-      const layoutLayer = document.getElementById('layoutLayer');
-      if (layoutLayer) layoutLayer.innerHTML = guestLeg ? guestLeg.svg : '';
-      const waiting = legsPending && !guestLeg;
-      floorImg.style.display = (guestLeg || waiting) ? 'none' : '';
+      // Chưa nạp xong cấu hình sơ đồ => để trống, không lóe bản mặc định
+      const waiting = legsPending && !CUSTOM;
+      floorImg.style.display = waiting ? 'none' : '';
       startPinGroup.style.display = waiting ? 'none' : '';
       destPinGroup.style.display = waiting ? 'none' : '';
       const pathD = waiting ? '' : leg.path;
@@ -1415,8 +1430,8 @@
     updateControlButtonsUI();
     render();
     checkExpiry();
-    // Nạp layout mới (nếu Admin đã vẽ) rồi vẽ lại; lỗi/không có => giữ map cũ
-    loadGuestLegs();
+    // Nạp sơ đồ Admin cấu hình rồi vẽ lại; lỗi/chưa cấu hình => dùng bản mặc định
+    loadCustomMap();
     setInterval(checkExpiry, 1000);
   </script>
 </body>

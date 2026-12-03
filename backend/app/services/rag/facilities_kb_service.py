@@ -373,6 +373,25 @@ def _build_facility_item(row: Dict[str, str], block: Optional[Dict[str, Any]], i
 
 
 def get_facilities_from_kb(lang: str = "vi", vault_dir: Optional[str] = None) -> Dict[str, Any]:
+    """Facilities từ Knowledge Vault, khớp với Sơ đồ tầng Admin (Floor Maps & QR) nếu đã cấu hình."""
+    data = _get_facilities_from_md(lang=lang, vault_dir=vault_dir)
+    try:
+        from app.api.v1.endpoints.guest_maps import load_guest_map_config
+        from app.services.rag.guest_map_sync import apply_guest_map_to_facilities
+
+        is_en = (lang or "vi").lower().startswith("en")
+        facilities = apply_guest_map_to_facilities(data.get("facilities") or [], load_guest_map_config(), is_en)
+    except Exception as exc:
+        logger.warning(f"[FacilitiesKB] Bỏ qua đồng bộ sơ đồ tầng: {exc}")
+        return data
+    categories = list(data.get("categories") or [])
+    for fac in facilities:
+        if fac.get("category") and fac["category"] not in categories:
+            categories.append(fac["category"])
+    return {**data, "total": len(facilities), "categories": categories, "facilities": facilities}
+
+
+def _get_facilities_from_md(lang: str = "vi", vault_dir: Optional[str] = None) -> Dict[str, Any]:
     """Load and parse hotel facilities directly from the Markdown Knowledge Vault (cached by file mtime)."""
     is_en = (lang or "vi").lower().startswith("en")
     fpath, fname = _resolve_vault_file(lang=lang, vault_dir=vault_dir)

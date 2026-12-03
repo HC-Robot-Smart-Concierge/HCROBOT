@@ -10,6 +10,7 @@ tags: [co_so_vat_chat, so_do_tang, ho_boi, gym, spa, phong_nghi, nha_hang, wifi,
 
 > **Mục đích:** Tài liệu tri thức chuẩn mực dành cho Hệ thống RAG (Retrieval-Augmented Generation) và Robot Lễ tân Concierge (Rora).
 > **Tên cơ sở:** Khách Sạn Aurora Grand (Khách sạn nghỉ dưỡng cao cấp 8 tầng).
+> **Địa chỉ AURORA:** Số 5 đường Trường Sa, phường Ngũ Hành Sơn, thành phố Đà Nẵng, Việt Nam. Địa chỉ mô phỏng tham chiếu khu vực bãi biển Non Nước.
 > **Trung tâm điều hướng:** Sảnh Trệt (Ground Lobby) — kết nối lên/xuống các tầng thông qua **Thang Máy A** (nằm ở góc trên bên phải sảnh).
 
 ---

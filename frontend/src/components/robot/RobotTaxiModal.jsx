@@ -152,7 +152,7 @@ export function isEditVoiceIntent(transcript) {
 
 export const RobotTaxiModal = ({
   isOpen, onClose, activeRoomNumber = null, initialMode = 'self_booking',
-  initialRequest = '', language = 'Tiếng Việt', lastVoiceTranscript = '',
+  initialRequest = '', destination = null, language = 'Tiếng Việt', lastVoiceTranscript = '',
   onSuccess, speak, onStartTalk, onStopListening, isListening = false, isRobotSpeaking = false, liveTranscript = '',
 }) => {
   const taxiPartners = useTaxiPartners(isOpen);
@@ -194,8 +194,8 @@ export const RobotTaxiModal = ({
     'How many passengers will be travelling, or how many seats would you like?'
   );
   const askConfirm = (details = requirements) => t(
-    `Dạ em ghi nhận đặt xe (${describeRequirements(details)}). Nếu có ghi chú thêm, quý khách vui lòng gõ trên màn hình, hoặc nói Gửi yêu cầu để hoàn tất ạ.`,
-    `Got it (${describeRequirements(details)}). You can type an optional note on the screen, or say Send request to finish.`
+    `Dạ em ghi nhận đặt xe${destination ? ` đến ${destination}` : ''} (${describeRequirements(details)}). Nếu có ghi chú thêm, quý khách vui lòng gõ trên màn hình, hoặc nói Gửi yêu cầu để hoàn tất ạ.`,
+    `Got it${destination ? `, a taxi to ${destination}` : ''} (${describeRequirements(details)}). You can type an optional note on the screen, or say Send request to finish.`
   );
   const say = (message, listen = true) => {
     setVoiceGuidance(message);
@@ -258,6 +258,7 @@ export const RobotTaxiModal = ({
       const result = await createTaxiRequest(buildTaxiBookingPayload({
         activeRoomNumber,
         ...details,
+        destination,
         note: String(noteText || '').trim(),
       }));
       if (!result?.ticket_code && !result?.id) throw new Error('Missing request ID');
@@ -523,6 +524,11 @@ export const RobotTaxiModal = ({
           {/* 2. BẢNG NHỜ NHÂN VIÊN ĐẶT XE GIÚP */}
           {mode === 'concierge_booking' && (
             <div className="space-y-3.5">
+              {destination && (
+                <p className="text-xs text-stone-600">
+                  {t('Điểm đến', 'Destination')} <strong className="text-stone-900">{destination}</strong>
+                </p>
+              )}
               {/* Lời nhắc hướng dẫn trực tiếp của Robot */}
               <div
                 aria-live="polite"

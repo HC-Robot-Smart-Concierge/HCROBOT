@@ -195,6 +195,7 @@ async def create_taxi_request(
     Tự động gắn mã dịch vụ `ST-TAXI` và phòng ban `DEP-TAXI` vào bảng `support_requests`.
     """
     assistance = req_in.booking_mode == "assistance"
+    destination = (req_in.destination or "").strip() or None
     resolved_room = req_in.room_number
     if not resolved_room and (req_in.pickup_location or "").strip().isdigit():
         resolved_room = req_in.pickup_location.strip()
@@ -205,17 +206,17 @@ async def create_taxi_request(
         raise HTTPException(status_code=400, detail="Room must be checked in before requesting taxi assistance")
     ticket_code = f"TX-{random.randint(10000, 99999)}"
     title = (f"Nhờ đặt xe: Phòng {resolved_room}" if assistance else
-             f"Taxi: {resolved_room or req_in.pickup_location or 'Guest'} -> {req_in.destination}")
+             f"Taxi: {resolved_room or req_in.pickup_location or 'Guest'} -> {destination}")
     description = (req_in.description or "").strip()
+    trip_details = [f"Điểm đến: {destination}"] if destination else []
     if not assistance:
-        trip_details = [f"Điểm đến: {req_in.destination}"]
         if req_in.pickup_time:
             trip_details.append(f"Thời gian đón: {req_in.pickup_time}")
         if req_in.party_size:
             trip_details.append(f"Số lượng khách: {req_in.party_size}")
         if req_in.vehicle_type:
             trip_details.append(f"Loại xe: {req_in.vehicle_type}")
-        description = " | ".join(trip_details + ([description] if description else []))
+    description = " | ".join(trip_details + ([description] if description else []))
     guest_name = (room.current_guest_name if room else None) or req_in.guest_name
 
     dep_id, svc_id = await sr_repo.ensure_taxi_catalog()
@@ -235,7 +236,7 @@ async def create_taxi_request(
             "request_type": "taxi",
             "booking_mode": req_in.booking_mode,
             "pickup_location": None if assistance else req_in.pickup_location,
-            "destination": None if assistance else req_in.destination,
+            "destination": destination,
             "pickup_time": None if assistance else req_in.pickup_time,
             "party_size": req_in.party_size,
             "vehicle_type": req_in.vehicle_type,

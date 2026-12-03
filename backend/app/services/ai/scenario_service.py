@@ -166,13 +166,14 @@ class ScenarioService:
             logger.warning(f"[ScenarioService Warning] Khong the doc kich ban tu DB: {e}. Su dung seed cache.")
 
     def match_fast_path(
-        self, prompt: str, lang_code: str = "vi-VN"
+        self, prompt: str, lang_code: str = "vi-VN", *, scenario_ids: Optional[frozenset[str]] = None,
     ) -> Optional[Tuple[str, str, str, str, Optional[Dict[str, Any]]]]:
         """
         Doi soat nhanh (<1ms) cau hoi cua khach voi danh sach kich ban trong In-Memory RAM.
         Tra ve: (response_text, lang_name, lang_code, action_type, action_payload) neu khop.
         """
-        return match_fast_path_scenarios(self._cache, prompt, lang_code)
+        scenarios = self._cache if scenario_ids is None else [scenario for scenario in self._cache if scenario["id"] in scenario_ids]
+        return match_fast_path_scenarios(scenarios, prompt, lang_code, append_followup=scenario_ids is None)
 
     def get_hotel_facts_prompt(self, lang_code: str = "vi-VN") -> str:
         """
@@ -371,6 +372,8 @@ class ScenarioService:
         self,
         db: AsyncSession,
         only_fast_path: bool = True,
+        *,
+        scenario_ids: Optional[frozenset[str]] = None,
     ) -> Dict[str, Any]:
         """
         Duyệt qua tất cả kịch bản (mặc định Fast-Path) và sinh sẵn file MP3 vào folder backend/static/audio_cache.
@@ -378,6 +381,8 @@ class ScenarioService:
         stmt = select(DialogueScenario).where(DialogueScenario.is_active == True)
         if only_fast_path:
             stmt = stmt.where(DialogueScenario.is_fast_path == True)
+        if scenario_ids is not None:
+            stmt = stmt.where(DialogueScenario.id.in_(scenario_ids))
         result = await db.execute(stmt)
         items = list(result.scalars().all())
 

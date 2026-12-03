@@ -41,6 +41,8 @@ class ChatResponse(BaseModel):
     target_room_number: Optional[str] = Field(default=None, description="Số phòng mục tiêu cần nhập PIN")
     pending_service_action: Optional[str] = Field(default=None, description="Hành động dịch vụ đang chờ xác thực: room_service, housekeeping...")
     pending_service_items: Optional[str] = Field(default=None, description="Chi tiết các món đồ đang chờ xác thực")
+    taxi_destination: Optional[str] = None
+    await_taxi_confirmation: bool = False
     eye_expression: Optional[str] = Field(default=None, description="Biểu cảm cử động mắt của Robot (look_up, look_left, look_right, look_around, happy)")
     action: Optional[str] = Field(default=None, description="Tên action/intent dịch vụ được phân loại: query_order_status, room_service, ...")
     status_query_type: Optional[str] = Field(default=None, description="Loại tra cứu trạng thái: service | food")

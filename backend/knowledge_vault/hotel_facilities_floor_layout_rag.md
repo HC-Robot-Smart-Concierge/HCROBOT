@@ -10,6 +10,7 @@ tags: [facilities, floor_plan, navigation, pool, gym, spa, rooms, restaurant, pa
 
 > **Purpose:** Authoritative reference document for the AI Concierge Robot (Rora) and RAG (Retrieval-Augmented Generation) knowledge system.
 > **Property:** Aurora Grand Hotel (8-level luxury boutique property).
+> **AURORA address:** 5 Truong Sa Street, Ngu Hanh Son Ward, Da Nang, Vietnam. The demo location is based on the Non Nuoc Beach area.
 > **Primary Navigation Hub:** Ground Floor Lobby — vertical transit via **Elevator A** (located at the upper-right corner of the lobby).
 
 ---

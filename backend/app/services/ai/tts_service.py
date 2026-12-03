@@ -263,6 +263,7 @@ class TTSService:
         rate: Optional[str] = None,
         timeout: float = 18.0,
         allow_fallback: bool = False,
+        cache_only: bool = False,
     ) -> Dict[str, Any]:
         """Tổng hợp giọng đọc kèm mã lỗi chuẩn hóa để phục vụ chẩn đoán cuộc gọi."""
         clean_text = self.clean_text_for_tts(text)
@@ -297,6 +298,8 @@ class TTSService:
         if cached_audio:
             logger.info(f"[TTSService Cache Hit] len={len(clean_text)} voice={target_voice}")
             return {**self._ok_result(cached_audio, "edge_cached", audio_url=audio_static_url), **metadata}
+        if cache_only:
+            return {**metadata, "audio_base64": None, "mime_type": "audio/mp3"}
 
         last_error_code: Optional[str] = None
         last_error_detail: Optional[str] = None

@@ -166,6 +166,8 @@ def _build_matched_response(
     is_en: bool,
     lang_name: str,
     lang_code: str,
+    *,
+    append_followup: bool,
 ) -> Tuple[str, str, str, str, Optional[Dict[str, Any]]]:
     action_type = str(scn.get("action_type") or "none")
     raw_payload = scn.get("action_payload")
@@ -202,7 +204,8 @@ def _build_matched_response(
             )
 
     logger.info(f"[ScenarioService FastPath Hit] Matched scenario '{scn.get('id')}' - '{scn.get('title')}' in <1ms")
-    resp_text = _append_continuation_hook(resp_text, scn, action_type, is_en)
+    if append_followup:
+        resp_text = _append_continuation_hook(resp_text, scn, action_type, is_en)
     return resp_text, lang_name, lang_code, action_type, action_payload
 
 
@@ -234,7 +237,7 @@ def _match_time_greeting(
 
 
 def match_fast_path_scenarios(
-    scenarios: List[Dict[str, Any]], prompt: str, lang_code: str = "vi-VN"
+    scenarios: List[Dict[str, Any]], prompt: str, lang_code: str = "vi-VN", *, append_followup: bool = True,
 ) -> Optional[Tuple[str, str, str, str, Optional[Dict[str, Any]]]]:
     """Match user speech against cached fast-path scenarios in priority order."""
     if not prompt or not prompt.strip():
@@ -259,7 +262,9 @@ def match_fast_path_scenarios(
         if _should_bypass_scenario(scn, normalized):
             continue
         if _scenario_matches_prompt(scn, normalized, prompt_lower):
-            return _build_matched_response(scn, room_candidate, is_en, lang_name, lang_code)
+            return _build_matched_response(
+                scn, room_candidate, is_en, lang_name, lang_code, append_followup=append_followup,
+            )
 
     return _match_time_greeting(normalized, is_en, lang_name, lang_code)
 

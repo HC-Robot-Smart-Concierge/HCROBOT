@@ -14,7 +14,16 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 Point = Tuple[float, float]
 
 TURN_MIN_DEG = 30.0  # nhỏ hơn => coi như đi thẳng (gộp đoạn)
+SLIGHT_TURN_DEG = 60.0  # 30-60 độ => "rẽ nhẹ"
 UTURN_DEG = 150.0
+DEFAULT_SIZE = (1840.0, 1174.0)
+
+# Ngưỡng theo tỉ lệ cạnh dài của ảnh tầng (không phụ thuộc độ phân giải ảnh)
+JITTER_FRAC = 0.025  # điểm lệch khỏi đường thẳng ít hơn => góc bo cong / chấm thừa, bỏ qua
+FEW_STEPS_FRAC = 0.08  # đoạn ngắn hơn => "vài bước"
+SHORT_FRAC = 0.30  # đoạn ngắn hơn => "một đoạn ngắn"
+ARRIVE_FRAC = 0.20  # đoạn cuối sau khi rẽ ngắn hơn => điểm đến nằm ngay chỗ rẽ
+END_OF_HALL_FRAC = 0.12  # dừng cách mép ảnh (theo hướng đi) ít hơn => "cuối hành lang"
 
 
 def _get(obj: Any, key: str, default: Any = None) -> Any:
@@ -55,15 +64,33 @@ def parse_meters(text: Optional[str]) -> Optional[float]:
     return float(m.group(1).replace(",", ".")) if m else None
 
 
+def _simplify(pts: List[Point], tolerance: float) -> List[Point]:
+    """Douglas-Peucker: bỏ điểm lệch khỏi đường thẳng ít hơn tolerance (góc bo cong, chấm thừa),
+    giữ lại đúng đỉnh góc rẽ => không sinh "rẽ chếch, đi vài bước, rẽ chếch" cho một góc vuông bo tròn."""
+    if len(pts) <= 2:
+        return list(pts)
+    (ax, ay), (bx, by) = pts[0], pts[-1]
+    seg = math.hypot(bx - ax, by - ay)
+    best_i, best_d = 0, -1.0
+    for i in range(1, len(pts) - 1):
+        px, py = pts[i]
+        d = (abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / seg) if seg > 0 else math.hypot(px - ax, py - ay)
+        if d > best_d:
+            best_i, best_d = i, d
+    if best_d <= tolerance:
+        return [pts[0], pts[-1]]
+    return _simplify(pts[: best_i + 1], tolerance)[:-1] + _simplify(pts[best_i:], tolerance)
+
+
 def _segments(pts: List[Point]) -> List[Dict[str, Any]]:
-    """Gộp các đoạn gần thẳng hàng; mỗi bước = {turn: None|'left'|'right'|'back', px: độ dài}."""
+    """Gộp các đoạn gần thẳng hàng; mỗi bước = {turn, slight, px, dir, end}."""
     steps: List[Dict[str, Any]] = []
     for i in range(1, len(pts)):
         dx, dy = pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]
         length = math.hypot(dx, dy)
         if length < 1:
             continue
-        turn = None
+        turn, slight = None, False
         if steps:
             pdx, pdy = steps[-1]["dir"]
             cross = pdx * dy - pdy * dx
@@ -73,40 +100,85 @@ def _segments(pts: List[Point]) -> List[Dict[str, Any]]:
                 turn = "back"
             elif ang >= TURN_MIN_DEG:
                 turn = "right" if cross > 0 else "left"  # y hướng xuống => cross > 0 là rẽ phải
+                slight = ang < SLIGHT_TURN_DEG
         if steps and turn is None:
             steps[-1]["px"] += length
             steps[-1]["dir"] = (dx, dy)
+            steps[-1]["end"] = pts[i]
         else:
-            steps.append({"turn": turn, "px": length, "dir": (dx, dy)})
+            steps.append({"turn": turn, "slight": slight, "px": length, "dir": (dx, dy), "end": pts[i]})
     return steps
 
 
-def _fmt_m(meters: Optional[float]) -> Optional[int]:
-    if meters is None:
-        return None
-    return max(5, int(round(meters / 5.0) * 5)) if meters >= 3 else None
+def _near_wall(step: Dict[str, Any], size: Tuple[float, float]) -> bool:
+    """Đoạn đi dừng sát mép bản đồ theo đúng hướng đang đi => tới cuối hành lang."""
+    w, h = size
+    (dx, dy), (x, y) = step["dir"], step["end"]
+    gaps = []
+    if abs(dx) >= abs(dy) * 0.5:
+        gaps.append(((w - x) if dx > 0 else x) / w)
+    if abs(dy) >= abs(dx) * 0.5:
+        gaps.append(((h - y) if dy > 0 else y) / h)
+    return bool(gaps) and min(gaps) < END_OF_HALL_FRAC
 
 
-def describe_route(pts: List[Point], total_m: Optional[float], lang: str = "vi") -> str:
-    """Các bước đi: "đi thẳng khoảng 20m, rẽ trái, đi tiếp khoảng 10m"."""
-    steps = _segments(pts)
+_WORDS = {
+    "vi": {
+        "left": "rẽ trái", "right": "rẽ phải", "back": "quay lại",
+        "slight_left": "rẽ chếch sang trái", "slight_right": "rẽ chếch sang phải",
+        "now": " ngay", "then": " rồi ",
+        "first": {"hall_end": "đi thẳng đến cuối hành lang", "few": "đi vài bước",
+                  "short": "đi thẳng một đoạn ngắn", "long": "đi thẳng dọc hành lang"},
+        "after": {"hall_end": "đi đến cuối hành lang", "few": "đi thêm vài bước",
+                  "short": "đi thêm một đoạn ngắn", "long": "đi thẳng dọc hành lang"},
+    },
+    "en": {
+        "left": "turn left", "right": "turn right", "back": "turn back",
+        "slight_left": "bear left", "slight_right": "bear right",
+        "now": " right away", "then": " and ",
+        "first": {"hall_end": "walk straight to the end of the corridor", "few": "take a few steps",
+                  "short": "walk straight a short way", "long": "walk straight along the corridor"},
+        "after": {"hall_end": "walk to the end of the corridor", "few": "take a few more steps",
+                  "short": "walk a short way", "long": "walk straight along the corridor"},
+    },
+}
+
+
+def _walk_kind(step: Dict[str, Any], size: Tuple[float, float]) -> str:
+    frac = step["px"] / max(size)
+    if frac < FEW_STEPS_FRAC:
+        return "few"
+    if _near_wall(step, size):
+        return "hall_end"
+    return "short" if frac < SHORT_FRAC else "long"
+
+
+def describe_route(pts: List[Point], total_m: Optional[float] = None, lang: str = "vi",
+                   size: Optional[Tuple[float, float]] = None) -> str:
+    """Các bước đi theo hình dạng đường vẽ: "đi thẳng đến cuối hành lang, rẽ trái rồi đi thêm một đoạn ngắn, rẽ phải".
+    Đoạn cuối ngắn sau khi rẽ => dừng ở câu rẽ (câu gọi nối thêm "là tới <điểm đến>").
+    total_m giữ để tương thích, không còn dùng (không tự sinh số mét)."""
+    size = (float(size[0] or DEFAULT_SIZE[0]), float(size[1] or DEFAULT_SIZE[1])) if size else DEFAULT_SIZE
+    steps = _segments(_simplify(pts, JITTER_FRAC * max(size)))
     if not steps:
         return ""
-    total_px = sum(s["px"] for s in steps) or 1.0
-    is_en = lang == "en"
+    words = _WORDS["en" if lang == "en" else "vi"]
+    long_side = max(size)
     parts: List[str] = []
-    for i, s in enumerate(steps):
-        m = _fmt_m(total_m * s["px"] / total_px) if total_m else None
-        dist = (f" about {m}m" if is_en else f" khoảng {m}m") if m else ""
-        if i == 0:
-            parts.append(("walk straight" if is_en else "đi thẳng") + dist)
-            continue
-        turn_word = {
-            "left": "turn left" if is_en else "rẽ trái",
-            "right": "turn right" if is_en else "rẽ phải",
-            "back": "turn back" if is_en else "quay lại",
-        }[s["turn"]]
-        parts.append(f"{turn_word}, " + ("continue" if is_en else "đi tiếp") + dist)
+    skipped_first = False
+    if len(steps) > 1 and steps[0]["px"] / long_side < FEW_STEPS_FRAC:
+        skipped_first = True  # vừa ra thang máy / rời robot đã rẽ => "rẽ phải ngay"
+    else:
+        parts.append(words["first"][_walk_kind(steps[0], size)])
+    for i, s in enumerate(steps[1:], start=1):
+        key = s["turn"]
+        if s["slight"] and key in ("left", "right"):
+            key = f"slight_{key}"
+        phrase = words[key] + (words["now"] if skipped_first and i == 1 else "")
+        is_last = i == len(steps) - 1
+        if not (is_last and s["px"] / long_side < ARRIVE_FRAC):
+            phrase += words["then"] + words["after"][_walk_kind(s, size)]
+        parts.append(phrase)
     return ", ".join(parts)
 
 
@@ -121,8 +193,9 @@ def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
 
     leg1_pts = route_points(_get(ground, "robot_coords"), _get(ground, "elevator_coords"),
                             _get(ground, "ground_to_elevator_waypoints", []))
-    leg1_vi = describe_route(leg1_pts, None, "vi")
-    leg1_en = describe_route(leg1_pts, None, "en")
+    g_size = (_get(ground, "width", None) or DEFAULT_SIZE[0], _get(ground, "height", None) or DEFAULT_SIZE[1])
+    leg1_vi = describe_route(leg1_pts, None, "vi", g_size)
+    leg1_en = describe_route(leg1_pts, None, "en", g_size)
 
     out: Dict[str, Dict[str, str]] = {}
     for d in _get(config, "destinations", []) or []:
@@ -135,8 +208,9 @@ def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
         start = _get(ground, "robot_coords") if same_floor else _get(floor, "elevator_coords")
         leg2_pts = route_points(start, _get(d, "coords"), _get(d, "waypoints", []))
         # Không tự sinh số mét: chỉ nêu các bước đi thẳng / rẽ theo đường vẽ
-        leg2_vi = describe_route(leg2_pts, None, "vi")
-        leg2_en = describe_route(leg2_pts, None, "en")
+        size = (_get(floor, "width", None) or DEFAULT_SIZE[0], _get(floor, "height", None) or DEFAULT_SIZE[1])
+        leg2_vi = describe_route(leg2_pts, None, "vi", size)
+        leg2_en = describe_route(leg2_pts, None, "en", size)
         if same_floor:
             out[_get(d, "id")] = {
                 "step1": f"Từ vị trí Robot tại {g_level}, {leg2_vi or 'đi theo đường dẫn trên bản đồ'} là tới {name}.",
@@ -150,10 +224,10 @@ def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
             up_vi = "xuống" if going_down else "lên"
             up_en = "down" if going_down else "up"
             out[_get(d, "id")] = {
-                "step1": (f"Chặng 1: Từ vị trí Robot, {leg1_vi} tới Thang máy rồi bấm {up_vi} {level}." if leg1_vi
+                "step1": (f"Chặng 1: Từ vị trí Robot, {leg1_vi} là tới Thang máy, bấm {up_vi} {level}." if leg1_vi
                           else f"Chặng 1: Từ vị trí Robot đi tới Thang máy rồi bấm {up_vi} {level}."),
                 "step2": f"Chặng 2: Ra khỏi thang máy tại {level}, {leg2_vi or 'đi theo đường dẫn trên bản đồ'} là tới {name}.",
-                "step1_en": (f"Step 1: From the robot, {leg1_en} to the elevator and go {up_en} to {level}." if leg1_en
+                "step1_en": (f"Step 1: From the robot, {leg1_en} to reach the elevator, then go {up_en} to {level}." if leg1_en
                              else f"Step 1: From the robot, walk to the elevator and go {up_en} to {level}."),
                 "step2_en": f"Step 2: Exit the elevator on {level}, {leg2_en or 'follow the route on the map'} to reach {name}.",
             }

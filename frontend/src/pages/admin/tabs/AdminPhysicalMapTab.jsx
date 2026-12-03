@@ -360,7 +360,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [isSavingZones, setIsSavingZones] = useState(false);
 
   // Thanh icon ho tro bat/tat nhieu popup cung luc; popup bam sau nam tren cung.
-  const [openSections, setOpenSections] = useState(() => (routeLibraryMode ? ['ROUTES'] : []));
+  const [openSections, setOpenSections] = useState([]);
   const lastSectionRef = useRef(loadPanelState().section || 'telemetry');
   const closePopup = useCallback((section = null) => {
     setOpenSections((current) => (section ? current.filter((item) => item !== section) : []));
@@ -3116,7 +3116,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               khi thu gon panel ben phai). Canvas absolute de kich thuoc canvas khong day khung ra. */}
           <div ref={canvasHostRef} className="relative w-full flex-1 min-h-0">
             <div className="absolute top-3 left-3 z-30 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9]/95 p-2 text-[#262626] shadow-lg backdrop-blur-md text-xs">
-              {routeLibraryMode && <select aria-label="Bản đồ của tuyến" value={mapConfig.mapId} onChange={(e) => handleSelectMap(e.target.value)} className="max-w-40 p-1 rounded border border-[#BFBFBD] bg-white text-[#262626]">{mapLayouts.length ? mapLayouts.map((map) => <option key={map.map_id} value={map.map_id}>{isDefaultPhysicalMap(map.map_id) ? DEFAULT_PHYSICAL_MAP_ID : map.name}</option>) : <option value={mapConfig.mapId}>{mapConfig.name}</option>}</select>}
               <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-[#262626] hover:text-black cursor-pointer"><Navigation className="w-4 h-4 text-[#262626]" />Thư viện tuyến</button>
               {isPickingRoute && <>
                 <span className="text-[#6B6862]">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} điểm</span>

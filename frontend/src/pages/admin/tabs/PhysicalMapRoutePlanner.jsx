@@ -191,7 +191,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
 
   return <div className="space-y-3 text-xs">
     <p className="text-[#6B6862]">Bản đồ: <strong className="text-[#262626]">{mapId}</strong></p>
-    {!onRouteSaved && <div className="rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-3 space-y-3">
+    <div className="rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-3 space-y-3">
       <label className="block space-y-1"><span className="font-bold">Workflow cần cấu hình tuyến</span>
         <select aria-label="Workflow cần cấu hình tuyến" value={workflow?.id || ''} disabled={busy} onChange={(e) => {
           const wf = workflows.find((item) => item.id === e.target.value);
@@ -208,7 +208,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
         </select>
       </label>}
       {!workflows.length && <p className="text-[#6B6862] text-[11px]">Tạo và lưu workflow có bước Đi theo tuyến để gán tuyến tại đây.</p>}
-    </div>}
+    </div>
     <div className="flex gap-2">
       <select aria-label="Tuyến đã lưu" value={draft?.id || ''} disabled={busy} onChange={(e) => {
         if (draft && !window.confirm('Mở tuyến khác? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.')) return;
@@ -264,7 +264,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       </ol>
       <p className="text-slate-400 text-[11px]">{editablePoints.length} điểm{closed ? ' + chặng quay về điểm đầu. Xe đi tiếp vòng sau từ điểm đầu cho đến đủ số vòng.' : '.'} Xe bám các đoạn đã vẽ và dừng chờ nếu đường bị chắn.</p>
       <p className="text-[11px] text-slate-400">Tuyến dùng chung: khi sửa tuyến, các workflow tham chiếu tuyến sẽ dùng nội dung mới.</p>
-      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2} onClick={save} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#262626] hover:bg-[#333333] text-[#F2EFE9] disabled:opacity-40 font-bold cursor-pointer"><Save className="w-4 h-4" />{busy ? 'Đang xử lý…' : selectedStep ? 'Lưu tuyến & gán vào bước' : onRouteSaved ? 'Lưu & dùng tuyến này' : 'Lưu tuyến'}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label="Xóa tuyến" className="px-3 rounded-lg border border-[#BFBFBD] bg-white text-rose-600 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>}</div>
+      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2} onClick={save} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#262626] hover:bg-[#333333] text-[#F2EFE9] disabled:opacity-40 font-bold cursor-pointer"><Save className="w-4 h-4" />{busy ? 'Đang xử lý…' : selectedStep ? 'Lưu tuyến & gán vào bước' : 'Lưu tuyến'}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label="Xóa tuyến" className="px-3 rounded-lg border border-[#BFBFBD] bg-white text-rose-600 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>}</div>
     </fieldset>}
     <PhysicalMapBatterySimulator workflow={workflow} />
     {workflow && selectedStep && <>

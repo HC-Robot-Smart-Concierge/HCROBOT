@@ -32,7 +32,7 @@ import { executionError, executionSummary, isLegacyWorkflowTemplate, workflowNam
 import { repairLinks } from '../../../utils/workflowGraph';
 import { robotIds } from '../../../utils/workflowLanes';
 import { useWorkflowEditing } from './workflow/useWorkflowEditing';
-import { expandWorkflowRoutes, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
+import { expandWorkflowRoutes, SELECTED_MAP_STORAGE_KEY, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { stepSetup } from '../../../utils/workflowStepSetup';
 import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 import { useCurrentWorkflows, WorkflowCurrentStatus } from './workflow/WorkflowCurrentStatus';
@@ -122,11 +122,6 @@ export const AdminWorkflowTab = () => {
     const usesVehicle = toSave.execution_config.execution_mode === 'ROBOT';
     const pendingRoutes = usesVehicle ? unconfiguredRouteSteps(toSave) : [];
     const pendingStart = toSave.execution_config.ui_start_disconnected;
-    for (const step of usesVehicle ? toSave.steps : []) {
-      if (step.type !== 'FOLLOW_ROUTE') continue;
-      if (step.params?.route_id && !routes.some((r) => r.id === step.params.route_id)) { refuse('Tuyến đã chọn không còn khả dụng. Chọn lại hoặc để trống để cấu hình sau trên Map.'); return; }
-      if (step.params.repeat_forever !== true && (!Number.isInteger(step.params.repeat_count) || step.params.repeat_count < 1 || step.params.repeat_count > 100)) { refuse('Số vòng của bước Đi theo tuyến phải từ 1 đến 100.'); return; }
-    }
     const configError = executionError(toSave, { allowDraft: pendingStart || !toSave.is_active, forSave: true });
     if (configError) {
       refuse(configError);
@@ -197,7 +192,11 @@ export const AdminWorkflowTab = () => {
       return;
     }
     if (!hasRunConfiguration(wf)) return;
-    try { setSimulatingWorkflow(expandWorkflowRoutes({ ...wf, steps: stepsForRun(wf) }, routes)); setActiveView('simulator'); }
+    try {
+      const preferredMapId = localStorage.getItem(SELECTED_MAP_STORAGE_KEY);
+      setSimulatingWorkflow(expandWorkflowRoutes({ ...wf, steps: stepsForRun(wf) }, routes, { preferredMapId }));
+      setActiveView('simulator');
+    }
     catch (err) { showNotification(err.message); }
   };
 
@@ -470,7 +469,6 @@ export const AdminWorkflowTab = () => {
         }}
         waypoints={waypoints}
         routes={routes}
-        onRouteSaved={(route) => setRoutes((previous) => [...previous.filter((r) => r.id !== route.id), route])}
         isLoading={isSaving}
         saveError={saveError}
         onClose={() => {

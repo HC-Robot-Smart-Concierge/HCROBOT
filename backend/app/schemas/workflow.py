@@ -258,6 +258,7 @@ class GuestScenarioCopy(BaseModel):
 class WorkflowExecuteRequest(BaseModel):
     robot_id: Optional[str] = "RC-001"
     speed_factor: Optional[float] = 1.0
+    map_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
 
 
 class WorkflowRouteBindingRequest(BaseModel):

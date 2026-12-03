@@ -89,11 +89,9 @@ export function resolveNextStepIndex(steps, currentIndex, outcome) {
 
   if (step.type !== 'CHOICE') {
     const next = followLink(list, params.next_step_id, sequential);
-    if (type !== OUTCOME.SKIP_FEEDBACK || step.type !== 'COMMUNICATE' || list[next]?.type !== 'FEEDBACK') {
-      return next;
-    }
-    const afterFeedback = followLink(list, list[next].params?.next_step_id, next + 1);
-    return afterFeedback === next || afterFeedback === currentIndex ? -1 : afterFeedback;
+    if (type !== OUTCOME.SKIP_FEEDBACK || step.type !== 'COMMUNICATE') return next;
+    if (params.skip_feedback_next_step_id) return followLink(list, params.skip_feedback_next_step_id, sequential);
+    return list[next]?.type === 'FEEDBACK' ? -1 : next;
   }
 
   if (type === OUTCOME.CHOSEN) {
@@ -108,17 +106,13 @@ export function resolveNextStepIndex(steps, currentIndex, outcome) {
 
 export function reachesWiredEnd(steps, currentIndex, outcome) {
   if (resolveNextStepIndex(steps, currentIndex, outcome) >= 0) return false;
-  let index = currentIndex;
-  let step = steps[index];
-  if (step?.type === 'COMMUNICATE' && outcome?.type === OUTCOME.SKIP_FEEDBACK) {
-    const following = resolveNextStepIndex(steps, index);
-    if (steps[following]?.type === 'FEEDBACK') {
-      index = following;
-      step = steps[index];
-    }
-  }
+  const step = steps[currentIndex];
   if (!step) return false;
   const params = step.params || {};
+  if (step.type === 'COMMUNICATE' && outcome?.type === OUTCOME.SKIP_FEEDBACK && params.skip_feedback_next_step_id) {
+    return params.skip_feedback_next_step_id === FLOW_END && !params.skip_feedback_return_step_id
+      && !params.ui_disconnected_outputs?.includes('skip-feedback');
+  }
   // The backend represents a return to SHOW as END plus return_step_id.
   if (params.return_step_id || params.open_end) return false;
   let handle = 'ok';
@@ -139,7 +133,7 @@ export function reachesWiredEnd(steps, currentIndex, outcome) {
     }
   }
   if (Array.isArray(params.ui_disconnected_outputs) && params.ui_disconnected_outputs.includes(handle)) return false;
-  return target === FLOW_END || (!target && index === steps.length - 1);
+  return target === FLOW_END || (!target && currentIndex === steps.length - 1);
 }
 
 function resolveAdGuestSequence(steps, adIndex) {

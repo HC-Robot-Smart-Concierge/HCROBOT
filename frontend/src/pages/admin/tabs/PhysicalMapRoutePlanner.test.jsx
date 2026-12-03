@@ -96,9 +96,4 @@ describe('Workflow route setup on a physical map', () => {
     expect(html).toContain('Tạo và lưu workflow có bước Đi theo tuyến để gán tuyến tại đây.');
     expect(html).toContain('map_a');
   });
-  it('keeps the embedded builder map focused on its already-selected workflow step', () => {
-    const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
-      onDraftChange={() => {}} onRouteSaved={() => {}} />);
-    expect(html).not.toContain('aria-label="Workflow cần cấu hình tuyến"');
-  });
 });

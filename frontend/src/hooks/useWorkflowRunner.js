@@ -34,6 +34,8 @@ export function useWorkflowRunner({
   waitForSpeechEnd = () => false,
   beforeFeedbackAdvance = () => false,
   shouldAnnounceFeedbackPrompt = () => true,
+  canRunFeedback = () => true,
+  onWorkflowEnd,
 }) {
   const [activeWorkflow, setActiveWorkflow] = useState(null);
   const [isWorkflowRunning, setIsWorkflowRunning] = useState(false);
@@ -121,6 +123,7 @@ export function useWorkflowRunner({
         setCurrentStepIndex(nextIdx);
         setStepRun((n) => n + 1);
       } else {
+        onWorkflowEnd?.(workflowId, list, index, outcome);
         stopWorkflow();
       }
     };
@@ -298,6 +301,10 @@ export function useWorkflowRunner({
     feedbackSubmittingRef.current = false;
 
     const isFeedbackStep = isFeedbackWorkflowStep(activeStep);
+    if (isFeedbackStep && !canRunFeedback(activeStep, activeWorkflow)) {
+      finishStep({ type: OUTCOME.DONE });
+      return;
+    }
     if (!isFeedbackStep) {
       savedFeedbackFromShowRef.current = null;
       setFeedbackState(null);

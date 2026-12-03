@@ -1,0 +1,3 @@
+{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 0, "round_index": 0, "at": 1796280960.9095736}
+{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 140, "round_index": 0, "at": 1796280963.9385886}
+{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 140, "round_index": 0, "at": 1796280967.7325306}

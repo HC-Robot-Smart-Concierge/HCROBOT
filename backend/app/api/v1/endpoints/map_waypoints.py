@@ -1,23 +1,35 @@
 """Waypoints and functional zones CRUD routes plus zone conflict validation helpers."""
 
+import asyncio
 from typing import List, Optional
+
+import yaml
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.repositories import MapRepository, WorkflowRepository, get_map_repository
-from app.repositories.map_repository import LEGACY_MAP_ALIASES, LEGACY_MAP_ID
+from app.repositories.map_repository import LEGACY_MAP_ALIASES, LEGACY_MAP_ID, room_waypoint_id
 from app.schemas.map import Waypoint, ZoneSchema
 from app.schemas.workflow import WorkflowRoute
 from app.services.physical_route_geometry import lock_route_geometry, route_keepout_overlap
+from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
+from app.services.room_waypoint import ROOM_OFFSET_M, find_room_stop
 from app.services.zone_geometry import point_in_zone, zone_points
 
 from .map_world_sync import ensure_default_zones
+from .map_escort import destination_name, guidance_point
 
 router = APIRouter()
 
 # Vung khong duoc co endpoint ben trong (cung luat voi Web: physicalMapZones.js).
 # NO_STOP: robot chi duoc di ngang qua, moi endpoint deu la cho dung => cam moi loai endpoint.
 NO_ENDPOINT_ZONE_TYPES = ("KEEP_OUT", "NO_STOP")
+
+
+class SavedZone(ZoneSchema):
+    room_waypoint_id: Optional[str] = None
+    waypoint: Optional[Waypoint] = None
+    waypoint_message: Optional[str] = None
 
 
 def is_point_in_zone(px: float, py: float, z) -> bool:
@@ -111,18 +123,43 @@ async def _save_waypoint(
     return _waypoint_out(saved)
 
 
-async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository) -> ZoneSchema:
-    conflict = await _zone_endpoint_conflict(zone, repo)
-    if conflict:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=conflict)
+async def _room_waypoint(zone_id: str, zone: ZoneSchema, repo: MapRepository):
+    point_id = room_waypoint_id(zone_id)
+    if not zone.map_id:
+        return None, "Phòng chưa gắn với bản đồ vật lý."
+    await lock_route_geometry(repo.db, zone.map_id)
+    points = await repo.list_waypoints(zone.map_id)
+    if any(p.id != point_id and guidance_point(p, zone.map_id)
+           and destination_name(p.name) == destination_name(zone.name) for p in points):
+        return None, "Đã có endpoint riêng cùng tên trên bản đồ."
+    try:
+        map_name = ros2_runtime_service.normalize_map_name(zone.map_id)
+        if map_name != zone.map_id:
+            raise ValueError("Invalid physical map ID")
+        zones = await repo.list_zones(zone.map_id)
+        point = await asyncio.to_thread(find_room_stop, zone.model_copy(update={"id": zone_id}), zones,
+                                        ros2_runtime_service.maps_dir / f"{map_name}.yaml")
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError, Ros2RuntimeError):
+        return None, "Chưa đọc được bản đồ để đặt endpoint."
+    if point is None:
+        return None, f"Chưa có chỗ dừng hợp lệ cách mép phòng {round(ROOM_OFFSET_M * 100)} cm."
+    return Waypoint(id=point_id, name=zone.name, type="WAYPOINT", x=point.x, y=point.y, yaw=point.yaw,
+                    floor=zone.floor, map_id=zone.map_id), None
 
-    if (zone.type or 'KEEP_OUT') == 'KEEP_OUT':
+
+async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository) -> SavedZone:
+    zone_type = zone.type or 'KEEP_OUT'
+    if zone_type in NO_ENDPOINT_ZONE_TYPES:
         existing = await repo.get_zone_by_id(zone_id)
         stored_map = (existing.map_id if existing else None) or LEGACY_MAP_ID
         map_id = zone.map_id or stored_map
         if map_id in LEGACY_MAP_ALIASES:
             map_id = LEGACY_MAP_ID
         await lock_route_geometry(repo.db, map_id)
+        conflict = await _zone_endpoint_conflict(zone, repo)
+        if conflict:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=conflict)
+    if zone_type == 'KEEP_OUT':
         if stored_map in LEGACY_MAP_ALIASES:
             stored_map = LEGACY_MAP_ID
         if not (existing and stored_map == map_id and (existing.type or 'KEEP_OUT') == 'KEEP_OUT'
@@ -135,6 +172,16 @@ async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository)
                         f'Vùng cấm “{zone.name}” chạm {overlap} của tuyến “{workflow.name}”. '
                         'Hãy chỉnh vị trí vùng hoặc sửa tuyến trước.'))
 
+    waypoint = waypoint_message = None
+    if zone.type == "ROOM":
+        if not zone.name.strip():
+            raise HTTPException(status_code=422, detail="Nhập tên phòng trước khi lưu.")
+        room_map = zone.map_id
+        if not room_map:
+            existing_room = await repo.get_zone_by_id(zone_id)
+            room_map = existing_room.map_id if existing_room else None
+        zone = zone.model_copy(update={"name": zone.name.strip(), "map_id": room_map})
+        waypoint, waypoint_message = await _room_waypoint(zone_id, zone, repo)
     saved = await repo.save_or_update_zone(
         id=zone_id,
         name=zone.name,
@@ -149,8 +196,11 @@ async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository)
         floor=zone.floor,
         description=zone.description,
         map_id=zone.map_id,
+        room_waypoint=waypoint.model_dump(exclude={"id"}) if waypoint else None,
     )
-    return _zone_out(saved)
+    return SavedZone(**_zone_out(saved).model_dump(),
+                     room_waypoint_id=room_waypoint_id(zone_id) if zone.type == "ROOM" else None,
+                     waypoint=waypoint, waypoint_message=waypoint_message)
 
 
 @router.get("/waypoints", response_model=List[Waypoint], summary="Lấy danh sách các điểm Waypoints / Endpoints")
@@ -191,12 +241,12 @@ async def get_zones(map_id: Optional[str] = None, repo: MapRepository = Depends(
     return [_zone_out(z) for z in zones]
 
 
-@router.post("/zones", response_model=ZoneSchema, summary="Tạo mới hoặc cập nhật Vùng Chức Năng (Zone)")
+@router.post("/zones", response_model=SavedZone, summary="Tạo mới hoặc cập nhật Vùng Chức Năng (Zone)")
 async def save_zone(zone: ZoneSchema, repo: MapRepository = Depends(get_map_repository)):
     return await _save_zone_record(zone.id, zone, repo)
 
 
-@router.put("/zones/{zone_id}", response_model=ZoneSchema, summary="Cập nhật Vùng Chức Năng theo ID")
+@router.put("/zones/{zone_id}", response_model=SavedZone, summary="Cập nhật Vùng Chức Năng theo ID")
 async def update_zone(zone_id: str, zone: ZoneSchema, repo: MapRepository = Depends(get_map_repository)):
     existing = await repo.get_zone_by_id(zone_id)
     if not existing:
@@ -206,7 +256,10 @@ async def update_zone(zone_id: str, zone: ZoneSchema, repo: MapRepository = Depe
 
 @router.delete("/zones/{zone_id}", summary="Xóa Vùng Chức Năng")
 async def delete_zone(zone_id: str, repo: MapRepository = Depends(get_map_repository)):
+    zone = await repo.get_zone_by_id(zone_id)
+    if zone and zone.type == "ROOM" and zone.map_id:
+        await lock_route_geometry(repo.db, zone.map_id)
     deleted = await repo.delete_zone(zone_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Vùng Chức Năng")
-    return {"status": "SUCCESS", "message": f"Đã xóa vùng {zone_id}"}
+    return {"status": "SUCCESS", "message": f"Đã xóa vùng {zone_id}", "room_waypoint_id": room_waypoint_id(zone_id)}

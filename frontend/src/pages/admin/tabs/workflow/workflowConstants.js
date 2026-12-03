@@ -126,8 +126,8 @@ export const OTTO_STEP_TYPES = [
   {
     type: 'FOLLOW_ROUTE',
     label: 'Đi theo tuyến (FOLLOW_ROUTE)',
-    desc: 'Chọn tuyến đường đã lưu trên Physical Map; có thể lặp riêng tuyến này',
-    defaultParams: { route_id: '', repeat_count: 1 },
+    desc: 'Chạy tuyến đã gán cho bản đồ của lượt chạy',
+    defaultParams: {},
   },
   {
     type: 'WAIT', label: 'Chờ (WAIT)', desc: 'Dừng tại điểm hiện tại trong thời gian cấu hình',

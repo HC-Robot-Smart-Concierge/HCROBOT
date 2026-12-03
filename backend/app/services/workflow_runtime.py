@@ -21,7 +21,7 @@ from app.services.workflow_guest_hold import (
     status_payload,
 )
 from app.services.workflow_plan import physical_plan
-from app.services.workflow_routes import current_route_snapshot, unconfigured_route_steps
+from app.services.workflow_routes import current_route_snapshot, has_map_bindings, unconfigured_route_steps
 from app.services.workflow_schedule import ZONE_OFFSETS
 
 logger = logging.getLogger(__name__)
@@ -103,8 +103,12 @@ class WorkflowRuntime:
         self.control_task = None
         self.battery_task = None
 
-    async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None, *, run_id=None, local_only=False):
-        plan = await physical_plan(workflow, repo)
+    async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None, *, run_id=None, local_only=False, map_id=None):
+        if not map_id and has_map_bindings(workflow.steps or []):
+            map_id = await self.localized_map()
+            if not map_id:
+                raise ValueError("Chưa xác định được bản đồ đang định vị. Chạy từ Physical Map sau khi định vị Nav2.")
+        plan = await physical_plan(workflow, repo, map_id=map_id)
         from app.repositories.map_repository import MapRepository
         from app.services.physical_route_geometry import validate_run_routes
         from app.services.zone_geometry import point_in_zone
@@ -420,7 +424,8 @@ class WorkflowRuntime:
                 try:
                     slot = due_slot(workflow, datetime.now(timezone.utc))
                     if slot:
-                        await self.enqueue(workflow, repo, slot=slot)
+                        config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
+                        await self.enqueue(workflow, repo, robot_id=config.robot_id, slot=slot)
                 except ValueError as exc:
                     logger.warning('Invalid scheduled workflow %s: %s', workflow.id, exc)
             for status, error in (('PENDING', NO_WORKER_ERROR), (LOCAL_PENDING, NO_LOCAL_WORKER_ERROR)):

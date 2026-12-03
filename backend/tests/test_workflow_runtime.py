@@ -70,6 +70,32 @@ async def enqueue(runtime, slot=None):
 
 
 @pytest.mark.asyncio
+async def test_scheduled_run_snapshots_the_localized_maps_route(runtime, monkeypatch):
+    geometry = Mock()
+    monkeypatch.setattr('app.services.physical_route_geometry.validate_run_routes', geometry)
+    monkeypatch.setattr(runtime, 'localized_map', AsyncMock(return_value='map_b'))
+    async with runtime.sessions() as db:
+        repo = WorkflowRepository(db)
+        bindings = {}
+        for map_id, count in [('map_a', 1), ('map_b', 3)]:
+            route_id = f'route-{map_id}'
+            db.add(RobotWorkflow(id=route_id, name=route_id, is_active=True, trigger_type='MANUAL',
+                                 steps=[], execution_config={'route': {'map_id': map_id, 'points': [
+                                     {'id': 'a', 'name': 'Start', 'x': 1, 'y': 2},
+                                     {'id': 'b', 'name': 'End', 'x': 2, 'y': 2},
+                                 ]}}))
+            bindings[map_id] = {'route_id': route_id, 'repeat_count': count}
+        wf = await repo.get_by_id('patrol')
+        wf.steps = [{'step_id': 'follow', 'type': 'FOLLOW_ROUTE', 'params': {'route_bindings': bindings}}]
+        await db.commit()
+        result = await runtime.enqueue(wf, repo, slot='patrol:scheduled')
+        saved = await db.get(WorkflowRun, result['id'])
+        assert saved.payload['map_id'] == 'map_b'
+        assert len(saved.payload['steps']) == 6
+        assert geometry.call_args.args[1] == 'map_b'
+
+
+@pytest.mark.asyncio
 async def test_escort_confirmation_id_reserves_robot_once(runtime):
     run_id = 'GUIDE-one-confirmation'
     async with runtime.sessions() as db:

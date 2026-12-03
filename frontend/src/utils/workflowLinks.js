@@ -43,13 +43,25 @@ export function linkFields(workflow, stepId) {
   const unwired = ended && isOutputDisconnected(step, 'ok') && lane !== 'guest';
   const allowUnwired = (!drives && lane !== 'guest') || (unwired && !open);
   const waitsForGuest = wf.execution_config.execution_mode !== 'ROBOT' && isGuestWaitingAd(step, wf.steps);
-  return [{
+  const fields = [{
     key: 'next', label: waitsForGuest ? 'Sau bước này · Khi có khách' : 'Sau bước này',
     value: open ? LINK_OPEN : unwired ? LINK_UNWIRED : step.params.next_step_id,
     options: [...targets, { value: FLOW_END, label: END_LABELS[lane] || 'Kết thúc' },
       ...(allowUnwired ? [{ value: LINK_UNWIRED, label: 'Chưa nối' }] : []),
       ...(drives ? [{ value: LINK_OPEN, label: 'Không nối Kết thúc (chạy hoài)' }] : [])],
   }];
+  if (step.type === 'COMMUNICATE') {
+    const next = wf.steps.find((target) => target.step_id === step.params.next_step_id);
+    fields[0].label = !next || next.type === 'FEEDBACK' ? 'Dịch vụ liên quan tới phòng' : 'Sau lời chào';
+    fields.push({
+      key: 'skip-feedback', label: 'Quay lại sau lời chào',
+      value: step.params.skip_feedback_next_step_id || LINK_NONE,
+      options: [...targets.filter((target) => wf.steps.find((item) => item.step_id === target.value)?.type !== 'FEEDBACK'),
+        { value: FLOW_END, label: END_LABELS[lane] || 'Kết thúc' },
+        { value: LINK_NONE, label: 'Chưa nối' }],
+    });
+  }
+  return fields;
 }
 
 /** Apply a choice made in the panel exactly as if the wire were drawn or deleted. */
@@ -60,6 +72,7 @@ export function setLink(workflow, stepId, key, value) {
     return entry ? disconnect(workflow, entry) : workflow;
   }
   const edge = { source: stepId, sourceHandle: key === 'next' ? 'ok' : key };
+  if (key === 'skip-feedback' && value === LINK_NONE) return disconnect(workflow, edge);
   if (value === LINK_UNWIRED) return disconnect(workflow, edge);
   // Not drawn as a wire: an ad that loops and a talk that ends simply have no wire to End.
   const lane = laneMap(explicitLinks(workflow))[stepId];

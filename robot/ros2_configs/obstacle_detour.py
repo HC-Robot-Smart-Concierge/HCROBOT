@@ -25,16 +25,19 @@ SONAR_ESCAPE_M = 0.07       # a close echo is never crossed, only left behind
 SONAR_RADIUS_M = HALF_WIDTH_M + COLLISION_MARGIN_M
 SONAR_NEAR_COST = 60        # inside the turning circle of an echo: avoid when there is room
 SONAR_HALF_CONE = math.radians(15)
-SONAR_RESUME_MARGIN_CM = 5.0
+FRONT_RESUME_MARGIN_CM = 2.0
 
 
-def sonar_front_blocked(snapshot):
-    """The front sonar is inside the Pi's brake distance. Unknown readings leave it to LiDAR."""
+def front_obstacle_blocked(snapshot, lidar_front_cm=None):
+    """Test only the front clearance before retrying forward motion."""
     if not isinstance(snapshot, dict):
         return False
     distance = (snapshot.get('sonar') or {}).get('front')
     limit = (snapshot.get('thresholds') or {}).get('forward')
-    return distance is not None and limit is not None and distance <= limit + SONAR_RESUME_MARGIN_CM
+    if limit is None:
+        return False
+    return any(gap is not None and gap <= limit + FRONT_RESUME_MARGIN_CM
+               for gap in (distance, lidar_front_cm))
 
 
 def sonar_discs(snapshot, pose):

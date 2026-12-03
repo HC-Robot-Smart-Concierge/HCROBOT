@@ -15,7 +15,7 @@ CANCEL_SETTLE_SEC = 1.0
 # A DONE written for the previous hold is cleared by the backend within about a second.
 IGNORE_DONE_SEC = 2.0
 FACE_MAX_GAP_SEC = 1.0
-# The robot leaves this long after the last sight of the person it was talking to.
+# Departure delay after closing a session or losing sight without a screen renewal.
 FACE_LEAVE_SEC = 10.0
 
 
@@ -157,8 +157,8 @@ class GuestHoldMixin:
     def _hold_for_guest(self, cause):
         """Stand still for a guest. Cancel and lease checks still apply.
 
-        Once a face was seen, the robot leaves 10 s after the face is gone (or after the talk
-        ends). If none was seen, or the camera feed dies, the screen's renewals decide.
+        While the screen renews the hold, the absence of a face cannot release it.
+        Camera and timeout checks are fallbacks when there is no live screen renewal.
         """
         limit = self.parallel.get('max_hold_sec', 600)
         idle = self.parallel.get('no_interaction_sec', 20)
@@ -174,20 +174,22 @@ class GuestHoldMixin:
             now = time.monotonic()
             elapsed = now - started
             face_seen = face_seen or (self.last_face_at is not None and self.last_face_at >= started)
-            if elapsed >= limit:
-                return f'Hết thời gian giữ tối đa {limit} giây'
             if done_at is None and self.last_control.get('guest_done') and elapsed >= IGNORE_DONE_SEC:
                 done_at = now
             if done_at is not None:
                 if now - done_at >= (FACE_LEAVE_SEC if face_seen else 0):
                     return 'Kết thúc trò chuyện'
                 continue
+            renewed = self.last_control.get('guest_hold_until')
+            wall_now = time.time()
+            if isinstance(renewed, (int, float)) and not isinstance(renewed, bool) and renewed > wall_now:
+                continue
+            if elapsed >= limit:
+                return f'Hết thời gian giữ tối đa {limit} giây'
             vision_live = self.last_vision_at is not None and now - self.last_vision_at <= 2 * FACE_MAX_GAP_SEC
             if face_seen and vision_live:
                 if now - self.last_face_at >= FACE_LEAVE_SEC:
                     return f'{FACE_LEAVE_SEC:.0f} giây không còn thấy khuôn mặt'
                 continue
-            renewed = self.last_control.get('guest_hold_until')
-            renewed = renewed if isinstance(renewed, (int, float)) and not isinstance(renewed, bool) else 0
-            if time.time() >= max(first_deadline, renewed):
+            if wall_now >= first_deadline:
                 return f'Hết {idle} giây không tương tác'

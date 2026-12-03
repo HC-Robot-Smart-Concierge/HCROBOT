@@ -3,10 +3,20 @@ import { appendStep, connect, enableParallel, END_NODE, repairLinks, START, work
 import { executionConfig, executionError, executionSummary, isChargerMove } from '../workflowExecution';
 import { canAdvanceWorkflowStep, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex } from '../workflowFlow';
 import { linkFields, setLink } from '../workflowLinks';
-import { guestTalkEndIntent, guestTalkExit } from '../workflowParallelRun';
+import { guestReturnStepId, guestTalkEndIntent, guestTalkExit } from '../workflowParallelRun';
 import { laneMembers } from '../workflowLanes';
+import { appendFollowUpQuestion } from '../robotFeedbackFlow';
 
 describe('Workflow execution settings', () => {
+  it('asks if the guest needs anything else once after announcing a request', () => {
+    const receipt = 'Dạ em đã gửi yêu cầu. Nếu cần hỗ trợ, quý khách có thể gọi lễ tân.';
+    const message = appendFollowUpQuestion(receipt);
+    expect(message).toBe(`${receipt} Quý khách có cần em hỗ trợ gì thêm không ạ?`);
+    expect(appendFollowUpQuestion(message)).toBe(message);
+    const english = 'Your request has been sent. Do you need any further assistance?';
+    expect(appendFollowUpQuestion(english, true)).toBe(english);
+  });
+
   it('updates the next-step field and waits for a guest when an ad is wired to a greeting', () => {
     const steps = [
       { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'SERVICES_GRID', timeout: 10, next_step_id: 'END' } },
@@ -188,30 +198,48 @@ it('saving a real-robot workflow keeps the low-battery branch and charger step (
   expect(executionError({ ...wf, steps: [{ step_id: 'm', type: 'MOVE', params: { target_x: 1, target_y: 2 } }] }, { forSave: true })).toMatch('gắn map');
 });
 
-it('uses a single conversation by default and supports separately linked feedback and farewell', () => {
+it('labels the service condition on the feedback wire and keeps the optional return wire', () => {
   const route = { step_id: 'route', type: 'FOLLOW_ROUTE', params: {} };
   const createStep = (type, { title }) => ({ type, title, step_id: type, params: {} });
   const workflow = enableParallel({ steps: [route] }, createStep);
   const getSteps = (lane) => laneMembers(workflow)[lane].map((id) => workflow.steps.find((step) => step.step_id === id));
   expect(getSteps('robot').map((step) => step.type)).toEqual(['FOLLOW_ROUTE']);
   expect(getSteps('screen').map((step) => step.type)).toEqual(['SHOW']);
-  expect(getSteps('guest').map((step) => step.type)).toEqual(['GREET', 'COMMUNICATE']);
-
-  getSteps('guest')[1].params.next_step_id = 'rate';
-  workflow.steps.push(
-    { step_id: 'rate', type: 'FEEDBACK', params: { next_step_id: 'bye' } },
-    { step_id: 'bye', type: 'SPEAK', params: { speech_text: 'Tạm biệt', next_step_id: 'END' } },
-  );
-  const guestSteps = getSteps('guest');
-  expect(guestSteps.map((step) => step.type)).toEqual(['GREET', 'COMMUNICATE', 'FEEDBACK', 'SPEAK']);
-
-  const take = (utterance, interacted) => guestTalkExit(guestSteps, 1, guestTalkEndIntent(utterance), interacted);
-  expect(take('Cảm ơn, không cần gì thêm ạ.', true).speech).toBe('invite');
-  expect(resolveNextStepIndex(guestSteps, 1, take('Xong rồi', true).outcome)).toBe(2);
-  expect(resolveNextStepIndex(guestSteps, 2)).toBe(3);
-  expect(resolveNextStepIndex(guestSteps, 1, take('Tạm biệt', true).outcome)).toBe(3);
-  expect(resolveNextStepIndex(guestSteps, 1, take('Xong rồi', false).outcome)).toBe(3);
+  expect(getSteps('guest').map((step) => step.type)).toEqual(['GREET', 'COMMUNICATE', 'FEEDBACK']);
+  expect(workflowToGraph(workflow).edges).toEqual(expect.arrayContaining([
+    expect.objectContaining({ source: 'COMMUNICATE', target: 'FEEDBACK', label: 'Dịch vụ liên quan tới phòng' }),
+    expect.objectContaining({ source: 'COMMUNICATE', target: 'SHOW', label: 'Quay lại' }),
+    expect.objectContaining({ source: 'FEEDBACK', target: 'SHOW' }),
+  ]));
+  const index = workflow.steps.findIndex((step) => step.type === 'COMMUNICATE');
+  for (const utterance of ['Cảm ơn em nhé', 'Dạ thôi ạ', 'Tạm biệt']) {
+    const intent = guestTalkEndIntent(utterance);
+    expect(intent).toBeTruthy();
+    const eligible = guestTalkExit(workflow.steps, index, intent, true);
+    const infoOnly = guestTalkExit(workflow.steps, index, intent, false);
+    expect(workflow.steps[resolveNextStepIndex(workflow.steps, index, eligible.outcome)].type).toBe('FEEDBACK');
+    expect(workflow.steps[resolveNextStepIndex(workflow.steps, index, infoOnly.outcome)].type).toBe('SHOW');
+    expect(infoOnly.speech).toBe('goodbye');
+  }
+  expect(guestTalkExit(workflow.steps, index, 'idle', true).outcome.type).toBe(OUTCOME.SKIP_FEEDBACK);
   expect(guestTalkEndIntent('Cảm ơn, cho hỏi bể bơi ở đâu?')).toBeNull();
+
+  const noReturn = setLink(workflow, 'COMMUNICATE', 'skip-feedback', '');
+  const goodbye = guestTalkExit(noReturn.steps, index, 'leave', false);
+  expect(goodbye.speech).toBe('goodbye');
+  expect(resolveNextStepIndex(noReturn.steps, index, goodbye.outcome)).toBe(-1);
+  expect(workflowToGraph(noReturn).edges).not.toContainEqual(expect.objectContaining({
+    source: 'COMMUNICATE', sourceHandle: 'skip-feedback',
+  }));
+});
+
+it('resumes the screen node selected by the actual guest branch', () => {
+  const talk = { type: 'COMMUNICATE', params: {
+    next_step_id: 'rate', skip_feedback_next_step_id: 'END', skip_feedback_return_step_id: 'ads',
+  } };
+  const feedback = { step_id: 'rate', type: 'FEEDBACK', params: { next_step_id: 'END', return_step_id: 'welcome' } };
+  expect(guestReturnStepId([talk, feedback], 0, { type: OUTCOME.SKIP_FEEDBACK })).toBe('ads');
+  expect(guestReturnStepId([talk, feedback], 1, { type: OUTCOME.DONE })).toBe('welcome');
 });
 
 it('keeps standalone step links when there is no feedback to bypass', () => {

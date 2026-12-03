@@ -94,7 +94,7 @@ def executor_methods(clock):
     tree = ast.parse(source.read_text(encoding='utf-8'))
     executor = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Executor')
     methods = [node for node in executor.body if isinstance(node, ast.FunctionDef) and node.name in (
-        '_follow_drawn_route', '_wait_drawn_path_clear', '_wait_point_free', 'run_route_laps', 'on_collision_wait_cancel', 'spin_checked',
+        '_follow_drawn_route', '_wait_route_front_clear', '_wait_point_free', 'run_route_laps', 'on_collision_wait_cancel', 'spin_checked',
     )]
     scope = dict(globals(), time=SimpleNamespace(monotonic=clock),
                  GoalStatus=SimpleNamespace(STATUS_SUCCEEDED=4, STATUS_CANCELED=5),
@@ -155,8 +155,9 @@ def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_
     assert completed[-1] == len(steps) - 1
 
 
-@pytest.mark.parametrize('blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, outage_until, outage_reason', [
+@pytest.mark.parametrize('blocked_for, stopped_at, front_sensor_blocked, costmap_resumes_at, outage_until, outage_reason', [
     (6, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (45, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
     (300, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
     (300, 75, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
     (75, None, False, 0, 0, LIDAR_UNAVAILABLE_REASON),
@@ -166,7 +167,7 @@ def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_
     (300, 75, True, 0, 90, LIDAR_UNAVAILABLE_REASON),
 ])
 def test_wait_for_obstacle_clear_and_resume_same_route(
-    blocked_for, stopped_at, visible_in_costmap, costmap_resumes_at, outage_until, outage_reason, monkeypatch,
+    blocked_for, stopped_at, front_sensor_blocked, costmap_resumes_at, outage_until, outage_reason, monkeypatch,
 ):
     steps = [{'params': point} for point in pts((0, 0), (.75, 0), last_yaw=0)]
     samples = densify(route_pose_targets(steps))
@@ -174,7 +175,8 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
     sent_at = []
     driving = False
     scope = executor_methods(lambda: now)
-    scope['goal_cell_allowed'] = lambda *_: not (visible_in_costmap and sent_at and now < 100 + blocked_for)
+    # A lingering costmap cell at the side must not veto the attempt once the front clears.
+    scope['goal_cell_allowed'] = lambda *_: not sent_at
 
     def spin():
         nonlocal now, robot_index
@@ -210,12 +212,13 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
     worker.spin_checked = lambda **kwargs: scope['spin_checked'](worker, **kwargs)
     monkeypatch.setattr(detour_module, 'time', SimpleNamespace(monotonic=lambda: now))
     worker.detour_at, worker.detour_tried = None, False
-    worker._sonar_front_blocked = lambda: False
+    worker._front_obstacle_blocked = lambda: front_sensor_blocked and now < 100 + blocked_for
+    worker._try_turn_escape = Mock()
     worker._keep_sonar_alive = Mock()
     worker._drive_detour = Mock(return_value=None)  # no way round: keep waiting
     for name in ('_mark_blocked', '_clear_blocked', '_wait_or_detour'):
         setattr(worker, name, getattr(detour_module.ObstacleDetourMixin, name).__get__(worker))
-    worker._wait_drawn_path_clear = lambda *args: scope['_wait_drawn_path_clear'](worker, *args)
+    worker._wait_route_front_clear = lambda until: scope['_wait_route_front_clear'](worker, until)
 
     if stopped_at is not None:
         with pytest.raises(RuntimeError, match='yêu cầu dừng'):
@@ -228,14 +231,14 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
         resumed_at = 100 + max(blocked_for, costmap_resumes_at, sensor_ready_at)
         # After a detour attempt found no way, the costmap is confirmed again for up to 1 s.
         assert resumed_at <= sent_at[-1] <= resumed_at + worker._drive_detour.called
-        if visible_in_costmap:
+        if front_sensor_blocked:
             assert len(sent_at) == 2 and sent_at[0] == 100
         else:
             assert len(sent_at) > 2
         assert robot_index == len(samples) - 1
     assert [call.args[0] for call in worker.emit.call_args_list].count('STEP_RETRY') == 1 + bool(outage_until)
     assert not worker.route_collision_waiting
-    assert worker._drive_detour.called == (blocked_for > 20 and outage_until < 75)
+    assert worker._drive_detour.called == (blocked_for > 60 and outage_until < 75)
 
 
 @pytest.mark.parametrize('waiting_for_path, reason', [

@@ -1,20 +1,48 @@
 """Workflow-first setup: save a template, then assign map parameters to its steps."""
 from copy import deepcopy
 from datetime import datetime, timezone
+import math
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 from app.api.v1.endpoints import map_waypoints, workflows
 from app.api.v1.endpoints.workflows import router, get_workflow_repository
-from app.models.workflow import RobotWorkflow
-from app.repositories import get_map_repository
+from app.models.map import EndpointGroup, EndpointGroupMember
+from app.models.workflow import RobotWaypoint, RobotWorkflow, RobotZone
+from app.repositories import MapRepository, get_map_repository
+from app.schemas.map import ZoneSchema
 from app.services import physical_route_geometry
 from app.services.hardware.ros2_map_utils import build_speed_pixels
 from app.services.hardware.ros2_runtime_service import ros2_runtime_service
 from app.services.workflow_runtime import due_slot
+from app.services.workflow_plan import physical_plan
+from app.services.zone_geometry import distance_to_polygon, zone_points
+from app.schemas.workflow import WorkflowParallelConfig
+from app.services.workflow_lanes import split_lanes
+
+
+def test_split_keeps_both_guest_return_wires():
+    steps = [
+        {"step_id": "drive", "type": "FOLLOW_ROUTE", "params": {"next_step_id": "END"}},
+        {"step_id": "ads", "type": "SHOW", "params": {"next_step_id": "welcome"}},
+        {"step_id": "welcome", "type": "SHOW", "params": {"next_step_id": "END"}},
+        {"step_id": "talk", "type": "COMMUNICATE", "params": {
+            "next_step_id": "rate", "skip_feedback_next_step_id": "ads",
+        }},
+        {"step_id": "rate", "type": "FEEDBACK", "params": {"next_step_id": "welcome"}},
+    ]
+    config = WorkflowParallelConfig(enabled=True, screen_step_id="ads", guest_step_id="talk")
+    talk, feedback = split_lanes(steps, config)["guest"]
+    assert talk["params"]["next_step_id"] == "rate"
+    assert talk["params"]["skip_feedback_next_step_id"] == "END"
+    assert talk["params"]["skip_feedback_return_step_id"] == "ads"
+    assert feedback["params"]["next_step_id"] == "END"
+    assert feedback["params"]["return_step_id"] == "welcome"
 
 
 def test_speed_mask_covers_legacy_zones_and_keeps_strictest_limit():
@@ -89,8 +117,8 @@ async def test_enable_before_binding_routes_and_wait_to_run(setup):
             'route_id': 'route-a', 'map_id': 'map_a', 'expected_route_id': None})
         assert first.status_code == 200, first.text
         body = first.json()
-        assert body['steps'][0]['params'] == {'repeat_count': 2, 'next_step_id': 'pause',
-                                              'route_id': 'route-a', 'map_id': 'map_a'}
+        assert body['steps'][0]['params'] == {'next_step_id': 'pause', 'route_bindings': {
+            'map_a': {'route_id': 'route-a', 'repeat_count': 2, 'repeat_forever': False}}}
         assert body['steps'][1] == template()['steps'][1]
         assert body['steps'][2] == template()['steps'][2]
         assert body['execution_config']['repeat_count'] == 3
@@ -108,7 +136,7 @@ async def test_enable_before_binding_routes_and_wait_to_run(setup):
         updated = await client.put('/workflows/template/steps/outbound/route',
                                    json={**binding, 'repeat_count': 4})
         assert updated.status_code == 200, updated.text
-        assert updated.json()['steps'][0]['params']['repeat_count'] == 4
+        assert updated.json()['steps'][0]['params']['route_bindings']['map_a']['repeat_count'] == 4
         assert updated.json()['execution_config']['repeat_count'] == 3
 
         second = await client.put('/workflows/template/steps/return/route', json={
@@ -132,19 +160,43 @@ async def test_binding_rejects_wrong_map_wrong_step_and_stale_assignment(setup):
         data = {'route_id': 'route-a', 'map_id': 'map_a', 'expected_route_id': None}
         assert (await client.put('/workflows/template/steps/outbound/route', json=data)).status_code == 200
         assert (await client.put('/workflows/template/steps/outbound/route', json=data)).status_code == 409
-        assert repo.items['template'].steps[0]['params']['route_id'] == 'route-a'
+        assert repo.items['template'].steps[0]['params']['route_bindings']['map_a']['route_id'] == 'route-a'
 
 
 @pytest.mark.asyncio
-async def test_complete_physical_workflow_cannot_span_two_maps(setup):
+async def test_maps_have_independent_routes_and_cannot_mix_in_one_run(setup):
     app, repo = setup
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
-        await client.post('/workflows', json=template())
-        await client.put('/workflows/template/steps/outbound/route', json={'route_id': 'route-a', 'map_id': 'map_a'})
-        before = deepcopy(repo.items['template'].steps)
-        response = await client.put('/workflows/template/steps/return/route', json={'route_id': 'route-b', 'map_id': 'map_b'})
-        assert response.status_code == 422
-        assert repo.items['template'].steps == before
+        data = template()
+        data['is_active'] = True
+        data['steps'][0]['params']['route_id'] = 'route-a'  # legacy steps may omit map_id
+        assert (await client.post('/workflows', json=data)).status_code == 200
+        for step_id, map_id, route_id, count in [
+            ('return', 'map_b', 'route-b', 1),
+            ('outbound', 'map_b', 'route-b', 4),
+            ('return', 'map_a', 'route-a', 1),
+        ]:
+            result = await client.put(f'/workflows/template/steps/{step_id}/route', json={
+                'map_id': map_id, 'route_id': route_id, 'repeat_count': count, 'expected_route_id': None})
+            assert result.status_code == 200, result.text
+            if step_id == 'return' and map_id == 'map_b':
+                for partial_map in ('map_a', 'map_b'):
+                    with pytest.raises(ValueError, match=partial_map):
+                        await physical_plan(repo.items['template'], repo, map_id=partial_map)
+        for map_id, route_id, steps in [('map_a', 'route-a', 7), ('map_b', 'route-b', 11)]:
+            plan = await physical_plan(repo.items['template'], repo, map_id=map_id)
+            assert plan['map_id'] == map_id and len(plan['steps']) == steps
+            assert {step['params']['source_route_id'] for step in plan['steps'] if step['type'] == 'MOVE'} == {route_id}
+        with pytest.raises(ValueError, match='map_c'):
+            await physical_plan(repo.items['template'], repo, map_id='map_c')
+
+        stale = deepcopy(data['steps'])
+        stale[0]['title'] = 'Renamed in Studio'
+        result = await client.put('/workflows/template', json={'steps': stale})
+        assert result.status_code == 200, result.text
+        saved = result.json()['steps'][0]
+        assert saved['title'] == 'Renamed in Studio'
+        assert saved['params']['route_bindings']['map_b']['repeat_count'] == 4
 
 
 @pytest.mark.asyncio
@@ -212,3 +264,72 @@ async def test_route_and_keepout_saves_reject_conflicts_in_both_directions(setup
         cover_leg = await client.post('/map/zones', json=zone)
         assert cover_leg.status_code == 409 and 'chặng 1–2' in cover_leg.json()['detail']
         map_repo.save_or_update_zone.assert_not_awaited()
+
+
+class AsyncMapSession:
+    def __init__(self, session):
+        self.session = session
+
+    def get_bind(self):
+        return self.session.get_bind()
+
+    def add(self, row):
+        self.session.add(row)
+
+    async def execute(self, stmt):
+        return self.session.execute(stmt)
+
+    async def delete(self, row):
+        self.session.delete(row)
+
+    async def commit(self):
+        self.session.commit()
+
+    async def refresh(self, row):
+        self.session.refresh(row)
+
+
+@pytest.mark.asyncio
+async def test_room_stop_is_saved_with_room_and_keeps_the_same_id_on_edits(tmp_path, monkeypatch):
+    (tmp_path / "test-map.yaml").write_text("resolution: 0.05\norigin: [-3, -3, 0]\nimage: test-map.pgm\n")
+    (tmp_path / "test-map.pgm").write_bytes(b"P5\n120 120\n255\n" + bytes([254]) * (120 * 120))
+    monkeypatch.setattr(map_waypoints.ros2_runtime_service, "maps_dir", tmp_path)
+    engine = create_engine("sqlite://")
+    for model in (RobotWaypoint, RobotZone, EndpointGroup, EndpointGroupMember):
+        model.__table__.create(engine)
+    try:
+        with Session(engine) as db:
+            repo = MapRepository(AsyncMapSession(db))
+            room = ZoneSchema(id="meeting-room", name="Phòng họp", type="ROOM", map_id="test-map",
+                              width=2, height=1, yaw=35)
+            result = await map_waypoints.save_zone(room, repo)
+            point = result.waypoint
+            assert point.name == room.name and point.map_id == room.map_id
+            assert math.isclose(distance_to_polygon(point.x, point.y, zone_points(room)), 0.25)
+            stored = await repo.list_waypoints(room.map_id)
+            assert [saved.id for saved in stored] == [point.id]
+
+            renamed = room.model_copy(update={"name": "Phòng họp A", "x": 0.5})
+            updated = await map_waypoints.update_zone(room.id, renamed, repo)
+            assert updated.waypoint.id == point.id
+            assert (await repo.get_waypoint_by_id(point.id)).name == renamed.name
+
+            blocked = room.model_copy(update={"x": 20})
+            result = await map_waypoints.save_zone(blocked, repo)
+            assert result.waypoint is None and "25 cm" in result.waypoint_message
+            assert await repo.get_zone_by_id(room.id) is not None
+            assert not await repo.list_waypoints(room.map_id)
+
+            await repo.save_or_update_waypoint(id="manual", name=room.name, x=0, y=2, yaw=0,
+                                               floor=room.floor, map_id=room.map_id)
+            result = await map_waypoints.save_zone(room, repo)
+            assert result.waypoint is None and "cùng tên" in result.waypoint_message
+            await map_waypoints.delete_zone(room.id, repo)
+            assert [saved.id for saved in await repo.list_waypoints(room.map_id)] == ["manual"]
+
+            result = await map_waypoints.save_zone(renamed, repo)
+            assert result.waypoint is not None
+            await map_waypoints.delete_zone(room.id, repo)
+            assert [saved.id for saved in await repo.list_waypoints(room.map_id)] == ["manual"]
+    finally:
+        engine.dispose()

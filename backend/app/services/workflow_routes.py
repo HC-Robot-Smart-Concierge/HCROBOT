@@ -3,9 +3,47 @@ from copy import deepcopy
 from app.schemas.workflow import WorkflowRoute
 
 
+ROUTE_FIELDS = ("route_id", "map_id", "repeat_count", "repeat_forever", "route_bindings")
+
+
 def unconfigured_route_steps(steps):
-    return [step for step in steps if step.get('type') == 'FOLLOW_ROUTE'
-            and not (step.get('params') or {}).get('route_id')]
+    return [step for step in steps if step.get("type") == "FOLLOW_ROUTE"
+            and not ((step.get("params") or {}).get("route_id") or (step.get("params") or {}).get("route_bindings"))]
+
+
+def has_map_bindings(steps):
+    return any((step.get("params") or {}).get("route_bindings")
+               for step in steps if step.get("type") == "FOLLOW_ROUTE")
+
+
+async def route_binding(params, map_id, repo):
+    if map_id in (params.get("route_bindings") or {}):
+        return params["route_bindings"][map_id]
+    if not map_id or (not params.get("route_id") and not params.get("route_bindings")):
+        return params
+    if not params.get("route_id"):
+        return {}
+    legacy_map = params.get("map_id")
+    if not legacy_map:
+        template = await repo.get_by_id(params["route_id"])
+        if template:
+            legacy_map = ((template.execution_config or {}).get("route") or {}).get("map_id")
+    return params if legacy_map == map_id else {}
+
+
+async def configured_route_maps(steps, repo):
+    maps = set()
+    for step in steps:
+        if step.get("type") != "FOLLOW_ROUTE":
+            continue
+        params = step.get("params") or {}
+        maps.update(params.get("route_bindings") or {})
+        if params.get("route_id"):
+            template = await repo.get_by_id(params["route_id"])
+            route = ((template.execution_config or {}).get("route") or {}) if template else {}
+            if route.get("map_id"):
+                maps.add(route["map_id"])
+    return maps
 
 
 def current_route_snapshot(steps, index, map_id):
@@ -56,7 +94,7 @@ def _check_forever_is_last(steps, index):
     raise ValueError("Tuyến lặp vô hạn phải là bước cuối của Làn Xe, vì các bước sau nó không bao giờ chạy tới")
 
 
-async def resolve_route_steps(steps, repo):
+async def resolve_route_steps(steps, repo, *, map_id=None, allow_pending=False):
     result = []
     cache = {}
     for position, step in enumerate(steps):
@@ -64,11 +102,15 @@ async def resolve_route_steps(steps, repo):
             result.append(deepcopy(step))
             continue
         params = step.get("params") or {}
-        route_id = params.get("route_id")
-        forever = params.get("repeat_forever") is True
-        count = 1 if forever else params.get("repeat_count", 1)
+        binding = await route_binding(params, map_id, repo)
+        route_id = binding.get("route_id")
+        forever = binding.get("repeat_forever") is True
+        count = 1 if forever else binding.get("repeat_count", 1)
         if not isinstance(route_id, str) or not route_id.strip():
-            raise ValueError("Chọn tuyến cho mỗi bước Đi theo tuyến trong Physical Map trước khi chạy.")
+            if allow_pending:
+                continue
+            where = f" trên map {map_id}" if map_id else ""
+            raise ValueError(f'Chưa gán tuyến cho bước “{step.get("title") or "Đi theo tuyến"}”{where}. Mở Physical Map để cấu hình.')
         if type(count) is not int or not 1 <= count <= 100:
             raise ValueError("Số vòng của bước Đi theo tuyến phải từ 1 đến 100")
         if route_id not in cache:
@@ -77,6 +119,8 @@ async def resolve_route_steps(steps, repo):
         if not template or not template.is_active or not (template.execution_config or {}).get("route"):
             raise ValueError(f"Tuyến {route_id} không còn khả dụng; chọn lại tuyến")
         route = WorkflowRoute.model_validate(template.execution_config["route"])
+        if map_id and route.map_id != map_id:
+            raise ValueError(f"Tuyến {template.name} không thuộc map {map_id}.")
         if forever:
             _check_forever_is_last(steps, position)
             count = max(1, min(FOREVER_LAPS, FOREVER_POINTS // len(route.points)))

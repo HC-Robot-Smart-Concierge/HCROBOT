@@ -203,6 +203,8 @@ class LidarWsToRos2Bridge(Node):
         self.nav_cancel_client = self.create_client(CancelGoal, '/navigate_to_pose/_action/cancel_goal')
         self.route_cancel_client = self.create_client(CancelGoal, '/navigate_through_poses/_action/cancel_goal')
         self.follow_cancel_client = self.create_client(CancelGoal, '/follow_path/_action/cancel_goal')
+        self.backup_cancel_client = self.create_client(CancelGoal, '/backup/_action/cancel_goal')
+        self.spin_cancel_client = self.create_client(CancelGoal, '/spin/_action/cancel_goal')
         self.sonar_keepalive_sub = self.create_subscription(
             Empty, '/robot/sonar_keepalive', self.on_sonar_keepalive, 10)
         self.nav_cancel_sub = self.create_subscription(Empty, '/robot/nav_cancel', self.on_nav_cancel, 10)
@@ -414,6 +416,11 @@ class LidarWsToRos2Bridge(Node):
         elif not self.encoder_motion_detected:
             reasons.append("NO_ODOMETRY_MOTION")
 
+        pi_age = (now - self.pi_status_time) if self.pi_status is not None else None
+        block = (self.pi_status or {}).get("block") or {}
+        block_age = block.get("age")
+        turn_blocked = (pi_age is not None and block.get("motion") in ("left", "right")
+                        and isinstance(block_age, (int, float)) and 0 <= block_age < 2.5 - pi_age)
         msg = String()
         msg.data = json.dumps({
             "pi_ws_connected": self.pi_ws_connected,
@@ -442,10 +449,10 @@ class LidarWsToRos2Bridge(Node):
             # Xe dung yen >= 2 s du Nav2/lai tay dang ra lenh: vi sao (Pi chan huong nao, cam bien
             # nao bao bao nhieu cm) + goi y. Web (tab Physical Map) hien thanh khung do.
             "drive_block": self._drive_block(now),
+            "pi_turn_blocked": turn_blocked,
+            "lidar_clearances_cm": self.last_clearances,
             # Sonar Pi dang dung de chan (null = khong do duoc) + nguong: explorer chon huong thoat ket.
-            "pi_sonar": pi_sonar_snapshot(
-                self.pi_status, (now - self.pi_status_time) if self.pi_status is not None else None
-            ),
+            "pi_sonar": pi_sonar_snapshot(self.pi_status, pi_age),
         })
         self.sensor_health_pub.publish(msg)
 
@@ -641,10 +648,9 @@ class LidarWsToRos2Bridge(Node):
             self.nav_cancel_client.call_async(CancelGoal.Request())
         else:
             self.get_logger().warn("⚠️ Nav2 chưa chạy (không có cancel_goal), chỉ dừng motor")
-        if self.route_cancel_client.service_is_ready():
-            self.route_cancel_client.call_async(CancelGoal.Request())
-        if self.follow_cancel_client.service_is_ready():
-            self.follow_cancel_client.call_async(CancelGoal.Request())
+        for client in (self.route_cancel_client, self.follow_cancel_client, self.backup_cancel_client, self.spin_cancel_client):
+            if client.service_is_ready():
+                client.call_async(CancelGoal.Request())
         self.current_vx = 0.0
         self.current_wz = 0.0
         self.desired_motion = "stop"

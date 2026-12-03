@@ -1,4 +1,5 @@
 from typing import Optional, List, Sequence, Dict, Any
+from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import and_, or_, select
 
@@ -15,6 +16,10 @@ SIMULATOR_LANDMARK_IDS = (
     "STAFF_ONLY", "ELEVATOR", "RESTROOMS", "STAIRS", "LOBBY_LOUNGE",
 )
 SIMULATOR_DEFAULT_ZONE_IDS = ("zone-keepout-staff", "zone-speed-frontdesk", "zone-nostop-doorway")
+
+
+def room_waypoint_id(zone_id: str) -> str:
+    return f"room-{uuid5(NAMESPACE_URL, f'hcrobot/room/{zone_id}').hex}"
 
 
 def _map_filter(model, map_id: str):
@@ -142,52 +147,44 @@ class MapRepository(BaseRepository[RobotWaypoint]):
         map_id: Optional[str] = None,
         yaw: float = 0.0,
         vertices: Optional[list] = None,
+        room_waypoint: Optional[dict] = None,
     ) -> RobotZone:
         """Create or update a functional zone (map_id=None keeps the current map)."""
         existing = await self.get_zone_by_id(id)
-        if existing:
-            existing.name = name
-            existing.type = type or "KEEP_OUT"
-            existing.x = x
-            existing.y = y
-            existing.width = width
-            existing.height = height
-            existing.yaw = yaw
-            existing.vertices = vertices
-            existing.speed_limit = speed_limit
-            existing.floor = floor
-            existing.description = description
-            if map_id:
-                existing.map_id = map_id
-            await self.db.commit()
-            await self.db.refresh(existing)
-            return existing
+        was_room = existing is not None and existing.type == "ROOM"
+        zone = existing if existing is not None else RobotZone(id=id)
+        for key, value in dict(name=name, type=type or "KEEP_OUT", x=x, y=y, width=width, height=height,
+                               yaw=yaw, vertices=vertices, speed_limit=speed_limit, floor=floor,
+                               description=description, map_id=map_id or zone.map_id).items():
+            setattr(zone, key, value)
+        if existing is None:
+            self.db.add(zone)
+        if was_room or zone.type == "ROOM":
+            await self._sync_room_waypoint(id, room_waypoint)
+        await self.db.commit()
+        await self.db.refresh(zone)
+        return zone
+
+    async def _sync_room_waypoint(self, zone_id: str, values: Optional[dict] = None) -> None:
+        waypoint_id = room_waypoint_id(zone_id)
+        waypoint = await self.get_waypoint_by_id(waypoint_id)
+        if values is None:
+            if waypoint is not None:
+                await self.db.delete(waypoint)
+            return
+        if waypoint is None:
+            self.db.add(RobotWaypoint(id=waypoint_id, **values))
         else:
-            new_z = RobotZone(
-                id=id,
-                name=name,
-                type=type or "KEEP_OUT",
-                x=x,
-                y=y,
-                width=width,
-                height=height,
-                yaw=yaw,
-                vertices=vertices,
-                speed_limit=speed_limit,
-                floor=floor,
-                description=description,
-                map_id=map_id,
-            )
-            self.db.add(new_z)
-            await self.db.commit()
-            await self.db.refresh(new_z)
-            return new_z
+            for key, value in values.items():
+                setattr(waypoint, key, value)
 
     async def delete_zone(self, zone_id: str) -> bool:
         """Delete a functional zone by ID."""
         existing = await self.get_zone_by_id(zone_id)
         if not existing:
             return False
+        if existing.type == "ROOM":
+            await self._sync_room_waypoint(zone_id)
         await self.db.delete(existing)
         await self.db.commit()
         return True

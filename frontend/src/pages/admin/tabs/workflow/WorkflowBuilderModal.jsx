@@ -8,7 +8,7 @@ import { WorkflowCurrentStatus } from './WorkflowCurrentStatus';
 import { WorkflowCanvas } from './canvas/WorkflowCanvas';
 import { DriveAndAdsPanel } from './DriveAndAdsPanel';
 import { ParallelLanePanel } from './ParallelLanePanel';
-import { AdminPhysicalMapTab } from '../AdminPhysicalMapTab';
+import { unconfiguredRouteSteps } from '../../../../utils/physicalMapRoute';
 import { selectedStepIndex, stepSetup } from '../../../../utils/workflowStepSetup';
 import { isChargerMove } from '../../../../utils/workflowExecution';
 import { BATTERY, GUEST_EVENT, SCREEN_LANE, START, eventBranch, removeBatteryBranch, setBatteryThreshold } from '../../../../utils/workflowGraph';
@@ -50,7 +50,6 @@ export const WorkflowBuilderModal = ({
   onSelectWorkflow,
   waypoints = [],
   routes = [],
-  onRouteSaved,
   isLoading = false,
   saveError = '',
   onClose,
@@ -62,7 +61,6 @@ export const WorkflowBuilderModal = ({
   guestEditor,
 }) => {
   const rc = useRobotControlText();
-  const [routeStepId, setRouteStepId] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [panel, setPanel] = useState('steps');
   const steps = workflow?.steps || [];
@@ -73,7 +71,7 @@ export const WorkflowBuilderModal = ({
 
   useEffect(() => {
     setSelectedId(workflow?.guestDemo ? workflow.steps[0]?.step_id || null : null);
-    setPanel('steps'); setRouteStepId(null);
+    setPanel('steps');
   }, [workflow?.id, isOpen]);
 
   if (!isOpen || !workflow) return null;
@@ -83,7 +81,7 @@ export const WorkflowBuilderModal = ({
   const activeIndex = triggerSelected || batterySelected || laneSelected ? -1 : selectedStepIndex(steps, selectedId);
   const active = activeIndex >= 0 ? steps[activeIndex] : null;
   const status = active && !guestEditor ? stepSetup(active, routes) : null;
-  const pendingRoute = steps.some((step) => step.type === 'FOLLOW_ROUTE' && !step.params?.route_id);
+  const pendingRoute = unconfiguredRouteSteps(workflow).length > 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
@@ -156,9 +154,7 @@ export const WorkflowBuilderModal = ({
                   totalSteps={steps.length}
                   allSteps={steps}
                   waypoints={waypoints}
-                  routes={routes}
                   allowGuestWait={workflow.execution_config?.execution_mode !== 'ROBOT'}
-                  onConfigureRoute={() => setRouteStepId(active.step_id)}
                   onParamChange={guestEditor?.onParamChange || onStepParamChange}
                   linkFields={guestEditor ? [] : linkFields(workflow, active.step_id)}
                   onLinkChange={(key, value) => onWorkflowChange(setLink(workflow, active.step_id, key, value))}
@@ -177,21 +173,6 @@ export const WorkflowBuilderModal = ({
             {guestEditor?.metadata || <WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}
           </div>}
         </div>
-
-        {routeStepId && <div className="fixed inset-0 z-[70] flex flex-col bg-slate-950 p-3 gap-2">
-          <div className="flex items-center justify-between gap-3 text-sm text-white"><p>Cấu hình tuyến cho bước đi theo tuyến · Lưu tuyến để gắn vào bước</p><button type="button" onClick={() => setRouteStepId(null)} className="px-4 py-2 rounded-lg bg-slate-700">Quay lại workflow</button></div>
-          <div className="flex-1 min-h-0"><AdminPhysicalMapTab routeLibraryMode
-            initialRoute={routes.find((r) => r.id === steps.find((s) => s.step_id === routeStepId)?.params?.route_id)}
-            onRouteSaved={(route) => {
-              const index = steps.findIndex((s) => s.step_id === routeStepId);
-              if (index >= 0) {
-                onStepParamChange(index, 'route_id', route.id);
-                onStepParamChange(index, 'map_id', route.execution_config.route.map_id);
-              }
-              onRouteSaved?.(route); setRouteStepId(null);
-            }}
-          /></div>
-        </div>}
 
         <div className="px-5 py-3 border-t flex items-center justify-between shrink-0" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
           <button type="button" onClick={onClose} disabled={Boolean(guestEditor && isLoading)} className="px-4 py-2 rounded-lg text-xs font-bold border shadow-xs hover:bg-[#FAF8F5]" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}>

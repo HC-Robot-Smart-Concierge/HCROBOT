@@ -50,7 +50,10 @@ def _explicit(steps, index):
 def _targets(step):
     params = step.get("params") or {}
     if step.get("type") != "CHOICE":
-        return [params.get("next_step_id")]
+        targets = [params.get("next_step_id")]
+        if step.get("type") == "COMMUNICATE" and params.get("skip_feedback_next_step_id"):
+            targets.append(params["skip_feedback_next_step_id"])
+        return targets
     return [*(o.get("next_step_id") for o in _choice_options(step)),
             params.get("timeout_next_step_id"), params.get("cancel_next_step_id")]
 
@@ -59,6 +62,10 @@ def _return_to_ads(step, screen):
     """A guest step wired back to the ads ends the talk; the screen resumes at that ad."""
     params = step["params"]
     params.pop("return_step_id", None)
+    params.pop("skip_feedback_return_step_id", None)
+    if params.get("skip_feedback_next_step_id") in screen:
+        params["skip_feedback_return_step_id"] = params["skip_feedback_next_step_id"]
+        params["skip_feedback_next_step_id"] = END
     for owner, key in [(params, "next_step_id"), (params, "timeout_next_step_id"),
                        (params, "cancel_next_step_id"), *((o, "next_step_id") for o in _choice_options(step))]:
         if owner.get(key) in screen:

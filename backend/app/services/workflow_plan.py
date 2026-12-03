@@ -59,7 +59,7 @@ async def fill_chargers(steps, repo):
             step["params"].update(candidates[0], map_id=map_id, frame_id="map", charger_candidates=candidates)
 
 
-async def physical_plan(workflow, repo, *, for_save: bool = False):
+async def physical_plan(workflow, repo, *, for_save: bool = False, map_id=None):
     config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
     if config.execution_mode != "ROBOT":
         raise ValueError("Chọn chế độ Điều khiển xe thật trong cấu hình workflow.")
@@ -77,7 +77,7 @@ async def physical_plan(workflow, repo, *, for_save: bool = False):
         battery = {s["step_id"] for s in check(source, config.event_branches)}
     if any(step.get("step_id") not in battery and runs_on(step, i, source) for i, step in enumerate(source)):
         config.repeat_mode = "CONTINUOUS"  # the vehicle branch is not wired to End
-    steps = await resolve_route_steps(source, repo)
+    steps = await resolve_route_steps(source, repo, map_id=map_id)
     if not steps:
         raise ValueError("Workflow cần ít nhất một bước.")
     ids = [s.get("step_id") for s in steps]
@@ -108,6 +108,8 @@ async def physical_plan(workflow, repo, *, for_save: bool = False):
             raise ValueError(f"{key} phải lớn hơn 0 và không quá 3600 giây.")
     if len(maps) != 1:
         raise ValueError("Một lượt chạy xe thật cần các điểm đến trên cùng một map.")
+    if map_id and map_id not in maps:
+        raise ValueError(f"Các điểm di chuyển của workflow không thuộc map {map_id}.")
     plan = {"steps": steps, "map_id": maps.pop(), "config": config.model_dump()}
     if lanes:
         plan["lanes"] = {"screen": lanes["screen"], "guest": lanes["guest"]}

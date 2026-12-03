@@ -11,7 +11,7 @@ import {
 
 export function WorkflowGuestRequestPanel({
   workflowId, step, followUpConfirmation = false, phase, session, setSession, onNext, onCancel, english,
-  preview = false, verifiedRoom = '', sessionId, onRoomVerified, speak,
+  preview = false, verifiedRoom = '', sessionId, onRoomVerified, onRoomServiceCompleted, speak,
 }) {
   const label = (en, vi) => english ? en : vi;
   const config = resolveCreateRequestConfig(workflowId, step);
@@ -141,6 +141,7 @@ export function WorkflowGuestRequestPanel({
         ? { id: 'preview', code: label('Preview', 'Mô phỏng'), department: labels[draft.kind] || '' }
         : await submitGuestRequest(draft);
       if (mounted.current) {
+        if (!preview && needsRoom && draft.room === effectiveRoom) onRoomServiceCompleted?.(draft.room);
         const announce = speechRef.current;
         setSession({ draft, ticket: { ...receipt, stepId: currentStepId, narrated: Boolean(announce) } });
         if (!announce) {

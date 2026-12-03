@@ -21,10 +21,6 @@ export function DriveAndAdsPanel({ workflow, onWorkflowChange, onSelect = () => 
   const routeSteps = steps.filter((step) => step.type === 'FOLLOW_ROUTE');
   if (config.execution_mode !== 'ROBOT') return null;
 
-  const setForever = (stepId, value) => onWorkflowChange({ ...workflow, steps: steps.map((step) => (
-    step.step_id === stepId ? { ...step, params: { ...step.params, repeat_forever: value, open_end: undefined } } : step)) });
-  const setCount = (stepId, value) => onWorkflowChange({ ...workflow, steps: steps.map((step) => (
-    step.step_id === stepId ? { ...step, params: { ...step.params, repeat_count: value === '' ? '' : Number(value) } } : step)) });
   const toggleAds = (on) => {
     if (!on && !window.confirm('Tắt quảng cáo sẽ xóa các bước của Làn Màn hình và Nhánh gặp khách. Tiếp tục?')) return;
     onWorkflowChange(on ? enableParallel(workflow, createStep, { guest: false }) : disableParallel(workflow));
@@ -54,15 +50,6 @@ export function DriveAndAdsPanel({ workflow, onWorkflowChange, onSelect = () => 
     {battery && <label className="flex items-center justify-between gap-3"><span className="font-semibold">Ngưỡng pin (5–90%)</span>
       <input type="number" min="5" max="90" step="1" key={battery.threshold_percent} defaultValue={battery.threshold_percent} aria-label="Ngưỡng pin yếu"
         onBlur={(e) => onWorkflowChange(setBatteryThreshold(workflow, e.target.value))} className="w-20 rounded-lg border border-blue-300 bg-white px-2 py-1.5" /></label>}
-    {routeSteps.map((step) => <div key={step.step_id} className="space-y-2 border-t border-blue-200 pt-3">
-      <Switch label={`Lặp vô hạn · ${step.title || 'Đi theo tuyến'}`} checked={step.params?.repeat_forever === true}
-        onChange={(on) => setForever(step.step_id, on)} hint="Bật: chạy đến khi bấm Dừng. Tắt: chạy theo số vòng." />
-      {step.params?.repeat_forever !== true && <label className="flex items-center justify-between gap-3">
-        <span className="font-semibold">Số vòng (1–100)</span>
-        <input type="number" min="1" max="100" step="1" aria-label={`Số vòng của ${step.title || 'tuyến'}`} value={step.params?.repeat_count ?? 1}
-          onChange={(e) => setCount(step.step_id, e.target.value)} className="w-20 rounded-lg border border-blue-300 bg-white px-2 py-1.5" />
-      </label>}
-    </div>)}
     <p className="border-t border-blue-200 pt-3 text-blue-900">Mọi nhánh bắt đầu từ <b>Trigger</b>: kéo dây từ Trigger tới bước quảng cáo để tạo nhánh song song. Nối quảng cáo tới bước chào hoặc nói chuyện thành dây <b>Có khách</b>; nối bước cuối về quảng cáo để lặp lại. Chọn dây tới <b>Kết thúc</b> rồi bấm Delete thì chạy hoài.</p>
     {runsForever(workflow) && <p role="status" className="font-bold text-amber-800">Chưa nối tới Kết thúc: chạy hoài đến khi bấm Dừng.</p>}
     {problem && <p role="alert" className="font-semibold text-rose-800">{problem}</p>}

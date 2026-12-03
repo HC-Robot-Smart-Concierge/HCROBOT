@@ -1,4 +1,4 @@
-image: map_main.pgm
+image: MAP_MAIN.pgm
 mode: raw
 resolution: 0.05
 origin: [-0.856, -2.159, 0.0]

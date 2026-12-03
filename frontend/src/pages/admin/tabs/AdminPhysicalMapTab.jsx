@@ -106,7 +106,7 @@ import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
 import { useCurrentWorkflows } from './workflow/WorkflowCurrentStatus';
-import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint } from '../../../utils/physicalMapRoute';
+import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
 import {
   DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, rotateCanvasPoint, wheelZoomFactor, zoomViewAt,
 } from './physicalMapView';
@@ -147,7 +147,6 @@ const DEFAULT_MAP_CONFIG = {
   originY: -2.159,
 };
 
-const SELECTED_MAP_STORAGE_KEY = 'hcrobot.physicalMap.mapId';
 
 // Doi thong so tu API /map/layouts (doc tu .yaml + .pgm) sang cau hinh ve canvas
 export const layoutToMapConfig = (layout) => ({
@@ -247,9 +246,9 @@ const mapPointerPosition = (event, canvas, rotationRadians) => {
   return rotateCanvasPoint(x, y, canvas.width, canvas.height, -rotationRadians);
 };
 
-export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, initialRoute = null, onRouteSaved }) => {
+export const AdminPhysicalMapTab = ({ currentUser }) => {
   const { t } = useLanguage();
-  const { data: currentWorkflows } = useCurrentWorkflows({ enabled: !routeLibraryMode, includeRoute: true });
+  const { data: currentWorkflows } = useCurrentWorkflows({ includeRoute: true });
   const runningRobot = currentWorkflows?.robot;
   const activeRoute = runningRobot?.route;
   const canvasRef = useRef(null);
@@ -327,7 +326,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     ...zones.filter((zone) => zone.type === ROOM_ZONE.type),
     ...zones.filter((zone) => zone.type !== ROOM_ZONE.type),
   ], [zones]);
-  const [routeDraft, setRouteDraft] = useState(() => initialRoute ? JSON.parse(JSON.stringify(initialRoute)) : null);
+  const [routeDraft, setRouteDraft] = useState(null);
   const [routeBinding, setRouteBinding] = useState(null);
   const [isPickingRoute, setIsPickingRoute] = useState(false);
   const [selectedRoutePointId, setSelectedRoutePointId] = useState(null);
@@ -361,7 +360,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   const [isSavingZones, setIsSavingZones] = useState(false);
 
   // Thanh icon la noi duy nhat chuyen phan; luu ca phan dang mo khi tai lai.
-  const [panel, setPanel] = useState(() => routeLibraryMode ? { section: 'ROUTES', open: true } : { ...loadPanelState(), open: false });
+  const [panel, setPanel] = useState(() => ({ ...loadPanelState(), open: false }));
   const closePopup = useCallback(() => setPanel((current) => ({ ...current, open: false })), []);
   const openPanelSection = (section) => setPanel({ open: true, section });
   const handlePanelRail = (key) => {
@@ -421,7 +420,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     if (fitView || next.rotation !== appearance.rotation || showOriginalMap) setMapView(DEFAULT_VIEW);
     setShowOriginalMap(false);
   };
-  const followRunningMapOnOpen = useRef(!routeLibraryMode);
+  const followRunningMapOnOpen = useRef(true);
   const activeRouteOnMap = activeRoute?.map_id === mapConfig.mapId ? activeRoute : null;
   // Zoom/keo map (lan chuot, keo vung trong / chuot phai, nut goc duoi phai). Doi map => ve "vua khung".
   const [mapView, setMapView] = useState(DEFAULT_VIEW);
@@ -523,7 +522,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       .then((layouts) => {
         if (!isMounted) return;
         setMapLayouts(layouts);
-        const storedId = initialRoute?.execution_config?.route?.map_id || localStorage.getItem(SELECTED_MAP_STORAGE_KEY);
+        const storedId = localStorage.getItem(SELECTED_MAP_STORAGE_KEY);
         const selected = layouts.find((m) => m.map_id === storedId)
           || layouts.find((m) => isDefaultPhysicalMap(m.map_id))
           || layouts[0];
@@ -574,7 +573,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     }
     const layout = mapLayouts.find((m) => m.map_id === mapId);
     if (!layout) return;
-    if (!routeLibraryMode) handleStop();
+    handleStop();
     applyMapSelection(layoutToMapConfig(layout));
     setNavStatus(`Đã chuyển sang bản đồ "${layout.name}"`);
   };
@@ -1004,7 +1003,6 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
 
   // Bat map_server + AMCL + Nav2 voi map dang chon (backend sinh lai mask vung cam truoc).
   const handleStartNav2 = async () => {
-    if (routeLibraryMode) return;
     if (isStartingNav2) return;
     if (
       ['MAPPING', 'EXPLORING'].includes(nav2Runtime.mode) &&
@@ -1090,7 +1088,6 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   };
 
   const handleNavigateToEndpoint = (ep) => {
-    if (routeLibraryMode) return;
     if (!ep) return;
     setSelectedEndpoint(ep);
     setSelectedZone(null);
@@ -1229,23 +1226,35 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
     });
   };
 
+  const syncRoomWaypoint = (id, waypoint, mapId) => {
+    if (!id || viewConfigRef.current.mapId !== mapId) return;
+    dirtyEndpointsRef.current.delete(id);
+    setEndpoints((current) => {
+      const remaining = current.filter((point) => point.id !== id);
+      return waypoint ? [...remaining, waypoint] : remaining;
+    });
+    setSelectedEndpoint((current) => current?.id === id ? waypoint : current);
+  };
+
   const saveRoom = async (room) => {
     const name = room.name.trim();
     if (!name) throw new Error('Nhập tên cho phòng trước khi lưu.');
-    await queueRoomWrite(room.id, () => saveZone({ ...room, name }));
+    const result = await queueRoomWrite(room.id, () => saveZone({ ...room, name }));
+    syncRoomWaypoint(result.room_waypoint_id, result.waypoint, room.map_id);
     setDirtyRooms((current) => {
       if (current.get(room.id) !== room) return current;
       const next = new Map(current);
       next.delete(room.id);
       return next;
     });
+    return result.waypoint_message || (result.waypoint ? 'Đã đặt endpoint cách mép phòng 25 cm.' : '');
   };
 
   const persistZone = (zone, prefix, previousZone = null) => {
     if (zone.type === ROOM_ZONE.type) {
       setDirtyRooms((current) => new Map(current).set(zone.id, zone));
-      saveRoom(zone).then(() => {
-        if (viewConfigRef.current.mapId === zone.map_id) setNavStatus(prefix);
+      saveRoom(zone).then((message) => {
+        if (viewConfigRef.current.mapId === zone.map_id) setNavStatus(message ? `${prefix} • ${message}` : prefix);
       }).catch((err) => {
         if (viewConfigRef.current.mapId === zone.map_id) setNavStatus(`Chưa lưu được phòng “${zone.name}”: ${err.message}`);
       });
@@ -1430,7 +1439,10 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       const failure = results.find((result) => result.status === 'rejected');
       if (viewConfigRef.current.mapId === mapConfig.mapId) {
         if (failure) rejectZoneRule(`Chưa lưu được phòng: ${failure.reason.message}`);
-        else if (results.length && !hasUnsavedZones) setNavStatus('Đã lưu tên và vùng phòng.');
+        else if (results.length) {
+          const message = results.map((result) => result.value).filter(Boolean).join(' ');
+          setNavStatus(`Đã lưu tên và vùng phòng. ${message}`.trim());
+        }
       }
       setIsSavingZones(false);
     }
@@ -1449,7 +1461,8 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       });
       queueRoomWrite(id, () => deleteZone(id).catch((err) => {
         if (err.status !== 404) throw err;
-      })).then(() => {
+      })).then((result) => {
+        syncRoomWaypoint(result?.room_waypoint_id, null, target.map_id);
         if (viewConfigRef.current.mapId === target.map_id) setNavStatus(`Đã xóa phòng “${target.name}”`);
       }).catch((err) => {
         if (viewConfigRef.current.mapId !== target.map_id) return;
@@ -2751,7 +2764,6 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   // DAT VI TRI BAN DAU (INITIAL POSE) TREN BAN DO DA QUET
   // ==========================================
   const handleApplyInitialPose = async (px, py, pyawRad) => {
-    if (routeLibraryMode) return;
     setIsSettingPose(true);
     setPoseDraft({ x: px, y: py, yaw: pyawRad });
     setNavStatus(`Đang đặt vị trí ban đầu (${px.toFixed(2)}, ${py.toFixed(2)})...`);
@@ -2889,7 +2901,6 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
   };
   physicalTeleopRef.current.deliver = deliverTeleopCommand;
   const sendTeleopCommand = (commandDirection, linearVel, angularVel) => {
-    if (routeLibraryMode) return;
     const control = physicalTeleopRef.current;
     if (control.timer) clearInterval(control.timer);
     control.timer = null;
@@ -3039,7 +3050,6 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
               khi thu gon panel ben phai). Canvas absolute de kich thuoc canvas khong day khung ra. */}
           <div ref={canvasHostRef} className="relative w-full flex-1 min-h-0">
             <div className="absolute top-3 left-3 z-30 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-cyan-800 bg-slate-950/95 p-2 shadow-lg text-xs">
-              {routeLibraryMode && <select aria-label="Bản đồ của tuyến" value={mapConfig.mapId} onChange={(e) => handleSelectMap(e.target.value)} className="max-w-40 p-1 rounded bg-slate-800">{mapLayouts.length ? mapLayouts.map((map) => <option key={map.map_id} value={map.map_id}>{isDefaultPhysicalMap(map.map_id) ? DEFAULT_PHYSICAL_MAP_ID : map.name}</option>) : <option value={mapConfig.mapId}>{mapConfig.name}</option>}</select>}
               <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-cyan-300"><Navigation className="w-4 h-4" />Thư viện tuyến</button>
               {isPickingRoute && <>
                 <span className="text-slate-300">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} điểm</span>
@@ -3560,7 +3570,6 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
               routeIssue={routeIssue}
               selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
               onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
-              onRouteSaved={onRouteSaved}
               binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
               onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
               onPickPoints={(insertBefore = null) => {
@@ -3637,6 +3646,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                       Vẽ vùng phòng
                     </button>
                   </div>
+                  <p className="text-[11px] text-slate-400">Khi lưu, hệ thống đặt điểm dẫn đường cùng tên cách mép phòng 25 cm nếu có chỗ dừng hợp lệ.</p>
                 </form>
                 <div className="space-y-2 border-t border-slate-800 pt-3">
                   <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Vùng / Zone</h3>
@@ -4332,7 +4342,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
             {panel.open ? <PanelRightClose className="w-5 h-5" /> : <PanelRightOpen className="w-5 h-5" />}
           </button>
           <div className="w-7 h-px bg-[#BFBFBD] my-1" />
-          {PANEL_SECTIONS.filter((section) => !routeLibraryMode || ['ROUTES', 'APPEARANCE'].includes(section.key)).map(({ key, label }) => {
+          {PANEL_SECTIONS.map(({ key, label }) => {
             const Icon = PANEL_ICONS[key];
             const active = panel.open && panel.section === key;
             const count = key === 'WAYPOINTS' ? endpoints.length : key === 'ZONES' ? zones.length : null;

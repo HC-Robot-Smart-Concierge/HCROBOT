@@ -41,12 +41,27 @@ export function escortIntent(text) {
 
   // Recognition can garble the beginning while preserving "tới/đến" and the endpoint.
   const travel = originalPhrase.match(/^((?:\S+ ){0,5}\S+) (?:tới|đến) (.+)$/u);
-  if (travel && !NON_ESCORT_PREFIX.test(foldText(travel[1]))) {
-    const destination = foldText(travel[2]).replace(/(?: (?:giup (?:toi|minh|em)|voi|nhe|duoc khong))+$/, '');
-    return { words, lookup: waypointLookup(destination), locationQuestion: true };
+  if (travel) {
+    const prefix = foldText(travel[1]);
+    if (!NON_ESCORT_PREFIX.test(prefix)) {
+      const destination = foldText(travel[2]).replace(/(?: (?:giup (?:toi|minh|em)|voi|nhe|duoc khong))+$/, '');
+      const lookup = waypointLookup(destination);
+      // A heard movement verb is an escort request even if the pronoun was misheard.
+      if (/\b(?:dan|dua)\b/.test(prefix)) return { words, lookup };
+      return { words, lookup, locationQuestion: true };
+    }
   }
   return { words };
 }
+
+export function groundFloorEscortLookup(text, response, destination) {
+  if (response?.action !== 'show_map' || !destination?.name || destination.isDifferentFloor !== false) return null;
+  const { words } = escortIntent(text);
+  if (/\b(?:len|xuong|upstairs|downstairs|up to|down to|(?:tang|lau|floor) (?:[2-9]|\d{2,})|xem (?:ban do|so do)|show (?:me )?(?:the )?map|qr)\b/.test(words)) return null;
+  return { destination: destination.name, floor: 0 };
+}
+
+const guidanceAnswer = (en, vi, english, listen = false) => ({ message: en ? english : vi, listen });
 
 async function request(action, data, signal) {
   const response = await fetch(`/api/v1/map/escort/${action}`, {
@@ -112,11 +127,43 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     await request('cancel', { confirmation: active.confirmation });
   };
 
+  const resolveWaypoint = async (destination, { en, signal, fallbackToMap = false }) => {
+    if (!enabled || !destination) return null;
+    const answer = (vi, english, listen) => guidanceAnswer(en, vi, english, listen);
+    if (active) return answer('Dạ, em đang dẫn đường. Quý khách đợi xong hoặc nói “dừng dẫn đường” ạ.', 'Guidance is in progress. Please wait or say “stop guiding”.');
+    let result;
+    try {
+      result = await request('resolve', destination, signal);
+    } catch {
+      if (fallbackToMap || signal.aborted) return null;
+      return answer('Dạ, em chưa kiểm tra được bản đồ đang dùng. Quý khách thử lại ạ.',
+        'I could not check the active map. Please try again.');
+    }
+    if (signal.aborted) return null;
+    if (result.status === 'CONFIRM') {
+      pending.current = { confirmation: result.confirmation, name: result.name, sessionId, en };
+      return answer(`Quý khách muốn em dẫn tới ${result.name} phải không ạ? Hãy nói “xác nhận” hoặc “hủy”.`,
+        `Would you like me to take you to ${result.name}? Say “confirm” or “cancel”.`, true);
+    }
+    if (result.status === 'DIRECTORY') {
+      if (!result.names.length) return answer('Tầng này chưa có điểm dẫn đường đã lưu.', 'There are no saved guidance destinations on this floor.');
+      const names = result.names.join(', ');
+      return answer(`Các điểm em có thể dẫn tới gồm ${names}.`, `Saved guidance destinations include ${names}.`);
+    }
+    if (result.status === 'AMBIGUOUS') {
+      return answer('Dạ, có nhiều điểm trùng tên. Quý khách nói rõ tên đầy đủ hoặc tầng giúp em ạ.', 'I found more than one match. Please say the full name or floor.', true);
+    }
+    if (fallbackToMap) return null;
+    return result.status === 'UNAVAILABLE'
+      ? answer('Dạ, robot chưa định vị được trên bản đồ nên hiện chưa thể dẫn đường ạ.', 'I cannot guide you until I am localized on the map.')
+      : answer('Dạ, em chưa có điểm dẫn đường tới nơi đó trên bản đồ tầng này ạ.', 'There is no saved guidance waypoint for that destination on this floor.');
+  };
+
   const consume = async (text, { en, hotelDestination, signal }) => {
     if (!enabled) return null;
     const { words, lookup, locationQuestion } = escortIntent(text);
     const current = pending.current?.sessionId === sessionId ? pending.current : null;
-    const answer = (vi, english, listen = false) => ({ message: en ? english : vi, listen });
+    const answer = (vi, english, listen) => guidanceAnswer(en, vi, english, listen);
     if (STOP.test(words) && (current || active)) {
       pending.current = null;
       if (active) {
@@ -142,40 +189,13 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     }
 
     pending.current = null;
-    if (!lookup) return null;
-    if (lookup.destination && lookup.floor == null && hotelDestination?.isDifferentFloor) return null;
-    if (active) return answer('Dạ, em đang dẫn đường. Quý khách đợi xong hoặc nói “dừng dẫn đường” ạ.', 'Guidance is in progress. Please wait or say “stop guiding”.');
+    if (!lookup || (lookup.destination && lookup.floor == null && hotelDestination?.isDifferentFloor)) return null;
     const hotelFloor = hotelDestination?.floorLevel?.match(/\d+/)?.[0];
     const destination = lookup.destination && lookup.floor == null && hotelFloor
       ? { ...lookup, floor: Number(hotelFloor) }
       : lookup;
-    let result;
-    try {
-      result = await request('resolve', destination, signal);
-    } catch {
-      if (locationQuestion || hotelDestination?.isDifferentFloor || signal.aborted) return null;
-      return answer('Dạ, em chưa kiểm tra được bản đồ đang dùng. Quý khách thử lại ạ.',
-        'I could not check the active map. Please try again.');
-    }
-    if (signal.aborted) return null;
-    if (result.status === 'CONFIRM') {
-      pending.current = { confirmation: result.confirmation, name: result.name, sessionId, en };
-      return answer(`Quý khách muốn em dẫn tới ${result.name} phải không ạ? Hãy nói “xác nhận” hoặc “hủy”.`,
-        `Would you like me to take you to ${result.name}? Say “confirm” or “cancel”.`, true);
-    }
-    if (result.status === 'DIRECTORY') {
-      if (!result.names.length) return answer('Tầng này chưa có điểm dẫn đường đã lưu.', 'There are no saved guidance destinations on this floor.');
-      const names = result.names.join(', ');
-      return answer(`Các điểm em có thể dẫn tới gồm ${names}.`, `Saved guidance destinations include ${names}.`);
-    }
-    if (result.status === 'AMBIGUOUS') {
-      return answer('Dạ, có nhiều điểm trùng tên. Quý khách nói rõ tên đầy đủ hoặc tầng giúp em ạ.', 'I found more than one match. Please say the full name or floor.', true);
-    }
-    if (locationQuestion || hotelDestination?.isDifferentFloor) return null;
-    return result.status === 'UNAVAILABLE'
-      ? answer('Dạ, robot chưa định vị được trên bản đồ nên hiện chưa thể dẫn đường ạ.', 'I cannot guide you until I am localized on the map.')
-      : answer('Dạ, em chưa có điểm dẫn đường tới nơi đó trên bản đồ tầng này ạ.', 'There is no saved guidance waypoint for that destination on this floor.');
+    return resolveWaypoint(destination, { en, signal, fallbackToMap: locationQuestion || hotelDestination?.isDifferentFloor });
   };
 
-  return { consume, cancel, active, activeStatus };
+  return { consume, resolveWaypoint, cancel, active, activeStatus };
 }

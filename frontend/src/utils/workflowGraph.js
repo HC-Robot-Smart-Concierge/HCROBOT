@@ -69,6 +69,9 @@ export function explicitLinks(workflow) {
   wf.steps.forEach((step, i) => {
     if (step.type !== 'CHOICE') {
       step.params.next_step_id = targetOf(source, i, { type: OUTCOME.DONE });
+      if (step.type === 'COMMUNICATE' && step.params.skip_feedback_next_step_id) {
+        step.params.skip_feedback_next_step_id = targetOf(source, i, { type: OUTCOME.SKIP_FEEDBACK });
+      }
       return;
     }
     choiceOptions(step).forEach(({ option, id }) => {
@@ -86,7 +89,7 @@ export const eventBranch = (workflow, event) =>
   (workflow?.execution_config?.event_branches || []).find((b) => b.event === event) || null;
 const branchOf = (wf) => eventBranch(wf, 'LOW_BATTERY');
 
-function stepOutputs(step, steps) {
+function stepOutputs(step, steps, robotMode = false) {
   if (step.type === 'CHOICE') {
     return [
       ...choiceOptions(step).map(({ option, id }) => ({ handle: `opt:${id}`, link: option.next_step_id, label: option.label || id })),
@@ -94,7 +97,12 @@ function stepOutputs(step, steps) {
       { handle: 'cancel', link: step.params.cancel_next_step_id, label: 'Hủy' },
     ];
   }
-  const outputs = [{ handle: 'ok', link: step.params.next_step_id, label: isGuestWaitingAd(step, steps) ? 'Có khách' : undefined }];
+  const outputs = [{ handle: 'ok', link: step.params.next_step_id, label: isGuestWaitingAd(step, robotMode ? undefined : steps) ? 'Có khách' : undefined }];
+  if (step.type === 'COMMUNICATE') {
+    const next = steps?.find((target) => target.step_id === step.params.next_step_id);
+    outputs[0].label = !next || next.type === 'FEEDBACK' ? 'Dịch vụ liên quan tới phòng' : undefined;
+    outputs.push({ handle: 'skip-feedback', link: step.params.skip_feedback_next_step_id, label: 'Quay lại' });
+  }
   const onError = step.params.on_error;
   if (onError?.action === 'ERROR_BRANCH') outputs.push({ handle: 'err', link: onError.next_step_id, error: true });
   return outputs;
@@ -192,8 +200,8 @@ function edgesOf(wf) {
   }
   const parallel = parallelOf(wf);
   const lanes = parallel ? laneMap(wf) : {};
-  const screenSteps = isRobotMode(wf) ? undefined : wf.steps;
-  wf.steps.forEach((step) => stepOutputs(step, screenSteps).forEach((out) => {
+  wf.steps.forEach((step) => stepOutputs(step, wf.steps, isRobotMode(wf)).forEach((out) => {
+    if (!out.link) return;
     if (toNode(out.link) === END_NODE && (isOutputDisconnected(step, out.handle) || hidesEndEdge(wf, step, lanes[step.step_id]))) return;
     const back = lanes[step.step_id] === 'guest' && lanes[out.link] === 'screen';
     edges.push(edge(step.step_id, out.handle, out.link, {
@@ -296,7 +304,7 @@ export function workflowToGraph(workflow) {
     { id: END_NODE, type: 'end', position: layout[END_NODE], data: {}, deletable: false },
     ...wf.steps.map((step, index) => ({
       id: step.step_id, type: 'step', position: step.params.ui_position || layout[step.step_id],
-      data: { step, index, outputs: stepOutputs(step, isRobotMode(wf) ? undefined : wf.steps), lane: lanes[step.step_id] || null },
+      data: { step, index, outputs: stepOutputs(step, wf.steps, isRobotMode(wf)), lane: lanes[step.step_id] || null },
     })),
   ];
   if (branch) {
@@ -308,6 +316,7 @@ export function workflowToGraph(workflow) {
 
 function writeLink(step, handle, link) {
   if (handle === 'ok') step.params.next_step_id = link;
+  else if (handle === 'skip-feedback') step.params.skip_feedback_next_step_id = link;
   else if (handle === 'timeout') step.params.timeout_next_step_id = link;
   else if (handle === 'cancel') step.params.cancel_next_step_id = link;
   else if (handle === 'err') step.params.on_error = { ...(step.params.on_error || {}), action: 'ERROR_BRANCH', next_step_id: link };
@@ -345,6 +354,7 @@ export function connect(workflow, { source, sourceHandle, target }) {
     const lanes = laneMap(wf);
     const screen = lanes[source] === 'screen';
     const type = wf.steps.find((s) => s.step_id === target)?.type;
+    if (sourceHandle === 'skip-feedback' && type === 'FEEDBACK') return wf;
     if (screen && sourceHandle === 'ok' && (lanes[target] === 'guest' || GUEST_ONLY.has(type))) {
       setGuestEntry(wf, step, target);
       return wf;
@@ -403,6 +413,7 @@ export function disconnect(workflow, { source, sourceHandle, data }) {
     if (source === BATTERY && branchOf(wf)) wf.execution_config.ui_battery_disconnected = true;
     const step = wf.steps.find((s) => s.step_id === source);
     if (step) {
+      if (sourceHandle === 'skip-feedback') delete step.params.skip_feedback_next_step_id;
       setOutputDisconnected(step, sourceHandle, true);
       if (sourceHandle === 'ok') delete step.params.end_linked;
     }
@@ -448,6 +459,7 @@ export function removeStep(workflow, stepId) {
   wf.steps.forEach((step) => {
     const p = step.params;
     p.next_step_id = clear(p.next_step_id);
+    if (p.skip_feedback_next_step_id) p.skip_feedback_next_step_id = clear(p.skip_feedback_next_step_id);
     if (step.type === 'CHOICE') {
       p.timeout_next_step_id = clear(p.timeout_next_step_id);
       p.cancel_next_step_id = clear(p.cancel_next_step_id);
@@ -506,7 +518,7 @@ export function appendStep(workflow, step, position) {
   delete added.params.guest_link;
   const outputs = stepOutputs(added);
   added.params.ui_disconnected_outputs = outputs.map(({ handle }) => handle);
-  outputs.forEach(({ handle }) => writeLink(added, handle, FLOW_END));
+  outputs.filter(({ handle }) => handle !== 'skip-feedback').forEach(({ handle }) => writeLink(added, handle, FLOW_END));
   if (!wf.steps.length) wf.execution_config.ui_start_disconnected = true;
   wf.steps.push(added);
   return position ? setPosition(wf, added.step_id, position) : wf;
@@ -557,11 +569,13 @@ const makeStep = (createStep, type, title, params) => {
 };
 
 function addGuestSteps(wf, createStep, adId) {
+  const feedback = makeStep(createStep, 'FEEDBACK', 'Đánh giá dịch vụ phòng', { next_step_id: adId || FLOW_END });
   const talk = makeStep(createStep, 'COMMUNICATE', 'Nói chuyện với khách', {
-    initial_prompt: 'Em có thể hỗ trợ gì cho quý khách ạ?', next_step_id: adId || FLOW_END,
+    initial_prompt: 'Em có thể hỗ trợ gì cho quý khách ạ?', next_step_id: feedback.step_id,
+    skip_feedback_next_step_id: adId || FLOW_END,
   });
   const greet = makeStep(createStep, 'GREET', 'Chào khách', { greeting_text: 'Dạ em chào quý khách!', next_step_id: talk.step_id });
-  wf.steps.push(greet, talk);
+  wf.steps.push(greet, talk, feedback);
   return greet.step_id;
 }
 

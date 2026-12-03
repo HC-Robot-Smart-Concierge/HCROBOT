@@ -16,7 +16,7 @@ const DONE = new Set([
   'no', 'nope', 'no more', 'nothing', 'nothing else', "that's all", 'thats all', 'that is all',
   'all good', 'done', "i'm good", 'im good', "don't need anything",
 ]);
-const THANKS = new Set(['cam on', 'cam on em', 'cam on rora', 'cam on nhieu', 'thank you', 'thanks']);
+const THANKS = new Set(['cam on', 'cam on em', 'cam on rora', 'cam on robot', 'cam on ban', 'cam on nhieu', 'thank you', 'thanks']);
 const LEADING_THANKS = /^(?:cam on(?: em| rora| nhieu)?|thank you|thanks) /;
 const TRAILING_THANKS = / (?:cam on(?: em| rora| nhieu)?|thank you|thanks)$/;
 
@@ -46,10 +46,19 @@ export function laneWorkflow(run, lane) {
 }
 
 /** Screen step to resume after a talk: the one the guest branch is wired back to, else the interrupted one. */
-export function resumeScreenIndex(run, interrupted) {
-  const target = run.guest_steps?.find((s) => s.params?.return_step_id)?.params.return_step_id;
+export function resumeScreenIndex(run, interrupted, target) {
   const index = (run.screen_steps || []).findIndex((s) => s.step_id === target);
   return index < 0 ? interrupted : index;
+}
+
+export function guestReturnStepId(steps, index, outcome) {
+  const step = steps[index];
+  if (step?.type === 'COMMUNICATE' && outcome?.type === OUTCOME.SKIP_FEEDBACK) {
+    if (step.params?.skip_feedback_next_step_id) return step.params?.skip_feedback_return_step_id;
+    const following = steps[resolveNextStepIndex(steps, index)];
+    if (following?.type === 'FEEDBACK') return undefined;
+  }
+  return step?.params?.return_step_id;
 }
 
 export function isAdStep(step) {
@@ -94,12 +103,15 @@ export function guestTalkEndIntent(text) {
   return DONE.has(intent) || THANKS.has(content) ? 'done' : null;
 }
 
-export function guestTalkExit(steps, index, intent, interacted) {
-  const forward = steps[resolveNextStepIndex(steps, index)];
+export function guestTalkExit(steps, index, intent, completedRoomService) {
+  const feedbackIndex = resolveNextStepIndex(steps, index);
+  const forward = steps[feedbackIndex];
   const feedback = forward?.type === 'FEEDBACK' ? forward : null;
-  const inviteFeedback = Boolean(feedback && intent === 'done' && interacted);
-  const outcome = { type: feedback && !inviteFeedback ? OUTCOME.SKIP_FEEDBACK : OUTCOME.DONE };
-  const closing = steps[resolveNextStepIndex(steps, index, { type: OUTCOME.SKIP_FEEDBACK })];
+  const inviteFeedback = Boolean(feedback && (intent === 'done' || intent === 'leave') && completedRoomService);
+  const outcome = { type: inviteFeedback ? OUTCOME.DONE : OUTCOME.SKIP_FEEDBACK };
+  const closing = steps[inviteFeedback
+    ? resolveNextStepIndex(steps, feedbackIndex)
+    : resolveNextStepIndex(steps, index, outcome)];
   const hasClosingSpeech = closing?.type === 'SPEAK' && Boolean(
     (closing.params?.speech_text || closing.params?.text)?.trim(),
   );

@@ -101,6 +101,10 @@ class LocalizationManager(Node):
         self.create_subscription(GoalStatusArray, "/navigate_to_pose/_action/status", self._on_goal_status, LATCHED)
         self.create_subscription(GoalStatusArray, "/navigate_through_poses/_action/status",
                                  lambda msg: self._on_goal_status(msg, 'route'), LATCHED)
+        self.create_subscription(GoalStatusArray, "/backup/_action/status",
+                                 lambda msg: self._on_goal_status(msg, 'backup'), LATCHED)
+        self.create_subscription(GoalStatusArray, "/spin/_action/status",
+                                 lambda msg: self._on_goal_status(msg, 'spin'), LATCHED)
         self.state_pub = self.create_publisher(String, "/localization/state", LATCHED)
         self.initial_pub = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
         self.stop_pub = self.create_publisher(Empty, "/robot/nav_cancel", 10)

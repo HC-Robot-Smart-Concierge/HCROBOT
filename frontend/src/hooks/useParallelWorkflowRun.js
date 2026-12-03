@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { reportGuest } from '../services/robotRunApi';
 import {
-  GUEST_PING_MS, activeParallelRun, adPlaylist, isGuestTalkStep, laneOfWorkflow, laneWorkflow, laneWorkflowId, nextLaneAction, resumeScreenIndex, showsAds,
+  GUEST_PING_MS, activeParallelRun, adPlaylist, guestReturnStepId, isGuestTalkStep, laneOfWorkflow, laneWorkflow, laneWorkflowId, nextLaneAction, resumeScreenIndex, showsAds,
 } from '../utils/workflowParallelRun';
 
 const NEW_HOLD = Object.freeze({ started: false, done: false });
@@ -81,7 +81,7 @@ export function useParallelWorkflowRun({
       checkpointRef.current = 0;
       startWorkflow(laneWorkflow(current, 'screen'), index);
     } else if (action === 'START_GUEST') {
-      checkpointRef.current = resumeScreenIndex(current, lane === 'screen' ? currentStepIndex : checkpointRef.current);
+      if (lane === 'screen') checkpointRef.current = currentStepIndex;
       hold.started = true;
       startWorkflow(laneWorkflow(current, 'guest'));
     } else if (action === 'REPORT_DONE') {
@@ -126,17 +126,14 @@ export function useParallelWorkflowRun({
       // Re-render only when the status goes stale, not on every tick of this large page.
       if (activeParallelRun(state.run, at)) checkPiGuest(state, at);
       else if (state.current) setNow(at);
-      const idleMs = state.isTalking && !state.busy ? Math.max(0, at - (lastInteractionRef?.current || at)) : 0;
-      const limitMs = (state.current?.no_interaction_sec ?? 20) * 1000;
-      if (state.isTalking && idleMs >= limitMs) {
-        state.onIdleTalk?.();
-        return;
-      }
       if (state.phase === 'GUEST_HOLD' && state.lane === 'guest' && !holdRef.current.done && at - lastPing >= GUEST_PING_MS) {
         lastPing = at;
-        // The kiosk ends an idle talk locally, including any closing speech.
+        // Keep the vehicle paused through closing speech and any remaining guest steps.
         reportGuest('ENGAGED', 0, state.current.robot_id, { run_id: state.current.run_id }).catch(() => {});
       }
+      const idleMs = state.isTalking && !state.busy ? Math.max(0, at - (lastInteractionRef?.current || at)) : 0;
+      const limitMs = (state.current?.no_interaction_sec ?? 20) * 1000;
+      if (state.isTalking && idleMs >= limitMs) state.onIdleTalk?.();
     }, 1000);
     return () => clearInterval(timer);
   }, [hasRun, lastInteractionRef]);
@@ -147,6 +144,11 @@ export function useParallelWorkflowRun({
     reportGuest('REQUEST', 0, state.current.robot_id, {
       run_id: state.current.run_id, step_id: state.guestSourceStepId,
     }).catch(() => {});
+  }, []);
+  const recordGuestReturn = useCallback((workflowId, steps, index, outcome) => {
+    const activeRun = latest.current.current;
+    if (!activeRun || workflowId !== laneWorkflowId(activeRun.run_id, 'guest')) return;
+    checkpointRef.current = resumeScreenIndex(activeRun, checkpointRef.current, guestReturnStepId(steps, index, outcome));
   }, []);
 
   const playlistStep = lane === 'screen' ? activeStep : null;
@@ -160,6 +162,6 @@ export function useParallelWorkflowRun({
     hasGuestLane: Boolean(current?.guest_steps?.length),
     workflowId: current?.workflow_id, workflowName: current?.workflow_name,
     showAds: Boolean(current) && showsAds(phase, playlistStep),
-    ads, handleRunStatus, requestGuest, updatePiGuest,
+    ads, handleRunStatus, requestGuest, updatePiGuest, recordGuestReturn,
   };
 }

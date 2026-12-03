@@ -17,12 +17,12 @@ from rclpy.node import Node
 from rclpy.action import ActionClient
 from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
 from action_msgs.msg import GoalStatus, GoalStatusArray
-from nav2_msgs.action import FollowPath, NavigateToPose, NavigateThroughPoses
+from nav2_msgs.action import BackUp, FollowPath, NavigateToPose, NavigateThroughPoses, Spin
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid, Path as RosPath
 from std_msgs.msg import Empty, String
 from tf2_ros import Buffer, TransformListener
-from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end
+from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, tracking_window_end
 from workflow_battery import BatteryBranchMixin, LowBattery, nearest_charger
 from workflow_guest_hold import GuestHoldMixin
 from workflow_obstacle_detour import ObstacleDetourMixin
@@ -82,6 +82,10 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.create_subscription(GoalStatusArray, '/navigate_to_pose/_action/status', self.on_status, latched)
         self.create_subscription(GoalStatusArray, '/navigate_through_poses/_action/status',
                                  lambda msg: self.on_status(msg, 'route'), latched)
+        self.create_subscription(GoalStatusArray, '/backup/_action/status',
+                                 lambda msg: self.on_status(msg, 'backup'), latched)
+        self.create_subscription(GoalStatusArray, '/spin/_action/status',
+                                 lambda msg: self.on_status(msg, 'spin'), latched)
         if self.face_enabled:
             self.create_subscription(String, '/robot/person_detections', self.on_person_detections, 10)
         self.sonar_keepalive_pub = self.create_publisher(Empty, '/robot/sonar_keepalive', 10)
@@ -90,6 +94,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.client = ActionClient(self, NavigateToPose, '/navigate_to_pose')
         self.route_client = ActionClient(self, NavigateThroughPoses, '/navigate_through_poses')
         self.follow_client = ActionClient(self, FollowPath, '/follow_path')
+        self.backup_client = ActionClient(self, BackUp, '/backup')
+        self.spin_client = ActionClient(self, Spin, '/spin')
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         signal.signal(signal.SIGTERM, lambda *_: setattr(self, 'interrupted', True))
@@ -439,7 +445,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 aborts = aborts + 1 if progress == abort_progress else 1
                 abort_progress = progress
                 # A sonar obstacle, or one not yet driven round, is a reason to wait, not a fault.
-                if aborts > MAX_ABORTS_WITHOUT_PROGRESS and self.detour_tried and not self._sonar_front_blocked():
+                if aborts > MAX_ABORTS_WITHOUT_PROGRESS and self.detour_tried and not self._front_obstacle_blocked():
                     detail = getattr(payload, 'error_msg', '') or f'Nav2 status={result.status}, error_code={error_code}'
                     raise RuntimeError(f'Không đi tiếp được trên đường vẽ sau nhiều lần thử. {detail}')
                 if blocked_at_distance is None:
@@ -485,6 +491,38 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             self.finished_goal_ids.add(bytes(previous.goal_id.uuid))
         return handle.get_result_async()
 
+    def _run_escape_action(self, client, goal):
+        if (self.spin_checked(waiting_for_path=True) or self.active_goals or not client.server_is_ready()
+                or self.costmap is None or time.monotonic() - self.costmap_at > 3):
+            return False
+        deadline = time.monotonic() + 5
+        self.goal_future = client.send_goal_async(goal)
+        handle = self.future_result(self.goal_future, deadline)
+        if not handle.accepted:
+            self.goal_future = None
+            return False
+        self.goal = handle
+        result = self.future_result(handle.get_result_async(), deadline)
+        self.finished_goal_ids.add(bytes(handle.goal_id.uuid))
+        self.goal = self.goal_future = None
+        self._refresh_active_goals()
+        if result.status == GoalStatus.STATUS_CANCELED:
+            raise RunCancelled('Đã dừng thao tác thoát kẹt.')
+        return result.status == GoalStatus.STATUS_SUCCEEDED
+
+    def _back_up_for_escape(self, distance):
+        goal = BackUp.Goal()
+        goal.target.x = -distance
+        goal.speed = 0.10
+        goal.time_allowance.sec = 4
+        return self._run_escape_action(self.backup_client, goal)
+
+    def _spin_for_escape(self, yaw):
+        goal = Spin.Goal()
+        goal.target_yaw = yaw
+        goal.time_allowance.sec = 4
+        return self._run_escape_action(self.spin_client, goal)
+
     def _wait_point_free(self, target):
         """Wait while an obstacle stands on the first point of a later round."""
         since = time.monotonic()
@@ -497,13 +535,12 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 self.spin_checked()
         return time.monotonic() - since
 
-    def _wait_drawn_path_clear(self, samples, progress, until):
-        """True once a new costmap and the front sonar are clear; False if still blocked at `until`.
+    def _wait_route_front_clear(self, until):
+        """Retry forward motion when the front clears; Nav2 still checks the full moving footprint.
 
         Readiness and cancellation are checked throughout; lost sensors never start a detour.
         """
         since = time.monotonic()
-        ahead = samples_ahead(samples, progress) or samples[progress + 1:] or samples[-1:]
         ready_since = since
         waiting_reason = None
         while True:
@@ -524,7 +561,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 continue
             if now >= until:
                 return False
-            if not self._sonar_front_blocked() and all(goal_cell_allowed(self.costmap, x, y) for x, y, _, _ in ahead):
+            if not self._front_obstacle_blocked():
                 return True
 
     def _follow_route_planner(self, steps):

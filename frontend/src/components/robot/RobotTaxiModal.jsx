@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { isNoFurtherHelpOrThankYou } from '../../utils/robotFeedbackFlow';
 import {
   X,
   Car,
@@ -283,7 +284,8 @@ export const RobotTaxiModal = ({
     const reply = String(rawReply || '').trim();
     if (!reply || submitLockRef.current) return;
     if (mode === 'self_booking' || mode === 'concierge_confirmed') {
-      if (isDismissVoiceIntent(reply)) onClose?.('voice_dismiss');
+      const conversationEnded = isNoFurtherHelpOrThankYou(reply);
+      if (conversationEnded || isDismissVoiceIntent(reply)) onClose?.('voice_dismiss', conversationEnded);
       return;
     }
     if (mode === 'options') {

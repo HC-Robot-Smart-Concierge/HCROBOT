@@ -19,7 +19,11 @@ export const parallelOf = (workflow) => {
 
 function nextIndexes(steps, index) {
   const step = steps[index];
-  if (step.type !== 'CHOICE') return [resolveNextStepIndex(steps, index, { type: OUTCOME.DONE })];
+  if (step.type !== 'CHOICE') {
+    const outcomes = [OUTCOME.DONE];
+    if (step.type === 'COMMUNICATE') outcomes.push(OUTCOME.SKIP_FEEDBACK);
+    return outcomes.map((type) => resolveNextStepIndex(steps, index, { type }));
+  }
   return [
     ...getChoiceOptions(step).map((o) => resolveNextStepIndex(steps, index, { type: OUTCOME.CHOSEN, optionId: o.id })),
     resolveNextStepIndex(steps, index, { type: OUTCOME.TIMEOUT }),

@@ -16,7 +16,7 @@ const newRouteWorkflow = () => ({
   trigger_type: 'MANUAL', is_active: true,
   execution_config: { ...executionConfig(), execution_mode: 'ROBOT' },
   steps: [
-    { step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi theo tuyến', params: { route_id: '', repeat_count: 1 } },
+    { step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi theo tuyến', params: {} },
     { step_id: 'wait', type: 'WAIT', title: 'Chờ tại điểm cuối', params: { duration_sec: 5 } },
   ],
 });

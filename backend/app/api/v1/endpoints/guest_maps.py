@@ -1,29 +1,77 @@
 """Guest Wayfinding & Floor Map configuration API (decoupled from ROS2/Nav2/Simulation)."""
 
+import asyncio
 import io
 import json
 import logging
+import math
+import os
+import re
+import shutil
 import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.database import get_db
+from app.api.v1.endpoints.auth import get_current_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "guest_floor_maps.json"
+BACKUP_FILE = DATA_FILE.with_name(DATA_FILE.name + ".bak")  # bản ngay trước lần lưu/khôi phục gần nhất
 UPLOAD_DIR = Path(__file__).resolve().parents[3] / "static" / "uploads" / "floor_maps"
-ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
+# Không nhận SVG: SVG phục vụ cùng tên miền có thể chứa script (XSS khi mở trực tiếp link ảnh)
+ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+PIL_FORMATS = {".png": {"PNG"}, ".jpg": {"JPEG", "MPO"}, ".jpeg": {"JPEG", "MPO"}, ".webp": {"WEBP"}}
 MAX_IMAGE_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
+MAX_FLOORS = 30
+MAX_DESTINATIONS = 300
+MAX_WAYPOINTS = 60
+COORD_LIMIT = 20000.0
+
+_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# Ảnh sơ đồ: đường dẫn nội bộ (/maps/..., /static/uploads/...) hoặc http(s)
+_IMAGE_RE = re.compile(r"^(?:/(?!/)[^\\<>\"'\r\n]*|https?://[^\s<>\"']+)$")
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_save_lock = asyncio.Lock()
+
+
+def _clean_line(value: Optional[str]) -> Optional[str]:
+    """Chữ hiển thị/ghi vào md: bỏ ký tự điều khiển, xuống dòng và dấu comment HTML
+    (tránh phá mục đánh dấu GUEST_MAP_SYNC trong file md hoặc chèn thêm mục giả vào RAG)."""
+    if value is None:
+        return None
+    text = _CTRL_RE.sub("", str(value))
+    text = re.sub(r"\s*[\r\n]+\s*", " ", text)
+    text = text.replace("<!--", "").replace("-->", "")
+    return text.strip()
+
+
+def _check_id(value: str) -> str:
+    value = (value or "").strip()
+    if not _ID_RE.match(value):
+        raise ValueError("Mã chỉ gồm chữ không dấu, số, '_' hoặc '-' (tối đa 64 ký tự)")
+    return value
 
 
 class Point2D(BaseModel):
     x: float
     y: float
+
+    @field_validator("x", "y")
+    @classmethod
+    def _finite(cls, v: float) -> float:
+        if not math.isfinite(v) or abs(v) > COORD_LIMIT:
+            raise ValueError("Toạ độ không hợp lệ")
+        return v
 
 
 class FloorConfig(BaseModel):
@@ -37,7 +85,28 @@ class FloorConfig(BaseModel):
     is_ground: bool = False
     elevator_coords: Optional[Point2D] = None
     robot_coords: Optional[Point2D] = None
-    ground_to_elevator_waypoints: List[Point2D] = Field(default_factory=list)
+    ground_to_elevator_waypoints: List[Point2D] = Field(default_factory=list, max_length=MAX_WAYPOINTS)
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, v: str) -> str:
+        return _check_id(v)
+
+    @field_validator("level", "name")
+    @classmethod
+    def _text(cls, v: str) -> str:
+        v = _clean_line(v)
+        if not v:
+            raise ValueError("Không được để trống")
+        return v
+
+    @field_validator("image")
+    @classmethod
+    def _image(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not _IMAGE_RE.match(v) or ".." in v:
+            raise ValueError("Đường dẫn ảnh sơ đồ không hợp lệ")
+        return v
 
 
 class DestinationConfig(BaseModel):
@@ -48,15 +117,62 @@ class DestinationConfig(BaseModel):
     time: str = Field(default="2 Phút", max_length=40)
     distance: str = Field(default="80m", max_length=40)
     coords: Point2D
-    waypoints: List[Point2D] = Field(default_factory=list)
+    waypoints: List[Point2D] = Field(default_factory=list, max_length=MAX_WAYPOINTS)
     step1_text: Optional[str] = Field(default=None, max_length=500)
     step2_text: Optional[str] = Field(default=None, max_length=500)
+    # Lời chỉ đường tiếng Anh Admin tự nhập (để trống => dùng bản tự sinh tiếng Anh)
+    step1_text_en: Optional[str] = Field(default=None, max_length=500)
+    step2_text_en: Optional[str] = Field(default=None, max_length=500)
+    # Lời chỉ đường tự sinh từ đường vẽ (backend tính lại mỗi lần đọc/lưu, client gửi lên cũng bị ghi đè)
+    auto_step1_text: Optional[str] = None
+    auto_step2_text: Optional[str] = None
+    auto_step1_text_en: Optional[str] = None
+    auto_step2_text_en: Optional[str] = None
+
+    @field_validator("id", "floor_id")
+    @classmethod
+    def _ids(cls, v: str) -> str:
+        return _check_id(v)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = _clean_line(v)
+        if not v:
+            raise ValueError("Tên điểm đến không được để trống")
+        return v
+
+    @field_validator("category", "time", "distance", "step1_text", "step2_text", "step1_text_en", "step2_text_en")
+    @classmethod
+    def _texts(cls, v: Optional[str]) -> Optional[str]:
+        return _clean_line(v)
 
 
 class GuestMapConfig(BaseModel):
     has_custom_config: bool = False
-    floors: List[FloorConfig] = Field(default_factory=list)
-    destinations: List[DestinationConfig] = Field(default_factory=list)
+    floors: List[FloorConfig] = Field(default_factory=list, max_length=MAX_FLOORS)
+    destinations: List[DestinationConfig] = Field(default_factory=list, max_length=MAX_DESTINATIONS)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "GuestMapConfig":
+        floor_ids = [f.id for f in self.floors]
+        if len(set(floor_ids)) != len(floor_ids):
+            raise ValueError("Có 2 tầng trùng mã")
+        dest_ids = [d.id for d in self.destinations]
+        dup = {i for i in dest_ids if dest_ids.count(i) > 1}
+        if dup:
+            raise ValueError(f"Mã điểm đến bị trùng: {', '.join(sorted(dup))}")
+        orphan = [d.id for d in self.destinations if d.floor_id not in set(floor_ids)]
+        if orphan:
+            raise ValueError(f"Điểm đến thuộc tầng không tồn tại: {', '.join(orphan)}")
+        return self
+
+
+async def require_guest_map_admin(current_user=Depends(get_current_user)):
+    """Chỉ Admin được sửa sơ đồ: dữ liệu này đi thẳng vào kiosk, trang QR, Knowledge Vault (RAG) và Fast-Path."""
+    if getattr(current_user, "default_dashboard", None) != "admin_portal":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Chỉ quản trị viên được sửa sơ đồ tầng")
+    return current_user
 
 
 def _read_image_dimensions(file_bytes: bytes) -> tuple[int, int]:
@@ -73,69 +189,58 @@ def _read_image_dimensions(file_bytes: bytes) -> tuple[int, int]:
     return 1840, 1174
 
 
+def _with_route_texts(config: "GuestMapConfig") -> "GuestMapConfig":
+    """Đường vẽ => lời chỉ đường (auto_step*_text) cho mọi điểm đến."""
+    from app.services.guest_map_routes import apply_route_texts
+
+    return apply_route_texts(config)
+
+
 def load_guest_map_config() -> GuestMapConfig:
-    """Load persisted guest floor map config from JSON, or return empty default."""
+    """Đọc cấu hình đã lưu; file hỏng => thử bản sao lưu gần nhất trước khi trả về rỗng.
+    Chưa cấu hình / vừa khôi phục mặc định (không có file chính) => rỗng, không đọc .bak."""
     if not DATA_FILE.exists():
         return GuestMapConfig()
-    try:
-        raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-        return GuestMapConfig(**raw)
-    except Exception as exc:
-        logger.warning(f"Failed to load guest_floor_maps.json: {exc}")
-        return GuestMapConfig()
-
-
-CUSTOM_RAG_FILENAME = "custom_floor_wayfinding.md"
+    for path in (DATA_FILE, BACKUP_FILE):
+        if not path.exists():
+            continue
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            return _with_route_texts(GuestMapConfig(**raw))
+        except Exception as exc:
+            logger.warning(f"Failed to load {path.name}: {exc}")
+    return GuestMapConfig()
 
 
 def _sync_custom_wayfinding_to_rag(config: GuestMapConfig) -> None:
-    """Sync custom floor map & destinations into a dedicated RAG markdown file without touching base docs."""
+    """Ghi sơ đồ tầng & điểm đến vào 2 file md chính của Knowledge Vault (mục 14) rồi cập nhật ChromaDB."""
     try:
-        vault_dir = Path(settings.resolved_obsidian_vault_dir)
-        vault_dir.mkdir(parents=True, exist_ok=True)
-        rag_file = vault_dir / CUSTOM_RAG_FILENAME
+        from app.services.rag.guest_map_sync import sync_guest_map_to_vault
 
-        if not config.has_custom_config or not config.floors:
-            if rag_file.exists():
-                rag_file.unlink()
-        else:
-            floor_by_id = {f.id: f for f in config.floors}
-            lines = [
-                "# Sơ Đồ Tầng & Cơ Sở Vật Chất Khách Sạn (Cập nhật từ Admin)",
-                "",
-                "## Danh sách các tầng hiện có",
-            ]
-            for fl in sorted(config.floors, key=lambda x: x.floor_number):
-                ground_note = " (Tầng Trệt - vị trí Robot đứng)" if fl.is_ground else ""
-                lines.append(f"- **{fl.level}** (`{fl.name}`){ground_note}")
-
-            lines.extend(["", "## Danh sách điểm đến & hướng dẫn chỉ đường"])
-            for dest in config.destinations:
-                fl = floor_by_id.get(dest.floor_id)
-                floor_label = f"{fl.level} ({fl.name})" if fl else dest.floor_id
-                lines.append(
-                    f"- **{dest.name}** (mã bản đồ: `{dest.id}`): Nằm tại **{floor_label}**, "
-                    f"nhóm {dest.category}, thời gian đi bộ khoảng {dest.time} ({dest.distance})."
-                )
-                if dest.step1_text or dest.step2_text:
-                    steps = " ".join(part for part in [dest.step1_text, dest.step2_text] if part)
-                    lines.append(f"  - Hướng dẫn: {steps}")
-
-            rag_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-        from app.services.rag.obsidian_service import obsidian_service
-        obsidian_service.sync_vault_to_chroma()
+        sync_guest_map_to_vault(config)
     except Exception as exc:
         logger.warning(f"Skipped RAG sync for guest floor maps: {exc}")
 
 
+async def _sync_fast_path_scenarios(db: AsyncSession, config: GuestMapConfig) -> None:
+    """Điểm đến mới => kịch bản Fast-Path chỉ đường (tab Fast-Path Scenarios). Lỗi không chặn việc lưu bản đồ."""
+    try:
+        from app.services.ai.guest_map_scenarios import sync_guest_map_scenarios
+
+        await sync_guest_map_scenarios(db, config)
+    except Exception as exc:
+        await db.rollback()
+        logger.warning(f"Skipped Fast-Path scenario sync for guest floor maps: {exc}")
+
+
 def save_guest_map_config(config: GuestMapConfig) -> GuestMapConfig:
-    """Persist guest floor map config to JSON."""
+    """Ghi JSON kiểu nguyên tử (file tạm rồi thay), có sao lưu bản trước: mất điện giữa chừng không làm hỏng file."""
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    DATA_FILE.write_text(
-        json.dumps(config.model_dump(), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    tmp = DATA_FILE.with_name(DATA_FILE.name + ".tmp")
+    tmp.write_text(json.dumps(config.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
+    if DATA_FILE.exists():
+        shutil.copyfile(DATA_FILE, BACKUP_FILE)
+    os.replace(tmp, DATA_FILE)
     return config
 
 
@@ -144,84 +249,110 @@ async def get_guest_map_config():
     return load_guest_map_config()
 
 
-@router.put("", response_model=GuestMapConfig, summary="Lưu cấu hình sơ đồ tầng & điểm đến")
-async def update_guest_map_config(payload: GuestMapConfig):
-    try:
-        floors = sorted(payload.floors, key=lambda f: f.floor_number)
-        if floors and not any(f.is_ground for f in floors):
-            floors[0].is_ground = True
+@router.put("", response_model=GuestMapConfig, summary="Lưu cấu hình sơ đồ tầng & điểm đến (Admin)")
+async def update_guest_map_config(
+    payload: GuestMapConfig,
+    db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_guest_map_admin),
+):
+    # Khoá: 2 lần lưu cùng lúc không ghi đè chéo file JSON / md / kịch bản Fast-Path
+    async with _save_lock:
+        try:
+            floors = sorted(payload.floors, key=lambda f: f.floor_number)
+            grounds = [f for f in floors if f.is_ground]
+            for extra in grounds[1:]:  # chỉ 1 Tầng Trệt (vị trí Robot)
+                extra.is_ground = False
+            if floors and not grounds:
+                floors[0].is_ground = True
 
-        normalized = GuestMapConfig(
-            has_custom_config=True if floors else False,
-            floors=floors,
-            destinations=payload.destinations,
-        )
-        saved = save_guest_map_config(normalized)
-        _sync_custom_wayfinding_to_rag(saved)
-        return saved
-    except Exception as exc:
-        logger.error(f"Error saving guest map config: {exc}")
+            normalized = _with_route_texts(GuestMapConfig(
+                has_custom_config=bool(floors),
+                floors=floors,
+                destinations=payload.destinations,
+            ))
+            saved = await run_in_threadpool(save_guest_map_config, normalized)
+            # Ghi md + nạp lại ChromaDB khá nặng => chạy ngoài event loop
+            await run_in_threadpool(_sync_custom_wayfinding_to_rag, saved)
+            await _sync_fast_path_scenarios(db, saved)
+            return saved
+        except Exception as exc:
+            logger.exception(f"Error saving guest map config: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Không thể lưu cấu hình bản đồ, xem log máy chủ.",
+            )
+
+
+@router.post("/upload-image", summary="Tải lên hình ảnh sơ đồ tầng (Admin)")
+async def upload_floor_map_image(
+    file: UploadFile = File(...),
+    _admin=Depends(require_guest_map_admin),
+):
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Không thể lưu cấu hình bản đồ: {str(exc)}",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Định dạng ảnh không hợp lệ. Chỉ hỗ trợ PNG, JPG, WEBP.",
         )
 
+    # Đọc tối đa giới hạn + 1 byte, không nạp cả tệp quá lớn vào RAM
+    file_bytes = await file.read(MAX_IMAGE_SIZE_BYTES + 1)
+    if not file_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tệp tin tải lên rỗng.")
+    if len(file_bytes) > MAX_IMAGE_SIZE_BYTES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Dung lượng ảnh vượt quá 15MB.")
 
-@router.post("/upload-image", summary="Tải lên hình ảnh sơ đồ tầng")
-async def upload_floor_map_image(file: UploadFile = File(...)):
+    # Kiểm tra nội dung thật là ảnh đúng định dạng (không tin đuôi tệp)
     try:
-        ext = Path(file.filename or "").suffix.lower()
-        if ext not in ALLOWED_IMAGE_EXTENSIONS:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Định dạng ảnh không hợp lệ. Chỉ hỗ trợ PNG, JPG, WEBP, SVG.",
-            )
+        from PIL import Image
 
-        file_bytes = await file.read()
-        if not file_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tệp tin tải lên rỗng.",
-            )
-        if len(file_bytes) > MAX_IMAGE_SIZE_BYTES:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Dung lượng ảnh vượt quá 15MB.",
-            )
+        with Image.open(io.BytesIO(file_bytes)) as img:
+            fmt = (img.format or "").upper()
+            img.verify()
+    except ImportError:
+        fmt = None
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tệp tải lên không phải ảnh hợp lệ.")
+    if fmt is not None and fmt not in PIL_FORMATS[ext]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nội dung ảnh không khớp đuôi tệp.")
 
+    try:
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         filename = f"floor_{uuid.uuid4().hex[:10]}{ext}"
-        target_path = UPLOAD_DIR / filename
-        target_path.write_bytes(file_bytes)
-
-        width, height = _read_image_dimensions(file_bytes)
-        return {
-            "url": f"/static/uploads/floor_maps/{filename}",
-            "filename": filename,
-            "width": width,
-            "height": height,
-        }
-    except HTTPException:
-        raise
+        (UPLOAD_DIR / filename).write_bytes(file_bytes)
     except Exception as exc:
-        logger.error(f"Error uploading floor map image: {exc}")
+        logger.exception(f"Error uploading floor map image: {exc}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi tải lên hình ảnh bản đồ: {str(exc)}",
+            detail="Lỗi lưu hình ảnh bản đồ, xem log máy chủ.",
         )
 
+    width, height = _read_image_dimensions(file_bytes)
+    return {
+        "url": f"/static/uploads/floor_maps/{filename}",
+        "filename": filename,
+        "width": width,
+        "height": height,
+    }
 
-@router.post("/reset", response_model=GuestMapConfig, summary="Khôi phục cấu hình bản đồ mặc định")
-async def reset_guest_map_config():
-    try:
-        if DATA_FILE.exists():
-            DATA_FILE.unlink()
-        empty_cfg = GuestMapConfig()
-        _sync_custom_wayfinding_to_rag(empty_cfg)
-        return empty_cfg
-    except Exception as exc:
-        logger.error(f"Error resetting guest map config: {exc}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Không thể khôi phục cấu hình mặc định: {str(exc)}",
-        )
+
+@router.post("/reset", response_model=GuestMapConfig, summary="Khôi phục cấu hình bản đồ mặc định (Admin)")
+async def reset_guest_map_config(
+    db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_guest_map_admin),
+):
+    async with _save_lock:
+        try:
+            if DATA_FILE.exists():
+                # Không xoá hẳn: chuyển thành .bak để lấy lại được nếu bấm nhầm
+                os.replace(DATA_FILE, BACKUP_FILE)
+            empty_cfg = GuestMapConfig()
+            await run_in_threadpool(_sync_custom_wayfinding_to_rag, empty_cfg)
+            await _sync_fast_path_scenarios(db, empty_cfg)
+            return empty_cfg
+        except Exception as exc:
+            logger.exception(f"Error resetting guest map config: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Không thể khôi phục cấu hình mặc định, xem log máy chủ.",
+            )

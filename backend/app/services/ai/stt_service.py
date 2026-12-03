@@ -21,7 +21,7 @@ VI_DIACRITICS_RE = re.compile(
 VI_ANCHOR_WORDS_RE = re.compile(
     r"\b(dạ|vâng|không|tôi|mình|bạn|anh|chị|em|quý khách|phòng|khách sạn|xin chào|chào|"
     r"cảm ơn|ở đâu|bao nhiêu|thế nào|cho tôi|giúp|nhé|nha|ạ|ơi|với|được|muốn|cần|lễ tân|"
-    r"hồ bơi|nhà hàng|ăn sáng|khăn tắm|dọn phòng|tầng|thang máy)\b",
+    r"hồ bơi|nhà hàng|ăn sáng|khăn tắm|dọn phòng|tầng|thang máy|nhà vệ sinh|dẫn đường|dẫn tôi)\b",
     re.IGNORECASE,
 )
 
@@ -36,7 +36,8 @@ EN_ANCHOR_WORDS_RE = re.compile(
 
 HOTEL_STT_INITIAL_PROMPT = (
     "Aurora Grand Hotel, 301, 302, 401, 402, lễ tân, buồng phòng, dọn phòng, khăn tắm, "
-    "hồ bơi, nhà hàng, spa, gym, wifi, room service, reception, check-in, check-out."
+    "hồ bơi, nhà hàng, thang máy A, nhà vệ sinh, tầng trệt, dẫn đường, xác nhận, "
+    "spa, gym, wifi, room service, reception, check-in, check-out."
 )
 
 WORD_TO_DIGIT_D1 = {"ba": "3", "pha": "3", "bốn": "4", "bon": "4", "tư": "4"}

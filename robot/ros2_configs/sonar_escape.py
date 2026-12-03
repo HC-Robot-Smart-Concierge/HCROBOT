@@ -31,6 +31,9 @@ def pi_sonar_snapshot(pi_status: Optional[dict], age_sec: Optional[float],
     sonar, thresholds = pi_status.get("sonar"), pi_status.get("thresholds")
     if not isinstance(sonar, dict) or not isinstance(thresholds, dict):
         return None
+    sonar_age = pi_status.get("sonar_age")
+    if sonar_age is not None and not 0 <= sonar_age <= max_age:
+        return None  # ESP32 ngừng gửi: số đo cũ không chứng minh được gì
     return {"sonar": sonar, "thresholds": thresholds}
 
 

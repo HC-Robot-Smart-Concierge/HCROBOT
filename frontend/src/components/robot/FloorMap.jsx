@@ -1282,6 +1282,7 @@ export const FloorMap = ({
   className = '',
   onClose,
   defaultZoom = 1.0,
+  showInlineQr = false,
   showQrModalExternal = false,
   qrCountdown = null,
   onCloseQrModal = null,
@@ -1760,6 +1761,18 @@ export const FloorMap = ({
             </>
             )}
           </div>
+          {showInlineQr && (
+            <button
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={onOpenQrModal}
+              className="absolute right-3 top-12 z-20 flex flex-col items-center gap-1 rounded-xl border border-stone-200 bg-white p-2 text-xs font-semibold text-stone-700 shadow-md"
+              aria-label={isEn ? 'Enlarge directions QR code' : 'Phóng to mã QR chỉ đường'}
+            >
+              <QRCodeSVG value={qrMapUrl} size={96} level="M" marginSize={2} />
+              <span>{isEn ? 'Scan for directions' : 'Quét để xem đường'}</span>
+            </button>
+          )}
         </div>
       )}
 

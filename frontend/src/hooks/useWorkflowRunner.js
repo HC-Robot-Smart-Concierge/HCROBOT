@@ -1,11 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { guestRequestPhase, submitSystemWorkflowRequest } from '../utils/workflowGuestRequest';
 import { isFeedbackWorkflowStep, submitWorkflowFeedback } from '../utils/workflowFeedback';
+import { chargingFarewell, feedbackSpeech, isGuestConversationStep, recommendationSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../utils/workflowSpeech';
 import {
   OUTCOME,
+  canAdvanceWorkflowStep,
   getChoiceTimeoutSec,
   isCancelSpeech,
   matchChoiceFromSpeech,
+  reachesWiredEnd,
   resolveNextStepIndex,
 } from '../utils/workflowFlow';
 
@@ -24,8 +27,15 @@ export function useWorkflowRunner({
   isListening = false,
   sessionId = null,
   roomNumber = null,
+  preferredLanguage = 'vi-VN',
   // Bước COMMUNICATE do luồng hội thoại AI của màn hình xử lý; bộ chạy chỉ đợi nextStep()
   isExternalTalkStep = () => false,
+  isWaitingForGuest = () => false,
+  waitForSpeechEnd = () => false,
+  beforeFeedbackAdvance = () => false,
+  shouldAnnounceFeedbackPrompt = () => true,
+  canRunFeedback = () => true,
+  onWorkflowEnd,
 }) {
   const [activeWorkflow, setActiveWorkflow] = useState(null);
   const [isWorkflowRunning, setIsWorkflowRunning] = useState(false);
@@ -39,6 +49,9 @@ export function useWorkflowRunner({
   const speechEndDebounceRef = useRef(null);
   const savedFeedbackFromShowRef = useRef(null);
   const feedbackSubmittingRef = useRef(false);
+  const feedbackEndingRunRef = useRef(null);
+  const hadConversationRef = useRef(false);
+  const recommendationSpokenRunRef = useRef(null);
 
   const [silenceRemaining, setSilenceRemaining] = useState(30);
   const [choiceRemaining, setChoiceRemaining] = useState(null);
@@ -46,9 +59,14 @@ export function useWorkflowRunner({
 
   const steps = activeWorkflow?.steps || [];
   const activeStep = isWorkflowRunning && currentStepIndex < steps.length ? steps[currentStepIndex] : null;
+  const waitingForGuest = Boolean(activeStep && isWaitingForGuest(activeWorkflow, activeStep));
 
-  const flowRef = useRef({ steps, index: currentStepIndex, stepRun, sessionId, roomNumber, activeStep, isWorkflowRunning });
-  flowRef.current = { steps, index: currentStepIndex, stepRun, sessionId, roomNumber, activeStep, isWorkflowRunning };
+  const flowRef = useRef(null);
+  flowRef.current = {
+    steps, index: currentStepIndex, stepRun, sessionId, roomNumber, activeStep, isWorkflowRunning,
+    workflowId: activeWorkflow?.id,
+    waitingForGuest, preferredLanguage, speak,
+  };
 
   const cleanupTimers = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -57,7 +75,7 @@ export function useWorkflowRunner({
   };
 
   const startWorkflow = (wf, startIndex = 0) => {
-    if (!wf || !wf.steps || wf.steps.length === 0) return;
+    if (!wf?.steps?.length || wf.execution_config?.ui_start_disconnected) return;
     cleanupTimers();
     if (stopSpeaking) stopSpeaking();
     if (stopListening) stopListening();
@@ -67,6 +85,7 @@ export function useWorkflowRunner({
     setFeedbackState(null);
     savedFeedbackFromShowRef.current = null;
     feedbackSubmittingRef.current = false;
+    hadConversationRef.current = false;
     setActiveWorkflow(wf);
     setCurrentStepIndex(Number.isInteger(startIndex) && wf.steps[startIndex] ? startIndex : 0);
     setStepRun((n) => n + 1);
@@ -86,26 +105,87 @@ export function useWorkflowRunner({
     setFeedbackState(null);
     savedFeedbackFromShowRef.current = null;
     feedbackSubmittingRef.current = false;
+    hadConversationRef.current = false;
   };
 
   const finishStep = (outcome = { type: OUTCOME.DONE }) => {
+    const { steps: list, index, stepRun: run, activeStep: step, isWorkflowRunning: running, workflowId } = flowRef.current;
+    if (!running || feedbackEndingRunRef.current === run || !canAdvanceWorkflowStep(flowRef.current.waitingForGuest, outcome)) return;
     cleanupTimers();
     if (stopSpeaking) stopSpeaking();
     if (stopListening) stopListening();
 
-    const { steps: list, index } = flowRef.current;
     const nextIdx = resolveNextStepIndex(list, index, outcome);
-    if (nextIdx >= 0) {
-      setCurrentStepIndex(nextIdx);
-      setStepRun((n) => n + 1);
-    } else {
-      stopWorkflow();
+    if (isGuestConversationStep(step) && !guestRequestPhase(workflowId, step)) hadConversationRef.current = true;
+    const advance = () => {
+      if (!flowRef.current.isWorkflowRunning || flowRef.current.stepRun !== run) return;
+      if (nextIdx >= 0) {
+        setCurrentStepIndex(nextIdx);
+        setStepRun((n) => n + 1);
+      } else {
+        onWorkflowEnd?.(workflowId, list, index, outcome);
+        stopWorkflow();
+      }
+    };
+    if (nextIdx < 0 && hadConversationRef.current && flowRef.current.speak && reachesWiredEnd(list, index, outcome)) {
+      feedbackEndingRunRef.current = run;
+      if (step?.type === 'FEEDBACK') {
+        setFeedbackState((state) => state?.stepRun === run ? { ...state, status: 'closing' } : state);
+      }
+      const language = workflowSpeechLanguage(null, flowRef.current.preferredLanguage);
+      let finished = false;
+      const complete = () => {
+        if (finished || !flowRef.current.isWorkflowRunning || flowRef.current.stepRun !== run) return;
+        finished = true;
+        clearTimeout(timerRef.current);
+        advance();
+      };
+      timerRef.current = setTimeout(complete, 26000);
+      flowRef.current.speak(chargingFarewell(language), language, complete);
+      return;
     }
+    if (step?.type === 'FEEDBACK' && beforeFeedbackAdvance(step, list[nextIdx], advance, workflowId)) {
+      feedbackEndingRunRef.current = run;
+      setFeedbackState((state) => state?.stepRun === run ? { ...state, status: 'closing' } : state);
+      return;
+    }
+    advance();
   };
 
-  const nextStep = () => finishStep({ type: OUTCOME.DONE });
+  const nextStep = (outcome) => finishStep(
+    [OUTCOME.SKIP_FEEDBACK, OUTCOME.GUEST_DETECTED].includes(outcome?.type) ? outcome : { type: OUTCOME.DONE },
+  );
+  const skipFeedback = () => {
+    if (flowRef.current.activeStep?.type === 'FEEDBACK' && !feedbackSubmittingRef.current) nextStep();
+  };
   const chooseOption = (optionId) => finishStep({ type: OUTCOME.CHOSEN, optionId });
   const cancelChoice = () => finishStep({ type: OUTCOME.CANCEL });
+
+  const speakThenAdvance = (text, run, minimumMs = 1000) => {
+    const flow = flowRef.current;
+    if (!flow.isWorkflowRunning || flow.stepRun !== run) return;
+    clearTimeout(timerRef.current);
+    const finish = () => {
+      if (flowRef.current.isWorkflowRunning && flowRef.current.stepRun === run) {
+        finishStep({ type: OUTCOME.DONE });
+      }
+    };
+    timerRef.current = setTimeout(finish, flow.speak ? 26000 : minimumMs);
+    if (!flow.speak) return;
+    flow.speak(text, workflowSpeechLanguage(flow.activeStep, flow.preferredLanguage), () => {
+      if (!flowRef.current.isWorkflowRunning || flowRef.current.stepRun !== run) return;
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(finish, minimumMs);
+    });
+  };
+
+  const narrateRecommendations = useCallback((items, run) => {
+    const flow = flowRef.current;
+    if (flow.activeStep?.type !== 'RECOMMEND' || flow.stepRun !== run || recommendationSpokenRunRef.current === run) return;
+    recommendationSpokenRunRef.current = run;
+    const text = recommendationSpeech(flow.activeStep, items, workflowSpeechLanguage(flow.activeStep, flow.preferredLanguage));
+    speakThenAdvance(text, run, 1800);
+  }, []);
 
   const submitWorkflowStepFeedback = useCallback(async ({ rating, comment = '' } = {}) => {
     const {
@@ -117,7 +197,7 @@ export function useWorkflowRunner({
     } = flowRef.current;
 
     if (!running || !currentStep || !isFeedbackWorkflowStep(currentStep)) return null;
-    if (feedbackSubmittingRef.current) return null;
+    if (feedbackSubmittingRef.current || feedbackEndingRunRef.current === targetRun) return null;
 
     feedbackSubmittingRef.current = true;
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -138,11 +218,8 @@ export function useWorkflowRunner({
 
       if (flowRef.current.isWorkflowRunning && flowRef.current.stepRun === targetRun) {
         setFeedbackState({ stepRun: targetRun, status: 'saved', rating, record, error: null });
-        timerRef.current = setTimeout(() => {
-          if (flowRef.current.isWorkflowRunning && flowRef.current.stepRun === targetRun) {
-            finishStep({ type: OUTCOME.DONE });
-          }
-        }, 1400);
+        const language = workflowSpeechLanguage(currentStep, flowRef.current.preferredLanguage);
+        speakThenAdvance(feedbackSpeech(currentStep, language, true), targetRun, 1400);
       }
       return record;
     } catch (err) {
@@ -224,6 +301,10 @@ export function useWorkflowRunner({
     feedbackSubmittingRef.current = false;
 
     const isFeedbackStep = isFeedbackWorkflowStep(activeStep);
+    if (isFeedbackStep && !canRunFeedback(activeStep, activeWorkflow)) {
+      finishStep({ type: OUTCOME.DONE });
+      return;
+    }
     if (!isFeedbackStep) {
       savedFeedbackFromShowRef.current = null;
       setFeedbackState(null);
@@ -231,6 +312,12 @@ export function useWorkflowRunner({
 
     if (guestRequestPhase(activeWorkflow.id, activeStep)) return;
     if (isExternalTalkStep(activeWorkflow, activeStep)) return;
+    if (waitingForGuest) {
+      hadConversationRef.current = false;
+      const text = activeStep.params?.speech_text || activeStep.params?.text;
+      if (text?.trim() && speak) speak(text, workflowSpeechLanguage(activeStep, preferredLanguage));
+      return;
+    }
 
     let durationMs = 5000;
     const isCommunicate = activeStep.type === 'COMMUNICATE';
@@ -328,25 +415,32 @@ export function useWorkflowRunner({
       durationMs = 6000;
     }
 
-    // Xử lý phát giọng nói qua Loa máy tính, cùng quy tắc với Studio:
-    // GREET, SPEAK, COMMUNICATE, CHOICE, SHOW có thuyết minh và MOVE có lời phát khi di chuyển
-    const voiceText =
-      activeStep.type === 'COMMUNICATE'
-        ? (activeStep.params?.initial_prompt || activeStep.params?.speech_text || activeStep.params?.text)
-        : activeStep.type === 'GREET'
-        ? (activeStep.params?.greeting_text || activeStep.params?.text)
-        : activeStep.type === 'SPEAK' || activeStep.type === 'SHOW'
-        ? (activeStep.params?.speech_text || activeStep.params?.text)
-        : activeStep.type === 'MOVE'
-        ? (activeStep.params?.broadcast_speech || activeStep.params?.speech_text)
-        : isChoice
-        ? activeStep.params?.prompt
-        : null;
+    const language = workflowSpeechLanguage(activeStep, preferredLanguage);
+    const voiceText = isFeedbackStep
+      ? (durationMs !== 1200 && shouldAnnounceFeedbackPrompt(activeStep, activeWorkflow) ? feedbackSpeech(activeStep, language) : '')
+      : activeStep.type === 'RECOMMEND' ? '' : workflowStepSpeech(activeStep, language);
 
     const voiceSpeed = parseFloat(activeStep.params?.voice_speed) || 1.0;
 
     if (voiceText && voiceText.trim() && speak) {
-      speak(voiceText, activeStep.params?.language || 'vi-VN', null, null, null, voiceSpeed);
+      const advanceAfterSpeech = activeStep.type === 'SPEAK' && waitForSpeechEnd(activeWorkflow, activeStep);
+      const keepScreenForSpeech = !isFeedbackStep && ['GREET', 'SPEAK', 'SHOW'].includes(activeStep.type);
+      let onSpeechEnd = null;
+      if (advanceAfterSpeech || keepScreenForSpeech) {
+        const timeToKeepScreen = advanceAfterSpeech ? 0 : Number(durationMs) || 0;
+        const startedAt = Date.now();
+        const finish = () => {
+          if (!cancelled && flowRef.current.stepRun === stepRun) finishStep({ type: OUTCOME.DONE });
+        };
+        durationMs = null;
+        timerRef.current = setTimeout(finish, Math.max(timeToKeepScreen, 26000));
+        onSpeechEnd = () => {
+          if (cancelled || flowRef.current.stepRun !== stepRun) return;
+          clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(finish, Math.max(0, timeToKeepScreen - (Date.now() - startedAt)));
+        };
+      }
+      speak(voiceText, language, onSpeechEnd, null, null, voiceSpeed);
     }
 
     if (durationMs !== null) {
@@ -360,11 +454,11 @@ export function useWorkflowRunner({
         stopListening();
       }
     };
-  }, [isWorkflowRunning, currentStepIndex, activeWorkflow?.id, stepRun]);
+  }, [isWorkflowRunning, currentStepIndex, activeWorkflow?.id, stepRun, waitingForGuest]);
 
   return {
     stepRun, guestRequest, setGuestRequest, systemRequestState,
-    feedbackState, submitWorkflowStepFeedback,
+    feedbackState, submitWorkflowStepFeedback, skipFeedback, narrateRecommendations,
     activeWorkflow,
     isWorkflowRunning,
     currentStepIndex,

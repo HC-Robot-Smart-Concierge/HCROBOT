@@ -1,0 +1,91 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796230390.1053348}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796230390.116475}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796230390.1206374}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796230427.599364}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796230433.467807}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796230433.4699025}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796230443.7716668}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796230443.7744777}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796230450.1109858}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1796230450.1133158}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 3, "round_index": 0, "at": 1796230450.902352}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 3, "round_index": 0, "at": 1796230463.7434897}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 1 · Điểm trung gian", "step_index": 4, "round_index": 0, "at": 1796230463.748062}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 4, "round_index": 0, "at": 1796230463.7523623}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 5, "round_index": 0, "at": 1796230463.7547655}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 5, "round_index": 0, "at": 1796230472.235747}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 6, "round_index": 0, "at": 1796230472.2378378}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 6, "round_index": 0, "at": 1796230482.3018034}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 7, "round_index": 0, "at": 1796230482.3038628}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 7, "round_index": 0, "at": 1796230482.657999}
+{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 7, "round_index": 0, "at": 1796230503.135723}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 7, "round_index": 0, "at": 1796230538.0210423}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 7, "round_index": 0, "at": 1796230538.0380425}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 8, "round_index": 0, "at": 1796230538.0401585}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 8, "round_index": 0, "at": 1796230538.0444431}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 8, "round_index": 0, "at": 1796230551.2033193}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 2 · Điểm trung gian", "step_index": 9, "round_index": 0, "at": 1796230551.205604}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 9, "round_index": 0, "at": 1796230551.2080424}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 10, "round_index": 0, "at": 1796230551.2105129}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 10, "round_index": 0, "at": 1796230558.931698}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 11, "round_index": 0, "at": 1796230558.9335074}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 11, "round_index": 0, "at": 1796230570.3110967}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 12, "round_index": 0, "at": 1796230570.3139808}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 12, "round_index": 0, "at": 1796230576.2095432}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 13, "round_index": 0, "at": 1796230576.2120302}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 13, "round_index": 0, "at": 1796230577.0048037}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 13, "round_index": 0, "at": 1796230586.5405967}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 3 · Điểm trung gian", "step_index": 14, "round_index": 0, "at": 1796230586.5428464}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 14, "round_index": 0, "at": 1796230586.544896}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 15, "round_index": 0, "at": 1796230586.547096}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 15, "round_index": 0, "at": 1796230593.704551}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 16, "round_index": 0, "at": 1796230593.7073767}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 16, "round_index": 0, "at": 1796230603.0708623}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 17, "round_index": 0, "at": 1796230603.0732737}
+{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 17, "round_index": 0, "at": 1796230610.2021906}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 17, "round_index": 0, "at": 1796230643.9300675}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 17, "round_index": 0, "at": 1796230643.955283}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 17, "round_index": 0, "at": 1796230674.2770517}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 18, "round_index": 0, "at": 1796230674.2785056}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 18, "round_index": 0, "at": 1796230683.3345857}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 4 · Điểm trung gian", "step_index": 19, "round_index": 0, "at": 1796230683.336412}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 19, "round_index": 0, "at": 1796230683.3379846}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 5 · Điểm trung gian", "step_index": 20, "round_index": 0, "at": 1796230683.339522}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 20, "round_index": 0, "at": 1796230689.9690547}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 5 · Điểm trung gian", "step_index": 21, "round_index": 0, "at": 1796230689.9718525}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 21, "round_index": 0, "at": 1796230700.7331555}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 5 · Điểm trung gian", "step_index": 22, "round_index": 0, "at": 1796230700.7348707}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 22, "round_index": 0, "at": 1796230706.0698042}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 5 · Điểm trung gian", "step_index": 23, "round_index": 0, "at": 1796230706.0719557}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 23, "round_index": 0, "at": 1796230706.5808523}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 23, "round_index": 0, "at": 1796230708.4035265}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 23, "round_index": 0, "at": 1796230728.0154245}
+{"type": "STEP_RETRY", "message": "Đã lách qua vật cản, xe đi tiếp trên tuyến.", "step_index": 23, "round_index": 0, "at": 1796230731.3326986}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 23, "round_index": 0, "at": 1796230738.411979}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 5 · Điểm trung gian", "step_index": 24, "round_index": 0, "at": 1796230738.4134333}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 24, "round_index": 0, "at": 1796230738.415122}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 6 · Điểm trung gian", "step_index": 25, "round_index": 0, "at": 1796230738.4167862}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 25, "round_index": 0, "at": 1796230745.7003093}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 6 · Điểm trung gian", "step_index": 26, "round_index": 0, "at": 1796230745.704162}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 26, "round_index": 0, "at": 1796230755.8982177}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 6 · Điểm trung gian", "step_index": 27, "round_index": 0, "at": 1796230755.8997955}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 27, "round_index": 0, "at": 1796230761.7706916}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 6 · Điểm trung gian", "step_index": 28, "round_index": 0, "at": 1796230761.772086}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 28, "round_index": 0, "at": 1796230772.404297}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 6 · Điểm trung gian", "step_index": 29, "round_index": 0, "at": 1796230772.4056442}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 29, "round_index": 0, "at": 1796230772.4071207}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 7 · Điểm trung gian", "step_index": 30, "round_index": 0, "at": 1796230772.4079986}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 30, "round_index": 0, "at": 1796230778.9355567}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 7 · Điểm trung gian", "step_index": 31, "round_index": 0, "at": 1796230778.9384007}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 31, "round_index": 0, "at": 1796230788.9959083}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 7 · Điểm trung gian", "step_index": 32, "round_index": 0, "at": 1796230788.9974976}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 32, "round_index": 0, "at": 1796230794.9055343}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 7 · Điểm trung gian", "step_index": 33, "round_index": 0, "at": 1796230794.9084804}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 33, "round_index": 0, "at": 1796230804.2150662}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 7 · Điểm trung gian", "step_index": 34, "round_index": 0, "at": 1796230804.2161632}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 34, "round_index": 0, "at": 1796230804.2181787}
+{"type": "STEP_STARTED", "message": "Tets phòng phuc · vòng 8 · Điểm trung gian", "step_index": 35, "round_index": 0, "at": 1796230804.2194288}
+{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 35, "round_index": 0, "at": 1796230810.005596}
+{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 100, "round_index": 0, "at": 1796230810.0481899}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 100, "round_index": 0, "at": 1796230844.2445097}
+{"type": "COMPLETED", "message": "Dừng tuyến do pin yếu (15%).", "step_index": 101, "round_index": 0, "at": 1796230844.2465968}

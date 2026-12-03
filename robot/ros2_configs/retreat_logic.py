@@ -32,8 +32,47 @@ def body_scan(angle_min, angle_increment, ranges, range_min, range_max):
     return points, len(sectors) == 24
 
 
+# 24 sectors of 15 deg, CCW from the nose. A straight move only sweeps the half
+# it drives into (flanks at +-90 deg included).
+FRONT_SECTORS = frozenset(list(range(18, 24)) + list(range(0, 6)))
+REAR_SECTORS = frozenset(range(6, 18))
+FLANK_SECTORS = frozenset((5, 6, 17, 18))
+
+
+def travel_coverage(angle_min, angle_increment, ranges, range_min, range_max, direction):
+    """True when every sector on the side the robot drives into has an observation.
+
+    A sparse RPLiDAR scan often leaves one 15 deg sector empty (black/glass/doorway);
+    that sector behind the robot must not forbid creeping forward, and vice versa.
+    """
+    needed = FRONT_SECTORS if direction == "forward" else REAR_SECTORS
+    return needed <= _observed_sectors(angle_min, angle_increment, ranges, range_min, range_max)
+
+
+def flank_coverage(angle_min, angle_increment, ranges, range_min, range_max):
+    return FLANK_SECTORS <= _observed_sectors(angle_min, angle_increment, ranges, range_min, range_max)
+
+
+def _observed_sectors(angle_min, angle_increment, ranges, range_min, range_max):
+    sectors = set()
+    for i, distance in enumerate(ranges):
+        if math.isnan(distance) or distance < range_min:
+            continue
+        if not math.isinf(distance) and distance > range_max:
+            continue
+        angle = angle_min + i * angle_increment
+        sectors.add(int((angle % (2 * math.pi)) / (2 * math.pi) * 24) % 24)
+    return sectors
+
+
 def turn_clear(points, coverage, radius=TURN_CLEARANCE_RADIUS_M):
     return coverage and all(math.hypot(x, y) > radius for x, y in points)
+
+
+def both_sides_tight(points, radius=TURN_CLEARANCE_RADIUS_M):
+    """A hit beside each flank lies inside the footprint's turning radius."""
+    sides = {y > 0 for x, y in points if abs(y) >= HALF_WIDTH_M and math.hypot(x, y) <= radius}
+    return len(sides) == 2
 
 
 def reverse_clear(points, coverage, distance=0.12, side_margin=0.04):

@@ -29,6 +29,7 @@ import { isFeedbackWorkflowStep } from '../../../../utils/workflowFeedback';
 
 export const KioskDisplayPreview = ({
   activeStep,
+  waitingForGuest,
   stepRun = 0,
   transcript = '',
   isListening = false,
@@ -41,6 +42,8 @@ export const KioskDisplayPreview = ({
   requestState = null,
   feedbackState = null,
   onSubmitFeedback = null,
+  onSkipFeedback = null,
+  language = 'Tiếng Việt',
 }) => {
   const [previewRating, setPreviewRating] = useState(5);
   const [hasPreviewRated, setHasPreviewRated] = useState(false);
@@ -73,6 +76,8 @@ export const KioskDisplayPreview = ({
   const activeRating = preview ? previewRating : (liveFeedback?.rating ?? 5);
   const isSubmittingFeedback = !preview && liveFeedback?.status === 'submitting';
   const isFeedbackSaved = preview ? hasPreviewRated : liveFeedback?.status === 'saved';
+  const isFeedbackClosing = !preview && liveFeedback?.status === 'closing';
+  const canRateFeedback = !isSubmittingFeedback && !isFeedbackSaved && !isFeedbackClosing;
   const feedbackError = !preview && liveFeedback?.status === 'error' ? liveFeedback.error : null;
 
   const handleFeedbackSelect = (ratingValue, commentText = '') => {
@@ -81,7 +86,7 @@ export const KioskDisplayPreview = ({
       setHasPreviewRated(true);
       return;
     }
-    if (isSubmittingFeedback || isFeedbackSaved) return;
+    if (!canRateFeedback) return;
     if (onSubmitFeedback) {
       onSubmitFeedback({ rating: ratingValue, comment: commentText });
     }
@@ -100,7 +105,7 @@ export const KioskDisplayPreview = ({
         <div className="flex items-center gap-3 py-2">
           <button
             type="button"
-            disabled={isSubmittingFeedback || isFeedbackSaved}
+            disabled={!canRateFeedback}
             onClick={() => handleFeedbackSelect(5, 'Khảo sát: Hài lòng')}
             className={`px-4 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-60 ${
               isFeedbackSaved && activeRating >= 4
@@ -112,7 +117,7 @@ export const KioskDisplayPreview = ({
           </button>
           <button
             type="button"
-            disabled={isSubmittingFeedback || isFeedbackSaved}
+            disabled={!canRateFeedback}
             onClick={() => handleFeedbackSelect(2, 'Khảo sát: Chưa hài lòng')}
             className={`px-4 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-60 ${
               isFeedbackSaved && activeRating <= 3
@@ -129,7 +134,7 @@ export const KioskDisplayPreview = ({
             <button
               key={star}
               type="button"
-              disabled={isSubmittingFeedback || isFeedbackSaved}
+            disabled={!canRateFeedback}
               onClick={() => handleFeedbackSelect(star)}
               className="p-1 rounded-full hover:scale-125 transition-transform cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
               title={`${star} sao`}
@@ -168,11 +173,17 @@ export const KioskDisplayPreview = ({
               : `Đã lưu đánh giá ${activeRating} sao vào hệ thống (${liveFeedback?.record?.id || 'OK'})`}
           </p>
         </div>
-      ) : !isSubmittingFeedback && !feedbackError ? (
+      ) : canRateFeedback && !feedbackError ? (
         <span className="text-[11px] font-semibold text-stone-700 bg-stone-100 px-3 py-1 rounded-full border border-stone-300">
           Chạm vào số sao để gửi đánh giá
         </span>
       ) : null}
+      {onSkipFeedback && canRateFeedback && (
+        <button type="button" onClick={onSkipFeedback}
+          className="rounded-xl px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100">
+          {language === 'English' ? 'Skip' : 'Bỏ qua'}
+        </button>
+      )}
     </div>
   );
 
@@ -226,7 +237,7 @@ export const KioskDisplayPreview = ({
             params.media_type === 'VIDEO' ||
             params.media_type === 'IMAGE' ||
             Boolean(params.media_url)) && (
-            <KioskMediaPromo activeStep={activeStep} />
+            <KioskMediaPromo activeStep={activeStep} waitsForGuest={waitingForGuest} />
           )}
 
           {/* D. Room Service Form or Confirmation */}
@@ -240,11 +251,11 @@ export const KioskDisplayPreview = ({
           )}
 
           {/* F. Summer Promotion Slide */}
-          {(contentId === 'PROMO_SUMMER' || screenType === 'SLIDE' || screenMode === 'PROMO_SLIDE') &&
+          {(contentId === 'PROMO_SUMMER' || screenMode === 'PROMO_SUMMER' || screenType === 'SLIDE' || screenMode === 'PROMO_SLIDE') &&
             screenMode !== 'PROMO_VIDEO' &&
             screenMode !== 'PROMO_IMAGE' &&
             !params.media_url && (
-              <KioskPromoSlide activeStep={activeStep} />
+              <KioskPromoSlide activeStep={activeStep} waitsForGuest={waitingForGuest} />
             )}
 
           {/* E. Language Selector */}

@@ -1,22 +1,25 @@
-import React, { useEffect, useState } from 'react';
-import { BatteryLow, CalendarClock, Layers, Settings2, Trash2, Workflow, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BatteryLow, Layers, Settings2, Trash2, Workflow, X } from 'lucide-react';
 import { OTTO_STEP_TYPES } from './workflowConstants';
 import { WorkflowStepBlock } from './WorkflowStepBlock';
-import { WorkflowExecutionSettings } from './WorkflowExecutionSettings';
 import { WorkflowMetaPanel } from './WorkflowMetaPanel';
+import { WorkflowTriggerPanel } from './WorkflowTriggerPanel';
+import { WorkflowCurrentStatus } from './WorkflowCurrentStatus';
 import { WorkflowCanvas } from './canvas/WorkflowCanvas';
+import { DriveAndAdsPanel } from './DriveAndAdsPanel';
 import { ParallelLanePanel } from './ParallelLanePanel';
-import { AdminPhysicalMapTab } from '../AdminPhysicalMapTab';
+import { unconfiguredRouteSteps } from '../../../../utils/physicalMapRoute';
 import { selectedStepIndex, stepSetup } from '../../../../utils/workflowStepSetup';
 import { isChargerMove } from '../../../../utils/workflowExecution';
-import { BATTERY, GUEST_EVENT, SCREEN_LANE, eventBranch, removeBatteryBranch, setBatteryThreshold } from '../../../../utils/workflowGraph';
+import { BATTERY, GUEST_EVENT, SCREEN_LANE, START, eventBranch, removeBatteryBranch, setBatteryThreshold } from '../../../../utils/workflowGraph';
+import { linkFields, setLink } from '../../../../utils/workflowLinks';
 import { parallelOf } from '../../../../utils/workflowLanes';
+import { liveStepsForWorkflow } from '../../../../utils/workflowLiveStatus';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 
 const TABS = [
   ['steps', 'Diagram', Workflow],
   ['workflow', 'Information', Settings2],
-  ['schedule', 'Schedule and repeat', CalendarClock],
 ];
 const noop = () => {};
 
@@ -32,7 +35,7 @@ function BatteryBranchPanel({ workflow, onWorkflowChange, onSelect }) {
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5" /></label>
     <p className="text-amber-800">Nối dây từ node ⚡ tới node <b>Về trạm sạc gần nhất</b> (Thêm node → Xe thật).</p>
-    <p className="text-amber-800">Đợt này mới vẽ và lưu được nhánh; xe thật sẽ chạy nhánh này ở đợt 2.</p>
+    <p className="text-amber-800">Map cần có điểm Trạm sạc. Không đọc được pin từ Pi thì nhánh không kích hoạt.</p>
     <button type="button" onClick={() => { onWorkflowChange(removeBatteryBranch(workflow)); onSelect(null); }}
       className="flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 font-bold text-rose-800 hover:bg-rose-50">
       <Trash2 className="w-3.5 h-3.5" />Xóa nhánh pin yếu</button>
@@ -42,12 +45,13 @@ function BatteryBranchPanel({ workflow, onWorkflowChange, onSelect }) {
 export const WorkflowBuilderModal = ({
   isOpen,
   workflow,
+  currentWorkflows,
   workflows = [],
   onSelectWorkflow,
   waypoints = [],
   routes = [],
-  onRouteSaved,
   isLoading = false,
+  saveError = '',
   onClose,
   onSave,
   onWorkflowChange = noop,
@@ -57,23 +61,27 @@ export const WorkflowBuilderModal = ({
   guestEditor,
 }) => {
   const rc = useRobotControlText();
-  const [routeStepId, setRouteStepId] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [panel, setPanel] = useState('steps');
   const steps = workflow?.steps || [];
+  const liveSteps = useMemo(
+    () => liveStepsForWorkflow(currentWorkflows?.data, workflow?.id),
+    [currentWorkflows?.data, workflow?.id],
+  );
 
   useEffect(() => {
     setSelectedId(workflow?.guestDemo ? workflow.steps[0]?.step_id || null : null);
-    setPanel('steps'); setRouteStepId(null);
+    setPanel('steps');
   }, [workflow?.id, isOpen]);
 
   if (!isOpen || !workflow) return null;
+  const triggerSelected = !guestEditor && selectedId === START;
   const batterySelected = selectedId === BATTERY && Boolean(eventBranch(workflow, 'LOW_BATTERY'));
   const laneSelected = [SCREEN_LANE, GUEST_EVENT].includes(selectedId) && Boolean(parallelOf(workflow));
-  const activeIndex = batterySelected || laneSelected ? -1 : selectedStepIndex(steps, selectedId);
+  const activeIndex = triggerSelected || batterySelected || laneSelected ? -1 : selectedStepIndex(steps, selectedId);
   const active = activeIndex >= 0 ? steps[activeIndex] : null;
   const status = active && !guestEditor ? stepSetup(active, routes) : null;
-  const pendingRoute = steps.some((step) => step.type === 'FOLLOW_ROUTE' && !step.params?.route_id);
+  const pendingRoute = unconfiguredRouteSteps(workflow).length > 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
@@ -85,8 +93,11 @@ export const WorkflowBuilderModal = ({
             <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2 text-[#262626]">
               <Layers className="w-4 h-4" /><span>{rc('Workflow setup')}</span>
             </h3>
-            <p className="text-[11px] sm:text-xs mt-0.5 text-[#8C8C8C]">{rc('Connect the ports to link steps. Select a step to edit it.')}</p>
-            {pendingRoute && <p className="mt-1 text-xs text-amber-800">Có thể lưu bản nháp trước, rồi sang Physical Map → Tuyến đường chọn workflow và bước để gán tuyến.</p>}
+            <p className="text-[11px] sm:text-xs mt-0.5 text-[#8C8C8C]">{rc(guestEditor
+              ? 'Connect the ports to link steps. Select a step to edit it.'
+              : 'Connect the ports to link steps. Select the Trigger node to set how it starts or schedule it.')}</p>
+            {!guestEditor && <WorkflowCurrentStatus current={currentWorkflows} compact />}
+            {pendingRoute && <p className="mt-1 text-xs text-amber-800">{rc('Save the workflow and assign routes in Physical Map before running it.')}</p>}
           </div>
           <div className="flex items-center gap-2">
             {guestEditor && <span className="max-w-52 truncate text-xs font-semibold" title={workflow.name}>{workflow.name}</span>}
@@ -108,7 +119,7 @@ export const WorkflowBuilderModal = ({
         </div>
 
         <div role="tablist" aria-label={rc('Workflow setup')} className="flex gap-1 px-4 pt-2 shrink-0 border-b border-stone-300">
-          {TABS.filter(([key]) => !guestEditor || key !== 'schedule').map(([key, label, Icon]) => <button key={key} type="button" role="tab" aria-selected={panel === key} onClick={() => setPanel(key)}
+          {TABS.map(([key, label, Icon]) => <button key={key} type="button" role="tab" aria-selected={panel === key} onClick={() => setPanel(key)}
             className={`flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold ${panel === key ? 'bg-white text-stone-900 border border-b-0 border-stone-300' : 'text-stone-600 hover:bg-white/60'}`}>
             <Icon className="w-4 h-4" />{rc(label)}
           </button>)}
@@ -118,9 +129,11 @@ export const WorkflowBuilderModal = ({
           {panel === 'steps' && <>
             <div className="flex-1 min-h-[45vh] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-stone-300">
               <WorkflowCanvas workflow={workflow} routes={routes} selectedId={selectedId}
-                onSelect={setSelectedId} onChange={onWorkflowChange} />
+                onSelect={setSelectedId} onChange={onWorkflowChange} liveSteps={liveSteps} />
             </div>
-            <aside aria-label={rc('Step settings')} className="nokey lg:w-[400px] shrink-0 min-h-0 overflow-y-auto p-4 space-y-4">
+            <aside aria-label={rc('Step settings')} className="nokey flex-1 lg:flex-none lg:w-[400px] min-h-0 overflow-y-auto p-4 space-y-4">
+              {!guestEditor && <DriveAndAdsPanel workflow={workflow} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}
+              {triggerSelected && <WorkflowTriggerPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}
               {batterySelected && <BatteryBranchPanel workflow={workflow} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}
               {laneSelected && <ParallelLanePanel workflow={workflow} selectedId={selectedId} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}
               {active && <>
@@ -141,51 +154,34 @@ export const WorkflowBuilderModal = ({
                   totalSteps={steps.length}
                   allSteps={steps}
                   waypoints={waypoints}
-                  routes={routes}
-                  onConfigureRoute={() => setRouteStepId(active.step_id)}
+                  allowGuestWait={workflow.execution_config?.execution_mode !== 'ROBOT'}
                   onParamChange={guestEditor?.onParamChange || onStepParamChange}
+                  linkFields={guestEditor ? [] : linkFields(workflow, active.step_id)}
+                  onLinkChange={(key, value) => onWorkflowChange(setLink(workflow, active.step_id, key, value))}
                   onMoveUp={guestEditor ? (index) => guestEditor.moveStep(index, -1) : noop}
                   onMoveDown={guestEditor ? (index) => guestEditor.moveStep(index, 1) : noop}
                   onRemove={(index) => { setSelectedId(null); (guestEditor?.removeStep || onRemoveStep)(index); }}
                   guestContent={guestEditor && ((targets) => guestEditor.renderStep(active, targets))}
                 />}
               </>}
-              {!batterySelected && !laneSelected && !active && <div className="p-8 text-center text-stone-400 border-2 border-dashed border-stone-300 rounded-2xl text-xs font-semibold">
+              {!triggerSelected && !batterySelected && !laneSelected && !active && <div className="p-8 text-center text-stone-400 border-2 border-dashed border-stone-300 rounded-2xl text-xs font-semibold">
                 {rc('Select a step on the diagram or add a new one.')}
               </div>}
             </aside>
           </>}
-          {panel !== 'steps' && <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
-            {panel === 'workflow' && (guestEditor?.metadata || <WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />)}
-            {panel === 'schedule' && <>
-              <label className="block text-xs font-bold text-stone-700 space-y-2"><span>Cách kích hoạt</span><select value={workflow.trigger_type || 'MANUAL'} onChange={(e) => onWorkflowMetaChange('trigger_type', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"><option value="MANUAL">Thủ công</option><option value="SCHEDULE">Theo lịch</option>{!['MANUAL', 'SCHEDULE'].includes(workflow.trigger_type) && <option value={workflow.trigger_type}>Giữ: {workflow.trigger_type}</option>}</select></label>
-              <WorkflowExecutionSettings workflow={workflow} onChange={onWorkflowMetaChange} />
-            </>}
+          {panel === 'workflow' && <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
+            {guestEditor?.metadata || <WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}
           </div>}
         </div>
-
-        {routeStepId && <div className="fixed inset-0 z-[70] flex flex-col bg-slate-950 p-3 gap-2">
-          <div className="flex items-center justify-between gap-3 text-sm text-white"><p>Cấu hình tuyến cho bước đi theo tuyến · Lưu tuyến để gắn vào bước</p><button type="button" onClick={() => setRouteStepId(null)} className="px-4 py-2 rounded-lg bg-slate-700">Quay lại workflow</button></div>
-          <div className="flex-1 min-h-0"><AdminPhysicalMapTab routeLibraryMode
-            initialRoute={routes.find((r) => r.id === steps.find((s) => s.step_id === routeStepId)?.params?.route_id)}
-            onRouteSaved={(route) => {
-              const index = steps.findIndex((s) => s.step_id === routeStepId);
-              if (index >= 0) {
-                onStepParamChange(index, 'route_id', route.id);
-                onStepParamChange(index, 'map_id', route.execution_config.route.map_id);
-              }
-              onRouteSaved?.(route); setRouteStepId(null);
-            }}
-          /></div>
-        </div>}
 
         <div className="px-5 py-3 border-t flex items-center justify-between shrink-0" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
           <button type="button" onClick={onClose} disabled={Boolean(guestEditor && isLoading)} className="px-4 py-2 rounded-lg text-xs font-bold border shadow-xs hover:bg-[#FAF8F5]" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}>
             {rc('Cancel')}
           </button>
           {guestEditor?.error && <p role="alert" className="mx-3 text-xs font-semibold text-rose-800">{guestEditor.error}</p>}
+          {saveError && <p role="alert" className="mx-3 min-w-0 flex-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">Chưa lưu được: {saveError}</p>}
           <button type="button" onClick={onSave} disabled={isLoading} className="px-5 py-2 rounded-lg text-xs font-bold shadow-xs disabled:opacity-50 hover:bg-[#363636]" style={{ backgroundColor: '#262626', color: '#FFFFFF' }}>
-            {rc(isLoading ? 'Saving…' : pendingRoute ? 'Save draft and assign routes later' : 'Save workflow')}
+            {rc(isLoading ? 'Saving…' : 'Save workflow')}
           </button>
         </div>
       </div>

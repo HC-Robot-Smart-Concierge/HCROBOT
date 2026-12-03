@@ -57,9 +57,9 @@ def readiness_reason(localization, loc_at, health, health_at, map_id, now):
     if localization.get('state') != 'LOCALIZED':
         return localization.get('reason') or 'Robot chưa định vị hoặc đã mất định vị.'
     if not health_at or now - health_at > 3:
-        return 'Mất dữ liệu sức khỏe robot.'
+        return HEALTH_UNAVAILABLE_REASON
     if not health.get('pi_ws_connected') or not health.get('lidar_live'):
-        return 'Pi hoặc LiDAR không sẵn sàng.'
+        return LIDAR_UNAVAILABLE_REASON
     if health.get('encoder_valid') is not True:
         return health.get('encoder_fault') or 'Encoder chưa được xác nhận hợp lệ.'
     age = health.get('last_encoder_age_sec')
@@ -69,6 +69,9 @@ def readiness_reason(localization, loc_at, health, health_at, map_id, now):
 
 
 WRONG_MAP_REASON = 'Map đang định vị không khớp map của workflow.'
+HEALTH_UNAVAILABLE_REASON = 'Mất dữ liệu sức khỏe robot.'
+LIDAR_UNAVAILABLE_REASON = 'Pi hoặc LiDAR không sẵn sàng.'
+WAITABLE_PATH_HEALTH_REASONS = (HEALTH_UNAVAILABLE_REASON, LIDAR_UNAVAILABLE_REASON)
 READINESS_GRACE_SEC = 2.0
 
 

@@ -248,7 +248,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     missing_room = bool(graph_result.get("missing_room_number", False))
     require_pin = bool(graph_result.get("require_room_pin", False))
     target_room = graph_result.get("target_room_number") or current_room
-    pending_act = graph_result.get("pending_service_action") or act
+    pending_act = graph_result.get("pending_service_action") or (act if require_pin or missing_room else None)
     pending_items = graph_result.get("pending_service_items") or items
     status_q_type = graph_result.get("status_query_type")
     support_session_id = None

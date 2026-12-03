@@ -16,12 +16,17 @@ def load_method(file, class_name, name, **environment):
     return environment[name]
 
 
-def test_manual_stop_cancels_route_action_as_well_as_endpoint_action():
+def test_manual_stop_cancels_routes_endpoints_and_escape_actions():
     cancel = load_method('lidar_ws_to_ros2.py', 'LidarWsToRos2Bridge', 'on_nav_cancel', CancelGoal=NS(Request=object))
-    node = NS(nav_cancel_client=Mock(), route_cancel_client=Mock(), get_logger=Mock(), _send_udp_to_pi5=Mock())
+    node = NS(nav_cancel_client=Mock(), route_cancel_client=Mock(), follow_cancel_client=Mock(),
+              backup_cancel_client=Mock(), spin_cancel_client=Mock(),
+              get_logger=Mock(), _send_udp_to_pi5=Mock())
     cancel(node)
     node.nav_cancel_client.call_async.assert_called_once()
     node.route_cancel_client.call_async.assert_called_once()
+    node.follow_cancel_client.call_async.assert_called_once()
+    node.backup_cancel_client.call_async.assert_called_once()
+    node.spin_cancel_client.call_async.assert_called_once()
     node._send_udp_to_pi5.assert_called_once_with('stop')
     assert node.current_vx == node.current_wz == 0
 

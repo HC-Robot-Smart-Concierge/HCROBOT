@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from .ros2_map_utils import (
@@ -350,6 +350,23 @@ class Ros2RuntimeService:
         """Ghi ca mask vung cam (KEEP_OUT) va mask gioi han toc do (SPEED_ZONE) cho Nav2."""
         return {**self.write_keepout_mask(raw_name, zones), **self.write_speed_mask(raw_name, zones)}
 
+    def _active_navigation_yaml(self) -> Optional[str]:
+        try:
+            result = subprocess.run(
+                ["wsl.exe", "-d", self.distro, "--", "bash", "-lc",
+                 "source /opt/ros/jazzy/setup.bash; timeout 6 ros2 param get /map_server yaml_filename"],
+                capture_output=True, text=True, timeout=8, creationflags=self._creation_flags,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode == 0:
+            # Fast DDS can write diagnostic lines to stdout before the parameter value.
+            prefix = "String value is: "
+            for line in result.stdout.splitlines():
+                if line.startswith(prefix):
+                    return line.removeprefix(prefix)
+        return None
+
     def reload_zone_masks(self, raw_name: str) -> dict:
         """Nav2 dang chay thi nap lai cac mask ngay (khong can khoi dong lai Navigation)."""
         safe_name = self.normalize_map_name(raw_name)
@@ -367,13 +384,14 @@ class Ros2RuntimeService:
         ]
         if not calls:
             return reloaded
-        command = [
-            "wsl.exe", "-d", self.distro, "--", "bash", "-lc",
-            "source /opt/ros/jazzy/setup.bash; " + "; ".join(calls),
-        ]
+        if self._active_navigation_yaml() != self._to_wsl_path(self.maps_dir / f"{safe_name}.yaml"):
+            return reloaded
+        self._last_map = safe_name
         try:
             result = subprocess.run(
-                command, capture_output=True, text=True, timeout=30, creationflags=self._creation_flags
+                ["wsl.exe", "-d", self.distro, "--", "bash", "-lc",
+                 "source /opt/ros/jazzy/setup.bash; " + "; ".join(calls)],
+                capture_output=True, text=True, timeout=30, creationflags=self._creation_flags,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             logger.warning("Không nạp lại được mask vùng: %s", exc)
@@ -437,12 +455,19 @@ class Ros2RuntimeService:
         except (OSError, subprocess.TimeoutExpired):
             return "OFFLINE"
 
-    def get_status(self) -> dict:
+    def get_status(self, *, refresh_map: bool = False) -> dict:
         rosbridge_online = self._port_open(9090)
         foxglove_online = self._port_open(8765)
         mode = self._detect_mode() if rosbridge_online else "OFFLINE"
         if mode != "OFFLINE":
             self._last_mode = mode
+        active_map = self._last_map
+        if mode == "NAVIGATION" and (refresh_map or active_map is None):
+            active_yaml = self._active_navigation_yaml()
+            if active_yaml:
+                active_map = self._last_map = PurePosixPath(active_yaml).stem
+            elif refresh_map:
+                active_map = None
         if rosbridge_online and foxglove_online:
             status = "ONLINE"
         elif rosbridge_online or foxglove_online:
@@ -452,7 +477,7 @@ class Ros2RuntimeService:
         return {
             "status": status,
             "mode": mode,
-            "active_map": self._last_map,
+            "active_map": active_map,
             "rosbridge_online": rosbridge_online,
             "foxglove_online": foxglove_online,
             "rosbridge_url": "ws://127.0.0.1:9090",

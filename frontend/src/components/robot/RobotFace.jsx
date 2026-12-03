@@ -8,6 +8,7 @@ import React from 'react';
  * - 'speaking': Mặt 2 mắt dọc + miệng hé bán nguyệt mấp máy (Đang phát giọng nói)
  * - 'processing': Vòng tròn 12 chấm loading dots xoay mờ dần (RT-04)
  * - 'sleeping': Mắt nhắm nằm ngang (RT-01: Snooze / Sleeping - Giữ nguyên không đổi)
+ * - 'sad': Lông mày chùng và miệng mếu khi pin yếu
  */
 export const RobotFace = ({ 
   mode = 'welcome', 
@@ -20,6 +21,7 @@ export const RobotFace = ({
   const isListening = mode === 'listening';
   const isSpeaking = mode === 'speaking';
   const isProcessing = mode === 'processing';
+  const isSad = mode === 'sad';
   const isHappy = mode === 'happy' || mode === 'smile' || eyeExpression === 'happy' || eyeExpression === 'smile';
   const isMiniSize = size === 'mini' || size === 'avatar';
   const isMobileSize = size === 'mobile' && !isMiniSize;
@@ -237,6 +239,13 @@ export const RobotFace = ({
             />
           </g>
         </g>
+
+        {isSad && (
+          <g fill="none" stroke={color} strokeWidth="30" strokeLinecap="round">
+            <path d="M 185 270 Q 265 270 334 206 M 666 206 Q 735 270 815 270" />
+            <path d="M 340 814 Q 500 688 660 814" className={isSpeakingActive ? 'robot-talking-mouth' : undefined} />
+          </g>
+        )}
 
         {/* Miệng Robot: Kích thước to rõ hơn, nụ cười và khẩu hình mở rộng cân xứng với khuôn mặt */}
         

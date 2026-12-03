@@ -1,0 +1,12 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796058404.4682112}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796058404.5019855}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796058404.503937}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796058422.5323753}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796058429.7764406}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796058429.77946}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796058441.6336584}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796058441.6343935}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796058446.6390479}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1796058446.640434}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 3, "round_index": 0, "at": 1796058448.4444973}
+{"type": "FAILED", "message": "Pi hoặc LiDAR không sẵn sàng.", "step_index": 3, "round_index": 0, "at": 1796058605.2188232}

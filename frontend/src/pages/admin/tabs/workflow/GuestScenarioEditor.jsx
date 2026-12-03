@@ -245,7 +245,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
               <label className="flex flex-wrap items-center gap-2">
                 {rc('Go to step')}
                 <FlowTargetSelect value={option.next_step_id} onChange={(link) => updateLink(option.id, link)}
-                  targets={targets} sequentialLabel={rc('Next step in order')} />
+                  targets={targets} sequentialLabel={rc('Next step in order')} allowUnwired={false} />
               </label>
               <button type="button" disabled={params.options.length <= 1}
                 className="text-rose-700 disabled:opacity-40" onClick={() => setOptions(params.options.filter((item) => item.id !== option.id))}>
@@ -267,7 +267,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
         ].map(([key, label]) => (
           <label key={key} className="flex flex-wrap items-center gap-2">
             {rc(label)} <FlowTargetSelect value={params[key] ?? FLOW_END} onChange={(value) => onParam(key, value)}
-              targets={targets} sequentialLabel={rc('Next step in order')} />
+              targets={targets} sequentialLabel={rc('Next step in order')} allowUnwired={false} />
           </label>
         ))}
       </div>}

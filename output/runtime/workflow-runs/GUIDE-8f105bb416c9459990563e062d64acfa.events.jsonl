@@ -1,0 +1,5 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796276580.4453332}
+{"type": "STEP_STARTED", "message": "Thang máy", "step_index": 0, "round_index": 0, "at": 1796276580.4730709}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796276601.2627635}
+{"type": "ROUND_COMPLETED", "message": null, "step_index": 1, "round_index": 1, "at": 1796276601.2639654}
+{"type": "COMPLETED", "message": null, "step_index": 1, "round_index": 1, "at": 1796276601.265146}

@@ -14,6 +14,7 @@ import {
   fetchGuestScenarioCopies,
   saveGuestScenarioCopy,
   saveWorkflow,
+  setWorkflowActive,
   deleteWorkflow,
   fetchWaypoints,
   executeWorkflow,
@@ -28,16 +29,25 @@ import { GuestScenarioEditor } from './workflow/GuestScenarioEditor';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { executionError, executionSummary, isLegacyWorkflowTemplate, workflowName, workflowStepLabel } from '../../../utils/workflowExecution';
-import { explicitLinks } from '../../../utils/workflowGraph';
+import { repairLinks } from '../../../utils/workflowGraph';
+import { robotIds } from '../../../utils/workflowLanes';
 import { useWorkflowEditing } from './workflow/useWorkflowEditing';
-import { expandWorkflowRoutes, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
+import { expandWorkflowRoutes, SELECTED_MAP_STORAGE_KEY, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { stepSetup } from '../../../utils/workflowStepSetup';
 import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
+import { useCurrentWorkflows, WorkflowCurrentStatus } from './workflow/WorkflowCurrentStatus';
 
 export { OTTO_STEP_TYPES };
 
+function stepsForRun(workflow) {
+  const steps = workflow.steps || [];
+  if (workflow.execution_config?.execution_mode === 'ROBOT') return steps;
+  const connected = new Set(robotIds(workflow));
+  return steps.filter((step) => step.type !== 'FOLLOW_ROUTE' || connected.has(step.step_id));
+}
+
 const triggerLabels = {
-  AUTO_DETECT: 'Automatic detection',
+  AUTO_DETECT: 'Manual', // camera trigger was removed; old workflows start manually
   GUEST_TAP: 'Guest touch',
   KIOSK_TOUCH: 'Kiosk touch',
   SCHEDULE: 'Scheduled',
@@ -54,8 +64,11 @@ export const AdminWorkflowTab = () => {
   const [routes, setRoutes] = useState([]);
   const [waypoints, setWaypoints] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [notification, showTemporaryMessage, dismissToast] = useTemporaryNotification();
   const [startedRunId, setStartedRunId] = useState(null);
+  const currentWorkflows = useCurrentWorkflows();
 
   const [activeView, setActiveView] = useState('list');
 
@@ -63,6 +76,8 @@ export const AdminWorkflowTab = () => {
   const [editingWorkflow, setEditingWorkflow] = useState(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const editing = useWorkflowEditing(setEditingWorkflow, setIsEditorOpen);
+
+  useEffect(() => { setSaveError(''); }, [editingWorkflow]);
 
   // Simulation State
   const [simulatingWorkflow, setSimulatingWorkflow] = useState(null);
@@ -99,36 +114,38 @@ export const AdminWorkflowTab = () => {
   }, []);
 
   const handleSaveWorkflow = async () => {
-    const pendingRoutes = unconfiguredRouteSteps(editingWorkflow);
-    for (const step of editingWorkflow.steps || []) {
-      if (step.type !== 'FOLLOW_ROUTE') continue;
-      if (step.params?.route_id && !routes.some((r) => r.id === step.params.route_id)) { showNotification('Tuyến đã chọn không còn khả dụng. Chọn lại hoặc để trống để cấu hình sau trên Map.'); return; }
-      if (!Number.isInteger(step.params.repeat_count) || step.params.repeat_count < 1 || step.params.repeat_count > 100) { showNotification('Số vòng của bước Đi theo tuyến phải từ 1 đến 100.'); return; }
-    }
-    const configError = executionError(editingWorkflow, { allowDraft: pendingRoutes.length > 0 || !editingWorkflow.is_active, forSave: true });
+    setSaveError('');
+    // Canvas links are explicit so steps reached only by a branch never fall through.
+    const toSave = repairLinks(editingWorkflow);
+    // A toast would be hidden behind the editor, so the reason is shown inside it.
+    const refuse = (message) => setSaveError(message);
+    const usesVehicle = toSave.execution_config.execution_mode === 'ROBOT';
+    const pendingRoutes = usesVehicle ? unconfiguredRouteSteps(toSave) : [];
+    const pendingStart = toSave.execution_config.ui_start_disconnected;
+    const configError = executionError(toSave, { allowDraft: pendingStart || !toSave.is_active, forSave: true });
     if (configError) {
-      showNotification(configError);
+      refuse(configError);
       return;
     }
     if (!editingWorkflow.name.trim()) {
-      showNotification('Vui lòng nhập tên kịch bản workflow');
+      refuse('Vui lòng nhập tên kịch bản workflow');
       return;
     }
     try {
-      setIsLoading(true);
-      // Canvas links are explicit so steps reached only by a branch never fall through.
-      const toSave = explicitLinks(editingWorkflow);
-      await saveWorkflow(pendingRoutes.length ? { ...toSave, is_active: false } : toSave);
-      showNotification(pendingRoutes.length
-        ? `Đã lưu bản nháp "${editingWorkflow.name}". Sang Physical Map → Tuyến đường, chọn workflow và bước để gán tuyến.`
-        : `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`);
+      setIsSaving(true);
+      await saveWorkflow(pendingStart ? { ...toSave, is_active: false } : toSave);
+      showNotification(pendingStart
+        ? `Đã lưu bản nháp "${editingWorkflow.name}". Nối node Bắt đầu trước khi chạy.`
+        : pendingRoutes.length
+          ? `Đã lưu "${editingWorkflow.name}". Sang Physical Map → Thư viện tuyến đường để gán tuyến trước khi chạy.`
+          : `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`);
       setIsEditorOpen(false);
       setEditingWorkflow(null);
-      await loadData();
+      loadData();
     } catch (err) {
-      showNotification('Lỗi khi lưu: ' + err.message);
+      refuse('Lỗi khi lưu: ' + err.message);
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
@@ -147,12 +164,8 @@ export const AdminWorkflowTab = () => {
   };
 
   const handleToggleActive = async (wf) => {
-    if (!wf.is_active && unconfiguredRouteSteps(wf).length) {
-      showNotification('Workflow còn bước chưa có tuyến. Sang Physical Map → Tuyến đường để cấu hình tham số trước khi bật.');
-      return;
-    }
     try {
-      await saveWorkflow({ ...wf, is_active: !wf.is_active });
+      await setWorkflowActive(wf.id, !wf.is_active);
       await loadData();
     } catch (err) {
       showNotification('Lỗi cập nhật: ' + err.message);
@@ -163,7 +176,8 @@ export const AdminWorkflowTab = () => {
     const error = executionError(wf);
     if (error) { showNotification(error); return false; }
     if (!wf.steps?.length) { showNotification('Thêm ít nhất một bước trước khi chạy workflow.'); return false; }
-    const index = wf.steps.findIndex((step) => !stepSetup(step, routes).ready);
+    const steps = stepsForRun(wf);
+    const index = wf.steps.findIndex((step) => steps.includes(step) && !stepSetup(step, routes).ready);
     if (index >= 0) {
       showNotification(`Bước ${index + 1} cần cấu hình: ${stepSetup(wf.steps[index], routes).issues.join(' ')}`);
       return false;
@@ -178,7 +192,11 @@ export const AdminWorkflowTab = () => {
       return;
     }
     if (!hasRunConfiguration(wf)) return;
-    try { setSimulatingWorkflow(expandWorkflowRoutes(wf, routes)); setActiveView('simulator'); }
+    try {
+      const preferredMapId = localStorage.getItem(SELECTED_MAP_STORAGE_KEY);
+      setSimulatingWorkflow(expandWorkflowRoutes({ ...wf, steps: stepsForRun(wf) }, routes, { preferredMapId }));
+      setActiveView('simulator');
+    }
     catch (err) { showNotification(err.message); }
   };
 
@@ -239,17 +257,15 @@ export const AdminWorkflowTab = () => {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setActiveView(view)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
-                  active
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${active
                     ? 'bg-[#262626] text-white shadow-xs'
                     : 'text-[#262626] hover:bg-[#F2EFE9] border border-transparent hover:border-[#BFBFBD]'
-                }`}
+                  }`}
               >
                 <span>{rc(label)}</span>
                 {count != null && (
-                  <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                    active ? 'bg-white/20 text-white' : 'bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]'
-                  }`}>
+                  <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]'
+                    }`}>
                     {count}
                   </span>
                 )}
@@ -260,16 +276,16 @@ export const AdminWorkflowTab = () => {
 
         {activeView === 'list' && (
           <div className="flex items-center gap-2">
-          <button type="button" onClick={editing.openRouteWorkflow} className="rounded-lg border border-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-900">{rc('New route workflow')}</button>
-          <button
-            type="button"
-            onClick={editing.openCreate} title={rc('New workflow')} aria-label={rc('New workflow')}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 shadow-2xs hover:bg-[#363636]"
-            style={{ backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{rc('New workflow')}</span>
-          </button>
+            <button type="button" onClick={editing.openRouteWorkflow} className="rounded-lg border border-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-900">{rc('New route workflow')}</button>
+            <button
+              type="button"
+              onClick={editing.openCreate} title={rc('New workflow')} aria-label={rc('New workflow')}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 shadow-2xs hover:bg-[#363636]"
+              style={{ backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{rc('New workflow')}</span>
+            </button>
           </div>
         )}
       </div>
@@ -279,6 +295,7 @@ export const AdminWorkflowTab = () => {
         <div className="flex-1 min-h-0 overflow-hidden">
           <WorkflowSimulatorStudio
             workflows={workflows}
+            routes={routes}
             guestScenarios={guestScenarios}
             initialWorkflowId={simulatingWorkflow?.id || (workflows.length > 0 ? workflows[0].id : null)}
             onClose={() => {
@@ -296,13 +313,14 @@ export const AdminWorkflowTab = () => {
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4" style={{ backgroundColor: '#F2EFE9' }}>
-        <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />
-        {/* Workflow Cards Grid - 2 Cột rộng rãi, màu xám #E9E5DC đồng bộ */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <WorkflowCurrentStatus current={currentWorkflows} />
+          <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />
+          {/* Workflow Cards Grid - 2 Cột rộng rãi, màu xám #E9E5DC đồng bộ */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {listedWorkflows.map((wf) => {
               const stepCount = wf.steps?.length || 0;
               const displayName = workflowName(wf, language);
-              const draftSteps = wf.guestDemo ? 0 : unconfiguredRouteSteps(wf).length;
+              const pendingRoutes = wf.guestDemo || wf.execution_config?.execution_mode !== 'ROBOT' ? 0 : unconfiguredRouteSteps(wf).length;
               const dispatchLabel = rc(wf.execution_config?.execution_mode === 'ROBOT' ? 'Run on robot' : 'Send to screen');
               return (
                 <article
@@ -340,9 +358,9 @@ export const AdminWorkflowTab = () => {
                       {(language === 'EN' ? wf.description_en || wf.description : wf.description) || rc('No description')}
                     </p>
                     {!wf.guestDemo && <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf, language)}</p>}
-                    {draftSteps > 0 && <p className="mt-1 text-[11px] text-amber-800">
-                      {language === 'VI' ? `Bản nháp · Chờ gán tuyến cho ${draftSteps} bước trên bản đồ xe thật.`
-                        : `Draft · Assign a route to ${draftSteps} ${draftSteps === 1 ? 'step' : 'steps'} on the physical map.`}
+                    {pendingRoutes > 0 && <p className="mt-1 text-[11px] text-amber-800">
+                      {language === 'VI' ? `Chờ gán tuyến cho ${pendingRoutes} bước trên bản đồ xe thật.`
+                        : `Assign a route to ${pendingRoutes} ${pendingRoutes === 1 ? 'step' : 'steps'} on the physical map before running.`}
                     </p>}
 
                     {/* Steps Pipeline Preview */}
@@ -385,10 +403,11 @@ export const AdminWorkflowTab = () => {
                       </button>
                       {!wf.guestDemo && <button
                         type="button"
+                        disabled={pendingRoutes > 0}
                         onClick={() => handleDispatchToRobot(wf)}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
                         style={{ backgroundColor: '#262626', borderColor: '#262626', color: '#FFFFFF' }}
-                        title={dispatchLabel}
+                        title={`${rc('Run workflow')} · ${dispatchLabel}`}
                       >
                         <Send className="w-3 h-3" />
                         <span>{dispatchLabel}</span>
@@ -429,8 +448,8 @@ export const AdminWorkflowTab = () => {
                 </article>
               );
             })}
+          </div>
         </div>
-      </div>
       )}
 
       {editingGuest && (
@@ -442,6 +461,7 @@ export const AdminWorkflowTab = () => {
       <WorkflowBuilderModal
         isOpen={isEditorOpen}
         workflow={editingWorkflow}
+        currentWorkflows={currentWorkflows}
         workflows={workflows}
         onSelectWorkflow={(id) => {
           const selected = workflows.find((item) => item.id === id);
@@ -449,8 +469,8 @@ export const AdminWorkflowTab = () => {
         }}
         waypoints={waypoints}
         routes={routes}
-        onRouteSaved={(route) => setRoutes((previous) => [...previous.filter((r) => r.id !== route.id), route])}
-        isLoading={isLoading}
+        isLoading={isSaving}
+        saveError={saveError}
         onClose={() => {
           setIsEditorOpen(false);
           setEditingWorkflow(null);

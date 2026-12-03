@@ -104,6 +104,8 @@ async def test_workflow_api_save_read_update_and_preview_without_dispatch():
         async def get_by_id(self, key):
             return self.items.get(key)
 
+        get_for_update = get_by_id
+
         async def create(self, item, autocommit=False):
             self.items[item.id] = item
 

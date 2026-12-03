@@ -11,11 +11,16 @@ export function stepSetup(step, routes = []) {
       summary = `Chờ ${p.duration_sec ?? 5} giây`;
       break;
     case 'FOLLOW_ROUTE': {
-      const route = routes.find((r) => r.id === p.route_id && r.is_active);
-      if (!route?.execution_config?.route) issues.push('Chọn tuyến đường còn khả dụng.');
-      const count = p.repeat_count ?? 1;
-      if (!Number.isInteger(count) || count < 1 || count > 100) issues.push('Số vòng của tuyến phải từ 1 đến 100.');
-      summary = route ? `${route.name} · ${count} vòng` : 'Chưa chọn tuyến đường';
+      const bindings = [p, ...Object.values(p.route_bindings || {})].filter((binding) => binding.route_id);
+      const ids = bindings.map((binding) => binding.route_id);
+      const maps = new Set(routes.filter((route) => route.is_active && ids.includes(route.id))
+        .map((route) => route.execution_config?.route?.map_id).filter(Boolean));
+      if (!maps.size) issues.push('Gán tuyến trên Bản đồ vật lý.');
+      if (bindings.some(({ repeat_count: count = 1, repeat_forever: forever }) =>
+        forever !== true && (!Number.isInteger(count) || count < 1 || count > 100))) {
+        issues.push('Kiểm tra số vòng đã lưu trên Bản đồ vật lý.');
+      }
+      summary = maps.size ? `Đã gán tuyến trên ${maps.size} bản đồ` : 'Chưa gán tuyến';
       break;
     }
     case 'MOVE':

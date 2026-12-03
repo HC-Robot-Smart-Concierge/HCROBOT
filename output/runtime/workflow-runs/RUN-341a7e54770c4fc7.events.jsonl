@@ -1,0 +1,14 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1795976738.8127084}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1795976738.845724}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1795976738.8503165}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1795976764.06136}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1795976771.8230317}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1795976771.8244815}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1795976781.8418975}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1795976781.843466}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1795976788.1425238}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1795976788.1444714}
+{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 3, "round_index": 0, "at": 1795976790.7863226}
+{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 3, "round_index": 0, "at": 1795976791.8281786}
+{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 3, "round_index": 0, "at": 1795976792.8655672}
+{"type": "FAILED", "message": "Không đi tiếp được trên đường vẽ sau nhiều lần thử. Nav2 status=6", "step_index": 3, "round_index": 0, "at": 1795976794.4768803}

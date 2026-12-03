@@ -10,9 +10,9 @@ describe('Workflow step setup and stable selection', () => {
     expect(selectedStepIndex([], 'a')).toBe(-1);
   });
   it('marks missing or disabled routes and invalid repeats as incomplete', () => {
-    const route = { id: 'r', name: 'Lobby', is_active: true, execution_config: { route: { points: [] } } };
+    const route = { id: 'r', name: 'Lobby', is_active: true, execution_config: { route: { map_id: 'lobby', points: [] } } };
     const step = { type: 'FOLLOW_ROUTE', params: { route_id: 'r', repeat_count: 2 } };
-    expect(stepSetup(step, [route])).toMatchObject({ ready: true, summary: 'Lobby · 2 vòng' });
+    expect(stepSetup(step, [route])).toMatchObject({ ready: true, summary: 'Đã gán tuyến trên 1 bản đồ' });
     expect(stepSetup(step, []).ready).toBe(false);
     expect(stepSetup(step, [{ ...route, is_active: false }]).ready).toBe(false);
     expect(stepSetup({ ...step, params: { ...step.params, repeat_count: 0 } }, [route]).ready).toBe(false);

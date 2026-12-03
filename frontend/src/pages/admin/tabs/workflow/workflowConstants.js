@@ -60,8 +60,8 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'SPEAK',
-    label: 'SPEAK (Phát âm thanh / Thông báo đơn - Kế thừa)',
-    desc: 'Xuất phản hồi dạng giọng nói TTS qua loa thông báo (Khuyến nghị dùng COMMUNICATE)',
+    label: 'SPEAK (Phát lời)',
+    desc: 'Đọc nội dung đã cấu hình, ví dụ lời cảm ơn hoặc chào tạm biệt',
     defaultParams: {
       speech_text: 'Em là Robot Concierge. Em có thể giúp quý khách kiểm tra tiện ích và đặt dịch vụ.',
       voice_speed: 1.0,
@@ -126,14 +126,17 @@ export const OTTO_STEP_TYPES = [
   {
     type: 'FOLLOW_ROUTE',
     label: 'Đi theo tuyến (FOLLOW_ROUTE)',
-    desc: 'Chọn tuyến đường đã lưu trên Physical Map; có thể lặp riêng tuyến này',
-    defaultParams: { route_id: '', repeat_count: 1 },
+    desc: 'Chạy tuyến đã gán cho bản đồ của lượt chạy',
+    defaultParams: {},
   },
   {
     type: 'WAIT', label: 'Chờ (WAIT)', desc: 'Dừng tại điểm hiện tại trong thời gian cấu hình',
     defaultParams: { duration_sec: 5 },
   },
 ];
+
+const LEGACY_STEP_TYPES = new Set(['CREATE_REQUEST', 'CHOICE', 'LISTEN']);
+export const ADDABLE_OTTO_STEP_TYPES = OTTO_STEP_TYPES.filter(({ type }) => !LEGACY_STEP_TYPES.has(type));
 
 /**
  * Clean Neutral Palette Definitions for Otto Steps (Minimalist Slate / Stone)

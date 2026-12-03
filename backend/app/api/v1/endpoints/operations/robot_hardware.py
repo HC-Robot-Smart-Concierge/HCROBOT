@@ -1,7 +1,9 @@
 """Robot teleop movement, Pi 5 camera/WebRTC signaling, and hardware API proxy routes."""
 
+import asyncio
 import json
 import socket
+from urllib.parse import urljoin
 from typing import Optional
 
 import httpx
@@ -9,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.core.config import settings
 from app.interceptors import RouteInterceptor, audit_action, measure_performance
 from .shared import TAG_OPS
 
@@ -61,10 +64,9 @@ class AnalyzeDemographicsRequest(BaseModel):
 )
 async def analyze_robot_demographics(payload: AnalyzeDemographicsRequest):
     """Nhận frame JPEG/PNG (kèm bbox tùy chọn) và trả về giới tính, độ tuổi ước lượng."""
-    import asyncio
-    from app.services.vision.demographics_service import demographics_service
-
     try:
+        from app.services.vision.demographics_service import demographics_service
+
         return await asyncio.to_thread(
             demographics_service.analyze_image_base64,
             payload.image_base64,
@@ -74,6 +76,8 @@ async def analyze_robot_demographics(payload: AnalyzeDemographicsRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="Backend chưa cài đủ thư viện nhận diện độ tuổi và giới tính.") from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Lỗi phân tích nhân trắc học: {exc}")
 
@@ -198,6 +202,46 @@ async def check_camera_health(
     return {"online": False}
 
 
+async def _read_camera_jpeg(client: httpx.AsyncClient, stream_url: str) -> bytes:
+    response = await client.get(urljoin(stream_url, "snapshot"))
+    if response.status_code != 404:
+        response.raise_for_status()
+        if response.headers.get("content-type", "").startswith("image/jpeg"):
+            return response.content
+        raise ValueError("Invalid camera snapshot")
+
+    # The Pi's MJPEG-only server exposes /stream without /snapshot.
+    buffer = bytearray()
+    async with client.stream("GET", stream_url) as stream:
+        stream.raise_for_status()
+        async for chunk in stream.aiter_bytes():
+            buffer.extend(chunk)
+            start = buffer.find(b"\xff\xd8")
+            end = buffer.find(b"\xff\xd9", start + 2) if start >= 0 else -1
+            if end >= 0:
+                return bytes(buffer[start:end + 2])
+            if len(buffer) > 2 * 1024 * 1024:
+                break
+    raise ValueError("No JPEG frame in the camera stream")
+
+
+@router.get("/robot/camera/snapshot", tags=TAG_OPS)
+async def camera_snapshot():
+    """Return a fresh JPEG from the configured Pi camera for kiosk face detection."""
+    stream_url = settings.PI5_CAMERA_STREAM_URL
+    try:
+        async with asyncio.timeout(3), httpx.AsyncClient(timeout=3, trust_env=False) as client:
+            health = await client.get(urljoin(stream_url, "health"))
+            health.raise_for_status()
+            age = health.json().get("frame_age_s")
+            if not isinstance(age, (int, float)) or not 0 <= age <= 2:
+                raise ValueError("Camera frame is stale")
+            jpeg = await _read_camera_jpeg(client, stream_url)
+    except (httpx.HTTPError, ValueError, TimeoutError) as exc:
+        raise HTTPException(status_code=503, detail="Camera Pi chưa có ảnh mới.") from exc
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 @router.post(
     "/robot/camera/webrtc-offer",
     tags=TAG_OPS,
@@ -246,8 +290,10 @@ async def proxy_pi5_hardware_api(request: Request, path: str):
 
     body = await request.body() if request.method in ["POST", "PUT", "PATCH"] else None
 
+    # Commands such as map/connect_lidar wait for a full scan on the Pi.
+    timeout = httpx.Timeout(8.0) if request.method == "GET" else httpx.Timeout(20.0, connect=4.0)
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.request(
                 method=request.method,
                 url=target_url,

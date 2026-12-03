@@ -1,6 +1,7 @@
 import logging
 from fastapi import APIRouter
 from app.api.v1.endpoints import ai, scenarios, rag, operations, auth, logs, workflows, advertisements, guest_maps
+from app.api.v1.endpoints import workflow_simulation
 from app.interceptors import RouteInterceptor
 from app.schemas.response import (
     AUTH_RESPONSES,
@@ -51,6 +52,7 @@ api_router.include_router(
     tags=["03. Định vị & Bản đồ LiDAR SLAM (Robot Navigation)"],
     responses={**BUSINESS_ERROR_RESPONSES, **NOT_FOUND_RESPONSES},
 )
+api_router.include_router(workflow_simulation.router, prefix="/workflows", tags=["Workflow Simulator"])
 
 api_router.include_router(
     rag.router,

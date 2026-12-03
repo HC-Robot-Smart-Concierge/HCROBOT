@@ -14,7 +14,9 @@ const FACILITY_LABELS = {
 
 export const RobotAdPlayer = ({
   isOpen = false,
-  onClose = () => {},
+  paused = null,
+  onClose,
+  onStop,
   ads = [],
   pushedAd = null,
   language = 'Tiếng Việt',
@@ -84,7 +86,7 @@ export const RobotAdPlayer = ({
 
   // Điều phối chuyển slide theo thời lượng
   useEffect(() => {
-    if (!isOpen || !currentAd || playlist.length === 0) return;
+    if (!isOpen || paused || !currentAd || playlist.length === 0) return;
 
     // Reset progress
     setProgress(0);
@@ -110,19 +112,30 @@ export const RobotAdPlayer = ({
       if (slideTimerRef.current) clearTimeout(slideTimerRef.current);
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     };
-  }, [isOpen, currentIndex, currentAd?.id, isVideo, durationSec, playlist.length]);
+  }, [isOpen, paused, currentIndex, currentAd?.id, isVideo, durationSec, playlist.length]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (paused === null || !video) return;
+    if (paused) video.pause();
+    else video.play().catch(() => {});
+  }, [isOpen, paused, currentAd?.media_url]);
 
   if (!isOpen) return null;
 
   return (
     <div
-      onClick={() => {
+      onClick={onClose ? () => {
         onUserInteract();
         onClose();
-      }}
-      className="fixed inset-0 z-50 bg-[#0F0E0E] flex items-center justify-center cursor-pointer select-none animate-in fade-in duration-300"
-      title="Chạm vào màn hình để bắt đầu tương tác"
+      } : undefined}
+      className={`fixed inset-0 z-50 bg-[#0F0E0E] flex items-center justify-center select-none animate-in fade-in duration-300 ${onClose ? 'cursor-pointer' : ''}`}
+      title={onClose ? 'Chạm vào màn hình để bắt đầu tương tác' : undefined}
     >
+      {onStop && <button type="button" onClick={onStop}
+        className="absolute top-4 left-4 z-30 rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-xs text-white">
+        Dừng workflow
+      </button>}
       {/* Khung nội dung quảng cáo toàn màn hình tối giản */}
       <div className="relative w-full h-full max-h-screen flex items-center justify-center p-0">
         {playlist.length === 0 ? (
@@ -142,7 +155,7 @@ export const RobotAdPlayer = ({
               key={currentAd.media_url}
               src={currentAd.media_url}
               poster={currentAd.thumbnail_url || undefined}
-              autoPlay
+              autoPlay={!paused}
               playsInline
               muted={isMuted}
               loop={playlist.length <= 1}

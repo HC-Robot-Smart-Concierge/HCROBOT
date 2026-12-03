@@ -1,22 +1,66 @@
-import React, { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
+
+const DEFAULT_WIDTH = 368;
+const EXPANDED_WIDTH = 500;
+const MIN_WIDTH = 280;
+const MIN_HEIGHT = 180;
+const EDGE_MARGIN = 12;
+
+/** Clamp drag translation so the popup header stays reachable inside its host container. */
+export function clampPopupOffset(dx, dy, baseRect, hostRect) {
+  if (!baseRect || !hostRect) return { x: dx, y: dy };
+  const minDx = hostRect.left + EDGE_MARGIN - baseRect.left;
+  const maxDx = hostRect.right - EDGE_MARGIN - baseRect.right;
+  const minDy = hostRect.top + EDGE_MARGIN - baseRect.top;
+  const maxDy = hostRect.bottom - EDGE_MARGIN - baseRect.bottom;
+  return {
+    x: Math.min(Math.max(dx, Math.min(minDx, maxDx)), Math.max(minDx, maxDx)),
+    y: Math.min(Math.max(dy, Math.min(minDy, maxDy)), Math.max(minDy, maxDy)),
+  };
+}
+
+/** Clamp resized popup dimensions within safe min/max bounds. */
+export function clampPopupSize(width, height, hostRect) {
+  const maxW = hostRect ? Math.max(MIN_WIDTH, hostRect.width - 72) : 760;
+  const maxH = hostRect ? Math.max(MIN_HEIGHT, hostRect.height - EDGE_MARGIN * 2) : 800;
+  return {
+    width: Math.min(Math.max(width, MIN_WIDTH), maxW),
+    height: height == null ? null : Math.min(Math.max(height, MIN_HEIGHT), maxH),
+  };
+}
 
 // A non-modal popup keeps the map available for placing points and drawing zones.
-export default function PhysicalMapPopup({ title, onClose, children }) {
+export default function PhysicalMapPopup({
+  title,
+  onClose,
+  onFocus,
+  zIndex = 40,
+  initialOffset = { x: 0, y: 0 },
+  closeOnOutsideClick = true,
+  children,
+}) {
   const popupRef = useRef(null);
   const triggerRef = useRef(null);
+  const interactionRef = useRef(null);
+  const [offset, setOffset] = useState(initialOffset);
+  const [size, setSize] = useState({ width: DEFAULT_WIDTH, height: null });
+  const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
     const trigger = document.activeElement;
     triggerRef.current = trigger;
     popupRef.current?.focus();
+
     const handlePointerDown = (event) => {
+      if (!closeOnOutsideClick || interactionRef.current) return;
       if (popupRef.current?.contains(event.target)) return;
       if (event.target.closest?.('[data-physical-map-sidebar]')) return;
       onClose();
     };
     const handleKeyDown = (event) => {
       if (event.key !== 'Escape') return;
+      if (!popupRef.current?.contains(document.activeElement)) return;
       event.preventDefault();
       onClose();
       trigger?.focus();
@@ -27,34 +71,154 @@ export default function PhysicalMapPopup({ title, onClose, children }) {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose]);
+  }, [onClose, closeOnOutsideClick]);
+
+  useEffect(() => {
+    const handlePointerMove = (event) => {
+      const active = interactionRef.current;
+      if (!active) return;
+      const dx = event.clientX - active.startX;
+      const dy = event.clientY - active.startY;
+      if (active.mode === 'drag') {
+        setOffset(clampPopupOffset(active.originOffset.x + dx, active.originOffset.y + dy, active.baseRect, active.hostRect));
+      } else if (active.mode === 'resize-bl') {
+        setSize(clampPopupSize(active.originSize.width - dx, active.originSize.height + dy, active.hostRect));
+      } else if (active.mode === 'resize-b') {
+        setSize((prev) => ({
+          ...prev,
+          height: clampPopupSize(prev.width, active.originSize.height + dy, active.hostRect).height,
+        }));
+      } else if (active.mode === 'resize-l') {
+        setSize((prev) => ({
+          ...prev,
+          width: clampPopupSize(active.originSize.width - dx, prev.height, active.hostRect).width,
+        }));
+      }
+    };
+    const stopInteraction = () => {
+      interactionRef.current = null;
+    };
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', stopInteraction);
+    window.addEventListener('pointercancel', stopInteraction);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', stopInteraction);
+      window.removeEventListener('pointercancel', stopInteraction);
+    };
+  }, []);
+
+  const startDrag = (event) => {
+    if (event.button !== 0 || event.target.closest('button')) return;
+    const popupEl = popupRef.current;
+    const hostRect = popupEl?.offsetParent?.getBoundingClientRect();
+    const rect = popupEl?.getBoundingClientRect();
+    if (!rect || !hostRect) return;
+    const baseRect = {
+      left: rect.left - offset.x,
+      right: rect.right - offset.x,
+      top: rect.top - offset.y,
+      bottom: rect.bottom - offset.y,
+    };
+    interactionRef.current = { mode: 'drag', startX: event.clientX, startY: event.clientY, originOffset: offset, baseRect, hostRect };
+  };
+
+  const startResize = (mode) => (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setIsMaximized(false);
+    const popupEl = popupRef.current;
+    const rect = popupEl?.getBoundingClientRect();
+    const hostRect = popupEl?.offsetParent?.getBoundingClientRect();
+    if (!rect || !hostRect) return;
+    interactionRef.current = {
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      originSize: { width: rect.width, height: rect.height },
+      hostRect,
+    };
+  };
+
+  const toggleMaximize = () => {
+    setIsMaximized((prev) => !prev);
+  };
+
+  const activeWidth = isMaximized ? EXPANDED_WIDTH : size.width;
+  const style = {
+    zIndex,
+    width: `${activeWidth}px`,
+    maxWidth: 'calc(100% - 4.25rem)',
+    ...(!isMaximized && size.height != null ? { height: `${size.height}px` } : {}),
+    transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
+  };
 
   return (
     <section
       ref={popupRef}
-      id="physical-map-panel"
       role="dialog"
       aria-modal="false"
-      aria-labelledby="physical-map-popup-title"
+      aria-label={title}
       tabIndex={-1}
-      className="absolute top-3 right-14 z-40 flex max-h-[calc(100%-1.5rem)] w-96 max-w-[calc(100%-4.25rem)] flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900/95 text-slate-100 shadow-2xl backdrop-blur-xl outline-none"
+      onPointerDownCapture={() => onFocus?.()}
+      style={style}
+      className="hc-cream-popup absolute top-3 right-14 flex max-h-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[#BFBFBD] bg-[#F2EFE9]/95 text-[#262626] shadow-2xl backdrop-blur-xl outline-none"
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
-        <h2 id="physical-map-popup-title" className="text-sm font-bold">{title}</h2>
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            triggerRef.current?.focus();
-          }}
-          title="Đóng popup (Esc)"
-          aria-label="Đóng popup"
-          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
+      <div
+        onPointerDown={startDrag}
+        onDoubleClick={toggleMaximize}
+        title="Kéo để di chuyển • Nhấp đúp để mở rộng/thu gọn"
+        className="flex shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[#BFBFBD]/80 px-4 py-3 active:cursor-grabbing"
+      >
+        <h2 id="physical-map-popup-title" className="truncate text-sm font-bold text-[#262626]">{title}</h2>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={toggleMaximize}
+            title={isMaximized ? 'Thu nhỏ popup' : 'Phóng to popup'}
+            aria-label={isMaximized ? 'Thu nhỏ popup' : 'Phóng to popup'}
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#8C8C8C] transition-colors hover:bg-[#E9E5DC] hover:text-[#262626]"
+          >
+            {isMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              triggerRef.current?.focus();
+            }}
+            title="Đóng popup (Esc)"
+            aria-label="Đóng popup"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#8C8C8C] transition-colors hover:bg-[#E9E5DC] hover:text-[#262626]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
-      <div className="min-h-0 space-y-3 overflow-y-auto p-3">{children}</div>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">{children}</div>
+
+      {!isMaximized && (
+        <>
+          <div
+            onPointerDown={startResize('resize-l')}
+            aria-hidden="true"
+            className="absolute inset-y-3 left-0 w-1.5 cursor-ew-resize"
+          />
+          <div
+            onPointerDown={startResize('resize-b')}
+            aria-hidden="true"
+            className="absolute inset-x-3 bottom-0 h-1.5 cursor-ns-resize"
+          />
+          <div
+            onPointerDown={startResize('resize-bl')}
+            title="Kéo để thay đổi kích thước"
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 h-3.5 w-3.5 cursor-nesw-resize"
+          />
+        </>
+      )}
     </section>
   );
 }

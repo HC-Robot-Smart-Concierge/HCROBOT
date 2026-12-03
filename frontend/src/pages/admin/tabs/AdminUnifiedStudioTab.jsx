@@ -20,7 +20,7 @@ import {
   ROS_MSG_TYPES,
   createZoneSyncMsg,
 } from '../../../services/rosbridgeService';
-import { OTTO_STEP_TYPES } from './AdminWorkflowTab';
+import { ADDABLE_OTTO_STEP_TYPES } from './workflow/workflowConstants';
 import { unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { Trash2, RotateCw, Compass, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -269,8 +269,9 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
       const [wfs, wps, zs] = await Promise.all([fetchWorkflows(), fetchWaypoints(), fetchZones()]);
       setWorkflows(wfs || []);
       setWaypoints(wps || []);
-      setKeepOutZones(zs || []);
-      syncZonesToRos(zs || []);
+      const functionalZones = (zs || []).filter((zone) => zone.type !== 'ROOM');
+      setKeepOutZones(functionalZones);
+      syncZonesToRos(functionalZones);
       if (wfs && wfs.length > 0 && !activeWf) {
         setActiveWf(wfs[0]);
       }
@@ -648,7 +649,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
   // Step Workflow editing
   const handleAddStep = (stepType) => {
     if (!activeWf) return;
-    const stepDef = OTTO_STEP_TYPES.find((s) => s.type === stepType);
+    const stepDef = ADDABLE_OTTO_STEP_TYPES.find((s) => s.type === stepType);
     if (!stepDef) return;
 
     const newStep = {
@@ -724,7 +725,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
       id: `wf-${Date.now().toString(36)}`,
       name: `Kịch bản mới ${workflows.length + 1}`,
       description: 'Mô tả chu trình hoạt động của robot...',
-      trigger_type: 'AUTO_DETECT',
+      trigger_type: 'MANUAL',
       is_active: true,
       steps: [],
     };
@@ -1342,7 +1343,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                   style={{ backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }}
                 >
                   <option value="" disabled>+ Chọn bước chuẩn Otto</option>
-                  {OTTO_STEP_TYPES.map((st) => (
+                  {ADDABLE_OTTO_STEP_TYPES.map((st) => (
                     <option key={st.type} value={st.type}>
                       {st.label}
                     </option>

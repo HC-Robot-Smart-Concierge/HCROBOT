@@ -3,7 +3,7 @@
  */
 
 const DECLINING_EXACT_RE =
-  /^(không|ko|thôi|dạ không|không ạ|thôi ạ|dạ thôi|không đâu|hết rồi|xong rồi|đủ rồi|được rồi|thôi được rồi|ok rồi|ok ạ|no|nope|no more|nothing|that's all|thats all|all good|done)[\s.,!?]*$/i;
+  /^(?:dạ )?(không|ko|thôi|không đâu|hết rồi|xong rồi|đủ rồi|được rồi|thôi được rồi|ok rồi|ok ạ|no|nope|no more|nothing|that's all|thats all|all good|done)(?: ạ)?[\s.,!?]*$/i;
 
 const DECLINING_PHRASE_RE =
   /(không còn(?: gì)?(?: cần)? hỗ trợ|khong con(?: gi)?(?: can)? ho tro|không còn gì(?: nữa)?|khong con gi(?: nua)?|không cần hỗ trợ|khong can ho tro|không cần gì(?: thêm| nữa)?|khong can gi(?: them| nua)?|không cần nữa|khong can nua|không cần đâu|khong can dau|không cần em|không cần rora|không cần robot|ko cần(?: nữa)?|dạ không cần|thôi không cần|thôi khỏi|khỏi cần|không có yêu cầu gì thêm|không có gì nữa|hiện tại không cần|tạm thời chưa cần|chưa cần gì thêm|dạ hết rồi|dạ xong rồi|hết rồi ạ|xong rồi ạ|đủ rồi ạ|hết yêu cầu|xong hết rồi)/i;
@@ -67,8 +67,9 @@ export function isNoFurtherHelpOrThankYou(query) {
  * Returns true if the robot's reply already invites the guest to ask for anything else.
  */
 export function hasFollowUpPromptText(text) {
-  if (!text) return false;
-  return FOLLOW_UP_ALREADY_PRESENT_RE.test(String(text));
+  const sentences = String(text || '').split(/(?<=[.!?…])\s+|\n+/);
+  return sentences.some((sentence) => /(?:\?|không(?: ạ)?[.!]?)\s*$/i.test(sentence)
+    && FOLLOW_UP_ALREADY_PRESENT_RE.test(sentence));
 }
 
 /**
@@ -78,7 +79,7 @@ export function appendFollowUpQuestion(text, isEn = false) {
   const base = String(text || '').trim();
   const suffix = isEn
     ? 'Would you like any further assistance?'
-    : 'Quý khách có muốn em hỗ trợ gì thêm không ạ?';
+    : 'Quý khách có cần em hỗ trợ gì thêm không ạ?';
 
   if (!base) return suffix;
   if (hasFollowUpPromptText(base)) return base;

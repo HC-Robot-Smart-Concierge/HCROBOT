@@ -93,6 +93,30 @@ class WorkflowGuestReport(BaseModel):
     robot_id: str = "RC-001"
     state: Literal["REQUEST", "ENGAGED", "DONE"]
     idle_ms: int = Field(default=0, ge=0, le=600000)
+    run_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    source: Literal["SCREEN", "PI_CAMERA"] = "SCREEN"
+
+
+class WorkflowBatterySimulation(BaseModel):
+    percent: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
+class WorkflowScreenReport(BaseModel):
+    screen_id: str = Field(min_length=1, max_length=80)
+    source: Literal["kiosk", "phone_test"]
+    sequence: int = Field(ge=1)
+    workflow_id: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    run_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    workflow_name: Optional[str] = Field(default=None, max_length=200)
+    step_title: Optional[str] = Field(default=None, max_length=250)
+    step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    conversation_activity: Optional[Literal[
+        "LISTENING", "THINKING", "RESPONDING", "RECOMMENDING", "VERIFYING_ROOM",
+        "REQUESTING", "REQUEST_SENT", "REQUEST_FAILED", "DIRECTIONS", "VIDEO_CALL",
+        "FEEDBACK", "FAREWELL",
+    ]] = None
+    step_index: Optional[int] = Field(default=None, ge=0)
 
 
 class WorkflowExecutionConfig(BaseModel):
@@ -105,6 +129,8 @@ class WorkflowExecutionConfig(BaseModel):
     route: Optional[WorkflowRoute] = None
     event_branches: List[WorkflowEventBranch] = Field(default_factory=list, max_length=1)
     parallel: Optional[WorkflowParallelConfig] = None
+    ui_start_disconnected: bool = False
+    ui_battery_disconnected: bool = False
 
     @field_validator("event_branches", mode="before")
     @classmethod
@@ -232,12 +258,15 @@ class GuestScenarioCopy(BaseModel):
 class WorkflowExecuteRequest(BaseModel):
     robot_id: Optional[str] = "RC-001"
     speed_factor: Optional[float] = 1.0
+    map_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
 
 
 class WorkflowRouteBindingRequest(BaseModel):
     route_id: str = Field(min_length=1, max_length=100)
     map_id: str = Field(min_length=1, max_length=100)
     expected_route_id: Optional[str] = None
+    repeat_count: Optional[int] = Field(default=None, ge=1, le=100, strict=True)
+    repeat_forever: Optional[bool] = None
 
 
 class WorkflowExecuteResponse(BaseModel):

@@ -1,0 +1,24 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796282655.028721}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796282655.0341613}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796282655.041143}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796282666.8271794}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796282666.8285422}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796282674.0616677}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796282674.0649402}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796282682.580092}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1796282682.5823236}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 3, "round_index": 0, "at": 1796282687.904443}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 4, "round_index": 0, "at": 1796282687.9053085}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 4, "round_index": 0, "at": 1796282690.3909461}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282711.2320967}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282718.181414}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282723.3309023}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282729.1808155}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282735.2102208}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282741.8829093}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282746.9283297}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282752.9256468}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282758.106553}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282763.947813}
+{"type": "STEP_RETRY", "message": "Vật cản đứng quá 20 giây. Xe lách qua rồi quay lại tuyến.", "step_index": 4, "round_index": 0, "at": 1796282769.94221}
+{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 4, "round_index": 0, "at": 1796282772.7552156}

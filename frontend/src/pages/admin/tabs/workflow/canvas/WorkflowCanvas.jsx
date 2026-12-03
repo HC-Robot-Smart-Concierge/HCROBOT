@@ -1,24 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Background, Controls, MarkerType, MiniMap, ReactFlow, applyEdgeChanges, applyNodeChanges } from '@xyflow/react';
+import { Background, BaseEdge, Controls, MarkerType, MiniMap, ReactFlow, applyEdgeChanges, applyNodeChanges, getSmoothStepPath } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  BATTERY, GUEST_EVENT, SCREEN_LANE, addBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
+  BATTERY, GUEST_EVENT, setBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
 } from '../../../../../utils/workflowGraph';
-import { laneIssues, parallelOf } from '../../../../../utils/workflowLanes';
+import { laneIssues, parallelOf, runsForever } from '../../../../../utils/workflowLanes';
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
 import { BATTERY_COLOR, ERROR_COLOR, GUEST_COLOR, NODE_TYPES, OK_COLOR, SCREEN_COLOR } from './WorkflowCanvasNodes';
-import { NodePalette, createStep } from './NodePalette';
+import { NodePalette, createChargerStep, createStep } from './NodePalette';
 import { Plus, LayoutGrid } from 'lucide-react';
 import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
 import { useLanguage } from '../../../../../context/LanguageContext';
 
 const ROBOT_TYPES = new Set(['MOVE', 'FOLLOW_ROUTE', 'WAIT']);
-const LANE_COLORS = { screen: SCREEN_COLOR, guest: GUEST_COLOR };
+const LANE_COLORS = { screen: SCREEN_COLOR, guest: GUEST_COLOR, battery: BATTERY_COLOR };
+
+/** The wire back to the ads runs below the nodes instead of behind them. */
+function BackEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, labelStyle, labelBgStyle, style, markerEnd }) {
+  const centerY = Math.max(sourceY, targetY) + 90;
+  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, centerY });
+  return <BaseEdge id={id} path={path} label={label} labelX={(sourceX + targetX) / 2} labelY={centerY}
+    labelStyle={labelStyle} labelBgStyle={labelBgStyle} style={style} markerEnd={markerEnd} />;
+}
+const EDGE_TYPES = { back: BackEdge };
 
 function edgeStyle(edge) {
   const color = edge.data?.error ? ERROR_COLOR : edge.data?.battery ? BATTERY_COLOR : LANE_COLORS[edge.data?.lane] || OK_COLOR;
   return {
-    ...edge, type: 'smoothstep', animated: Boolean(edge.data?.battery || edge.data?.lane),
+    ...edge, type: edge.data?.back ? 'back' : 'smoothstep', animated: Boolean(edge.data?.battery || edge.data?.lane),
     style: { stroke: color, strokeWidth: 2 }, markerEnd: { type: MarkerType.ArrowClosed, color },
     labelStyle: { fontSize: 10, fill: color }, labelBgStyle: { fill: '#fff' },
   };
@@ -27,11 +36,8 @@ function edgeStyle(edge) {
 /** Keep auto-laid-out nodes where they are when a structural edit would re-run the layout. */
 function freezePositions(workflow, nodes) {
   return nodes.reduce((wf, node) => {
-    const parallel = parallelOf(wf);
     const unsaved = node.id === BATTERY
       ? !eventBranch(wf, 'LOW_BATTERY')?.ui_position
-      : node.id === SCREEN_LANE ? Boolean(parallel) && !parallel.screen_ui_position
-      : node.id === GUEST_EVENT ? Boolean(parallel) && !parallel.guest_ui_position
       : node.type === 'step' && !wf.steps.find((s) => s.step_id === node.id)?.params?.ui_position;
     return unsaved ? setPosition(wf, node.id, node.position) : wf;
   }, workflow);
@@ -41,7 +47,7 @@ function freezePositions(workflow, nodes) {
  * n8n-style editor. The parent owns the workflow; every edit returns a whole new
  * workflow through onChange. Links are explicit, so branch-only steps never fall through.
  */
-export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange }) {
+export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange, liveSteps }) {
   const rc = useRobotControlText();
   const { language } = useLanguage();
   const guestDemo = Boolean(workflow.guestDemo);
@@ -52,23 +58,28 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
   const graph = useMemo(() => {
     const { nodes, edges } = workflowToGraph(workflow);
     const parallelIssues = laneIssues(workflow);
+    const endless = runsForever(workflow);
     const isParallel = Boolean(parallelOf(workflow));
     const decorated = nodes.map((node) => {
       if (node.type === 'battery') {
         return { ...node, data: { ...node.data, onThreshold: (value) => onChange(setBatteryThreshold(workflow, value)) } };
       }
-      if (node.type === 'screenLane' || node.type === 'guestEvent') return node;
+      if (node.type === 'start') {
+        return { ...node, draggable: false, data: { ...node.data, guestDemo, onConfigure: () => onSelect(node.id) } };
+      }
       if (node.type !== 'step') return { ...node, draggable: false, selectable: false };
       const issues = guestDemo ? [] : [...stepSetup(node.data.step, routes).issues, ...(parallelIssues[node.id] || [])];
-      if (robotMode && !isParallel && !ROBOT_TYPES.has(node.data.step.type)) issues.push('Xe thật chưa chạy được loại bước này.');
-      return { ...node, data: { ...node.data, issues } };
+      if (robotMode && !isParallel && !ROBOT_TYPES.has(node.data.step.type)) issues.push('Bước màn hình: kéo dây từ Trigger để chạy ở nhánh song song.');
+      const { params = {} } = node.data.step;
+      const forever = endless && !node.data.lane?.match(/screen|guest|battery/) && (params.repeat_forever === true || params.open_end === true);
+      return { ...node, data: { ...node.data, issues, forever } };
     });
     const localizedEdges = edges.map((edge) => edgeStyle({
       ...edge, label: edge.sourceHandle === 'timeout' ? rc('Timeout')
         : edge.sourceHandle === 'cancel' ? rc('Cancel') : edge.label,
     }));
     return { nodes: decorated, edges: localizedEdges };
-  }, [workflow, routes, robotMode, guestDemo, onChange, rc, language]);
+  }, [workflow, routes, robotMode, guestDemo, onChange, onSelect, rc, language]);
 
   const [nodes, setNodes] = useState(() => markSelected(graph.nodes, selectedId));
   const flow = useRef(null);
@@ -80,6 +91,10 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     const frame = requestAnimationFrame(() => flow.current?.fitView({ padding: 0.2 }));
     return () => cancelAnimationFrame(frame);
   }, [graph, selectedId]);
+  const liveNodes = useMemo(() => nodes.map((node) => {
+    const live = liveSteps?.[node.id];
+    return node.type === 'step' && live ? { ...node, data: { ...node.data, live } } : node;
+  }), [nodes, liveSteps]);
 
   const [edges, setEdges] = useState(graph.edges);
   useEffect(() => { setEdges(graph.edges); }, [graph]);
@@ -100,6 +115,16 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     onSelect(step.step_id);
   };
 
+  const deleteSelection = ({ nodes: gone = [], edges: cut = [] }) => {
+    // React Flow reports a deleted node's edges too. Commit both changes together.
+    const removed = new Set(gone.map((node) => node.id));
+    commit((wf) => gone.reduce((acc, node) => removeStep(acc, node.id),
+      cut.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target))
+        .reduce((acc, edge) => disconnect(acc, edge), wf)));
+    if (removed.has(selectedId)) onSelect(null);
+  };
+  const selectedEdge = edges.find((edge) => edge.selected && edge.deletable !== false);
+
   return <div className="relative h-full w-full bg-stone-50" aria-label={rc('Diagram')}>
     {guestDemo ? (
       <div className="absolute left-3 top-3 z-10 flex gap-2">
@@ -118,28 +143,27 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
         </button>
       </div>
     ) : <NodePalette robotMode={robotMode} hasBatteryBranch={hasBatteryBranch} hasParallel={hasParallel} onAdd={addStep}
-      onAddBattery={() => { commit((wf) => addBatteryBranch(wf)); onSelect(BATTERY); }}
-      onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(SCREEN_LANE); }} />}
+      onAddBattery={() => { commit((wf) => setBatteryBranch(wf, true, createChargerStep())); onSelect(BATTERY); }}
+      onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(null); }} />}
+    {selectedEdge && <button type="button"
+      className="absolute right-3 top-3 z-10 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 shadow hover:bg-rose-50"
+      onClick={() => { deleteSelection({ edges: [selectedEdge] }); onSelect(null); }}>
+      {rc('Delete connection')}
+    </button>}
     <ReactFlow
       onInit={(instance) => { flow.current = instance; }}
-      nodes={nodes}
+      nodes={liveNodes}
       edges={edges}
       onEdgesChange={onEdgesChange}
       isValidConnection={(c) => c.source !== c.target}
       nodeTypes={NODE_TYPES}
+      edgeTypes={EDGE_TYPES}
       onNodesChange={onNodesChange}
       onNodeDragStop={(_, node) => onChange(setPosition(workflow, node.id, node.position))}
       onConnect={(connection) => commit((wf) => connect(wf, connection))}
-      onDelete={({ nodes: gone = [], edges: cut = [] }) => {
-        // One commit: React Flow reports a node's edges too, and two commits from the same
-        // workflow snapshot would overwrite each other.
-        const removed = new Set(gone.map((node) => node.id));
-        commit((wf) => gone.reduce((acc, node) => removeStep(acc, node.id),
-          cut.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target))
-            .reduce((acc, edge) => disconnect(acc, edge), wf)));
-        if (removed.has(selectedId)) onSelect(null);
-      }}
-      onNodeClick={(_, node) => onSelect(['step', 'battery', 'screenLane', 'guestEvent'].includes(node.type) ? node.id : null)}
+      onDelete={deleteSelection}
+      onNodeClick={(_, node) => onSelect(['start', 'step', 'battery'].includes(node.type) ? node.id : null)}
+      onEdgeClick={(_, edge) => onSelect(edge.data?.guestEntry ? GUEST_EVENT : null)}
       onPaneClick={() => onSelect(null)}
       deleteKeyCode={['Backspace', 'Delete']}
       fitView

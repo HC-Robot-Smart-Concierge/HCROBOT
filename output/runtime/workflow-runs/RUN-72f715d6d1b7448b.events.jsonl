@@ -1,0 +1,12 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796283482.4099834}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796283482.419528}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796283482.4216237}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796283482.9174461}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796283494.412768}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796283494.4146144}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796283501.8765955}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796283501.8781574}
+{"type": "STEP_RETRY", "message": "Xe dừng. Chờ xác nhận đường thông để thử đi tiếp trên tuyến.", "step_index": 2, "round_index": 0, "at": 1796283508.1062386}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 2, "round_index": 0, "at": 1796283531.163864}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 2, "round_index": 0, "at": 1796283531.197661}
+{"type": "FAILED", "message": "Không đi tiếp được trên đường vẽ sau nhiều lần thử. Nav2 status=6, error_code=105", "step_index": 2, "round_index": 0, "at": 1796283537.1815796}

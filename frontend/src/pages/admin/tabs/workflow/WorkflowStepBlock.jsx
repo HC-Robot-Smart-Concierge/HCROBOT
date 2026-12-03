@@ -3,7 +3,9 @@ import { ChevronUp, ChevronDown, Trash2, Megaphone, Film, Image as ImageIcon, Qr
 import { STEP_SCRATCH_THEMES, WAYFINDING_DESTINATIONS } from './workflowConstants';
 import { STANDARD_LOBBY_WAYPOINTS } from './workflowSimulatorUtils';
 import { fetchActiveAdvertisements } from '../../../../services/advertisementApi';
-import { FLOW_END, getChoiceOptions } from '../../../../utils/workflowFlow';
+import { FLOW_END, getChoiceOptions, isGuestAdMode, isGuestWaitingAd } from '../../../../utils/workflowFlow';
+import { isOutputDisconnected } from '../../../../utils/workflowGraph';
+import { LINK_UNWIRED } from '../../../../utils/workflowLinks';
 import { useLanguage } from '../../../../context/LanguageContext';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 import { workflowStepLabel } from '../../../../utils/workflowExecution';
@@ -14,12 +16,13 @@ const FLOW_INPUT_CLASS =
   'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs';
 
 // Chon buoc dich cho lien ket re nhanh: '' = buoc ke tiep theo thu tu, FLOW_END = ket thuc phien
-export const FlowTargetSelect = ({ value, onChange, targets, sequentialLabel = null }) => {
+export const FlowTargetSelect = ({ value, onChange, targets, sequentialLabel = null, allowUnwired = true }) => {
   const rc = useRobotControlText();
-  const isDangling = Boolean(value) && value !== FLOW_END && !targets.some((t) => t.value === value);
+  const isDangling = Boolean(value) && ![FLOW_END, LINK_UNWIRED].includes(value) && !targets.some((t) => t.value === value);
   return (
     <select value={value || ''} onChange={(e) => onChange(e.target.value)} className={FLOW_SELECT_CLASS}>
       {sequentialLabel && <option value="">{sequentialLabel}</option>}
+      {allowUnwired && <option value={LINK_UNWIRED}>{rc('Not connected')}</option>}
       {targets.map((t) => (
         <option key={t.value} value={t.value}>
           {t.label}
@@ -37,9 +40,10 @@ export const WorkflowStepBlock = ({
   totalSteps,
   allSteps = [],
   waypoints = [],
-  routes = [],
-  onConfigureRoute,
+  allowGuestWait = false,
   onParamChange,
+  linkFields = [],
+  onLinkChange = () => {},
   onMoveUp,
   onMoveDown,
   onRemove,
@@ -51,6 +55,7 @@ export const WorkflowStepBlock = ({
   const theme = STEP_SCRATCH_THEMES[step.type] || STEP_SCRATCH_THEMES.MOVE;
   const Icon = theme.icon;
   const params = step.params || {};
+  const waitsForGuest = allowGuestWait && isGuestWaitingAd(step, allSteps);
 
   const [availableAds, setAvailableAds] = useState([]);
 
@@ -81,6 +86,7 @@ export const WorkflowStepBlock = ({
     .filter((t) => t.value && t.value !== step.step_id);
 
   const choiceOptions = step.type === 'CHOICE' ? getChoiceOptions(step) : [];
+  const choiceLink = (handle, target) => target === FLOW_END && isOutputDisconnected(step, handle) ? LINK_UNWIRED : target;
   const setChoiceOptions = (next) => handleFieldChange('options', next);
   const updateChoiceOption = (i, patch) =>
     setChoiceOptions(choiceOptions.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
@@ -140,26 +146,9 @@ export const WorkflowStepBlock = ({
         {/* Inline Parameter Inputs */}
         {isGuest ? guestContent(flowTargets) : <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-stone-600 leading-relaxed">
           {step.type === 'WAIT' && <label className="space-y-1"><span className="block font-bold">Thời gian chờ (giây)</span><input aria-label="Thời gian chờ" type="number" min="1" max="3600" value={params.duration_sec ?? 5} onChange={(e) => handleFieldChange('duration_sec', Number(e.target.value))} className={FLOW_INPUT_CLASS} /></label>}
-          {step.type === 'FOLLOW_ROUTE' && <div className="w-full space-y-3">
-            <div className="flex flex-wrap gap-2 items-center">
-              <label className="space-y-1"><span className="block font-bold">Tuyến đường</span>
-                <select aria-label="Tuyến đường của bước" value={params.route_id || ''} onChange={(e) => {
-                  handleFieldChange('route_id', e.target.value);
-                  handleFieldChange('map_id', routes.find((route) => route.id === e.target.value)?.execution_config?.route?.map_id || '');
-                }} className={FLOW_SELECT_CLASS}>
-                  <option value="">Để trống · cấu hình sau trên Map</option>
-                  {routes.map((route) => <option key={route.id} value={route.id}>{route.name} · {route.execution_config.route.map_id}</option>)}
-                  {params.route_id && !routes.some((r) => r.id === params.route_id) && <option value={params.route_id}>Tuyến không còn khả dụng — chọn lại</option>}
-                </select>
-              </label>
-              <label className="space-y-1"><span className="block font-bold">Lặp riêng tuyến (vòng)</span><input aria-label="Số vòng của bước đi theo tuyến" type="number" min="1" max="100" step="1" value={params.repeat_count ?? 1} onChange={(e) => handleFieldChange('repeat_count', e.target.value === '' ? '' : Number(e.target.value))} className={`${FLOW_INPUT_CLASS} w-20`} /></label>
-              <button type="button" onClick={() => onConfigureRoute?.(index)} className="self-end px-3 py-2 rounded-lg bg-cyan-800 text-white font-bold">Cấu hình tuyến trên map</button>
-            </div>
-            {routes.find((route) => route.id === params.route_id) && <p className="text-stone-500">{routes.find((route) => route.id === params.route_id).execution_config.route.points.map((point) => point.name).join(' → ')}</p>}
-            <p className="text-stone-500">Có thể lưu workflow trước, rồi sang Physical Map chọn workflow và bước này để gán tuyến như một tham số. Chưa có tuyến thì workflow được lưu dưới dạng bản nháp tạm tắt.</p>
-            <p className="text-stone-500">Số vòng ở đây chỉ lặp bước này. Lịch và số vòng của cả workflow được đặt ở cấu hình chạy.</p>
-            <p className="text-stone-500">Xe thật đi xuyên suốt tuyến qua các điểm trung gian; chỉ dừng căn hướng ở cuối tuyến hoặc tại bước Chờ.</p>
-          </div>}
+          {step.type === 'FOLLOW_ROUTE' && <p className="text-stone-500">
+            Lưu workflow rồi vào Bản đồ vật lý → Thư viện tuyến đường để chọn tuyến và số vòng cho từng map.
+          </p>}
           {step.type === 'MOVE' && (
             <>
               <span className="font-semibold text-stone-700">Từ</span>
@@ -435,6 +424,14 @@ export const WorkflowStepBlock = ({
                 <option value="FEEDBACK">Đánh giá mức độ hài lòng</option>
               </select>
 
+              {allowGuestWait && isGuestAdMode(params.screen_mode || params.content_id) && (
+                <label className="basis-full flex items-center gap-2 text-xs font-semibold text-stone-700">
+                  <input type="checkbox" checked={waitsForGuest}
+                    onChange={(e) => handleFieldChange('wait_for_guest', e.target.checked)} />
+                  Phát hoài đến khi camera thấy khách
+                </label>
+              )}
+
               {(params.screen_mode === 'MAP_WAYFINDING' || params.content_id === 'MAP_WAYFINDING') && (
                 <>
                   <span className="font-semibold text-stone-700 flex items-center gap-1">
@@ -463,6 +460,7 @@ export const WorkflowStepBlock = ({
                 placeholder="Tiêu đề banner..."
                 className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
+              {!waitsForGuest && <>
               <span>thời lượng</span>
               <input
                 type="number"
@@ -477,6 +475,7 @@ export const WorkflowStepBlock = ({
                 className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>giây</span>
+              </>}
 
               {(params.screen_mode === 'PROMO_VIDEO' ||
                 params.screen_mode === 'PROMO_IMAGE' ||
@@ -560,6 +559,12 @@ export const WorkflowStepBlock = ({
 
           {step.type === 'RECOMMEND' && (
             <>
+              <label className="basis-full flex items-center gap-2 text-xs font-semibold text-stone-700">
+                <input type="checkbox" checked={params.ai_suggestion !== false}
+                  onChange={(e) => handleFieldChange('ai_suggestion', e.target.checked)} />
+                Tự gợi ý theo nhóm tuổi và giới tính
+              </label>
+              {params.ai_suggestion === false && <>
               <span className="font-semibold text-stone-700">Gợi ý mục</span>
               <select
                 value={params.recommend_category || params.category || 'DINING_AND_SPA'}
@@ -573,7 +578,8 @@ export const WorkflowStepBlock = ({
                 <option value="DINING">Ẩm thực (Dining)</option>
                 <option value="CITY_TOUR">Điểm tham quan</option>
               </select>
-              <span>món/dịch vụ</span>
+              </>}
+              <span>{params.ai_suggestion === false ? 'Món/dịch vụ' : 'Gợi ý dự phòng'}</span>
               <input
                 type="text"
                 value={params.highlight_item || ''}
@@ -683,8 +689,8 @@ export const WorkflowStepBlock = ({
                   />
                   <span>chuyển tới</span>
                   <FlowTargetSelect
-                    value={option.next_step_id}
-                    onChange={(v) => updateChoiceOption(i, { next_step_id: v })}
+                    value={choiceLink(`opt:${option.id}`, option.next_step_id)}
+                    onChange={(v) => onLinkChange(`opt:${option.id}`, v)}
                     targets={flowTargets}
                     sequentialLabel="Bước kế tiếp theo thứ tự"
                   />
@@ -726,15 +732,15 @@ export const WorkflowStepBlock = ({
                 />
                 <span>giây, hết giờ chuyển tới</span>
                 <FlowTargetSelect
-                  value={params.timeout_next_step_id ?? FLOW_END}
-                  onChange={(v) => handleFieldChange('timeout_next_step_id', v)}
+                  value={choiceLink('timeout', params.timeout_next_step_id ?? FLOW_END)}
+                  onChange={(v) => onLinkChange('timeout', v)}
                   targets={flowTargets}
                   sequentialLabel="Bước kế tiếp theo thứ tự"
                 />
                 <span>khách hủy chuyển tới</span>
                 <FlowTargetSelect
-                  value={params.cancel_next_step_id ?? FLOW_END}
-                  onChange={(v) => handleFieldChange('cancel_next_step_id', v)}
+                  value={choiceLink('cancel', params.cancel_next_step_id ?? FLOW_END)}
+                  onChange={(v) => onLinkChange('cancel', v)}
                   targets={flowTargets}
                   sequentialLabel="Bước kế tiếp theo thứ tự"
                 />
@@ -743,7 +749,7 @@ export const WorkflowStepBlock = ({
           )}
         </div>}
 
-        {step.type !== 'CHOICE' && (isGuest || flowTargets.length > 0) && (
+        {isGuest && step.type !== 'CHOICE' && (
           <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-stone-200 text-xs text-stone-600">
             <CornerDownRight className="w-3.5 h-3.5 text-stone-400" />
             <span className="font-semibold text-stone-700">{rc('After this step')}</span>
@@ -751,10 +757,20 @@ export const WorkflowStepBlock = ({
               value={params.next_step_id}
               onChange={(v) => handleFieldChange('next_step_id', v)}
               targets={flowTargets}
+              allowUnwired={false}
               sequentialLabel={rc('Next step in order')}
             />
           </div>
         )}
+        {!isGuest && linkFields.map((field) => (
+          <label key={field.key} className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-stone-200 text-xs text-stone-600">
+            <CornerDownRight className="w-3.5 h-3.5 text-stone-400" />
+            <span className="font-semibold text-stone-700">{field.label === 'Sau bước này' ? rc('After this step') : field.label}</span>
+            <select value={field.value} onChange={(e) => onLinkChange(field.key, e.target.value)} className={FLOW_SELECT_CLASS}>
+              {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+        ))}
       </div>
     </div>
   );

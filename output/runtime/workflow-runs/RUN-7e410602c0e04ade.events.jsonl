@@ -1,0 +1,90 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796285014.6500313}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796285014.6662827}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796285014.6757236}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796285026.5505302}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796285026.553336}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796285034.7827158}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796285034.7876406}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 2, "round_index": 0, "at": 1796285039.6043496}
+{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 2, "round_index": 0, "at": 1796285046.0695114}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 2, "round_index": 0, "at": 1796285107.2888637}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 2, "round_index": 0, "at": 1796285107.298031}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 2, "round_index": 0, "at": 1796285117.8158302}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 2, "round_index": 0, "at": 1796285179.749509}
+{"type": "STEP_RETRY", "message": "Đã lách qua vật cản, xe đi tiếp trên tuyến.", "step_index": 2, "round_index": 0, "at": 1796285182.2614732}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796285202.719677}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1796285202.7214909}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 3, "round_index": 0, "at": 1796285208.1487112}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 4, "round_index": 0, "at": 1796285208.150144}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 4, "round_index": 0, "at": 1796285209.264146}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 4, "round_index": 0, "at": 1796285215.4929764}
+{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 4, "round_index": 0, "at": 1796285216.869725}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 4, "round_index": 0, "at": 1796285252.1582015}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 4, "round_index": 0, "at": 1796285252.1796184}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 4, "round_index": 0, "at": 1796285282.0042284}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 5, "round_index": 0, "at": 1796285282.0090792}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 5, "round_index": 0, "at": 1796285282.0145485}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 6, "round_index": 0, "at": 1796285282.0190609}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 6, "round_index": 0, "at": 1796285293.9856093}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 7, "round_index": 0, "at": 1796285293.9874222}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 7, "round_index": 0, "at": 1796285300.717265}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 8, "round_index": 0, "at": 1796285300.7185328}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 8, "round_index": 0, "at": 1796285306.5814645}
+{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 8, "round_index": 0, "at": 1796285322.427365}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 8, "round_index": 0, "at": 1796285356.0100398}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 8, "round_index": 0, "at": 1796285356.0628679}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 8, "round_index": 0, "at": 1796285369.674897}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 8, "round_index": 0, "at": 1796285372.011091}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 8, "round_index": 0, "at": 1796285394.6505108}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 9, "round_index": 0, "at": 1796285394.651961}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 9, "round_index": 0, "at": 1796285400.1225426}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 10, "round_index": 0, "at": 1796285400.1254473}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 10, "round_index": 0, "at": 1796285407.8819528}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 11, "round_index": 0, "at": 1796285407.8831437}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 11, "round_index": 0, "at": 1796285407.8840919}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 12, "round_index": 0, "at": 1796285407.884956}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 12, "round_index": 0, "at": 1796285412.4662628}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 12, "round_index": 0, "at": 1796285416.4810855}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285478.9225574}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285478.9503598}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285485.9052587}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285485.9282901}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285493.6019263}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285493.6240845}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285499.599261}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285499.6275673}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285504.809044}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285504.8384545}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285511.6063597}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285511.6361558}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285518.595138}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285518.609275}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285525.2779422}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285525.3076065}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285531.3147776}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285531.3450103}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285537.2725365}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285537.2954507}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285544.2817645}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285544.316457}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285551.2711647}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285551.2888067}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285557.898144}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285557.915959}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285563.9488876}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285563.972615}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285569.9116242}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285569.9445095}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285575.903107}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285575.9244199}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285580.9471571}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285580.9621308}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285586.9067602}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285586.9429467}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285592.8515027}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285592.8751166}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 12, "round_index": 0, "at": 1796285598.8247726}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 12, "round_index": 0, "at": 1796285599.0377736}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 12, "round_index": 0, "at": 1796285603.253982}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 12, "round_index": 0, "at": 1796285606.9973376}
+{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 12, "round_index": 0, "at": 1796285627.4823093}

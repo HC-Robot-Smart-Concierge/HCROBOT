@@ -29,7 +29,8 @@ def lidar_clearances(
     points: [{'angle': độ CCW (0 = trước), 'distance': m}] tính từ tâm LiDAR, LiDAR
     nằm ở tâm thân xe, lidar_x = 0 (laser_joint trong lidar.xacro). Không có điểm => None.
     """
-    best: Dict[str, Optional[float]] = {s: None for s in SIDES}
+    best: Dict[str, Optional[float]] = {s: None for s in (*SIDES, 'turn')}
+    corner_radius = math.hypot(half_length, half_width)
     for p in points:
         d = p.get("distance") or 0.0
         if d <= 0.05:
@@ -38,6 +39,10 @@ def lidar_clearances(
         # Toạ độ điểm trong khung thân xe (gốc = tâm xe)
         x = lidar_x + d * math.cos(a)
         y = d * math.sin(a)
+        if abs(x) > half_length or abs(y) > half_width:
+            turn_gap = max(0.0, math.hypot(x, y) - corner_radius) * 100
+            if best['turn'] is None or turn_gap < best['turn']:
+                best['turn'] = turn_gap
         ang = math.degrees(math.atan2(y, x)) % 360.0
         for side, center in SECTOR_CENTER.items():
             diff = abs((ang - center + 180.0) % 360.0 - 180.0)

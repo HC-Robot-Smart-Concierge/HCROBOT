@@ -21,11 +21,11 @@ describe('Starting the configured workflow from Physical Map', () => {
     expect(workflow.execution_config.execution_mode).toBe('SCREEN');
   });
 
-  it('blocks activation until every route step is configured', () => {
+  it('blocks a run until every route step is configured for the selected map', () => {
     const draft = { ...workflow, steps: [...workflow.steps, { type: 'FOLLOW_ROUTE', params: {} }] };
-    expect(() => physicalWorkflowForMap(draft, [route], 'lab')).toThrow('Còn bước chưa có tuyến');
-    expect(() => physicalWorkflowForMap(workflow, [], 'lab')).toThrow('không còn khả dụng');
-    expect(() => physicalWorkflowForMap(workflow, [route], 'other-map')).toThrow('cùng bản đồ');
+    expect(() => physicalWorkflowForMap(draft, [route], 'lab')).toThrow('Map lab còn bước');
+    expect(() => physicalWorkflowForMap(workflow, [], 'lab')).toThrow('Map lab còn bước');
+    expect(() => physicalWorkflowForMap(workflow, [route], 'other-map')).toThrow('Map other-map còn bước');
   });
 
   it('does not enable robot mode for unsupported steps or invalid schedules', () => {
@@ -98,9 +98,26 @@ describe('Map routes with schedules', () => {
       { step_id: 'back', type: 'FOLLOW_ROUTE', params: { route_id: 'route-b' } },
     ] };
     expect(routeStepOnMap(flow, 'out', [a, b], 'map_a').route).toBe(a);
-    expect(routeStepOnMap(flow, 'back', [a, b], 'map_a')).toMatchObject({ route: null, otherMap: 'map_b' });
+    const missing = routeStepOnMap(flow, 'back', [a, b], 'map_a');
+    expect(missing.route).toBeUndefined();
+    expect(missing.binding).toEqual({});
     expect(flow.steps[1].params.route_id).toBe('route-b');
     expect(() => routeStepOnMap(flow, 'missing', [a, b], 'map_a')).toThrow('Chọn bước');
+  });
+  it('selects the route and repeat count of the current map for the same step', () => {
+    const a = { ...newMapRoute('map_a'), id: 'route-a' };
+    const b = { ...newMapRoute('map_b'), id: 'route-b' };
+    for (const route of [a, b]) route.execution_config.route.points = [routePoint(0, 0), routePoint(1, 1)];
+    const flow = { steps: [{ step_id: 'patrol', type: 'FOLLOW_ROUTE', params: { route_bindings: {
+      map_a: { route_id: a.id, repeat_count: 1 },
+      map_b: { route_id: b.id, repeat_count: 3 },
+    } } }] };
+    expect(routeStepOnMap(flow, 'patrol', [a, b], 'map_a').route).toBe(a);
+    expect(routeStepOnMap(flow, 'patrol', [a, b], 'map_b').route).toBe(b);
+    const run = expandWorkflowRoutes(flow, [a, b], { preferredMapId: 'map_b' });
+    expect(run.steps).toHaveLength(6);
+    expect(run.steps.every((step) => step.params.source_route_id === b.id)).toBe(true);
+    expect(unconfiguredRouteSteps(flow, [a, b], 'map_c')).toEqual(flow.steps);
   });
   it('resolves a reusable route step without repeating adjacent workflow actions', () => {
     const route = { ...newMapRoute('map_kho'), id: 'route-1' };

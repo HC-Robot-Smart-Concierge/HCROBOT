@@ -160,6 +160,9 @@ export const MobileRobotScreen = ({
   speechError,
   transcript = '',
   volumeLevel = 0,
+  serviceSuggestions = [],
+  workflowDisplay = null,
+  onSelectSuggestion,
   workflowTrigger,
   onOpenFacilities,
   onOpenFoodMenu,
@@ -287,6 +290,14 @@ export const MobileRobotScreen = ({
           <p className="mt-2 text-sm text-stone-400">{isEn ? 'The robot display is optimized for landscape mode.' : 'Ứng dụng Robot được thiết kế để sử dụng ở chế độ ngang.'}</p>
         </div>
       </div>
+
+      {workflowDisplay && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-auto bg-[#F5F2EB] p-3 sm:p-5">
+          <div className="max-h-full w-full max-w-3xl overflow-auto rounded-2xl bg-white shadow-xl">
+            {workflowDisplay}
+          </div>
+        </div>
+      )}
 
       <div className="robot-landscape-content h-full w-full flex flex-col">
         <header className="h-11 shrink-0 flex items-center justify-between gap-3 border-b border-stone-200/50 px-4 robot-safe-x bg-[#F5F2EB]/95 backdrop-blur-sm relative z-50">
@@ -831,6 +842,7 @@ export const MobileRobotScreen = ({
                 language={language}
                 onSelectDestination={onSelectDestination}
                 onClose={handleDismissMap}
+                showInlineQr={currentState === 'RT-05'}
                 showQrModalExternal={showQrModalExternal}
                 qrCountdown={qrCountdown}
                 onCloseQrModal={onCloseQrModal || (() => {})}
@@ -979,6 +991,19 @@ export const MobileRobotScreen = ({
               )}
             </div>
           </main>
+        )}
+
+        {!isNavigating && !isUtilitiesMenuOpen && serviceSuggestions.length > 0 && (
+          <div className="relative z-30 flex shrink-0 flex-wrap justify-center gap-1.5 border-t border-stone-200/70 bg-[#F5F2EB] p-2 robot-safe-x"
+            aria-label={isEn ? 'Suggested services' : 'Gợi ý dịch vụ'}>
+            {serviceSuggestions.map((suggestion) => (
+              <button key={suggestion} type="button"
+                className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-900 shadow-sm active:bg-stone-100"
+                onClick={(event) => { event.stopPropagation(); onSelectSuggestion?.(suggestion); }}>
+                {suggestion}
+              </button>
+            ))}
+          </div>
         )}
 
         {/* Vùng chạm bí mật góc dưới bên phải cho Mobile (Chạm 5 lần trong 2s để đăng xuất) */}

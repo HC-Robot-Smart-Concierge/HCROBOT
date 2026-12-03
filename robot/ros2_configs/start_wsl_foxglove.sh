@@ -6,7 +6,7 @@ export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODE="${1:-navigation}"
-MAP_NAME="${2:-phong_lam_viec}"
+MAP_NAME="${2:-MAP_MAIN}"
 
 echo "=== DON VIEWER RVIZ/VNC CU ==="
 killall -9 Xvfb x11vnc websockify rviz2 2>/dev/null || true

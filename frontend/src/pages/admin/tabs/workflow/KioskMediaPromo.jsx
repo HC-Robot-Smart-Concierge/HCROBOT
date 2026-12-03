@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isGuestWaitingAd } from '../../../../utils/workflowFlow';
 import { Film, Image as ImageIcon, Clock, Sparkles, Volume2, VolumeX, Maximize2, Tag } from 'lucide-react';
 
 const DEFAULT_PROMO_IMAGE =
@@ -6,7 +7,7 @@ const DEFAULT_PROMO_IMAGE =
 const DEFAULT_PROMO_VIDEO =
   'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
 
-export const KioskMediaPromo = ({ activeStep, isMoving = false }) => {
+export const KioskMediaPromo = ({ activeStep, isMoving = false, waitsForGuest = isGuestWaitingAd(activeStep) }) => {
   const params = activeStep?.params || {};
   const isVideo =
     params.media_type === 'VIDEO' ||
@@ -36,11 +37,12 @@ export const KioskMediaPromo = ({ activeStep, isMoving = false }) => {
   }, [activeStep?.step_id, activeStep?.id, params.media_url, isVideo]);
 
   useEffect(() => {
+    if (waitsForGuest) return undefined;
     const timer = setInterval(() => {
       setCountdown((prev) => (prev > 1 ? prev - 1 : 1));
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [waitsForGuest]);
 
   return (
     <div className="space-y-3 animate-in fade-in duration-300 select-none">
@@ -75,10 +77,10 @@ export const KioskMediaPromo = ({ activeStep, isMoving = false }) => {
                 {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
               </button>
             )}
-            <span className="text-[10px] font-mono font-bold bg-black/60 px-2.5 py-0.5 rounded-full border border-white/20 flex items-center gap-1">
+            {!waitsForGuest && <span className="text-[10px] font-mono font-bold bg-black/60 px-2.5 py-0.5 rounded-full border border-white/20 flex items-center gap-1">
               <Clock className="w-3 h-3 text-amber-400" />
               <span>{countdown}s</span>
-            </span>
+            </span>}
           </div>
         </div>
 

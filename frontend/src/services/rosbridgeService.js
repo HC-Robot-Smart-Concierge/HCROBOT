@@ -153,7 +153,7 @@ export const createCmdVelMsg = (linearX = 0, angularZ = 0) => {
  */
 export const createZoneSyncMsg = (zones = []) => {
   return {
-    data: JSON.stringify(zones),
+    data: JSON.stringify(zones.filter((zone) => zone.type !== 'ROOM')),
   };
 };
 

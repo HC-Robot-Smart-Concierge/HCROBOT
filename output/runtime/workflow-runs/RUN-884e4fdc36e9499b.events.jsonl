@@ -1,0 +1,10 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796065555.64186}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796065555.65163}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796065555.6543016}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796065567.5686803}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796065573.5103855}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796065573.5121503}
+{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 1, "round_index": 0, "at": 1796065576.9419308}
+{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 100, "round_index": 0, "at": 1796065576.9807656}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 100, "round_index": 0, "at": 1796065593.5052197}
+{"type": "COMPLETED", "message": "Dừng tuyến do pin yếu (15%).", "step_index": 101, "round_index": 0, "at": 1796065593.5061104}

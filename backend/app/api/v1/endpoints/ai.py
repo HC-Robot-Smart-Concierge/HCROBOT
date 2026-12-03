@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.schemas.ai import (
     ChatRequest,
     ChatResponse,
+    ServiceRecommendationsRequest,
     IntentRequest,
     IntentResponse,
     SessionResetRequest,
@@ -27,6 +28,7 @@ from app.schemas.ai import (
 
 # AI Sub-services
 from app.services.ai.ai_chat_service import process_chat_request, generate_chat_stream
+from app.services.ai.ai_suggested_prompts import get_dynamic_suggested_prompts
 from app.services.ai.ai_ticket_service import (
     auto_create_ticket,
     background_extract_and_create_ticket,
@@ -46,6 +48,15 @@ router = APIRouter()
 # -----------------------------------------------------------------------------
 # 1. Hội thoại thông minh (Chat & Streaming)
 # -----------------------------------------------------------------------------
+@router.post("/service-recommendations", response_model=List[str])
+def recommend_services(request: ServiceRecommendationsRequest):
+    return get_dynamic_suggested_prompts(
+        lang_code=request.language,
+        age_group=request.age_group,
+        gender=request.gender,
+    )
+
+
 @router.post("/chat", response_model=ChatResponse, summary="Sinh câu trả lời hội thoại cho Concierge Robot")
 async def chat_with_robot(request: ChatRequest, db: AsyncSession = Depends(get_db)):
     """

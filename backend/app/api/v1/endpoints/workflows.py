@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from typing import List
@@ -5,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from app.models.workflow import RobotWorkflow
-from app.repositories import WorkflowRepository, get_workflow_repository
+from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
 from app.repositories.workflow_repository import GUEST_SCENARIO_TRIGGER
 from app.schemas.workflow import (
     WorkflowResponse,
@@ -15,7 +16,9 @@ from app.schemas.workflow import (
     WorkflowExecuteResponse,
     WorkflowSchedulePreviewRequest,
     WorkflowExecutionConfig,
+    WorkflowBatterySimulation,
     WorkflowGuestReport,
+    WorkflowScreenReport,
     WorkflowRouteBindingRequest,
     GuestScenarioCopy,
 )
@@ -40,6 +43,25 @@ def workflow_response(workflow):
     return response
 
 
+async def validate_route_geometry(route, repo):
+    from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
+    from app.services.physical_route_geometry import lock_route_geometry, route_keepout_overlap, validate_route_wall_clearance
+
+    try:
+        map_id = ros2_runtime_service.normalize_map_name(route.map_id)
+        await asyncio.to_thread(validate_route_wall_clearance, route.points, ros2_runtime_service.maps_dir / f'{map_id}.yaml')
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (OSError, KeyError, TypeError, Ros2RuntimeError) as exc:
+        raise HTTPException(status_code=422, detail='Chưa đọc được bản đồ đã lưu để kiểm tra điểm tuyến.') from exc
+
+    await lock_route_geometry(repo.db, map_id)
+    for zone in await MapRepository(repo.db).list_zones(map_id):
+        overlap = route_keepout_overlap(route.points, zone)
+        if overlap:
+            raise HTTPException(status_code=422, detail=f'Không thể lưu tuyến: {overlap} chạm vùng cấm “{zone.name}”.')
+
+
 async def validated_route_steps(steps, repo):
     from app.services.workflow_routes import resolve_route_steps
     try:
@@ -48,23 +70,40 @@ async def validated_route_steps(steps, repo):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-async def validate_physical_settings(steps, config, repo):
+async def validate_physical_settings(steps, config, repo, *, map_id=None):
     if config.execution_mode != 'ROBOT':
         return
     from types import SimpleNamespace
     from app.services.workflow_plan import physical_plan
     try:
-        await physical_plan(SimpleNamespace(is_active=True, steps=steps, execution_config=config.model_dump()), repo, for_save=True)
+        await physical_plan(SimpleNamespace(is_active=True, steps=steps, execution_config=config.model_dump()),
+                            repo, for_save=True, map_id=map_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 async def validate_saved_steps(steps, config, is_active, repo):
-    from app.services.workflow_routes import unconfigured_route_steps
+    from app.services.workflow_routes import configured_route_maps, has_map_bindings, resolve_route_steps, route_binding, unconfigured_route_steps
+    if config.ui_start_disconnected:
+        if is_active:
+            raise HTTPException(status_code=422, detail="Nối node Bắt đầu với một bước trước khi bật workflow.")
+        return
+    if config.execution_mode != "ROBOT":
+        return
+    if has_map_bindings(steps):
+        route_steps = [step for step in steps if step.get("type") == "FOLLOW_ROUTE"]
+        for map_id in sorted(await configured_route_maps(steps, repo)):
+            try:
+                await resolve_route_steps(steps, repo, map_id=map_id, allow_pending=True)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            bindings = [await route_binding(step.get("params") or {}, map_id, repo) for step in route_steps]
+            if all(binding.get("route_id") for binding in bindings):
+                await validate_physical_settings(steps, config, repo, map_id=map_id)
+        return
     pending = unconfigured_route_steps(steps)
-    if pending and is_active:
-        raise HTTPException(status_code=422, detail="Workflow còn bước Đi theo tuyến chưa cấu hình. Lưu bản nháp tạm tắt rồi gán tuyến ở Physical Map.")
-    # Templates can be saved before map parameters exist, but cannot be activated.
+    # The workflow can be enabled while its route parameters are being assigned.
+    # Dispatch still requires every vehicle step to resolve into a runnable plan.
     await validated_route_steps([s for s in steps if s not in pending], repo)
     if not pending and (steps or is_active):
         await validate_physical_settings(steps, config, repo)
@@ -138,6 +177,8 @@ async def create_or_save_workflow(
     # Convert steps models to plain dicts for JSON column
     steps_data = [s.model_dump() if hasattr(s, "model_dump") else s for s in payload.steps]
     await validate_saved_steps(steps_data, payload.execution_config, payload.is_active, repo)
+    if payload.execution_config.route:
+        await validate_route_geometry(payload.execution_config.route, repo)
 
     if existing:
         existing.name = payload.name
@@ -170,7 +211,8 @@ async def update_workflow(
     payload: WorkflowUpdate,
     repo: WorkflowRepository = Depends(get_workflow_repository),
 ):
-    existing = await repo.get_by_id(workflow_id)
+    from app.services.workflow_routes import ROUTE_FIELDS
+    existing = await repo.get_for_update(workflow_id)
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Workflow")
 
@@ -181,10 +223,20 @@ async def update_workflow(
     effective_active = payload.is_active if payload.is_active is not None else existing.is_active
     if effective_active and effective_trigger == "SCHEDULE" and not any(s.enabled for s in effective_config.schedules):
         raise HTTPException(status_code=422, detail="Workflow theo lịch cần ít nhất một lịch đang bật")
-    await validate_saved_steps(
-        [s.model_dump() for s in payload.steps] if payload.steps is not None else existing.steps or [],
-        effective_config, effective_active, repo,
-    )
+    steps = existing.steps or []
+    if payload.steps is not None:
+        saved_routes = {step["step_id"]: step.get("params") or {}
+                        for step in steps if step.get("type") == "FOLLOW_ROUTE"}
+        steps = [step.model_dump() for step in payload.steps]
+        for step in steps:
+            if step["type"] == "FOLLOW_ROUTE" and step["step_id"] in saved_routes:
+                for field in ROUTE_FIELDS:
+                    step["params"].pop(field, None)
+                    if field in saved_routes[step["step_id"]]:
+                        step["params"][field] = saved_routes[step["step_id"]][field]
+    await validate_saved_steps(steps, effective_config, effective_active, repo)
+    if payload.execution_config and effective_config.route:
+        await validate_route_geometry(effective_config.route, repo)
 
     if payload.name is not None:
         existing.name = payload.name
@@ -197,7 +249,7 @@ async def update_workflow(
     if payload.execution_config is not None:
         existing.execution_config = payload.execution_config.model_dump()
     if payload.steps is not None:
-        existing.steps = [s.model_dump() if hasattr(s, "model_dump") else s for s in payload.steps]
+        existing.steps = steps
 
     existing.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await repo.commit()
@@ -211,6 +263,7 @@ async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRoute
                           repo: WorkflowRepository = Depends(get_workflow_repository)):
     from copy import deepcopy
     from app.schemas.workflow import WorkflowRoute
+    from app.services.workflow_routes import ROUTE_FIELDS, route_binding
     # Lock the target workflow and update only this parameter, preserving other steps/settings.
     workflow = await repo.get_for_update(workflow_id)
     if not workflow or (workflow.execution_config or {}).get('route'):
@@ -220,7 +273,9 @@ async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRoute
     if len(matches) != 1 or matches[0].get('type') != 'FOLLOW_ROUTE':
         raise HTTPException(status_code=422, detail="Chọn đúng bước Đi theo tuyến của workflow")
     step = matches[0]
-    previous = (step.get('params') or {}).get('route_id') or None
+    params = step.setdefault("params", {})
+    previous_binding = await route_binding(params, payload.map_id, repo)
+    previous = previous_binding.get("route_id") or None
     if 'expected_route_id' in payload.model_fields_set and previous != (payload.expected_route_id or None):
         raise HTTPException(status_code=409, detail="Tuyến của bước đã được thay đổi. Tải lại workflow trước khi gán.")
     template = await repo.get_by_id(payload.route_id)
@@ -229,7 +284,15 @@ async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRoute
     route = WorkflowRoute.model_validate(template.execution_config['route'])
     if route.map_id != payload.map_id:
         raise HTTPException(status_code=422, detail="Tuyến không thuộc map đang cấu hình")
-    step['params'] = {**(step.get('params') or {}), 'route_id': template.id, 'map_id': route.map_id}
+    binding = {
+        "route_id": template.id,
+        "repeat_count": payload.repeat_count if payload.repeat_count is not None else previous_binding.get("repeat_count", 1),
+        "repeat_forever": payload.repeat_forever if payload.repeat_forever is not None else previous_binding.get("repeat_forever", False),
+    }
+    if previous_binding is params:
+        for field in ROUTE_FIELDS[:-1]:
+            params.pop(field, None)
+    params.setdefault("route_bindings", {})[route.map_id] = binding
     config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
     await validate_saved_steps(steps, config, workflow.is_active, repo)
     workflow.steps = steps
@@ -251,8 +314,13 @@ async def delete_workflow(
     for workflow in await repo.list_workflows():
         if workflow.id == workflow_id:
             continue
-        if any(step.get("type") == "FOLLOW_ROUTE" and (step.get("params") or {}).get("route_id") == workflow_id for step in workflow.steps or []):
-            raise HTTPException(status_code=409, detail=f"Tuyến đang được workflow '{workflow.name}' sử dụng. Đổi tuyến trong workflow trước khi xóa.")
+        for step in workflow.steps or []:
+            if step.get("type") != "FOLLOW_ROUTE":
+                continue
+            params = step.get("params") or {}
+            bindings = [params, *(params.get("route_bindings") or {}).values()]
+            if any(binding.get("route_id") == workflow_id for binding in bindings):
+                raise HTTPException(status_code=409, detail=f"Tuyến đang được workflow '{workflow.name}' sử dụng. Đổi tuyến trên Physical Map trước khi xóa.")
 
     await repo.delete(existing, autocommit=True)
     return {"status": "SUCCESS", "message": f"Đã xóa thành công Workflow {workflow_id}"}
@@ -267,10 +335,41 @@ async def recent_workflow_runs(workflow_id: str = None):
     return await workflow_runtime.list_runs(workflow_id)
 
 
+@router.get("/runs/current", summary="Workflow hiện tại trên xe và màn hình robot")
+async def current_workflows(include_route: bool = False):
+    from app.services.workflow_runtime import workflow_runtime
+    return await workflow_runtime.current_workflows(include_route=include_route)
+
+
+@router.post("/runs/screen-status", summary="Màn hình robot cập nhật bước workflow hiện tại")
+async def report_screen_workflow(payload: WorkflowScreenReport):
+    from app.services.workflow_runtime import workflow_runtime
+    workflow_runtime.report_screen(payload)
+    return {"status": "ok"}
+
+
 @router.post("/runs/guest", summary="Màn hình robot báo khách: dừng xe, giữ xe, hoặc cho xe đi tiếp")
 async def report_run_guest(payload: WorkflowGuestReport):
     from app.services.workflow_runtime import workflow_runtime
-    return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms)
+    return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms,
+                                         run_id=payload.run_id, source=payload.source, step_id=payload.step_id)
+
+
+async def battery_simulation_state():
+    from app.services.workflow_battery import read_battery, simulation
+    return {"simulated_percent": simulation.percent, "real_percent": await read_battery()}
+
+
+@router.get("/runs/battery-simulation", summary="Pin thật (ước tính) và pin giả lập")
+async def get_battery_simulation():
+    return await battery_simulation_state()
+
+
+@router.put("/runs/battery-simulation", summary="Giả lập % pin để thử nhánh pin yếu (null: tắt)")
+async def put_battery_simulation(payload: WorkflowBatterySimulation):
+    from app.services.workflow_runtime import workflow_runtime
+    workflow_runtime.simulate_battery(payload.percent)
+    return await battery_simulation_state()
 
 
 @router.post("/runs/{run_id}/cancel", summary="Dừng lượt chạy xe thật")
@@ -299,7 +398,8 @@ async def execute_workflow(
             raise HTTPException(status_code=422, detail="Xe thật sử dụng vận tốc cấu hình trong Nav2 và vùng giảm tốc.")
         from app.services.workflow_runtime import workflow_runtime
         try:
-            run = await workflow_runtime.enqueue(wf, repo, payload.robot_id or config.robot_id)
+            run = await workflow_runtime.enqueue(wf, repo, payload.robot_id or config.robot_id,
+                                                 local_only=True, map_id=payload.map_id)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return WorkflowExecuteResponse(status=run["status"], message="Đã tạo lượt chạy; chờ kiểm tra Nav2 và định vị.",

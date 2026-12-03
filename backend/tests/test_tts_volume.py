@@ -137,6 +137,27 @@ async def test_redis_ai_cache_hit_auto_lang_prefers_cached_lang_code_or_reply():
 
 
 @pytest.mark.asyncio
+async def test_show_map_reply_has_no_pending_service_action(monkeypatch):
+    from app.services.ai.ai_chat_service import concierge_graph
+    from app.services.cache.redis_service import redis_service
+
+    monkeypatch.setattr(redis_service, "get_ai_cache", AsyncMock(return_value=None))
+    monkeypatch.setattr(redis_service, "set_ai_cache", AsyncMock())
+    monkeypatch.setattr(concierge_graph, "ainvoke", AsyncMock(return_value={
+        "action": "show_map", "destination_key": "infinity_pool", "response": "Hồ bơi ở tầng 5.",
+    }))
+    monkeypatch.setattr(tts_service, "synthesize_with_details", AsyncMock(return_value={
+        "audio_base64": "", "mime_type": "audio/mp3",
+    }))
+    result = await process_chat_request(None, ChatRequest(
+        prompt="Dẫn tôi tới hồ bơi", session_id="test_show_map_response",
+    ))
+    assert result.action == "show_map"
+    assert result.destination_key == "infinity_pool"
+    assert result.pending_service_action is None
+
+
+@pytest.mark.asyncio
 async def test_edge_tts_attempt_timeout_bounds_stalled_stream():
     """Per-attempt timeout must bound a stalled EdgeTTS stream without leaving callers hung."""
     class StalledCommunicate:

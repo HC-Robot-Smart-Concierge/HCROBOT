@@ -21,12 +21,14 @@ from app.schemas.map import (
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
 from app.services.hardware.rplidar_service import rplidar_service
 
+from .map_escort import router as escort_router
 from .map_files import router as files_router
 from .map_waypoints import _waypoint_out, _zone_out, is_point_in_zone, router as waypoints_router
 from .map_world_sync import ensure_default_zones
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+router.include_router(escort_router)
 router.include_router(waypoints_router)
 router.include_router(files_router)
 

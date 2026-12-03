@@ -3,6 +3,12 @@ export const SIMULATOR_MAP_ID = 'simulator-lobby-v2';
 
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 
+export const DEFAULT_PHYSICAL_MAP_ID = 'MAP_MAIN';
+
+export function isDefaultPhysicalMap(mapId) {
+  return mapId?.toUpperCase() === DEFAULT_PHYSICAL_MAP_ID;
+}
+
 /**
  * Fetch persistent LiDAR waypoints from database (only those of mapId when given)
  */
@@ -19,7 +25,7 @@ export async function fetchWaypoints(mapId = null, signal) {
 async function errorFromResponse(res, fallback) {
   const body = await res.json().catch(() => null);
   const detail = typeof body?.detail === 'string' ? body.detail : null;
-  return new Error(detail || fallback);
+  return Object.assign(new Error(detail || fallback), { status: res.status });
 }
 
 export async function saveWaypoint(waypoint) {
@@ -85,7 +91,7 @@ export async function saveGuestScenarioCopy(scenarioId, copy) {
  * Fetch a single workflow by ID
  */
 export async function fetchWorkflowById(workflowId) {
-  const res = await fetch(`${API_BASE}/workflows/${workflowId}`);
+  const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}`);
   if (!res.ok) throw new Error('Không thể tải chi tiết Workflow');
   return res.json();
 }
@@ -94,10 +100,11 @@ export async function fetchWorkflowById(workflowId) {
  * Create or save a workflow with steps
  */
 export async function saveWorkflow(workflow) {
+  const payload = workflow.trigger_type === 'AUTO_DETECT' ? { ...workflow, trigger_type: 'MANUAL' } : workflow;
   const res = await fetch(`${API_BASE}/workflows`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(workflow),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
@@ -107,13 +114,21 @@ export async function saveWorkflow(workflow) {
   return res.json();
 }
 
-export async function activatePhysicalWorkflow(workflow) {
-  const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflow.id)}`, {
+async function updateWorkflow(workflowId, fields) {
+  const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ is_active: true, execution_config: workflow.execution_config }),
+    body: JSON.stringify(fields),
   });
-  if (!res.ok) throw await errorFromResponse(res, 'Không kích hoạt được workflow trên xe thật');
+  if (!res.ok) throw await errorFromResponse(res, 'Không cập nhật được workflow');
   return res.json();
+}
+
+export function setWorkflowActive(workflowId, isActive) {
+  return updateWorkflow(workflowId, { is_active: isActive });
+}
+
+export function activatePhysicalWorkflow(workflow) {
+  return updateWorkflow(workflow.id, { is_active: true, execution_config: workflow.execution_config });
 }
 
 export async function previewWorkflowSchedule(executionConfig, signal) {
@@ -161,17 +176,47 @@ export async function fetchWorkflowRuns(signal) {
   return res.json();
 }
 
+export async function fetchCurrentWorkflows(signal, { includeRoute = false } = {}) {
+  const query = includeRoute ? '?include_route=true' : '';
+  const res = await fetch(`${API_BASE}/workflows/runs/current${query}`, { signal, cache: 'no-store' });
+  if (!res.ok) throw await errorFromResponse(res, 'Không tải được workflow đang chạy');
+  return res.json();
+}
+
+export async function reportScreenWorkflow(payload, signal) {
+  const res = await fetch(`${API_BASE}/workflows/runs/screen-status`, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'Không gửi được trạng thái workflow của màn hình');
+}
+
 export async function cancelWorkflowRun(runId) {
   const res = await fetch(`${API_BASE}/workflows/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' });
   if (!res.ok) throw await errorFromResponse(res, 'Không dừng được lượt chạy');
   return res.json();
 }
 
-export async function bindWorkflowRoute(workflowId, stepId, route, expectedRouteId) {
+export async function fetchBatterySimulation() {
+  const res = await fetch(`${API_BASE}/workflows/runs/battery-simulation`, { cache: 'no-store' });
+  if (!res.ok) throw await errorFromResponse(res, 'Không đọc được trạng thái giả lập pin');
+  return res.json();
+}
+
+/** percent null turns the simulation off. */
+export async function setBatterySimulation(percent) {
+  const res = await fetch(`${API_BASE}/workflows/runs/battery-simulation`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ percent }),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'Không đổi được giả lập pin');
+  return res.json();
+}
+
+export async function bindWorkflowRoute(workflowId, stepId, route, expectedRouteId, repeatCount, repeatForever) {
   const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepId)}/route`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ route_id: route.id, map_id: route.execution_config.route.map_id,
-      expected_route_id: expectedRouteId || null }),
+      expected_route_id: expectedRouteId || null, repeat_count: repeatCount ?? undefined,
+      repeat_forever: repeatForever ?? undefined }),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không gán được tuyến vào bước workflow');
   return res.json();
@@ -282,7 +327,7 @@ export async function deleteZone(zoneId) {
   const res = await fetch(`${API_BASE}/map/zones/${zoneId}`, {
     method: 'DELETE',
   });
-  if (!res.ok) throw new Error('Lỗi khi xóa Vùng Chức Năng');
+  if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi xóa Vùng Chức Năng');
   return res.json();
 }
 
@@ -350,6 +395,12 @@ export function getMapWebSocketUrl() {
 export async function listSavedMaps() {
   const res = await fetch(`${API_BASE}/map/list_saved_maps`);
   if (!res.ok) throw new Error('Không thể lấy danh sách bản đồ đã lưu');
+  return res.json();
+}
+
+export async function deleteSavedMapFile(mapId) {
+  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}`, { method: 'DELETE' });
+  if (!res.ok) throw await errorFromResponse(res, 'Không thể xóa bản đồ');
   return res.json();
 }
 

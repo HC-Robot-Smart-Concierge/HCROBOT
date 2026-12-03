@@ -1,0 +1,321 @@
+"""Exact drawn-route following: samples stay on the admin's segments, progress is monotonic."""
+
+import ast
+import math
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ros2_configs"))
+
+from drawn_route import (  # noqa: E402
+    WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end,
+)
+import workflow_obstacle_detour as detour_module  # noqa: E402
+from workflow_navigation_logic import (  # noqa: E402
+    HEALTH_UNAVAILABLE_REASON, LIDAR_UNAVAILABLE_REASON, ReadinessDebouncer,
+    WAITABLE_PATH_HEALTH_REASONS, WRONG_MAP_REASON, route_pose_targets,
+)
+
+
+def pts(*xy, last_yaw=None):
+    out = [dict(target_x=x, target_y=y) for x, y in xy]
+    if last_yaw is not None:
+        out[-1]["target_yaw"] = last_yaw
+    return out
+
+
+L_ROUTE = pts((0, 0), (1, 0), (1, 1))  # an L: right 1 m, then up 1 m
+
+
+def test_samples_lie_on_the_drawn_segments_not_a_shortcut():
+    samples = densify(L_ROUTE)
+    for x, y, _, _ in samples:
+        on_first = abs(y) < 1e-9 and -1e-9 <= x <= 1 + 1e-9
+        on_second = abs(x - 1) < 1e-9 and -1e-9 <= y <= 1 + 1e-9
+        assert on_first or on_second  # never cuts the corner from (0,0) to (1,1)
+    gaps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(samples, samples[1:])]
+    assert max(gaps) <= 0.05 + 1e-9
+
+
+def test_heading_follows_each_segment_and_endpoint_yaw_is_kept():
+    samples = densify(pts((0, 0), (1, 0), (1, 1), last_yaw=math.pi))
+    assert samples[0][2] == 0.0
+    # Samples 0-20 are the first metre (heading east), 21-40 the second (heading north).
+    assert abs(samples[15][2] - 0.0) < 1e-9
+    assert abs(samples[30][2] - math.pi / 2) < 1e-9
+    assert samples[-1][2] == math.pi
+
+
+def test_reached_index_marks_route_points_passed():
+    samples = densify(L_ROUTE)
+    assert samples[0][3] == 0
+    assert samples[10][3] == 0          # on the way to point 1
+    assert samples[20][3] == 1          # exactly at the corner (1, 0)
+    assert samples[-1][3] == 2
+
+
+def test_lead_in_from_robot_is_not_counted_as_route_progress():
+    samples = densify(L_ROUTE, start=(-0.5, 0))
+    assert samples[0][:2] == (-0.5, 0.0) and samples[0][3] == -1
+    assert all(s[3] == -1 for s in samples[:10])
+    assert samples[10][3] == 0
+
+
+def test_progress_is_monotonic_and_does_not_jump_to_a_later_pass_of_a_loop():
+    loop = densify(pts((0, 0), (2, 0), (2, 0.3), (0, 0.3), (0, 0.05)))  # back near the start
+    p = advance(loop, (0.5, 0.0), 0)
+    assert abs(loop[p][0] - 0.5) < 0.05 and loop[p][1] == 0.0
+    # Robot slightly behind its last progress: never go backwards.
+    assert advance(loop, (0.3, 0.0), p) == p
+    # Near the start again early in the run: must not jump to the end of the loop.
+    assert advance(loop, (0.0, 0.05), 0) < 5
+
+
+def test_far_from_the_line_keeps_last_progress():
+    samples = densify(L_ROUTE)
+    assert advance(samples, (0.5, 2.0), 3) == 3
+
+
+def test_samples_ahead_window_and_end_check():
+    samples = densify(L_ROUTE)
+    ahead = samples_ahead(samples, 0)
+    assert ahead and all(0.25 - 1e-9 <= s[0] <= 0.75 + 1e-9 for s in ahead)
+    assert reached_end(samples, (1.0, 0.8))
+    assert not reached_end(samples, (1.0, 0.5))
+
+
+def executor_methods(clock):
+    source = Path(__file__).resolve().parents[1] / 'ros2_configs' / 'workflow_executor.py'
+    tree = ast.parse(source.read_text(encoding='utf-8'))
+    executor = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Executor')
+    methods = [node for node in executor.body if isinstance(node, ast.FunctionDef) and node.name in (
+        '_follow_drawn_route', '_wait_route_front_clear', '_wait_point_free', 'run_route_laps', 'on_collision_wait_cancel', 'spin_checked',
+    )]
+    scope = dict(globals(), time=SimpleNamespace(monotonic=clock),
+                 GoalStatus=SimpleNamespace(STATUS_SUCCEEDED=4, STATUS_CANCELED=5),
+                 goal_cell_allowed=lambda *_: True, ROUTE_ENTRY_TOLERANCE_M=.25,
+                 INVALID_CONTROLLER=101, NO_VALID_CONTROL=106, FAILED_TO_MAKE_PROGRESS=105,
+                  ROUTE_RESUMED_DISTANCE_M=.06, MAX_ABORTS_WITHOUT_PROGRESS=3)
+    exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), 'exec'), scope)
+    return scope
+
+
+@pytest.mark.parametrize('start_away', [False, True])
+def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_return(start_away):
+    points = [(0, 0), (.8, 0), (.8, .95), (0, .95), (0, 0)] * 2
+    steps = [{'params': point} for point in pts(*points, last_yaw=0)]
+    targets = route_pose_targets(steps)
+    samples = densify(targets)
+    robot_index = 0
+    windows = []
+    at_entry = not start_away
+
+    def move_to_entry(target):
+        nonlocal at_entry
+        assert not windows
+        assert (target['target_x'], target['target_y'], target['target_yaw']) == (0, 0, 0)
+        at_entry = True
+
+    def drive_one_sample():
+        nonlocal robot_index
+        robot_index += 1
+
+    def send_path(path, deadline):
+        assert at_entry
+        if windows:
+            assert robot_index < windows[-1], 'extend the path while the prior goal is still running'
+        assert path[0] == samples[robot_index]
+        goal_index = samples.index(path[-1])
+        windows.append(goal_index)
+        return SimpleNamespace(done=lambda: robot_index == goal_index,
+                               result=lambda: SimpleNamespace(status=4))
+
+    scope = executor_methods(lambda: 100)
+    worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
+                             index=0, round=0, route_resuming=False, goal=None, _wait_action_server=Mock(),
+                             _route_robot_xy=lambda: samples[robot_index][:2] if at_entry else (-1.16, 0),
+                             move=Mock(side_effect=move_to_entry), emit=Mock(),
+                             _send_follow_path=send_path, spin_checked=drive_one_sample,
+                             _advance_route_progress=Mock(), _refresh_active_goals=Mock(),
+                             _clear_blocked=Mock(), _wait_point_free=Mock(return_value=0))
+
+    scope['_follow_drawn_route'](worker, steps)
+
+    assert worker.move.call_count == int(start_away)
+    assert windows == sorted(set(windows))
+    assert windows[0] < next(i for i, sample in enumerate(samples) if sample[3] >= 4)
+    assert robot_index == windows[-1] == len(samples) - 1
+    completed = [call.args[0] for call in worker._advance_route_progress.call_args_list]
+    assert completed == sorted(completed)
+    assert completed[-1] == len(steps) - 1
+
+
+@pytest.mark.parametrize('blocked_for, stopped_at, front_sensor_blocked, costmap_resumes_at, outage_until, outage_reason', [
+    (6, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (45, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (300, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (300, 75, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (75, None, False, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (6, None, True, 12, 0, LIDAR_UNAVAILABLE_REASON),
+    (6, None, True, 0, 10, LIDAR_UNAVAILABLE_REASON),
+    (6, None, True, 12, 10, HEALTH_UNAVAILABLE_REASON),
+    (300, 75, True, 0, 90, LIDAR_UNAVAILABLE_REASON),
+])
+def test_wait_for_obstacle_clear_and_resume_same_route(
+    blocked_for, stopped_at, front_sensor_blocked, costmap_resumes_at, outage_until, outage_reason, monkeypatch,
+):
+    steps = [{'params': point} for point in pts((0, 0), (.75, 0), last_yaw=0)]
+    samples = densify(route_pose_targets(steps))
+    now, robot_index = 100.0, 0
+    sent_at = []
+    driving = False
+    scope = executor_methods(lambda: now)
+    # A lingering costmap cell at the side must not veto the attempt once the front clears.
+    scope['goal_cell_allowed'] = lambda *_: not sent_at
+
+    def spin():
+        nonlocal now, robot_index
+        now += .25
+        if now >= 100 + costmap_resumes_at:
+            worker.costmap_at = now
+        if stopped_at is not None and now >= 100 + stopped_at:
+            scope['on_collision_wait_cancel'](worker, None)
+        if worker.interrupted:
+            raise RuntimeError('Đã nhận yêu cầu dừng')
+        if driving:
+            robot_index += 1
+
+    def send_path(path, _deadline):
+        nonlocal driving
+        sent_at.append(now)
+        assert path == samples
+        if now < 100 + blocked_for:
+            failure = SimpleNamespace(status=6, result=SimpleNamespace(error_code=106, error_msg=''))
+            return SimpleNamespace(done=lambda: True, result=lambda: failure)
+        driving = True
+        return SimpleNamespace(done=lambda: robot_index == len(samples) - 1,
+                               result=lambda: SimpleNamespace(status=4))
+
+    worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
+                             index=0, round=0, route_resuming=False, goal=None, interrupted=False, _wait_action_server=Mock(),
+                             reason=lambda: outage_reason if now < 100 + outage_until else None,
+                             _route_robot_xy=lambda: samples[robot_index][:2], emit=Mock(),
+                             _send_follow_path=send_path, readiness=ReadinessDebouncer(),
+                             check_control=Mock(), check_guest_interrupt=Mock(), check_battery=Mock(), get_logger=Mock(),
+                             _advance_route_progress=Mock(), _refresh_active_goals=Mock())
+    scope['rclpy'] = SimpleNamespace(spin_once=lambda *_args, **_kwargs: spin())
+    worker.spin_checked = lambda **kwargs: scope['spin_checked'](worker, **kwargs)
+    monkeypatch.setattr(detour_module, 'time', SimpleNamespace(monotonic=lambda: now))
+    worker.detour_at, worker.detour_tried = None, False
+    worker._front_obstacle_blocked = lambda: front_sensor_blocked and now < 100 + blocked_for
+    worker._try_turn_escape = Mock()
+    worker._keep_sonar_alive = Mock()
+    worker._drive_detour = Mock(return_value=None)  # no way round: keep waiting
+    for name in ('_mark_blocked', '_clear_blocked', '_wait_or_detour'):
+        setattr(worker, name, getattr(detour_module.ObstacleDetourMixin, name).__get__(worker))
+    worker._wait_route_front_clear = lambda until: scope['_wait_route_front_clear'](worker, until)
+
+    if stopped_at is not None:
+        with pytest.raises(RuntimeError, match='yêu cầu dừng'):
+            scope['_follow_drawn_route'](worker, steps)
+        assert sent_at == [100]
+        assert now == 100 + stopped_at
+    else:
+        scope['_follow_drawn_route'](worker, steps)
+        sensor_ready_at = outage_until + 1 if outage_until else 0
+        resumed_at = 100 + max(blocked_for, costmap_resumes_at, sensor_ready_at)
+        # After a detour attempt found no way, the costmap is confirmed again for up to 1 s.
+        assert resumed_at <= sent_at[-1] <= resumed_at + worker._drive_detour.called
+        if front_sensor_blocked:
+            assert len(sent_at) == 2 and sent_at[0] == 100
+        else:
+            assert len(sent_at) > 2
+        assert robot_index == len(samples) - 1
+    assert [call.args[0] for call in worker.emit.call_args_list].count('STEP_RETRY') == 1 + bool(outage_until)
+    assert not worker.route_collision_waiting
+    assert worker._drive_detour.called == (blocked_for > 60 and outage_until < 75)
+
+
+@pytest.mark.parametrize('waiting_for_path, reason', [
+    (False, LIDAR_UNAVAILABLE_REASON),
+    (True, WRONG_MAP_REASON),
+])
+def test_readiness_still_stops_motion_or_wrong_map(waiting_for_path, reason):
+    now = 0.0
+    scope = executor_methods(lambda: now)
+    scope['rclpy'] = SimpleNamespace(spin_once=Mock())
+    worker = SimpleNamespace(reason=lambda: reason, readiness=ReadinessDebouncer(),
+                             check_control=Mock(), check_guest_interrupt=Mock(), check_battery=Mock(), get_logger=Mock())
+    with pytest.raises(RuntimeError, match=reason):
+        scope['spin_checked'](worker, waiting_for_path=waiting_for_path)
+        now = 3.0
+        scope['spin_checked'](worker, waiting_for_path=waiting_for_path)
+
+
+@pytest.mark.parametrize('robot', [(.4, 0), (.4, .3)])
+def test_after_a_guest_hold_it_follows_the_drawn_line_and_does_not_fail_on_a_covered_point(robot):
+    steps = [{'params': point} for point in pts((1, 0), (1, 1), last_yaw=0)]
+    paths = []
+
+    class Sent(Exception):
+        pass
+
+    def send_path(path, _deadline):
+        paths.append(path)
+        raise Sent
+
+    scope = executor_methods(lambda: 100)
+    scope['goal_cell_allowed'] = lambda *_: False  # someone stands on both route points
+    worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
+                             index=1, round=0, route_resuming=True, goal=None, _wait_action_server=Mock(),
+                             move=Mock(), emit=Mock(), _send_follow_path=send_path, _clear_blocked=Mock(),
+                             _route_robot_xy=lambda: robot)
+    with pytest.raises(Sent):
+        scope['_follow_drawn_route'](worker, steps)
+    worker.move.assert_not_called()
+    assert paths[0][0][:2] == robot
+    assert any(math.dist(p[:2], (1, 0)) < 1e-6 for p in paths[0])
+
+
+def test_a_later_round_waits_for_the_first_point_to_be_free():
+    now = 100.0
+    scope = executor_methods(lambda: now)
+    scope['goal_cell_allowed'] = lambda *_: now >= 130
+
+    def spin():
+        nonlocal now
+        now += 1
+
+    worker = SimpleNamespace(round=1, costmap=object(), emit=Mock(), spin_checked=spin)
+    assert scope['_wait_point_free'](worker, {'target_x': 0, 'target_y': 0}) == 30
+    assert worker.emit.call_count == 1
+
+
+@pytest.mark.parametrize('forever, laps', [(False, 1), (True, 4)])
+def test_endless_route_repeats_until_stopped(forever, laps):
+    steps = [{'title': 'A', 'params': {}}, {'title': 'B', 'params': {'route_forever': forever}}]
+    runs = []
+
+    class Stopped(Exception):
+        pass
+
+    def run_route(_steps, end, continuing=False):
+        runs.append((worker.index, continuing))
+        worker.index = end - 1
+        if forever and len(runs) == 4:
+            raise Stopped
+
+    worker = SimpleNamespace(index=0, emit=Mock(), run_route=run_route)
+    run = executor_methods(lambda: 100)['run_route_laps']
+    if forever:
+        with pytest.raises(Stopped):
+            run(worker, steps, 2)
+    else:
+        run(worker, steps, 2)
+    assert runs == [(0, False)] + [(0, True)] * (laps - 1)
+    assert worker.emit.call_count == 2 * (laps - 1)

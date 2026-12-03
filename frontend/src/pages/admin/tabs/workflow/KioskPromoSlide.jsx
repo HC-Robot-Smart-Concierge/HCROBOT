@@ -1,16 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { Tag, QrCode, Clock, Gift, Flame, ArrowRight, Sparkles, Percent } from 'lucide-react';
+import { isGuestWaitingAd } from '../../../../utils/workflowFlow';
 
-export const KioskPromoSlide = ({ activeStep }) => {
+export const KioskPromoSlide = ({ activeStep, waitsForGuest = isGuestWaitingAd(activeStep) }) => {
   const params = activeStep?.params || {};
   const [countdown, setCountdown] = useState(params.timeout || params.slide_duration_sec || 60);
 
   useEffect(() => {
+    if (waitsForGuest) return undefined;
     const timer = setInterval(() => {
       setCountdown((prev) => (prev > 1 ? prev - 1 : 60));
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [waitsForGuest]);
 
   return (
     <div className="space-y-3 animate-in fade-in zoom-in-95 duration-300">
@@ -26,9 +28,9 @@ export const KioskPromoSlide = ({ activeStep }) => {
             <Flame className="w-3.5 h-3.5 fill-white text-white" />
             <span>Ưu Đãi Đặc Biệt Mùa Hè</span>
           </div>
-          <span className="text-[10px] font-mono font-bold text-amber-900 bg-amber-100/90 px-2.5 py-1 rounded-full border border-amber-300 flex items-center gap-1 shadow-sm">
+          {!waitsForGuest && <span className="text-[10px] font-mono font-bold text-amber-900 bg-amber-100/90 px-2.5 py-1 rounded-full border border-amber-300 flex items-center gap-1 shadow-sm">
             <Clock className="w-3 h-3 text-amber-700" /> Đổi slide sau {countdown}s
-          </span>
+          </span>}
         </div>
 
         {/* Big Offer Banner */}

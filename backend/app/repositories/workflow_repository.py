@@ -24,6 +24,10 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
         res = await self.db.execute(stmt)
         return res.scalars().all()
 
+    async def list_routes_for_map(self, map_id: str) -> Sequence[RobotWorkflow]:
+        stmt = select(RobotWorkflow).where(RobotWorkflow.execution_config['route']['map_id'].as_string() == map_id)
+        return (await self.db.execute(stmt)).scalars().all()
+
     async def get_by_id(self, workflow_id: str) -> Optional[RobotWorkflow]:
         """Fetch a single workflow by ID."""
         stmt = select(RobotWorkflow).where(

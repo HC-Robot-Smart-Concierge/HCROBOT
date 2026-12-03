@@ -1,4 +1,5 @@
-import { laneMembers, parallelError, parallelOf } from './workflowLanes';
+import { batteryIds, endlessRouteError, laneMembers, parallelError, parallelOf, robotIds, runsForever } from './workflowLanes';
+import { hasAdGuestSequence, isGuestWaitingAd } from './workflowFlow';
 
 export const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -12,18 +13,31 @@ export function isChargerMove(step) {
 
 export function executionError(workflow, { allowDraft = false, forSave = false } = {}) {
   const config = executionConfig(workflow.execution_config);
+  if (config.ui_start_disconnected) {
+    return forSave && allowDraft ? '' : 'Nối node Bắt đầu với một bước trước khi chạy workflow.';
+  }
   if (!['SCREEN', 'ROBOT'].includes(config.execution_mode)) return 'Chọn chế độ thực thi hợp lệ.';
   if (config.execution_mode === 'ROBOT') {
-    if (!forSave && (config.event_branches || []).some((b) => b.event === 'LOW_BATTERY')) return 'Nhánh pin yếu chưa chạy được trên xe thật (đợt 2). Gỡ nhánh để chạy.';
-    if (!forSave && (workflow.steps || []).some(isChargerMove)) return 'Bước Về trạm sạc gần nhất chưa chạy được trên xe thật (đợt 2). Gỡ bước để chạy.';
     // Parallel workflow: only the vehicle lane has to be drivable; the other lanes run on the screen.
     const parallel = parallelOf(workflow);
     const laneError = parallelError(workflow, { forSave });
     if (laneError) return laneError;
-    const robotIds = parallel ? new Set(laneMembers(workflow).robot) : null;
-    const driven = (workflow.steps || []).filter((s) => !robotIds || robotIds.has(s.step_id));
+    const endless = endlessRouteError(workflow);
+    if (endless) return endless;
+    const lanes = parallel ? laneMembers(workflow) : null;
+    const battery = new Set(batteryIds(workflow));
+    const driving = new Set(robotIds(workflow));
+    if (!forSave && [...battery].some((id) => driving.has(id))) return 'Nhánh pin yếu không được dùng chung bước với Làn Xe.';
+    const driveIds = lanes ? new Set([...lanes.robot, ...battery]) : null;
+    const driven = (workflow.steps || []).filter((s) => !driveIds || driveIds.has(s.step_id));
     if (driven.some((s) => !['MOVE', 'FOLLOW_ROUTE', 'WAIT'].includes(s.type))) return 'Xe thật hiện hỗ trợ Di chuyển, Đi theo tuyến và Chờ. Các bước giao tiếp dùng chế độ màn hình.';
     if (driven.some((s) => s.type === 'MOVE' && !isChargerMove(s) && !s.params?.map_id)) return 'Bước MOVE cần gắn map. Hãy dùng bước Đi theo tuyến với tuyến lưu từ Physical Map.';
+  }
+  if (config.execution_mode === 'SCREEN') {
+    const steps = workflow.steps || [];
+    if (steps.some((step, index) => isGuestWaitingAd(step, steps) && !hasAdGuestSequence(steps, index))) {
+      return 'Nối bước quảng cáo chờ khách tới Chào hỏi, Gợi ý hoặc Giao tiếp.';
+    }
   }
   if (!['COUNT', 'CONTINUOUS'].includes(config.repeat_mode)) return 'Chọn chế độ lặp hợp lệ.';
   if (!Number.isInteger(config.repeat_count) || config.repeat_count < 1 || config.repeat_count > 1000) return 'Số vòng phải từ 1 đến 1000.';
@@ -80,7 +94,7 @@ export function workflowStepLabel(type, language) {
 export function executionSummary(workflow, language = 'VI') {
   const config = executionConfig(workflow.execution_config);
   const vi = language === 'VI';
-  const rounds = config.repeat_mode === 'CONTINUOUS'
+  const rounds = config.repeat_mode === 'CONTINUOUS' || runsForever(workflow)
     ? (vi ? 'Lặp liên tục' : 'Continuous')
     : (vi ? `${config.repeat_count} vòng / lượt` : `${config.repeat_count} ${config.repeat_count === 1 ? 'round' : 'rounds'} per run`);
   const robot = config.execution_mode === 'ROBOT';

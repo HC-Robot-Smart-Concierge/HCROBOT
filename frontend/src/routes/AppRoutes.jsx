@@ -10,6 +10,7 @@ import { StaffLayout } from '../layouts/StaffLayout';
 const LandingHomePage = lazy(() => import('../pages/home/LandingHomePage').then(m => ({ default: m.LandingHomePage })));
 const LoginPage = lazy(() => import('../pages/auth/LoginPage').then(m => ({ default: m.LoginPage })));
 const RobotScreenPage = lazy(() => import('../pages/robot/RobotScreenPage').then(m => ({ default: m.RobotScreenPage })));
+const WorkflowSimulationScreen = lazy(() => import('../pages/robot/WorkflowSimulationScreen'));
 const RobotFoodMenuScreen = lazy(() => import('../components/robot/RobotFoodMenuScreen').then(m => ({ default: m.RobotFoodMenuScreen })));
 const AdminPortal = lazy(() => import('../pages/admin/AdminPortal').then(m => ({ default: m.AdminPortal })));
 const AdminLidarPage = lazy(() => import('../pages/admin/AdminLidarPage').then(m => ({ default: m.AdminLidarPage })));
@@ -255,6 +256,7 @@ export const AppRoutes = () => {
         path="/robot"
         element={<RobotScreenPage onLogout={handleLogout} />}
       />
+      <Route path="/robot/simulation/:sessionId" element={<WorkflowSimulationScreen />} />
       <Route
         path="/food-menu"
         element={<RobotFoodMenuScreen onClose={() => navigate('/robot')} />}

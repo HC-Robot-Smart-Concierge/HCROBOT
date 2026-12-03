@@ -1,5 +1,5 @@
 // Canvas coordinates only: callers project the absolute map vertices first.
-export function drawPolygonZone(ctx, points, { color, label, selected = false, selectedVertex = null, edgeHover = null, active = false, draft = false, hover = null }) {
+export function drawPolygonZone(ctx, points, { color, label, selected = false, selectedVertex = null, edgeHover = null, active = false, draft = false, hover = null, hatched = true }) {
   if (!points.length) return;
   const outline = () => {
     ctx.beginPath();
@@ -13,7 +13,7 @@ export function drawPolygonZone(ctx, points, { color, label, selected = false, s
   outline();
   ctx.fillStyle = `${color}${active ? '6B' : '29'}`;
   ctx.fill();
-  if (!draft) {
+  if (!draft && hatched) {
     ctx.save();
     ctx.clip();
     ctx.strokeStyle = `${color}48`;
@@ -30,7 +30,7 @@ export function drawPolygonZone(ctx, points, { color, label, selected = false, s
   outline();
   ctx.strokeStyle = selected ? '#FFFFFF' : color;
   ctx.lineWidth = selected || draft ? 2.2 : 1.2;
-  ctx.setLineDash([6, 4]);
+  ctx.setLineDash(hatched || draft ? [6, 4] : []);
   if (active) { ctx.shadowColor = color; ctx.shadowBlur = 18; }
   ctx.stroke();
   ctx.shadowBlur = 0;
@@ -87,5 +87,36 @@ export function drawPolygonZone(ctx, points, { color, label, selected = false, s
     ctx.fillStyle = selected ? '#FFFFFF' : color;
     ctx.fillText(label, anchor.x + 12, anchor.y + 15);
   }
+  ctx.restore();
+}
+
+export function drawRoomLabel(ctx, { x, y }, name, color) {
+  if (x < 0 || x > ctx.canvas.width || y < 0 || y > ctx.canvas.height) return;
+  const label = name?.trim() || 'Phòng';
+  ctx.save();
+  ctx.font = '600 12px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const textWidth = Math.min(ctx.measureText(label).width, 220);
+  const width = textWidth + 30;
+  const left = Math.max(3, Math.min(x - width / 2, ctx.canvas.width - width - 3));
+  const centerY = Math.max(14, Math.min(y, ctx.canvas.height - 14));
+  ctx.beginPath();
+  ctx.roundRect(left, centerY - 11, width, 22, 5);
+  ctx.fillStyle = '#0F172A';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const iconX = left + 8;
+  ctx.strokeStyle = '#C7D2FE';
+  ctx.strokeRect(iconX + 1, centerY - 6, 8, 12);
+  ctx.fillStyle = '#C7D2FE';
+  ctx.fillRect(iconX + 6, centerY, 1.5, 1.5);
+  ctx.fillRect(iconX - 1, centerY + 6, 12, 1);
+
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillText(label, left + 23, centerY, textWidth || 1);
   ctx.restore();
 }

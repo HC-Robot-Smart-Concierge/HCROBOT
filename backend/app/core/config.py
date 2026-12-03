@@ -54,8 +54,8 @@ class Settings(BaseSettings):
     VAD_SILENCE_MS: int = 2000  # Milliseconds of silence before triggering LLM processing
     WHISPER_MODEL: str = "base"  # Options: 'base', 'tiny', 'small'
 
-    # Pi5 Camera Stream Configuration (MJPEG over SSH Tunnel)
-    PI5_CAMERA_STREAM_URL: str = "http://localhost:8554/stream"
+    # Pi camera source used by the kiosk snapshot endpoint.
+    PI5_CAMERA_STREAM_URL: str = "http://100.93.152.7:8554/stream"
 
     # Cloudinary Video Call Recording Storage Configuration
     CLOUDINARY_CLOUD_NAME: Optional[str] = None

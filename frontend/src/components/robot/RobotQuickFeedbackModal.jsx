@@ -61,6 +61,7 @@ export const RobotQuickFeedbackModal = ({
   guestName = 'Khách tại Kiosk',
   language = 'Tiếng Việt',
   onCompleted,
+  autoSubmitOnExpire = true,
 }) => {
   const isEn = language === 'English' || language === 'EN';
   const [rating, setRating] = useState(5);
@@ -72,6 +73,7 @@ export const RobotQuickFeedbackModal = ({
   const countdownCleanupRef = useRef(null);
   const postSubmitTimerRef = useRef(null);
   const submittedRef = useRef(false);
+  const surveyGenerationRef = useRef(0);
 
   // Keep latest props/state in refs so parent re-renders (e.g. TTS state changes) never restart the 8s timer.
   const ratingRef = useRef(rating);
@@ -101,6 +103,7 @@ export const RobotQuickFeedbackModal = ({
 
   const executeSubmit = useCallback(async (targetRating) => {
     if (submittedRef.current) return;
+    const generation = surveyGenerationRef.current;
     submittedRef.current = true;
     if (countdownCleanupRef.current) {
       countdownCleanupRef.current();
@@ -119,8 +122,9 @@ export const RobotQuickFeedbackModal = ({
       }, { timeoutMs: 3000 });
     } catch (err) {
       console.warn('[FeedbackModal] Error submitting feedback:', err);
-      setSubmitError(true);
-    } finally {
+      if (surveyGenerationRef.current === generation) setSubmitError(true);
+    }
+    if (surveyGenerationRef.current === generation) {
       setIsSubmitting(false);
       setIsSuccess(true);
       if (postSubmitTimerRef.current) {
@@ -139,6 +143,7 @@ export const RobotQuickFeedbackModal = ({
 
   // Đếm ngược 8 giây cố định mỗi lần mở modal, không bị reset khi parent re-render
   useEffect(() => {
+    surveyGenerationRef.current += 1;
     stopTimers();
 
     if (!isOpen) {
@@ -163,15 +168,17 @@ export const RobotQuickFeedbackModal = ({
       onTick: setCountdown,
       onExpire: () => {
         if (!submittedRef.current) {
-          executeSubmit(ratingRef.current);
+          if (autoSubmitOnExpire) executeSubmit(ratingRef.current);
+          else onCloseRef.current?.();
         }
       },
     });
 
     return () => {
+      surveyGenerationRef.current += 1;
       stopTimers();
     };
-  }, [isOpen, executeSubmit, stopTimers]);
+  }, [isOpen, autoSubmitOnExpire, executeSubmit, stopTimers]);
 
   const handleSelectStar = (starValue) => {
     setRating(starValue);

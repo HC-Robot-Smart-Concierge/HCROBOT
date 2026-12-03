@@ -3,6 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../../../context/LanguageContext';
 import { WorkflowBuilderModal } from '../WorkflowBuilderModal';
+import { WorkflowMetaPanel } from '../WorkflowMetaPanel';
+import { WorkflowTriggerPanel } from '../WorkflowTriggerPanel';
+import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES } from '../workflowConstants';
+import { ReactFlowProvider } from '@xyflow/react';
+import { NODE_TYPES } from '../canvas/WorkflowCanvasNodes';
+import { currentConversationActivity, liveStepsForWorkflow } from '../../../../../utils/workflowLiveStatus';
+import { PhoneCameraWorkflowTest, supportsPhoneCameraWorkflow } from '../../../../../components/robot/PhoneCameraWorkflowTest';
 
 function renderBuilder(workflow) {
   return renderToStaticMarkup(
@@ -19,6 +26,47 @@ describe('Workflow builder selected-step layout', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('annotates the live conversation on its saved node even when the lane has a different step index', () => {
+    const live = liveStepsForWorkflow({
+      kiosk: { workflow_id: 'patrol', step_id: 'talk', step_index: 0, status: 'RUNNING', conversation_activity: 'FEEDBACK' },
+      robot: { workflow_id: 'patrol', step_id: 'route', status: 'RUNNING' },
+      phone_test: { workflow_id: 'other', step_id: 'talk', status: 'RUNNING', conversation_activity: 'REQUEST_SENT' },
+    }, 'patrol');
+    const markup = (step) => renderToStaticMarkup(
+      <LanguageProvider><ReactFlowProvider>
+        <NODE_TYPES.step data={{ step, index: 3, outputs: [], live: live[step.step_id] }} selected={false} />
+      </ReactFlowProvider></LanguageProvider>,
+    );
+
+    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).toContain('Đang mời khách đánh giá');
+    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Điện thoại thử');
+    expect(markup({ step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi tuyến' })).toContain('Đang chạy');
+    expect(markup({ step_id: 'another-talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Đang mời khách đánh giá');
+  });
+
+  it('reports actual conversation state, including request progress and open feedback', () => {
+    expect(currentConversationActivity({ thinking: true })).toBe('THINKING');
+    expect(currentConversationActivity({ recommendations: true })).toBe('RECOMMENDING');
+    expect(currentConversationActivity({ thinking: true, turn: 'REQUESTING' })).toBe('REQUESTING');
+    expect(currentConversationActivity({ speaking: true, turn: 'REQUEST_SENT' })).toBe('REQUEST_SENT');
+    expect(currentConversationActivity({ feedback: true, closing: true, turn: 'REQUEST_SENT' })).toBe('FEEDBACK');
+    expect(currentConversationActivity({ closing: true })).toBe('FAREWELL');
+    expect(currentConversationActivity({ turn: 'RECOMMENDING' })).toBe('LISTENING');
+  });
+
+  it('offers conversation while retaining definitions for saved interaction steps', () => {
+    const addable = ADDABLE_OTTO_STEP_TYPES.map(({ type }) => type);
+    const known = OTTO_STEP_TYPES.map(({ type }) => type);
+
+    expect(addable).toContain('COMMUNICATE');
+    expect(addable).toContain('FEEDBACK');
+    expect(addable).toContain('SPEAK');
+    for (const type of ['CREATE_REQUEST', 'CHOICE', 'LISTEN']) {
+      expect(addable).not.toContain(type);
+      expect(known).toContain(type);
+    }
+  });
+
   it('mounts only the initially selected step editor', () => {
     const workflow = { id: 'wf', name: 'Patrol', steps: [
       { step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Go around', params: {} },
@@ -28,16 +76,27 @@ describe('Workflow builder selected-step layout', () => {
     expect(html).toContain('Sơ đồ');
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('Cấu hình bước 1');
-    expect(html).toContain('Cấu hình tuyến trên map');
+    expect(html).toContain('Bản đồ vật lý → Thư viện tuyến đường');
+    expect(html).not.toContain('aria-label="Tuyến đường của bước"');
+    expect(html).not.toContain('aria-label="Số vòng của bước đi theo tuyến"');
     expect(html).not.toContain('value="SECOND_STEP_TEXT"');
     expect(html).toContain('Cần hoàn thiện');
-    expect(html).toContain('Lưu bản nháp và gán tuyến sau');
-    expect(html).toContain('sang Physical Map');
+    expect(html).toContain('Lưu workflow, rồi gán tuyến trong Bản đồ vật lý trước khi chạy.');
   });
   it('renders the empty state without accessing a missing step', () => {
     const html = renderBuilder({ id: 'new', name: 'New', steps: [] });
     expect(html).toContain('Chọn một bước trên sơ đồ hoặc thêm bước mới.');
     expect(html).not.toContain('Cấu hình bước 1');
+  });
+  it('defaults recommendations to guest-profile suggestions and supports a manual highlight', () => {
+    const render = (params) => renderBuilder({
+      id: 'recommend', name: 'Dịch vụ', steps: [{ step_id: 'rec', title: 'Dịch vụ', type: 'RECOMMEND', params }],
+    });
+    const automatic = render({ highlight_item: 'Trà chiều' });
+    expect(automatic).toContain('type="checkbox" checked=""');
+    expect(automatic).toContain('Tự gợi ý theo nhóm tuổi và giới tính');
+    expect(automatic).toContain('Gợi ý dự phòng');
+    expect(render({ ai_suggestion: false, highlight_item: 'Trà chiều' })).toContain('Món/dịch vụ');
   });
   it('shows the nearest-charger note instead of the waypoint form', () => {
     const workflow = { id: 'wf', name: 'P', execution_config: { execution_mode: 'ROBOT' }, steps: [
@@ -46,4 +105,50 @@ describe('Workflow builder selected-step layout', () => {
     expect(html).toContain('Trạm sạc gần nhất được chọn lúc chạy');
     expect(html).not.toContain('value="CURRENT"');
   });
+  it('offers a guest wait on kiosk ads and treats the legacy detection trigger as manual', () => {
+    const workflow = { id: 'promo', name: 'Quảng cáo', trigger_type: 'AUTO_DETECT', steps: [
+      { step_id: 'ad', type: 'SHOW', title: 'Quảng cáo', params: { screen_mode: 'ACTIVE_ADS', wait_for_guest: true } },
+      { step_id: 'talk', type: 'COMMUNICATE', title: 'Giao tiếp', params: {} },
+    ] };
+    const html = renderBuilder(workflow);
+    expect(html).toContain('Phát hoài đến khi camera thấy khách');
+    expect(html).not.toContain('<span>thời lượng</span>');
+    const triggerSelect = renderToStaticMarkup(<WorkflowTriggerPanel workflow={workflow} />);
+    expect(triggerSelect).toContain('value="MANUAL" selected');
+    expect(triggerSelect).toContain('value="SCHEDULE"');
+    expect(triggerSelect).not.toContain('AUTO_DETECT');
+    expect(triggerSelect).not.toContain('Thêm lịch');
+  });
+
+  it('puts existing schedules on the Trigger instead of workflow information', () => {
+    const workflow = { name: 'Quảng cáo', is_active: true, trigger_type: 'SCHEDULE', execution_config: {
+      schedules: [{ time: '14:30', days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
+    } };
+    const trigger = renderToStaticMarkup(<WorkflowTriggerPanel workflow={workflow} />);
+    const metadata = renderToStaticMarkup(<WorkflowMetaPanel workflow={workflow} />);
+    expect(trigger).toContain('value="SCHEDULE" selected');
+    expect(trigger).toContain('value="14:30"');
+    expect(trigger).toContain('Thêm lịch');
+    expect(metadata).not.toContain('Cách khởi chạy');
+    expect(metadata).not.toContain('Kích hoạt bởi');
+  });
+});
+
+it('requires an enabled kiosk workflow with the saved ad-to-conversation link in the phone test', () => {
+  const ad = { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'ACTIVE_ADS', wait_for_guest: true, next_step_id: 'talk' } };
+  const talk = { step_id: 'talk', type: 'COMMUNICATE', params: { next_step_id: 'ad' } };
+  const workflow = { is_active: true, execution_config: { execution_mode: 'SCREEN' }, steps: [ad, talk] };
+  expect(supportsPhoneCameraWorkflow(workflow)).toBe(true);
+  expect(supportsPhoneCameraWorkflow({ ...workflow, is_active: false })).toBe(false);
+  expect(supportsPhoneCameraWorkflow({ ...workflow, execution_config: { execution_mode: 'ROBOT' } })).toBe(false);
+  ad.params.next_step_id = 'END';
+  expect(supportsPhoneCameraWorkflow(workflow)).toBe(false);
+});
+
+it('offers an explicit start before opening the phone camera', () => {
+  const html = renderToStaticMarkup(<PhoneCameraWorkflowTest workflowId="wf-quang-cao-tiep-khach" active={false} canStart />);
+  expect(html).toContain('Thử bằng camera trước');
+  expect(html).toContain('Đang tải workflow đã lưu');
+  expect(html).not.toContain('Dừng thử');
+  expect(html).toMatch(/<video[^>]*hidden/);
 });

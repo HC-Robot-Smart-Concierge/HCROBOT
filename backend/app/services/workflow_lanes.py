@@ -8,10 +8,13 @@ from copy import deepcopy
 END = "END"
 ROBOT_TYPES = {"MOVE", "FOLLOW_ROUTE", "WAIT"}
 SCREEN_TYPES = {"SHOW", "SPEAK", "WAIT"}
+BATTERY_TYPES = ROBOT_TYPES
 GUEST_TYPES = {"GREET", "SPEAK", "COMMUNICATE", "LISTEN", "CHOICE", "SHOW",
                "RECOMMEND", "CREATE_REQUEST", "FEEDBACK", "WAIT"}
-LANE_NAMES = {"robot": "Làn Xe", "screen": "Làn Màn hình", "guest": "Nhánh gặp khách"}
-LANE_TYPES = {"robot": ROBOT_TYPES, "screen": SCREEN_TYPES, "guest": GUEST_TYPES}
+LANE_NAMES = {"robot": "Làn Xe", "screen": "Làn Màn hình", "guest": "Nhánh gặp khách",
+              "battery": "Nhánh pin yếu"}
+LANE_TYPES = {"robot": ROBOT_TYPES, "screen": SCREEN_TYPES, "guest": GUEST_TYPES,
+              "battery": BATTERY_TYPES}
 
 
 def _resolve(steps, index, target):
@@ -47,12 +50,30 @@ def _explicit(steps, index):
 def _targets(step):
     params = step.get("params") or {}
     if step.get("type") != "CHOICE":
-        return [params.get("next_step_id")]
+        targets = [params.get("next_step_id")]
+        if step.get("type") == "COMMUNICATE" and params.get("skip_feedback_next_step_id"):
+            targets.append(params["skip_feedback_next_step_id"])
+        return targets
     return [*(o.get("next_step_id") for o in _choice_options(step)),
             params.get("timeout_next_step_id"), params.get("cancel_next_step_id")]
 
 
-def _reach(steps, entry):
+def _return_to_ads(step, screen):
+    """A guest step wired back to the ads ends the talk; the screen resumes at that ad."""
+    params = step["params"]
+    params.pop("return_step_id", None)
+    params.pop("skip_feedback_return_step_id", None)
+    if params.get("skip_feedback_next_step_id") in screen:
+        params["skip_feedback_return_step_id"] = params["skip_feedback_next_step_id"]
+        params["skip_feedback_next_step_id"] = END
+    for owner, key in [(params, "next_step_id"), (params, "timeout_next_step_id"),
+                       (params, "cancel_next_step_id"), *((o, "next_step_id") for o in _choice_options(step))]:
+        if owner.get(key) in screen:
+            params.setdefault("return_step_id", owner[key])
+            owner[key] = END
+
+
+def _reach(steps, entry, screen=()):
     """Explicit copies of every step reachable from entry, entry first."""
     index_of = {step.get("step_id"): i for i, step in enumerate(steps)}
     if entry not in index_of:
@@ -60,6 +81,7 @@ def _reach(steps, entry):
     queue, seen, lane = [entry], {entry}, []
     while queue:
         step = _explicit(steps, index_of[queue.pop(0)])
+        _return_to_ads(step, screen)
         lane.append(step)
         for target in _targets(step):
             if target == END:
@@ -72,19 +94,39 @@ def _reach(steps, entry):
     return lane
 
 
-def split_lanes(steps, parallel, strict=True):
+def battery_lane(steps, branches):
+    """Steps run instead of the route when the battery is low; empty without such a branch."""
+    entry = next((b.next_step_id for b in branches or [] if b.event == "LOW_BATTERY"), END)
+    return [] if entry == END else _reach(steps, entry)
+
+
+def check_battery_lane(steps, branches):
+    lane = battery_lane(steps, branches)
+    drive = {s["step_id"] for s in _reach(steps, steps[0].get("step_id"))} if steps else set()
+    for step in lane:
+        if step["step_id"] in drive:
+            raise ValueError(f"Bước \"{step.get('title')}\" đang nằm trong cả Làn Xe và Nhánh pin yếu.")
+        if step.get("type") not in BATTERY_TYPES:
+            raise ValueError(f"Nhánh pin yếu không chạy được bước {step.get('type')}.")
+    return lane
+
+
+def split_lanes(steps, parallel, strict=True, branches=()):
     """strict=False is for saving a draft: missing entries and unwired steps are allowed."""
     if not steps:
         return {"robot": [], "screen": [], "guest": []}
     if strict and not parallel.screen_step_id:
-        raise ValueError("Làn Màn hình chưa có bước nào. Nối node Làn Màn hình tới bước phát quảng cáo.")
-    if strict and not parallel.guest_step_id:
-        raise ValueError("Nhánh gặp khách chưa có bước nào. Nối node Khi gặp khách tới bước nói chuyện.")
+        raise ValueError("Làn Màn hình chưa có bước nào. Kéo dây từ Trigger tới bước phát quảng cáo.")
+    # The guest branch is optional: without it the vehicle drives and shows ads, and a
+    # person on the route is handled as an obstacle.
+    screen = _reach(steps, parallel.screen_step_id) if parallel.screen_step_id else []
+    ads = {step["step_id"] for step in screen}
     lanes = {
         "robot": _reach(steps, steps[0].get("step_id")),
-        "screen": _reach(steps, parallel.screen_step_id) if parallel.screen_step_id else [],
-        "guest": _reach(steps, parallel.guest_step_id) if parallel.guest_step_id else [],
+        "screen": screen,
+        "guest": _reach(steps, parallel.guest_step_id, ads) if parallel.guest_step_id else [],
     }
+    lanes["battery"] = battery_lane(steps, branches)
     owner = {}
     for name, lane in lanes.items():
         for step in lane:

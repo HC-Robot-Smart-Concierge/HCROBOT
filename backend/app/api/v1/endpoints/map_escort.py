@@ -1,0 +1,192 @@
+"""Turn a confirmed kiosk request for a named waypoint into one physical run."""
+
+import asyncio
+import math
+import re
+import time
+import unicodedata
+import uuid
+from datetime import timedelta
+from types import SimpleNamespace
+
+import yaml
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from app.api.v1.endpoints.auth import get_current_user
+from app.core.security import create_access_token, decode_access_token
+from app.repositories import MapRepository, get_map_repository
+from app.schemas.auth import UserAuthProfile
+from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
+from app.services.physical_route_geometry import validate_route_wall_clearance
+from app.services.workflow_runtime import workflow_runtime
+
+router = APIRouter(prefix="/escort")
+DESTINATION_TYPES = {"waypoint", "endpoint", "service", "room", "elevator"}
+GROUND_FLOOR_LABELS = {"ground", "ground floor", "ground level", "tang tret", "tret", "sanh tang 1"}
+RESTROOM_NAMES = {"nha ve sinh", "phong ve sinh", "nha ve sinh sanh", "nha ve sinh sanh chinh", "ve sinh",
+                  "wc", "toilet", "to let", "toa let", "restroom", "rest room", "washroom", "lobby restroom"}
+FLOOR_SUFFIX = re.compile(r" (tang tret|tret|ground floor|ground level|(?:tang|lau|floor) \d+)$")
+ELEVATOR_NAME = re.compile(r"thang may(?: [a-z0-9]+)?")
+
+
+class EscortLookup(BaseModel):
+    destination: str | None = Field(None, min_length=1, max_length=160)
+    floor: int | None = Field(None, ge=-10, le=100)
+
+
+class EscortConfirmation(BaseModel):
+    confirmation: str = Field(min_length=1, max_length=2500)
+
+
+def normalized(value: str) -> str:
+    value = unicodedata.normalize("NFKD", value.casefold()).replace("đ", "d")
+    value = "".join(c for c in value if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[^\W_]+", value))
+
+
+def destination_name(value: str) -> str:
+    return re.sub(r"^(?:cua|loi vao|entrance to|door to) ", "", normalized(value))
+
+
+def matches_floor(label: str, requested: int | None) -> bool:
+    if requested is None:
+        return True
+    label = normalized(label or "")
+    if label in GROUND_FLOOR_LABELS:
+        return requested in {0, 1}
+    match = re.search(r"\b(?:tang|lau|floor) (\d+)\b", label)
+    return bool(match and int(match[1]) == requested)
+
+
+def waypoint_base_name(name):
+    return FLOOR_SUFFIX.sub("", destination_name(name))
+
+
+def waypoint_floor(point):
+    suffix = FLOOR_SUFFIX.search(destination_name(point.name))
+    return suffix[1] if suffix else point.floor
+
+
+def matching_waypoints(points, destination, floor):
+    requested = destination_name(destination)
+    if not requested:
+        return []
+    candidates = [point for point in points if matches_floor(waypoint_floor(point), floor)]
+    exact = [point for point in candidates if destination_name(point.name) == requested]
+    if exact:
+        return exact
+    base_name = waypoint_base_name(destination)
+    if floor is not None:
+        same_name = [point for point in candidates if waypoint_base_name(point.name) == base_name]
+        if same_name:
+            return same_name
+    if base_name in RESTROOM_NAMES:
+        return [point for point in candidates if waypoint_base_name(point.name) in RESTROOM_NAMES]
+    if base_name == "thang may air":
+        return [point for point in candidates if waypoint_base_name(point.name) == "thang may a"]
+    if base_name in {"thang may", "hanh may"}:
+        return [point for point in candidates if ELEVATOR_NAME.fullmatch(waypoint_base_name(point.name))]
+    return []
+
+
+def point_snapshot(point):
+    return [point.name, point.floor, point.x, point.y, point.yaw or 0.0]
+
+
+def guidance_point(point, map_id):
+    return point is not None and point.map_id == map_id and (point.type or "").lower() in DESTINATION_TYPES
+
+
+async def kiosk_user(user: UserAuthProfile = Depends(get_current_user)):
+    if user.default_dashboard != "robot_display":
+        raise HTTPException(403, "Chỉ tài khoản màn hình robot được yêu cầu dẫn đường.")
+    return user
+
+
+def escort_claim(payload, user):
+    claim = decode_access_token(payload.confirmation)
+    if not claim or claim.get("kind") != "robot_escort" or claim.get("kiosk") != user.id:
+        raise HTTPException(409, "Xác nhận dẫn đường đã hết hạn hoặc không hợp lệ.")
+    return claim
+
+
+@router.post("/resolve")
+async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
+                         repo: MapRepository = Depends(get_map_repository)):
+    map_id = await workflow_runtime.localized_map()
+    if not map_id or not await workflow_runtime.can_execute(map_id):
+        return {"status": "UNAVAILABLE"}
+    points = [p for p in await repo.list_waypoints(map_id) if guidance_point(p, map_id)]
+    if payload.destination is None:
+        names = sorted({p.name for p in points})
+        return {"status": "DIRECTORY", "names": names[:10], "total": len(names)}
+    matches = matching_waypoints(points, payload.destination, payload.floor)
+    if len(matches) > 1:
+        return {"status": "AMBIGUOUS"}
+    if not matches:
+        return {"status": "NO_MATCH"}
+    point = matches[0]
+    snapshot = point_snapshot(point)
+    if not all(math.isfinite(value) for value in snapshot[2:]):
+        return {"status": "UNAVAILABLE"}
+    confirmation = create_access_token({
+        "kind": "robot_escort", "kiosk": user.id, "map_id": map_id, "waypoint": point.id,
+        "snapshot": snapshot, "run_id": f"GUIDE-{uuid.uuid4().hex}", "confirm_until": time.time() + 45,
+    }, expires_delta=timedelta(minutes=15))
+    return {"status": "CONFIRM", "name": point.name, "confirmation": confirmation}
+
+
+@router.post("/start")
+async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
+                       repo: MapRepository = Depends(get_map_repository)):
+    claim = escort_claim(payload, user)
+    run_id = claim["run_id"]
+    if run := await workflow_runtime.get_run(run_id):
+        return run
+    if time.time() > claim["confirm_until"]:
+        raise HTTPException(409, "Đã quá thời gian xác nhận. Quý khách vui lòng yêu cầu lại.")
+    map_id = claim["map_id"]
+    if await workflow_runtime.localized_map() != map_id or not await workflow_runtime.can_execute(map_id):
+        raise HTTPException(409, "Robot chưa định vị trên đúng bản đồ.")
+    point = await repo.get_waypoint_by_id(claim["waypoint"])
+    if not guidance_point(point, map_id) or point_snapshot(point) != claim["snapshot"]:
+        raise HTTPException(409, "Điểm đến đã thay đổi. Quý khách vui lòng yêu cầu lại.")
+    try:
+        name = ros2_runtime_service.normalize_map_name(map_id)
+        if name != map_id:
+            raise ValueError("Invalid map ID for physical guidance")
+        yaml_path = ros2_runtime_service.maps_dir / f"{name}.yaml"
+        await asyncio.to_thread(validate_route_wall_clearance, [point], yaml_path)
+    except (ValueError, OSError, TypeError, KeyError, yaml.YAMLError, Ros2RuntimeError) as exc:
+        raise HTTPException(409, "Điểm đến hiện chưa đi được trên bản đồ.") from exc
+    workflow = SimpleNamespace(
+        id=run_id, name=f"Dẫn đường · {point.name}", is_active=True,
+        execution_config={"execution_mode": "ROBOT"},
+        steps=[{"step_id": "guide", "type": "MOVE", "title": point.name, "params": {
+            "map_id": map_id, "frame_id": "map", "target_x": point.x, "target_y": point.y,
+            "target_yaw": point.yaw or 0.0, "target_type": "WAYPOINT", "next_step_id": "END",
+        }}],
+    )
+    try:
+        return await workflow_runtime.enqueue(workflow, repo, run_id=run_id, local_only=True)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/status")
+async def escort_status(payload: EscortConfirmation, user=Depends(kiosk_user)):
+    claim = escort_claim(payload, user)
+    run = await workflow_runtime.get_run(claim["run_id"])
+    if not run:
+        raise HTTPException(404, "Chưa có lượt dẫn đường.")
+    return run
+
+
+@router.post("/cancel")
+async def cancel_escort(payload: EscortConfirmation, user=Depends(kiosk_user)):
+    claim = escort_claim(payload, user)
+    run = await workflow_runtime.cancel(claim["run_id"])
+    if not run:
+        raise HTTPException(404, "Chưa có lượt dẫn đường.")
+    return run

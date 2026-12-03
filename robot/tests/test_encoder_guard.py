@@ -1,8 +1,10 @@
 import ast
 import math
+import os
 from pathlib import Path
 import sys
 import time
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -11,6 +13,8 @@ import pytest
 CONFIG = Path(__file__).resolve().parents[1] / 'ros2_configs'
 sys.path.insert(0, str(CONFIG))
 from encoder_guard import EncoderSampleGuard
+from diff_drive import StraightDriveConfig, twist_to_straight_command
+from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at
 
 SIGNS = dict.fromkeys(('m1', 'm2', 'm3', 'm4'), 1)
 
@@ -56,13 +60,143 @@ def test_fault_requires_five_clean_samples_and_rebases_current_ticks():
     assert guard.valid
 
 
-def bridge_method(name):
+def bridge_method(name, **environment):
     tree = ast.parse((CONFIG / 'lidar_ws_to_ros2.py').read_text(encoding='utf-8'))
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'LidarWsToRos2Bridge')
     method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == name)
-    env = {'time': time, 'math': math, 'Twist': object}
+    env = {'time': time, 'math': math, 'os': os, 'Twist': object, **environment}
     exec(compile(ast.Module(body=[method], type_ignores=[]), 'bridge', 'exec'), env)
     return env[name]
+
+
+@pytest.mark.parametrize('direction', [1, -1])
+def test_speed_zone_respects_pwm_floor_and_limit(direction):
+    assert limit_wheel_pwm(43 * direction, 43 * direction, .14, .0035, 35) == (40 * direction,) * 2
+    assert limit_wheel_pwm(43 * direction, 43 * direction, .12, .0035, 35) == (35 * direction,) * 2
+    assert limit_wheel_pwm(43 * direction, 43 * direction, .10, .0035, 35) == (0, 0)
+    assert limit_wheel_pwm(35 * direction, 43 * direction, .12, .0035, 35) == (0, 0)
+
+
+def test_bridge_limits_turns_and_recovers_when_leaving_the_speed_zone():
+    node = SimpleNamespace(cmd_vel_mode='straight', last_cmd_time=0, current_vx=0, current_wz=0,
+                           straight_cfg=StraightDriveConfig(mps_per_pct=.0035, min_pwm=35, max_pwm=43),
+                           zone_speed_limit=None, nav2_speed_limit=None, speed_mask=None,
+                           _pose_lock=nullcontext(),
+                           has_prev_encoder_ticks=True, encoder_guard=SimpleNamespace(valid=True),
+                           last_encoder_time=time.monotonic(),
+                           _send_udp_to_pi5=Mock())
+    refresh_limit = bridge_method('_refresh_zone_speed_limit')
+    node._refresh_zone_speed_limit = lambda: refresh_limit(node)
+    limit_pwm = bridge_method('_limit_zone_pwm', limit_wheel_pwm=limit_wheel_pwm)
+    node._limit_zone_pwm = lambda *args: limit_pwm(node, *args)
+    speed_limit = bridge_method('on_speed_limit')
+    apply_twist = bridge_method('_apply_cmd_vel', twist_to_straight_command=twist_to_straight_command)
+    twist = SimpleNamespace(linear=SimpleNamespace(x=.15), angular=SimpleNamespace(z=.08))
+
+    speed_limit(node, SimpleNamespace(speed_limit=.12, percentage=False))
+    apply_twist(node, twist)
+    node._send_udp_to_pi5.assert_called_with('stop')
+    assert node.zone_speed_blocked
+
+    twist.angular.z = 0
+    apply_twist(node, twist)
+    node._send_udp_to_pi5.assert_called_with('drive:35:35')
+    assert not node.zone_speed_blocked
+
+    speed_limit(node, SimpleNamespace(speed_limit=0, percentage=False))
+    apply_twist(node, twist)
+    node._send_udp_to_pi5.assert_called_with('drive:43:43')
+
+
+def test_bridge_uses_loaded_speed_mask_without_a_nav2_transition_message():
+    ns = SimpleNamespace
+    pose = ns(x=0.25, y=-0.75)
+    mask = ns(header=ns(frame_id='map'), data=[13, 0, 0, 0],
+              info=ns(origin=ns(position=ns(x=0.0, y=-1.0)), resolution=0.5, width=2, height=2))
+    lookup = Mock(return_value=ns(transform=ns(translation=pose)))
+    node = ns(cmd_vel_mode='straight', last_cmd_time=0, current_vx=0, current_wz=0,
+              straight_cfg=StraightDriveConfig(mps_per_pct=.0035, min_pwm=35, max_pwm=57),
+              zone_speed_limit=None, nav2_speed_limit=None, speed_mask=None,
+              _pose_lock=nullcontext(),
+              has_prev_encoder_ticks=True, encoder_guard=ns(valid=True),
+              last_encoder_time=time.monotonic(),
+              speed_zone_tf=ns(lookup_transform=lookup), _send_udp_to_pi5=Mock())
+    refresh_limit = bridge_method('_refresh_zone_speed_limit', speed_mask_limit_at=speed_mask_limit_at,
+                                  Time=object, TransformException=LookupError)
+    node._refresh_zone_speed_limit = lambda: refresh_limit(node)
+    limit_pwm = bridge_method('_limit_zone_pwm', limit_wheel_pwm=limit_wheel_pwm)
+    node._limit_zone_pwm = lambda *args: limit_pwm(node, *args)
+    load_mask = bridge_method('on_speed_mask')
+    apply_twist = bridge_method('_apply_cmd_vel', twist_to_straight_command=twist_to_straight_command)
+    twist = ns(linear=ns(x=.20), angular=ns(z=0))
+
+    load_mask(node, mask)
+    apply_twist(node, twist)
+    assert node.zone_speed_limit == .13
+    node._send_udp_to_pi5.assert_called_with('drive:37:37')
+
+    lookup.side_effect = LookupError
+    apply_twist(node, twist)
+    node._send_udp_to_pi5.assert_called_with('drive:37:37')
+    lookup.side_effect = None
+
+    node.last_encoder_time = time.monotonic() - 1
+    apply_twist(node, twist)
+    node._send_udp_to_pi5.assert_called_with('stop')
+
+    pose.x = 0.75
+    apply_twist(node, twist)
+    assert node.zone_speed_limit is None
+    node._send_udp_to_pi5.assert_called_with('drive:57:57')
+
+    pose.x = 0.25
+    load_mask(node, ns(header=mask.header, info=mask.info, data=[0, 0, 0, 0]))
+    apply_twist(node, twist)
+    assert node.zone_speed_limit is None
+    node._send_udp_to_pi5.assert_called_with('drive:57:57')
+
+
+@pytest.mark.parametrize('direction', [1, -1])
+def test_speed_zone_sends_continuous_pwm_with_fresh_encoder_samples(direction):
+    ns = SimpleNamespace
+    clock = ns(monotonic=Mock())
+    node = ns(cmd_vel_mode='straight', last_cmd_time=0, current_vx=0, current_wz=0,
+              straight_cfg=StraightDriveConfig(mps_per_pct=.0035, min_pwm=35, max_pwm=43),
+              zone_speed_limit=.12, _refresh_zone_speed_limit=Mock(), _pose_lock=nullcontext(),
+              has_prev_encoder_ticks=True, encoder_guard=ns(valid=True), _send_udp_to_pi5=Mock())
+    limit_pwm = bridge_method('_limit_zone_pwm', limit_wheel_pwm=limit_wheel_pwm)
+    node._limit_zone_pwm = lambda *args: limit_pwm(node, *args)
+    apply_twist = bridge_method('_apply_cmd_vel', time=clock,
+                                twist_to_straight_command=twist_to_straight_command)
+    twist = ns(linear=ns(x=.15 * direction), angular=ns(z=0))
+
+    for step in range(10):
+        now = 1 + step / 20
+        clock.monotonic.return_value = now
+        if step % 3 == 0:
+            node.last_encoder_time = now
+        apply_twist(node, twist)
+        node._send_udp_to_pi5.assert_called_with(f'drive:{35 * direction}:{35 * direction}')
+    assert node._send_udp_to_pi5.call_count == 10
+
+
+def test_autonomous_turn_shortens_corrections_after_reversal_without_restarting_mid_cycle():
+    node = SimpleNamespace(turn_pulse_on_sec=.25, turn_pulse_off_sec=.50,
+                           _turn_pulse_started=None, robot_mode='NAVIGATION',
+                           manual_active_until=0)
+    gate = bridge_method('_gate_turn_pulse')
+    assert gate(node, 'left', 1.0) == 'left'
+    assert gate(node, 'left', 1.22) == 'left'
+    assert gate(node, 'stop', 1.23) == 'stop'
+    assert gate(node, 'right', 1.24) == 'stop'
+    assert gate(node, 'right', 1.76) == 'right'
+    assert gate(node, 'right', 1.86) == 'right'
+    assert gate(node, 'right', 1.90) == 'stop'
+    assert gate(node, 'left', 1.98) == 'stop'
+    assert gate(node, 'left', 2.52) == 'left'
+    assert gate(node, 'left', 2.66) == 'stop'
+    assert gate(node, 'right', 4.20) == 'right'
+    assert gate(node, 'right', 4.42) == 'right'
 
 
 def test_invalid_encoder_blocks_autonomy_and_manual_takes_priority():
@@ -125,3 +259,21 @@ def test_partner_of_excluded_wheel_is_never_excluded():
     for _ in range(3):
         guard._track_phantom({'m1': 0.0, 'm2': -0.6, 'm3': 0.0, 'm4': 0.0})
     assert guard.excluded == {'m1'}
+
+
+def test_known_bad_m1_excluded_from_start_does_not_cancel_a_moving_route():
+    # 27/11: M1 noise while driving (M1=-0.61, M2=+0.04 m/s) cancelled Nav2 mid-route
+    # before phantom detection (parked robot only) could exclude it.
+    guard = EncoderSampleGuard(excluded=['m1'])
+    moving = counts(-97, 6, 6, 6)
+    assert check(guard, moving)
+    assert guard.valid and guard.excluded == {'m1'}
+
+
+def test_exclusion_never_removes_both_wheels_of_one_side():
+    guard = EncoderSampleGuard(excluded=['m1', 'm2', 'bogus'])
+    assert guard.excluded == {'m1'}
+    # Left side is now M2 alone: left wheels driving, right still = a valid pivot.
+    assert check(guard, counts(0, 100, 0, 0))
+    # ...but an impossible speed on the remaining channel is still rejected.
+    assert not check(guard, counts(0, 400, 0, 0)) and 'IMPOSSIBLE' in guard.fault

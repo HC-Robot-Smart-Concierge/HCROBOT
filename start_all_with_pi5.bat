@@ -2,7 +2,7 @@
 title HC-Robot Master 1-Click Launcher (With Pi 5 SSH)
 color 0A
 
-set MAP_NAME=phong_lam_viec
+set MAP_NAME=MAP_MAIN
 if not "%~1"=="" set MAP_NAME=%~1
 
 echo ============================================================
@@ -11,7 +11,7 @@ echo ============================================================
 echo.
 
 echo [1/4] Khoi chay Backend FastAPI Server (Port 8000)...
-start "HC-Robot [Backend :8000]" cmd /k "cd /d %~dp0backend && call venv\Scripts\activate && uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+start "HC-Robot [Backend :8000]" /D "%~dp0backend" cmd /k run.bat
 
 echo [2/4] Khoi chay Frontend React App (Port 3000)...
 start "HC-Robot [Frontend :3000]" cmd /k "cd /d %~dp0frontend && npm run dev"

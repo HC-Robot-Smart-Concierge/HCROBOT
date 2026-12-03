@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { reportGuest } from '../services/robotRunApi';
 import {
-  GUEST_PING_MS, activeParallelRun, adPlaylist, isGuestTalkStep, laneOfWorkflow, laneWorkflow, nextLaneAction, showsAds,
+  GUEST_PING_MS, activeParallelRun, adPlaylist, guestReturnStepId, isGuestTalkStep, laneOfWorkflow, laneWorkflow, laneWorkflowId, nextLaneAction, resumeScreenIndex, showsAds,
 } from '../utils/workflowParallelRun';
 
 const NEW_HOLD = Object.freeze({ started: false, done: false });
+const CAMERA_SAMPLE_MAX_AGE_MS = 3000;
 
 /**
  * Plays the screen lane and guest branch of a parallel run through the normal workflow runner.
@@ -12,25 +13,31 @@ const NEW_HOLD = Object.freeze({ started: false, done: false });
  */
 export function useParallelWorkflowRun({
   activeWorkflow, activeStep, isWorkflowRunning, currentStepIndex, stepRun,
-  startWorkflow, stopWorkflow, nextStep, canStart, busy, activeAds, lastInteractionRef,
-  onEnterPatrol, onBeginTalk, onEndTalk,
+  startWorkflow, stopWorkflow, canStart, busy, activeAds, lastInteractionRef,
+  onEnterPatrol, onBeginTalk, onEndTalk, onIdleTalk,
 }) {
   const [run, setRun] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const holdRef = useRef({ ...NEW_HOLD });
   const checkpointRef = useRef(0);
   const previousRef = useRef({ phase: null, runId: null });
+  const cameraSampleRef = useRef(null);
+  const cameraVisitRef = useRef(null);
 
   const current = activeParallelRun(run, now);
   const phase = current?.phase || null;
   const lane = isWorkflowRunning ? laneOfWorkflow(activeWorkflow?.id) : null;
+  const guestSourceStepId = phase === 'MOVING' && lane === 'screen'
+    && activeWorkflow.id === laneWorkflowId(current.run_id, 'screen')
+    && current.guest_source_step_ids?.includes(activeStep?.step_id) ? activeStep.step_id : null;
   const talkStep = phase === 'GUEST_HOLD' && isWorkflowRunning && isGuestTalkStep(activeWorkflow, activeStep) ? activeStep : null;
   const isTalking = Boolean(talkStep);
 
   // Timers and late callbacks always read the newest values without restarting.
   const latest = useRef({});
   latest.current = {
-    run, current, phase, lane, isTalking, busy, nextStep, onEnterPatrol, onBeginTalk, onEndTalk,
+    run, current, phase, lane, isTalking, busy, canStart, onEnterPatrol, onBeginTalk, onEndTalk, onIdleTalk,
+    guestSourceStepId,
   };
 
   const handleRunStatus = useCallback((payload) => {
@@ -40,16 +47,25 @@ export function useParallelWorkflowRun({
     setNow(at);
   }, []);
 
+  const updatePiGuest = useCallback((runId, { present, status }) => {
+    cameraSampleRef.current = status === 'ready' && runId ? { runId, present, at: Date.now() } : null;
+  }, []);
+
   useEffect(() => {
     const previous = previousRef.current;
     const runId = current?.run_id || null;
     if (runId !== previous.runId) {
       checkpointRef.current = 0;
       holdRef.current = { ...NEW_HOLD };
+      cameraVisitRef.current = runId ? { runId, sent: false, requesting: false, cooldownUntil: 0 } : null;
       if (runId) latest.current.onEnterPatrol?.();
     }
+    if (phase === 'GUEST_HOLD' && cameraVisitRef.current) cameraVisitRef.current.sent = true;
     if (previous.phase === 'GUEST_HOLD' && phase !== 'GUEST_HOLD') {
       holdRef.current = { ...NEW_HOLD };
+      if (cameraVisitRef.current && current) {
+        cameraVisitRef.current.cooldownUntil = Date.now() + (current.cooldown_sec ?? 30) * 1000;
+      }
       latest.current.onEndTalk?.();
     }
     previousRef.current = { phase, runId };
@@ -71,7 +87,7 @@ export function useParallelWorkflowRun({
     } else if (action === 'REPORT_DONE') {
       hold.done = true;
       latest.current.onEndTalk?.();
-      reportGuest('DONE', 0, current.robot_id).catch(() => {});
+      reportGuest('DONE', 0, current.robot_id, { run_id: current.run_id }).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.run_id, phase, isWorkflowRunning, activeWorkflow?.id, canStart]);
@@ -85,32 +101,54 @@ export function useParallelWorkflowRun({
   useEffect(() => {
     if (!hasRun) return undefined;
     let lastPing = 0;
+    const checkPiGuest = (state, at) => {
+      const visit = cameraVisitRef.current;
+      const sample = cameraSampleRef.current;
+      if (!visit || visit.runId !== state.current?.run_id || sample?.runId !== visit.runId
+        || at - sample.at > CAMERA_SAMPLE_MAX_AGE_MS) return;
+      if (!sample.present) {
+        visit.sent = false;
+        return;
+      }
+      if (!state.guestSourceStepId || !state.canStart || state.busy || visit.sent
+        || visit.requesting || at < visit.cooldownUntil) return;
+      visit.requesting = true;
+      reportGuest('REQUEST', 0, state.current.robot_id, {
+        run_id: visit.runId, source: 'PI_CAMERA', step_id: state.guestSourceStepId,
+      })
+        .then((response) => { visit.sent ||= response.accepted === true; })
+        .catch(() => {})
+        .finally(() => { visit.requesting = false; });
+    };
     const timer = setInterval(() => {
       const state = latest.current;
       const at = Date.now();
       // Re-render only when the status goes stale, not on every tick of this large page.
-      if (state.current && !activeParallelRun(state.run, at)) setNow(at);
-      const idleMs = state.isTalking && !state.busy ? Math.max(0, at - (lastInteractionRef?.current || at)) : 0;
-      const limitMs = (state.current?.no_interaction_sec ?? 20) * 1000;
-      if (state.isTalking && idleMs >= limitMs) {
-        state.nextStep();
-        return;
-      }
+      if (activeParallelRun(state.run, at)) checkPiGuest(state, at);
+      else if (state.current) setNow(at);
       if (state.phase === 'GUEST_HOLD' && state.lane === 'guest' && !holdRef.current.done && at - lastPing >= GUEST_PING_MS) {
         lastPing = at;
-        reportGuest('ENGAGED', idleMs, state.current.robot_id).catch(() => {});
+        // Keep the vehicle paused through closing speech and any remaining guest steps.
+        reportGuest('ENGAGED', 0, state.current.robot_id, { run_id: state.current.run_id }).catch(() => {});
       }
+      const idleMs = state.isTalking && !state.busy ? Math.max(0, at - (lastInteractionRef?.current || at)) : 0;
+      const limitMs = (state.current?.no_interaction_sec ?? 20) * 1000;
+      if (state.isTalking && idleMs >= limitMs) state.onIdleTalk?.();
     }, 1000);
     return () => clearInterval(timer);
   }, [hasRun, lastInteractionRef]);
 
   const requestGuest = useCallback(() => {
     const state = latest.current;
-    if (state.phase === 'MOVING') reportGuest('REQUEST', 0, state.current.robot_id).catch(() => {});
+    if (!state.canStart || !state.guestSourceStepId) return;
+    reportGuest('REQUEST', 0, state.current.robot_id, {
+      run_id: state.current.run_id, step_id: state.guestSourceStepId,
+    }).catch(() => {});
   }, []);
-
-  const finishTalk = useCallback(() => {
-    if (latest.current.isTalking) latest.current.nextStep();
+  const recordGuestReturn = useCallback((workflowId, steps, index, outcome) => {
+    const activeRun = latest.current.current;
+    if (!activeRun || workflowId !== laneWorkflowId(activeRun.run_id, 'guest')) return;
+    checkpointRef.current = resumeScreenIndex(activeRun, checkpointRef.current, guestReturnStepId(steps, index, outcome));
   }, []);
 
   const playlistStep = lane === 'screen' ? activeStep : null;
@@ -120,7 +158,10 @@ export function useParallelWorkflowRun({
 
   return {
     active: Boolean(current), phase, lane, isTalking,
+    runId: current?.run_id,
+    hasGuestLane: Boolean(current?.guest_steps?.length),
+    workflowId: current?.workflow_id, workflowName: current?.workflow_name,
     showAds: Boolean(current) && showsAds(phase, playlistStep),
-    ads, handleRunStatus, requestGuest, finishTalk,
+    ads, handleRunStatus, requestGuest, updatePiGuest, recordGuestReturn,
   };
 }

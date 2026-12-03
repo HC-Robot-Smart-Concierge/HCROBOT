@@ -26,6 +26,9 @@ import {
   uploadFloorMapImage,
   resetGuestMapConfig,
   buildOrthogonalSvgPath,
+  toPortraitPoint,
+  fromPortraitPoint,
+  toPortraitPath,
 } from '../../../../services/guestMapApi';
 
 const parseDefaultPathWaypoints = (pathStr) => {
@@ -39,6 +42,15 @@ const parseDefaultPathWaypoints = (pathStr) => {
 };
 
 // Dấu vân tay hình học: đổi => lời chỉ đường / md / Fast-Path cần Lưu lại để cập nhật
+// Ảnh dọc ≈ ảnh ngang xoay 90°: rộng/cao gần bằng cao/rộng của ảnh ngang. Điểm đặt theo phần trăm nên
+// ảnh vẽ lại có kéo khung vẫn khớp; chỉ chặn khi lệch quá xa (như backend), ví dụ tải nhầm ảnh ngang
+export const PORTRAIT_RATIO_TOLERANCE = 0.35;
+export const portraitRatioOk = (landW, landH, portW, portH) => {
+  if (!landW || !landH || !portW || !portH) return false;
+  const expected = landH / landW;
+  return Math.abs(portW / portH - expected) / expected <= PORTRAIT_RATIO_TOLERANCE;
+};
+
 const routeGeometryKey = (floors, destinations) =>
   JSON.stringify([
     (floors || []).map((f) => [f.id, f.level, f.is_ground, f.robot_coords, f.elevator_coords, f.ground_to_elevator_waypoints]),
@@ -90,6 +102,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
   const [floors, setFloors] = useState([]);
   const [destinations, setDestinations] = useState([]);
   const [hasCustomConfig, setHasCustomConfig] = useState(false);
+  const [isProjectDefault, setIsProjectDefault] = useState(false);
   const [savedGeometryKey, setSavedGeometryKey] = useState('');
   const [selectedFloorId, setSelectedFloorId] = useState('');
   const [selectedDestId, setSelectedDestId] = useState('');
@@ -115,7 +128,11 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
   });
   const [showAddDest, setShowAddDest] = useState(false);
 
+  // Xem / chấm trên ảnh dọc (toạ độ vẫn lưu theo ảnh ngang)
+  const [viewPortrait, setViewPortrait] = useState(false);
+
   const fileInputRef = useRef(null);
+  const portraitInputRef = useRef(null);
   const canvasRef = useRef(null);
 
   const loadConfig = async () => {
@@ -128,6 +145,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         setDestinations(data.destinations || []);
         setSavedGeometryKey(routeGeometryKey(sorted, data.destinations || []));
         setHasCustomConfig(true);
+        setIsProjectDefault(Boolean(data.is_project_default));
         const ground = sorted.find((f) => f.is_ground) || sorted[0];
         setSelectedFloorId(ground.id);
       } else {
@@ -138,6 +156,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         setDestinations(buildInitialDestinationsFromDefaults());
         setSavedGeometryKey('');
         setHasCustomConfig(false);
+        setIsProjectDefault(false);
         const ground = defFloors.find((f) => f.is_ground) || defFloors[0];
         setSelectedFloorId(ground?.id || '');
       }
@@ -153,6 +172,18 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
   }, []);
 
   const selectedFloor = floors.find((f) => f.id === selectedFloorId) || floors[0] || null;
+  // Kích thước điểm / nét vẽ chuẩn theo ảnh rộng 1840px: ảnh nhỏ hơn thì thu nhỏ theo để không bị to
+  const portraitView = Boolean(viewPortrait && selectedFloor?.image_portrait);
+  // Khung đang hiển thị: dọc thì theo đúng kích thước ảnh dọc (không bóp méo ảnh)
+  const viewW = portraitView ? selectedFloor.portrait_width : selectedFloor?.width;
+  const viewH = portraitView ? selectedFloor.portrait_height : selectedFloor?.height;
+  // Kích thước điểm / nét: chuẩn theo ảnh rộng 1840px; xem dọc thì chiều rộng ảnh dọc ứng với chiều cao ảnh ngang
+  const mk =
+    ((selectedFloor?.width || 1840) / 1840) *
+    (portraitView ? selectedFloor.portrait_width / (selectedFloor.height || 1174) : 1);
+  // Điểm / đường lưu theo ảnh ngang; xem dọc thì đổi sang khung ảnh dọc theo phần trăm
+  const vp = (p) => (portraitView && p ? toPortraitPoint(p, selectedFloor) : p);
+  const vpath = (d) => (portraitView ? toPortraitPath(d, selectedFloor) : d);
   const floorDestinations = destinations.filter((d) => d.floor_id === selectedFloor?.id);
   const selectedDest =
     floorDestinations.find((d) => d.id === selectedDestId) || floorDestinations[0] || null;
@@ -247,19 +278,46 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
     setIsUploading(true);
     try {
       const res = await uploadFloorMapImage(file);
+      const newW = res.width || 1840;
+      const newH = res.height || 1174;
+      // Toạ độ lưu theo pixel ảnh: đổi ảnh khác kích thước thì co giãn mọi điểm của tầng này theo,
+      // nếu không điểm / đường cũ sẽ nằm ngoài ảnh mới và nối vào đường vẽ mới
+      const sx = newW / (selectedFloor.width || 1840);
+      const sy = newH / (selectedFloor.height || 1174);
+      const fit = (p) => (p ? { x: Math.round(p.x * sx * 10) / 10, y: Math.round(p.y * sy * 10) / 10 } : p);
+      const fitAll = (pts) => (Array.isArray(pts) ? pts.map(fit) : pts);
+      // Ảnh ngang mới khác tỉ lệ => ảnh dọc cũ không còn khớp, bỏ đi để Admin xuất lại
+      const dropPortrait =
+        Boolean(selectedFloor.image_portrait) &&
+        !portraitRatioOk(newW, newH, selectedFloor.portrait_width, selectedFloor.portrait_height);
+      if (dropPortrait) setViewPortrait(false);
       setFloors((prev) =>
         prev.map((f) =>
           f.id === selectedFloor.id
             ? {
                 ...f,
                 image: res.url,
-                width: res.width || 1840,
-                height: res.height || 1174,
+                width: newW,
+                height: newH,
+                ...(dropPortrait ? { image_portrait: null, portrait_width: null, portrait_height: null } : {}),
+                robot_coords: fit(f.robot_coords),
+                elevator_coords: fit(f.elevator_coords),
+                ground_to_elevator_waypoints: fitAll(f.ground_to_elevator_waypoints),
               }
             : f
         )
       );
-      onShowToast(`Đã tải ảnh bản đồ cho ${selectedFloor.level} (${res.width}x${res.height})`);
+      setDestinations((prev) =>
+        prev.map((d) =>
+          d.floor_id === selectedFloor.id ? { ...d, coords: fit(d.coords), waypoints: fitAll(d.waypoints) } : d
+        )
+      );
+      onShowToast(
+        (sx !== 1 || sy !== 1
+          ? `Đã tải ảnh cho ${selectedFloor.level} (${newW}x${newH}). Các điểm và đường cũ đã co theo ảnh mới, hãy kiểm tra và chấm lại nếu lệch.`
+          : `Đã tải ảnh bản đồ cho ${selectedFloor.level} (${newW}x${newH})`) +
+          (dropPortrait ? ' Ảnh dọc cũ không còn khớp tỉ lệ nên đã bị gỡ, hãy tải lại ảnh dọc.' : '')
+      );
     } catch (err) {
       onShowToast(err.message || 'Tải ảnh thất bại');
     } finally {
@@ -268,13 +326,61 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
     }
   };
 
+  const handleUploadPortrait = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedFloor) return;
+    setIsUploading(true);
+    try {
+      const res = await uploadFloorMapImage(file);
+      const pw = res.width || 0;
+      const ph = res.height || 0;
+      if (!portraitRatioOk(selectedFloor.width, selectedFloor.height, pw, ph)) {
+        onShowToast(
+          `Ảnh ${pw}x${ph} quá khác ảnh ngang ${selectedFloor.width}x${selectedFloor.height} xoay 90° ` +
+            `(tỉ lệ nên gần ${selectedFloor.height}:${selectedFloor.width}). Có phải đang chọn nhầm ảnh ngang?`
+        );
+        return;
+      }
+      setFloors((prev) =>
+        prev.map((f) =>
+          f.id === selectedFloor.id
+            ? { ...f, image_portrait: res.url, portrait_width: pw, portrait_height: ph, portrait_rotation: f.portrait_rotation || 'cw' }
+            : f
+        )
+      );
+      setViewPortrait(true);
+      onShowToast(`Đã gắn ảnh dọc cho ${selectedFloor.level} (${pw}x${ph}). Nếu các điểm lệch sang phía đối diện, đổi "Chiều xoay" rồi bấm "Lưu cấu hình".`);
+    } catch (err) {
+      onShowToast(err.message || 'Tải ảnh dọc thất bại');
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemovePortrait = () => {
+    if (!selectedFloor) return;
+    setFloors((prev) =>
+      prev.map((f) =>
+        f.id === selectedFloor.id ? { ...f, image_portrait: null, portrait_width: null, portrait_height: null } : f
+      )
+    );
+    setViewPortrait(false);
+  };
+
   const handleCanvasClick = (e) => {
     if (!selectedFloor || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width;
     const relY = (e.clientY - rect.top) / rect.height;
-    const px = Math.round(Math.max(0, Math.min(selectedFloor.width, relX * selectedFloor.width)));
-    const py = Math.round(Math.max(0, Math.min(selectedFloor.height, relY * selectedFloor.height)));
+    // Đang xem ảnh dọc: quy điểm bấm về toạ độ ảnh ngang (toạ độ luôn lưu theo ảnh ngang)
+    const raw = portraitView
+      ? fromPortraitPoint({ x: relX * selectedFloor.portrait_width, y: relY * selectedFloor.portrait_height }, selectedFloor)
+      : { x: relX * selectedFloor.width, y: relY * selectedFloor.height };
+    const rawX = raw.x;
+    const rawY = raw.y;
+    const px = Math.round(Math.max(0, Math.min(selectedFloor.width, rawX)));
+    const py = Math.round(Math.max(0, Math.min(selectedFloor.height, rawY)));
 
     if (pickMode === 'robot' && selectedFloor.is_ground) {
       handleUpdateFloorField('robot_coords', { x: px, y: py });
@@ -386,6 +492,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         destinations,
       });
       setHasCustomConfig(saved.has_custom_config);
+      setIsProjectDefault(Boolean(saved.is_project_default));
       // Nhận lại lời chỉ đường backend vừa sinh từ đường vẽ
       const savedFloors = [...(saved.floors || [])].sort((a, b) => a.floor_number - b.floor_number);
       setFloors(savedFloors);
@@ -457,7 +564,11 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                 : 'bg-stone-100 text-stone-600 border-stone-200'
             }`}
           >
-            {hasCustomConfig ? 'Đang dùng cấu hình tùy chỉnh' : 'Đang dùng dữ liệu mặc định'}
+            {isProjectDefault
+              ? 'Đang dùng bản đồ mặc định của dự án'
+              : hasCustomConfig
+                ? 'Đang dùng cấu hình tùy chỉnh'
+                : 'Đang dùng dữ liệu mặc định'}
           </span>
           <span className="text-stone-500 hidden sm:inline">
             · Tầng Trệt vẽ <strong>Chặng 1 (Robot → Thang máy)</strong>, các tầng khác vẽ <strong>Chặng 2 (Thang máy → Điểm đến)</strong>.
@@ -799,6 +910,85 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                 </div>
               </div>
 
+              {/* Row 1b: Ảnh dọc cho trang QR điện thoại (dùng chung toạ độ với ảnh ngang) */}
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <input
+                  ref={portraitInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleUploadPortrait}
+                  className="hidden"
+                />
+                <span className="font-semibold text-stone-600">Ảnh dọc (QR điện thoại):</span>
+                {selectedFloor.image_portrait ? (
+                  <>
+                    <span className="font-mono text-[10px] text-emerald-700">
+                      {selectedFloor.portrait_width}x{selectedFloor.portrait_height}px
+                    </span>
+                    <div className="inline-flex rounded-lg border border-stone-200 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setViewPortrait(false)}
+                        className={`px-2 py-1 font-semibold cursor-pointer ${!portraitView ? 'bg-stone-800 text-white' : 'bg-white text-stone-700'}`}
+                      >
+                        Xem ngang
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewPortrait(true)}
+                        className={`px-2 py-1 font-semibold cursor-pointer ${portraitView ? 'bg-stone-800 text-white' : 'bg-white text-stone-700'}`}
+                      >
+                        Xem dọc
+                      </button>
+                    </div>
+                    <label className="inline-flex items-center gap-1 text-stone-600">
+                      <span>Chiều xoay:</span>
+                      <select
+                        value={selectedFloor.portrait_rotation || 'cw'}
+                        onChange={(e) => {
+                          handleUpdateFloorField('portrait_rotation', e.target.value);
+                          setViewPortrait(true);
+                        }}
+                        className="px-1.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px]"
+                      >
+                        <option value="cw">Phải (phía phải ảnh ngang nằm dưới)</option>
+                        <option value="ccw">Trái (phía phải ảnh ngang nằm trên)</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => portraitInputRef.current?.click()}
+                      disabled={isUploading}
+                      className="px-2 py-1 rounded-lg font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 cursor-pointer disabled:opacity-50"
+                    >
+                      Đổi ảnh dọc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemovePortrait}
+                      className="px-2 py-1 rounded-lg font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                    >
+                      Gỡ ảnh dọc
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => portraitInputRef.current?.click()}
+                      disabled={isUploading}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 cursor-pointer disabled:opacity-50"
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>Tải ảnh dọc</span>
+                    </button>
+                    <span className="text-stone-500">
+                      Ảnh ngang xoay 90° (trái hoặc phải), chữ / icon vẽ đứng thẳng, sát khung tường, không lề. Không cần chấm lại điểm.
+                    </span>
+                  </>
+                )}
+              </div>
+
               {/* Row 2: Tool Mode Selector */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -906,28 +1096,31 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                   onClick={handleCanvasClick}
                   className="relative max-h-[450px] w-full overflow-hidden rounded-lg bg-white cursor-crosshair select-none shadow-xs"
                   style={{
-                    aspectRatio: `${selectedFloor.width} / ${selectedFloor.height}`,
-                    maxWidth: `calc(450px * ${selectedFloor.width} / ${selectedFloor.height})`,
+                    aspectRatio: `${viewW} / ${viewH}`,
+                    maxWidth: `calc(450px * ${viewW} / ${viewH})`,
                   }}
                 >
                   <img
-                    src={selectedFloor.image}
+                    src={portraitView ? selectedFloor.image_portrait : selectedFloor.image}
                     alt={selectedFloor.name}
-                    className="w-full h-full object-contain pointer-events-none"
+                    className="w-full h-full object-fill pointer-events-none"
                   />
 
                   <svg
-                    viewBox={`0 0 ${selectedFloor.width} ${selectedFloor.height}`}
+                    viewBox={`0 0 ${viewW} ${viewH}`}
+                    preserveAspectRatio="none"
                     className="absolute inset-0 w-full h-full pointer-events-none"
                   >
+                    {/* Toạ độ lưu theo ảnh ngang; ảnh dọc = xoay 90° chiều kim đồng hồ: (x, y) -> (H - y, x) */}
+                    <g>
                     {/* Leg 1: Robot -> Elevator on Ground floor */}
                     {leg1Path && (
                       <path
-                        d={leg1Path}
+                        d={vpath(leg1Path)}
                         fill="none"
                         stroke="#0d9488"
-                        strokeWidth="8"
-                        strokeDasharray="16 10"
+                        strokeWidth={8 * mk}
+                        strokeDasharray={`${16 * mk} ${10 * mk}`}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         opacity={pickMode === 'leg1_path' ? 1 : 0.7}
@@ -937,11 +1130,11 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     {/* Leg 2 (or Ground direct): Elevator/Robot -> Selected Destination */}
                     {leg2Path && (
                       <path
-                        d={leg2Path}
+                        d={vpath(leg2Path)}
                         fill="none"
                         stroke="#0284c7"
-                        strokeWidth="9"
-                        strokeDasharray="14 10"
+                        strokeWidth={9 * mk}
+                        strokeDasharray={`${14 * mk} ${10 * mk}`}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
@@ -949,17 +1142,17 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
 
                     {/* Active Waypoint Nodes */}
                     {activeWaypoints.map((wp, idx) => (
-                      <g key={`wp-${idx}`} transform={`translate(${wp.x}, ${wp.y})`}>
+                      <g key={`wp-${idx}`} transform={`translate(${vp(wp).x}, ${vp(wp).y})`}>
                         <circle
-                          r="12"
+                          r={12 * mk}
                           fill="#ffffff"
                           stroke={pickMode === 'leg1_path' ? '#0d9488' : '#0284c7'}
-                          strokeWidth="5"
+                          strokeWidth={5 * mk}
                         />
                         <text
-                          y="4"
+                          y={4 * mk}
                           textAnchor="middle"
-                          fontSize="11"
+                          fontSize={11 * mk}
                           fontWeight="bold"
                           fill="#0f172a"
                         >
@@ -971,14 +1164,14 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     {/* Elevator marker */}
                     {selectedFloor.elevator_coords && (
                       <g
-                        transform={`translate(${selectedFloor.elevator_coords.x}, ${selectedFloor.elevator_coords.y})`}
+                        transform={`translate(${vp(selectedFloor.elevator_coords).x}, ${vp(selectedFloor.elevator_coords).y})`}
                       >
-                        <circle r="22" fill="#4f46e5" stroke="#ffffff" strokeWidth="5" />
+                        <circle r={22 * mk} fill="#4f46e5" stroke="#ffffff" strokeWidth={5 * mk} />
                         <text
-                          y="7"
+                          y={7 * mk}
                           textAnchor="middle"
                           fill="#ffffff"
-                          fontSize="19"
+                          fontSize={19 * mk}
                           fontWeight="bold"
                         >
                           E
@@ -989,14 +1182,14 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     {/* Robot default marker */}
                     {selectedFloor.is_ground && selectedFloor.robot_coords && (
                       <g
-                        transform={`translate(${selectedFloor.robot_coords.x}, ${selectedFloor.robot_coords.y})`}
+                        transform={`translate(${vp(selectedFloor.robot_coords).x}, ${vp(selectedFloor.robot_coords).y})`}
                       >
-                        <circle r="22" fill="#059669" stroke="#ffffff" strokeWidth="5" />
+                        <circle r={22 * mk} fill="#059669" stroke="#ffffff" strokeWidth={5 * mk} />
                         <text
-                          y="7"
+                          y={7 * mk}
                           textAnchor="middle"
                           fill="#ffffff"
-                          fontSize="19"
+                          fontSize={19 * mk}
                           fontWeight="bold"
                         >
                           R
@@ -1010,17 +1203,18 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                       return (
                         <g
                           key={dest.id}
-                          transform={`translate(${dest.coords.x}, ${dest.coords.y})`}
+                          transform={`translate(${vp(dest.coords).x}, ${vp(dest.coords).y})`}
                         >
                           <circle
-                            r={isActive ? 22 : 15}
+                            r={(isActive ? 22 : 15) * mk}
                             fill={isActive ? '#e11d48' : '#fb7185'}
                             stroke="#ffffff"
-                            strokeWidth="4"
+                            strokeWidth={4 * mk}
                           />
                         </g>
                       );
                     })}
+                    </g>
                   </svg>
                 </div>
               </div>
@@ -1032,7 +1226,9 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     : 'Click lên ảnh để đặt vị trí cho công cụ đang chọn (R = Robot, E = Thang máy, Đỏ = Điểm đến).'}
                 </span>
                 <span className="font-mono text-[10px]">
-                  {selectedFloor.width}x{selectedFloor.height}px
+                  {portraitView
+                    ? `Ảnh dọc ${selectedFloor.portrait_width}x${selectedFloor.portrait_height}px · toạ độ lưu theo ảnh ngang ${selectedFloor.width}x${selectedFloor.height}px`
+                    : `${selectedFloor.width}x${selectedFloor.height}px`}
                 </span>
               </div>
 

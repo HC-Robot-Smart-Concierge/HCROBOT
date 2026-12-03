@@ -231,6 +231,45 @@ export function buildOrthogonalSvgPath(startPt, endPt, waypoints = []) {
   return `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
 }
 
+/**
+ * Ảnh dọc của tầng: điểm (x, y) theo ảnh ngang W x H -> điểm trên ảnh dọc pw x ph.
+ * Đặt theo phần trăm nên ảnh dọc vẽ lại có khung rộng / hẹp hơn vẫn khớp.
+ *   cw : ảnh ngang xoay 90° theo chiều kim đồng hồ (phía phải ảnh ngang -> phía dưới ảnh dọc)
+ *   ccw: xoay ngược chiều kim đồng hồ (phía phải ảnh ngang -> phía trên ảnh dọc)
+ */
+export function toPortraitPoint(p, floor) {
+  if (!p) return p;
+  const W = floor.width || 1840;
+  const H = floor.height || 1174;
+  const pw = floor.portrait_width || H;
+  const ph = floor.portrait_height || W;
+  if (floor.portrait_rotation === 'ccw') {
+    return { x: (p.y / H) * pw, y: ((W - p.x) / W) * ph };
+  }
+  return { x: ((H - p.y) / H) * pw, y: (p.x / W) * ph };
+}
+
+/** Ngược lại: điểm trên ảnh dọc -> toạ độ ảnh ngang (để Admin chấm trên ảnh dọc). */
+export function fromPortraitPoint(p, floor) {
+  const W = floor.width || 1840;
+  const H = floor.height || 1174;
+  const rx = p.x / (floor.portrait_width || H);
+  const ry = p.y / (floor.portrait_height || W);
+  if (floor.portrait_rotation === 'ccw') {
+    return { x: W * (1 - ry), y: H * rx };
+  }
+  return { x: W * ry, y: H * (1 - rx) };
+}
+
+/** Đổi đường SVG dạng "M x y L x y ..." (buildOrthogonalSvgPath) sang khung ảnh dọc. */
+export function toPortraitPath(d, floor) {
+  if (!d) return d;
+  return d.replace(/([ML])\s*(-?[\d.]+)\s+(-?[\d.]+)/g, (_, cmd, x, y) => {
+    const q = toPortraitPoint({ x: Number(x), y: Number(y) }, floor);
+    return `${cmd} ${Math.round(q.x * 10) / 10} ${Math.round(q.y * 10) / 10}`;
+  });
+}
+
 /** Điểm đến Admin cấu hình theo ngôn ngữ: tiếng Anh dùng step*TextEn (rỗng => giữ bản tiếng Việt). */
 export function localizeCustomDestination(dest, isEn) {
   if (!dest || !isEn || !dest.step1TextEn) return dest || null;

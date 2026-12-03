@@ -10,7 +10,7 @@ import re
 import shutil
 import uuid
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
@@ -27,7 +27,10 @@ router = APIRouter()
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "guest_floor_maps.json"
 BACKUP_FILE = DATA_FILE.with_name(DATA_FILE.name + ".bak")  # bản ngay trước lần lưu/khôi phục gần nhất
-UPLOAD_DIR = Path(__file__).resolve().parents[3] / "static" / "uploads" / "floor_maps"
+# Bản đồ mặc định của dự án (có trong git): dùng khi máy chưa lưu cấu hình riêng hoặc vừa bấm "Khôi phục mặc định"
+DEFAULT_FILE = DATA_FILE.with_name("guest_floor_maps.default.json")
+# Phải trùng thư mục app.mount("/static") trong main.py (backend/static), nếu lệch thì ảnh tải lên bị 404
+UPLOAD_DIR = Path(__file__).resolve().parents[4] / "static" / "uploads" / "floor_maps"
 # Không nhận SVG: SVG phục vụ cùng tên miền có thể chứa script (XSS khi mở trực tiếp link ảnh)
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 PIL_FORMATS = {".png": {"PNG"}, ".jpg": {"JPEG", "MPO"}, ".jpeg": {"JPEG", "MPO"}, ".webp": {"WEBP"}}
@@ -36,6 +39,9 @@ MAX_FLOORS = 30
 MAX_DESTINATIONS = 300
 MAX_WAYPOINTS = 60
 COORD_LIMIT = 20000.0
+# Ảnh dọc được vẽ lại có thể kéo khung rộng / hẹp hơn ảnh ngang xoay 90° (điểm đặt theo phần trăm nên vẫn khớp);
+# chỉ chặn khi lệch quá xa, ví dụ tải nhầm ảnh ngang vào ô ảnh dọc
+PORTRAIT_RATIO_TOLERANCE = 0.35
 
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 # Ảnh sơ đồ: đường dẫn nội bộ (/maps/..., /static/uploads/...) hoặc http(s)
@@ -82,6 +88,14 @@ class FloorConfig(BaseModel):
     image: str = Field(..., min_length=1, max_length=500)
     width: int = Field(default=1840, ge=100, le=10000)
     height: int = Field(default=1174, ge=100, le=10000)
+    # Ảnh dọc (tuỳ chọn): ảnh ngang xoay 90°, chữ/icon vẽ đứng thẳng. Không có toạ độ riêng:
+    # điểm (x, y) của ảnh ngang nằm trên ảnh dọc theo phần trăm, tuỳ chiều xoay:
+    #   cw  (thang máy bên phải ảnh ngang -> dưới ảnh dọc): ((H - y) / H, x / W)
+    #   ccw (thang máy bên phải ảnh ngang -> trên ảnh dọc): (y / H, (W - x) / W)
+    image_portrait: Optional[str] = Field(default=None, max_length=500)
+    portrait_width: Optional[int] = Field(default=None, ge=100, le=10000)
+    portrait_height: Optional[int] = Field(default=None, ge=100, le=10000)
+    portrait_rotation: Literal["cw", "ccw"] = "cw"
     is_ground: bool = False
     elevator_coords: Optional[Point2D] = None
     robot_coords: Optional[Point2D] = None
@@ -107,6 +121,34 @@ class FloorConfig(BaseModel):
         if not _IMAGE_RE.match(v) or ".." in v:
             raise ValueError("Đường dẫn ảnh sơ đồ không hợp lệ")
         return v
+
+    @field_validator("image_portrait")
+    @classmethod
+    def _image_portrait(cls, v: Optional[str]) -> Optional[str]:
+        v = (v or "").strip()
+        if not v:
+            return None
+        if not _IMAGE_RE.match(v) or ".." in v:
+            raise ValueError("Đường dẫn ảnh dọc không hợp lệ")
+        return v
+
+    @model_validator(mode="after")
+    def _portrait_matches(self) -> "FloorConfig":
+        if not self.image_portrait:
+            self.portrait_width = None
+            self.portrait_height = None
+            return self
+        if not self.portrait_width or not self.portrait_height:
+            raise ValueError(f"{self.level}: thiếu kích thước ảnh dọc")
+        # Ảnh dọc ≈ ảnh ngang xoay 90°: rộng/cao gần bằng cao/rộng của ảnh ngang (cho phép kéo khung khi vẽ lại)
+        expected = self.height / self.width
+        actual = self.portrait_width / self.portrait_height
+        if abs(actual - expected) / expected > PORTRAIT_RATIO_TOLERANCE:
+            raise ValueError(
+                f"{self.level}: ảnh dọc {self.portrait_width}x{self.portrait_height} quá khác ảnh ngang "
+                f"{self.width}x{self.height} xoay 90° (tỉ lệ gần {self.height}:{self.width})"
+            )
+        return self
 
 
 class DestinationConfig(BaseModel):
@@ -150,6 +192,8 @@ class DestinationConfig(BaseModel):
 
 class GuestMapConfig(BaseModel):
     has_custom_config: bool = False
+    # True: đang dùng bản đồ mặc định của dự án (chưa lưu cấu hình riêng trên máy này)
+    is_project_default: bool = False
     floors: List[FloorConfig] = Field(default_factory=list, max_length=MAX_FLOORS)
     destinations: List[DestinationConfig] = Field(default_factory=list, max_length=MAX_DESTINATIONS)
 
@@ -196,11 +240,24 @@ def _with_route_texts(config: "GuestMapConfig") -> "GuestMapConfig":
     return apply_route_texts(config)
 
 
+def load_default_guest_map_config() -> GuestMapConfig:
+    """Bản đồ mặc định của dự án; thiếu / hỏng file => rỗng (kiosk dùng bản đồ mẫu trong code)."""
+    if DEFAULT_FILE.exists():
+        try:
+            raw = json.loads(DEFAULT_FILE.read_text(encoding="utf-8"))
+            raw["has_custom_config"] = bool(raw.get("floors"))
+            raw["is_project_default"] = True
+            return _with_route_texts(GuestMapConfig(**raw))
+        except Exception as exc:
+            logger.warning(f"Failed to load {DEFAULT_FILE.name}: {exc}")
+    return GuestMapConfig()
+
+
 def load_guest_map_config() -> GuestMapConfig:
-    """Đọc cấu hình đã lưu; file hỏng => thử bản sao lưu gần nhất trước khi trả về rỗng.
-    Chưa cấu hình / vừa khôi phục mặc định (không có file chính) => rỗng, không đọc .bak."""
+    """Đọc cấu hình đã lưu; file hỏng => thử bản sao lưu gần nhất trước khi về mặc định.
+    Chưa cấu hình / vừa khôi phục mặc định (không có file chính) => bản đồ mặc định của dự án, không đọc .bak."""
     if not DATA_FILE.exists():
-        return GuestMapConfig()
+        return load_default_guest_map_config()
     for path in (DATA_FILE, BACKUP_FILE):
         if not path.exists():
             continue
@@ -209,7 +266,7 @@ def load_guest_map_config() -> GuestMapConfig:
             return _with_route_texts(GuestMapConfig(**raw))
         except Exception as exc:
             logger.warning(f"Failed to load {path.name}: {exc}")
-    return GuestMapConfig()
+    return load_default_guest_map_config()
 
 
 def _sync_custom_wayfinding_to_rag(config: GuestMapConfig) -> None:
@@ -237,7 +294,9 @@ def save_guest_map_config(config: GuestMapConfig) -> GuestMapConfig:
     """Ghi JSON kiểu nguyên tử (file tạm rồi thay), có sao lưu bản trước: mất điện giữa chừng không làm hỏng file."""
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = DATA_FILE.with_name(DATA_FILE.name + ".tmp")
-    tmp.write_text(json.dumps(config.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
+    data = config.model_dump()
+    data.pop("is_project_default", None)
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     if DATA_FILE.exists():
         shutil.copyfile(DATA_FILE, BACKUP_FILE)
     os.replace(tmp, DATA_FILE)
@@ -346,10 +405,10 @@ async def reset_guest_map_config(
             if DATA_FILE.exists():
                 # Không xoá hẳn: chuyển thành .bak để lấy lại được nếu bấm nhầm
                 os.replace(DATA_FILE, BACKUP_FILE)
-            empty_cfg = GuestMapConfig()
-            await run_in_threadpool(_sync_custom_wayfinding_to_rag, empty_cfg)
-            await _sync_fast_path_scenarios(db, empty_cfg)
-            return empty_cfg
+            default_cfg = load_default_guest_map_config()
+            await run_in_threadpool(_sync_custom_wayfinding_to_rag, default_cfg)
+            await _sync_fast_path_scenarios(db, default_cfg)
+            return default_cfg
         except Exception as exc:
             logger.exception(f"Error resetting guest map config: {exc}")
             raise HTTPException(

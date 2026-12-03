@@ -170,32 +170,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     currentStateRef.current = currentState;
   }, [currentState]);
   const [navigationDestinationKey, setNavigationDestinationKey] = useState('infinity_pool');
-  const [preferredQrHostIp, setPreferredQrHostIp] = useState(() => {
-    try {
-      return typeof localStorage !== 'undefined' ? localStorage.getItem('aurora_qr_network_ip') : null;
-    } catch {
-      return null;
-    }
-  });
 
   useEffect(() => {
     preloadFloorMapLayouts();
-  }, []);
-
-  useEffect(() => {
-    const onIpChanged = (e) => {
-      if (e?.detail) setPreferredQrHostIp(e.detail);
-    };
-    window.addEventListener('aurora-qr-ip-changed', onIpChanged);
-    return () => window.removeEventListener('aurora-qr-ip-changed', onIpChanged);
   }, []);
 
   // Giữ mã QR URL cố định để không bị giật ma trận khi đồng hồ 8s đếm ngược re-render
   // Đường chặng 1 theo vị trí robot do FloorMap tính (null nếu chưa có layout Tầng Trệt / vị trí robot)
   const [qrLegExtra, setQrLegExtra] = useState(null);
   const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp, qrLegExtra);
-  }, [navigationDestinationKey, preferredQrHostIp, qrLegExtra]);
+    return getMobileGuestMapUrl(navigationDestinationKey, null, qrLegExtra);
+  }, [navigationDestinationKey, qrLegExtra]);
 
   const [customMapConfig, setCustomMapConfig] = useState(null);
   useEffect(() => {

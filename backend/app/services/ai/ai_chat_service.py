@@ -56,6 +56,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     """
     sid = request.session_id or "default_session"
     knowledge_revision = get_knowledge_revision()
+    await session_manager.validate_room_session(db, sid)
 
     # Cập nhật số phòng nếu truyền trực tiếp hoặc bóc tách từ câu nói
     extracted_from_prompt = extract_room_number(request.prompt)

@@ -61,6 +61,7 @@ async function postReceptionRequestStrict(payload) {
 export async function dispatchVerifiedServiceRequest({
   action,
   roomNumber,
+  sessionId,
   itemsText = '',
   isEn = false,
   source = 'HCRobot Voice AI',
@@ -152,6 +153,7 @@ export async function dispatchVerifiedServiceRequest({
 
     const res = await createRoomServiceOrder({
       room_number: room,
+      room_session_id: sessionId,
       guest_name: `Khách Phòng ${room}`,
       items: orderItems,
       note: `${source}: ${text || orderItems.map((i) => i.name).join(', ')}`,

@@ -12,6 +12,11 @@ import {
 const BASE_URL = '/api/v1/operations';
 const AUTH_URL = '/api/v1/auth';
 
+function staffJsonHeaders() {
+  const token = localStorage.getItem('aurora_jwt_token');
+  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
 /**
  * Generic fetch with fallback to provided mock data if offline or error occurs.
  */
@@ -109,7 +114,10 @@ export const createRoomServiceOrder = async (orderData) => {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(payload?.detail || `HTTP error! status: ${response.status}`);
+    if (payload?.detail?.code === 'room_session_required') {
+      throw Object.assign(new Error('Room verification is required'), { code: payload.detail.code });
+    }
+    throw new Error(typeof payload?.detail === 'string' ? payload.detail : `HTTP error! status: ${response.status}`);
   }
   return payload;
 };
@@ -896,7 +904,7 @@ export const fetchAdminConversationDetail = async (sessionId) => {
             // ---------------------------------------------------------
 
             /**
-             * Xác thực mã PIN 4 số hoặc 4 số cuối CCCD/Hộ chiếu hoặc thẻ NFC tại Robot Kiosk
+             * Xác thực mã PIN đã cấp khi nhận phòng tại Robot Kiosk
              */
             export const verifyRoomPin = async (roomNumber, pin = null, action = null, items = null, note = null, tagCode = null, skipTicketCreation = false, sessionId = null) => {
               const response = await fetch(`${BASE_URL}/rooms/verify-pin`, {
@@ -929,7 +937,7 @@ export const fetchAdminConversationDetail = async (sessionId) => {
                 throw err;
               }
 
-              return await response.json();
+              return readVerifiedRoomResponse(response);
             };
 
             /**
@@ -958,7 +966,23 @@ export const fetchAdminConversationDetail = async (sessionId) => {
                 throw new Error(errorData.detail || 'Thẻ NFC hoặc tagCode không hợp lệ hoặc phòng chưa check-in.');
               }
 
-              return await response.json();
+              return readVerifiedRoomResponse(response);
+            };
+
+            async function readVerifiedRoomResponse(response) {
+              const data = await response.json();
+              if (data?.verified !== true || data?.success !== true || !data?.room_number) {
+                throw new Error('Room verification was not confirmed');
+              }
+              return data;
+            }
+
+            export const fetchVerifiedRoomSession = async (sessionId, signal) => {
+              const response = await fetch(`${BASE_URL}/rooms/session?session_id=${encodeURIComponent(sessionId)}`, {
+                cache: 'no-store', signal,
+              });
+              if (!response.ok) throw new Error('Could not check the verified room session');
+              return (await response.json()).room_number;
             };
 
             /**
@@ -974,7 +998,7 @@ export const fetchAdminConversationDetail = async (sessionId) => {
             export const checkInRoom = async (roomId, checkInData) => {
               const response = await fetch(`${BASE_URL}/rooms/${encodeURIComponent(roomId)}/check-in`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: staffJsonHeaders(),
                 body: JSON.stringify(checkInData),
               });
 
@@ -992,7 +1016,7 @@ export const fetchAdminConversationDetail = async (sessionId) => {
             export const checkOutRoom = async (roomId) => {
               const response = await fetch(`${BASE_URL}/rooms/${encodeURIComponent(roomId)}/check-out`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: staffJsonHeaders(),
               });
 
               if (!response.ok) {
@@ -1009,7 +1033,7 @@ export const fetchAdminConversationDetail = async (sessionId) => {
             export const syncRoomsFromRAG = async () => {
               const response = await fetch(`${BASE_URL}/rooms/sync-rag`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: staffJsonHeaders(),
               });
 
               if (!response.ok) {

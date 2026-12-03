@@ -1412,47 +1412,6 @@ export const FloorMap = ({
     return getLocalizedDestination(selectedDestKey, isEn);
   }, [dynamicMap, selectedDestKey, isEn]);
 
-  // Hỗ trợ chuyển đổi nhanh giữa Wi-Fi LAN và Tailscale VPN trên màn hình Robot
-  const networkHosts = useMemo(() => getDetectedNetworkHosts(), []);
-
-  const [preferredHostIp, setPreferredHostIp] = useState(() => {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const saved = localStorage.getItem('aurora_qr_network_ip');
-        if (saved) return saved;
-      }
-      if (typeof window !== 'undefined') {
-        const h = window.location.hostname;
-        if (h && h !== 'localhost' && h !== '127.0.0.1') return h;
-      }
-    } catch {
-      // ignore storage error
-    }
-    return networkHosts.lanIp || networkHosts.tailscaleIp;
-  });
-
-  const handleSelectNetworkIp = (ip) => {
-    setPreferredHostIp(ip);
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('aurora_qr_network_ip', ip);
-      }
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('aurora-qr-ip-changed', { detail: ip }));
-      }
-    } catch {
-      // ignore storage error
-    }
-  };
-
-  useEffect(() => {
-    const onIpChanged = (e) => {
-      if (e?.detail) setPreferredHostIp(e.detail);
-    };
-    window.addEventListener('aurora-qr-ip-changed', onIpChanged);
-    return () => window.removeEventListener('aurora-qr-ip-changed', onIpChanged);
-  }, []);
-
   // Giữ URL mã QR cố định trong suốt vòng đời của điểm đến này để mã QR không bị giật ma trận
 
   // Trạng thái Chặng:
@@ -1619,14 +1578,14 @@ export const FloorMap = ({
     return { nm: map.mapId, l1: encodeFramePoints(pts), el: currentDest.isDifferentFloor ? leg1ElevatorName : null, l2 };
   }, [guideMap, robotPose, currentDest, leg1Choice, leg1ElevatorName, floorRoute]);
 
-  // Link QR: giữ nguyên cơ chế cũ (token 15 phút, chọn Wi-Fi/Tailscale), kèm đường chặng 1 nếu có
+  // Link QR kèm đường chặng 1 nếu có.
   const qrNm = qrExtra?.nm || null;
   const qrL1 = qrExtra?.l1 || null;
   const qrEl = qrExtra?.el || null;
   const qrL2 = qrExtra?.l2 || null;
   const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(currentDest.id, preferredHostIp, qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
-  }, [currentDest.id, preferredHostIp, qrNm, qrL1, qrEl, qrL2]);
+    return getMobileGuestMapUrl(currentDest.id, null, qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
+  }, [currentDest.id, qrNm, qrL1, qrEl, qrL2]);
   useEffect(() => {
     onQrExtraChange?.(qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
   }, [qrNm, qrL1, qrEl, qrL2, onQrExtraChange]);
@@ -2054,33 +2013,6 @@ export const FloorMap = ({
                   ? 'Scan with your phone camera to open the live map and step-by-step directions.'
                   : 'Quét mã bằng camera điện thoại để xem bản đồ và chỉ dẫn đường đi trực tiếp.'}
               </p>
-
-              <div className="w-full flex items-center gap-1 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleSelectNetworkIp(networkHosts.lanIp)}
-                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                    preferredHostIp === networkHosts.lanIp
-                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
-                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
-                  }`}
-                  title={isEn ? `Scan over local Wi-Fi (${networkHosts.lanIp})` : `Quét qua Wi-Fi nội bộ (${networkHosts.lanIp})`}
-                >
-                  Wi-Fi ({networkHosts.lanIp})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectNetworkIp(networkHosts.tailscaleIp)}
-                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                    preferredHostIp === networkHosts.tailscaleIp
-                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
-                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
-                  }`}
-                  title={isEn ? `Scan over Tailscale (${networkHosts.tailscaleIp})` : `Quét qua Tailscale (${networkHosts.tailscaleIp})`}
-                >
-                  Tailscale ({networkHosts.tailscaleIp})
-                </button>
-              </div>
 
               {qrCountdown !== null && qrCountdown >= 0 && (
                 <div className="px-2 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[10px] font-mono mt-0.5">

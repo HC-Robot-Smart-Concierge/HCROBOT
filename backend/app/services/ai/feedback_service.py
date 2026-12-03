@@ -7,6 +7,7 @@ from app.models.feedback import Feedback
 from app.models.chat_session import ChatSession
 from app.schemas.ai import FeedbackCreate
 from app.api.v1.endpoints.operations.shared import create_department_notification
+from app.services.ai.session_manager import session_manager
 
 logger = logging.getLogger(__name__)
 
@@ -17,13 +18,14 @@ async def submit_guest_feedback(db: AsyncSession, fb_in: FeedbackCreate) -> Feed
     Nếu rating <= 3 sao: Tự động kích hoạt quy trình Service Recovery (Cảnh báo khẩn cấp tới Concierge và Lễ tân).
     """
     session_id_val = fb_in.chat_session_id
+    room_number = await session_manager.validate_room_session(db, session_id_val) if session_id_val else None
     if session_id_val:
         chk_stmt = select(ChatSession).where(ChatSession.id == session_id_val)
         chk_res = await db.execute(chk_stmt)
         if not chk_res.scalar_one_or_none():
             new_session = ChatSession(
                 id=session_id_val,
-                room_number=fb_in.room_number,
+                room_number=room_number,
                 guest_name=fb_in.guest_name or "Khách tại Kiosk",
                 is_active=False,
             )
@@ -36,7 +38,7 @@ async def submit_guest_feedback(db: AsyncSession, fb_in: FeedbackCreate) -> Feed
         category=fb_in.category or "Robot Concierge",
         comment=fb_in.comment,
         guest_name=fb_in.guest_name,
-        room_number=fb_in.room_number,
+        room_number=room_number,
     )
     db.add(new_fb)
     await db.flush()

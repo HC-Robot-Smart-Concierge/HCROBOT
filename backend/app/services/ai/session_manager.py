@@ -190,7 +190,8 @@ class SessionMemoryManager:
                 "chat_history": [],
                 "room_number": None,
                 "authenticated_room": None,
-                "is_room_authenticated": False,
+                "room_verified_version": None,
+                "last_verified_room": None,
                 "guest_name": None,
                 "pending_intent": None,
                 "active_topic": None,
@@ -232,7 +233,7 @@ class SessionMemoryManager:
             session_id=session_id,
             role=role,
             content=content,
-            room_number=session.get("room_number"),
+            room_number=session.get("last_verified_room"),
             language=language,
             intent_action=intent_action,
         )
@@ -263,7 +264,7 @@ class SessionMemoryManager:
             result = await db.execute(select(ChatSession).where(ChatSession.id == session_id))
             db_session = result.scalars().first()
 
-            room_num = session.get("room_number")
+            room_num = session.get("last_verified_room")
             guest_name = session.get("guest_name")
 
             if not db_session:
@@ -276,8 +277,7 @@ class SessionMemoryManager:
                 db.add(db_session)
                 await db.flush()
             else:
-                if room_num:
-                    db_session.room_number = room_num
+                db_session.room_number = room_num
                 if guest_name:
                     db_session.guest_name = guest_name
                 db_session.is_active = False
@@ -318,7 +318,7 @@ class SessionMemoryManager:
             await db.rollback()
             return False
 
-    async def save_turn_to_db(self, db, session_id: str, role: str, content: str, language: str = "vi-VN", room_number: Optional[str] = None):
+    async def save_turn_to_db(self, db, session_id: str, role: str, content: str, language: str = "vi-VN"):
         """[Deprecated] Lưu lẻ 1 lượt hội thoại vào DB. Nên dùng flush_session_to_db khi kết thúc phiên."""
         try:
             from app.models.chat_session import ChatSession, ChatMessage
@@ -327,17 +327,18 @@ class SessionMemoryManager:
             result = await db.execute(select(ChatSession).where(ChatSession.id == session_id))
             db_session = result.scalars().first()
 
+            verified_room = self._sessions.get(session_id, {}).get("last_verified_room")
             if not db_session:
                 db_session = ChatSession(
                     id=session_id,
-                    room_number=room_number,
+                    room_number=verified_room,
                     is_active=True,
                 )
                 db.add(db_session)
                 await db.flush()
 
-            if room_number and db_session.room_number != room_number:
-                db_session.room_number = room_number
+            if verified_room and db_session.room_number != verified_room:
+                db_session.room_number = verified_room
 
             msg = ChatMessage(
                 session_id=session_id,
@@ -357,7 +358,7 @@ class SessionMemoryManager:
         return session.get("chat_history", [])
 
     def get_room_number(self, session_id: str = "default_session") -> Optional[str]:
-        """Lấy số phòng hiện tại đã ghi nhớ."""
+        """Return the room being discussed, which may still need verification."""
         session = self.get_session(session_id)
         return session.get("room_number")
 
@@ -382,8 +383,6 @@ class SessionMemoryManager:
         if clean_room != old_room:
             logger.info(f"[SessionMemory] Room set/updated in session '{session_id}': {old_room} -> {clean_room}")
             session["room_number"] = clean_room
-            if session.get("authenticated_room") != clean_room:
-                session["is_room_authenticated"] = False
             return True
 
         return False
@@ -392,26 +391,66 @@ class SessionMemoryManager:
         """Kiểm tra xem phòng đã được xác thực PIN trong session hay chưa."""
         session = self.get_session(session_id)
         auth_room = session.get("authenticated_room")
-        is_auth = bool(session.get("is_room_authenticated", False))
-        if not auth_room or not is_auth:
+        if not auth_room:
             return False
         if room_number:
             return str(auth_room).strip() == str(room_number).strip()
         return True
 
-    def set_room_authenticated(self, session_id: str, room_number: str):
+    def set_room_authenticated(self, session_id: str, room_number: str, room_updated_at):
         """Đánh dấu phòng đã xác thực PIN thành công trong session."""
         session = self.get_session(session_id)
         clean = str(room_number).strip()
         session["authenticated_room"] = clean
-        session["is_room_authenticated"] = True
+        session["room_verified_version"] = room_updated_at
+        session["last_verified_room"] = clean
         logger.info(f"[SessionMemory] Room '{clean}' authenticated in session '{session_id}'")
 
     def clear_room_authentication(self, session_id: str = "default_session"):
         """Xóa trạng thái xác thực PIN phòng trong session."""
-        session = self.get_session(session_id)
+        session = self._sessions.get(session_id)
+        if not session:
+            return
+        room = session["authenticated_room"]
         session["authenticated_room"] = None
-        session["is_room_authenticated"] = False
+        session["room_verified_version"] = None
+        if session["room_number"] == room:
+            session["room_number"] = None
+            session["pending_intent"] = None
+
+    def discard_unverified_room(self, session_id: str, room_number: str):
+        session = self._sessions.get(session_id)
+        if session and session["room_number"] == room_number and session["authenticated_room"] != room_number:
+            session["room_number"] = session["authenticated_room"]
+            session["pending_intent"] = None
+
+    async def validate_room_session(self, db, session_id: str, *, lock: bool = False) -> Optional[str]:
+        """Confirm that the session still belongs to the same occupied room stay."""
+        from sqlalchemy import select
+        from app.models.hotel import Room
+
+        self._cleanup_expired_sessions()
+        session = self._sessions.get(session_id)
+        if not session or not session["authenticated_room"]:
+            return None
+        room = session["authenticated_room"]
+        version = session["room_verified_version"]
+        query = select(Room.status, Room.updated_at).where(Room.room_number == room)
+        if lock:
+            query = query.with_for_update()
+        state = (await db.execute(query)).one_or_none()
+        if (self._sessions.get(session_id) is not session
+                or session["authenticated_room"] != room or session["room_verified_version"] != version):
+            return None
+        if state != ("OCCUPIED", version):
+            self.clear_room_authentication(session_id)
+            return None
+        return room
+
+    def revoke_room_sessions(self, room_number: str, current_version):
+        for session_id, session in self._sessions.items():
+            if session["authenticated_room"] == room_number and session["room_verified_version"] != current_version:
+                self.clear_room_authentication(session_id)
 
     def get_pending_intent(self, session_id: str = "default_session") -> Optional[Dict[str, Any]]:
         """Lấy ý định dịch vụ đang chờ bổ sung số phòng."""
@@ -491,13 +530,13 @@ class SessionMemoryManager:
             for m in messages
         ]
 
-    async def background_save_turn(self, session_id: str, user_turn: str, ai_turn: str, lang_code: str, room_number: Optional[str]):
+    async def background_save_turn(self, session_id: str, user_turn: str, ai_turn: str, lang_code: str):
         """Lưu lượt hội thoại vào PostgreSQL trong nền, không chặn thời gian phản hồi của Robot."""
         try:
             from app.core.database import AsyncSessionLocal
             async with AsyncSessionLocal() as bg_db:
-                await self.save_turn_to_db(bg_db, session_id, "user", user_turn, language=lang_code, room_number=room_number)
-                await self.save_turn_to_db(bg_db, session_id, "assistant", ai_turn, language=lang_code, room_number=room_number)
+                await self.save_turn_to_db(bg_db, session_id, "user", user_turn, language=lang_code)
+                await self.save_turn_to_db(bg_db, session_id, "assistant", ai_turn, language=lang_code)
         except Exception as e:
             logger.warning(f"[SessionMemory Background Save Error] {e}")
 

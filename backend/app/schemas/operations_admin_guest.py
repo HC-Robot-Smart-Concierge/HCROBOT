@@ -176,7 +176,7 @@ class TaxiDashboardResponse(BaseModel):
 # ---------------------------------------------------------
 class RoomPinVerifyRequest(BaseModel):
     room_number: str = Field(..., description="Số phòng cần xác thực (vd: '302', '402')")
-    pin: Optional[str] = Field(None, description="Mã PIN 4 số, 4 số cuối CCCD/Hộ chiếu, hoặc mã thẻ NFC")
+    pin: Optional[str] = Field(None, description="Mã PIN 4 số được cấp khi nhận phòng")
     tag_code: Optional[str] = Field(None, alias="tagCode", description="Mã NDEF Tag Code hoặc UID thẻ phòng quẹt tại Robot Kiosk")
     nfc_card_uid: Optional[str] = Field(None, description="Mã UID thẻ NFC phòng quẹt tại Robot Kiosk (legacy)")
     action: Optional[str] = Field(None, description="Hành động dịch vụ: 'room_service', 'housekeeping', 'bellman', 'maintenance'")
@@ -204,7 +204,7 @@ class RoomNfcVerifyRequest(BaseModel):
 
 
 class RoomPinVerifyResponse(BaseModel):
-    verified: bool = Field(..., description="True nếu mã PIN/CCCD/NFC chính xác")
+    verified: bool = Field(..., description="True nếu mã PIN hoặc thẻ phòng hợp lệ")
     duplicate: bool = False
     merged: bool = False
     success: bool = Field(True, description="True nếu xác thực thành công")
@@ -213,7 +213,7 @@ class RoomPinVerifyResponse(BaseModel):
     ticket_code: Optional[str] = Field(None, description="Mã ticket được tạo tự động sau khi xác thực thành công")
     bell_service: Optional[str] = None
     service_labels: Optional[Dict[str, str]] = None
-    verification_type: Optional[str] = Field("PIN", description="Hình thức xác thực: 'PIN', 'CCCD', hoặc 'NFC'")
+    verification_type: Optional[str] = Field("PIN", description="Hình thức xác thực: 'PIN' hoặc 'NFC'")
     tag_code: Optional[str] = Field(None, alias="tagCode", description="Mã TagCode của phòng")
     message: str = Field(..., description="Thông báo kết quả")
 

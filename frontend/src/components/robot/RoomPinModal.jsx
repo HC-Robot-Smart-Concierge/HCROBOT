@@ -140,6 +140,9 @@ export const RoomPinModal = ({
   const lastKeyTimeRef = useRef(0);
   const handleVerifyNfcRef = useRef(null);
   const wasOpenRef = useRef(false);
+  const pinAttemptScope = useRef(null);
+  const initialRoomInput = useRef(null);
+  initialRoomInput.current = { room: roomNumber, selecting: isSelectingRoomInitial, tab: initialTab };
 
   // Phát thông báo hướng dẫn chọn phòng / nhập mã PIN khi mở bảng (trừ khi luồng gọi đã chủ động đọc câu dẫn riêng)
   useEffect(() => {
@@ -216,6 +219,7 @@ export const RoomPinModal = ({
               (skipTicketCreation || ["taxi", "book_taxi", "taxi_booking", "query_order_status", "query_service_status", "query_taxi_status"].includes(pendingAction)),
               sessionId
             );
+            if (controller.signal.aborted) return;
             setIsSuccess(true);
             setSuccessInfo(res);
             setIsLoading(false);
@@ -225,9 +229,10 @@ export const RoomPinModal = ({
               onVerifiedSuccess(res, res.room_number || selectedRoom);
             }
             setTimeout(() => {
-              onClose();
+              if (!controller.signal.aborted) onClose();
             }, 1000);
           } catch (err) {
+            if (controller.signal.aborted) return;
             console.error('[RoomPinModal] verify-nfc error:', err);
             setIsLoading(false);
             setNfcStatus('error');
@@ -260,7 +265,8 @@ export const RoomPinModal = ({
 
   const handleVerifyNfc = useCallback(
     async (scannedCode) => {
-      if (!scannedCode || isLoading || isSuccess) return;
+      const attemptScope = pinAttemptScope.current;
+      if (!attemptScope || !scannedCode || isLoading || isSuccess) return;
 
       setIsLoading(true);
       setErrorMessage('');
@@ -277,6 +283,7 @@ export const RoomPinModal = ({
           (skipTicketCreation || ["taxi", "book_taxi", "taxi_booking", "query_order_status", "query_service_status", "query_taxi_status"].includes(pendingAction)),
           sessionId
         );
+        if (pinAttemptScope.current !== attemptScope) return;
         setIsSuccess(true);
         setSuccessInfo(res);
         setIsLoading(false);
@@ -287,9 +294,10 @@ export const RoomPinModal = ({
         }
 
         setTimeout(() => {
-          onClose();
+          if (pinAttemptScope.current === attemptScope) onClose();
         }, 1000);
       } catch (err) {
+        if (pinAttemptScope.current !== attemptScope) return;
         console.error('[RoomPinModal] USB verify-nfc error:', err);
         setIsLoading(false);
         setNfcStatus('error');
@@ -304,37 +312,31 @@ export const RoomPinModal = ({
   handleVerifyNfcRef.current = handleVerifyNfc;
 
   useEffect(() => {
-    if (isOpen) {
-      setIsForgotPinView(false);
-      setPin('');
-      setErrorMessage('');
-      setIsSuccess(false);
-      setSuccessInfo(null);
-      setIsShaking(false);
-      setNfcStatus('idle');
-      setNfcStatusMsg('');
-      setSelectedRoom(roomNumber || '');
-      setIsSelectingRoom(Boolean(isSelectingRoomInitial || !roomNumber));
-      if (roomNumber && String(roomNumber).startsWith('4')) {
-        setRoomFloorTab('4');
-      } else {
-        setRoomFloorTab('3');
-      }
-      setActiveTab(initialTab || 'pin');
-    } else {
-      if (nfcAbortControllerRef.current) {
-        try { nfcAbortControllerRef.current.abort(); } catch (e) { }
-        nfcAbortControllerRef.current = null;
-      }
-    }
+    if (!isOpen) return;
+    const { room, selecting, tab } = initialRoomInput.current;
+    pinAttemptScope.current = {};
+    setIsForgotPinView(false);
+    setPin('');
+    setErrorMessage('');
+    setIsLoading(false);
+    setIsSuccess(false);
+    setSuccessInfo(null);
+    setIsShaking(false);
+    setNfcStatus('idle');
+    setNfcStatusMsg('');
+    setSelectedRoom(room || '');
+    setIsSelectingRoom(Boolean(selecting || !room));
+    setRoomFloorTab(String(room || '').startsWith('4') ? '4' : '3');
+    setActiveTab(tab || 'pin');
 
     return () => {
+      pinAttemptScope.current = null;
       if (nfcAbortControllerRef.current) {
         try { nfcAbortControllerRef.current.abort(); } catch (e) { }
         nfcAbortControllerRef.current = null;
       }
     };
-  }, [isOpen, roomNumber, initialTab, isSelectingRoomInitial, t]);
+  }, [isOpen, sessionId]);
 
   useEffect(() => {
     if (!isOpen || activeTab !== 'nfc') return;
@@ -380,7 +382,8 @@ export const RoomPinModal = ({
   }, [isLoading, isSuccess, lockoutRemaining, t]);
 
   useEffect(() => {
-    if (pin.length === 4 && !isLoading && !isSuccess && activeTab === 'pin' && selectedRoom && !isSelectingRoom) {
+    if (isOpen && pin.length === 4 && !isLoading && !isSuccess && activeTab === 'pin' && selectedRoom && !isSelectingRoom) {
+      const attemptScope = pinAttemptScope.current;
       const submitPin = async () => {
         setIsLoading(true);
         setErrorMessage('');
@@ -395,6 +398,7 @@ export const RoomPinModal = ({
             (skipTicketCreation || ["taxi", "book_taxi", "taxi_booking", "query_order_status", "query_service_status", "query_taxi_status"].includes(pendingAction)),
             sessionId
           );
+          if (!attemptScope || pinAttemptScope.current !== attemptScope) return;
 
           // Xoa trang thai lockout va dem loi khi xac thuc thanh cong
           clearRoomLockoutState(selectedRoom);
@@ -404,23 +408,25 @@ export const RoomPinModal = ({
           setIsLoading(false);
 
           if (onVerifiedSuccess) {
-            onVerifiedSuccess(res, selectedRoom);
+            onVerifiedSuccess(res, res.room_number);
           }
 
           setTimeout(() => {
-            onClose();
+            if (pinAttemptScope.current === attemptScope) onClose();
           }, 1000);
         } catch (err) {
+          if (!attemptScope || pinAttemptScope.current !== attemptScope) return;
           setIsLoading(false);
           if (err.not_checked_in) {
+            setPin('');
             setErrorMessage(t('Phòng chưa làm thủ tục nhận phòng. Đang chuyển tới quầy Lễ tân...', 'This room is not checked in. Opening directions to reception...'));
             setIsShaking(true);
             if (onNotCheckedIn) {
               setTimeout(() => {
+                if (pinAttemptScope.current !== attemptScope) return;
                 onNotCheckedIn({
                   roomNumber: err.room_number || selectedRoom,
                   destination_key: err.destination_key || 'front_desk',
-                  message: t('Phòng chưa làm thủ tục nhận phòng. Quý khách vui lòng liên hệ lễ tân.', 'This room is not checked in. Please contact reception.'),
                 });
                 onClose();
               }, 1200);
@@ -465,7 +471,8 @@ export const RoomPinModal = ({
 
       submitPin();
     }
-  }, [pin, isLoading, isSuccess, activeTab, selectedRoom, isSelectingRoom, pendingAction, pendingItems, onVerifiedSuccess, onNotCheckedIn, onClose, t]);
+  }, [isOpen, pin, isLoading, isSuccess, activeTab, selectedRoom, isSelectingRoom, pendingAction, pendingItems,
+    skipTicketCreation, sessionId, onVerifiedSuccess, onNotCheckedIn, onClose, t, speak, langCode]);
 
   if (!isOpen) return null;
   return (

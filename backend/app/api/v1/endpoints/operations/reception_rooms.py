@@ -4,10 +4,11 @@ import random
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.models import SupportRequest
 from app.models.hotel import Room
@@ -19,6 +20,7 @@ from app.schemas.operations import (
     RoomPinVerifyResponse,
 )
 from app.services.ai.constants import is_lost_found_text
+from app.services.ai.session_manager import session_manager
 from app.services.bell_request_service import (
     BELL_DEPARTMENT_ID,
     BELL_SERVICE_TYPE_ID,
@@ -54,6 +56,11 @@ _NO_TICKET_MSG_ACTIONS = frozenset({
 router = APIRouter()
 
 
+async def require_reception_access(user=Depends(get_current_user)):
+    if user.default_dashboard not in {"reception", "admin_portal"}:
+        raise HTTPException(status_code=403, detail="Reception access required")
+
+
 def normalize_nfc_uid(uid: Optional[str]) -> str:
     """Chuẩn hóa mã UID thẻ NFC: xóa dấu :, gạch ngang, khoảng trắng và chuyển chữ thường."""
     if not uid:
@@ -83,6 +90,7 @@ async def _complete_room_verification(
     db: AsyncSession,
 ) -> RoomPinVerifyResponse:
     """Finalize room authentication: optionally create/merge SupportRequest, bind session, build response."""
+    room_version = room.updated_at
     ticket_code = None
     duplicate = False
     merged = False
@@ -170,9 +178,7 @@ async def _complete_room_verification(
 
     session_id = getattr(payload, "session_id", None)
     if session_id:
-        from app.services.ai.session_manager import session_manager
-
-        session_manager.set_room_authenticated(session_id, room.room_number)
+        session_manager.set_room_authenticated(session_id, room.room_number, room_version)
         session_manager.set_room_number(session_id, room.room_number)
 
     is_no_ticket = (
@@ -208,25 +214,31 @@ async def _complete_room_verification(
 
 
 async def _get_room_by_id_or_number(db: AsyncSession, room_id: str) -> Optional[Room]:
-    stmt = select(Room).where((Room.id == room_id) | (Room.room_number == room_id))
+    stmt = select(Room).where((Room.id == room_id) | (Room.room_number == room_id)).with_for_update()
     res = await db.execute(stmt)
     return res.scalars().first()
+
+
+@router.get("/rooms/session", tags=TAG_REC)
+async def get_verified_room_session(
+    session_id: str = Query(min_length=1, max_length=64),
+    db: AsyncSession = Depends(get_db),
+):
+    return {"room_number": await session_manager.validate_room_session(db, session_id)}
 
 
 @router.post(
     "/rooms/verify-pin",
     response_model=RoomPinVerifyResponse,
     tags=TAG_REC,
-    summary="Xác thực mã PIN hoặc 4 số cuối CCCD của khách tại phòng",
+    summary="Xác thực mã PIN phòng của khách đang lưu trú",
 )
 async def verify_room_pin(
     payload: RoomPinVerifyRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Xác thực khách hàng trước khi robot tạo đơn phục vụ:
-    - So khớp mã PIN 4 số của phòng HOẶC 4 số cuối của CCCD/Hộ chiếu.
-    - Nếu hợp lệ: Tự động khởi tạo ticket SupportRequest tương ứng.
+    Kiểm tra phòng đã nhận và đối chiếu mã PIN được cấp khi check-in.
     """
     now_ts = time.time()
     clean_room = payload.room_number.replace("Phòng", "").replace("phòng", "").replace("Room", "").replace("room", "").strip()
@@ -239,7 +251,7 @@ async def verify_room_pin(
             detail=f"Quý khách đã nhập sai mã PIN 5 lần. Hệ thống tạm khóa 1 phút. Quý khách vui lòng thử lại sau ({remaining_sec}s).",
         )
 
-    res = await db.execute(select(Room).where(Room.room_number == clean_room))
+    res = await db.execute(select(Room).where(Room.room_number == clean_room).with_for_update())
     room = res.scalars().first()
     if not room:
         raise HTTPException(
@@ -248,10 +260,13 @@ async def verify_room_pin(
         )
 
     if room.status != "OCCUPIED":
+        if payload.session_id:
+            await session_manager.validate_room_session(db, payload.session_id)
+            session_manager.discard_unverified_room(payload.session_id, room.room_number)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
-                "message": f"Dạ phòng {room.room_number} hiện chưa làm thủ tục nhận phòng. Quý khách vui lòng qua quầy Lễ tân để check-in rồi mới được đặt món nhé ạ.",
+                "message": f"Dạ phòng {room.room_number} chưa làm thủ tục nhận phòng. Quý khách vui lòng đến quầy Lễ tân trước khi yêu cầu dịch vụ ạ.",
                 "not_checked_in": True,
                 "room_number": room.room_number,
                 "destination_key": "front_desk",
@@ -259,20 +274,13 @@ async def verify_room_pin(
         )
 
     entered_pin = (payload.pin or "").strip()
-    tag_input = (payload.tag_code or payload.nfc_card_uid or entered_pin).strip()
-    norm_input = normalize_nfc_uid(tag_input)
+    norm_input = normalize_nfc_uid(payload.tag_code or payload.nfc_card_uid)
     room_tag = normalize_nfc_uid(room.tag_code)
 
-    is_pin_matched = bool(room.pin_code and entered_pin == room.pin_code.strip())
-    identity_num = getattr(room, "identity_number", None)
-    is_cccd_matched = bool(
-        identity_num and (entered_pin == identity_num.strip()[-4:] or entered_pin == identity_num.strip()[-6:])
-    )
-    is_nfc_matched = bool(
-        room_tag and norm_input and (norm_input == room_tag or norm_input == normalize_nfc_uid(room.room_number))
-    )
+    is_pin_matched = len(entered_pin) == 4 and entered_pin.isdigit() and entered_pin == (room.pin_code or "").strip()
+    is_nfc_matched = bool(room_tag and norm_input == room_tag)
 
-    if not (is_pin_matched or is_cccd_matched or is_nfc_matched):
+    if not (is_pin_matched or is_nfc_matched):
         attempt_info["count"] = attempt_info.get("count", 0) + 1
         if attempt_info["count"] >= PIN_LOCKOUT_MAX_ATTEMPTS:
             attempt_info["locked_until"] = now_ts + PIN_LOCKOUT_DURATION_SEC
@@ -288,7 +296,7 @@ async def verify_room_pin(
         )
 
     ROOM_PIN_ATTEMPTS.pop(clean_room, None)
-    verification_type = "NFC" if is_nfc_matched else ("CCCD" if is_cccd_matched else "PIN")
+    verification_type = "NFC" if is_nfc_matched else "PIN"
     return await _complete_room_verification(
         room,
         payload,
@@ -319,19 +327,18 @@ async def verify_room_nfc(
     if not norm_entered:
         raise HTTPException(status_code=400, detail="Dữ liệu thẻ NFC (tagCode/NDEF) không hợp lệ.")
 
-    res = await db.execute(select(Room).where(Room.status == "OCCUPIED"))
+    res = await db.execute(select(Room).where(Room.status == "OCCUPIED", Room.tag_code.is_not(None)))
     rooms = res.scalars().all()
 
     matched_room = None
     for r in rooms:
         norm_room_tag = normalize_nfc_uid(r.tag_code)
-        norm_room_num = normalize_nfc_uid(r.room_number)
-        if (
-            (norm_room_tag and norm_entered == norm_room_tag)
-            or (norm_room_num and norm_entered == norm_room_num)
-            or (norm_room_tag and (norm_entered in norm_room_tag or norm_room_tag in norm_entered))
-        ):
-            matched_room = r
+        if norm_room_tag and norm_entered == norm_room_tag:
+            result = await db.execute(
+                select(Room).where(Room.id == r.id, Room.status == "OCCUPIED", Room.tag_code == r.tag_code)
+                .with_for_update().execution_options(populate_existing=True)
+            )
+            matched_room = result.scalar_one_or_none()
             break
 
     if not matched_room:
@@ -353,6 +360,7 @@ async def verify_room_nfc(
     "/rooms",
     response_model=List[RoomInfoResponse],
     tags=TAG_REC,
+    dependencies=[Depends(require_reception_access)],
     summary="Danh sách toàn bộ phòng và trạng thái check-in, mã PIN, tagCode",
 )
 async def list_all_rooms(db: AsyncSession = Depends(get_db)):
@@ -374,6 +382,7 @@ async def list_all_rooms(db: AsyncSession = Depends(get_db)):
 @router.post(
     "/rooms/sync-rag",
     tags=TAG_REC,
+    dependencies=[Depends(require_reception_access)],
     summary="Đồng bộ danh sách phòng từ file RAG hệ thống (Obsidian Vault)",
 )
 async def sync_rooms_from_rag_endpoint(db: AsyncSession = Depends(get_db)):
@@ -388,6 +397,7 @@ async def sync_rooms_from_rag_endpoint(db: AsyncSession = Depends(get_db)):
     "/rooms/{room_id}/check-in",
     response_model=RoomInfoResponse,
     tags=TAG_REC,
+    dependencies=[Depends(require_reception_access)],
     summary="Lễ tân thực hiện Check-in và cấp mã PIN, tagCode cho phòng",
 )
 async def check_in_room(
@@ -398,7 +408,7 @@ async def check_in_room(
     """
     Thủ tục Check-in phòng:
     - Gán tên khách, số CCCD/Hộ chiếu.
-    - Cấp mã PIN 4 số (tự sinh ngẫu nhiên nếu không truyền).
+    - Cấp mã PIN từ 4 chữ số cuối của giấy tờ khách.
     - Cấp thẻ phòng NFC (tagCode).
     - Đổi trạng thái phòng thành 'OCCUPIED'.
     """
@@ -434,9 +444,13 @@ async def check_in_room(
     tag_val = payload.tag_code or payload.nfc_card_uid
     if tag_val is not None:
         room.tag_code = tag_val.strip() if tag_val.strip() else None
-    room.status = payload.status or "OCCUPIED"
+    room.status = "OCCUPIED"
 
+    await db.flush()
+    room_number, room_version = room.room_number, room.updated_at
     await db.commit()
+    ROOM_PIN_ATTEMPTS.pop(room_number, None)
+    session_manager.revoke_room_sessions(room_number, room_version)
     await db.refresh(room)
     return room
 
@@ -445,6 +459,7 @@ async def check_in_room(
     "/rooms/{room_id}/check-out",
     response_model=RoomInfoResponse,
     tags=TAG_REC,
+    dependencies=[Depends(require_reception_access)],
     summary="Lễ tân thực hiện Check-out và xóa mã PIN, tagCode phòng",
 )
 async def check_out_room(
@@ -481,6 +496,10 @@ async def check_out_room(
         .values(status="Settled")
     )
 
+    await db.flush()
+    room_number, room_version = room.room_number, room.updated_at
     await db.commit()
+    ROOM_PIN_ATTEMPTS.pop(room_number, None)
+    session_manager.revoke_room_sessions(room_number, room_version)
     await db.refresh(room)
     return room

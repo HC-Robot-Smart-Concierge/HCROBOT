@@ -17,6 +17,7 @@ import {
   Home,
 } from 'lucide-react';
 import { createRoomServiceOrder } from '../../services/operationsApi';
+import { createKioskSessionId } from '../../utils/kioskSessionId';
 import { RoomPinModal } from './RoomPinModal';
 import { MenuVoiceButton, MenuVoiceSubtitle } from './MenuVoiceBar';
 import { useMenuVoiceInteraction } from '../../hooks/useMenuVoiceInteraction';
@@ -800,7 +801,8 @@ export const RobotFoodMenuScreen = ({
   onRoomChange = () => {},
   onNotCheckedIn = () => {},
   onPinVerifiedSuccess = () => {},
-  sessionId = null,
+  onRoomSessionExpired = () => {},
+  sessionId: parentSessionId = null,
   language = 'Tiếng Việt',
   lastVoiceTranscript = null,
   voiceReplyText = '',
@@ -813,6 +815,8 @@ export const RobotFoodMenuScreen = ({
   onUnhandledVoice = null,
 }) => {
   const isEn = language === 'English' || language === 'EN';
+  const [standaloneSessionId] = useState(createKioskSessionId);
+  const sessionId = parentSessionId || standaloneSessionId;
   const [selectedCategory, setSelectedCategory] = useState(INITIAL_MENU_CATEGORIES[0]?.id || 'appetizers');
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState({}); // { [itemId]: { item, qty } }
@@ -1049,6 +1053,7 @@ export const RobotFoodMenuScreen = ({
     try {
       const res = await createRoomServiceOrder({
         room_number: roomToUse,
+        room_session_id: sessionId,
         guest_name: guestNameOverride || undefined,
         special_instructions: orderNote || 'Đặt món qua màn hình Robot AI (Đã xác thực PIN)',
         items: orderItemsPayload,
@@ -1067,15 +1072,17 @@ export const RobotFoodMenuScreen = ({
       setCart({});
       setOrderNote('');
       setDeliveryRoom(roomToUse);
-      onRoomChange(roomToUse);
-      setIsLocalPinVerified(true);
-      if (typeof onPinVerifiedSuccess === 'function') {
-        onPinVerifiedSuccess(roomToUse);
-      }
       try { localStorage.removeItem('robot_delivery_room'); } catch {}
       setIsReviewModalOpen(false);
       onOrderSuccess(res);
     } catch (err) {
+      if (err?.code === 'room_session_required') {
+        setIsLocalPinVerified(false);
+        onRoomSessionExpired(roomToUse);
+        setIsPinModalSelectingRoom(false);
+        setIsPinModalOpen(true);
+        return;
+      }
       setOrderError(
         err?.message ||
           (isEn

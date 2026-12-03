@@ -7,6 +7,7 @@ import re
 from typing import AsyncGenerator
 
 from app.api.v1.endpoints.operations.room_service_helpers import execute_create_room_service_order
+from app.core.database import AsyncSessionLocal
 from app.repositories.room_service_repository import RoomServiceRepository
 from app.schemas.ai import ChatRequest
 from app.schemas.operations import RoomServiceOrderCreate
@@ -134,6 +135,8 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
     """
     try:
         sid = request.session_id or "default_session"
+        async with AsyncSessionLocal() as db:
+            await session_manager.validate_room_session(db, sid)
         extracted_from_prompt = extract_room_number(request.prompt)
         if request.room_number:
             session_manager.set_room_number(sid, request.room_number)
@@ -256,7 +259,6 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "restaurant", "laundry", "wake_up", "reception", "cancel_service",
             }:
                 if action == "maintenance":
-                    from app.core.database import AsyncSessionLocal
                     async with AsyncSessionLocal() as ticket_db:
                         ticket_code, notice = await _submit_maintenance_for_chat(
                             ticket_db, effective_room, fsm_items, bool(request.language and "en" in request.language.lower()),
@@ -264,13 +266,11 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                     if notice:
                         fsm_reply = notice
                 elif action == "bellman":
-                    from app.core.database import AsyncSessionLocal
                     async with AsyncSessionLocal() as ticket_db:
                         ticket_code, fsm_reply = await _submit_bell_for_chat(
                             ticket_db, effective_room, fsm_items, bool(request.language and "en" in request.language.lower()),
                         )
                 elif action in ("room_service", "housekeeping", "laundry", "restaurant"):
-                    from app.core.database import AsyncSessionLocal
                     async with AsyncSessionLocal() as ticket_db:
                         ticket_code, fsm_reply = await _submit_room_service_for_chat(
                             ticket_db, effective_room, action, fsm_items, bool(request.language and "en" in request.language.lower()),

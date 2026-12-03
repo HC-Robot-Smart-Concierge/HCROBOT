@@ -69,6 +69,7 @@ class RoomServiceCatalogItemResponse(RoomServiceCatalogItemBase):
 
 class RoomServiceOrderCreate(BaseModel):
     room_number: str
+    room_session_id: Optional[str] = Field(None, min_length=1, max_length=64)
     items: List[OrderItem]
     note: Optional[str] = None
     image_url: Optional[str] = None

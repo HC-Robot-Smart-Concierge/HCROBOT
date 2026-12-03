@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.core.database import get_db
 from app.services.notification_manager import notification_manager
+from app.services.ai.session_manager import session_manager
 from app.models import SupportRequest, RoomServiceOrder, OrderItem as OrderItemModel
 from app.schemas.operations import (
     RoomServiceOrderCreate,
@@ -101,6 +102,10 @@ async def create_room_service_order(
     repo: RoomServiceRepository = Depends(get_room_service_repository),
 ):
     """Creates a new Room Service order stored in both SupportRequest and RoomServiceOrder/OrderItem tables."""
+    if order_in.room_session_id:
+        room_number = await session_manager.validate_room_session(db, order_in.room_session_id, lock=True)
+        if room_number != order_in.room_number.strip():
+            raise HTTPException(status_code=403, detail={"code": "room_session_required"})
     return await execute_create_room_service_order(order_in, db, repo)
 
 

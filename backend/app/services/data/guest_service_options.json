@@ -1,0 +1,25 @@
+{
+  "bell": [
+    {"code":"luggage_delivery","category":"luggage","name_vi":"Mang hành lý lên phòng","name_en":"Bring luggage to room","description_vi":"Nhân viên hành lý mang hành lý từ sảnh hoặc xe lên tận phòng.","description_en":"A bellman brings your bags from the lobby or car to your room."},
+    {"code":"luggage_pickup","category":"luggage","name_vi":"Lấy hành lý xuống sảnh","name_en":"Take luggage down to lobby","description_vi":"Khi trả phòng hoặc ra xe, nhân viên lên phòng lấy hành lý xuống.","description_en":"At check-out or departure, a bellman collects your bags from the room."},
+    {"code":"luggage_storage","category":"luggage","name_vi":"Gửi giữ hành lý","name_en":"Store luggage","description_vi":"Giữ hành lý miễn phí tại quầy hành lý trước khi nhận hoặc sau khi trả phòng.","description_en":"Free luggage storage at the Bell desk before check-in or after check-out."},
+    {"code":"luggage_retrieval","category":"luggage","name_vi":"Lấy lại hành lý đã gửi","name_en":"Retrieve stored luggage","description_vi":"Nhân viên lấy lại hành lý đã gửi và giao cho quý khách.","description_en":"A bellman brings back the bags you stored with us."},
+    {"code":"room_move","category":"room_move","name_vi":"Chuyển đồ sang phòng mới","name_en":"Room move assistance","description_vi":"Chuyển hành lý và đồ đạc sang phòng mới. Lễ tân xác nhận phòng mới.","description_en":"We move your belongings to the new room. Front Desk confirms the new room."}
+  ],
+  "reception": [
+    {"code":"reception","category":"request","name_vi":"Hỗ trợ lễ tân","name_en":"Front desk assistance","description_vi":"Lễ tân tiếp nhận yêu cầu hỗ trợ của khách.","description_en":"The front desk handles guest assistance requests."},
+    {"code":"wake_up","category":"request","name_vi":"Yêu cầu báo thức","name_en":"Wake-up call request","description_vi":"Khách cung cấp giờ báo thức để lễ tân đặt lịch.","description_en":"The guest provides a time for the front desk to schedule a wake-up call."},
+    {"code":"early_check_in","category":"request","name_vi":"Nhận phòng sớm","name_en":"Early check-in","description_vi":"Gửi yêu cầu nhận phòng sớm cho lễ tân.","description_en":"Send an early check-in request to the front desk."},
+    {"code":"late_checkout","category":"request","name_vi":"Trả phòng muộn","name_en":"Late check-out","description_vi":"Gửi yêu cầu trả phòng muộn cho lễ tân.","description_en":"Send a late check-out request to the front desk."},
+    {"code":"reservation","category":"request","name_vi":"Đặt phòng","name_en":"Room reservation","description_vi":"Nhờ lễ tân hỗ trợ đặt hoặc giữ phòng.","description_en":"Ask the front desk to help reserve a room."},
+    {"code":"extend_stay","category":"request","name_vi":"Gia hạn lưu trú","name_en":"Extend stay","description_vi":"Lễ tân tiếp nhận yêu cầu gia hạn thời gian lưu trú.","description_en":"The front desk handles requests to extend a stay."},
+    {"code":"room_move","category":"request","name_vi":"Đổi phòng","name_en":"Room change","description_vi":"Lễ tân tiếp nhận yêu cầu và xác nhận phòng mới.","description_en":"The front desk handles the request and confirms the new room."},
+    {"code":"billing","category":"request","name_vi":"Hỗ trợ hóa đơn","name_en":"Billing assistance","description_vi":"Lễ tân hỗ trợ kiểm tra và thanh toán hóa đơn.","description_en":"The front desk helps guests review and settle their bills."}
+  ],
+  "taxi": [
+    {"code":"mailinh","category":"taxi","name_vi":"Taxi Mai Linh Đà Nẵng","name_en":"Mai Linh Taxi Da Nang","hotline":"0236 3 56 56 56","short_code":"1055","description_vi":"Hãng taxi phổ biến nhất, xe có mặt sau 3 đến 5 phút.","description_en":"Popular city fleet, pickup within 3–5 minutes."},
+    {"code":"vinasun","category":"taxi","name_vi":"Taxi Vinasun Đà Nẵng","name_en":"Vinasun Taxi Da Nang","hotline":"0236 3 68 68 68","description_vi":"Đội xe sedan 4 chỗ và SUV 7 chỗ đời mới, phục vụ chuyên nghiệp.","description_en":"Modern 4-seater sedans and 7-seater SUVs, professional service."},
+    {"code":"tiensa","category":"taxi","name_vi":"Taxi Tiên Sa Đà Nẵng","name_en":"Tien Sa Taxi Da Nang","hotline":"0236 3 79 79 79","description_vi":"Hãng taxi địa phương uy tín, nhận diện xe vàng, phục vụ 24/7.","description_en":"Trusted local operator, signature yellow cabs available 24/7."},
+    {"code":"airport_taxi","category":"taxi","name_vi":"Taxi Sân Bay Đà Nẵng","name_en":"Da Nang Airport Taxi","hotline":"0236 3 82 82 82","description_vi":"Chuyên tuyến đưa đón Sân bay Quốc tế Đà Nẵng và tour tham quan.","description_en":"Dedicated Da Nang International Airport transfers and city tours."}
+  ]
+}

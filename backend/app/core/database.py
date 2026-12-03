@@ -67,9 +67,24 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 async def init_db() -> None:
     """Create missing database tables and apply backward-compatible schema patches."""
-    from sqlalchemy import text
+    from sqlalchemy import select, text
+    from sqlalchemy.dialects.postgresql import insert as postgres_insert
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+    from app.api.v1.endpoints.operations.maintenance import DEFAULT_MAINTENANCE_CATALOG
+    from app.api.v1.endpoints.operations.room_service import DEFAULT_ROOM_SERVICE_CATALOG
+    from app.models.maintenance import MaintenanceCatalogItem
+    from app.models.room_service import RoomServiceCatalogItem
+    from app.services.guest_service_options import seed_guest_service_options
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await seed_guest_service_options(conn)
+        insert = postgres_insert if conn.dialect.name == "postgresql" else sqlite_insert
+        for model, entries in (
+            (MaintenanceCatalogItem, DEFAULT_MAINTENANCE_CATALOG),
+            (RoomServiceCatalogItem, DEFAULT_ROOM_SERVICE_CATALOG),
+        ):
+            if not await conn.scalar(select(model.id).limit(1)):
+                await conn.execute(insert(model).values(entries).on_conflict_do_nothing(index_elements=["id"]))
         # Workflow schedule settings are metadata, separate from executable steps.
         from sqlalchemy import inspect
         workflow_columns = await conn.run_sync(lambda connection: inspect(connection).get_columns("robot_workflows"))

@@ -4,6 +4,43 @@
 // =====================================================================
 
 const RAG_BASE_URL = '/api/v1/rag';
+const SERVICE_CATALOG_URL = '/api/v1/operations/admin/service-catalog';
+
+async function requestServiceCatalog(path = '', options = {}, base = SERVICE_CATALOG_URL) {
+  const token = localStorage.getItem('aurora_jwt_token');
+  const response = await fetch(`${base}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!response.ok) throw Object.assign(new Error('Catalog request failed'), { status: response.status });
+  return response.json();
+}
+
+export const fetchServiceCatalog = () => requestServiceCatalog();
+
+export const saveServiceCatalog = (catalog, entries) => requestServiceCatalog(`/${encodeURIComponent(catalog)}`, {
+  method: 'PUT', body: JSON.stringify({ entries }),
+});
+
+export const syncServiceCatalogKnowledge = () => requestServiceCatalog('/sync-knowledge', { method: 'POST' });
+
+const STAFF_CATALOG_URL = '/api/v1/operations/staff/service-catalog';
+const requestStaffCatalog = (path, options) => requestServiceCatalog(path, options, STAFF_CATALOG_URL);
+const jsonBody = (method, data) => ({ method, body: JSON.stringify(data) });
+
+export const fetchStaffCatalogs = () => requestStaffCatalog('');
+export const fetchStaffCatalogRequests = () => requestStaffCatalog('/requests');
+export const submitStaffCatalogRequest = (data) => requestStaffCatalog('/requests', jsonBody('POST', data));
+export const updateStaffCatalogAvailability = (catalog, row, active) => requestStaffCatalog(
+  `/${encodeURIComponent(catalog)}/${encodeURIComponent(row.id)}/status`,
+  jsonBody('PATCH', { active, revision: row.updated_at }),
+);
+export const fetchAdminCatalogRequests = () => requestServiceCatalog('/requests');
+export const reviewAdminCatalogRequest = (id, decision, note) =>
+  requestServiceCatalog(`/requests/${encodeURIComponent(id)}/review`, jsonBody('POST', { decision, note }));
 
 /**
  * Generic fetch with fallback to provided mock data if offline or error occurs.
@@ -85,7 +122,7 @@ export const deleteRAGDocument = async (docId) => {
     {
       method: 'DELETE',
     },
-    { message: 'Đã xóa tài liệu khỏi ChromaDB thành công', id: docId }
+    { message: 'Đã xóa tài liệu', id: docId }
   );
 };
 
@@ -98,7 +135,7 @@ export const syncObsidianVault = async () => {
     {
       method: 'POST',
     },
-    { message: 'Đồng bộ Obsidian Vault vào ChromaDB thành công!' }
+    { message: 'Đã đồng bộ tri thức.' }
   );
 };
 

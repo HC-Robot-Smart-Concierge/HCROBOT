@@ -153,7 +153,7 @@ export function WorkflowGuestRequestPanel({
         {ticket && ticket.department && (
           <p className="text-xs text-emerald-700 font-semibold">
             {preview
-              ? label('Preview only — no database record was created.', 'Chế độ mô phỏng — chưa tạo phiếu trong CSDL.')
+              ? label('Preview only. The request was not sent.', 'Chế độ mô phỏng. Chưa gửi yêu cầu.')
               : label(`Sent to ${ticket.department}`, `Đã chuyển thật đến bộ phận: ${localizeDeptDisplay(ticket.department)}`)}
           </p>
         )}

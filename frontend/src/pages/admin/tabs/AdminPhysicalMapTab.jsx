@@ -1027,7 +1027,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         await saveWaypoint({ ...ep, map_id: mapConfig.mapId });
       }
       setHasUnsavedEndpoints(false);
-      setNavStatus('Đã lưu toàn bộ điểm mốc vào CSDL');
+      setNavStatus('Đã lưu toàn bộ điểm mốc');
 
       if (rosClientRef.current?.isConnected) {
         rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(endpoints));
@@ -1037,7 +1037,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       }
     } catch (err) {
       console.warn('[AdminPhysicalMapTab] Failed to save endpoints:', err);
-      setNavStatus('Lỗi khi lưu điểm mốc vào CSDL');
+      setNavStatus('Không thể lưu điểm mốc');
     } finally {
       setIsSavingEndpoints(false);
     }
@@ -1078,7 +1078,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       .catch((err) => {
         console.warn('Lỗi lưu zone vào backend:', err.message);
         setHasUnsavedZones(true);
-        setNavStatus(`Chưa lưu được vùng "${zone.name}" vào CSDL: ${err.message}`);
+        setNavStatus(`Chưa lưu được vùng "${zone.name}".`);
       });
     if (rosClientRef.current?.isConnected) {
       rosClientRef.current.publish('/hotel_zones', 'std_msgs/String', createZoneSyncMsg(nextList));
@@ -1224,7 +1224,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
         await saveZone({ ...z, map_id: mapConfig.mapId });
       }
       setHasUnsavedZones(false);
-      setNavStatus('Đã lưu toàn bộ vùng chức năng vào CSDL');
+      setNavStatus('Đã lưu toàn bộ vùng chức năng');
       refreshNav2Keepout('Đã lưu vùng chức năng');
 
       if (rosClientRef.current?.isConnected) {
@@ -1235,7 +1235,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
       }
     } catch (err) {
       console.warn('[AdminPhysicalMapTab] Failed to save zones:', err);
-      setNavStatus('Lỗi khi lưu vùng chức năng vào CSDL');
+      setNavStatus('Không thể lưu vùng chức năng');
     } finally {
       setIsSavingZones(false);
     }
@@ -2876,7 +2876,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500 animate-pulse'
                   : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'
                   }`}
-                title={isSavingZones ? 'Đang lưu...' : 'Lưu vùng vào CSDL'}
+                title={isSavingZones ? 'Đang lưu...' : 'Lưu vùng'}
               >
                 <Save className={`w-3.5 h-3.5 ${isSavingZones ? 'animate-spin' : ''}`} />
               </button>
@@ -3000,7 +3000,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500 animate-pulse'
                   : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'
                   }`}
-                title={isSavingEndpoints ? 'Đang lưu...' : 'Lưu điểm mốc vào CSDL'}
+                title={isSavingEndpoints ? 'Đang lưu...' : 'Lưu điểm mốc'}
               >
                 <Save className={`w-3.5 h-3.5 ${isSavingEndpoints ? 'animate-spin' : ''}`} />
               </button>
@@ -3400,7 +3400,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                       ? 'bg-emerald-600 text-white shadow-sm animate-pulse'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       }`}
-                    title="Lưu tất cả điểm mốc vào CSDL"
+                    title="Lưu tất cả điểm mốc"
                   >
                     <Save className="w-3 h-3" />
                     <span>{isSavingEndpoints ? 'Lưu...' : 'Lưu'}</span>
@@ -3547,7 +3547,7 @@ export const AdminPhysicalMapTab = ({ currentUser, routeLibraryMode = false, ini
                       ? 'bg-emerald-600 text-white shadow-sm animate-pulse'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                       }`}
-                    title="Lưu tất cả vùng vào CSDL"
+                    title="Lưu tất cả vùng"
                   >
                     <Save className="w-3 h-3" />
                     <span>{isSavingZones ? 'Lưu...' : 'Lưu'}</span>

@@ -103,8 +103,8 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
           </h3>
           <p className="text-xs mt-0.5" style={{ color: '#8C8C8C' }}>
             {isEN
-              ? 'Update administrator identity and login credentials directly in the system database.'
-              : 'Cập nhật thông tin định danh và mật khẩu đăng nhập trực tiếp trên cơ sở dữ liệu hệ thống.'}
+              ? 'Update the administrator profile and sign-in credentials.'
+              : 'Cập nhật thông tin quản trị viên và thông tin đăng nhập.'}
           </p>
         </div>
 

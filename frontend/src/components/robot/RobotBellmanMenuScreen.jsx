@@ -19,57 +19,17 @@ import { RoomPinModal, getRoomPinPrompt } from './RoomPinModal';
 import { MenuVoiceButton, MenuVoiceSubtitle } from './MenuVoiceBar';
 import { useMenuVoiceInteraction } from '../../hooks/useMenuVoiceInteraction';
 import { isMenuConfirmVoice, matchBellmanVoiceCommand } from '../../utils/menuVoiceAssistant';
+import { useGuestServiceOptions } from '../../hooks/useGuestServiceOptions';
 import { RoomPickerModal } from './RoomPickerModal';
 import { createBellRequest, fetchRoomBellStatus } from '../../services/operationsApi';
 
-// Keys must match backend app/services/bell_request_service.py BELL_SERVICES.
-export const BELL_SERVICE_OPTIONS = [
-  {
-    key: 'luggage_delivery',
-    group: 'luggage',
-    icon: ArrowUpFromLine,
-    nameVi: 'Mang hành lý lên phòng',
-    nameEn: 'Bring luggage to room',
-    descVi: 'Nhân viên hành lý mang hành lý từ sảnh hoặc xe lên tận phòng.',
-    descEn: 'A bellman brings your bags from the lobby or car to your room.',
-  },
-  {
-    key: 'luggage_pickup',
-    group: 'luggage',
-    icon: ArrowDownToLine,
-    nameVi: 'Lấy hành lý xuống sảnh',
-    nameEn: 'Take luggage down to lobby',
-    descVi: 'Khi trả phòng hoặc ra xe, nhân viên lên phòng lấy hành lý xuống.',
-    descEn: 'At check-out or departure, a bellman collects your bags from the room.',
-  },
-  {
-    key: 'luggage_storage',
-    group: 'luggage',
-    icon: Luggage,
-    nameVi: 'Gửi giữ hành lý',
-    nameEn: 'Store luggage',
-    descVi: 'Giữ hành lý miễn phí tại quầy hành lý trước khi nhận hoặc sau khi trả phòng.',
-    descEn: 'Free luggage storage at the Bell desk before check-in or after check-out.',
-  },
-  {
-    key: 'luggage_retrieval',
-    group: 'luggage',
-    icon: ArchiveRestore,
-    nameVi: 'Lấy lại hành lý đã gửi',
-    nameEn: 'Retrieve stored luggage',
-    descVi: 'Nhân viên lấy lại hành lý đã gửi và giao cho quý khách.',
-    descEn: 'A bellman brings back the bags you stored with us.',
-  },
-  {
-    key: 'room_move',
-    group: 'room_move',
-    icon: DoorOpen,
-    nameVi: 'Chuyển đồ sang phòng mới',
-    nameEn: 'Room move assistance',
-    descVi: 'Chuyển hành lý và đồ đạc sang phòng mới. Lễ tân xác nhận phòng mới.',
-    descEn: 'We move your belongings to the new room. Front Desk confirms the new room.',
-  },
-];
+const SERVICE_ICONS = {
+  luggage_delivery: ArrowUpFromLine,
+  luggage_pickup: ArrowDownToLine,
+  luggage_storage: Luggage,
+  luggage_retrieval: ArchiveRestore,
+  room_move: DoorOpen,
+};
 
 const GROUPS = [
   { id: 'luggage', nameVi: 'Hành Lý', nameEn: 'Luggage', icon: Luggage },
@@ -83,15 +43,15 @@ const TIME_OPTIONS = [
   { id: '30', vi: 'Sau 30 phút', en: 'In 30 min' },
 ];
 
-export const bellServiceLabel = (key, isEn) => {
-  const option = BELL_SERVICE_OPTIONS.find((o) => o.key === key);
+const bellServiceLabel = (key, isEn, options = []) => {
+  const option = options.find((o) => o.key === key);
   if (!option) return isEn ? 'Luggage assistance' : 'Hỗ trợ hành lý';
   return isEn ? option.nameEn : option.nameVi;
 };
 
 // Spoken/printed result of a Bellman request created through the API.
 export const bellRequestMessage = (result, isEn) => {
-  const label = bellServiceLabel(result?.bell_service, isEn);
+  const label = result?.service_labels?.[isEn ? 'en' : 'vi'] || bellServiceLabel(result?.bell_service, isEn);
   const room = result?.location || result?.room_number || '';
   const code = result?.ticket_code;
   if (result?.duplicate) {
@@ -139,6 +99,11 @@ export const RobotBellmanMenuScreen = ({
   // Follow the guest conversation, independently of the staff portal language.
   const isEn = language === 'English' || language === 'EN';
 
+  const catalog = useGuestServiceOptions('bell');
+  const serviceOptions = useMemo(() => catalog.map((row) => ({
+    key: row.code, group: row.category, icon: SERVICE_ICONS[row.code] ?? Luggage,
+    nameVi: row.name_vi, nameEn: row.name_en, descVi: row.description_vi, descEn: row.description_en,
+  })), [catalog]);
   const [activeGroup, setActiveGroup] = useState(GROUPS[0].id);
   const [selected, setSelected] = useState(null);
   const [bagCount, setBagCount] = useState('1');
@@ -243,7 +208,7 @@ export const RobotBellmanMenuScreen = ({
     onUnhandledVoice,
     onVoiceCommand: (text) => {
       usedVoiceRef.current = true;
-      const cmd = matchBellmanVoiceCommand(text, BELL_SERVICE_OPTIONS);
+      const cmd = matchBellmanVoiceCommand(text, serviceOptions);
       const isConfirm = isMenuConfirmVoice(text);
       if (cmd?.roomNumber) {
         handleTargetRoomChange(cmd.roomNumber);
@@ -317,8 +282,8 @@ export const RobotBellmanMenuScreen = ({
   }, [errorMsg, announce]);
 
   const services = useMemo(
-    () => BELL_SERVICE_OPTIONS.filter((s) => s.group === activeGroup),
-    [activeGroup]
+    () => serviceOptions.filter((s) => s.group === activeGroup),
+    [activeGroup, serviceOptions]
   );
 
   const loadRoomStatus = useCallback(async (room) => {
@@ -498,6 +463,9 @@ export const RobotBellmanMenuScreen = ({
             } overscroll-contain touch-pan-y p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] custom-scrollbar`}
         >
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 pb-8">
+            {!services.length && <p className="col-span-full p-6 text-center text-xs text-stone-600">
+              {isEn ? 'No services are available in this group right now.' : 'Nhóm này hiện chưa có dịch vụ để chọn.'}
+            </p>}
             {services.map((service) => {
               const ServiceIcon = service.icon;
               return (
@@ -723,7 +691,7 @@ export const RobotBellmanMenuScreen = ({
                         <div className="min-w-0">
                           <span className="text-[10px] font-mono font-bold text-stone-500">#{req.ticket_code}</span>
                           <h4 className="text-xs sm:text-sm font-bold text-stone-900 break-words">
-                            {bellServiceLabel(req.bell_service, isEn)}
+                            {req.service_labels?.[isEn ? 'en' : 'vi'] || bellServiceLabel(req.bell_service, isEn, serviceOptions)}
                           </h4>
                         </div>
                         <span className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold border ${badge.cls}`}>

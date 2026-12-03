@@ -1,8 +1,9 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { getMobileGuestMapUrl } from '../../../../components/robot/FloorMap';
-import { TAXI_PARTNERS } from '../../../../utils/taxiAssistance';
+import { useTaxiPartners } from '../../../../hooks/useGuestServiceOptions';
 
 export function SimulatorGuestJourney({ workflowName, scene, playback, index, total, language, paused, onChoose, onCancel }) {
+  const taxiPartners = useTaxiPartners(Boolean(scene));
   const en = language !== 'VI';
   const t = (vi, english) => en ? english : vi;
   const actors = {
@@ -46,7 +47,7 @@ export function SimulatorGuestJourney({ workflowName, scene, playback, index, to
       )}
       {showScreen && scene.directory && (
         <dl className="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-200 px-3">
-          {TAXI_PARTNERS.map((partner) => (
+          {taxiPartners.map((partner) => (
             <div key={partner.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
               <dt>{en ? partner.nameEn : partner.name}</dt>
               <dd className="shrink-0 font-mono">{partner.hotline}</dd>

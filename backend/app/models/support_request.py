@@ -232,6 +232,10 @@ class SupportRequest(Base):
         return (self.extra_data or {}).get("bell_service")
 
     @property
+    def service_labels(self) -> Optional[dict]:
+        return (self.extra_data or {}).get("service_labels")
+
+    @property
     def category(self) -> str:
         if getattr(self, "_category", None):
             return self._category

@@ -242,6 +242,7 @@ export const staffVietnamese = {
   "Price": "Giá",
   "Preparation time": "Thời gian chuẩn bị",
   "Loading catalog...": "Đang tải danh mục...",
+  "View": "Xem",
   "No data available": "Chưa có dữ liệu",
   "No menus match your search.": "Không tìm thấy thực đơn phù hợp.",
   "Edit menu item": "Sửa món trong thực đơn",

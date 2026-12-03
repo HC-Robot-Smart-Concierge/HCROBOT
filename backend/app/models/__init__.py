@@ -1,5 +1,6 @@
 from app.core.database import Base
 from app.models.department import Department
+from app.models.catalog_change_request import CatalogChangeRequest
 from app.models.account import Account
 from app.models.staff import Staff
 from app.models.service_type import ServiceType
@@ -26,6 +27,7 @@ from app.models.advertisement import Advertisement
 __all__ = [
     "Base",
     "Department",
+    "CatalogChangeRequest",
     "Account",
     "Staff",
     "ServiceType",

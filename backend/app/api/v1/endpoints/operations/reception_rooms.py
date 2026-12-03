@@ -136,14 +136,17 @@ async def _complete_room_verification(
             ticket_code = new_req.ticket_code
         elif dept_id == BELL_DEPARTMENT_ID and req_type_str != "lost_found":
             # Notifies Bell Services itself; a repeated open request returns its ticket.
-            new_req, created = await get_or_create_bell_request(
-                db,
-                room_number=room.room_number,
-                description=items_str,
-                source=source_label,
-                guest_name=room.current_guest_name,
-                room_id=room.id,
-            )
+            try:
+                new_req, created = await get_or_create_bell_request(
+                    db,
+                    room_number=room.room_number,
+                    description=items_str,
+                    source=source_label,
+                    guest_name=room.current_guest_name,
+                    room_id=room.id,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
             duplicate, bell_ticket, ticket_code = not created, new_req, new_req.ticket_code
         else:
             db.add(new_req)
@@ -194,6 +197,8 @@ async def _complete_room_verification(
         tagCode=room.tag_code,
         duplicate=duplicate,
         merged=merged,
+        bell_service=bell_ticket.bell_service if bell_ticket else None,
+        service_labels=bell_ticket.service_labels if bell_ticket else None,
         message=(
             bell_request_message(bell_ticket, created=not duplicate) if bell_ticket
             else merged_maintenance_message(ticket_code or "") if merged

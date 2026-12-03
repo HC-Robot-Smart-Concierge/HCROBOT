@@ -114,7 +114,11 @@ class KitchenRepository(BaseRepository[FoodItem]):
             .order_by(MenuItem.display_order, MenuItem.id)
         )
         if available_only:
-            stmt = stmt.where(MenuItem.is_available == True)
+            stmt = stmt.where(
+                MenuItem.is_available.is_(True),
+                MenuItem.menu.has(Menu.is_active.is_(True)),
+                MenuItem.food_item.has(FoodItem.is_available.is_(True)),
+            )
         if menu_id:
             stmt = stmt.where(MenuItem.menu_id == menu_id)
         if category:

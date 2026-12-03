@@ -56,9 +56,7 @@ export const StaffLayout = () => {
 
   if (path === '/staff/requests') activeMenu = 'Requests';
   else if (path === '/staff/my-tasks') activeMenu = 'MyTasks';
-  else if (path === '/staff/kitchen-menu') activeMenu = 'KitchenMenu';
-  else if (path === '/staff/room-service-menu') activeMenu = 'RoomServiceMenu';
-  else if (path === '/staff/maintenance-catalog') activeMenu = 'MaintenanceCatalog';
+  else if (path === '/staff/service-catalog') activeMenu = 'ServiceCatalog';
   else if (path === '/staff/history') activeMenu = 'History';
   else if (path === '/staff/notifications') activeMenu = 'Notifications';
   else if (path === '/staff/profile') activeMenu = 'Profile';
@@ -87,14 +85,8 @@ export const StaffLayout = () => {
       case 'MyTasks':
         navigate('/staff/my-tasks');
         break;
-      case 'KitchenMenu':
-        navigate('/staff/kitchen-menu');
-        break;
-      case 'RoomServiceMenu':
-        navigate('/staff/room-service-menu');
-        break;
-      case 'MaintenanceCatalog':
-        navigate('/staff/maintenance-catalog');
+      case 'ServiceCatalog':
+        navigate('/staff/service-catalog');
         break;
       case 'History':
         navigate('/staff/history');

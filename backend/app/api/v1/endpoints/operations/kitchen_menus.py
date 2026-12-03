@@ -16,6 +16,7 @@ from app.schemas.operations import (
     MenuResponse,
     MenuUpdate,
 )
+from app.api.v1.endpoints.auth import require_admin
 from .shared import TAG_KITCHEN_MENU
 
 router = APIRouter()
@@ -117,6 +118,7 @@ async def get_kitchen_menus(
 async def create_kitchen_menu(
     menu_in: MenuCreate,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Tạo mới một bộ thực đơn, đồng thời tự động liên kết các món ăn với kho dữ liệu FoodItem gốc."""
     clean_menu_name = menu_in.name.strip()
@@ -195,6 +197,7 @@ async def update_kitchen_menu(
     menu_id: str,
     menu_in: MenuUpdate,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Chỉnh sửa thông tin thực đơn (tên, phân loại, mô tả, trạng thái hoạt động)."""
     menu = await repo.get_menu_by_id(menu_id)
@@ -222,6 +225,7 @@ async def update_kitchen_menu(
 async def delete_kitchen_menu(
     menu_id: str,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Xóa bỏ một bộ thực đơn (các món ăn trong kho dữ liệu gốc FoodItem vẫn được giữ nguyên)."""
     menu = await repo.get_menu_by_id(menu_id)
@@ -265,6 +269,7 @@ async def get_kitchen_menu_items(
 async def create_kitchen_menu_item(
     item_in: MenuItemCreate,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Thêm món vào Menu. Chấp nhận food_item_id có sẵn hoặc tên món để tự động tìm/tạo FoodItem."""
     menu = await repo.get_menu_by_id(item_in.menu_id)
@@ -329,6 +334,7 @@ async def assign_kitchen_food_item_to_menu(
     menu_id: str,
     assign_in: AssignFoodToMenuRequest,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Gán một món ăn từ danh mục gốc (FoodItem) vào một thực đơn cụ thể với đơn giá riêng."""
     menu = await repo.get_menu_by_id(menu_id)
@@ -378,6 +384,7 @@ async def update_kitchen_menu_item(
     menu_item_id: str,
     item_in: MenuItemUpdate,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Cập nhật giá bán áp dụng riêng (`price`), thứ tự sắp xếp (`display_order`) hoặc trạng thái khả dụng (`is_available`) của món trong thực đơn này."""
     item = await repo.get_menu_item_in_menu(menu_id, menu_item_id)
@@ -410,6 +417,7 @@ async def remove_kitchen_item_from_menu(
     menu_id: str,
     menu_item_id: str,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Gỡ món ăn khỏi một thực đơn cụ thể (không xóa món ăn trong danh mục gốc)."""
     item = await repo.get_menu_item_in_menu(menu_id, menu_item_id)

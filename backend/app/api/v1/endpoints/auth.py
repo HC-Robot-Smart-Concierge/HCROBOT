@@ -212,10 +212,18 @@ async def get_current_user(
     staff = await repo.get_by_id(user_id)
     if not staff:
         raise HTTPException(status_code=404, detail="User not found")
+    if staff.is_active is False or (staff.status or "").lower() in {"inactive", "deleted"}:
+        raise HTTPException(status_code=403, detail="Account is inactive")
 
     user_profile = UserAuthProfile.model_validate(staff)
     user_profile.default_dashboard = resolve_dashboard_for_staff(staff)
     return user_profile
+
+
+async def require_admin(user=Depends(get_current_user)):
+    if user.default_dashboard != "admin_portal":
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    return user
 
 
 @router.post(
@@ -265,35 +273,22 @@ async def change_password(
 )
 async def update_profile(
     req: ProfileUpdateRequest,
-    authorization: str = Header(None),
+    user=Depends(get_current_user),
     repo: StaffRepository = Depends(get_staff_repository),
 ):
     """Updates staff profile details in database."""
-    staff = None
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.split(" ")[1]
-        payload = decode_access_token(token)
-        if payload and "sub" in payload:
-            staff = await repo.get_by_id(payload["sub"])
-
-    if not staff and req.username:
-        staff = await repo.get_by_username(req.username.strip().lower())
-
-    if not staff:
-        if req.code:
-            staff = await repo.get_by_code(req.code)
-
+    staff = await repo.get_by_id(user.id)
     if not staff:
         raise HTTPException(status_code=404, detail="Staff account not found")
+    if (req.role is not None and req.role != staff.role) or (
+        req.department is not None and req.department != staff.department
+    ):
+        raise HTTPException(status_code=403, detail="Role and department are managed by administrators")
 
     if req.full_name is not None:
         staff.full_name = req.full_name
-    if req.role is not None:
-        staff.role = req.role
     if req.code is not None:
         staff.code = req.code
-    if req.department is not None:
-        staff.department = req.department
     if req.avatar_url is not None:
         staff.avatar_url = req.avatar_url
     if req.status is not None:
@@ -307,7 +302,9 @@ async def update_profile(
 
     await repo.commit()
     await repo.refresh(staff)
-    return UserAuthProfile.model_validate(staff)
+    profile = UserAuthProfile.model_validate(staff)
+    profile.default_dashboard = resolve_dashboard_for_staff(staff)
+    return profile
 
 
 @router.post("/logout", response_model=LogoutResponse)

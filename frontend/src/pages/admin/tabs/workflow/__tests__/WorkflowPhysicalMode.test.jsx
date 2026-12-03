@@ -1,22 +1,24 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { WorkflowExecutionSettings } from '../WorkflowExecutionSettings';
+import { WorkflowScheduleSettings } from '../WorkflowExecutionSettings';
 
-describe('Physical workflow configuration', () => {
-  it('explains vehicle readiness and busy-slot behavior without a mode selector', () => {
-    const html = renderToStaticMarkup(<WorkflowExecutionSettings workflow={{
+describe('Physical workflow schedule configuration', () => {
+  it('renders schedule controls without an execution mode selector', () => {
+    const html = renderToStaticMarkup(<WorkflowScheduleSettings workflow={{
       trigger_type: 'MANUAL', execution_config: { execution_mode: 'ROBOT' }, steps: [],
     }} onChange={() => {}} />);
     expect(html).not.toContain('Chế độ thực thi workflow');
-    expect(html).toContain('định vị và encoder');
-    expect(html).toContain('Robot bận sẽ bỏ qua lịch');
-    expect(html).toContain('Vận tốc theo cấu hình Nav2');
-    expect(html).not.toContain('Chưa tự phát lệnh theo giờ');
+    expect(html).toContain('Thêm lịch');
+    expect(html).toContain('hiển thị theo giờ Việt Nam');
+    expect(html).toContain('Workflow đang tắt');
   });
 
-  it('keeps legacy screen mode visibly separate from movement', () => {
-    const html = renderToStaticMarkup(<WorkflowExecutionSettings workflow={{}} onChange={() => {}} />);
-    expect(html).toContain('Chế độ màn hình không điều khiển xe');
+  it('shows active schedule preview heading when workflow is enabled', () => {
+    const html = renderToStaticMarkup(<WorkflowScheduleSettings workflow={{
+      is_active: true, execution_config: { execution_mode: 'ROBOT', schedules: [] },
+    }} onChange={() => {}} />);
+    expect(html).not.toContain('Workflow đang tắt');
+    expect(html).toContain('Không có lịch đang bật');
   });
 });

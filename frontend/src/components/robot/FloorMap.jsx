@@ -26,90 +26,13 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { calculateFloorRoute } from '../../services/indoorNavigation/index.js';
-import { useGuideMapWithStatus, useRobotMapPose, worldToCell, preloadGuideMap } from '../../services/robotFloorPose.js';
-import { NavLayoutLayer, NAV_THEME, metersToCell, findLayoutRobotHome, findLayoutElevators } from './guestNavSymbols.jsx';
-import {
-  floorLayoutKey, floorMapFromLayout, rasterizeLayout, routeOnGrid, findLayoutDestination,
-  routeToNearest, routeFromNearest,
-} from '../../services/layoutRouting.js';
-import { fetchGuestNavLayout } from '../../services/guestNavLayoutApi.js';
-import { guestFrameFor, cellToFrame, encodeFramePoints } from '../../services/guestFrame.js';
-import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
+import { buildDynamicMapData, preloadGuestMapConfig, useGuestMapConfig, localizeCustomDestination } from '../../services/guestMapApi';
 
-// Layout tầng khách sạn (Admin vẽ) – nạp theo tầng, giữ trong bộ nhớ
-const floorLayoutCache = new Map();
-const floorLayoutInflight = new Map();
-
-const loadFloorLayoutCached = (key) => {
-  if (floorLayoutInflight.has(key)) return floorLayoutInflight.get(key);
-  const p = fetchGuestNavLayout(key)
-    .then((l) => {
-      floorLayoutCache.set(key, l);
-      return l;
-    })
-    .finally(() => {
-      floorLayoutInflight.delete(key);
-    });
-  floorLayoutInflight.set(key, p);
-  return p;
+// Nạp sẵn sơ đồ tầng (Admin > Floor Maps & QR Wayfinding) khi kiosk khởi động
+export const preloadFloorMapLayouts = () => {
+  preloadGuestMapConfig().catch(() => {});
 };
 
-export const preloadFloorMapLayouts = (floorIds = ['1', '2', '3', '4', '5', '6', '7', '8']) => {
-  preloadGuideMap().catch(() => {});
-  floorIds.forEach((fid) => {
-    const key = floorLayoutKey(fid);
-    if (key && !floorLayoutCache.has(key)) {
-      loadFloorLayoutCached(key).catch(() => {});
-    }
-  });
-};
-
-const useHotelFloorLayout = (floorId) => {
-  const key = floorId ? floorLayoutKey(floorId) : null;
-  const [layout, setLayout] = useState(() => (key ? floorLayoutCache.get(key) ?? null : null));
-  const [loading, setLoading] = useState(() => Boolean(key && !floorLayoutCache.has(key)));
-  // Đổi tầng: lần vẽ đầu tiên state vẫn là layout tầng trước (effect chạy sau khi vẽ) => ảnh map cũ lóe lên.
-  // Ghi nhớ state thuộc tầng nào; lệch tầng thì đọc thẳng cache / coi như đang tải.
-  const [stateKey, setStateKey] = useState(key);
-  useEffect(() => {
-    setStateKey(key);
-    if (!key) {
-      setLayout(null);
-      setLoading(false);
-      return undefined;
-    }
-    let alive = true;
-    let retryTimer = null;
-    let attempt = 0;
-    const cached = floorLayoutCache.get(key) ?? null;
-    setLayout(cached);
-    setLoading(!floorLayoutCache.has(key));
-    const load = () => loadFloorLayoutCached(key)
-      .then((l) => {
-        if (!alive) return;
-        setLayout(l);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!alive) return;
-        // Lỗi tạm => giữ bản đã nạp (nếu có) và thử lại, không kẹt ở map cũ
-        if (!floorLayoutCache.has(key)) setLayout(null);
-        setLoading(false);
-        attempt += 1;
-        retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
-      });
-    load();
-    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); };
-  }, [key]);
-  if (stateKey !== key) {
-    return key
-      ? { layout: floorLayoutCache.get(key) ?? null, loading: !floorLayoutCache.has(key) }
-      : { layout: null, loading: false };
-  }
-  return { layout, loading };
-};
-
-// Danh sách cấu hình 8 Tầng trong khách sạn
 export const HOTEL_FLOORS = [
   { id: '1', level: 'B2', name: 'Hầm B2 · Bãi Đỗ Xe Ô Tô', image: '/maps/floor_b2.png', width: 1840, height: 1174 },
   { id: '2', level: 'B1', name: 'Hầm B1 · Bãi Xe Máy', image: '/maps/floor_b1.png', width: 1840, height: 1174 },
@@ -729,7 +652,7 @@ const qrTicketCache = new Map();
 
 // Hàm tạo URL chỉ đường di động siêu nhẹ (Standalone 15KB map.html) tối ưu cho quét QR
 // Kèm theo tham số dự phòng &dest= để đảm bảo Alternative Flow luôn đọc được điểm đến
-export const getMobileGuestMapUrl = (destKey, preferredHostIp = null, extra = null) => {
+export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
   const safeDestKey = destKey || 'infinity_pool';
   const { tailscaleIp, lanIp } = getDetectedNetworkHosts();
 
@@ -753,11 +676,7 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null, extra = nu
     resolvedHostIp = lanIp || tailscaleIp;
   }
 
-  // Đường chặng 1 theo vị trí robot (nếu có) cho trang QR vẽ trên layout mới
-  const extraQuery = extra && extra.nm && extra.l1
-    ? `&nm=${encodeURIComponent(extra.nm)}&l1=${encodeURIComponent(extra.l1)}${extra.el ? `&el=${encodeURIComponent(extra.el)}` : ''}${extra.l2 ? `&l2=${encodeURIComponent(extra.l2)}` : ''}`
-    : '';
-  const cacheKey = `${safeDestKey}__${resolvedHostIp}__${extraQuery}`;
+  const cacheKey = `${safeDestKey}__${resolvedHostIp}`;
   const now = Date.now();
   const cached = qrTicketCache.get(cacheKey);
   // Nếu đã tạo vé trong vòng 10 phút thì giữ nguyên mã QR để không bị giật/đổi hình
@@ -780,13 +699,13 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null, extra = nu
       // Sử dụng cổng HTTP 8000 (FastAPI Static Guest Map) khi quét qua Wi-Fi / Tailscale nội bộ:
       // 1. Tránh 100% lỗi cảnh báo chứng chỉ SSL tự ký (basicSsl) trên Safari / Chrome điện thoại
       // 2. Tránh 100% Service Worker cũ ở port 3000 chặn request và đẩy về Trang chủ (/)
-      url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}${extraQuery}`;
+      url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}`;
     } else {
       // Nếu chạy qua domain công khai / Cloudflare Tunnel / Ngrok thì giữ nguyên origin
-      url = `${window.location.origin}/map.html?t=${token}&dest=${encodedDest}${extraQuery}`;
+      url = `${window.location.origin}/map.html?t=${token}&dest=${encodedDest}`;
     }
   } catch {
-    url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}${extraQuery}`;
+    url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}`;
   }
 
   qrTicketCache.set(cacheKey, { url, expiresAt: now + 15 * 60 * 1000 });
@@ -1369,7 +1288,6 @@ export const FloorMap = ({
   onOpenQrModal = null,
   currentStepExternal = null,
   onStepChange = null,
-  onQrExtraChange = null, // báo đường chặng 1 (theo vị trí robot) cho nơi khác tạo mã QR
 }) => {
   const isEn = language === 'English' || language === 'EN';
   // Điểm đến được chọn (hỗ trợ chuyển đổi nhanh trực tiếp giữa các cơ sở vật chất)
@@ -1380,19 +1298,7 @@ export const FloorMap = ({
     setSelectedDestKey(destinationKey);
   }, [destinationKey]);
 
-  const [customMapConfig, setCustomMapConfig] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchGuestMapConfig()
-      .then((cfg) => {
-        if (active) setCustomMapConfig(cfg);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { config: customMapConfig, loading: isMapConfigLoading } = useGuestMapConfig();
 
   const dynamicMap = useMemo(
     () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
@@ -1402,11 +1308,8 @@ export const FloorMap = ({
   // Lấy dữ liệu điểm đến hiện tại theo ngôn ngữ giao tiếp
   const currentDest = useMemo(() => {
     if (dynamicMap.isCustom) {
-      return (
-        dynamicMap.destinations[selectedDestKey] ||
-        Object.values(dynamicMap.destinations)[0] ||
-        getLocalizedDestination(selectedDestKey, isEn)
-      );
+      const dest = dynamicMap.destinations[selectedDestKey] || Object.values(dynamicMap.destinations)[0];
+      return dest ? localizeCustomDestination(dest, isEn) : getLocalizedDestination(selectedDestKey, isEn);
     }
     return getLocalizedDestination(selectedDestKey, isEn);
   }, [dynamicMap, selectedDestKey, isEn]);
@@ -1474,120 +1377,29 @@ export const FloorMap = ({
     dynamicMap.groundFloor ||
     dynamicMap.floors[0];
 
-  // Chặng 1 trên map thật Nav2 đang nạp: vị trí robot từ ROS 2 (/tf + /odom) -> waypoint "Thang máy".
-  // Thiếu map / waypoint / vị trí => physicalLeg1 = null => giữ nguyên map khách sạn như cũ.
-  const { guide: guideMap, loading: isGuideMapLoading } = useGuideMapWithStatus(true);
-  const livePose = useRobotMapPose(Boolean(guideMap));
-  // Không có robot / mất tín hiệu ROS => dùng icon "Vị trí robot (mặc định)" Admin đặt ở sảnh
-  const homePose = useMemo(() => findLayoutRobotHome(guideMap?.navLayout), [guideMap]);
-  // Vị trí ROS nằm ngoài map (vd robot đang chạy map khác / pose cũ) => dùng vị trí mặc định
-  const livePoseOnMap = useMemo(() => {
-    if (!livePose || !guideMap) return null;
-    const c = worldToCell(livePose, guideMap.map);
-    return c.x >= 0 && c.y >= 0 && c.x <= guideMap.map.width && c.y <= guideMap.map.height ? livePose : null;
-  }, [livePose, guideMap]);
-  // Chặng 1: robot -> thang máy gần nhất (tính sẵn, dùng chung cho chặng 2 và link QR).
-  // Không tìm được đường từ vị trí ROS thì thử từ vị trí mặc định ở sảnh.
-  const leg1Pick = useMemo(() => {
-    if (!guideMap) return null;
-    const targets = guideMap.elevators || [guideMap.elevator];
-    for (const pose of [livePoseOnMap, homePose]) {
-      if (!pose) continue;
-      if (!currentDest.isDifferentFloor) return { pose, choice: null };
-      const choice = routeToNearest(guideMap.grid, guideMap.map, pose, targets);
-      if (choice) return { pose, choice };
-    }
-    return null;
-  }, [currentDest.isDifferentFloor, guideMap, livePoseOnMap, homePose]);
-  const robotPose = leg1Pick?.pose || livePoseOnMap || homePose || null;
-  const leg1Choice = leg1Pick?.choice || null;
-  const leg1ElevatorName = leg1Choice?.target?.name || null;
-  const physicalLeg1 = useMemo(() => {
-    if (activeStep !== 1 || !leg1Choice) return null;
-    const best = leg1Choice;
-    const { map } = guideMap;
-    return {
-      map,
-      image: guideMap.image,
-      navLayout: guideMap.navLayout,
-      elevator: best.target,
-      start: best.r.start,
-      goal: best.r.goal,
-      yaw: robotPose.yaw,
-      robot: true,
-      poseIsDefault: Boolean(robotPose.isDefault),
-      goalName: best.target.name,
-      pathString: best.r.pathString,
-      lengthM: best.r.lengthM,
-    };
-  }, [activeStep, leg1Choice, guideMap, robotPose]);
+  // Vị trí robot / thang máy Admin đặt (Floor Maps & QR); chưa cấu hình => toạ độ mặc định của bản đồ cũ
+  const robotPt = (dynamicMap.isCustom && dynamicMap.groundFloor?.robot_coords) || { x: 350, y: 580 };
+  const groundElevatorPt = (dynamicMap.isCustom && dynamicMap.groundFloor?.elevator_coords) || { x: 1715, y: 560 };
+  const destFloor = dynamicMap.floors.find((f) => f.id === currentDest.floorId);
+  const destElevatorPt = (dynamicMap.isCustom && destFloor?.elevator_coords) || { x: 1715, y: 560 };
 
-  // Điểm đến ngay Tầng Trệt (lễ tân, WC sảnh...): robot -> điểm đến trên map Nav2, nếu layout có đặt điểm đó
-  const groundLeg = useMemo(() => {
-    if (currentDest.isDifferentFloor || currentDest.floorId !== '3' || !guideMap || !robotPose) return null;
-    const destObj = findLayoutDestination(guideMap.navLayout, currentDest.id);
-    if (!destObj) return null;
-    const r = routeOnGrid(guideMap.grid, guideMap.map, robotPose, destObj);
-    if (!r) return null;
-    return {
-      ...r, map: guideMap.map, image: guideMap.image, navLayout: guideMap.navLayout,
-      yaw: robotPose.yaw, robot: true, poseIsDefault: Boolean(robotPose.isDefault), goalName: destObj.label || currentDest.name,
-    };
-  }, [currentDest, guideMap, robotPose]);
+  // Danh sách chọn nhanh: điểm đến Admin cấu hình; chưa cấu hình => danh sách tiện ích mặc định
+  const destinationChoices = useMemo(() => {
+    if (!dynamicMap.isCustom) return HOTEL_KEY_FACILITIES;
+    return Object.values(dynamicMap.destinations).map((d) => ({
+      key: d.id, name: d.name, nameEn: d.name, floor: d.floorLevel, floorEn: d.floorLevel,
+    }));
+  }, [dynamicMap]);
 
-  // Chặng 2: thang máy -> điểm đến, trên layout Admin vẽ cho tầng đích (nếu có đủ thang máy + điểm đến)
-  const { layout: destFloorLayout, loading: isDestFloorLoading } = useHotelFloorLayout(currentDest.isDifferentFloor ? currentDest.floorId : null);
-  const floorRoute = useMemo(() => {
-    if (!currentDest.isDifferentFloor || !destFloorLayout) return null;
-    const all = findLayoutElevators(destFloorLayout);
-    const destObj = findLayoutDestination(destFloorLayout, currentDest.id);
-    if (!all.length || !destObj) return null;
-    const map = floorMapFromLayout(destFloorLayout, floorLayoutKey(currentDest.floorId));
-    // Ra từ đúng thang khách đi lên ở chặng 1 (cùng tên); tầng đích không có thang đó => thang gần điểm đến nhất
-    const same = all.filter((e) => e.name === leg1ElevatorName);
-    const elevators = same.length ? same : all;
-    const best = routeFromNearest(rasterizeLayout(destFloorLayout, map), map, elevators, destObj);
-    if (!best) return null;
-    return { ...best.r, map, navLayout: destFloorLayout, robot: false, goalName: destObj.label || currentDest.name, startName: best.target.name };
-  }, [currentDest, destFloorLayout, leg1ElevatorName]);
-  const floorLeg = activeStep === 2 ? floorRoute : null;
-  const guideLeg = physicalLeg1 || groundLeg || floorLeg;
-  const isWaitingFloorLayout = !guideLeg && (
-    activeStep === 1
-      ? isGuideMapLoading
-      : (currentDest.isDifferentFloor ? isDestFloorLoading : isGuideMapLoading)
+  // Chưa nạp xong cấu hình sơ đồ => chờ, không lóe bản đồ mặc định
+  const isWaitingFloorLayout = isMapConfigLoading;
+
+  // Link QR: token 15 phút; trang QR tự đọc sơ đồ từ /api/v1/guest-maps (IP: đã lưu > tên máy > Wi-Fi nội bộ)
+  const qrMapUrl = useMemo(
+    () => getMobileGuestMapUrl(currentDest.id, null),
+    [currentDest.id]
   );
 
-  // Đường xuất phát từ robot cho trang QR: tính không phụ thuộc chặng đang xem trên kiosk
-  const qrExtra = useMemo(() => {
-    if (!guideMap || !robotPose) return null;
-    const nl = guideMap.navLayout;
-    if (!nl || !((nl.walls || []).length || (nl.objects || []).length)) return null; // chưa có layout Tầng Trệt
-    const { map, grid } = guideMap;
-    let r = null;
-    if (currentDest.isDifferentFloor) r = leg1Choice?.r || null;
-    else if (currentDest.floorId === '3') {
-      const target = findLayoutDestination(nl, currentDest.id);
-      r = target ? routeOnGrid(grid, map, robotPose, target) : null;
-    }
-    if (!r) return null;
-    const f = guestFrameFor(map);
-    const pts = r.points.map((p) => cellToFrame(p, f));
-    const l2 = floorRoute ? encodeFramePoints(floorRoute.points.map((p) => cellToFrame(p, guestFrameFor(floorRoute.map)))) : null;
-    return { nm: map.mapId, l1: encodeFramePoints(pts), el: currentDest.isDifferentFloor ? leg1ElevatorName : null, l2 };
-  }, [guideMap, robotPose, currentDest, leg1Choice, leg1ElevatorName, floorRoute]);
-
-  // Link QR kèm đường chặng 1 nếu có.
-  const qrNm = qrExtra?.nm || null;
-  const qrL1 = qrExtra?.l1 || null;
-  const qrEl = qrExtra?.el || null;
-  const qrL2 = qrExtra?.l2 || null;
-  const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(currentDest.id, null, qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
-  }, [currentDest.id, qrNm, qrL1, qrEl, qrL2]);
-  useEffect(() => {
-    onQrExtraChange?.(qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
-  }, [qrNm, qrL1, qrEl, qrL2, onQrExtraChange]);
 
   // Tự động chuyển chặng từ 1 sang 2 sau 10 giây (nếu không có điều phối ngoài) để khách thấy toàn bộ hành trình
   useEffect(() => {
@@ -1672,10 +1484,10 @@ export const FloorMap = ({
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 px-2.5 py-1 border-b border-[#E3DFD5] flex items-center justify-between">
                   <span>{isEn ? 'Select destination' : 'Chọn cơ sở vật chất'}</span>
                   <span className="text-[9px] font-mono text-stone-400">
-                    {HOTEL_KEY_FACILITIES.length} {isEn ? 'PLACES' : 'ĐIỂM ĐẾN'}
+                    {destinationChoices.length} {isEn ? 'PLACES' : 'ĐIỂM ĐẾN'}
                   </span>
                 </div>
-                {HOTEL_KEY_FACILITIES.map((fac) => {
+                {destinationChoices.map((fac) => {
                   const isSelected = fac.key === selectedDestKey;
                   return (
                     <button
@@ -1835,9 +1647,7 @@ export const FloorMap = ({
               transformOrigin: 'center center',
             }}
           >
-            {guideLeg ? (
-              <GuideLegView leg={guideLeg} />
-            ) : isWaitingFloorLayout ? (
+            {isWaitingFloorLayout ? (
               <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 bg-[#FAF8F5] text-stone-600 select-none">
                 <div className="w-7 h-7 rounded-full border-2 border-stone-300 border-t-stone-800 animate-spin" />
                 <span className="text-xs font-semibold tracking-wide">
@@ -1892,12 +1702,12 @@ export const FloorMap = ({
                     className="animate-routeDash"
                   />
                   {/* Điểm xuất phát tĩnh (Chấm xanh nhạt tinh gọn) */}
-                  <g transform="translate(350, 580)">
+                  <g transform={`translate(${robotPt.x}, ${robotPt.y})`}>
                     <circle r="14" fill="#38BDF8" opacity="0.25" />
                     <circle r="8" fill="#0EA5E9" stroke="#ffffff" strokeWidth="2.5" />
                   </g>
                   {/* Điểm thang máy đích chặng 1 */}
-                  <g transform="translate(1715, 560)">
+                  <g transform={`translate(${groundElevatorPt.x}, ${groundElevatorPt.y})`}>
                     <circle r="14" fill="#38BDF8" opacity="0.25" />
                     <circle r="8" fill="#38BDF8" stroke="#ffffff" strokeWidth="2.5" />
                   </g>
@@ -1929,12 +1739,12 @@ export const FloorMap = ({
                   />
                   {/* Điểm xuất phát chặng 2: chấm xanh nhạt tinh gọn */}
                   {currentDest.isDifferentFloor ? (
-                    <g transform="translate(1715, 560)">
+                    <g transform={`translate(${destElevatorPt.x}, ${destElevatorPt.y})`}>
                       <circle r="14" fill="#38BDF8" opacity="0.25" />
                       <circle r="8" fill="#0EA5E9" stroke="#ffffff" strokeWidth="2.5" />
                     </g>
                   ) : (
-                    <g transform="translate(350, 580)">
+                    <g transform={`translate(${robotPt.x}, ${robotPt.y})`}>
                       <circle r="14" fill="#38BDF8" opacity="0.25" />
                       <circle r="8" fill="#0EA5E9" stroke="#ffffff" strokeWidth="2.5" />
                     </g>
@@ -2031,85 +1841,3 @@ export const FloorMap = ({
   );
 };
 
-/** Khung nhìn (đơn vị ô map) bao layout / vùng đã quét + robot + đích. */
-const leg1ViewBox = (leg) => {
-  const { map, navLayout, image, start, goal } = leg;
-  const xs = [start.x, goal.x];
-  const ys = [start.y, goal.y];
-  const hasLayout = navLayout && ((navLayout.walls || []).length || (navLayout.objects || []).length);
-  if (hasLayout) {
-    for (const w of navLayout.walls || []) for (const [x, y] of w.points) { const c = metersToCell(x, y, map); xs.push(c.x); ys.push(c.y); }
-    for (const o of navLayout.objects || []) {
-      const c = metersToCell(o.x, o.y, map);
-      const r = Math.max(o.w, o.h) / map.resolution / 2;
-      xs.push(c.x - r, c.x + r); ys.push(c.y - r, c.y + r);
-    }
-  } else if (image?.bbox) {
-    xs.push(image.bbox.x, image.bbox.x + image.bbox.w); ys.push(image.bbox.y, image.bbox.y + image.bbox.h);
-  } else {
-    xs.push(0, map.width); ys.push(0, map.height);
-  }
-  const pad = Math.max(map.width, map.height) * 0.06;
-  const x0 = Math.min(...xs) - pad;
-  const y0 = Math.min(...ys) - pad;
-  return { x: x0, y: y0, w: Math.max(...xs) + pad - x0, h: Math.max(...ys) + pad - y0, hasLayout };
-};
-
-/**
- * Khung chỉ đường trên layout Admin vẽ / map Nav2:
- *  - robot=true : xuất phát từ vị trí thật của robot (chặng 1, điểm đến ở Tầng Trệt)
- *  - robot=false: xuất phát từ thang máy của tầng đích (chặng 2)
- */
-const GuideLegView = ({ leg }) => {
-  const { map, image, navLayout, start, goal, yaw, pathString, lengthM, robot, goalName, startName } = leg;
-  const vb = leg1ViewBox(leg);
-  const u = Math.max(vb.w, vb.h) / 100; // đơn vị nét theo khung nhìn
-  const pill = (x, y, text, color) => {
-    const fs = u * 2.6;
-    const w = text.length * fs * 0.56 + fs * 1.4;
-    return (
-      <g transform={`translate(${x}, ${y})`}>
-        <rect x={-w / 2} y={-fs * 0.95} width={w} height={fs * 1.9} rx={fs * 0.95} fill="#FFFFFF" stroke={color} strokeWidth={u * 0.35} />
-        <text textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight="800" fill={color}>{text}</text>
-      </g>
-    );
-  };
-  const head = robot ? { x: start.x + Math.cos(yaw) * u * 4.5, y: start.y - Math.sin(yaw) * u * 4.5 } : null;
-  // Nhãn đích: nếu layout đã ghi tên ngay dưới icon thì không lặp lại
-  const goalHasLabel = vb.hasLayout && (navLayout.objects || []).some((o) => o.label && Math.hypot(metersToCell(o.x, o.y, map).x - goal.x, metersToCell(o.x, o.y, map).y - goal.y) < 1);
-  return (
-    <div className="w-full h-full relative" style={{ background: NAV_THEME.floor }}>
-      <svg viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="xMidYMid meet">
-        {vb.hasLayout ? (
-          <NavLayoutLayer layout={navLayout} map={map} />
-        ) : (
-          image && <image href={image.url} x={image.bbox.x} y={image.bbox.y} width={image.bbox.w} height={image.bbox.h} />
-        )}
-        <path d={pathString} fill="none" stroke="#7DD3FC" strokeWidth={u * 2.6} strokeLinecap="round" strokeLinejoin="round" opacity="0.35" />
-        <path d={pathString} fill="none" stroke="#0EA5E9" strokeWidth={u * 1.2} strokeLinecap="round" strokeLinejoin="round"
-          strokeDasharray={`${u * 2.6} ${u * 1.8}`} className="animate-routeDash" />
-        {/* Đích */}
-        <circle cx={goal.x} cy={goal.y} r={u * 3.2} fill="#38BDF8" opacity="0.22" />
-        <circle cx={goal.x} cy={goal.y} r={u * 1.7} fill="#0EA5E9" stroke="#fff" strokeWidth={u * 0.6} />
-        {!goalHasLabel && pill(goal.x, goal.y - u * 5.5, goalName, '#0369A1')}
-        {/* Xuất phát */}
-        {robot ? (
-          <>
-            <circle cx={start.x} cy={start.y} r={u * 4.2} fill="#0EA5E9" opacity="0.16" className="animate-pulse" />
-            <line x1={start.x} y1={start.y} x2={head.x} y2={head.y} stroke="#0369A1" strokeWidth={u * 1} strokeLinecap="round" />
-            <circle cx={start.x} cy={start.y} r={u * 2} fill="#0369A1" stroke="#fff" strokeWidth={u * 0.7} />
-            {pill(start.x, start.y + u * 6.5, 'Bạn đang ở đây', '#0369A1')}
-          </>
-        ) : (
-          <>
-            <circle cx={start.x} cy={start.y} r={u * 3} fill="#38BDF8" opacity="0.25" />
-            <circle cx={start.x} cy={start.y} r={u * 1.6} fill="#0EA5E9" stroke="#fff" strokeWidth={u * 0.6} />
-          </>
-        )}
-      </svg>
-      <div className="absolute bottom-2 left-2 text-[10px] font-semibold text-stone-600 bg-white/90 border border-[#E3DFD5] rounded-full px-2 py-0.5">
-        {robot ? `${leg.poseIsDefault ? 'Vị trí đứng mặc định của robot' : 'Vị trí thật của robot'} · ~${lengthM.toFixed(1)} m tới ${goalName}` : `Từ ${startName} · ~${lengthM.toFixed(0)} m tới ${goalName}`}
-      </div>
-    </div>
-  );
-};

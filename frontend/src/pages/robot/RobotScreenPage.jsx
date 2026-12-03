@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
 import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi, preloadFloorMapLayouts } from '../../components/robot/FloorMap';
-import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
+import { buildDynamicMapData, useGuestMapConfig, matchCustomDestination, localizeCustomDestination } from '../../services/guestMapApi';
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Star, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
@@ -176,32 +176,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, []);
 
   // Giữ mã QR URL cố định để không bị giật ma trận khi đồng hồ 8s đếm ngược re-render
-  // Đường chặng 1 theo vị trí robot do FloorMap tính (null nếu chưa có layout Tầng Trệt / vị trí robot)
-  const [qrLegExtra, setQrLegExtra] = useState(null);
   const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(navigationDestinationKey, null, qrLegExtra);
-  }, [navigationDestinationKey, qrLegExtra]);
+    return getMobileGuestMapUrl(navigationDestinationKey, null);
+  }, [navigationDestinationKey]);
 
-  const [customMapConfig, setCustomMapConfig] = useState(null);
-  useEffect(() => {
-    let active = true;
-    fetchGuestMapConfig()
-      .then((cfg) => {
-        if (active) setCustomMapConfig(cfg);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { config: customMapConfig } = useGuestMapConfig();
 
   const dynamicMapData = useMemo(
     () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
     [customMapConfig]
   );
 
+  // Admin đã cấu hình sơ đồ => chỉ các điểm đến đó mới mở chỉ đường (điểm Admin xoá không mở map sai)
   const allAvailableDestinations = useMemo(
-    () => ({ ...HOTEL_DESTINATIONS, ...(dynamicMapData?.destinations || {}) }),
+    () => (dynamicMapData?.isCustom ? dynamicMapData.destinations : HOTEL_DESTINATIONS),
     [dynamicMapData]
   );
 
@@ -2089,7 +2077,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const isAnsweringRoomForStatus = isWaitingRoomForStatusQueryRef.current || isRoomPickerOpenRef.current;
     const shouldBlockRouteGuidance = isStatusQueryPrompt || isAnsweringRoomForStatus;
 
-    const fastDestKey = shouldBlockRouteGuidance ? null : detectDestinationPoi(query, activeRoomNumber);
+    // Ưu tiên tên điểm đến Admin cấu hình (Floor Maps & QR), sau đó mới tới bộ nhận diện mặc định
+    const fastDestKey = shouldBlockRouteGuidance
+      ? null
+      : (matchCustomDestination(query, customMapConfig) || detectDestinationPoi(query, activeRoomNumber));
     // Chờ backend phản hồi để mở RT-05 đồng thời với câu nói hướng dẫn (không hiện map rỗng im lặng)
     setCurrentState('RT-04');
 
@@ -2497,9 +2488,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }
 
           const isEn = (langCode === 'en-US' || detectedLang === 'English');
-          const destObj =
-            (dynamicMapData?.isCustom && dynamicMapData.destinations?.[navTargetKey]) ||
-            getLocalizedDestination(navTargetKey, isEn);
+          const customDest = dynamicMapData?.isCustom ? dynamicMapData.destinations?.[navTargetKey] : null;
+          // Điểm đến Admin cấu hình: lời chỉ đường sinh từ đường vẽ (có bản tiếng Anh)
+          const destObj = customDest
+            ? localizeCustomDestination(customDest, isEn)
+            : getLocalizedDestination(navTargetKey, isEn);
           const cleanStep1 = (destObj.step1Text || '').replace(/^(?:Chặng 1|Step 1):\s*/i, '').replace(/[.]+$/, '').trim();
           const cleanStep2 = (destObj.step2Text || '').replace(/^(?:Chặng 2|Step 2):\s*/i, '').replace(/[.]+$/, '').trim();
 
@@ -4190,7 +4183,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           ) : currentState === 'RT-05' ? (
             (() => {
               const isEnMap = language === 'English';
-              const localizedNavDest = getLocalizedDestination(navigationDestinationKey, isEnMap);
+              // Điểm đến Admin cấu hình => cùng lời chỉ đường robot đang đọc (không rơi về dữ liệu mặc định)
+              const customNavDest = dynamicMapData?.isCustom ? dynamicMapData.destinations?.[navigationDestinationKey] : null;
+              const localizedNavDest = customNavDest
+                ? localizeCustomDestination(customNavDest, isEnMap)
+                : getLocalizedDestination(navigationDestinationKey, isEnMap);
               return (
                 <div className="w-full flex justify-between items-center gap-8 animate-fadeIn">
                   {/* Left: 2D Floor Map with Google Maps style indoor wayfinding */}
@@ -4205,7 +4202,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     onOpenQrModal={handleOpenQrModalManual}
                     currentStepExternal={navigationStep}
                     onStepChange={setNavigationStep}
-                    onQrExtraChange={setQrLegExtra}
                     defaultZoom={1.0}
                   />
 
@@ -4638,13 +4634,22 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         language={language}
         onClose={() => setIsFacilitiesModalOpen(false)}
         onNavigateToDestination={(destKey) => {
+          const isEn = languageRef.current === 'English' || language === 'English';
+          // Admin đã cấu hình sơ đồ nhưng chưa có điểm này => không mở bản đồ của điểm khác
+          if (!allAvailableDestinations[destKey]) {
+            const missingMsg = isEn
+              ? 'This place is not on the wayfinding map yet. Please ask the Front Desk for directions.'
+              : 'Dạ địa điểm này chưa có trên sơ đồ chỉ đường. Quý khách vui lòng hỏi quầy Lễ tân để được hướng dẫn nhé ạ.';
+            setAiResponseText(missingMsg);
+            speak(missingMsg, isEn ? 'en-US' : 'vi-VN');
+            return;
+          }
           setIsFacilitiesModalOpen(false);
           setNavigationDestinationKey(destKey);
           setCurrentState('RT-05');
           setIsAutoQrModalOpen(false);
           setQrCountdown(null);
-          const isEn = languageRef.current === 'English' || language === 'English';
-          const destObj = getLocalizedDestination(destKey, isEn);
+          const destObj = (dynamicMapData?.isCustom && dynamicMapData.destinations[destKey]) || getLocalizedDestination(destKey, isEn);
           const destName = destObj?.name || (isEn ? 'your destination' : 'tiện ích');
           const msg = isEn
             ? `Here is the route to ${destName}. You can view the map or scan the QR code on the screen.`

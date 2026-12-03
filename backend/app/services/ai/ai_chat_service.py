@@ -20,6 +20,7 @@ from app.services.ai.ai_ticket_service import (
 )
 from app.services.ai.concierge_graph import concierge_graph
 from app.services.ai.concierge_router_nodes import ensure_followup_question
+from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.session_manager import (
     extract_room_number,
@@ -55,8 +56,6 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     6. Nhận diện điểm đến POI cho bản đồ tương tác.
     """
     sid = request.session_id or "default_session"
-    knowledge_revision = get_knowledge_revision()
-    await session_manager.validate_room_session(db, sid)
 
     # Cập nhật số phòng nếu truyền trực tiếp hoặc bóc tách từ câu nói
     extracted_from_prompt = extract_room_number(request.prompt)
@@ -73,6 +72,12 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     )
     request = request.model_copy(update={"language": cur_lang_name})
     session_manager.set_language(sid, cur_lang_name)
+    information = await guest_information_reply(request, sid, cur_lang_name, cur_lang_code)
+    if information:
+        return information
+    await session_manager.validate_room_session(db, sid)
+    current_room = session_manager.get_room_number(sid)
+    knowledge_revision = get_knowledge_revision()
 
     # 0. REDIS CLOUD FAST AI CACHE CHECK (< 5ms)
     # Bỏ qua Redis Cache nếu:

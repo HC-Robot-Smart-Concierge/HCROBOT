@@ -1,5 +1,66 @@
 [
   {
+    "id": "scn-room-service-overview",
+    "title": "Tổng quan dịch vụ phòng",
+    "match_keywords": [
+      "^(?:da )?(?:(?:cho (?:toi |minh |em )?hoi|cho toi biet|xin hoi) )?(?:dich vu (?:buong )?phong(?: (?:cua khach san|ben minh|o day))? (?:co (?:nhung )?(?:dich vu )?gi|gom (?:nhung )?gi|bao gom (?:nhung )?gi|cung cap gi|la gi)|(?:khach san |ben minh )?co (?:nhung )?dich vu (?:gi (?:tai|trong) phong|phong gi|phong khong))(?: (?:vay|the|a|o day)){0,2}$",
+      "^(?:(?:what|which) (?:in room|room service) (?:amenities|options|services) (?:are available|do you (?:offer|have))|what (?:is (?:available|included) (?:with|in|on) room service|does room service (?:offer|include)|(?:do you (?:offer|have)|can i get) (?:for |through |from )?room service|room services? (?:do you offer|are available))|do you (?:offer|have) room service)(?: please)?$"
+    ],
+    "response_vi": "Dạ, quý khách có thể yêu cầu thêm khăn tắm, chăn gối, dọn phòng, giặt ủi hoặc massage tại phòng. Nếu muốn xem từng mục và giá, quý khách có thể nói “Menu dịch vụ phòng” ạ.",
+    "response_en": "We offer extra towels and bedding, housekeeping, laundry, and in-room massage. Say “Open room service” to see the available options and prices.",
+    "category": "faq",
+    "match_type": "regex",
+    "action_type": "none",
+    "action_payload": {},
+    "is_fast_path": true,
+    "is_active": true,
+    "is_system": true,
+    "is_custom_edited": false,
+    "priority": 96
+  },
+  {
+    "id": "scn-aurora-address",
+    "title": "Địa chỉ khách sạn AURORA",
+    "match_keywords": [
+      "^(?:da )?(?:(?:cho toi (?:hoi|biet)|xin hoi) )?(?:(?:(?:dia chi|vi tri) (?:cua )?(?:khach san(?: aurora(?: grand)?)?|aurora(?: grand)?)(?: la gi| o dau)?|(?:khach san(?: aurora(?: grand)?)?|aurora(?: grand)?) (?:o dau|nam o dau|dia chi la gi))|(?:what (?:is )?(?:(?:the )?(?:hotel|aurora(?: grand)? hotel)(?: s)? address|your address)|where is (?:the hotel|aurora(?: grand)? hotel)|(?:hotel|aurora hotel) address))(?: (?:a|please))?$"
+    ],
+    "response_vi": "Dạ, khách sạn AURORA ở số 5 đường Trường Sa, phường Ngũ Hành Sơn, thành phố Đà Nẵng, gần bãi biển Non Nước ạ.",
+    "response_en": "AURORA Hotel is at 5 Truong Sa Street, Ngu Hanh Son Ward, Da Nang, Vietnam, near Non Nuoc Beach.",
+    "category": "faq",
+    "match_type": "regex",
+    "action_type": "none",
+    "action_payload": {},
+    "is_fast_path": true,
+    "is_active": true,
+    "is_system": true,
+    "is_custom_edited": false,
+    "priority": 96
+  },
+  {
+    "id": "scn-beach-nonnuoc",
+    "title": "Gợi ý đi biển và bãi biển Non Nước",
+    "match_keywords": [
+      "^(?:da )?(?:(?:toi|minh|chung toi|bon toi|em) )?(?:(?:muon|dinh|can) )?(?:di bien|di tam bien|tam bien|di (?:bai )?bien non nuoc|(?:bai )?bien non nuoc(?: o dau)?|(?:bai )?bien(?: gan day| gan nhat| nao dep| nao gan nhat)|duong ra bien|chi duong ra bien|goi y (?:bai )?bien|gan (?:day|khach san) co bai bien nao|co bai bien nao gan (?:day|khach san)(?: khong)?)(?: (?:gan day|gan khach san|a|voi|nhe|o dau)){0,2}$",
+      "^(?:(?:i|we) (?:want|would like) to )?(?:go to (?:the|a|non nuoc) beach|go swimming in the sea|(?:non nuoc|nearest|closest) beach|swimming in the sea|(?:the )?beach|where is the (?:nearest|closest) beach|how (?:do|can) (?:i|we) (?:get|go) to the beach|(?:a )?beach (?:nearby|near the hotel)|recommend (?:a )?(?:nearby )?beach)(?: please)?$"
+    ],
+    "response_vi": "Dạ, em gợi ý bãi biển Non Nước ngay khu vực khách sạn. Đây là lựa chọn gần để đi dạo ven biển. Quý khách có muốn em hỗ trợ đặt taxi đến Non Nước không ạ?",
+    "response_en": "I recommend Non Nuoc Beach, near the hotel, for a walk by the sea. Would you like me to help arrange a taxi to Non Nuoc Beach?",
+    "category": "faq",
+    "match_type": "regex",
+    "action_type": "none",
+    "action_payload": {
+      "taxi_offer_destination": {
+        "vi": "Bãi biển Non Nước",
+        "en": "Non Nuoc Beach"
+      }
+    },
+    "is_fast_path": true,
+    "is_active": true,
+    "is_system": true,
+    "is_custom_edited": false,
+    "priority": 96
+  },
+  {
     "id": "scn-switch-to-english",
     "title": "Chuyển Đổi Ngôn Ngữ Sang Tiếng Anh (Switch Language to English)",
     "category": "language",
@@ -1462,8 +1523,8 @@
       "visit hoi an"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ Phố cổ Hội An cách khách sạn 28 km, khoảng 35 phút đi xe. Thời điểm dạo phố cổ đẹp nhất là từ 16:30 khi phố bắt đầu thắp đèn lồng rực rỡ và thả hoa đăng trên sông Hoài ạ!",
-    "response_en": "The UNESCO World Heritage site of Hoi An Ancient Town is 28 km south, about 35 minutes by car. The best time to visit is around 4:30 PM when enchanting colorful lanterns light up the streets and river!",
+    "response_vi": "Dạ, phố cổ Hội An nằm về phía nam khách sạn. Quý khách có thể dạo phố đi bộ và ghé Chùa Cầu, sau đó ngắm đèn lồng bên sông Hoài ạ.",
+    "response_en": "Hoi An Ancient Town is south of the hotel. Visit the pedestrian streets and Japanese Covered Bridge, then enjoy the lanterns by the Hoai River.",
     "action_type": "none",
     "action_payload": {
       "eye_expression": "happy"
@@ -1682,8 +1743,8 @@
       "son tra night market"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ Chợ đêm Sơn Trà hoạt động từ 18:00 đến 23:00 cạnh Cầu Rồng với hàng trăm gian hàng ẩm thực đường phố và đồ lưu niệm. Vào ban ngày, Quý khách có thể ghé Chợ Hàn nổi tiếng cách 7 phút để mua đặc sản làm quà ạ!",
-    "response_en": "Son Tra Night Market near the Dragon Bridge operates nightly from 6:00 PM to 11:00 PM featuring lively street food and souvenirs. For daytime shopping, the famous Han Market is just 7 minutes away!",
+    "response_vi": "Dạ, chợ đêm Sơn Trà gần đầu phía đông Cầu Rồng, có đồ ăn đường phố và quà lưu niệm. Nếu muốn mua đặc sản ban ngày, quý khách có thể ghé Chợ Hàn hoặc Chợ Cồn ạ.",
+    "response_en": "Son Tra Night Market near the east end of Dragon Bridge offers street food and souvenirs. For daytime shopping, try Han Market or Con Market.",
     "action_type": "none",
     "action_payload": {
       "eye_expression": "happy"
@@ -1851,29 +1912,19 @@
     "title": "Bãi biển Mỹ Khê (My Khe Beach)",
     "category": "faq",
     "match_keywords": [
-      "bãi biển",
-      "đi biển",
-      "tắm biển",
-      "biển mỹ khê",
-      "bãi biển mỹ khê",
-      "đường ra biển",
-      "bai bien",
-      "di bien",
-      "tam bien",
-      "bien my khe",
-      "bai bien my khe",
-      "beach",
-      "my khe beach",
-      "nearest beach",
-      "how to get to beach",
-      "swimming in the sea"
+      "^(?:da )?(?:(?:toi|chung toi) )?(?:(?:muon|dinh) )?(?:(?:di|den|tham|chi duong den|chi duong toi|goi y) )?(?:bai bien |bien )?my khe(?: (?:o dau|the nao|a|nhe))?$",
+      "^(?:(?:i|we) (?:want|would like) to )?(?:(?:go to|visit|directions to|how do i get to|where is|tell me about) )?my khe(?: beach)?(?: please)?$"
     ],
-    "match_type": "keyword",
-    "response_vi": "Dạ bãi biển Mỹ Khê - một trong những bãi biển đẹp nhất hành tinh chỉ cách khách sạn khoảng 5 phút tản bộ. Khách sạn có khăn tắm biển miễn phí tại sảnh để quý khách mang theo tắm biển ạ!",
-    "response_en": "The world-famous My Khe Beach is just a leisurely 5-minute stroll from our hotel. Complimentary beach towels are available at the concierge desk for your seaside relaxation!",
+    "match_type": "regex",
+    "response_vi": "Dạ, biển Mỹ Khê ở phía bắc khách sạn, hợp nếu quý khách muốn đi dạo và ăn uống ở khu ven biển. Quý khách có muốn em hỗ trợ đặt taxi đến Mỹ Khê không ạ?",
+    "response_en": "My Khe Beach is north of the hotel and is a good choice for a waterfront walk and places to eat. Would you like me to help arrange a taxi to My Khe Beach?",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "look_around"
+      "eye_expression": "look_around",
+      "taxi_offer_destination": {
+        "vi": "Bãi biển Mỹ Khê",
+        "en": "My Khe Beach"
+      }
     },
     "is_fast_path": true,
     "is_active": true,
@@ -1899,8 +1950,8 @@
       "monkey mountain"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ Bán đảo Sơn Trà và Chùa Linh Ứng với tượng Phật Bà Quan Âm cao 67 mét nhìn ra biển Đông cách khách sạn 15 phút. Nơi đây có không khí trong lành, cảnh biển tuyệt mỹ và đàn voọc chà vá chân nâu quý hiếm ạ!",
-    "response_en": "The lush Son Tra Peninsula and Linh Ung Pagoda, home to the magnificent 67-meter Lady Buddha overlooking the ocean, are just 15 minutes away. It is also home to rare red-shanked douc langurs!",
+    "response_vi": "Dạ, bán đảo Sơn Trà nằm về phía bắc. Chùa Linh Ứng có tượng Quan Âm nhìn ra biển, là điểm dừng đẹp nếu quý khách muốn ngắm cảnh ạ.",
+    "response_en": "Son Tra Peninsula is north of the hotel. Linh Ung Pagoda and its Lady Buddha statue are a good stop for coastal views.",
     "action_type": "none",
     "action_payload": {
       "eye_expression": "look_around"
@@ -2430,8 +2481,8 @@
       "huyen khong cave"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ quần thể danh thắng Ngũ Hành Sơn với các hang động huyền bí và chùa cổ nằm trên trục đường đi Hội An, cách khách sạn chỉ 10 phút. Quý khách nên ghé thăm Động Huyền Không và Chùa Linh Ứng non nước ạ!",
-    "response_en": "The mystical Marble Mountains featuring ancient caves and historic pagodas are just 10 minutes away on the coastal road to Hoi An. Don't miss the spectacular Huyen Khong Cave and panoramic peaks!",
+    "response_vi": "Dạ, danh thắng Ngũ Hành Sơn ở gần khách sạn, có chùa Tam Thai và động Huyền Không. Quý khách có thể kết hợp với chuyến đi biển Non Nước ạ.",
+    "response_en": "The nearby Marble Mountains have historic pagodas and Huyen Khong Cave. You can combine a visit with an outing to Non Nuoc Beach.",
     "action_type": "none",
     "action_payload": {
       "eye_expression": "look_around"

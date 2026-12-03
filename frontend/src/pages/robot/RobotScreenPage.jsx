@@ -242,6 +242,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [taxiModalInitialMode, setTaxiModalInitialMode] = useState('self_booking');
   const [taxiVoiceInput, setTaxiVoiceInput] = useState('');
   const taxiRequestContextRef = useRef('');
+  const taxiDestinationRef = useRef(null);
+  const taxiOfferExpiresAtRef = useRef(0);
   const [taxiInitialRequest, setTaxiInitialRequest] = useState('');
   const [menuVoiceInput, setMenuVoiceInput] = useState(null);
   const [menuVoiceReply, setMenuVoiceReply] = useState('');
@@ -1917,6 +1919,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     stopListening();
     resetTranscript();
     setAiResponseText('');
+    setCurrentState('RT-02');
     setTaxiModalInitialMode('concierge_booking');
     setIsTaxiModalOpen(true);
     isTaxiModalOpenRef.current = true;
@@ -1966,14 +1969,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, [language, speak, setTaxiFlowStage]);
 
   // Kích hoạt luồng đặt xe taxi: kiểm tra session phòng, nếu chưa có thì hỏi số phòng qua giọng nói (KHÔNG hiện popup chọn phòng), nếu có rồi thì nói 2 option
-  const handleTriggerTaxiBooking = useCallback((specifiedRoom = null, requestText = '') => {
+  const handleTriggerTaxiBooking = useCallback((specifiedRoom = null, requestText = '', destination = null) => {
     taxiRequestContextRef.current = requestText;
+    taxiDestinationRef.current = destination;
     clearEmotionAssistance();
     const requested = typeof specifiedRoom === 'string' ? specifiedRoom.trim() : '';
     const cleanAuthRoom = authenticatedRoom ? String(authenticatedRoom).trim() : '';
     const currentRoom = requested || cleanAuthRoom;
     if (cleanAuthRoom) {
       if (!requested || requested === cleanAuthRoom) {
+        if (destination) {
+          handleSelectTaxiConciergeBooking();
+          return;
+        }
         // Đã trong session: không hỏi lại mã PIN, Robot thông báo 2 option bằng giọng nói
         setIsFoodMenuOpen(false);
         setIsRoomServiceMenuOpen(false);
@@ -2028,7 +2036,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setAiResponseText('');
     setCurrentState('RT-02');
     speak(msg, isEn ? 'en-US' : 'vi-VN');
-  }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance]);
+  }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance, handleSelectTaxiConciergeBooking]);
 
   const escort = useRobotEscort(isRobot && !phoneCameraTest, sessionId, (message, en) => {
     setAiResponseText(message);
@@ -2250,6 +2258,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     // Xử lý đóng bản đồ chỉ đường RT-05 / Modal QR bằng giọng nói khi khách nói "ok tôi đã nhớ" / "cảm ơn"
     const isConversationEnd = isNoFurtherHelpOrThankYou(query);
+    const awaitingTaxiConfirmation = Date.now() < taxiOfferExpiresAtRef.current;
+    taxiOfferExpiresAtRef.current = 0;
     if (!isConversationEnd && (currentState === 'RT-05' || isAutoQrModalOpen || isAutoQrModalOpenRef.current)) {
       const isDismissDirectionsPhrase = [
         'đã nhớ', 'nhớ rồi', 'tôi nhớ', 'ok tôi', 'hiểu rồi', 'tôi hiểu',
@@ -2284,7 +2294,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
 
     // End the conversational turn only when the guest explicitly says they are done.
-    if (!isWorkflowGuestTalking && isConversationEnd) {
+    if (!isWorkflowGuestTalking && isConversationEnd && !awaitingTaxiConfirmation) {
       clearRouteGuidanceTimers();
 
       setIsAutoQrModalOpen(false);
@@ -2365,7 +2375,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
 
     try {
-      if (canOfferEscort) {
+      if (canOfferEscort && !awaitingTaxiConfirmation) {
         const guidance = await escort.consume(query, {
           en: isEnQuery, hotelDestination: HOTEL_DESTINATIONS[fastDestKey], signal: chatSignal,
         });
@@ -2484,6 +2494,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         const langCode = chatRes.lang_code || (detectedLang === 'English' ? 'en-US' : 'vi-VN');
         const isEnResp = langCode === 'en-US' || detectedLang === 'English';
         let replyText = chatRes.response || 'Dạ, tôi đã ghi nhận yêu cầu của quý khách.';
+        if (chatRes.await_taxi_confirmation) taxiOfferExpiresAtRef.current = Date.now() + 90_000;
         if (chatRes.require_room_pin && !chatRes.missing_room_number) {
           const pinPrompt = getRoomPinPrompt(chatRes.target_room_number, isEnResp);
           if (replyText !== pinPrompt) {
@@ -2577,7 +2588,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }
           stopListening();
           resetTranscript();
-          handleTriggerTaxiBooking(roomArg, query);
+          handleTriggerTaxiBooking(roomArg, query, chatRes.taxi_destination);
         };
 
         // Tự động mở modal xác thực mã PIN phòng nếu yêu cầu từ AI Backend
@@ -2689,7 +2700,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         // ĐỒNG BỘ BẢN ĐỒ KHI RAG BACKEND PHÁT HIỆN YÊU CẦU CHỈ ĐƯỜNG (destination_key)
         const isStatusInquiry = isStatusAction || isStatusQueryPrompt || isWaitingRoomForStatusQueryRef.current;
-        const isServiceAction = blocksVoiceWayfinding(chatRes);
+        const isServiceAction = blocksVoiceWayfinding(chatRes) || chatRes.model_used === 'guest_information_fast_path';
 
         const isInvalidRoomReply = /không có phòng|does not have room|không tồn tại/i.test(replyText);
         const isRoomDirectionQuery = !isInvalidRoomReply && !isStatusInquiry && !isServiceAction && !isOrderIntent && ['phòng', 'room', 'lên phòng', 'về phòng', 'đến phòng', 'tìm phòng'].some(k => lowerQuery.includes(k));
@@ -3012,7 +3023,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }, hasAudio ? 1500 : 0);
 
         const speechStartTimestamp = Date.now();
-        const shouldAwaitFollowUp = wasRequestCompleted || hasFollowUpPromptText(replyText);
+        const shouldAwaitFollowUp = chatRes.await_taxi_confirmation || wasRequestCompleted || hasFollowUpPromptText(replyText);
         const listenForFollowUp = () => {
           setTimeout(() => {
             if (currentChatId !== activeChatRequestIdRef.current) return;
@@ -3234,6 +3245,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     // Nếu hành động trước đó là đặt taxi:
     if (['book_taxi', 'taxi', 'taxi_booking'].includes(pinModalAction)) {
+      if (taxiDestinationRef.current) {
+        handleSelectTaxiConciergeBooking();
+        return;
+      }
       setIsFoodMenuOpen(false);
       setIsRoomServiceMenuOpen(false);
       setIsTaxiModalOpen(false);
@@ -3301,7 +3316,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       ? `${baseMsg} Do you need any further assistance?`
       : `${baseMsg} Quý khách có cần Rora hỗ trợ thêm gì nữa không ạ?`;
     triggerFollowUpPrompt(finalMsg, isEn);
-  }, [language, pinModalRoomNumber, pinModalAction, pinModalItems, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted]);
+  }, [language, pinModalRoomNumber, pinModalAction, pinModalItems, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted, handleSelectTaxiConciergeBooking]);
 
   const handlePinNotCheckedIn = useCallback((info) => {
     const isEn = languageRef.current === 'English';
@@ -5220,6 +5235,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onClose={handleCloseTaxiModal}
         initialMode={taxiModalInitialMode}
         initialRequest={taxiInitialRequest}
+        destination={taxiDestinationRef.current}
         language={language}
         activeRoomNumber={authenticatedRoom}
         lastVoiceTranscript={taxiVoiceInput}

@@ -37,6 +37,7 @@ async def lifespan(app: FastAPI):
         from app.core.database import AsyncSessionLocal
         from app.repositories.support_request_repository import ensure_taxi_catalog_entities
         from app.services.ai.scenario_service import scenario_service
+        from app.services.ai.guest_information import warm_up_guest_information_audio
         from app.services.ai.tts_service import tts_service
         from app.services.rag.room_sync_service import sync_rooms_with_rag
         from app.services.rag.facility_ads_sync import (
@@ -51,6 +52,7 @@ async def lifespan(app: FastAPI):
             await seed_default_facility_ads_if_empty(db_session)
             await sync_facility_ads_to_rag(db_session)
         asyncio.create_task(tts_service.warm_up_common_phrases())
+        asyncio.create_task(warm_up_guest_information_audio())
     except Exception as e:
         logger.warning(f"[WARN] Could not auto-initialize DB on startup (is PostgreSQL running?): {e}")
 

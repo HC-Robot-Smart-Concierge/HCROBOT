@@ -20,6 +20,7 @@ from app.services.ai.ai_ticket_service import (
 )
 from app.services.ai.concierge_graph import intent_router_node, retrieval_node, service_fsm_node
 from app.services.ai.concierge_router_nodes import ensure_followup_question
+from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.session_manager import (
     extract_room_number,
@@ -135,8 +136,6 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
     """
     try:
         sid = request.session_id or "default_session"
-        async with AsyncSessionLocal() as db:
-            await session_manager.validate_room_session(db, sid)
         extracted_from_prompt = extract_room_number(request.prompt)
         if request.room_number:
             session_manager.set_room_number(sid, request.room_number)
@@ -150,6 +149,17 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
 
         # 0. Instant ACK (< 5ms)
         yield f"data: {json.dumps({'event': 'ack', 'status': 'connected'}, ensure_ascii=False)}\n\n"
+
+        information = await guest_information_reply(request, sid, turn_name, turn_code)
+        if information:
+            yield f"data: {json.dumps({'event': 'token', 'token': information.response}, ensure_ascii=False)}\n\n"
+            result = information.model_dump(mode="json", exclude_none=True)
+            result.update(event="done", full_text=information.response)
+            yield f"data: {json.dumps(result, ensure_ascii=False)}\n\n"
+            return
+        async with AsyncSessionLocal() as db:
+            await session_manager.validate_room_session(db, sid)
+        current_room = session_manager.get_room_number(sid)
 
         # 1. KIỂM TRA HARNESS: MEGA FAST-PATH (< 1ms)
         # Bỏ qua Fast-Path tĩnh nếu câu hỏi mang tính yêu cầu dịch vụ / đồ dùng buồng phòng

@@ -390,3 +390,43 @@
   line-height: 1.6;
   font-weight: 500;
 }
+
+/* 10. Physical Map Cream Popup Harmonization */
+.hc-cream-popup :is([class*="bg-slate-950"], [class*="bg-slate-900"]) {
+  background-color: var(--palette-stone) !important;
+}
+.hc-cream-popup :is([class*="bg-slate-800"], [class*="bg-slate-700"]) {
+  background-color: #FFFFFF !important;
+}
+.hc-cream-popup :is([class*="border-slate-800"], [class*="border-slate-700"]) {
+  border-color: var(--palette-silver) !important;
+}
+.hc-cream-popup :is([class*="text-slate-100"], [class*="text-slate-200"], [class*="text-slate-300"], .text-white) {
+  color: var(--palette-charcoal) !important;
+}
+.hc-cream-popup :is([class*="text-slate-400"], [class*="text-slate-500"]) {
+  color: #6B6862 !important;
+}
+.hc-cream-popup :is([class*="text-cyan-100"], [class*="text-cyan-200"], [class*="text-cyan-300"], [class*="text-cyan-400"], [class*="text-blue-100"], [class*="text-blue-200"], [class*="text-blue-300"]) {
+  color: var(--palette-charcoal) !important;
+}
+.hc-cream-popup :is([class*="text-amber-100"], [class*="text-amber-200"], [class*="text-amber-300"], [class*="text-amber-400"]) {
+  color: #92400E !important;
+}
+.hc-cream-popup :is([class*="text-emerald-200"], [class*="text-emerald-300"], [class*="text-emerald-400"]) {
+  color: #065F46 !important;
+}
+.hc-cream-popup :is([class*="bg-emerald-950"], [class*="bg-emerald-900"], [class*="bg-blue-950"], [class*="bg-rose-950"]) {
+  background-color: #FFFFFF !important;
+}
+.hc-cream-popup :is(input, select, textarea) {
+  background-color: #FFFFFF !important;
+  color: var(--palette-charcoal) !important;
+  border-color: var(--palette-silver) !important;
+}
+.hc-cream-popup button[class*="bg-cyan-"],
+.hc-cream-popup button[class*="bg-emerald-"],
+.hc-cream-popup button[class*="bg-rose-600"],
+.hc-cream-popup button[class*="bg-blue-600"] {
+  color: #FFFFFF !important;
+}

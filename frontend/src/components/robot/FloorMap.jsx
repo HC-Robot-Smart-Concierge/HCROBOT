@@ -199,7 +199,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ vào hành lang và bước vào Phòng 301 ngay cạnh thang máy.',
     coords: { x: 1656, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 220',
+    routeTarget: 'M 1715 560 L 1656 560 L 1656 220',
   },
   room_302: {
     id: 'room_302',
@@ -214,7 +214,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Phòng 302 dãy bên phải.',
     coords: { x: 1288, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 1288 220',
+    routeTarget: 'M 1715 560 L 1288 560 L 1288 220',
   },
   room_303: {
     id: 'room_303',
@@ -229,7 +229,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang tới Phòng 303 bên tay phải.',
     coords: { x: 920, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 920 220',
+    routeTarget: 'M 1715 560 L 920 560 L 920 220',
   },
   room_304: {
     id: 'room_304',
@@ -244,7 +244,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi hết hành lang tới Phòng 304 góc bên phải cuối dãy.',
     coords: { x: 552, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 552 220',
+    routeTarget: 'M 1715 560 L 552 560 L 552 220',
   },
   room_305: {
     id: 'room_305',
@@ -259,7 +259,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi hết hành lang sang góc trái dãy dưới là Phòng 305.',
     coords: { x: 184, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 184 220',
+    routeTarget: 'M 1715 560 L 184 560 L 184 220',
   },
   room_306: {
     id: 'room_306',
@@ -274,7 +274,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Phòng 306.',
     coords: { x: 184, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 184 920',
+    routeTarget: 'M 1715 560 L 184 560 L 184 920',
   },
   room_307: {
     id: 'room_307',
@@ -289,7 +289,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Phòng 307 dãy đối diện.',
     coords: { x: 552, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 552 920',
+    routeTarget: 'M 1715 560 L 552 560 L 552 920',
   },
   room_308: {
     id: 'room_308',
@@ -304,7 +304,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống dãy phòng đối diện để vào Phòng 308.',
     coords: { x: 920, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 920 920',
+    routeTarget: 'M 1715 560 L 920 560 L 920 920',
   },
   room_309: {
     id: 'room_309',
@@ -319,7 +319,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống góc phải dãy phòng đối diện là Phòng 309.',
     coords: { x: 1288, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 1288 920',
+    routeTarget: 'M 1715 560 L 1288 560 L 1288 920',
   },
 
   room_310: {
@@ -335,7 +335,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 3.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ vào Phòng 310 ngay cạnh thang máy dãy đối diện.',
     coords: { x: 1656, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 920',
+    routeTarget: 'M 1715 560 L 1656 560 L 1656 920',
   },
 
   // === TẦNG 4: PHÒNG NGHỈ 401 - 410 (MAP 6.PNG) ===
@@ -352,7 +352,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ vào hành lang và bước vào Phòng 401 ngay cạnh thang máy.',
     coords: { x: 1656, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 220',
+    routeTarget: 'M 1715 560 L 1656 560 L 1656 220',
   },
   room_402: {
     id: 'room_402',
@@ -367,7 +367,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Phòng 402 dãy bên phải.',
     coords: { x: 1288, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 1288 220',
+    routeTarget: 'M 1715 560 L 1288 560 L 1288 220',
   },
   room_403: {
     id: 'room_403',
@@ -382,7 +382,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang tới Phòng 403 bên tay phải.',
     coords: { x: 920, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 920 220',
+    routeTarget: 'M 1715 560 L 920 560 L 920 220',
   },
   room_404: {
     id: 'room_404',
@@ -397,7 +397,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi hết hành lang tới Phòng 404 góc bên phải cuối dãy.',
     coords: { x: 552, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 552 220',
+    routeTarget: 'M 1715 560 L 552 560 L 552 220',
   },
   room_405: {
     id: 'room_405',
@@ -412,7 +412,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi hết hành lang sang góc trái dãy dưới là Phòng 405.',
     coords: { x: 184, y: 220 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 540 L 1656 240 Q 1656 220, 1636 220 L 184 220',
+    routeTarget: 'M 1715 560 L 184 560 L 184 220',
   },
   room_406: {
     id: 'room_406',
@@ -427,7 +427,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Phòng 406.',
     coords: { x: 184, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 184 920',
+    routeTarget: 'M 1715 560 L 184 560 L 184 920',
   },
   room_407: {
     id: 'room_407',
@@ -442,7 +442,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Phòng 407 dãy đối diện.',
     coords: { x: 552, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 552 920',
+    routeTarget: 'M 1715 560 L 552 560 L 552 920',
   },
   room_408: {
     id: 'room_408',
@@ -457,7 +457,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống dãy phòng đối diện để vào Phòng 408.',
     coords: { x: 920, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 920 920',
+    routeTarget: 'M 1715 560 L 920 560 L 920 920',
   },
   room_409: {
     id: 'room_409',
@@ -472,7 +472,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống góc phải dãy phòng đối diện là Phòng 409.',
     coords: { x: 1288, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 900 Q 1656 920, 1636 920 L 1288 920',
+    routeTarget: 'M 1715 560 L 1288 560 L 1288 920',
   },
   room_410: {
     id: 'room_410',
@@ -487,7 +487,7 @@ export const HOTEL_DESTINATIONS = {
     step1Text: 'Chặng 1: Ra Thang máy A tại sảnh và bấm lên Tầng 4.',
     step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ vào Phòng 410 ngay cạnh thang máy dãy đối diện.',
     coords: { x: 1656, y: 920 },
-    routeTarget: 'M 1715 560 L 1676 560 Q 1656 560, 1656 580 L 1656 920',
+    routeTarget: 'M 1715 560 L 1656 560 L 1656 920',
   },
 
   // === TẦNG 6: ROOFTOP COFFEE, BAR, GIFT SHOP & KARAOKE (MAP 8.PNG) ===
@@ -1377,6 +1377,8 @@ export const FloorMap = ({
     dynamicMap.floors.find((f) => f.id === activeFloorId) ||
     dynamicMap.groundFloor ||
     dynamicMap.floors[0];
+  // Nét vẽ chuẩn theo ảnh rộng 1840px: ảnh tầng Admin tải lên nhỏ hơn thì thu nhỏ theo
+  const mk = (activeFloor?.width || 1840) / 1840;
 
   // Vị trí robot / thang máy Admin đặt (Floor Maps & QR); chưa cấu hình => toạ độ mặc định của bản đồ cũ
   const robotPt = (dynamicMap.isCustom && dynamicMap.groundFloor?.robot_coords) || { x: 350, y: 580 };
@@ -1395,10 +1397,43 @@ export const FloorMap = ({
   // Chưa nạp xong cấu hình sơ đồ => chờ, không lóe bản đồ mặc định
   const isWaitingFloorLayout = isMapConfigLoading;
 
+  // Hỗ trợ chuyển đổi nhanh giữa Wi-Fi LAN và Tailscale VPN trên màn hình Robot
+  const networkHosts = useMemo(() => getDetectedNetworkHosts(), []);
+
+  const [preferredHostIp, setPreferredHostIp] = useState(() => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const saved = localStorage.getItem('aurora_qr_network_ip');
+        if (saved) return saved;
+      }
+      if (typeof window !== 'undefined') {
+        const h = window.location.hostname;
+        if (h && h !== 'localhost' && h !== '127.0.0.1') return h;
+      }
+    } catch {
+      // ignore storage error
+    }
+    return networkHosts.lanIp || networkHosts.tailscaleIp;
+  });
+
+  const handleSelectNetworkIp = (ip) => {
+    setPreferredHostIp(ip);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('aurora_qr_network_ip', ip);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('aurora-qr-ip-changed', { detail: ip }));
+      }
+    } catch {
+      // ignore storage error
+    }
+  };
+
   // Link QR: token 15 phút; trang QR tự đọc sơ đồ từ /api/v1/guest-maps (IP: đã lưu > tên máy > Wi-Fi nội bộ)
   const qrMapUrl = useMemo(
-    () => getMobileGuestMapUrl(currentDest.id, null),
-    [currentDest.id]
+    () => getMobileGuestMapUrl(currentDest.id, preferredHostIp),
+    [currentDest.id, preferredHostIp]
   );
 
 
@@ -1674,8 +1709,8 @@ export const FloorMap = ({
             >
               <defs>
                 <filter id="sky-glow" x="-30%" y="-30%" width="160%" height="160%">
-                  <feDropShadow dx="0" dy="0" stdDeviation="8" floodColor="#38BDF8" floodOpacity="0.5" />
-                  <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#7DD3FC" floodOpacity="0.7" />
+                  <feDropShadow dx="0" dy="0" stdDeviation={8 * mk} floodColor="#38BDF8" floodOpacity="0.5" />
+                  <feDropShadow dx="0" dy="0" stdDeviation={3 * mk} floodColor="#7DD3FC" floodOpacity="0.7" />
                 </filter>
               </defs>
 
@@ -1686,7 +1721,7 @@ export const FloorMap = ({
                     d={activeRoute.pathString || ROUTE_GROUND_TO_ELEVATOR}
                     fill="none"
                     stroke="#7DD3FC"
-                    strokeWidth="12"
+                    strokeWidth={12 * mk}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     opacity="0.3"
@@ -1696,21 +1731,21 @@ export const FloorMap = ({
                     d={activeRoute.pathString || ROUTE_GROUND_TO_ELEVATOR}
                     fill="none"
                     stroke="#38BDF8"
-                    strokeWidth="7"
+                    strokeWidth={7 * mk}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeDasharray="14 10"
+                    strokeDasharray={`${14 * mk} ${10 * mk}`}
                     className="animate-routeDash"
                   />
                   {/* Điểm xuất phát tĩnh (Chấm xanh nhạt tinh gọn) */}
                   <g transform={`translate(${robotPt.x}, ${robotPt.y})`}>
-                    <circle r="14" fill="#38BDF8" opacity="0.25" />
-                    <circle r="8" fill="#0EA5E9" stroke="#ffffff" strokeWidth="2.5" />
+                    <circle r={14 * mk} fill="#38BDF8" opacity="0.25" />
+                    <circle r={8 * mk} fill="#0EA5E9" stroke="#ffffff" strokeWidth={2.5 * mk} />
                   </g>
                   {/* Điểm thang máy đích chặng 1 */}
                   <g transform={`translate(${groundElevatorPt.x}, ${groundElevatorPt.y})`}>
-                    <circle r="14" fill="#38BDF8" opacity="0.25" />
-                    <circle r="8" fill="#38BDF8" stroke="#ffffff" strokeWidth="2.5" />
+                    <circle r={14 * mk} fill="#38BDF8" opacity="0.25" />
+                    <circle r={8 * mk} fill="#38BDF8" stroke="#ffffff" strokeWidth={2.5 * mk} />
                   </g>
                 </g>
               )}
@@ -1722,7 +1757,7 @@ export const FloorMap = ({
                     d={activeRoute.pathString || currentDest.routeTarget}
                     fill="none"
                     stroke="#7DD3FC"
-                    strokeWidth="12"
+                    strokeWidth={12 * mk}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     opacity="0.3"
@@ -1732,28 +1767,28 @@ export const FloorMap = ({
                     d={activeRoute.pathString || currentDest.routeTarget}
                     fill="none"
                     stroke="#38BDF8"
-                    strokeWidth="7"
+                    strokeWidth={7 * mk}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeDasharray="14 10"
+                    strokeDasharray={`${14 * mk} ${10 * mk}`}
                     className="animate-routeDash"
                   />
                   {/* Điểm xuất phát chặng 2: chấm xanh nhạt tinh gọn */}
                   {currentDest.isDifferentFloor ? (
                     <g transform={`translate(${destElevatorPt.x}, ${destElevatorPt.y})`}>
-                      <circle r="14" fill="#38BDF8" opacity="0.25" />
-                      <circle r="8" fill="#0EA5E9" stroke="#ffffff" strokeWidth="2.5" />
+                      <circle r={14 * mk} fill="#38BDF8" opacity="0.25" />
+                      <circle r={8 * mk} fill="#0EA5E9" stroke="#ffffff" strokeWidth={2.5 * mk} />
                     </g>
                   ) : (
                     <g transform={`translate(${robotPt.x}, ${robotPt.y})`}>
-                      <circle r="14" fill="#38BDF8" opacity="0.25" />
-                      <circle r="8" fill="#0EA5E9" stroke="#ffffff" strokeWidth="2.5" />
+                      <circle r={14 * mk} fill="#38BDF8" opacity="0.25" />
+                      <circle r={8 * mk} fill="#0EA5E9" stroke="#ffffff" strokeWidth={2.5 * mk} />
                     </g>
                   )}
                   {/* Điểm đích: chấm tròn xanh nhạt tinh tế kết thúc đường đi, không dùng icon mốc ghim to che chữ */}
                   <g transform={`translate(${currentDest.coords.x}, ${currentDest.coords.y})`}>
-                    <circle r="14" fill="#38BDF8" opacity="0.3" />
-                    <circle r="8" fill="#0EA5E9" stroke="#ffffff" strokeWidth="2.5" />
+                    <circle r={14 * mk} fill="#38BDF8" opacity="0.3" />
+                    <circle r={8 * mk} fill="#0EA5E9" stroke="#ffffff" strokeWidth={2.5 * mk} />
                   </g>
                 </g>
               )}
@@ -1823,6 +1858,33 @@ export const FloorMap = ({
                   ? 'Scan with your phone camera to open the live map and step-by-step directions.'
                   : 'Quét mã bằng camera điện thoại để xem bản đồ và chỉ dẫn đường đi trực tiếp.'}
               </p>
+
+              <div className="w-full flex items-center gap-1 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectNetworkIp(networkHosts.lanIp)}
+                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                    preferredHostIp === networkHosts.lanIp
+                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
+                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
+                  }`}
+                  title={isEn ? `Scan over local Wi-Fi (${networkHosts.lanIp})` : `Quét qua Wi-Fi nội bộ (${networkHosts.lanIp})`}
+                >
+                  Wi-Fi ({networkHosts.lanIp})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectNetworkIp(networkHosts.tailscaleIp)}
+                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                    preferredHostIp === networkHosts.tailscaleIp
+                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
+                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
+                  }`}
+                  title={isEn ? `Scan over Tailscale (${networkHosts.tailscaleIp})` : `Quét qua Tailscale (${networkHosts.tailscaleIp})`}
+                >
+                  Tailscale ({networkHosts.tailscaleIp})
+                </button>
+              </div>
 
               {qrCountdown !== null && qrCountdown >= 0 && (
                 <div className="px-2 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[10px] font-mono mt-0.5">

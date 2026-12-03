@@ -484,9 +484,9 @@ async def compute_admin_analytics_summary(
     # Robot units
     total_robots = 1
 
-    # Recent 5 activities from real tasks
+    # Recent requests for the dashboard table.
     recent_activities = []
-    for item in raw_list[:5]:
+    for item in raw_list[:10]:
         recent_activities.append({
             "id": item["id"],
             "title": item["title"],

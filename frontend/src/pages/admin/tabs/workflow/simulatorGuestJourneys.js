@@ -1,4 +1,3 @@
-import { BELL_SERVICE_OPTIONS } from '../../../../components/robot/RobotBellmanMenuScreen';
 import { FALLBACK_MAINTENANCE_CATALOG, MAINTENANCE_CATEGORIES } from '../../../../components/robot/RobotMaintenanceMenuScreen';
 import { explicitLinks } from '../../../../utils/workflowGraph';
 import { FLOW_END } from '../../../../utils/workflowFlow';
@@ -61,7 +60,14 @@ const bellDetails = {
   luggage_retrieval: [['Nhờ lấy lại một vali đã gửi, thẻ hành lý B-42.', 'Please retrieve one stored suitcase. My claim tag is B-42.'], ['Phòng 302 · Một vali · Thẻ B-42.', 'Room 302 · One suitcase · Claim tag B-42.']],
   room_move: [['Nhờ chuyển hai vali khi tôi đổi phòng.', 'Please move two suitcases when I change rooms.'], ['Phòng hiện tại 302 · Hai vali · Chờ Lễ tân xác nhận phòng mới.', 'Current room 302 · Two bags · Front Desk to confirm the new room.']],
 };
-const bellRequests = BELL_SERVICE_OPTIONS.map(({ key, nameVi, nameEn }) => {
+// These fixed labels describe the scripted demonstration, not the live Bell menu.
+const bellRequests = [
+  ['luggage_delivery', 'Mang hành lý lên phòng', 'Bring luggage to room'],
+  ['luggage_pickup', 'Lấy hành lý xuống sảnh', 'Take luggage down to lobby'],
+  ['luggage_storage', 'Gửi giữ hành lý', 'Store luggage'],
+  ['luggage_retrieval', 'Lấy lại hành lý đã gửi', 'Retrieve stored luggage'],
+  ['room_move', 'Chuyển đồ sang phòng mới', 'Room move assistance'],
+].map(([key, nameVi, nameEn]) => {
   const [request, details] = bellDetails[key];
   const afterClaim = key === 'room_move'
     ? [staff('Lễ tân xác nhận phòng mới trước khi nhân viên chuyển đồ.', 'Front Desk confirms the new room before Bell Services moves the luggage.')]
@@ -163,6 +169,13 @@ const journeys = [
     demoTicket(...maintenance, 'DEMO-02'), claim(...maintenance), ...finish] },
 ];
 
+function interactionWaypoint(key) {
+  if (key.startsWith('taxi') || key.startsWith('luggage_')) return 'MAIN_ENTRANCE';
+  if (['food', 'recommendation', 'lost-found'].includes(key)) return 'LOBBY_LOUNGE';
+  if (['hotel-information', 'directions', 'staff-request', 'staff-expression', 'room_move', 'status'].includes(key)) return 'FRONT_DESK';
+  return 'CENTRAL_LOBBY';
+}
+
 // Older saved scenarios use individual guest/staff nodes. Move them onto the
 // robot step's outgoing link so dialogue plays only on the branch that uses it.
 function groupGuestConversation(workflow, language) {
@@ -256,6 +269,7 @@ export function buildGuestJourneys(language, copies = {}) {
       name: copy?.name?.[locale] || label[index],
       description: index ? 'Guest interaction simulation' : 'Mô phỏng tương tác với khách',
       guestDemo: true,
+      simulationWaypoint: interactionWaypoint(key),
       steps: (copy?.order || [...defaultsById.keys()]).map((stepId) => {
         const defaults = defaultsById.get(stepId);
         const edited = copy?.steps?.[stepId];

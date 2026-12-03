@@ -474,10 +474,10 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
       if (endpointModalMode === 'EDIT') {
         await updateWaypoint(payload.id, payload);
-        showNotification(`Đã cập nhật Endpoint "${payload.name}" vào CSDL!`);
+        showNotification(`Đã cập nhật điểm mốc "${payload.name}".`);
       } else {
         await saveWaypoint(payload);
-        showNotification(`Đã tạo mới Endpoint "${payload.name}" trong CSDL!`);
+        showNotification(`Đã tạo điểm mốc "${payload.name}".`);
       }
 
       setIsEndpointModalOpen(false);
@@ -507,7 +507,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
         setIsEndpointModalOpen(false);
       }
       setDeleteConfirmTarget(null);
-      showNotification(`Đã xóa Endpoint "${name}" khỏi CSDL`);
+      showNotification(`Đã xóa điểm mốc "${name}".`);
     } catch (err) {
       showNotification('Lỗi khi xóa Endpoint: ' + err.message);
     }
@@ -1156,7 +1156,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                       onClick={() => handleOpenDeleteConfirm(selectedWaypoint)}
                       className="px-2 py-1 rounded text-xs border cursor-pointer hover:text-red-700"
                       style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
-                      title="Xóa Endpoint khỏi CSDL"
+                      title="Xóa điểm mốc"
                     >
                       ✕
                     </button>
@@ -1628,7 +1628,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                               onClick={() => handleOpenDeleteConfirm(wp)}
                               className="px-1.5 py-0.5 rounded text-[10px] border cursor-pointer hover:text-red-700 hover:bg-red-50"
                               style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
-                              title="Xóa Endpoint khỏi CSDL"
+                              title="Xóa điểm mốc"
                             >
                               ✕
                             </button>
@@ -1981,7 +1981,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                   Xác Nhận Xóa Điểm Mốc?
                 </h4>
                 <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                  Bạn có chắc chắn muốn xóa vĩnh viễn điểm mốc <strong className="text-stone-900">"{deleteConfirmTarget.name}"</strong>? Điểm này sẽ bị xóa khỏi bản đồ LiDAR và cơ sở dữ liệu.
+                  Bạn có chắc chắn muốn xóa vĩnh viễn điểm mốc <strong className="text-stone-900">"{deleteConfirmTarget.name}"</strong> khỏi bản đồ?
                 </p>
               </div>
             </div>

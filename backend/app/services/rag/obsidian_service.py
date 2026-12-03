@@ -106,6 +106,8 @@ class ObsidianRAGService:
             }
 
             for k, v in file_metadata.items():
+                if k == "source":
+                    continue  # Index ownership is assigned by the importer.
                 if isinstance(v, list):
                     chunk_metadata[k] = ", ".join(map(str, v))
                 else:
@@ -173,33 +175,18 @@ class ObsidianRAGService:
             except Exception as e:
                 logger.error(f"Lỗi khi đọc file Vault {vault_file}: {e}")
 
+        collection = get_concierge_collection(collection_name)
+        existing = collection.get(where={"source": "obsidian"}, include=[])
+        stale = list(set(existing["ids"]) - set(all_ids))
         if all_ids:
-            from app.services.rag.chroma import get_chroma_client
-            client = get_chroma_client()
-            collection = get_concierge_collection(collection_name)
-            
-            # Xóa các tài liệu cũ trong collection để đảm bảo khi xóa file .md trên Obsidian thì ChromaDB cũng sạch
-            try:
-                existing = collection.get()
-                if existing and existing.get("ids") and len(existing["ids"]) > 0:
-                    collection.delete(ids=existing["ids"])
-            except Exception as e:
-                logger.warning(f"Không thể dọn dẹp tài liệu cũ trước khi sync ({e}), tiến hành khởi tạo lại collection sạch...")
-                try:
-                    client.delete_collection(collection_name)
-                    collection = client.create_collection(
-                        name=collection_name,
-                        metadata={"description": "Hotel Concierge Knowledge Base Vector Store"}
-                    )
-                except Exception as inner_e:
-                    logger.error(f"Khởi tạo lại collection thất bại: {inner_e}")
-
             collection.upsert(
                 ids=all_ids,
                 documents=all_documents,
                 metadatas=all_metadatas
             )
             logger.info(f"Đã đồng bộ {len(all_ids)} chunks từ {total_files} file Obsidian vào ChromaDB!")
+        if stale and total_files == len(vault_files):
+            collection.delete(ids=stale)
 
         invalidate_knowledge_answers()
 

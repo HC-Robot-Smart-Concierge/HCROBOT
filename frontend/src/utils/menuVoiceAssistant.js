@@ -202,9 +202,11 @@ export function matchBellmanVoiceCommand(transcript, serviceOptions = []) {
     }
   }
 
-  const service = matchedKey
-    ? serviceOptions.find((opt) => opt.key === matchedKey) || null
-    : null;
+  const byName = serviceOptions.find((option) => [option.nameVi, option.nameEn].some((name) => {
+    const label = normalizeVoiceText(name);
+    return label.length >= 4 && ` ${norm} `.includes(` ${label} `);
+  }));
+  const service = byName ?? serviceOptions.find((option) => option.key === matchedKey) ?? null;
 
   if (!service && norm.length < 4) return null;
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.models import FoodItem
 from app.repositories import KitchenRepository, get_kitchen_repository
 from app.schemas.operations import FoodItemCreate, FoodItemResponse, FoodItemUpdate
+from app.api.v1.endpoints.auth import require_admin
 from .kitchen_menus import router as menus_router
 from .shared import TAG_KITCHEN_FOOD_CATALOG
 
@@ -62,6 +63,7 @@ async def get_kitchen_food_items(
 async def create_kitchen_food_item(
     food_in: FoodItemCreate,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Tạo mới một món ăn / thức uống vào danh mục gốc của khách sạn."""
     clean_name = food_in.name.strip()
@@ -126,6 +128,7 @@ async def update_kitchen_food_item(
     food_id: str,
     food_in: FoodItemUpdate,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Cập nhật thông tin món ăn trong danh mục gốc (tên, mô tả, ảnh, giá gốc, thời gian chế biến, trạng thái)."""
     food = await repo.get_food_item_by_id(food_id)
@@ -158,6 +161,7 @@ async def update_kitchen_food_item(
 async def delete_kitchen_food_item(
     food_id: str,
     repo: KitchenRepository = Depends(get_kitchen_repository),
+    _admin=Depends(require_admin),
 ):
     """Xóa một món ăn khỏi danh mục gốc (tự động xóa khỏi các thực đơn liên quan nhờ CASCADE)."""
     food = await repo.get_food_item_by_id(food_id)

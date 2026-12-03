@@ -200,388 +200,203 @@
       <!-- 2. TUONG BAO NGOAI (OUTER WALLS: Cao 1.4m, Day 0.20m) -->
       <!-- Front entrance on the west wall: y = 5.55 to 6.95 m. -->
       <link name="wall_west_south">
-        <pose>0.00 2.775 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.20 5.55 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.20 5.55 1.4</size></box></geometry>
-          <material><ambient>0.22 0.22 0.24 1</ambient><diffuse>0.22 0.22 0.24 1</diffuse></material>
+        <pose>0.050 2.765 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>0.100 5.530 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>0.100 5.530 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
       <link name="wall_west_north">
-        <pose>0.00 9.775 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.20 5.65 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.20 5.65 1.4</size></box></geometry>
-          <material><ambient>0.22 0.22 0.24 1</ambient><diffuse>0.22 0.22 0.24 1</diffuse></material>
+        <pose>0.050 9.785 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>0.100 5.630 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>0.100 5.630 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
-      <link name="front_door">
-        <pose>0.00 6.25 0 0 0 0</pose>
-        <collision name="south_leaf_collision">
-          <pose>0.32 -0.70 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-        </collision>
-        <visual name="south_leaf">
-          <pose>0.32 -0.70 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-          <material><ambient>0.20 0.55 0.70 1</ambient><diffuse>0.20 0.55 0.70 1</diffuse></material>
-        </visual>
-        <collision name="north_leaf_collision">
-          <pose>0.32 0.70 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-        </collision>
-        <visual name="north_leaf">
-          <pose>0.32 0.70 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-          <material><ambient>0.20 0.55 0.70 1</ambient><diffuse>0.20 0.55 0.70 1</diffuse></material>
-        </visual>
-        <visual name="threshold">
-          <pose>0 0 0.014 0 0 0</pose>
-          <geometry><box><size>0.22 1.40 0.004</size></box></geometry>
-          <material><ambient>0.20 0.55 0.70 1</ambient><diffuse>0.20 0.55 0.70 1</diffuse></material>
-        </visual>
-      </link>
-
-      <!-- Rear exit between the lift and WC: y = 2.80 to 4.26 m. -->
       <link name="wall_east_south">
-        <pose>19.60 1.40 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.20 2.80 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.20 2.80 1.4</size></box></geometry>
-          <material><ambient>0.22 0.22 0.24 1</ambient><diffuse>0.22 0.22 0.24 1</diffuse></material>
+        <pose>19.550 1.380 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>0.100 2.760 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>0.100 2.760 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
       <link name="wall_east_north">
-        <pose>19.60 8.43 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.20 8.34 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.20 8.34 1.4</size></box></geometry>
-          <material><ambient>0.22 0.22 0.24 1</ambient><diffuse>0.22 0.22 0.24 1</diffuse></material>
+        <pose>19.550 8.420 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>0.100 8.360 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>0.100 8.360 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
-      <link name="rear_door">
-        <pose>19.60 3.53 0 0 0 0</pose>
-        <collision name="south_leaf_collision">
-          <pose>-0.32 -0.73 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-        </collision>
-        <visual name="south_leaf">
-          <pose>-0.32 -0.73 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-          <material><ambient>0.15 0.58 0.35 1</ambient><diffuse>0.15 0.58 0.35 1</diffuse></material>
-        </visual>
-        <collision name="north_leaf_collision">
-          <pose>-0.32 0.73 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-        </collision>
-        <visual name="north_leaf">
-          <pose>-0.32 0.73 0.55 0 0 0</pose>
-          <geometry><box><size>0.64 0.06 1.10</size></box></geometry>
-          <material><ambient>0.15 0.58 0.35 1</ambient><diffuse>0.15 0.58 0.35 1</diffuse></material>
-        </visual>
-        <visual name="threshold">
-          <pose>0 0 0.014 0 0 0</pose>
-          <geometry><box><size>0.22 1.46 0.004</size></box></geometry>
-          <material><ambient>0.15 0.58 0.35 1</ambient><diffuse>0.15 0.58 0.35 1</diffuse></material>
-        </visual>
-      </link>
-
-      <!-- Tuong Bac (North Wall: y = 12.60) -->
       <link name="wall_north">
-        <pose>9.80 12.60 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>19.60 0.20 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>19.60 0.20 1.4</size></box></geometry>
-          <material><ambient>0.22 0.22 0.24 1</ambient><diffuse>0.22 0.22 0.24 1</diffuse></material>
+        <pose>9.800 12.550 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>19.600 0.100 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>19.600 0.100 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
-
-      <!-- Tuong Nam (South Wall: y = 0.0) -->
       <link name="wall_south">
-        <pose>9.80 0.0 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>19.60 0.20 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>19.60 0.20 1.4</size></box></geometry>
-          <material><ambient>0.22 0.22 0.24 1</ambient><diffuse>0.22 0.22 0.24 1</diffuse></material>
+        <pose>9.800 0.050 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>19.600 0.100 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>19.600 0.100 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
-
-      <!-- 3. VACH NGAN DOC (PARTITION WALLS: x = 12.68m) -->
-      <!-- Vach Ngan Bac -->
-      <link name="partition_top">
-        <pose>12.68 11.87 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.15 1.46 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.15 1.46 1.4</size></box></geometry>
-          <material><ambient>0.28 0.28 0.30 1</ambient><diffuse>0.28 0.28 0.30 1</diffuse></material>
+      <link name="sofa_north">
+        <pose>0.665 11.240 0.300 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.330 2.720 0.600</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.330 2.720 0.600</size></box></geometry>
+          <material><ambient>0.22 0.40 0.41 1</ambient><diffuse>0.22 0.40 0.41 1</diffuse></material>
         </visual>
       </link>
-
-      <!-- Vach Ngan Nam -->
-      <link name="partition_bottom">
-        <pose>12.78 0.65 0.7 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.15 1.30 1.4</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.15 1.30 1.4</size></box></geometry>
-          <material><ambient>0.28 0.28 0.30 1</ambient><diffuse>0.28 0.28 0.30 1</diffuse></material>
+      <link name="armchair_north">
+        <pose>1.985 11.925 0.300 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.310 1.350 0.600</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.310 1.350 0.600</size></box></geometry>
+          <material><ambient>0.22 0.40 0.41 1</ambient><diffuse>0.22 0.40 0.41 1</diffuse></material>
         </visual>
       </link>
-
-      <!-- 4. KHU QUAY LE TAN TRUNG TAM (RECEPTION COUNTER: x=10.04..12.82, y=4.20..8.40) -->
-      <link name="reception_wall_north">
-        <pose>11.43 8.40 0.45 0 0 0</pose>
-        <collision name="col"><geometry><box><size>2.78 0.12 0.90</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>2.78 0.12 0.90</size></box></geometry>
-          <material><ambient>0.30 0.30 0.32 1</ambient><diffuse>0.30 0.30 0.32 1</diffuse></material>
+      <link name="sofa_south">
+        <pose>0.665 1.335 0.300 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.330 2.670 0.600</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.330 2.670 0.600</size></box></geometry>
+          <material><ambient>0.22 0.40 0.41 1</ambient><diffuse>0.22 0.40 0.41 1</diffuse></material>
         </visual>
       </link>
-      <link name="reception_wall_west">
-        <pose>10.04 6.30 0.45 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.12 4.20 0.90</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.12 4.20 0.90</size></box></geometry>
-          <material><ambient>0.30 0.30 0.32 1</ambient><diffuse>0.30 0.30 0.32 1</diffuse></material>
+      <link name="plant_north">
+        <pose>5.725 9.140 0.185 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.350 1.340 0.370</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.350 1.340 0.370</size></box></geometry>
+          <material><ambient>0.45 0.35 0.29 1</ambient><diffuse>0.45 0.35 0.29 1</diffuse></material>
+        </visual>
+        <visual name="foliage">
+          <pose>0 0 0.53 0 0 0</pose>
+          <geometry><sphere><radius>0.43</radius></sphere></geometry>
+          <material><ambient>0.17 0.42 0.24 1</ambient><diffuse>0.17 0.42 0.24 1</diffuse></material>
         </visual>
       </link>
-      <link name="reception_wall_east">
-        <pose>12.82 6.30 0.45 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.12 4.20 0.90</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.12 4.20 0.90</size></box></geometry>
-          <material><ambient>0.30 0.30 0.32 1</ambient><diffuse>0.30 0.30 0.32 1</diffuse></material>
+      <link name="plant_south">
+        <pose>5.725 4.270 0.185 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.350 1.340 0.370</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.350 1.340 0.370</size></box></geometry>
+          <material><ambient>0.45 0.35 0.29 1</ambient><diffuse>0.45 0.35 0.29 1</diffuse></material>
+        </visual>
+        <visual name="foliage">
+          <pose>0 0 0.53 0 0 0</pose>
+          <geometry><sphere><radius>0.43</radius></sphere></geometry>
+          <material><ambient>0.17 0.42 0.24 1</ambient><diffuse>0.17 0.42 0.24 1</diffuse></material>
         </visual>
       </link>
-      <link name="reception_wall_south_l">
-        <pose>10.44 4.20 0.45 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.80 0.12 0.90</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.80 0.12 0.90</size></box></geometry>
-          <material><ambient>0.30 0.30 0.32 1</ambient><diffuse>0.30 0.30 0.32 1</diffuse></material>
+      <link name="reception">
+        <pose>10.735 6.315 0.525 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.330 4.170 1.050</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.330 4.170 1.050</size></box></geometry>
+          <material><ambient>0.48 0.38 0.29 1</ambient><diffuse>0.48 0.38 0.29 1</diffuse></material>
         </visual>
       </link>
-      <link name="reception_wall_south_r">
-        <pose>12.42 4.20 0.45 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.80 0.12 0.90</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.80 0.12 0.90</size></box></geometry>
-          <material><ambient>0.30 0.30 0.32 1</ambient><diffuse>0.30 0.30 0.32 1</diffuse></material>
+      <link name="part_north">
+        <pose>12.760 11.945 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>0.160 1.310 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>0.160 1.310 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
-      <link name="reception_desk">
-        <pose>11.43 5.40 0.45 0 0 0</pose>
-        <collision name="col"><geometry><box><size>1.80 0.70 0.90</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>1.80 0.70 0.90</size></box></geometry>
-          <material><ambient>0.65 0.45 0.30 1</ambient><diffuse>0.65 0.45 0.30 1</diffuse></material>
+      <link name="part_south">
+        <pose>12.840 0.660 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>0.160 1.320 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>0.160 1.320 2.100</size></box></geometry>
+          <material><ambient>0.70 0.68 0.64 1</ambient><diffuse>0.70 0.68 0.64 1</diffuse></material>
         </visual>
       </link>
-
-      <!-- 5. GIAN TRAI - TAY BAC: 1 SOFA DOC DUNG SAT TUONG TAY + BAN TRA -->
-      <!-- Sofa A: Doc (Dung) - Tay tren, sat tuong Tay -->
-      <link name="sofa_tl_vertical">
-        <pose>0.65 10.40 0.30 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.90 3.60 0.60</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.90 3.60 0.60</size></box></geometry>
-          <material><ambient>0.88 0.88 0.88 1</ambient><diffuse>0.88 0.88 0.88 1</diffuse></material>
+      <link name="bench_east">
+        <pose>17.525 9.135 0.275 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>4.150 1.350 0.550</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>4.150 1.350 0.550</size></box></geometry>
+          <material><ambient>0.47 0.43 0.37 1</ambient><diffuse>0.47 0.43 0.37 1</diffuse></material>
         </visual>
       </link>
-      <!-- Sofa A dem tua lung (cushion back) -->
-      <link name="sofa_tl_vertical_back">
-        <pose>0.25 10.40 0.50 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>0.12 3.60 0.40</size></box></geometry>
-          <material><ambient>0.70 0.70 0.70 1</ambient><diffuse>0.70 0.70 0.70 1</diffuse></material>
+      <link name="elevator">
+        <pose>18.925 7.035 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.350 2.850 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.350 2.850 2.100</size></box></geometry>
+          <material><ambient>0.60 0.63 0.66 1</ambient><diffuse>0.60 0.63 0.66 1</diffuse></material>
         </visual>
       </link>
-
-      <!-- Ban tra tron khu Tay Bac -->
-      <link name="table_top_left">
-        <pose>2.00 10.40 0.22 0 0 0</pose>
-        <collision name="col"><geometry><cylinder><radius>0.55</radius><length>0.44</length></cylinder></geometry></collision>
-        <visual name="vis">
-          <geometry><cylinder><radius>0.55</radius><length>0.44</length></cylinder></geometry>
-          <material><ambient>0.72 0.60 0.48 1</ambient><diffuse>0.72 0.60 0.48 1</diffuse></material>
+      <link name="exit_sign">
+        <pose>18.925 4.925 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.350 1.370 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.350 1.370 2.100</size></box></geometry>
+          <material><ambient>0.31 0.51 0.44 1</ambient><diffuse>0.31 0.51 0.44 1</diffuse></material>
         </visual>
       </link>
-
-      <!-- 6. GIAN TRAI - TAY NAM: SOFA NGANG DAI SAT TUONG NAM + BAN TRA -->
-      <!-- Sofa ngang dai sat tuong Nam -->
-      <link name="sofa_bot_left">
-        <pose>2.10 0.65 0.30 0 0 0</pose>
-        <collision name="col"><geometry><box><size>4.00 0.90 0.60</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>4.00 0.90 0.60</size></box></geometry>
-          <material><ambient>0.88 0.88 0.88 1</ambient><diffuse>0.88 0.88 0.88 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="sofa_bot_left_back">
-        <pose>2.10 0.25 0.50 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>4.00 0.12 0.40</size></box></geometry>
-          <material><ambient>0.70 0.70 0.70 1</ambient><diffuse>0.70 0.70 0.70 1</diffuse></material>
-        </visual>
-      </link>
-
-      <!-- Ban tra tron khu Tay Nam -->
-      <link name="table_bot_left">
-        <pose>1.80 2.70 0.22 0 0 0</pose>
-        <collision name="col"><geometry><cylinder><radius>0.55</radius><length>0.44</length></cylinder></geometry></collision>
-        <visual name="vis">
-          <geometry><cylinder><radius>0.55</radius><length>0.44</length></cylinder></geometry>
-          <material><ambient>0.72 0.60 0.48 1</ambient><diffuse>0.72 0.60 0.48 1</diffuse></material>
-        </visual>
-      </link>
-
-      <!-- 7. CHAU CAY CANH (POTTED PLANT) TRUNG TAM GIAN TRAI -->
-      <!-- De chau (day) -->
-      <link name="plant_base">
-        <pose>6.52 6.30 0.08 0 0 0</pose>
-        <collision name="col"><geometry><box><size>0.90 0.90 0.16</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>0.90 0.90 0.16</size></box></geometry>
-          <material><ambient>0.55 0.40 0.28 1</ambient><diffuse>0.55 0.40 0.28 1</diffuse></material>
-        </visual>
-      </link>
-      <!-- Than chau (gom) -->
-      <link name="plant_pot">
-        <pose>6.52 6.30 0.30 0 0 0</pose>
-        <collision name="col"><geometry><cylinder><radius>0.35</radius><length>0.28</length></cylinder></geometry></collision>
-        <visual name="vis">
-          <geometry><cylinder><radius>0.35</radius><length>0.28</length></cylinder></geometry>
-          <material><ambient>0.60 0.42 0.28 1</ambient><diffuse>0.60 0.42 0.28 1</diffuse></material>
-        </visual>
-      </link>
-      <!-- Tan la cay (sphere xanh la) -->
-      <link name="plant_foliage">
-        <pose>6.52 6.30 0.72 0 0 0</pose>
-        <visual name="vis">
-          <geometry><sphere><radius>0.38</radius></sphere></geometry>
-          <material><ambient>0.20 0.55 0.22 1</ambient><diffuse>0.20 0.55 0.22 1</diffuse></material>
-        </visual>
-      </link>
-
-      <!-- 8. GIAN PHAI: 1 SOFA NGANG (QUAY VE HUONG NAM) -->
-      <link name="sofa_right_horizontal">
-        <pose>17.35 8.85 0.30 0 0 0</pose>
-        <collision name="col"><geometry><box><size>3.60 0.90 0.60</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>3.60 0.90 0.60</size></box></geometry>
-          <material><ambient>0.88 0.88 0.88 1</ambient><diffuse>0.88 0.88 0.88 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="sofa_right_horizontal_back">
-        <pose>17.35 9.25 0.50 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>3.60 0.12 0.40</size></box></geometry>
-          <material><ambient>0.70 0.70 0.70 1</ambient><diffuse>0.70 0.70 0.70 1</diffuse></material>
-        </visual>
-      </link>
-
-      <!-- 9. CUM THANG MAY (ELEVATOR) -->
-      <link name="elevator_cabin">
-        <pose>18.92 6.86 1.10 0 0 0</pose>
-        <collision name="col"><geometry><box><size>1.35 1.80 2.20</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>1.35 1.80 2.20</size></box></geometry>
-          <material><ambient>0.45 0.50 0.55 1</ambient><diffuse>0.45 0.50 0.55 1</diffuse><specular>0.7 0.7 0.7 1</specular></material>
-        </visual>
-      </link>
-
-      <!-- 10. CUA THOAT HIEM KHAN CAP (EMERGENCY EXIT) -->
-      <link name="emergency_exit_block">
-        <pose>18.92 4.93 0.70 0 0 0</pose>
-        <collision name="col"><geometry><box><size>1.35 1.34 1.40</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>1.35 1.34 1.40</size></box></geometry>
-          <material><ambient>0.15 0.55 0.25 1</ambient><diffuse>0.15 0.55 0.25 1</diffuse></material>
-        </visual>
-      </link>
-
-      <!-- 11. CUM NHA VE SINH (RESTROOMS WC 1 & WC 2 - GOC DONG NAM) -->
       <link name="wc_east">
-        <pose>18.92 1.40 0.70 0 0 0</pose>
-        <collision name="col"><geometry><box><size>1.35 2.80 1.40</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>1.35 2.80 1.40</size></box></geometry>
-          <material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.35 0.35 0.38 1</diffuse></material>
+        <pose>18.925 1.380 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>1.350 2.760 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>1.350 2.760 2.100</size></box></geometry>
+          <material><ambient>0.71 0.70 0.65 1</ambient><diffuse>0.71 0.70 0.65 1</diffuse></material>
         </visual>
       </link>
       <link name="wc_south">
-        <pose>16.85 0.90 0.70 0 0 0</pose>
-        <collision name="col"><geometry><box><size>2.78 1.80 1.40</size></box></geometry></collision>
-        <visual name="vis">
-          <geometry><box><size>2.78 1.80 1.40</size></box></geometry>
-          <material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.35 0.35 0.38 1</diffuse></material>
-        </visual>
-      </link>
-      <!-- ======================================================== -->
-      <!-- 12. CAC VUNG KIEM SOAT CHUC NANG (ZONES VISUAL OVERLAYS)  -->
-      <!-- Hien thi truc quan tren san Gazebo dong bo voi Web Admin  -->
-      <!-- ======================================================== -->
-      <!-- Vung Cam Dung (NO_STOP Doorway: x=12.84, y=9.80, w=2.4, h=2.8) -->
-      <link name="vis_zone_nostop_doorway">
-        <pose>12.84 9.80 0.007 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>2.40 2.80 0.004</size></box></geometry>
-          <material>
-            <ambient>0.95 0.15 0.25 0.40</ambient>
-            <diffuse>0.95 0.15 0.25 0.40</diffuse>
-            <emissive>0.3 0.05 0.08 0.40</emissive>
-          </material>
-        </visual>
-      </link>
-
-      <!-- Vung Giam Toc Quay Le Tan (SPEED_ZONE: x=11.44, y=2.80, w=4.8, h=2.4) -->
-      <link name="vis_zone_speed_frontdesk">
-        <pose>11.44 2.80 0.007 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>4.80 2.40 0.004</size></box></geometry>
-          <material>
-            <ambient>0.95 0.60 0.05 0.35</ambient>
-            <diffuse>0.95 0.60 0.05 0.35</diffuse>
-            <emissive>0.25 0.15 0.02 0.35</emissive>
-          </material>
-        </visual>
-      </link>
-
-      <!-- Vung Cam Vao Phong Noi Bo (KEEP_OUT: x=11.44, y=6.40, w=2.8, h=3.6) -->
-      <link name="vis_zone_keepout_staff">
-        <pose>11.44 6.40 0.007 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>2.80 3.60 0.004</size></box></geometry>
-          <material>
-            <ambient>0.85 0.10 0.10 0.45</ambient>
-            <diffuse>0.85 0.10 0.10 0.45</diffuse>
-            <emissive>0.35 0.02 0.02 0.45</emissive>
-          </material>
-        </visual>
-      </link>
-
-      <!-- Vung Sanh Thang May (SLOW_ZONE: x=17.20, y=6.96, w=3.6, h=3.6) -->
-      <link name="vis_zone_slow_elevator">
-        <pose>17.20 6.96 0.007 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>3.60 3.60 0.004</size></box></geometry>
-          <material>
-            <ambient>0.20 0.55 0.90 0.30</ambient>
-            <diffuse>0.20 0.55 0.90 0.30</diffuse>
-            <emissive>0.05 0.15 0.30 0.30</emissive>
-          </material>
-        </visual>
-      </link>
-
-      <!-- Vung Yen Tinh Khu Sofa (QUIET_ZONE: x=4.20, y=7.20, w=5.6, h=7.2) -->
-      <link name="vis_zone_quiet_lounge">
-        <pose>4.20 7.20 0.007 0 0 0</pose>
-        <visual name="vis">
-          <geometry><box><size>5.60 7.20 0.004</size></box></geometry>
-          <material>
-            <ambient>0.55 0.30 0.85 0.25</ambient>
-            <diffuse>0.55 0.30 0.85 0.25</diffuse>
-            <emissive>0.15 0.08 0.25 0.25</emissive>
-          </material>
+        <pose>16.855 0.660 1.050 0 0 0</pose>
+        <collision name="footprint">
+          <geometry><box><size>2.790 1.320 2.100</size></box></geometry>
+        </collision>
+        <visual name="body">
+          <geometry><box><size>2.790 1.320 2.100</size></box></geometry>
+          <material><ambient>0.71 0.70 0.65 1</ambient><diffuse>0.71 0.70 0.65 1</diffuse></material>
         </visual>
       </link>
     </model>
@@ -615,7 +430,7 @@
     <!-- Waypoint 2: Tram Sac Robot Sanh (CHARGER - CHARGER: Emerald Green) -->
     <model name="wp_marker_charger">
       <static>true</static>
-      <pose>6.00 9.60 0.01 0 0 0</pose>
+      <pose>7.20 11.25 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
@@ -631,7 +446,7 @@
     <!-- Waypoint 3: Truoc Quay Le Tan (FRONT_DESK - WAYPOINT: Slate) -->
     <model name="wp_marker_frontdesk">
       <static>true</static>
-      <pose>11.44 2.80 0.01 0 0 0</pose>
+      <pose>8.95 6.78 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
@@ -663,7 +478,7 @@
     <!-- Waypoint 5: Truoc Phong Noi Bo (STAFF_ONLY - WAYPOINT: Slate) -->
     <model name="wp_marker_staff">
       <static>true</static>
-      <pose>11.44 6.40 0.01 0 0 0</pose>
+      <pose>12.07 6.25 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
@@ -679,7 +494,7 @@
     <!-- Waypoint 6: Cum Thang May Tang 1 (ELEVATOR - WAYPOINT: Slate) -->
     <model name="wp_marker_elevator">
       <static>true</static>
-      <pose>15.60 6.96 0.01 0 0 0</pose>
+      <pose>17.35 6.96 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
@@ -695,7 +510,7 @@
     <!-- Waypoint 7: Nha Ve Sinh Sanh WC (RESTROOMS - WAYPOINT: Slate) -->
     <model name="wp_marker_restrooms">
       <static>true</static>
-      <pose>15.20 2.40 0.01 0 0 0</pose>
+      <pose>16.90 2.15 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
@@ -711,7 +526,7 @@
     <!-- Waypoint 8: Loi Thoat Hiem Khan Cap (STAIRS / EMERGENCY - WAYPOINT: Slate) -->
     <model name="wp_marker_emergency">
       <static>true</static>
-      <pose>16.00 4.80 0.01 0 0 0</pose>
+      <pose>17.65 3.50 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
@@ -727,7 +542,22 @@
     <!-- Waypoint 9: Khu Sofa Sanh (LOBBY_LOUNGE - WAYPOINT: Slate) -->
     <model name="wp_marker_lounge">
       <static>true</static>
-      <pose>3.60 7.20 0.01 0 0 0</pose>
+      <pose>3.25 10.40 0.01 0 0 0</pose>
+      <link name="link">
+        <visual name="floor_ring">
+          <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>
+          <material>
+            <ambient>0.58 0.64 0.72 0.9</ambient>
+            <diffuse>0.58 0.64 0.72 0.9</diffuse>
+            <emissive>0.45 0.50 0.58 1.0</emissive>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wp_marker_central">
+      <static>true</static>
+      <pose>8.10 6.25 0.01 0 0 0</pose>
       <link name="link">
         <visual name="floor_ring">
           <geometry><cylinder><radius>0.40</radius><length>0.005</length></cylinder></geometry>

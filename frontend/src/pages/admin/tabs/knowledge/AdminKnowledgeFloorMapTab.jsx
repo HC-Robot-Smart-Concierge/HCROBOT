@@ -1,0 +1,1024 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Plus,
+  Trash2,
+  Upload,
+  Save,
+  RotateCcw,
+  MapPin,
+  Bot,
+  ArrowUpDown,
+  Layers,
+  Check,
+  Navigation,
+  Route,
+  Undo2,
+  Eraser,
+} from 'lucide-react';
+import {
+  HOTEL_FLOORS,
+  HOTEL_DESTINATIONS,
+  ROUTE_GROUND_TO_ELEVATOR,
+} from '../../../../components/robot/FloorMap';
+import {
+  fetchGuestMapConfig,
+  saveGuestMapConfig,
+  uploadFloorMapImage,
+  resetGuestMapConfig,
+  buildOrthogonalSvgPath,
+} from '../../../../services/guestMapApi';
+
+const parseDefaultPathWaypoints = (pathStr) => {
+  const nums = (String(pathStr || '').match(/-?\d+(\.\d+)?/g) || []).map(Number);
+  const pts = [];
+  for (let i = 0; i < nums.length - 1; i += 2) {
+    pts.push({ x: Math.round(nums[i]), y: Math.round(nums[i + 1]) });
+  }
+  if (pts.length <= 2) return [];
+  return pts.slice(1, -1);
+};
+
+const buildInitialFloorsFromDefaults = () =>
+  HOTEL_FLOORS.map((f, idx) => {
+    const isGround = f.id === '3' || f.level === 'Ground';
+    const numMap = { B2: -2, B1: -1, Ground: 1 };
+    const parsedNum =
+      numMap[f.level] ??
+      (Number.parseInt(String(f.level).replace(/\D+/g, ''), 10) || idx + 1);
+    return {
+      id: f.id,
+      floor_number: parsedNum,
+      level: f.level,
+      name: f.name,
+      image: f.image,
+      width: f.width || 1840,
+      height: f.height || 1174,
+      is_ground: isGround,
+      elevator_coords: { x: 1715, y: 560 },
+      robot_coords: isGround ? { x: 350, y: 580 } : null,
+      ground_to_elevator_waypoints: isGround
+        ? parseDefaultPathWaypoints(ROUTE_GROUND_TO_ELEVATOR)
+        : [],
+    };
+  });
+
+const buildInitialDestinationsFromDefaults = () =>
+  Object.values(HOTEL_DESTINATIONS).map((d) => ({
+    id: d.id,
+    name: d.name,
+    floor_id: d.floorId,
+    category: d.category || 'Tiện ích',
+    time: d.time || '2 Phút',
+    distance: d.distance || '80m',
+    coords: d.coords || { x: 920, y: 580 },
+    waypoints: parseDefaultPathWaypoints(d.routeTarget),
+    step1_text: d.step1Text || '',
+    step2_text: d.step2Text || '',
+  }));
+
+export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
+  const [floors, setFloors] = useState([]);
+  const [destinations, setDestinations] = useState([]);
+  const [hasCustomConfig, setHasCustomConfig] = useState(false);
+  const [selectedFloorId, setSelectedFloorId] = useState('');
+  const [selectedDestId, setSelectedDestId] = useState('');
+  // 'destination' | 'dest_path' | 'elevator' | 'robot' | 'leg1_path'
+  const [pickMode, setPickMode] = useState('destination');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const [newFloorForm, setNewFloorForm] = useState({
+    floor_number: 7,
+    level: 'Tầng 7',
+    name: 'Tầng 7 · Khu Tiện Ích Mới',
+  });
+  const [showAddFloor, setShowAddFloor] = useState(false);
+
+  const [newDestForm, setNewDestForm] = useState({
+    id: '',
+    name: '',
+    category: 'Tiện ích',
+    time: '2 Phút',
+    distance: '80m',
+  });
+  const [showAddDest, setShowAddDest] = useState(false);
+
+  const fileInputRef = useRef(null);
+  const canvasRef = useRef(null);
+
+  const loadConfig = async () => {
+    setIsLoading(true);
+    try {
+      const data = await fetchGuestMapConfig();
+      if (data?.has_custom_config && Array.isArray(data.floors) && data.floors.length > 0) {
+        const sorted = [...data.floors].sort((a, b) => a.floor_number - b.floor_number);
+        setFloors(sorted);
+        setDestinations(data.destinations || []);
+        setHasCustomConfig(true);
+        const ground = sorted.find((f) => f.is_ground) || sorted[0];
+        setSelectedFloorId(ground.id);
+      } else {
+        const defFloors = buildInitialFloorsFromDefaults().sort(
+          (a, b) => a.floor_number - b.floor_number
+        );
+        setFloors(defFloors);
+        setDestinations(buildInitialDestinationsFromDefaults());
+        setHasCustomConfig(false);
+        const ground = defFloors.find((f) => f.is_ground) || defFloors[0];
+        setSelectedFloorId(ground?.id || '');
+      }
+    } catch (err) {
+      onShowToast(err.message || 'Không thể tải cấu hình bản đồ');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadConfig();
+  }, []);
+
+  const selectedFloor = floors.find((f) => f.id === selectedFloorId) || floors[0] || null;
+  const floorDestinations = destinations.filter((d) => d.floor_id === selectedFloor?.id);
+  const selectedDest =
+    floorDestinations.find((d) => d.id === selectedDestId) || floorDestinations[0] || null;
+
+  useEffect(() => {
+    if (selectedFloor && !floorDestinations.some((d) => d.id === selectedDestId)) {
+      setSelectedDestId(floorDestinations[0]?.id || '');
+    }
+    if (selectedFloor && !selectedFloor.is_ground && (pickMode === 'robot' || pickMode === 'leg1_path')) {
+      setPickMode('destination');
+    }
+  }, [selectedFloorId, destinations]);
+
+  const handleSetGroundFloor = (floorId) => {
+    setFloors((prev) =>
+      prev.map((f) => ({
+        ...f,
+        is_ground: f.id === floorId,
+        robot_coords:
+          f.id === floorId
+            ? f.robot_coords || { x: Math.round(f.width / 2), y: Math.round(f.height / 2) }
+            : null,
+        ground_to_elevator_waypoints:
+          f.id === floorId ? f.ground_to_elevator_waypoints || [] : [],
+      }))
+    );
+  };
+
+  const handleUpdateFloorField = (field, value) => {
+    if (!selectedFloor) return;
+    setFloors((prev) =>
+      prev.map((f) => (f.id === selectedFloor.id ? { ...f, [field]: value } : f))
+    );
+  };
+
+  const handleAddFloor = () => {
+    const level = newFloorForm.level.trim();
+    const name = newFloorForm.name.trim();
+    if (!level || !name) {
+      onShowToast('Vui lòng nhập đầy đủ nhãn tầng và tên tầng');
+      return;
+    }
+    const id = `floor_${Date.now().toString(36)}`;
+    const nextFloor = {
+      id,
+      floor_number: Number(newFloorForm.floor_number) || floors.length + 1,
+      level,
+      name,
+      image: '/maps/floor_1.png',
+      width: 1840,
+      height: 1174,
+      is_ground: floors.length === 0,
+      elevator_coords: { x: 920, y: 580 },
+      robot_coords: floors.length === 0 ? { x: 400, y: 580 } : null,
+      ground_to_elevator_waypoints: [],
+    };
+    const nextList = [...floors, nextFloor].sort((a, b) => a.floor_number - b.floor_number);
+    setFloors(nextList);
+    setSelectedFloorId(id);
+    setShowAddFloor(false);
+    setNewFloorForm({
+      floor_number: nextFloor.floor_number + 1,
+      level: `Tầng ${nextFloor.floor_number + 1}`,
+      name: `Tầng ${nextFloor.floor_number + 1} · Khu vực mới`,
+    });
+  };
+
+  const handleDeleteFloor = (floorId) => {
+    if (floors.length <= 1) {
+      onShowToast('Cần giữ lại ít nhất 1 tầng');
+      return;
+    }
+    const remaining = floors.filter((f) => f.id !== floorId);
+    if (!remaining.some((f) => f.is_ground)) {
+      remaining[0] = {
+        ...remaining[0],
+        is_ground: true,
+        robot_coords: { x: 400, y: 580 },
+        ground_to_elevator_waypoints: [],
+      };
+    }
+    setFloors(remaining);
+    setDestinations((prev) => prev.filter((d) => d.floor_id !== floorId));
+    if (selectedFloorId === floorId) {
+      setSelectedFloorId(remaining[0].id);
+    }
+  };
+
+  const handleUploadImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedFloor) return;
+    setIsUploading(true);
+    try {
+      const res = await uploadFloorMapImage(file);
+      setFloors((prev) =>
+        prev.map((f) =>
+          f.id === selectedFloor.id
+            ? {
+                ...f,
+                image: res.url,
+                width: res.width || 1840,
+                height: res.height || 1174,
+              }
+            : f
+        )
+      );
+      onShowToast(`Đã tải ảnh bản đồ cho ${selectedFloor.level} (${res.width}x${res.height})`);
+    } catch (err) {
+      onShowToast(err.message || 'Tải ảnh thất bại');
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleCanvasClick = (e) => {
+    if (!selectedFloor || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    const relY = (e.clientY - rect.top) / rect.height;
+    const px = Math.round(Math.max(0, Math.min(selectedFloor.width, relX * selectedFloor.width)));
+    const py = Math.round(Math.max(0, Math.min(selectedFloor.height, relY * selectedFloor.height)));
+
+    if (pickMode === 'robot' && selectedFloor.is_ground) {
+      handleUpdateFloorField('robot_coords', { x: px, y: py });
+      return;
+    }
+    if (pickMode === 'elevator') {
+      handleUpdateFloorField('elevator_coords', { x: px, y: py });
+      return;
+    }
+    if (pickMode === 'leg1_path' && selectedFloor.is_ground) {
+      const curr = selectedFloor.ground_to_elevator_waypoints || [];
+      handleUpdateFloorField('ground_to_elevator_waypoints', [...curr, { x: px, y: py }]);
+      return;
+    }
+    if (pickMode === 'dest_path' && selectedDest) {
+      setDestinations((prev) =>
+        prev.map((d) =>
+          d.id === selectedDest.id
+            ? { ...d, waypoints: [...(d.waypoints || []), { x: px, y: py }] }
+            : d
+        )
+      );
+      return;
+    }
+    if (pickMode === 'destination' && selectedDest) {
+      setDestinations((prev) =>
+        prev.map((d) => (d.id === selectedDest.id ? { ...d, coords: { x: px, y: py } } : d))
+      );
+    }
+  };
+
+  const handleUndoWaypoint = () => {
+    if (pickMode === 'leg1_path' && selectedFloor?.is_ground) {
+      const curr = selectedFloor.ground_to_elevator_waypoints || [];
+      handleUpdateFloorField('ground_to_elevator_waypoints', curr.slice(0, -1));
+      return;
+    }
+    if (pickMode === 'dest_path' && selectedDest) {
+      setDestinations((prev) =>
+        prev.map((d) =>
+          d.id === selectedDest.id
+            ? { ...d, waypoints: (d.waypoints || []).slice(0, -1) }
+            : d
+        )
+      );
+    }
+  };
+
+  const handleClearWaypoints = () => {
+    if (pickMode === 'leg1_path' && selectedFloor?.is_ground) {
+      handleUpdateFloorField('ground_to_elevator_waypoints', []);
+      return;
+    }
+    if (pickMode === 'dest_path' && selectedDest) {
+      setDestinations((prev) =>
+        prev.map((d) => (d.id === selectedDest.id ? { ...d, waypoints: [] } : d))
+      );
+    }
+  };
+
+  const handleAddDestination = () => {
+    if (!selectedFloor) return;
+    const rawName = newDestForm.name.trim();
+    if (!rawName) {
+      onShowToast('Vui lòng nhập tên điểm đến');
+      return;
+    }
+    const cleanId =
+      newDestForm.id.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') ||
+      `poi_${Date.now().toString(36)}`;
+    if (destinations.some((d) => d.id === cleanId)) {
+      onShowToast(`Mã điểm đến "${cleanId}" đã tồn tại`);
+      return;
+    }
+    const nextDest = {
+      id: cleanId,
+      name: rawName,
+      floor_id: selectedFloor.id,
+      category: newDestForm.category.trim() || 'Tiện ích',
+      time: newDestForm.time.trim() || '2 Phút',
+      distance: newDestForm.distance.trim() || '80m',
+      coords: {
+        x: Math.round(selectedFloor.width / 2),
+        y: Math.round(selectedFloor.height / 2),
+      },
+      waypoints: [],
+      step1_text: '',
+      step2_text: '',
+    };
+    setDestinations((prev) => [...prev, nextDest]);
+    setSelectedDestId(cleanId);
+    setPickMode('destination');
+    setShowAddDest(false);
+    setNewDestForm({ id: '', name: '', category: 'Tiện ích', time: '2 Phút', distance: '80m' });
+  };
+
+  const handleDeleteDestination = (destId) => {
+    setDestinations((prev) => prev.filter((d) => d.id !== destId));
+  };
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      const saved = await saveGuestMapConfig({
+        has_custom_config: true,
+        floors,
+        destinations,
+      });
+      setHasCustomConfig(saved.has_custom_config);
+      onShowToast('Đã lưu cấu hình Sơ đồ tầng, Đường dẫn & Tri thức AI');
+    } catch (err) {
+      onShowToast(err.message || 'Lưu cấu hình thất bại');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleReset = async () => {
+    setIsSaving(true);
+    try {
+      await resetGuestMapConfig();
+      await loadConfig();
+      onShowToast('Đã khôi phục cấu hình bản đồ mặc định');
+    } catch (err) {
+      onShowToast(err.message || 'Khôi phục thất bại');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="p-8 text-center text-sm text-stone-500">
+        Đang tải cấu hình sơ đồ tầng...
+      </div>
+    );
+  }
+
+  const leg1Path =
+    selectedFloor?.is_ground && selectedFloor?.robot_coords && selectedFloor?.elevator_coords
+      ? buildOrthogonalSvgPath(
+          selectedFloor.robot_coords,
+          selectedFloor.elevator_coords,
+          selectedFloor.ground_to_elevator_waypoints
+        )
+      : '';
+
+  const leg2StartPt = selectedFloor?.is_ground
+    ? selectedFloor?.robot_coords
+    : selectedFloor?.elevator_coords;
+  const leg2Path =
+    selectedDest && leg2StartPt
+      ? buildOrthogonalSvgPath(leg2StartPt, selectedDest.coords, selectedDest.waypoints)
+      : '';
+
+  const isPathEditingMode = pickMode === 'leg1_path' || pickMode === 'dest_path';
+  const activeWaypoints =
+    pickMode === 'leg1_path'
+      ? selectedFloor?.ground_to_elevator_waypoints || []
+      : pickMode === 'dest_path'
+      ? selectedDest?.waypoints || []
+      : [];
+
+  return (
+    <div className="space-y-3">
+      {/* Compact Status & Action Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+              hasCustomConfig
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-stone-100 text-stone-600 border-stone-200'
+            }`}
+          >
+            {hasCustomConfig ? 'Đang dùng cấu hình tùy chỉnh' : 'Đang dùng dữ liệu mặc định'}
+          </span>
+          <span className="text-stone-500 hidden sm:inline">
+            · Tầng Trệt vẽ <strong>Chặng 1 (Robot → Thang máy)</strong>, các tầng khác vẽ <strong>Chặng 2 (Thang máy → Điểm đến)</strong>.
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleReset}
+            disabled={isSaving}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 transition cursor-pointer disabled:opacity-50"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Khôi phục mặc định</span>
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-stone-900 hover:bg-stone-800 transition cursor-pointer disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{isSaving ? 'Đang lưu...' : 'Lưu cấu hình'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Split Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+        {/* Left Sidebar: Floors + Destinations on Selected Floor */}
+        <div className="lg:col-span-4 space-y-3">
+          {/* Card 1: Floors */}
+          <div className="bg-white border border-stone-200 rounded-xl p-3 space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-stone-700" />
+                <h3 className="text-xs font-bold text-stone-900 uppercase tracking-wide">
+                  Tầng ({floors.length})
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowAddFloor((v) => !v)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Thêm tầng</span>
+              </button>
+            </div>
+
+            {showAddFloor && (
+              <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200 space-y-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  <input
+                    type="number"
+                    value={newFloorForm.floor_number}
+                    onChange={(e) =>
+                      setNewFloorForm((p) => ({ ...p, floor_number: Number(e.target.value) }))
+                    }
+                    placeholder="Số"
+                    className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={newFloorForm.level}
+                    onChange={(e) => setNewFloorForm((p) => ({ ...p, level: e.target.value }))}
+                    placeholder="Nhãn (Tầng 7)"
+                    className="col-span-2 px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={newFloorForm.name}
+                  onChange={(e) => setNewFloorForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Mô tả tầng"
+                  className="w-full px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                />
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    onClick={() => setShowAddFloor(false)}
+                    className="px-2 py-1 rounded text-[11px] text-stone-600 hover:bg-stone-200 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    onClick={handleAddFloor}
+                    className="px-2.5 py-1 rounded text-[11px] font-semibold bg-stone-900 text-white cursor-pointer"
+                  >
+                    Tạo
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1 max-h-[210px] overflow-y-auto pr-1">
+              {floors.map((floor) => {
+                const isSelected = floor.id === selectedFloor?.id;
+                const poiCount = destinations.filter((d) => d.floor_id === floor.id).length;
+                return (
+                  <div
+                    key={floor.id}
+                    onClick={() => setSelectedFloorId(floor.id)}
+                    className={`px-2.5 py-1.5 rounded-lg border transition cursor-pointer flex items-center justify-between gap-2 ${
+                      isSelected
+                        ? 'bg-stone-900 text-white border-stone-900'
+                        : 'bg-white text-stone-800 border-stone-200 hover:bg-stone-50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold truncate">{floor.level}</span>
+                        <span
+                          className={`text-[10px] px-1 rounded ${
+                            isSelected ? 'bg-stone-700 text-stone-200' : 'bg-stone-100 text-stone-500'
+                          }`}
+                        >
+                          {poiCount} điểm
+                        </span>
+                        {floor.is_ground && (
+                          <span className="text-[10px] px-1.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold">
+                            Tầng Trệt
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className={`text-[10px] truncate ${
+                          isSelected ? 'text-stone-300' : 'text-stone-500'
+                        }`}
+                      >
+                        {floor.name}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {!floor.is_ground && (
+                        <button
+                          type="button"
+                          title="Đặt làm Tầng Trệt (Robot đứng)"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSetGroundFloor(floor.id);
+                          }}
+                          className={`p-1 rounded cursor-pointer ${
+                            isSelected
+                              ? 'hover:bg-stone-700 text-stone-300'
+                              : 'hover:bg-stone-100 text-stone-500'
+                          }`}
+                        >
+                          <Bot className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Xóa tầng"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteFloor(floor.id);
+                        }}
+                        className={`p-1 rounded cursor-pointer ${
+                          isSelected
+                            ? 'hover:bg-rose-500/20 text-rose-300'
+                            : 'hover:bg-rose-50 text-rose-500'
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Card 2: Destinations on Selected Floor */}
+          {selectedFloor && (
+            <div className="bg-white border border-stone-200 rounded-xl p-3 space-y-2 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Navigation className="w-4 h-4 text-stone-700" />
+                  <h3 className="text-xs font-bold text-stone-900 uppercase tracking-wide">
+                    Điểm đến · {selectedFloor.level} ({floorDestinations.length})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddDest((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Thêm điểm</span>
+                </button>
+              </div>
+
+              {showAddDest && (
+                <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200 space-y-1.5">
+                  <input
+                    type="text"
+                    value={newDestForm.name}
+                    onChange={(e) => setNewDestForm((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Tên điểm đến (VD: Khu vui chơi)"
+                    className="w-full px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                  />
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={newDestForm.id}
+                      onChange={(e) => setNewDestForm((p) => ({ ...p, id: e.target.value }))}
+                      placeholder="Mã key (kids_club)"
+                      className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={newDestForm.time}
+                      onChange={(e) => setNewDestForm((p) => ({ ...p, time: e.target.value }))}
+                      placeholder="Thời gian (2 Phút)"
+                      className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddDest(false)}
+                      className="px-2 py-1 rounded text-[11px] text-stone-600 hover:bg-stone-200 cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddDestination}
+                      className="px-2.5 py-1 rounded text-[11px] font-semibold bg-stone-900 text-white cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Check className="w-3 h-3" />
+                      <span>Tạo</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {floorDestinations.length === 0 ? (
+                <p className="text-xs text-stone-400 py-2">
+                  Chưa có điểm đến nào trên tầng này.
+                </p>
+              ) : (
+                <div className="space-y-1 max-h-[260px] overflow-y-auto pr-1">
+                  {floorDestinations.map((dest) => {
+                    const active = dest.id === selectedDest?.id;
+                    const wpCount = dest.waypoints?.length || 0;
+                    return (
+                      <div
+                        key={dest.id}
+                        onClick={() => setSelectedDestId(dest.id)}
+                        className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 cursor-pointer ${
+                          active
+                            ? 'border-rose-500 bg-rose-50/70'
+                            : 'border-stone-200 hover:bg-stone-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-stone-900 truncate">{dest.name}</p>
+                          <p className="text-[10px] text-stone-500 truncate">
+                            {dest.id} · ({dest.coords.x}, {dest.coords.y}) · {wpCount} điểm uốn
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteDestination(dest.id);
+                          }}
+                          className="p-1 rounded text-rose-500 hover:bg-rose-100 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right Workspace: Floor Metadata + Path & Marker Canvas */}
+        <div className="lg:col-span-8">
+          {selectedFloor && (
+            <div className="bg-white border border-stone-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+              {/* Row 1: Floor metadata + Upload button */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-semibold text-stone-500 mb-0.5">
+                    Thứ tự
+                  </label>
+                  <input
+                    type="number"
+                    value={selectedFloor.floor_number}
+                    onChange={(e) =>
+                      handleUpdateFloorField('floor_number', Number(e.target.value))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[10px] font-semibold text-stone-500 mb-0.5">
+                    Nhãn tầng
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedFloor.level}
+                    onChange={(e) => handleUpdateFloorField('level', e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-[10px] font-semibold text-stone-500 mb-0.5">
+                    Mô tả tầng
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedFloor.name}
+                    onChange={(e) => handleUpdateFloorField('name', e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    onChange={handleUploadImage}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 cursor-pointer disabled:opacity-50"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isUploading ? 'Đang tải...' : 'Đổi ảnh tầng'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 2: Tool Mode Selector */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPickMode('destination')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
+                      pickMode === 'destination'
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                    }`}
+                  >
+                    <MapPin className="w-3 h-3" />
+                    <span>Đặt Điểm đến</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPickMode('dest_path')}
+                    disabled={!selectedDest}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border disabled:opacity-40 ${
+                      pickMode === 'dest_path'
+                        ? 'bg-sky-600 text-white border-sky-600'
+                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                    }`}
+                  >
+                    <Route className="w-3 h-3" />
+                    <span>
+                      {selectedFloor.is_ground ? 'Vẽ đường tới Điểm' : 'Vẽ Chặng 2 (Thang máy → Điểm)'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPickMode('elevator')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
+                      pickMode === 'elevator'
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                    }`}
+                  >
+                    <ArrowUpDown className="w-3 h-3" />
+                    <span>Đặt Thang máy</span>
+                  </button>
+
+                  {selectedFloor.is_ground && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setPickMode('robot')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
+                          pickMode === 'robot'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                        }`}
+                      >
+                        <Bot className="w-3 h-3" />
+                        <span>Vị trí Robot</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPickMode('leg1_path')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
+                          pickMode === 'leg1_path'
+                            ? 'bg-teal-600 text-white border-teal-600'
+                            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                        }`}
+                      >
+                        <Route className="w-3 h-3" />
+                        <span>Vẽ Chặng 1 (Robot → Thang máy)</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {isPathEditingMode && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handleUndoWaypoint}
+                      disabled={activeWaypoints.length === 0}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 cursor-pointer disabled:opacity-40"
+                    >
+                      <Undo2 className="w-3 h-3" />
+                      <span>Lùi 1 điểm</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearWaypoints}
+                      disabled={activeWaypoints.length === 0}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer disabled:opacity-40"
+                    >
+                      <Eraser className="w-3 h-3" />
+                      <span>Xóa đường</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Row 3: Interactive Canvas (Bounded height so it fits neatly on screen) */}
+              <div className="w-full flex justify-center bg-stone-100 rounded-xl border border-stone-200 p-2">
+                <div
+                  ref={canvasRef}
+                  onClick={handleCanvasClick}
+                  className="relative max-h-[450px] w-full overflow-hidden rounded-lg bg-white cursor-crosshair select-none shadow-xs"
+                  style={{
+                    aspectRatio: `${selectedFloor.width} / ${selectedFloor.height}`,
+                    maxWidth: `calc(450px * ${selectedFloor.width} / ${selectedFloor.height})`,
+                  }}
+                >
+                  <img
+                    src={selectedFloor.image}
+                    alt={selectedFloor.name}
+                    className="w-full h-full object-contain pointer-events-none"
+                  />
+
+                  <svg
+                    viewBox={`0 0 ${selectedFloor.width} ${selectedFloor.height}`}
+                    className="absolute inset-0 w-full h-full pointer-events-none"
+                  >
+                    {/* Leg 1: Robot -> Elevator on Ground floor */}
+                    {leg1Path && (
+                      <path
+                        d={leg1Path}
+                        fill="none"
+                        stroke="#0d9488"
+                        strokeWidth="8"
+                        strokeDasharray="16 10"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity={pickMode === 'leg1_path' ? 1 : 0.7}
+                      />
+                    )}
+
+                    {/* Leg 2 (or Ground direct): Elevator/Robot -> Selected Destination */}
+                    {leg2Path && (
+                      <path
+                        d={leg2Path}
+                        fill="none"
+                        stroke="#0284c7"
+                        strokeWidth="9"
+                        strokeDasharray="14 10"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+
+                    {/* Active Waypoint Nodes */}
+                    {activeWaypoints.map((wp, idx) => (
+                      <g key={`wp-${idx}`} transform={`translate(${wp.x}, ${wp.y})`}>
+                        <circle
+                          r="12"
+                          fill="#ffffff"
+                          stroke={pickMode === 'leg1_path' ? '#0d9488' : '#0284c7'}
+                          strokeWidth="5"
+                        />
+                        <text
+                          y="4"
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="bold"
+                          fill="#0f172a"
+                        >
+                          {idx + 1}
+                        </text>
+                      </g>
+                    ))}
+
+                    {/* Elevator marker */}
+                    {selectedFloor.elevator_coords && (
+                      <g
+                        transform={`translate(${selectedFloor.elevator_coords.x}, ${selectedFloor.elevator_coords.y})`}
+                      >
+                        <circle r="22" fill="#4f46e5" stroke="#ffffff" strokeWidth="5" />
+                        <text
+                          y="7"
+                          textAnchor="middle"
+                          fill="#ffffff"
+                          fontSize="19"
+                          fontWeight="bold"
+                        >
+                          E
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Robot default marker */}
+                    {selectedFloor.is_ground && selectedFloor.robot_coords && (
+                      <g
+                        transform={`translate(${selectedFloor.robot_coords.x}, ${selectedFloor.robot_coords.y})`}
+                      >
+                        <circle r="22" fill="#059669" stroke="#ffffff" strokeWidth="5" />
+                        <text
+                          y="7"
+                          textAnchor="middle"
+                          fill="#ffffff"
+                          fontSize="19"
+                          fontWeight="bold"
+                        >
+                          R
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Floor destination markers */}
+                    {floorDestinations.map((dest) => {
+                      const isActive = dest.id === selectedDest?.id;
+                      return (
+                        <g
+                          key={dest.id}
+                          transform={`translate(${dest.coords.x}, ${dest.coords.y})`}
+                        >
+                          <circle
+                            r={isActive ? 22 : 15}
+                            fill={isActive ? '#e11d48' : '#fb7185'}
+                            stroke="#ffffff"
+                            strokeWidth="4"
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+                <span>
+                  {isPathEditingMode
+                    ? 'Đang vẽ đường: Click lần lượt các điểm bẻ góc trên hành lang để đi vòng qua bàn/tường.'
+                    : 'Click lên ảnh để đặt vị trí cho công cụ đang chọn (R = Robot, E = Thang máy, Đỏ = Điểm đến).'}
+                </span>
+                <span className="font-mono text-[10px]">
+                  {selectedFloor.width}x{selectedFloor.height}px
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

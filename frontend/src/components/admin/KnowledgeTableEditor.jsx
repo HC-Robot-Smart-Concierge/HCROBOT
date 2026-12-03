@@ -30,7 +30,10 @@ export const KnowledgeTableEditor = ({
   onChange = () => {},
   isEN = false,
   filename = '',
+  lockedColumns = null,
+  readOnly = false,
 }) => {
+  const fixedTemplate = lockedColumns !== null;
   // Extract all existing markdown tables from raw text
   const extractedTables = useMemo(() => extractMarkdownTables(markdown), [markdown]);
   const sectionItems = useMemo(() => extractKnowledgeSections(markdown), [markdown]);
@@ -56,6 +59,7 @@ export const KnowledgeTableEditor = ({
 
   // Search filter query
   const [searchQuery, setSearchQuery] = useState('');
+  const [editingCell, setEditingCell] = useState(null);
 
   // CSV upload ref
   const csvInputRef = useRef(null);
@@ -331,6 +335,7 @@ export const KnowledgeTableEditor = ({
             </button>
           ))}
 
+          {!fixedTemplate && <>
           {/* Section Items Grid Tab */}
           <button
             onClick={() => setActiveSheetId('sections_grid')}
@@ -362,6 +367,7 @@ export const KnowledgeTableEditor = ({
             <Plus className="w-3.5 h-3.5" />
             <span>{isEN ? 'New Table' : 'Thêm Bảng'}</span>
           </button>
+          </>}
         </div>
 
         {/* Action Toolbar */}
@@ -378,7 +384,7 @@ export const KnowledgeTableEditor = ({
             />
           </div>
 
-          {currentTable && (
+          {currentTable && !fixedTemplate && (
             <>
               {/* Add Row Button */}
               <button
@@ -418,13 +424,20 @@ export const KnowledgeTableEditor = ({
               </button>
             </>
           )}
+          {currentTable && fixedTemplate && (
+            <button type="button" onClick={handleExportCSV}
+              title={isEN ? 'Export table to CSV (Excel)' : 'Xuất bảng sang CSV (Excel)'}
+              className="p-1.5 rounded-lg border border-stone-300 text-stone-600 hover:bg-stone-100">
+              <Download className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* VIEW A: SPREADSHEET TABLE GRID */}
       {activeSheetId !== 'sections_grid' && currentTable && (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="flex items-center justify-between mb-1.5 px-1">
+          <div className="flex flex-wrap items-center justify-between mb-1.5 px-1">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-stone-800 tracking-tight">
                 {currentTable.title}
@@ -434,11 +447,11 @@ export const KnowledgeTableEditor = ({
                 {isEN ? 'rows' : 'dòng dữ liệu'})
               </span>
             </div>
-            <span className="text-[10px] text-stone-400 italic">
+            {!readOnly && <span className="text-[10px] text-stone-400 italic">
               {isEN
-                ? 'Tip: Click any cell to edit. Changes sync instantly to Markdown.'
-                : 'Mẹo: Nhấn vào ô để chỉnh sửa. Dữ liệu sẽ tự động đồng bộ sang Markdown.'}
-            </span>
+                ? 'Edit a cell to update the Markdown draft.'
+                : 'Sửa một ô để cập nhật bản nháp Markdown.'}
+            </span>}
           </div>
 
           {/* Excel Spreadsheet Table */}
@@ -458,13 +471,13 @@ export const KnowledgeTableEditor = ({
                       className="py-2 px-3 font-bold text-[11px] text-stone-800 border-r border-stone-300 min-w-[140px] bg-stone-100"
                     >
                       <div className="flex items-center justify-between gap-1 group">
-                        <input
+                        {fixedTemplate ? <span>{header}</span> : <input
                           type="text"
                           value={header}
                           onChange={(e) => handleHeaderChange(colIdx, e.target.value)}
                           className="w-full bg-transparent font-bold text-stone-900 border-b border-transparent hover:border-stone-400 focus:border-indigo-600 focus:bg-white focus:outline-none px-1 py-0.5 rounded transition-all"
-                        />
-                        {currentTable.headers.length > 1 && (
+                        />}
+                        {!fixedTemplate && currentTable.headers.length > 1 && (
                           <button
                             onClick={() => handleDeleteColumn(colIdx)}
                             title={isEN ? 'Delete this column' : 'Xoá cột này'}
@@ -478,9 +491,9 @@ export const KnowledgeTableEditor = ({
                   ))}
 
                   {/* Actions Column */}
-                  <th className="w-24 py-2 px-2.5 text-center font-bold text-[11px] text-stone-600 bg-stone-100 select-none">
+                  {!fixedTemplate && <th className="w-24 py-2 px-2.5 text-center font-bold text-[11px] text-stone-600 bg-stone-100 select-none">
                     {isEN ? 'Actions' : 'Thao tác'}
-                  </th>
+                  </th>}
                 </tr>
               </thead>
 
@@ -488,7 +501,7 @@ export const KnowledgeTableEditor = ({
                 {filteredRowsWithIndex.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={currentTable.headers.length + 2}
+                      colSpan={currentTable.headers.length + (fixedTemplate ? 1 : 2)}
                       className="py-12 text-center text-stone-400 text-xs italic"
                     >
                       {searchQuery
@@ -515,19 +528,27 @@ export const KnowledgeTableEditor = ({
                       {currentTable.headers.map((_, colIdx) => {
                         const cellValue = row[colIdx] !== undefined ? row[colIdx] : '';
                         const isMultiLine = cellValue.includes('\n');
+                        const editValue = fixedTemplate && editingCell?.row === originalIndex
+                          && editingCell.column === colIdx ? editingCell.value : cellValue;
 
                         return (
                           <td
                             key={colIdx}
                             className="p-1 border-r border-stone-200 align-top focus-within:ring-2 focus-within:ring-indigo-500/50 focus-within:bg-indigo-50/20"
                           >
-                            {isMultiLine || cellValue.length > 50 ? (
+                            {readOnly || lockedColumns?.includes(colIdx) ? (
+                              <span className="block whitespace-pre-wrap break-words px-2 py-1.5 text-stone-600">{cellValue}</span>
+                            ) : fixedTemplate || isMultiLine || cellValue.length > 50 ? (
                               <textarea
-                                value={cellValue}
-                                onChange={(e) =>
-                                  handleCellChange(originalIndex, colIdx, e.target.value)
-                                }
-                                rows={Math.min(4, Math.max(2, cellValue.split('\n').length))}
+                                value={editValue}
+                                aria-label={fixedTemplate ? `${currentTable.headers[colIdx]} (${row[0]})` : undefined}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  if (fixedTemplate) setEditingCell({ row: originalIndex, column: colIdx, value });
+                                  handleCellChange(originalIndex, colIdx, value);
+                                }}
+                                onBlur={fixedTemplate ? () => setEditingCell(null) : undefined}
+                                rows={Math.min(4, Math.max(fixedTemplate ? 1 : 2, cellValue.split('\n').length))}
                                 className="w-full p-1.5 text-xs font-sans text-stone-900 bg-transparent rounded border border-transparent hover:border-stone-300 focus:border-indigo-600 focus:bg-white focus:outline-none transition-all resize-y leading-relaxed"
                               />
                             ) : (
@@ -545,7 +566,7 @@ export const KnowledgeTableEditor = ({
                       })}
 
                       {/* Row Actions */}
-                      <td className="py-1 px-2 text-center align-middle whitespace-nowrap">
+                      {!fixedTemplate && <td className="py-1 px-2 text-center align-middle whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
                           {/* Move Up */}
                           <button
@@ -594,7 +615,7 @@ export const KnowledgeTableEditor = ({
                             <Trash2 className="w-3 h-3" />
                           </button>
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   ))
                 )}

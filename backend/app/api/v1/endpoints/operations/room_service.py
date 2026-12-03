@@ -25,6 +25,7 @@ from app.repositories import (
     RoomServiceRepository,
     get_room_service_repository,
 )
+from app.api.v1.endpoints.auth import require_admin
 from .room_service_helpers import execute_create_room_service_order, fetch_room_orders_history_data
 from .shared import TAG_ROOM_SERVICE, TAG_FB
 
@@ -302,6 +303,7 @@ async def get_room_service_catalog(
 async def create_room_service_service(
     service_in: RoomServiceCatalogItemCreate,
     db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_admin),
 ):
     """Nhân viên Room Service thêm một dịch vụ hoặc tiện ích buồng phòng mới."""
     from app.models.room_service import RoomServiceCatalogItem
@@ -348,6 +350,7 @@ async def update_room_service_service(
     service_id: str,
     service_in: RoomServiceCatalogItemUpdate,
     db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_admin),
 ):
     """Cập nhật thông tin dịch vụ phòng."""
     from app.models.room_service import RoomServiceCatalogItem
@@ -377,6 +380,7 @@ async def update_room_service_service(
 async def delete_room_service_service(
     service_id: str,
     db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_admin),
 ):
     """Xóa hoàn toàn một dịch vụ phòng khỏi menu."""
     from app.models.room_service import RoomServiceCatalogItem
@@ -402,6 +406,7 @@ async def delete_room_service_service(
 async def toggle_room_service_service(
     service_id: str,
     db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_admin),
 ):
     """Chuyển đổi trạng thái is_available của dịch vụ phòng (Đang phục vụ / Tạm ngưng)."""
     from app.models.room_service import RoomServiceCatalogItem

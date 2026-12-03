@@ -8,7 +8,7 @@ export function CatalogButton({ variant = 'default', type = 'button', children, 
   return <button type={type} className="staff-catalog-button" data-variant={variant} {...props}>{children}</button>;
 }
 
-export function StaffCatalog({ title, description, loading, onRefresh, primary, children }) {
+export function StaffCatalog({ title, description, loading, onRefresh, primary, secondary, children }) {
   return (
     <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar">
       <div className="staff-page-container staff-catalog">
@@ -17,8 +17,9 @@ export function StaffCatalog({ title, description, loading, onRefresh, primary, 
             <h1>{title}</h1>
             <p>{description}</p>
           </div>
-          <div className="flex items-center gap-2">
-            <RefreshButton onClick={onRefresh} loading={loading} disabled={primary?.disabled} />
+          <div className="flex flex-wrap items-center gap-2">
+            <RefreshButton onClick={onRefresh} loading={loading} />
+            {secondary && <CatalogButton onClick={secondary.onClick}>{secondary.label}</CatalogButton>}
             {primary && <CatalogButton variant="primary" onClick={primary.onClick} disabled={primary.disabled}>{primary.label}</CatalogButton>}
           </div>
         </StaffPageHeader>
@@ -94,25 +95,23 @@ export function CatalogIdentity({ name, details, identifier, badge, imageUrl, sh
   );
 }
 
-export function CatalogRowActions({ active, onToggle, onEdit, onRemove, removeLabel, disabled, children }) {
+export function CatalogRowActions({ active, onToggle, onView, disabled }) {
   const st = useStaffText();
   return (
     <div className="staff-catalog-row-actions">
-      {children}
       <CatalogButton variant="toggle" onClick={onToggle} disabled={disabled}>{st(active ? 'Pause' : 'Resume')}</CatalogButton>
-      <CatalogButton onClick={onEdit} disabled={disabled}>{st('Edit')}</CatalogButton>
-      <CatalogButton variant="remove" onClick={onRemove} disabled={disabled}>{removeLabel || st('Delete')}</CatalogButton>
+      <CatalogButton onClick={onView}>{st('View')}</CatalogButton>
     </div>
   );
 }
 
-export function CatalogDialog({ title, onClose, busy, compact, children }) {
+export function CatalogDialog({ title, onClose, busy, children }) {
   const st = useStaffText();
   const heading = useId();
   const dialog = useRef(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   return (
-    <dialog ref={dialog} className="staff-catalog-dialog" data-compact={compact || undefined} aria-labelledby={heading}
+    <dialog ref={dialog} className="staff-catalog-dialog" aria-labelledby={heading}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
       <div className="staff-catalog-dialog-header">
         <h2 id={heading}>{title}</h2>
@@ -123,27 +122,14 @@ export function CatalogDialog({ title, onClose, busy, compact, children }) {
   );
 }
 
-export function CatalogFormActions({ onCancel, busy, saveLabel }) {
+export function CatalogFormActions({ onCancel, busy, disabled, saveLabel }) {
   const st = useStaffText();
   return (
     <div className="staff-catalog-dialog-actions">
       <CatalogButton onClick={onCancel} disabled={busy}>{st('Cancel')}</CatalogButton>
-      <CatalogButton type="submit" variant="primary" disabled={busy}>
+      <CatalogButton type="submit" variant="primary" disabled={busy || disabled}>
         {busy ? st('Saving...') : saveLabel || st('Save changes')}
       </CatalogButton>
     </div>
-  );
-}
-
-export function CatalogConfirmDialog({ title, message, onClose, onConfirm, confirmLabel, busy }) {
-  const st = useStaffText();
-  return (
-    <CatalogDialog title={title} onClose={onClose} busy={busy} compact>
-      {message && <p className="staff-catalog-confirm-text">{message}</p>}
-      <div className="staff-catalog-dialog-actions">
-        <CatalogButton onClick={onClose} disabled={busy} autoFocus>{st('Cancel')}</CatalogButton>
-        <CatalogButton variant="danger" onClick={onConfirm} disabled={busy}>{confirmLabel || st('Delete')}</CatalogButton>
-      </div>
-    </CatalogDialog>
   );
 }

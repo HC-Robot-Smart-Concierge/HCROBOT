@@ -1,12 +1,76 @@
 """Destination POI extraction helper for interactive robot navigation responses."""
 
 import re
+import unicodedata
 
 from app.services.ai.session_manager import (
     extract_room_number,
     is_valid_hotel_room,
     session_manager,
 )
+
+
+def _strip_accents(text: str) -> str:
+    normalized = unicodedata.normalize("NFD", text or "")
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn").replace("đ", "d").replace("Đ", "D")
+
+
+def _match_custom_guest_map_poi(p_lower: str) -> str | None:
+    """Match dynamic destinations configured by Admin in guest_floor_maps.json."""
+    try:
+        from app.api.v1.endpoints.guest_maps import load_guest_map_config
+
+        cfg = load_guest_map_config()
+        if not cfg.has_custom_config or not cfg.destinations:
+            return None
+
+        p_plain = _strip_accents(p_lower)
+        candidates = sorted(cfg.destinations, key=lambda d: len(d.name or ""), reverse=True)
+        for dest in candidates:
+            name_lower = (dest.name or "").strip().lower()
+            name_plain = _strip_accents(name_lower)
+            id_phrase = (dest.id or "").strip().lower().replace("_", " ")
+            # Match main title before parentheses, e.g. "Hồ Bơi Vô Cực (Infinity Pool)" -> "hồ bơi vô cực"
+            short_name = name_lower.split("(")[0].strip()
+            short_plain = _strip_accents(short_name)
+
+            tokens = [t for t in {name_lower, name_plain, short_name, short_plain, id_phrase} if len(t) >= 3]
+            if any(tok in p_lower or tok in p_plain for tok in tokens):
+                return dest.id
+    except Exception:
+        return None
+    return None
+
+
+def _compact(text: str) -> str:
+    """Bỏ dấu, khoảng trắng, gạch nối: "ka ra ô kê" -> "karaoke"."""
+    t = unicodedata.normalize("NFD", text or "").replace("đ", "d").replace("Đ", "d")
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Mn").lower()
+    return re.sub(r"[^a-z0-9]", "", t)
+
+
+def _looks_like_karaoke(text: str) -> bool:
+    # Nhận giọng tiếng Việt hay ghi "ka ra ô kê", "ca-ra-ô-kê", "karaoké"
+    return bool(re.search(r"[kc]araok", _compact(text)))
+
+
+_REPLY_FACILITIES = {
+    "karaoke": ["karaoke"],
+    "spa": ["spa", "massage"],
+    "gym": ["gym", "fitness"],
+    "rooftop_coffee": ["rooftop coffee", "cà phê sân thượng"],
+    "bar": ["sky lounge", "quầy bar"],
+    "gift_shop": ["gift shop", "lưu niệm"],
+    "locker_room": ["phòng thay đồ", "locker"],
+    "front_desk": ["quầy lễ tân", "front desk"],
+    "infinity_pool": ["hồ bơi", "infinity pool"],
+}
+
+
+def _single_facility_in_reply(r_lower: str) -> str | None:
+    """Trả về tiện ích nếu câu trả lời của AI nhắc đúng 1 tiện ích (không đoán khi nhắc nhiều cái)."""
+    found = [key for key, words in _REPLY_FACILITIES.items() if any(w in r_lower for w in words)]
+    return found[0] if len(found) == 1 else None
 
 
 def _detect_destination_poi(prompt: str, reply: str = "", room_number: str | None = None, session_id: str | None = None) -> str | None:
@@ -184,6 +248,12 @@ def _detect_destination_poi(prompt: str, reply: str = "", room_number: str | Non
     if any(k in p_lower for k in general_overview_queries) and not is_general_room_query:
         return None
 
+    # 0. Ưu tiên nhận diện các cơ sở vật chất/điểm đến động do Admin cấu hình trong Sơ Đồ Tầng
+    if (has_nav_intent or len(p_words) <= 6) and (not is_service_order_context or has_explicit_nav):
+        custom_poi = _match_custom_guest_map_poi(p_lower)
+        if custom_poi:
+            return custom_poi
+
     # NẾU KHÔNG CÓ Ý ĐỊNH HỎI ĐƯỜNG -> TUYỆT ĐỐI KHÔNG BẬT BẢN ĐỒ CHỈ ĐƯỜNG
     if not has_nav_intent:
         return None
@@ -248,7 +318,7 @@ def _detect_destination_poi(prompt: str, reply: str = "", room_number: str | Non
         "quầy ba", "quay ba", "quán ba", "quan ba", "sky ba", "rooftop ba", "ba ở đâu", "ba o dau", "lên ba", "len ba", "đi ba", "di ba", "uống ở ba"
     ]):
         return "bar"
-    if any(k in p_lower for k in ["karaoke", "hát karaoke", "phòng hát"]):
+    if any(k in p_lower for k in ["karaoke", "hát karaoke", "phòng hát"]) or _looks_like_karaoke(p_lower):
         return "karaoke"
     if any(k in p_lower for k in ["gym", "thể hình", "the hinh", "fitness", "tập gym"]):
         return "gym"
@@ -292,6 +362,7 @@ def _detect_destination_poi(prompt: str, reply: str = "", room_number: str | Non
 
     # 9. Yêu cầu mở bản đồ / chỉ đường chung chung chưa nêu rõ địa điểm (khớp FloorMap.jsx fallback)
     if re.search(r'(?:^|\b)(?:bản đồ|ban do|sơ đồ|so do|map|chỉ đường|chi duong|directions)(?:\b|$)', p_lower):
-        return "infinity_pool"
+        # Câu hỏi không bắt được tên (vd nhận giọng ghi sai) nhưng AI đã trả lời đúng 1 tiện ích => dùng tiện ích đó
+        return _single_facility_in_reply(r_lower) or "infinity_pool"
 
     return None

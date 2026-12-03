@@ -6,6 +6,7 @@ from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
+from app.api.v1.endpoints.auth import require_admin
 from app.core.security import hash_password
 from app.models import Staff
 from app.repositories import StaffRepository, get_staff_repository
@@ -131,6 +132,7 @@ async def list_staff(
 async def create_staff(
     staff_in: StaffCreate,
     repo: StaffRepository = Depends(get_staff_repository),
+    _admin=Depends(require_admin),
 ):
     """
     ### Mô tả nghiệp vụ:
@@ -256,6 +258,7 @@ async def update_staff(
         examples=["ACC-f9ab1b15", "STF-f9ab1b15"],
     ),
     repo: StaffRepository = Depends(get_staff_repository),
+    _admin=Depends(require_admin),
 ):
     """
     ### Mô tả nghiệp vụ:
@@ -332,6 +335,7 @@ async def delete_staff(
         examples=["ACC-f9ab1b15", "STF-f9ab1b15"],
     ),
     repo: StaffRepository = Depends(get_staff_repository),
+    _admin=Depends(require_admin),
 ):
     """
     ### Mô tả nghiệp vụ:

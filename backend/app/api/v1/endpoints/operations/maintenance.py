@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.models import Staff, SupportRequest
 from app.models.maintenance import MaintenanceCatalogItem
 from app.services.maintenance_request_service import get_or_create_maintenance_request, maintenance_room_filter, normalize_room, maintenance_queue_order, TERMINAL_STATUSES
-from app.api.v1.endpoints.auth import get_current_user
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.schemas.operations import (
     MaintenanceRequestCreate,
     MaintenanceRequestStatusUpdate,
@@ -263,11 +263,6 @@ async def update_maintenance_request_priority(
 # 4B. MAINTENANCE CATALOG MANAGEMENT (CRUD DANH MỤC SỰ CỐ BẢO TRÌ)
 # =====================================================================
 
-async def require_maintenance_catalog_editor(current_user=Depends(get_current_user)):
-    if current_user.default_dashboard not in ("maintenance", "admin_portal"):
-        raise HTTPException(status_code=403, detail="Only maintenance staff or administrators can edit the issue catalog")
-
-
 @router.get(
     "/maintenance/catalog",
     response_model=List[MaintenanceCatalogItemResponse],
@@ -325,7 +320,7 @@ async def get_maintenance_catalog(
     response_model=MaintenanceCatalogItemResponse,
     status_code=status.HTTP_201_CREATED,
     tags=TAG_MNT,
-    dependencies=[Depends(require_maintenance_catalog_editor)],
+    dependencies=[Depends(require_admin)],
     summary="Tạo sự cố mẫu mới cho danh mục bảo trì",
 )
 async def create_maintenance_catalog_item(
@@ -357,7 +352,7 @@ async def create_maintenance_catalog_item(
     "/maintenance/catalog/{item_id}",
     response_model=MaintenanceCatalogItemResponse,
     tags=TAG_MNT,
-    dependencies=[Depends(require_maintenance_catalog_editor)],
+    dependencies=[Depends(require_admin)],
     summary="Cập nhật thông tin sự cố mẫu trong danh mục",
 )
 async def update_maintenance_catalog_item(
@@ -387,7 +382,7 @@ async def update_maintenance_catalog_item(
 @router.delete(
     "/maintenance/catalog/{item_id}",
     tags=TAG_MNT,
-    dependencies=[Depends(require_maintenance_catalog_editor)],
+    dependencies=[Depends(require_admin)],
     summary="Xóa sự cố khỏi danh mục mẫu",
 )
 async def delete_maintenance_catalog_item(
@@ -412,7 +407,7 @@ async def delete_maintenance_catalog_item(
     "/maintenance/catalog/{item_id}/toggle",
     response_model=MaintenanceCatalogItemResponse,
     tags=TAG_MNT,
-    dependencies=[Depends(require_maintenance_catalog_editor)],
+    dependencies=[Depends(require_admin)],
     summary="Bật / tắt trạng thái khả dụng của sự cố",
 )
 async def toggle_maintenance_catalog_item(

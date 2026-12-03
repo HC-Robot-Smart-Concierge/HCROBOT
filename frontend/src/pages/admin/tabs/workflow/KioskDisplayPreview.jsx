@@ -169,7 +169,7 @@ export const KioskDisplayPreview = ({
           <p>{params.thank_you_message || 'Cảm ơn quý khách đã đánh giá! Chúc quý khách một kỳ nghỉ tuyệt vời tại Aurora.'}</p>
           <p className="text-[11px] font-semibold text-emerald-800">
             {preview
-              ? `Chế độ mô phỏng (${activeRating} sao) — chưa lưu vào CSDL`
+              ? `Chế độ mô phỏng (${activeRating} sao). Chưa gửi đánh giá.`
               : `Đã lưu đánh giá ${activeRating} sao vào hệ thống (${liveFeedback?.record?.id || 'OK'})`}
           </p>
         </div>
@@ -208,7 +208,7 @@ export const KioskDisplayPreview = ({
         ) : params.show_media_on_move || params.media_type || params.media_url || params.screen_mode === 'PROMO_VIDEO' || params.screen_mode === 'PROMO_IMAGE' ? (
           <KioskMediaPromo activeStep={activeStep} isMoving={true} />
         ) : (
-          <Kiosk2DMapPreview activeStep={activeStep} />
+          <Kiosk2DMapPreview activeStep={activeStep} preview={preview} />
         )
       )}
 
@@ -573,7 +573,7 @@ export const KioskDisplayPreview = ({
                 </div>
               )}
               <div className="text-[11px] text-amber-800 font-semibold">
-                Chế độ mô phỏng Studio — chưa tạo phiếu trong cơ sở dữ liệu.
+                Chế độ mô phỏng. Chưa gửi yêu cầu.
               </div>
             </div>
           );
@@ -602,7 +602,7 @@ export const KioskDisplayPreview = ({
                   PHIẾU DỊCH VỤ #{requestState.ticket.code}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  ĐÃ LƯU CSDL
+                  ĐÃ LƯU
                 </span>
               </div>
               <div className="text-xs text-stone-700">

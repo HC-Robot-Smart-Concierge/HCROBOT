@@ -1,6 +1,6 @@
 import logging
 from fastapi import APIRouter
-from app.api.v1.endpoints import ai, scenarios, rag, operations, auth, logs, workflows, advertisements
+from app.api.v1.endpoints import ai, scenarios, rag, operations, auth, logs, workflows, advertisements, guest_nav_layout, guest_maps
 from app.api.v1.endpoints import workflow_simulation
 from app.interceptors import RouteInterceptor
 from app.schemas.response import (
@@ -80,5 +80,20 @@ api_router.include_router(
     advertisements.router,
     prefix="/advertisements",
     tags=["18. Quản lý Quảng cáo & Truyền thông Robot (Advertisements & Media)"],
+    responses={**BUSINESS_ERROR_RESPONSES, **NOT_FOUND_RESPONSES},
+)
+
+# Layout 2D chỉ đường cho khách, vẽ chồng lên map Nav2 (bảng riêng, không đụng dữ liệu tự hành)
+api_router.include_router(
+    guest_nav_layout.router,
+    prefix="/guest-nav",
+    tags=["19. Layout chỉ đường khách trên map Nav2 (Guest Nav Layout)"],
+)
+
+# Quản lý Sơ đồ Tầng & Chỉ đường QR cho Khách (tách biệt ROS2/Costmap)
+api_router.include_router(
+    guest_maps.router,
+    prefix="/guest-maps",
+    tags=["20. Quản lý Sơ đồ Tầng & Chỉ đường QR (Guest Wayfinding)"],
     responses={**BUSINESS_ERROR_RESPONSES, **NOT_FOUND_RESPONSES},
 )

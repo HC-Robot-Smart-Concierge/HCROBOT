@@ -12,6 +12,7 @@ import { AdminLogsTab } from './tabs/AdminLogsTab';
 import { AdminAdvertisementsTab } from './tabs/AdminAdvertisementsTab';
 import { AdminVideoCallsTab } from './tabs/AdminVideoCallsTab';
 import { AdminNotificationsTab } from './tabs/AdminNotificationsTab';
+import { AdminGuestNavMapTab } from './tabs/AdminGuestNavMapTab';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   fetchNotifications,
@@ -20,12 +21,21 @@ import {
   deleteNotification,
 } from '../../services/operationsApi';
 
+const knowledgeViews = ['sources', 'service_catalog', 'scenarios', 'persona', 'floor_maps'];
+
+const getKnowledgeView = (params) => {
+  if (params.get('tab') === 'Department' && params.get('department_view') === 'catalog') return 'service_catalog';
+  const view = params.get('knowledge_view');
+  return knowledgeViews.includes(view) ? view : 'sources';
+};
+
 export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () => { } }) => {
   const { language, t } = useLanguage();
   const getInitialTab = () => {
     try {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
+      if (tab === 'Department' && params.get('department_view') === 'catalog') return 'Knowledge';
       const validTabs = [
         'Dashboard',
         'Operations',
@@ -40,6 +50,8 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
         'Video Calls',
         'Logs',
         'Settings',
+        'Notifications',
+        'Guest Map',
       ];
       if (tab === 'Analytics') return 'Dashboard';
       if (tab === 'Service Requests') return 'Operations';
@@ -55,7 +67,7 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [robotSubTab, setRobotSubTab] = useState('lidar');
   const [manageRobotSubTab, setManageRobotSubTab] = useState('robot_profile');
-  const [knowledgeSubTab, setKnowledgeSubTab] = useState('sources');
+  const [knowledgeSubTab, setKnowledgeSubTab] = useState(() => getKnowledgeView(new URLSearchParams(window.location.search)));
   const [logsSubTab, setLogsSubTab] = useState('operational');
 
   // Real-time Notifications Center State
@@ -136,14 +148,23 @@ const handleDeleteNotif = async (notifId) => {
   } catch { }
 };
 
-const handleSelectTab = (tabId) => {
+const handleSelectTab = (tabId, knowledgeView = knowledgeSubTab) => {
   setActiveMenu(tabId);
   try {
     const params = new URLSearchParams(window.location.search);
     params.set('tab', tabId);
     params.delete('page');
+    params.delete('department_view');
+    if (tabId === 'Knowledge' && knowledgeView !== 'sources') params.set('knowledge_view', knowledgeView);
+    else params.delete('knowledge_view');
     window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}`);
   } catch { }
+};
+
+const handleSelectKnowledgeView = (view) => {
+  if (view === knowledgeSubTab) return;
+  setKnowledgeSubTab(view);
+  handleSelectTab('Knowledge', view);
 };
 
 useEffect(() => {
@@ -151,7 +172,8 @@ useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
-      if (tab) setActiveMenu(tab);
+      if (tab) setActiveMenu(tab === 'Department' && params.get('department_view') === 'catalog' ? 'Knowledge' : tab);
+      setKnowledgeSubTab(getKnowledgeView(params));
     } catch { }
   };
   window.addEventListener('popstate', onPopState);
@@ -163,6 +185,7 @@ const menuItems = [
   { id: 'Operations', label: t('adminOperations') },
   { id: 'Robot Control', label: t('adminRobotControl') },
   { id: 'Manage Robot', label: t('adminManageRobot') },
+  { id: 'Guest Map', label: 'Configmap' },
   { id: 'Knowledge', label: t('adminKnowledge') },
   { id: 'Advertisements', label: t('adminAdvertisements') },
   { id: 'Department', label: t('adminDepartment') },
@@ -314,7 +337,7 @@ return (
                 {item.id === 'Knowledge' && activeMenu === 'Knowledge' && (
                   <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#262626' }}>
                     <button
-                      onClick={() => setKnowledgeSubTab('sources')}
+                      onClick={() => handleSelectKnowledgeView('sources')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
                         background: knowledgeSubTab === 'sources' || knowledgeSubTab === 'vault' ? '#262626' : 'transparent',
@@ -324,7 +347,15 @@ return (
                       {t('adminSubKnowledgeVault')}
                     </button>
                     <button
-                      onClick={() => setKnowledgeSubTab('scenarios')}
+                      type="button"
+                      onClick={() => handleSelectKnowledgeView('service_catalog')}
+                      aria-current={knowledgeSubTab === 'service_catalog' || undefined}
+                      className={`w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer ${knowledgeSubTab === 'service_catalog' ? 'bg-[#262626] text-white' : 'text-[#8C8C8C]'}`}
+                    >
+                      {t('adminSubServiceCatalog')}
+                    </button>
+                    <button
+                      onClick={() => handleSelectKnowledgeView('scenarios')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
                         background: knowledgeSubTab === 'scenarios' ? '#262626' : 'transparent',
@@ -334,7 +365,7 @@ return (
                       {t('adminSubFastPath')}
                     </button>
                     <button
-                      onClick={() => setKnowledgeSubTab('persona')}
+                      onClick={() => handleSelectKnowledgeView('persona')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
                         background: knowledgeSubTab === 'persona' ? '#262626' : 'transparent',
@@ -342,6 +373,16 @@ return (
                       }}
                     >
                       {t('adminSubPersona')}
+                    </button>
+                    <button
+                      onClick={() => handleSelectKnowledgeView('floor_maps')}
+                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                      style={{
+                        background: knowledgeSubTab === 'floor_maps' ? '#262626' : 'transparent',
+                        color: knowledgeSubTab === 'floor_maps' ? '#FFFFFF' : '#8C8C8C',
+                      }}
+                    >
+                      {t('adminSubFloorMaps')}
                     </button>
                   </div>
                 )}
@@ -475,7 +516,7 @@ return (
     {/* MAIN CONTENT AREA */}
     <div className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden">
       {/* Dynamic Tab Body */}
-      <main className={`flex-1 min-h-0 ${activeMenu === 'Robot Control' || activeMenu === 'Manage Robot' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'} relative`}>
+      <main className={`flex-1 min-h-0 ${activeMenu === 'Robot Control' || activeMenu === 'Manage Robot' || activeMenu === 'Guest Map' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'} relative`}>
 
         {activeMenu === 'Dashboard' && (
           <AdminDashboardTab
@@ -509,7 +550,6 @@ return (
         {activeMenu === 'Knowledge' && (
           <AdminKnowledgePage
             activeSubView={knowledgeSubTab}
-            onSelectSubView={setKnowledgeSubTab}
           />
         )}
 
@@ -545,6 +585,10 @@ return (
             subTabProp={logsSubTab}
             onSelectSubTab={setLogsSubTab}
           />
+        )}
+
+        {activeMenu === 'Guest Map' && (
+          <AdminGuestNavMapTab onNotify={onNotify} />
         )}
 
         {(activeMenu === 'Advertisements' || activeMenu === 'Hotel Content') && (

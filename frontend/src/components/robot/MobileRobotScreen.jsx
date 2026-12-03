@@ -195,6 +195,12 @@ export const MobileRobotScreen = ({
   const [isUtilitiesMenuOpen, setIsUtilitiesMenuOpen] = useState(false);
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
   const [navActiveStep, setNavActiveStep] = useState(1);
+
+  useEffect(() => {
+    if (currentState === 'RT-01') {
+      setIsMapManualOpen(false);
+    }
+  }, [currentState]);
   const isBusy = isProcessing || currentState === 'RT-04';
 
   const handleDismissMap = () => {
@@ -304,6 +310,7 @@ export const MobileRobotScreen = ({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
+                  setIsMapManualOpen(false);
                   if (onResetSession) onResetSession();
                 }}
                 title={isEn ? `Exit session for room ${activeRoomNumber}` : `Thoát phiên phòng ${activeRoomNumber}`}

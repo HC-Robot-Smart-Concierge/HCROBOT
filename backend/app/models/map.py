@@ -7,6 +7,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
 
+class SimulatorLayoutSeed(Base):
+    __tablename__ = "simulator_layout_seeds"
+
+    map_id: Mapped[str] = mapped_column(String(50), primary_key=True)
+
+
 class Zone(Base):
     __tablename__ = "zones"
 

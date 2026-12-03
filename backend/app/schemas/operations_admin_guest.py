@@ -211,6 +211,8 @@ class RoomPinVerifyResponse(BaseModel):
     room_number: str = Field(..., description="Số phòng")
     guest_name: Optional[str] = Field(None, description="Tên khách đang ở")
     ticket_code: Optional[str] = Field(None, description="Mã ticket được tạo tự động sau khi xác thực thành công")
+    bell_service: Optional[str] = None
+    service_labels: Optional[Dict[str, str]] = None
     verification_type: Optional[str] = Field("PIN", description="Hình thức xác thực: 'PIN', 'CCCD', hoặc 'NFC'")
     tag_code: Optional[str] = Field(None, alias="tagCode", description="Mã TagCode của phòng")
     message: str = Field(..., description="Thông báo kết quả")

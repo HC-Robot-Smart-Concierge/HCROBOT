@@ -104,11 +104,9 @@ export function RoomServiceFrame({ activeMenu, onSelectMenu, currentUser, onLogo
                 {portal === 'overview' && navButton('History', t('menuHistory'))}
                 {portal !== 'overview' && activeMenu !== 'Requests' && navButton(activeMenu, t(activeMenu === 'MyTasks' ? 'menuMyTasks' : 'menuHistory'))}
               </div>}
-              {portal === 'room_service' && navButton('RoomServiceMenu', t('menuRoomServiceMenu'))}
-              {portal === 'kitchen' && navButton('KitchenMenu', t('menuKitchenMenu'))}
-              {portal === 'maintenance' && navButton('MaintenanceCatalog', t('menuMaintenanceCatalog'))}
             </>
           )}
+          {navButton('ServiceCatalog', t('adminSubServiceCatalog'))}
         </nav>
 
         <div id="room-service-sidebar-actions" className="room-service-sidebar-actions" hidden={collapsed}>

@@ -770,7 +770,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     if (!trimmedName) return;
     const saveDraftOnly = exploreNeedsReview;
     setIsSavingMap(true);
-    setNavNotification(rc("Saving ROS 2 map \"{0}\" as YAML/PGM...", [trimmedName]));
+    setNavNotification(rc('Saving map "{0}"…', [trimmedName]));
 
     try {
       // 1. Backend laptop gọi map_saver_cli và chỉ trả SUCCESS khi YAML/PGM đã tồn tại.
@@ -799,7 +799,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setNavNotification(rc("Saved and locked \"{0}\". Navigation is running.", [trimmedName]));
       setIsSaveMapModalOpen(false);
     } catch (err) {
-      setNavNotification(rc("Could not save map: {0}", [err.message]));
+      console.warn('Map setup failed', err);
+      setNavNotification(rc('Could not finish setting up the map.'));
     } finally {
       setIsSavingMap(false);
       setTimeout(() => setNavNotification(''), 8000);
@@ -2153,13 +2154,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 />
               </div>
 
-              <div className="p-3 rounded-lg border text-xs leading-relaxed"style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#555'}}>
-                <span className="font-bold block text-stone-800 mb-1"> {rc("EXPORT FORMATS:")} </span>
-                • <strong>JSON</strong> {rc(": Instant display in Web Admin.")} <br />
-                • <strong>ROS 2 Nav2 (.yaml & .pgm)</strong> {rc(": Autonomous Navigation, Map Server & AMCL.")} <br />
-                • <strong>PostgreSQL Database</strong> {rc(": Business metadata and waypoint structure.")}
-              </div>
-
               <div className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-800 flex items-center gap-2">
                 <Save className="w-4 h-4 text-emerald-600 shrink-0"/>
                 <span>
@@ -2234,16 +2228,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       <div className="flex items-center gap-2">
                         <FileText className="w-3.5 h-3.5 text-stone-600"/>
                         <span className="font-bold text-xs text-stone-900 font-mono">{mapItem.name}</span>
-                        {mapItem.has_ros2_yaml && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">
-                            ROS 2 YAML/PGM
-                          </span>
-                        )}
-                        {mapItem.in_database && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-blue-100 text-blue-800 font-bold border border-blue-300">
-                            PostgreSQL DB
-                          </span>
-                        )}
                       </div>
                       <div className="text-[10px] text-stone-500 font-mono">
                         {mapItem.created_at || rc("Time: N/A")} • {mapItem.width}x{mapItem.height} ({mapItem.resolution}m/px)

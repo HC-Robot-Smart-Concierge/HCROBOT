@@ -84,7 +84,7 @@ export const ProfilePage = ({
   const [fullName, setFullName] = useState(
     currentUser?.full_name || currentUser?.name || 'Maria Santos'
   );
-  const [role, setRole] = useState(currentUser?.role || '');
+  const role = currentUser?.role || '';
   const [code, setCode] = useState(currentUser?.code || 'MS-01');
   const [location, setLocation] = useState(currentUser?.location || 'Tầng 4 & 5');
   const [avatarUrl, setAvatarUrl] = useState(
@@ -110,7 +110,6 @@ export const ProfilePage = ({
   useEffect(() => {
     if (currentUser) {
       setFullName(currentUser.full_name || currentUser.name || '');
-      setRole(currentUser.role || '');
       setCode(currentUser.code || '');
       setLocation(currentUser.location || 'Tầng 4 & 5');
       setAvatarUrl(currentUser.avatar_url || currentUser.avatar || '');
@@ -124,7 +123,6 @@ export const ProfilePage = ({
   const handleCancelEdit = () => {
     if (currentUser) {
       setFullName(currentUser.full_name || currentUser.name || '');
-      setRole(currentUser.role || '');
       setCode(currentUser.code || '');
       setLocation(currentUser.location || 'Tầng 4 & 5');
       setAvatarUrl(currentUser.avatar_url || currentUser.avatar || '');
@@ -172,12 +170,10 @@ export const ProfilePage = ({
     const profilePayload = {
       username: staffUsername,
       full_name: fullName.trim(),
-      role: role.trim(),
       code: code.trim(),
       location: location.trim(),
       avatar_url: avatarUrl ? avatarUrl.trim() : '',
       status: shiftStatus,
-      department: staffDept,
     };
 
     const res = await updateStaffProfile(profilePayload);
@@ -352,7 +348,6 @@ export const ProfilePage = ({
                 } else {
                   if (currentUser) {
                     setFullName(currentUser.full_name || currentUser.name || '');
-                    setRole(currentUser.role || '');
                     setCode(currentUser.code || '');
                     setLocation(currentUser.location || 'Tầng 4 & 5');
                     setAvatarUrl(currentUser.avatar_url || currentUser.avatar || '');
@@ -416,10 +411,9 @@ export const ProfilePage = ({
                   </label>
                   <input
                     type="text"
-                    placeholder={st("e.g. Room Service Staff, Shift Leader...")}
                     value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-stone-50 border border-stone-200/90 text-sm font-medium text-zinc-900 focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
+                    readOnly
+                    className="w-full h-10 px-3.5 rounded-xl bg-stone-100 border border-stone-200/90 text-sm font-medium text-zinc-600"
                   />
                 </div>
 

@@ -194,7 +194,7 @@ export function useNotificationWebSocket({
             if (onNotificationReceivedRef.current) {
               onNotificationReceivedRef.current(payload);
             }
-          } else if (payload.type === 'GUEST_PERCEPTION_UPDATE') {
+          } else if (payload.type === 'GUEST_PERCEPTION_UPDATE' || payload.type === 'ADVERTISEMENT_SETTINGS_UPDATED') {
             if (onNotificationReceivedRef.current) {
               onNotificationReceivedRef.current(payload);
             }

@@ -191,6 +191,7 @@ class BellRequestResponse(BaseModel):
     assigned_to: Optional[str]
     created_at: datetime
     bell_service: Optional[str] = None
+    service_labels: Optional[Dict[str, str]] = None
     duplicate: bool = False
 
     model_config = ConfigDict(from_attributes=True)

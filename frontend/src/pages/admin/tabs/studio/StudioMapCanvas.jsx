@@ -114,7 +114,7 @@ export const StudioMapCanvas = ({
                   onClick={() => onOpenDeleteConfirm(selectedWaypoint)}
                   className="px-2 py-1 rounded text-xs border cursor-pointer hover:text-red-700"
                   style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#8C8C8C' }}
-                  title="Xóa Endpoint khỏi CSDL"
+                  title="Xóa điểm mốc"
                 >
                   ✕
                 </button>

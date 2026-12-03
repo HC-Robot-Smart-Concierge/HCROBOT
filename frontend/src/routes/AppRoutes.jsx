@@ -28,9 +28,7 @@ const StaffOverviewDashboard = lazy(() => import('../pages/dashboard/StaffOvervi
 // Staff Sub-pages (Lazy-loaded)
 const RequestsPage = lazy(() => import('../pages/staff/RequestsPage').then(m => ({ default: m.RequestsPage })));
 const MyTasksPage = lazy(() => import('../pages/staff/MyTasksPage').then(m => ({ default: m.MyTasksPage })));
-const KitchenMenuManagementPage = lazy(() => import('../pages/staff/KitchenMenuManagementPage').then(m => ({ default: m.KitchenMenuManagementPage })));
-const RoomServiceMenuManagementPage = lazy(() => import('../pages/staff/RoomServiceMenuManagementPage').then(m => ({ default: m.RoomServiceMenuManagementPage })));
-const MaintenanceCatalogPage = lazy(() => import('../pages/staff/MaintenanceCatalogPage').then(m => ({ default: m.MaintenanceCatalogPage })));
+const StaffServiceCatalogPage = lazy(() => import('../pages/staff/StaffServiceCatalogPage').then(m => ({ default: m.StaffServiceCatalogPage })));
 const HistoryPage = lazy(() => import('../pages/staff/HistoryPage').then(m => ({ default: m.HistoryPage })));
 const NotificationsPage = lazy(() => import('../pages/staff/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const ProfilePage = lazy(() => import('../pages/staff/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -387,31 +385,10 @@ export const AppRoutes = () => {
           }
         />
         <Route path="my-tasks" element={<Navigate to="/staff/requests" replace />} />
-        <Route
-          path="maintenance-catalog"
-          element={isAdmin || resolveStaffDashboard(currentUser) === 'maintenance'
-            ? <MaintenanceCatalogPage onNotify={showNotification} />
-            : <Navigate to="/staff" replace />}
-        />
-        <Route
-          path="kitchen-menu"
-          element={
-            <KitchenMenuManagementPage
-              currentUser={currentUser}
-              onNotify={showNotification}
-              onNavigate={(menu) => navigate(`/staff/${menu.toLowerCase().replace('_', '-')}`)}
-            />
-          }
-        />
-        <Route
-          path="room-service-menu"
-          element={
-            <RoomServiceMenuManagementPage
-              currentUser={currentUser}
-              onNotify={showNotification}
-            />
-          }
-        />
+        <Route path="service-catalog" element={<StaffServiceCatalogPage onNotify={showNotification} />} />
+        <Route path="maintenance-catalog" element={<Navigate to="/staff/service-catalog" replace />} />
+        <Route path="kitchen-menu" element={<Navigate to="/staff/service-catalog" replace />} />
+        <Route path="room-service-menu" element={<Navigate to="/staff/service-catalog" replace />} />
         <Route
           path="history"
           element={

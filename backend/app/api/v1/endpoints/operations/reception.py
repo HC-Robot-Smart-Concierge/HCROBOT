@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from app.core.database import get_db
 from app.models import Room, RoomServiceOrder, SupportRequest
 from app.repositories import SupportRequestRepository, get_support_request_repository
+from app.services.guest_service_options import get_guest_service_option
 from app.schemas.operations import (
     ReceptionDashboardResponse,
     ReceptionRequestCreate,
@@ -91,6 +92,10 @@ async def create_reception_request(
     Hệ thống tự động gắn mã dịch vụ `ST-RECEPTION` và phòng ban `DEP-RECEPTION`.
     """
     req_type = (request_in.request_type or "reception").strip().lower()
+    service = await get_guest_service_option(db, "reception", req_type)
+    if service is not None and not service.is_active:
+        raise HTTPException(status_code=409, detail="This front desk service is currently unavailable")
+    service_label = service.name_vi if service else "Yêu cầu lễ tân"
     prefix = "WU" if req_type == "wake_up" else "REC"
     ticket_code = f"{prefix}-{random.randint(1000, 99999)}"
     room_num = (request_in.room_number or request_in.location or "Lobby Desk").strip()
@@ -108,7 +113,8 @@ async def create_reception_request(
 
     new_request = SupportRequest(
         ticket_code=ticket_code,
-        title=request_in.title,
+        title=f"{service_label} (Phòng {room_num}): {request_in.description}" if req_type == "wake_up" and request_in.description
+        else request_in.title,
         description=request_in.description,
         department_id="DEP-RECEPTION",
         service_type_id="ST-RECEPTION",
@@ -122,11 +128,7 @@ async def create_reception_request(
     await repo.create(new_request)
 
     phone_note = f" • SĐT: {resolved_guest_phone}" if resolved_guest_phone else ""
-    notif_title = (
-        f"Robot AI: Yêu cầu Báo thức mới #{ticket_code}"
-        if req_type == "wake_up"
-        else f"Yêu cầu lễ tân mới: {ticket_code}"
-    )
+    notif_title = f"{service_label} · {ticket_code}"
     await create_department_notification(
         db,
         department="Reception",

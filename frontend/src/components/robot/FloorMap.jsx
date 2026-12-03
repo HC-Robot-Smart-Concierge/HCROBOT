@@ -26,6 +26,88 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { calculateFloorRoute } from '../../services/indoorNavigation/index.js';
+import { useGuideMapWithStatus, useRobotMapPose, worldToCell, preloadGuideMap } from '../../services/robotFloorPose.js';
+import { NavLayoutLayer, NAV_THEME, metersToCell, findLayoutRobotHome, findLayoutElevators } from './guestNavSymbols.jsx';
+import {
+  floorLayoutKey, floorMapFromLayout, rasterizeLayout, routeOnGrid, findLayoutDestination,
+  routeToNearest, routeFromNearest,
+} from '../../services/layoutRouting.js';
+import { fetchGuestNavLayout } from '../../services/guestNavLayoutApi.js';
+import { guestFrameFor, cellToFrame, encodeFramePoints } from '../../services/guestFrame.js';
+import { fetchGuestMapConfig, buildDynamicMapData } from '../../services/guestMapApi';
+
+// Layout tầng khách sạn (Admin vẽ) – nạp theo tầng, giữ trong bộ nhớ
+const floorLayoutCache = new Map();
+const floorLayoutInflight = new Map();
+
+const loadFloorLayoutCached = (key) => {
+  if (floorLayoutInflight.has(key)) return floorLayoutInflight.get(key);
+  const p = fetchGuestNavLayout(key)
+    .then((l) => {
+      floorLayoutCache.set(key, l);
+      return l;
+    })
+    .finally(() => {
+      floorLayoutInflight.delete(key);
+    });
+  floorLayoutInflight.set(key, p);
+  return p;
+};
+
+export const preloadFloorMapLayouts = (floorIds = ['1', '2', '3', '4', '5', '6', '7', '8']) => {
+  preloadGuideMap().catch(() => {});
+  floorIds.forEach((fid) => {
+    const key = floorLayoutKey(fid);
+    if (key && !floorLayoutCache.has(key)) {
+      loadFloorLayoutCached(key).catch(() => {});
+    }
+  });
+};
+
+const useHotelFloorLayout = (floorId) => {
+  const key = floorId ? floorLayoutKey(floorId) : null;
+  const [layout, setLayout] = useState(() => (key ? floorLayoutCache.get(key) ?? null : null));
+  const [loading, setLoading] = useState(() => Boolean(key && !floorLayoutCache.has(key)));
+  // Đổi tầng: lần vẽ đầu tiên state vẫn là layout tầng trước (effect chạy sau khi vẽ) => ảnh map cũ lóe lên.
+  // Ghi nhớ state thuộc tầng nào; lệch tầng thì đọc thẳng cache / coi như đang tải.
+  const [stateKey, setStateKey] = useState(key);
+  useEffect(() => {
+    setStateKey(key);
+    if (!key) {
+      setLayout(null);
+      setLoading(false);
+      return undefined;
+    }
+    let alive = true;
+    let retryTimer = null;
+    let attempt = 0;
+    const cached = floorLayoutCache.get(key) ?? null;
+    setLayout(cached);
+    setLoading(!floorLayoutCache.has(key));
+    const load = () => loadFloorLayoutCached(key)
+      .then((l) => {
+        if (!alive) return;
+        setLayout(l);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        // Lỗi tạm => giữ bản đã nạp (nếu có) và thử lại, không kẹt ở map cũ
+        if (!floorLayoutCache.has(key)) setLayout(null);
+        setLoading(false);
+        attempt += 1;
+        retryTimer = setTimeout(load, Math.min(30000, 3000 * attempt));
+      });
+    load();
+    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); };
+  }, [key]);
+  if (stateKey !== key) {
+    return key
+      ? { layout: floorLayoutCache.get(key) ?? null, loading: !floorLayoutCache.has(key) }
+      : { layout: null, loading: false };
+  }
+  return { layout, loading };
+};
 
 // Danh sách cấu hình 8 Tầng trong khách sạn
 export const HOTEL_FLOORS = [
@@ -68,9 +150,24 @@ export const HOTEL_DESTINATIONS = {
     distance: '110m',
     isDifferentFloor: true,
     step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 5.',
-    step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống phía dưới để vào Phòng Gym.',
+    step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng xuống cuối hành lang để vào Phòng tập thể hình.',
     coords: { x: 1450, y: 880 },
     routeTarget: 'M 1715 560 L 1490 560 Q 1450 560, 1450 600 L 1450 715 L 1450 880',
+  },
+  locker_room: {
+    id: 'locker_room',
+    name: 'Phòng Thay Đồ & Tắm (Locker Room)',
+    floorId: '7',
+    floorLevel: 'TẦNG 5',
+    category: 'Tiện Ích Hồ Bơi & Gym',
+    icon: '',
+    time: '3 Phút',
+    distance: '110m',
+    isDifferentFloor: true,
+    step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 5.',
+    step2Text: 'Chặng 2: Ra khỏi thang máy, phòng thay đồ & tắm nằm cạnh khu hồ bơi, phía cánh trái tầng 5.',
+    coords: { x: 190, y: 800 },
+    routeTarget: 'M 1715 560 L 1005 560 Q 940 560, 900 620 L 820 745 L 560 745 L 380 690 L 190 800',
   },
   spa: {
     id: 'spa',
@@ -100,7 +197,7 @@ export const HOTEL_DESTINATIONS = {
     distance: '80m',
     isDifferentFloor: true,
     step1Text: 'Chặng 1: Đi từ sảnh tiếp tân ra Thang máy A và bấm lên Tầng 2.',
-    step2Text: 'Chặng 2: Khách sạn không có nhà hàng tại chỗ; khu Tầng 2 là Bếp Trung Tâm & Quầy Nhận Món phục vụ gọi món tận phòng 24/7.',
+    step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang vào Quầy Nhận Món. Khách sạn không có nhà hàng tại chỗ, phục vụ ăn uống tận phòng 24/7.',
     coords: { x: 800, y: 260 },
     routeTarget: 'M 1715 560 L 1391 322 Q 1375 310, 1356 304 L 1239 266 Q 1220 260, 1200 260 L 800 260',
   },
@@ -482,7 +579,7 @@ export const HOTEL_DESTINATIONS = {
     distance: '130m',
     isDifferentFloor: true,
     step1Text: 'Chặng 1: Di chuyển tới Thang máy A và bấm lên Tầng 6 (Cao nhất).',
-    step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang qua cửa trung tâm vào khu vực Rooftop Coffee.',
+    step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái là tới Rooftop Coffee với view toàn cảnh thành phố.',
     coords: { x: 380, y: 230 },
     routeTarget: 'M 1715 560 L 1005 560 Q 940 560, 900 620 L 870 700 Q 855 745, 820 745 L 680 745 Q 600 745, 600 680 L 600 360 Q 600 270, 520 250 L 380 230',
   },
@@ -497,7 +594,7 @@ export const HOTEL_DESTINATIONS = {
     distance: '120m',
     isDifferentFloor: true,
     step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 6.',
-    step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Quầy Bar ở giữa.',
+    step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái đi khoảng 10m là tới Sky Lounge Bar.',
     coords: { x: 1080, y: 230 },
     routeTarget: 'M 1715 560 L 1120 560 Q 1080 560, 1080 520 L 1080 458 L 1080 230',
   },
@@ -512,7 +609,7 @@ export const HOTEL_DESTINATIONS = {
     distance: '125m',
     isDifferentFloor: true,
     step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 6.',
-    step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái theo hành lang vào Phòng VIP Karaoke.',
+    step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng sang cánh phải tầng 6 là Phòng VIP Karaoke.',
     coords: { x: 1450, y: 880 },
     routeTarget: 'M 1715 560 L 1490 560 Q 1450 560, 1450 600 L 1450 715 L 1450 880',
   },
@@ -632,7 +729,7 @@ const qrTicketCache = new Map();
 
 // Hàm tạo URL chỉ đường di động siêu nhẹ (Standalone 15KB map.html) tối ưu cho quét QR
 // Kèm theo tham số dự phòng &dest= để đảm bảo Alternative Flow luôn đọc được điểm đến
-export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
+export const getMobileGuestMapUrl = (destKey, preferredHostIp = null, extra = null) => {
   const safeDestKey = destKey || 'infinity_pool';
   const { tailscaleIp, lanIp } = getDetectedNetworkHosts();
 
@@ -656,7 +753,11 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
     resolvedHostIp = lanIp || tailscaleIp;
   }
 
-  const cacheKey = `${safeDestKey}__${resolvedHostIp}`;
+  // Đường chặng 1 theo vị trí robot (nếu có) cho trang QR vẽ trên layout mới
+  const extraQuery = extra && extra.nm && extra.l1
+    ? `&nm=${encodeURIComponent(extra.nm)}&l1=${encodeURIComponent(extra.l1)}${extra.el ? `&el=${encodeURIComponent(extra.el)}` : ''}${extra.l2 ? `&l2=${encodeURIComponent(extra.l2)}` : ''}`
+    : '';
+  const cacheKey = `${safeDestKey}__${resolvedHostIp}__${extraQuery}`;
   const now = Date.now();
   const cached = qrTicketCache.get(cacheKey);
   // Nếu đã tạo vé trong vòng 10 phút thì giữ nguyên mã QR để không bị giật/đổi hình
@@ -679,13 +780,13 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
       // Sử dụng cổng HTTP 8000 (FastAPI Static Guest Map) khi quét qua Wi-Fi / Tailscale nội bộ:
       // 1. Tránh 100% lỗi cảnh báo chứng chỉ SSL tự ký (basicSsl) trên Safari / Chrome điện thoại
       // 2. Tránh 100% Service Worker cũ ở port 3000 chặn request và đẩy về Trang chủ (/)
-      url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}`;
+      url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}${extraQuery}`;
     } else {
       // Nếu chạy qua domain công khai / Cloudflare Tunnel / Ngrok thì giữ nguyên origin
-      url = `${window.location.origin}/map.html?t=${token}&dest=${encodedDest}`;
+      url = `${window.location.origin}/map.html?t=${token}&dest=${encodedDest}${extraQuery}`;
     }
   } catch {
-    url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}`;
+    url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}${extraQuery}`;
   }
 
   qrTicketCache.set(cacheKey, { url, expiresAt: now + 15 * 60 * 1000 });
@@ -877,10 +978,13 @@ export const detectDestinationPoi = (rawPrompt, activeRoomNumber = null) => {
   if (['nhà hàng', 'nha hang', 'buffet', 'ăn sáng', 'quầy nhận món', 'pickup', 'restaurant'].some((k) => p.includes(k))) return 'restaurant';
 
   // 5. Tầng 5 & 6 tiện ích
+  if (['phòng thay đồ', 'phong thay do', 'thay đồ', 'thay do', 'locker', 'tủ đồ', 'tu do', 'tủ khoá', 'phòng tắm chung', 'tắm tráng', 'shower'].some((k) => p.includes(k))) return 'locker_room';
   if (['hồ bơi', 'ho boi', 'bể bơi', 'pool', 'bơi'].some((k) => p.includes(k))) return 'infinity_pool';
   if (['rooftop', 'cafe', 'cà phê', 'coffee'].some((k) => p.includes(k))) return 'rooftop_coffee';
   if (['quầy bar', 'quay bar', 'sky bar', 'sky lounge', 'uống rượu', 'bar', 'quầy ba', 'quay ba', 'quán ba', 'quan ba', 'sky ba', 'rooftop ba', 'ba ở đâu', 'ba o dau', 'lên ba', 'len ba', 'đi ba', 'di ba', 'uống ở ba'].some((k) => p.includes(k))) return 'bar';
-  if (['karaoke', 'hát karaoke', 'phòng hát'].some((k) => p.includes(k))) return 'karaoke';
+  // Nhận giọng tiếng Việt hay ghi "ka ra ô kê", "ca-ra-ô-kê"... => bỏ dấu + khoảng trắng rồi so
+  const compact = p.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '');
+  if (['karaoke', 'hát karaoke', 'phòng hát', 'ka ra ô kê', 'ca-ra-ô-kê', 'ca ra ô kê', 'ka-ra-ô-kê'].some((k) => p.includes(k)) || /[kc]araok/.test(compact)) return 'karaoke';
   if (['gym', 'thể hình', 'the hinh', 'fitness', 'tập gym'].some((k) => p.includes(k))) return 'gym';
   if (['spa', 'massage', 'xông hơi', 'mát xa'].some((k) => p.includes(k))) return 'spa';
   if (['lưu niệm', 'gift shop', 'cửa hàng quà'].some((k) => p.includes(k))) return 'gift_shop';
@@ -910,17 +1014,22 @@ export const detectDestinationPoi = (rawPrompt, activeRoomNumber = null) => {
   return null;
 };
 
-// Danh sách các cơ sở vật chất chính của khách sạn cho bộ chọn nhanh
+// Bộ chọn nhanh điểm đến — theo bảng tra cứu RAG (hotel_facilities_floor_layout_rag.md, mục 10)
 export const HOTEL_KEY_FACILITIES = [
-  { key: 'room_401', name: 'Phòng Nghỉ Cao Cấp (401 - 410)', nameEn: 'Deluxe Guest Rooms (401 - 410)', floor: 'TẦNG 4', floorEn: 'FLOOR 4' },
+  { key: 'front_desk', name: 'Sảnh Chính & Quầy Lễ Tân', nameEn: 'Front Desk & Main Lobby', floor: 'TẦNG TRỆT', floorEn: 'GROUND' },
   { key: 'room_301', name: 'Phòng Nghỉ Tiêu Chuẩn (301 - 310)', nameEn: 'Standard Guest Rooms (301 - 310)', floor: 'TẦNG 3', floorEn: 'FLOOR 3' },
-  { key: 'infinity_pool', name: 'Hồ Bơi Vô Cực Nước Ấm', nameEn: 'Heated Infinity Pool', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
-  { key: 'spa', name: 'Thảo Mộc Spa & Xông Hơi', nameEn: 'Herbal Spa & Massage', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
-  { key: 'gym', name: 'Phòng Tập Thể Hình', nameEn: 'Fitness & Gym Center', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
-  { key: 'restaurant', name: 'Bếp Trung Tâm & Gọi Món 24/7', nameEn: 'Central Kitchen & 24/7 Dining', floor: 'TẦNG 2', floorEn: 'FLOOR 2' },
-  { key: 'rooftop_coffee', name: 'Quầy Bar & Cà Phê Sân Thượng', nameEn: 'Rooftop Sky Bar & Cafe', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
-  { key: 'front_desk', name: 'Quầy Lễ Tân & Sảnh Chính', nameEn: 'Front Desk & Main Lobby', floor: 'TẦNG TRỆT', floorEn: 'GROUND' },
-  { key: 'parking_car', name: 'Bãi Đỗ Xe & Trạm Sạc Điện', nameEn: 'Car Parking & EV Charging', floor: 'HẦM B2', floorEn: 'BASEMENT B2' },
+  { key: 'room_401', name: 'Phòng Nghỉ Cao Cấp (401 - 410)', nameEn: 'Deluxe Guest Rooms (401 - 410)', floor: 'TẦNG 4', floorEn: 'FLOOR 4' },
+  { key: 'infinity_pool', name: 'Hồ Bơi Vô Cực', nameEn: 'Infinity Swimming Pool', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'locker_room', name: 'Phòng Thay Đồ & Tắm', nameEn: 'Locker Room & Showers', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'spa', name: 'Thảo Mộc Spa & Massage', nameEn: 'Thao Moc Herbal Spa & Massage', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'gym', name: 'Trung Tâm Fitness & Gym', nameEn: 'Fitness & Gym Center', floor: 'TẦNG 5', floorEn: 'FLOOR 5' },
+  { key: 'rooftop_coffee', name: 'Rooftop Coffee (City View)', nameEn: 'Rooftop Coffee with City View', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'bar', name: 'Sky Lounge Bar', nameEn: 'Sky Lounge Bar', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'gift_shop', name: 'Aurora Gift Shop', nameEn: 'Aurora Gift Shop', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'karaoke', name: 'Phòng VIP Karaoke', nameEn: 'VIP Karaoke Rooms', floor: 'TẦNG 6', floorEn: 'FLOOR 6' },
+  { key: 'restaurant', name: 'Bếp Trung Tâm & Room Service 24/7', nameEn: 'Central Kitchen & 24/7 In-Room Dining', floor: 'TẦNG 2', floorEn: 'FLOOR 2' },
+  { key: 'parking_bike', name: 'Bãi Xe Máy & Xe Đạp', nameEn: 'Motorbike & Bike Parking', floor: 'HẦM B1', floorEn: 'BASEMENT B1' },
+  { key: 'parking_car', name: 'Bãi Đỗ Ô Tô & Sạc EV', nameEn: 'Car Parking & EV Charging', floor: 'HẦM B2', floorEn: 'BASEMENT B2' },
 ];
 
 const DESTINATION_LOCALIZATION = {
@@ -956,16 +1065,32 @@ const DESTINATION_LOCALIZATION = {
       step2Text: 'Step 2: Exit the elevator and walk straight ahead to enter the Fitness & Gym Center.',
     },
   },
+  locker_room: {
+    vi: {
+      name: 'Phòng Thay Đồ & Tắm',
+      floorLevel: 'TẦNG 5',
+      time: '3 Phút',
+      step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 5.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, phòng thay đồ & tắm nằm cạnh khu hồ bơi, phía cánh trái tầng 5.',
+    },
+    en: {
+      name: 'Locker Room & Showers',
+      floorLevel: 'FLOOR 5',
+      time: '3 min',
+      step1Text: 'Step 1: Go to Elevator A and press Floor 5.',
+      step2Text: 'Step 2: Exit the elevator; the Locker Room & Showers are next to the pool terrace on the left wing of Floor 5.',
+    },
+  },
   spa: {
     vi: {
-      name: 'Thảo Mộc Spa & Xông Hơi',
+      name: 'Thảo Mộc Spa & Massage',
       floorLevel: 'TẦNG 5',
       time: '3 Phút',
       step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 5.',
       step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái 15m vào cửa phòng Spa.',
     },
     en: {
-      name: 'Herbal Spa & Massage',
+      name: 'Thao Moc Herbal Spa & Massage',
       floorLevel: 'FLOOR 5',
       time: '3 min',
       step1Text: 'Step 1: Go to Elevator A and press Floor 5.',
@@ -978,14 +1103,14 @@ const DESTINATION_LOCALIZATION = {
       floorLevel: 'TẦNG 2',
       time: '2 Phút',
       step1Text: 'Chặng 1: Đi từ sảnh tiếp tân ra Thang máy A và bấm lên Tầng 2.',
-      step2Text: 'Chặng 2: Khách sạn không có nhà hàng tại chỗ; khu Tầng 2 là Bếp Trung Tâm & Quầy Nhận Món phục vụ gọi món tận phòng 24/7.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang vào Quầy Nhận Món. Khách sạn không có nhà hàng tại chỗ, phục vụ ăn uống tận phòng 24/7.',
     },
     en: {
       name: 'Central Kitchen & 24/7 Dining (Pickup Counter)',
       floorLevel: 'FLOOR 2',
       time: '2 min',
       step1Text: 'Step 1: Walk from reception to Elevator A and press Floor 2.',
-      step2Text: 'Step 2: Floor 2 houses our Central Kitchen & Pickup Counter for 24/7 in-room dining.',
+      step2Text: 'Step 2: Exit the elevator and walk straight down the corridor to the Pickup Counter. The hotel has no dine-in restaurant; meals are served 24/7 in your room.',
     },
   },
   kitchen: {
@@ -1058,14 +1183,14 @@ const DESTINATION_LOCALIZATION = {
       floorLevel: 'TẦNG 6',
       time: '4 Phút',
       step1Text: 'Chặng 1: Di chuyển tới Thang máy A và bấm lên Tầng 6 (Cao nhất).',
-      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng theo hành lang qua cửa trung tâm vào khu vực Cà phê sân thượng.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái là tới Rooftop Coffee với view toàn cảnh thành phố.',
     },
     en: {
-      name: 'Rooftop Coffee & View',
+      name: 'Rooftop Coffee with City View',
       floorLevel: 'FLOOR 6',
       time: '4 min',
       step1Text: 'Step 1: Go to Elevator A and press Floor 6 (Top Floor).',
-      step2Text: 'Step 2: Exit the elevator and walk straight through the center door to Rooftop Coffee.',
+      step2Text: 'Step 2: Exit the elevator and turn left to Rooftop Coffee with City View.',
     },
   },
   bar: {
@@ -1074,30 +1199,30 @@ const DESTINATION_LOCALIZATION = {
       floorLevel: 'TẦNG 6',
       time: '4 Phút',
       step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 6.',
-      step2Text: 'Chặng 2: Ra khỏi thang máy, đi dọc hành lang rẽ vào Quầy Bar ở giữa.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái đi khoảng 10m là tới Sky Lounge Bar.',
     },
     en: {
       name: 'Sky Lounge Bar',
       floorLevel: 'FLOOR 6',
       time: '4 min',
       step1Text: 'Step 1: Go to Elevator A and press Floor 6.',
-      step2Text: 'Step 2: Exit the elevator and follow the corridor to the Sky Lounge Bar in the center.',
+      step2Text: 'Step 2: Exit the elevator and turn left, walk about 10m to the Sky Lounge Bar.',
     },
   },
   karaoke: {
     vi: {
-      name: 'Phòng Hát Karaoke',
+      name: 'Phòng VIP Karaoke',
       floorLevel: 'TẦNG 6',
       time: '4 Phút',
       step1Text: 'Chặng 1: Đi tới Thang máy A và bấm lên Tầng 6.',
-      step2Text: 'Chặng 2: Ra khỏi thang máy, rẽ trái theo hành lang vào Phòng hát Karaoke.',
+      step2Text: 'Chặng 2: Ra khỏi thang máy, đi thẳng sang cánh phải tầng 6 là Phòng VIP Karaoke.',
     },
     en: {
-      name: 'VIP Karaoke Room',
+      name: 'VIP Karaoke Rooms',
       floorLevel: 'FLOOR 6',
       time: '4 min',
       step1Text: 'Step 1: Go to Elevator A and press Floor 6.',
-      step2Text: 'Step 2: Exit the elevator and turn left along the corridor to the VIP Karaoke Room.',
+      step2Text: 'Step 2: Exit the elevator and walk straight to the right wing of Floor 6 for the VIP Karaoke Rooms.',
     },
   },
   front_desk: {
@@ -1173,7 +1298,7 @@ const DESTINATION_LOCALIZATION = {
       step2Text: 'Chặng 2: Ra khỏi thang máy, đi qua cửa trung tâm và rẽ vào Cửa Hàng Lưu Niệm bên trái.',
     },
     en: {
-      name: 'Gift Shop',
+      name: 'Aurora Gift Shop',
       floorLevel: 'FLOOR 6',
       time: '4 min',
       step1Text: 'Step 1: Go to Elevator A and press Floor 6.',
@@ -1245,6 +1370,7 @@ export const FloorMap = ({
   onOpenQrModal = null,
   currentStepExternal = null,
   onStepChange = null,
+  onQrExtraChange = null, // báo đường chặng 1 (theo vị trí robot) cho nơi khác tạo mã QR
 }) => {
   const isEn = language === 'English' || language === 'EN';
   // Điểm đến được chọn (hỗ trợ chuyển đổi nhanh trực tiếp giữa các cơ sở vật chất)
@@ -1255,8 +1381,36 @@ export const FloorMap = ({
     setSelectedDestKey(destinationKey);
   }, [destinationKey]);
 
+  const [customMapConfig, setCustomMapConfig] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchGuestMapConfig()
+      .then((cfg) => {
+        if (active) setCustomMapConfig(cfg);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dynamicMap = useMemo(
+    () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [customMapConfig]
+  );
+
   // Lấy dữ liệu điểm đến hiện tại theo ngôn ngữ giao tiếp
-  const currentDest = getLocalizedDestination(selectedDestKey, isEn);
+  const currentDest = useMemo(() => {
+    if (dynamicMap.isCustom) {
+      return (
+        dynamicMap.destinations[selectedDestKey] ||
+        Object.values(dynamicMap.destinations)[0] ||
+        getLocalizedDestination(selectedDestKey, isEn)
+      );
+    }
+    return getLocalizedDestination(selectedDestKey, isEn);
+  }, [dynamicMap, selectedDestKey, isEn]);
 
   // Hỗ trợ chuyển đổi nhanh giữa Wi-Fi LAN và Tailscale VPN trên màn hình Robot
   const networkHosts = useMemo(() => getDetectedNetworkHosts(), []);
@@ -1300,9 +1454,6 @@ export const FloorMap = ({
   }, []);
 
   // Giữ URL mã QR cố định trong suốt vòng đời của điểm đến này để mã QR không bị giật ma trận
-  const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(currentDest.id, preferredHostIp);
-  }, [currentDest.id, preferredHostIp]);
 
   // Trạng thái Chặng:
   // 1: Chặng 1 (Tầng Trệt ra Thang Máy)
@@ -1320,6 +1471,12 @@ export const FloorMap = ({
 
   // Tính toán lộ trình động thông minh với wall-clearance & graph-search
   const activeRoute = useMemo(() => {
+    if (dynamicMap.isCustom) {
+      if (activeStep === 1) {
+        return { pathString: dynamicMap.groundToElevatorPath || '', isValid: true };
+      }
+      return { pathString: currentDest.routeTarget || '', isValid: true };
+    }
     if (activeStep === 1) {
       return { pathString: ROUTE_GROUND_TO_ELEVATOR, isValid: true };
     }
@@ -1332,7 +1489,7 @@ export const FloorMap = ({
       currentDest.floorId
     );
     return { pathString: r.pathString || currentDest.routeTarget, isValid: r.isValid };
-  }, [activeStep, currentDest]);
+  }, [activeStep, currentDest, dynamicMap]);
 
   // Zoom & Pan state để phóng to loại bỏ viền trắng thừa của Canva
   const [zoomLevel, setZoomLevel] = useState(defaultZoom);
@@ -1350,10 +1507,129 @@ export const FloorMap = ({
   // Nếu chặng 1 -> Tầng 3 (Ground). Nếu chặng 2 -> Tầng mục tiêu của điểm đến.
   const activeFloorId = useMemo(() => {
     if (!currentDest.isDifferentFloor) return currentDest.floorId;
-    return activeStep === 1 ? '3' : currentDest.floorId;
-  }, [activeStep, currentDest]);
+    if (activeStep === 1) return dynamicMap.groundFloor?.id || '3';
+    return currentDest.floorId;
+  }, [activeStep, currentDest, dynamicMap]);
 
-  const activeFloor = HOTEL_FLOORS.find((f) => f.id === activeFloorId) || HOTEL_FLOORS[2];
+  const activeFloor =
+    dynamicMap.floors.find((f) => f.id === activeFloorId) ||
+    dynamicMap.groundFloor ||
+    dynamicMap.floors[0];
+
+  // Chặng 1 trên map thật Nav2 đang nạp: vị trí robot từ ROS 2 (/tf + /odom) -> waypoint "Thang máy".
+  // Thiếu map / waypoint / vị trí => physicalLeg1 = null => giữ nguyên map khách sạn như cũ.
+  const { guide: guideMap, loading: isGuideMapLoading } = useGuideMapWithStatus(true);
+  const livePose = useRobotMapPose(Boolean(guideMap));
+  // Không có robot / mất tín hiệu ROS => dùng icon "Vị trí robot (mặc định)" Admin đặt ở sảnh
+  const homePose = useMemo(() => findLayoutRobotHome(guideMap?.navLayout), [guideMap]);
+  // Vị trí ROS nằm ngoài map (vd robot đang chạy map khác / pose cũ) => dùng vị trí mặc định
+  const livePoseOnMap = useMemo(() => {
+    if (!livePose || !guideMap) return null;
+    const c = worldToCell(livePose, guideMap.map);
+    return c.x >= 0 && c.y >= 0 && c.x <= guideMap.map.width && c.y <= guideMap.map.height ? livePose : null;
+  }, [livePose, guideMap]);
+  // Chặng 1: robot -> thang máy gần nhất (tính sẵn, dùng chung cho chặng 2 và link QR).
+  // Không tìm được đường từ vị trí ROS thì thử từ vị trí mặc định ở sảnh.
+  const leg1Pick = useMemo(() => {
+    if (!guideMap) return null;
+    const targets = guideMap.elevators || [guideMap.elevator];
+    for (const pose of [livePoseOnMap, homePose]) {
+      if (!pose) continue;
+      if (!currentDest.isDifferentFloor) return { pose, choice: null };
+      const choice = routeToNearest(guideMap.grid, guideMap.map, pose, targets);
+      if (choice) return { pose, choice };
+    }
+    return null;
+  }, [currentDest.isDifferentFloor, guideMap, livePoseOnMap, homePose]);
+  const robotPose = leg1Pick?.pose || livePoseOnMap || homePose || null;
+  const leg1Choice = leg1Pick?.choice || null;
+  const leg1ElevatorName = leg1Choice?.target?.name || null;
+  const physicalLeg1 = useMemo(() => {
+    if (activeStep !== 1 || !leg1Choice) return null;
+    const best = leg1Choice;
+    const { map } = guideMap;
+    return {
+      map,
+      image: guideMap.image,
+      navLayout: guideMap.navLayout,
+      elevator: best.target,
+      start: best.r.start,
+      goal: best.r.goal,
+      yaw: robotPose.yaw,
+      robot: true,
+      poseIsDefault: Boolean(robotPose.isDefault),
+      goalName: best.target.name,
+      pathString: best.r.pathString,
+      lengthM: best.r.lengthM,
+    };
+  }, [activeStep, leg1Choice, guideMap, robotPose]);
+
+  // Điểm đến ngay Tầng Trệt (lễ tân, WC sảnh...): robot -> điểm đến trên map Nav2, nếu layout có đặt điểm đó
+  const groundLeg = useMemo(() => {
+    if (currentDest.isDifferentFloor || currentDest.floorId !== '3' || !guideMap || !robotPose) return null;
+    const destObj = findLayoutDestination(guideMap.navLayout, currentDest.id);
+    if (!destObj) return null;
+    const r = routeOnGrid(guideMap.grid, guideMap.map, robotPose, destObj);
+    if (!r) return null;
+    return {
+      ...r, map: guideMap.map, image: guideMap.image, navLayout: guideMap.navLayout,
+      yaw: robotPose.yaw, robot: true, poseIsDefault: Boolean(robotPose.isDefault), goalName: destObj.label || currentDest.name,
+    };
+  }, [currentDest, guideMap, robotPose]);
+
+  // Chặng 2: thang máy -> điểm đến, trên layout Admin vẽ cho tầng đích (nếu có đủ thang máy + điểm đến)
+  const { layout: destFloorLayout, loading: isDestFloorLoading } = useHotelFloorLayout(currentDest.isDifferentFloor ? currentDest.floorId : null);
+  const floorRoute = useMemo(() => {
+    if (!currentDest.isDifferentFloor || !destFloorLayout) return null;
+    const all = findLayoutElevators(destFloorLayout);
+    const destObj = findLayoutDestination(destFloorLayout, currentDest.id);
+    if (!all.length || !destObj) return null;
+    const map = floorMapFromLayout(destFloorLayout, floorLayoutKey(currentDest.floorId));
+    // Ra từ đúng thang khách đi lên ở chặng 1 (cùng tên); tầng đích không có thang đó => thang gần điểm đến nhất
+    const same = all.filter((e) => e.name === leg1ElevatorName);
+    const elevators = same.length ? same : all;
+    const best = routeFromNearest(rasterizeLayout(destFloorLayout, map), map, elevators, destObj);
+    if (!best) return null;
+    return { ...best.r, map, navLayout: destFloorLayout, robot: false, goalName: destObj.label || currentDest.name, startName: best.target.name };
+  }, [currentDest, destFloorLayout, leg1ElevatorName]);
+  const floorLeg = activeStep === 2 ? floorRoute : null;
+  const guideLeg = physicalLeg1 || groundLeg || floorLeg;
+  const isWaitingFloorLayout = !guideLeg && (
+    activeStep === 1
+      ? isGuideMapLoading
+      : (currentDest.isDifferentFloor ? isDestFloorLoading : isGuideMapLoading)
+  );
+
+  // Đường xuất phát từ robot cho trang QR: tính không phụ thuộc chặng đang xem trên kiosk
+  const qrExtra = useMemo(() => {
+    if (!guideMap || !robotPose) return null;
+    const nl = guideMap.navLayout;
+    if (!nl || !((nl.walls || []).length || (nl.objects || []).length)) return null; // chưa có layout Tầng Trệt
+    const { map, grid } = guideMap;
+    let r = null;
+    if (currentDest.isDifferentFloor) r = leg1Choice?.r || null;
+    else if (currentDest.floorId === '3') {
+      const target = findLayoutDestination(nl, currentDest.id);
+      r = target ? routeOnGrid(grid, map, robotPose, target) : null;
+    }
+    if (!r) return null;
+    const f = guestFrameFor(map);
+    const pts = r.points.map((p) => cellToFrame(p, f));
+    const l2 = floorRoute ? encodeFramePoints(floorRoute.points.map((p) => cellToFrame(p, guestFrameFor(floorRoute.map)))) : null;
+    return { nm: map.mapId, l1: encodeFramePoints(pts), el: currentDest.isDifferentFloor ? leg1ElevatorName : null, l2 };
+  }, [guideMap, robotPose, currentDest, leg1Choice, leg1ElevatorName, floorRoute]);
+
+  // Link QR: giữ nguyên cơ chế cũ (token 15 phút, chọn Wi-Fi/Tailscale), kèm đường chặng 1 nếu có
+  const qrNm = qrExtra?.nm || null;
+  const qrL1 = qrExtra?.l1 || null;
+  const qrEl = qrExtra?.el || null;
+  const qrL2 = qrExtra?.l2 || null;
+  const qrMapUrl = useMemo(() => {
+    return getMobileGuestMapUrl(currentDest.id, preferredHostIp, qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
+  }, [currentDest.id, preferredHostIp, qrNm, qrL1, qrEl, qrL2]);
+  useEffect(() => {
+    onQrExtraChange?.(qrNm && qrL1 ? { nm: qrNm, l1: qrL1, el: qrEl, l2: qrL2 } : null);
+  }, [qrNm, qrL1, qrEl, qrL2, onQrExtraChange]);
 
   // Tự động chuyển chặng từ 1 sang 2 sau 10 giây (nếu không có điều phối ngoài) để khách thấy toàn bộ hành trình
   useEffect(() => {
@@ -1601,6 +1877,17 @@ export const FloorMap = ({
               transformOrigin: 'center center',
             }}
           >
+            {guideLeg ? (
+              <GuideLegView leg={guideLeg} />
+            ) : isWaitingFloorLayout ? (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 bg-[#FAF8F5] text-stone-600 select-none">
+                <div className="w-7 h-7 rounded-full border-2 border-stone-300 border-t-stone-800 animate-spin" />
+                <span className="text-xs font-semibold tracking-wide">
+                  {isEn ? 'Loading floor map...' : 'Đang tải sơ đồ bản đồ...'}
+                </span>
+              </div>
+            ) : (
+            <>
             {/* Ảnh mặt bằng gốc của tầng - key bắt buộc để mobile Safari render lại texture khi đổi tầng */}
             <img
               key={activeFloor.image}
@@ -1702,6 +1989,8 @@ export const FloorMap = ({
                 </g>
               )}
             </svg>
+            </>
+            )}
           </div>
           {showInlineQr && (
             <button
@@ -1819,6 +2108,89 @@ export const FloorMap = ({
         </div>
       )}
 
+    </div>
+  );
+};
+
+/** Khung nhìn (đơn vị ô map) bao layout / vùng đã quét + robot + đích. */
+const leg1ViewBox = (leg) => {
+  const { map, navLayout, image, start, goal } = leg;
+  const xs = [start.x, goal.x];
+  const ys = [start.y, goal.y];
+  const hasLayout = navLayout && ((navLayout.walls || []).length || (navLayout.objects || []).length);
+  if (hasLayout) {
+    for (const w of navLayout.walls || []) for (const [x, y] of w.points) { const c = metersToCell(x, y, map); xs.push(c.x); ys.push(c.y); }
+    for (const o of navLayout.objects || []) {
+      const c = metersToCell(o.x, o.y, map);
+      const r = Math.max(o.w, o.h) / map.resolution / 2;
+      xs.push(c.x - r, c.x + r); ys.push(c.y - r, c.y + r);
+    }
+  } else if (image?.bbox) {
+    xs.push(image.bbox.x, image.bbox.x + image.bbox.w); ys.push(image.bbox.y, image.bbox.y + image.bbox.h);
+  } else {
+    xs.push(0, map.width); ys.push(0, map.height);
+  }
+  const pad = Math.max(map.width, map.height) * 0.06;
+  const x0 = Math.min(...xs) - pad;
+  const y0 = Math.min(...ys) - pad;
+  return { x: x0, y: y0, w: Math.max(...xs) + pad - x0, h: Math.max(...ys) + pad - y0, hasLayout };
+};
+
+/**
+ * Khung chỉ đường trên layout Admin vẽ / map Nav2:
+ *  - robot=true : xuất phát từ vị trí thật của robot (chặng 1, điểm đến ở Tầng Trệt)
+ *  - robot=false: xuất phát từ thang máy của tầng đích (chặng 2)
+ */
+const GuideLegView = ({ leg }) => {
+  const { map, image, navLayout, start, goal, yaw, pathString, lengthM, robot, goalName, startName } = leg;
+  const vb = leg1ViewBox(leg);
+  const u = Math.max(vb.w, vb.h) / 100; // đơn vị nét theo khung nhìn
+  const pill = (x, y, text, color) => {
+    const fs = u * 2.6;
+    const w = text.length * fs * 0.56 + fs * 1.4;
+    return (
+      <g transform={`translate(${x}, ${y})`}>
+        <rect x={-w / 2} y={-fs * 0.95} width={w} height={fs * 1.9} rx={fs * 0.95} fill="#FFFFFF" stroke={color} strokeWidth={u * 0.35} />
+        <text textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight="800" fill={color}>{text}</text>
+      </g>
+    );
+  };
+  const head = robot ? { x: start.x + Math.cos(yaw) * u * 4.5, y: start.y - Math.sin(yaw) * u * 4.5 } : null;
+  // Nhãn đích: nếu layout đã ghi tên ngay dưới icon thì không lặp lại
+  const goalHasLabel = vb.hasLayout && (navLayout.objects || []).some((o) => o.label && Math.hypot(metersToCell(o.x, o.y, map).x - goal.x, metersToCell(o.x, o.y, map).y - goal.y) < 1);
+  return (
+    <div className="w-full h-full relative" style={{ background: NAV_THEME.floor }}>
+      <svg viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="xMidYMid meet">
+        {vb.hasLayout ? (
+          <NavLayoutLayer layout={navLayout} map={map} />
+        ) : (
+          image && <image href={image.url} x={image.bbox.x} y={image.bbox.y} width={image.bbox.w} height={image.bbox.h} />
+        )}
+        <path d={pathString} fill="none" stroke="#7DD3FC" strokeWidth={u * 2.6} strokeLinecap="round" strokeLinejoin="round" opacity="0.35" />
+        <path d={pathString} fill="none" stroke="#0EA5E9" strokeWidth={u * 1.2} strokeLinecap="round" strokeLinejoin="round"
+          strokeDasharray={`${u * 2.6} ${u * 1.8}`} className="animate-routeDash" />
+        {/* Đích */}
+        <circle cx={goal.x} cy={goal.y} r={u * 3.2} fill="#38BDF8" opacity="0.22" />
+        <circle cx={goal.x} cy={goal.y} r={u * 1.7} fill="#0EA5E9" stroke="#fff" strokeWidth={u * 0.6} />
+        {!goalHasLabel && pill(goal.x, goal.y - u * 5.5, goalName, '#0369A1')}
+        {/* Xuất phát */}
+        {robot ? (
+          <>
+            <circle cx={start.x} cy={start.y} r={u * 4.2} fill="#0EA5E9" opacity="0.16" className="animate-pulse" />
+            <line x1={start.x} y1={start.y} x2={head.x} y2={head.y} stroke="#0369A1" strokeWidth={u * 1} strokeLinecap="round" />
+            <circle cx={start.x} cy={start.y} r={u * 2} fill="#0369A1" stroke="#fff" strokeWidth={u * 0.7} />
+            {pill(start.x, start.y + u * 6.5, 'Bạn đang ở đây', '#0369A1')}
+          </>
+        ) : (
+          <>
+            <circle cx={start.x} cy={start.y} r={u * 3} fill="#38BDF8" opacity="0.25" />
+            <circle cx={start.x} cy={start.y} r={u * 1.6} fill="#0EA5E9" stroke="#fff" strokeWidth={u * 0.6} />
+          </>
+        )}
+      </svg>
+      <div className="absolute bottom-2 left-2 text-[10px] font-semibold text-stone-600 bg-white/90 border border-[#E3DFD5] rounded-full px-2 py-0.5">
+        {robot ? `${leg.poseIsDefault ? 'Vị trí đứng mặc định của robot' : 'Vị trí thật của robot'} · ~${lengthM.toFixed(1)} m tới ${goalName}` : `Từ ${startName} · ~${lengthM.toFixed(0)} m tới ${goalName}`}
+      </div>
     </div>
   );
 };

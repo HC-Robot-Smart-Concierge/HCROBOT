@@ -14,15 +14,15 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { createTaxiRequest } from '../../services/taxiApi';
+import { useTaxiPartners } from '../../hooks/useGuestServiceOptions';
 import {
   extractTaxiRequirements,
   taxiAssistanceReplyKind,
   buildTaxiBookingPayload,
   taxiVehicleLabel,
   normalizeTaxiSpeech,
-  TAXI_PARTNERS,
 } from '../../utils/taxiAssistance';
-export { buildTaxiBookingPayload, TAXI_PARTNERS } from '../../utils/taxiAssistance';
+export { buildTaxiBookingPayload } from '../../utils/taxiAssistance';
 
 export function getTaxiOptionsPrompt(room, isEn = false) {
   const intro = room ? (isEn ? `Room ${room} is verified. ` : `Dạ phòng ${room} đã được xác thực. `) : '';
@@ -155,6 +155,7 @@ export const RobotTaxiModal = ({
   initialRequest = '', language = 'Tiếng Việt', lastVoiceTranscript = '',
   onSuccess, speak, onStartTalk, onStopListening, isListening = false, isRobotSpeaking = false, liveTranscript = '',
 }) => {
+  const taxiPartners = useTaxiPartners(isOpen);
   const isEn = language === 'English' || language === 'EN';
   const langCode = isEn ? 'en-US' : 'vi-VN';
   const t = (vi, en) => (isEn ? en : vi);
@@ -474,7 +475,7 @@ export const RobotTaxiModal = ({
           {mode === 'self_booking' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {TAXI_PARTNERS.map((partner) => {
+                {taxiPartners.map((partner) => {
                   const displayName = isEn ? (partner.nameEn || partner.name) : partner.name;
                   const displayDesc = isEn ? (partner.descEn || '') : partner.desc;
                   return (

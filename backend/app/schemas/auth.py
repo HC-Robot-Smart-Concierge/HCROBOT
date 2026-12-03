@@ -14,6 +14,7 @@ class UserAuthProfile(BaseModel):
     full_name: str
     role: str
     department: str
+    department_id: Optional[str] = None
     default_dashboard: str
     location: Optional[str] = "Main Hotel"
     status: Optional[str] = "available"

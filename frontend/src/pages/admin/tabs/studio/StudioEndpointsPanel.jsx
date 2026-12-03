@@ -138,7 +138,7 @@ export const StudioEndpointsPanel = ({
                       onClick={() => onOpenDeleteConfirm(wp)}
                       className="px-1.5 py-0.5 rounded text-[10px] border cursor-pointer hover:text-red-700 hover:bg-red-50"
                       style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#8C8C8C' }}
-                      title="Xóa Endpoint khỏi CSDL"
+                      title="Xóa điểm mốc"
                     >
                       ✕
                     </button>

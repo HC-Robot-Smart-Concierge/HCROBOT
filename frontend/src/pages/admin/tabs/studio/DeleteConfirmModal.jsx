@@ -18,7 +18,7 @@ export const DeleteConfirmModal = ({ target, onConfirm, onCancel }) => {
               Xác Nhận Xóa Điểm Mốc?
             </h4>
             <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-              Bạn có chắc chắn muốn xóa vĩnh viễn điểm mốc <strong className="text-stone-900">"{target.name}"</strong>? Điểm này sẽ bị xóa khỏi bản đồ LiDAR và cơ sở dữ liệu.
+              Bạn có chắc chắn muốn xóa vĩnh viễn điểm mốc <strong className="text-stone-900">"{target.name}"</strong> khỏi bản đồ?
             </p>
           </div>
         </div>

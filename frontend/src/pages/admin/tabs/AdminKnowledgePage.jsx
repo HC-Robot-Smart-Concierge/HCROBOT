@@ -1,6 +1,7 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { CatalogRequestHistory } from '../../../components/dashboard/CatalogRequestHistory';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   fetchScenarios,
   createScenario,
@@ -18,10 +19,16 @@ import {
   saveRAGSourceFile,
   uploadRAGFile,
   deleteRAGSource,
+  fetchServiceCatalog,
+  fetchAdminCatalogRequests,
+  reviewAdminCatalogRequest,
+  saveServiceCatalog,
+  syncServiceCatalogKnowledge,
 } from '../../../services/knowledgeApi';
 import { getVoiceSettings, updateVoiceSettings } from '../../../services/aiApi';
 import { useSpeechSynthesis } from '../../../hooks/useSpeechSynthesis';
 import { Pagination } from '../../../components/common/Pagination';
+import { RefreshButton } from '../../../components/common/RefreshButton';
 import { useLanguage } from '../../../context/LanguageContext';
 import {
   Plus,
@@ -46,12 +53,12 @@ import {
   UploadCloud,
   FileText,
   FileCode,
+  Download,
   Folder,
   Eye,
   Save,
   File,
   Check,
-  Database,
   ArrowRight,
   Table as TableIcon,
   Maximize2,
@@ -62,7 +69,10 @@ import {
   Copy,
 } from 'lucide-react';
 import { KnowledgeTableEditor } from '../../../components/admin/KnowledgeTableEditor';
+import { catalogSources, readCatalogDocument } from '../../../utils/adminCatalogDocument';
+import { extractMarkdownTables } from '../../../utils/markdownTableHelper';
 import { AdminKnowledgePersonaTab } from './knowledge/AdminKnowledgePersonaTab';
+import { AdminKnowledgeFloorMapTab } from './knowledge/AdminKnowledgeFloorMapTab';
 import {
   FilterBar,
   FilterButton,
@@ -100,33 +110,12 @@ const DEFAULT_FORM_STATE = {
   priority: 50,
 };
 
-export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView = () => {} }) => {
+export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   const { t, language } = useLanguage();
   const isEN = language === 'EN';
 
-  // Navigation View State ('sources' | 'scenarios' | 'persona')
-  const [currentTab, setCurrentTab] = useState(() => {
-    if (activeSubView === 'scenarios') return 'scenarios';
-    if (activeSubView === 'persona') return 'persona';
-    return 'sources';
-  });
-
-  useEffect(() => {
-    if (activeSubView) {
-      setCurrentTab(
-        activeSubView === 'scenarios'
-          ? 'scenarios'
-          : activeSubView === 'persona'
-          ? 'persona'
-          : 'sources'
-      );
-    }
-  }, [activeSubView]);
-
-  const handleSwitchTab = (tab) => {
-    setCurrentTab(tab);
-    onSelectSubView?.(tab);
-  };
+  const currentTab = activeSubView === 'vault' ? 'sources' : activeSubView;
+  const isServiceCatalog = currentTab === 'service_catalog';
 
   // Toast message
   const [actionMessage, showNotification, dismissToast] = useTemporaryNotification();
@@ -143,6 +132,14 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   });
   const [sources, setSources] = useState([]);
   const [isLoadingRAG, setIsLoadingRAG] = useState(false);
+  const [serviceCatalog, setServiceCatalog] = useState({});
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
+  const [catalogError, setCatalogError] = useState(false);
+  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
+  const [catalogSyncWarning, setCatalogSyncWarning] = useState('');
+  const [showCatalogRequests, setShowCatalogRequests] = useState(false);
+  const catalogFiles = useMemo(() => catalogSources(serviceCatalog, isEN), [serviceCatalog, isEN]);
+  const visibleSources = isServiceCatalog ? catalogFiles : sources;
 
   // Upload file state
   const [selectedUploadFile, setSelectedUploadFile] = useState(null);
@@ -158,6 +155,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   const [editorModeTab, setEditorModeTab] = useState('table'); // 'table' | 'edit' | 'preview'
   const [isSourceModalMaximized, setIsSourceModalMaximized] = useState(false);
   const [isSavingSource, setIsSavingSource] = useState(false);
+  const [sourceSaveError, setSourceSaveError] = useState('');
 
   // =========================================================================
   // VIEW 2: FAST-PATH SCENARIOS STATE
@@ -269,8 +267,8 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
       setVoiceSettings(updated);
       setIsVoiceModalOpen(false);
       showNotification(t('knowledgeNotifyVoiceSaved').replace('{rate}', tempRate));
-    } catch (err) {
-      showNotification(t('knowledgeNotifyVoiceSaveError').replace('{msg}', err.message));
+    } catch {
+      showNotification(t('knowledgeNotifyVoiceSaveError'));
     } finally {
       setIsSavingVoice(false);
     }
@@ -295,6 +293,31 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
     }
   };
 
+  const loadServiceCatalog = async () => {
+    setIsLoadingCatalog(true);
+    setCatalogError(false);
+    try {
+      setServiceCatalog(await fetchServiceCatalog());
+    } catch {
+      setCatalogError(true);
+    } finally {
+      setIsLoadingCatalog(false);
+    }
+  };
+
+  const handleSyncCatalogKnowledge = async () => {
+    setIsSyncingCatalog(true);
+    setCatalogSyncWarning('');
+    try {
+      await syncServiceCatalogKnowledge();
+      showNotification(isEN ? 'Service catalog synced to AI knowledge.' : 'Đã đồng bộ danh mục dịch vụ vào kho tri thức AI.');
+    } catch {
+      setCatalogSyncWarning('sync_failed');
+    } finally {
+      setIsSyncingCatalog(false);
+    }
+  };
+
   const loadScenariosData = async () => {
     setIsLoadingScenarios(true);
     try {
@@ -316,6 +339,10 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   }, []);
 
   useEffect(() => {
+    if (isServiceCatalog) loadServiceCatalog();
+  }, [isServiceCatalog]);
+
+  useEffect(() => {
     loadScenariosData();
   }, [searchQuery]);
 
@@ -329,11 +356,11 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   const handleSyncObsidian = async () => {
     setIsLoadingRAG(true);
     try {
-      const res = await syncObsidianVault();
+      await syncObsidianVault();
       showNotification(t('knowledgeNotifyVaultSyncSuccess').replace('{count}', sources.length));
       await loadRAGData();
-    } catch (err) {
-      showNotification(t('knowledgeNotifyVaultSyncError').replace('{msg}', err.message));
+    } catch {
+      showNotification(t('knowledgeNotifyVaultSyncError'));
     } finally {
       setIsLoadingRAG(false);
     }
@@ -343,11 +370,11 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   const handleSyncBilingual = async () => {
     setIsSyncingBilingual(true);
     try {
-      const res = await syncBilingualKnowledge();
-      showNotification(res?.message || t('knowledgeNotifyBilingualSynced'));
+      await syncBilingualKnowledge();
+      showNotification(t('knowledgeNotifyBilingualSynced'));
       await loadRAGData();
-    } catch (err) {
-      showNotification(err.message);
+    } catch {
+      showNotification(t('knowledgeNotifyVaultSyncError'));
     } finally {
       setIsSyncingBilingual(false);
     }
@@ -376,19 +403,20 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
 
     setIsUploading(true);
     try {
-      const res = await uploadRAGFile(selectedUploadFile, uploadCategory);
+      await uploadRAGFile(selectedUploadFile, uploadCategory);
       showNotification(t('knowledgeNotifySourceUploaded').replace('{name}', selectedUploadFile.name));
       setSelectedUploadFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       await loadRAGData();
-    } catch (err) {
-      showNotification(t('knowledgeNotifySourceUploadError').replace('{msg}', err.message));
+    } catch {
+      showNotification(t('knowledgeNotifySourceUploadError'));
     } finally {
       setIsUploading(false);
     }
   };
 
   const handleOpenSourceEditor = (src, initialMode = 'table') => {
+    setSourceSaveError('');
     setEditingSourceFile({ ...src, isNew: false });
     setNewSourceFileName(src.filename);
     setSourceMarkdownContent(
@@ -399,6 +427,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources', onSelectSubView 
   };
 
   const handleOpenCreateSourceModal = () => {
+    setSourceSaveError('');
     setEditingSourceFile({ isNew: true, filename: '' });
     setNewSourceFileName('');
     setSourceMarkdownContent(
@@ -419,7 +448,44 @@ ${isEN ? 'Enter hotel policies, amenities or directions for Robot Concierge here
   };
 
   const handleSaveSourceMarkdown = async () => {
-    if (!editingSourceFile) return;
+    if (!editingSourceFile || editingSourceFile.readOnly || (editingSourceFile.isCatalog && isSyncingCatalog)) return;
+
+    if (editingSourceFile.isCatalog) {
+      setSourceSaveError('');
+      let entries;
+      try {
+        entries = readCatalogDocument(sourceMarkdownContent, editingSourceFile, isEN);
+      } catch (error) {
+        setSourceSaveError(error.message);
+        return;
+      }
+      if (!entries.length) {
+        setEditingSourceFile(null);
+        return;
+      }
+      setIsSavingSource(true);
+      try {
+        const result = await saveServiceCatalog(editingSourceFile.key, entries);
+        setEditingSourceFile(null);
+        setCatalogSyncWarning(result.knowledge_synced ? '' : 'saved_pending');
+        if (result.knowledge_synced) {
+          showNotification(isEN ? 'Service catalog saved and synced to AI knowledge.'
+            : 'Đã lưu danh mục dịch vụ và đồng bộ vào kho tri thức AI.');
+        }
+        await loadServiceCatalog();
+      } catch (error) {
+        const messages = {
+          409: isEN ? 'Some entries have changed. Reopen the document to load the latest data.'
+            : 'Có mục đã thay đổi. Mở lại tài liệu để lấy dữ liệu mới nhất.',
+          422: isEN ? 'Check the values in the edited rows.' : 'Kiểm tra lại giá trị ở các dòng đã sửa.',
+        };
+        setSourceSaveError(messages[error.status] ?? (isEN ? 'Could not save the catalog.' : 'Không thể lưu danh mục.'));
+        if (error.status === 409) await loadServiceCatalog();
+      } finally {
+        setIsSavingSource(false);
+      }
+      return;
+    }
 
     let targetFilename = editingSourceFile.filename;
     if (editingSourceFile.isNew) {
@@ -437,11 +503,20 @@ ${isEN ? 'Enter hotel policies, amenities or directions for Robot Concierge here
       showNotification(t('knowledgeNotifySourceSaved').replace('{name}', targetFilename));
       setEditingSourceFile(null);
       await loadRAGData();
-    } catch (err) {
-      showNotification(t('knowledgeNotifySourceSaveError').replace('{msg}', err.message));
+    } catch {
+      showNotification(t('knowledgeNotifySourceSaveError'));
     } finally {
       setIsSavingSource(false);
     }
+  };
+
+  const handleDownloadCatalog = () => {
+    const url = URL.createObjectURL(new Blob([sourceMarkdownContent], { type: 'text/markdown;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = editingSourceFile.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleDeleteSourceFile = (filename) => {
@@ -462,8 +537,8 @@ ${isEN ? 'Enter hotel policies, amenities or directions for Robot Concierge here
         await loadScenariosData();
       }
       setDeleteConfirmTarget(null);
-    } catch (err) {
-      showNotification(err.message || 'Lỗi khi xóa!');
+    } catch {
+      showNotification(isEN ? 'Could not delete the selected item.' : 'Không thể xóa mục đã chọn.');
     } finally {
       setIsDeleting(false);
     }
@@ -527,8 +602,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       const res = await reloadScenariosCache();
       showNotification(t('knowledgeNotifyScenarioCacheReloaded').replace('{count}', totalFastPath));
       await loadScenariosData();
-    } catch (err) {
-      showNotification(t('knowledgeNotifyScenarioCacheError').replace('{msg}', err.message));
+    } catch {
+      showNotification(t('knowledgeNotifyScenarioCacheError'));
     } finally {
       setIsLoadingScenarios(false);
     }
@@ -541,9 +616,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       setScenarios((prev) =>
         prev.map((s) => (s.id === scenarioId ? { ...s, ...updated } : s))
       );
-      showNotification(isEN ? 'Generated offline audio in backend folder!' : 'Đã sinh file âm thanh vào folder backend thành công!');
-    } catch (err) {
-      showNotification(err.message || 'Lỗi khi sinh giọng nói');
+      showNotification(isEN ? 'Audio is ready.' : 'Đã tạo âm thanh.');
+    } catch {
+      showNotification(isEN ? 'Could not generate audio.' : 'Không thể tạo âm thanh.');
     } finally {
       setGeneratingAudioId(null);
     }
@@ -552,11 +627,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
   const handleGenerateAllAudio = async () => {
     setIsSyncingAllAudio(true);
     try {
-      const res = await generateAllScenariosAudio(true);
-      showNotification(res.message || (isEN ? 'All Fast-Path audio synced!' : 'Đã đồng bộ toàn bộ giọng Fast-Path!'));
+      await generateAllScenariosAudio(true);
+      showNotification(isEN ? 'All Fast-Path audio synced.' : 'Đã đồng bộ âm thanh Fast-Path.');
       await loadScenariosData();
-    } catch (err) {
-      showNotification(err.message || 'Lỗi khi đồng bộ âm thanh');
+    } catch {
+      showNotification(isEN ? 'Could not sync audio.' : 'Không thể đồng bộ âm thanh.');
     } finally {
       setIsSyncingAllAudio(false);
     }
@@ -698,8 +773,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
       setIsModalOpen(false);
       await loadScenariosData();
-    } catch (err) {
-      showNotification(t('knowledgeNotifyScenarioSaveError').replace('{msg}', err.message));
+    } catch {
+      showNotification(t('knowledgeNotifyScenarioSaveError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -737,9 +812,28 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
   const renderMarkdownPreview = (text) => {
     if (!text) return <p className="text-stone-400 italic">{isEN ? 'No document content.' : 'Chưa có nội dung văn bản.'}</p>;
     const lines = text.split('\n');
+    const tables = new Map(extractMarkdownTables(text).map((table) => [table.startLine, table]));
+    let tableEnd = -1;
     return (
       <div className="space-y-2 text-xs leading-relaxed text-stone-800">
         {lines.map((l, i) => {
+          const table = tables.get(i);
+          if (table) {
+            tableEnd = table.endLine;
+            return <div key={i} className="overflow-x-auto rounded-lg border border-stone-200">
+              <table className="w-full border-collapse text-left">
+                <thead className="bg-stone-100"><tr>{table.headers.map((cell, index) =>
+                  <th key={index} scope="col" className="min-w-24 border-b border-stone-200 px-3 py-2">{cell}</th>
+                )}</tr></thead>
+                <tbody>{table.rows.map((row, rowIndex) =>
+                  <tr key={rowIndex} className="border-b border-stone-100">{row.map((cell, cellIndex) =>
+                    <td key={cellIndex} className="whitespace-pre-wrap align-top px-3 py-2">{cell}</td>
+                  )}</tr>
+                )}</tbody>
+              </table>
+            </div>;
+          }
+          if (i <= tableEnd) return null;
           const t = l.trim();
           if (t.startsWith('# ')) {
             return <h1 key={i} className="text-base font-black text-stone-900 border-b pb-1 pt-2">{t.slice(2)}</h1>;
@@ -766,6 +860,19 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
   return (
     <div className="w-full flex flex-col min-h-full pb-8 font-sans select-none" style={{ color: '#262626' }}>
       <ToastNotification message={actionMessage} onClose={dismissToast} />
+      {isServiceCatalog && showCatalogRequests && (
+        <CatalogRequestHistory english={isEN} onClose={() => setShowCatalogRequests(false)}
+          load={fetchAdminCatalogRequests} review={reviewAdminCatalogRequest}
+          onReviewed={(ticket) => {
+            if (ticket.status === 'approved') {
+              if (!ticket.knowledge_synced) setCatalogSyncWarning('saved_pending');
+              loadServiceCatalog();
+              showNotification(isEN ? 'Request approved and applied.' : 'Đã duyệt và áp dụng thay đổi.');
+            } else {
+              showNotification(isEN ? 'Request rejected.' : 'Đã từ chối phiếu.');
+            }
+          }} />
+      )}
 
       {/* TOP HEADER BAR */}
       <div
@@ -775,17 +882,25 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
         {/* Title and Subtitle */}
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
-            {currentTab === 'sources'
+            {isServiceCatalog ? t('adminSubServiceCatalog') : currentTab === 'sources'
               ? t('knowledgeSourcesTitle')
               : currentTab === 'scenarios'
               ? t('knowledgeScenariosTitle')
+              : currentTab === 'floor_maps'
+              ? (isEN ? 'Floor Maps & QR Wayfinding' : 'Sơ Đồ Tầng & Chỉ Đường QR')
               : isEN ? 'AI Persona & Voice Tone Settings' : 'Cấu hình Nhân dạng & Giọng điệu AI'}
           </h2>
           <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
-            {currentTab === 'sources'
+            {isServiceCatalog
+              ? (isEN ? 'View and edit the hotel’s service catalogs.' : 'Xem và chỉnh sửa danh mục dịch vụ của khách sạn.')
+              : currentTab === 'sources'
               ? t('knowledgeSourcesSubtitle')
               : currentTab === 'scenarios'
               ? t('knowledgeScenariosSubtitle')
+              : currentTab === 'floor_maps'
+              ? (isEN
+                  ? 'Manage dynamic floors, upload floor plans, and draw Leg 1 & Leg 2 navigation paths.'
+                  : 'Quản lý tầng động, tải ảnh sơ đồ và vẽ đường chỉ dẫn Chặng 1 (ra thang máy) & Chặng 2 (tới điểm đến).')
               : isEN
               ? 'Customize robot name, hotel branding, forms of address, and empathy scripts.'
               : 'Tùy biến tên robot, tên khách sạn, đại từ xưng hô, câu mời quét QR và kịch bản thấu cảm phát thanh.'}
@@ -794,6 +909,20 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
         {/* Header Actions */}
         <div className="flex items-center gap-2 shrink-0">
+          {isServiceCatalog && <>
+            <RefreshButton onClick={loadServiceCatalog} loading={isLoadingCatalog} />
+            <button type="button" onClick={() => setShowCatalogRequests(true)}
+              className="rounded-lg border border-[#BFBFBD] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#E9E5DC]">
+              {isEN ? 'Change requests' : 'Phiếu thay đổi'}
+            </button>
+            <button type="button" onClick={handleSyncCatalogKnowledge} disabled={isSyncingCatalog || isSavingSource}
+              className="flex items-center gap-1.5 rounded-lg border border-[#BFBFBD] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#E9E5DC] disabled:opacity-60">
+              <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isSyncingCatalog ? 'animate-spin' : ''}`} />
+              {isSyncingCatalog
+                ? (isEN ? 'Syncing AI knowledge…' : 'Đang đồng bộ tri thức AI…')
+                : (isEN ? 'Sync AI knowledge' : 'Đồng bộ tri thức AI')}
+            </button>
+          </>}
           {currentTab === 'sources' && (
             <>
               <button
@@ -867,7 +996,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   color: '#262626',
                   borderColor: '#BFBFBD',
                 }}
-                title={isEN ? 'Pre-generate all Fast-Path MP3 files to backend static folder' : 'Sinh trước toàn bộ giọng nói Fast-Path vào thư mục backend/static'}
+                title={isEN ? 'Prepare audio for all Fast-Path responses' : 'Chuẩn bị âm thanh cho các câu trả lời Fast-Path'}
               >
                 <Volume2 className={`w-3.5 h-3.5 ${isSyncingAllAudio ? 'animate-pulse' : ''}`} />
                 <span>{isSyncingAllAudio ? (isEN ? 'Syncing Audio...' : 'Đang đồng bộ...') : (isEN ? 'Sync Offline Audio' : 'Đồng bộ giọng Offline')}</span>
@@ -903,8 +1032,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             </>
           )}
 
-          {/* Nút Voice Settings (hiển thị trên mọi tab) */}
-          <button
+          {!isServiceCatalog && <button
             onClick={handleOpenVoiceModal}
             className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
             style={{
@@ -916,15 +1044,16 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           >
             <Volume2 className="w-3.5 h-3.5" />
             <span>{t('knowledgeBtnSpeechRate').replace('{rate}', voiceSettings.speech_rate)}</span>
-          </button>
+          </button>}
         </div>
       </div>
 
       {/* =================================================================== */}
       {/* VIEW 1: KHO TRI THỨC RAG & TẢI FILE NGUỒN (SOURCES / VAULT)          */}
       {/* =================================================================== */}
-      {currentTab === 'sources' && (
+      {(currentTab === 'sources' || isServiceCatalog) && (
         <div className="p-5 space-y-4">
+          {currentTab === 'sources' && <div className="space-y-4">
           {/* 4 KPI METRICS CARDS */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div
@@ -1130,6 +1259,22 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             </form>
           </div>
 
+          </div>}
+          {isServiceCatalog && catalogError && (
+            <p role="alert" className="text-xs text-rose-800">
+              {isEN ? 'Could not load the service catalogs. Refresh to try again.' : 'Không thể tải danh mục dịch vụ. Làm mới để thử lại.'}
+            </p>
+          )}
+          {isServiceCatalog && catalogSyncWarning && (
+            <p role="alert" className="rounded-lg border border-[#BFBFBD] bg-white px-4 py-3 text-xs text-rose-800">
+              {catalogSyncWarning === 'saved_pending'
+                ? (isEN ? 'Changes saved. AI knowledge has not updated yet. Select Sync AI knowledge to retry.'
+                  : 'Đã lưu thay đổi. Tri thức AI chưa cập nhật. Bấm Đồng bộ tri thức AI để thử lại.')
+                : (isEN ? 'Could not update AI knowledge. Please try again.'
+                  : 'Chưa cập nhật được tri thức AI. Vui lòng thử lại.')}
+            </p>
+          )}
+
           {/* ACTIVE SOURCE FILES TABLE */}
           <div
             className="rounded-xl border overflow-hidden shadow-none bg-white"
@@ -1137,7 +1282,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           >
             <div className="py-3 px-4 border-b flex items-center justify-between" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
               <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
-                {t('knowledgeActiveFilesTitle').replace('{count}', sources.length)}
+                {isServiceCatalog
+                  ? (isEN ? `Catalog documents (${visibleSources.length})` : `Tài liệu danh mục (${visibleSources.length})`)
+                  : t('knowledgeActiveFilesTitle').replace('{count}', visibleSources.length)}
               </span>
             </div>
 
@@ -1155,21 +1302,20 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     <th className="py-2.5 px-4">{t('knowledgeColFilename')}</th>
                     <th className="py-2.5 px-3 text-center w-24">{t('knowledgeColFormat')}</th>
                     <th className="py-2.5 px-3 text-center w-28">{t('knowledgeColSize')}</th>
-                    <th className="py-2.5 px-3 text-center w-36">{t('knowledgeColStorage')}</th>
                     <th className="py-2.5 px-3 text-center w-40">{t('knowledgeColUpdated')}</th>
                     <th className="py-2.5 px-3 text-center w-28">{t('knowledgeColStatus')}</th>
                     <th className="py-2.5 px-4 text-right w-48 whitespace-nowrap">{t('knowledgeColActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
-                  {sources.length === 0 ? (
+                  {visibleSources.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs" style={{ color: '#8C8C8C' }}>
+                      <td colSpan={6} className="py-8 text-center text-xs" style={{ color: '#8C8C8C' }}>
                         {t('knowledgeEmptySources')}
                       </td>
                     </tr>
                   ) : (
-                    sources.map((src) => (
+                    visibleSources.map((src) => (
                       <tr
                         key={src.filename}
                         className="transition-colors hover:bg-[#F2EFE9]/40"
@@ -1192,6 +1338,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                 : t('knowledgeBadgeEN')}
                             </span>
                           </div>
+                          {src.isCatalog && <div className="pl-5 mt-1 font-sans font-medium text-stone-600">
+                            {src.title} · {src.rows.length} {isEN ? 'entries' : 'mục'}
+                          </div>}
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <span
@@ -1208,9 +1357,6 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                         <td className="py-2.5 px-3 text-center font-mono text-[11px]" style={{ color: '#262626' }}>
                           {src.file_size_kb || 0} KB
                         </td>
-                        <td className="py-2.5 px-3 text-center text-[11px] font-medium" style={{ color: '#8C8C8C' }}>
-                          {src.source_type || 'Knowledge Vault'}
-                        </td>
                         <td className="py-2.5 px-3 text-center font-mono text-[10px]" style={{ color: '#8C8C8C' }}>
                           {src.last_modified || '2026-10-20 07:11'}
                         </td>
@@ -1223,7 +1369,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                               borderColor: '#BFBFBD',
                             }}
                           >
-                            {t('knowledgeStatusSynced')}
+                            {t('knowledgeStatusAvailable')}
                           </span>
                         </td>
                         <td className="py-2.5 px-4 text-right whitespace-nowrap">
@@ -1240,7 +1386,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                             >
                               {t('knowledgeBtnView')}
                             </button>
-                            <button
+                            {!src.readOnly && <button
                               type="button"
                               onClick={() => handleOpenSourceEditor(src, 'table')}
                               className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] transition-all whitespace-nowrap"
@@ -1251,8 +1397,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                               }}
                             >
                               {t('knowledgeBtnEdit')}
-                            </button>
-                            <button
+                            </button>}
+                            {!src.isCatalog && <button
                               type="button"
                               onClick={() => handleDeleteSourceFile(src.filename)}
                               className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] hover:text-[#262626] transition-all whitespace-nowrap"
@@ -1264,7 +1410,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                               title={t('knowledgeDeleteFileTooltip')}
                             >
                               {t('knowledgeBtnDelete')}
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -1607,11 +1753,21 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       )}
 
       {/* =================================================================== */}
+      {/* VIEW 4: SƠ ĐỒ TẦNG & CHỈ ĐƯỜNG QR (FLOOR MAPS & WAYFINDING)         */}
+      {/* =================================================================== */}
+      {currentTab === 'floor_maps' && (
+        <AdminKnowledgeFloorMapTab onShowToast={showNotification} />
+      )}
+
+      {/* =================================================================== */}
       {/* MODAL 1: SOẠN THẢO & XEM TRƯỚC FILE MARKDOWN SOURCE                   */}
       {/* =================================================================== */}
       {editingSourceFile && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in">
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingSourceFile.filename || t('knowledgeModalNewFileLabel')}
             className={`w-full rounded-2xl border p-5 space-y-3.5 shadow-2xl flex flex-col transition-all duration-200 ${
               isSourceModalMaximized
                 ? 'fixed inset-3 z-50 h-[calc(100vh-24px)] max-h-none'
@@ -1623,7 +1779,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             }}
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b pb-3 gap-3" style={{ borderColor: '#BFBFBD' }}>
+            <div className="flex flex-wrap items-center justify-between border-b pb-3 gap-3" style={{ borderColor: '#BFBFBD' }}>
               <div className="flex items-center gap-2.5 flex-1 min-w-0">
                 {editingSourceFile.isNew ? (
                   <div className="flex-1 max-w-sm">
@@ -1643,7 +1799,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold truncate" style={{ color: '#262626' }}>
-                        {t('knowledgeModalEditFileTitle').replace('{filename}', editingSourceFile.filename)}
+                        {editingSourceFile.readOnly
+                          ? (isEN ? `View document · ${editingSourceFile.filename}` : `Xem tài liệu · ${editingSourceFile.filename}`)
+                          : t('knowledgeModalEditFileTitle').replace('{filename}', editingSourceFile.filename)}
                       </h3>
                       <span
                         className="px-1.5 py-0.5 rounded text-[10px] font-sans font-medium border shrink-0"
@@ -1659,16 +1817,20 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       </span>
                     </div>
                     <p className="text-[10px] truncate" style={{ color: '#8C8C8C' }}>
-                      {t('knowledgeModalEditFileSub')}
+                      {editingSourceFile.isCatalog
+                        ? (editingSourceFile.readOnly
+                            ? (isEN ? 'This document shows the robot’s current settings.' : 'Tài liệu hiển thị cấu hình hiện tại của robot.')
+                            : t('knowledgeModalEditFileSub'))
+                        : t('knowledgeModalEditFileSub')}
                     </p>
                   </div>
                 )}
               </div>
 
               {/* Mode switch, Maximize & Close */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 {/* Quick Switch to Bilingual Counterpart */}
-                {!editingSourceFile.isNew && (
+                {!editingSourceFile.isNew && !editingSourceFile.isCatalog && (
                   (() => {
                     const fname = editingSourceFile.filename;
                     const isVI = fname.includes('_vi');
@@ -1702,7 +1864,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   })()
                 )}
 
-                <div className="flex items-center gap-1 p-0.5 rounded-lg border" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
+                <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg border" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
                   <button
                     type="button"
                     onClick={() => setEditorModeTab('table')}
@@ -1741,6 +1903,14 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   </button>
                 </div>
 
+                {editingSourceFile.isCatalog && <button type="button"
+                  onClick={handleDownloadCatalog}
+                  title={isEN ? 'Download Markdown' : 'Tải file Markdown'}
+                  aria-label={isEN ? 'Download Markdown' : 'Tải file Markdown'}
+                  className="p-1 rounded-lg hover:bg-stone-100 text-stone-500 hover:text-stone-900 cursor-pointer">
+                  <Download className="w-4 h-4" />
+                </button>}
+
                 {/* Maximize Toggle */}
                 <button
                   type="button"
@@ -1766,18 +1936,23 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             </div>
 
             {/* Editor / Table / Preview Content Area */}
-            <div className="flex-1 min-h-[380px] overflow-hidden flex flex-col border rounded-xl p-3 bg-stone-50" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex-1 min-h-[min(380px,45vh)] overflow-hidden flex flex-col border rounded-xl p-3 bg-stone-50" style={{ borderColor: '#E9E5DC' }}>
               {editorModeTab === 'table' ? (
                 <KnowledgeTableEditor
+                  key={editingSourceFile.filename}
                   markdown={sourceMarkdownContent}
                   onChange={setSourceMarkdownContent}
                   isEN={isEN}
                   filename={editingSourceFile.filename}
+                  lockedColumns={editingSourceFile.lockedColumns}
+                  readOnly={editingSourceFile.readOnly || (editingSourceFile.isCatalog && isSavingSource)}
                 />
               ) : editorModeTab === 'edit' ? (
                 <textarea
                   value={sourceMarkdownContent}
                   onChange={(e) => setSourceMarkdownContent(e.target.value)}
+                  readOnly={editingSourceFile.readOnly || (editingSourceFile.isCatalog && isSavingSource)}
+                  aria-label={t('knowledgeModalTabEdit')}
                   placeholder={t('knowledgeModalPlaceholderMarkdown')}
                   className="w-full h-full min-h-[360px] font-mono text-xs p-3 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all resize-y leading-relaxed text-stone-900"
                 />
@@ -1788,8 +1963,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               )}
             </div>
 
+            {sourceSaveError && <p role="alert" className="text-xs text-rose-800">{sourceSaveError}</p>}
+
             {/* Modal Footer */}
-            <div className="pt-3 border-t flex items-center justify-between" style={{ borderColor: '#E9E5DC' }}>
+            <div className="pt-3 border-t flex flex-wrap gap-2 items-center justify-between" style={{ borderColor: '#E9E5DC' }}>
               <div className="text-[11px] text-stone-500">
                 {t('knowledgeModalLengthCount')
                   .replace('{chars}', sourceMarkdownContent.length)
@@ -1800,15 +1977,16 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                 <button
                   type="button"
                   onClick={() => setEditingSourceFile(null)}
+                  disabled={isSavingSource && editingSourceFile.isCatalog}
                   className="px-4 py-2 rounded-lg border text-xs font-semibold hover:bg-stone-100 transition-colors cursor-pointer"
                   style={{ borderColor: '#BFBFBD', color: '#262626' }}
                 >
                   {t('knowledgeModalBtnCancel')}
                 </button>
-                <button
+                {!editingSourceFile.readOnly && <button
                   type="button"
                   onClick={handleSaveSourceMarkdown}
-                  disabled={isSavingSource}
+                  disabled={isSavingSource || (editingSourceFile.isCatalog && isSyncingCatalog)}
                   className="px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
                   style={{
                     backgroundColor: '#262626',
@@ -1823,10 +2001,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   ) : (
                     <>
                       <Save className="w-3.5 h-3.5" />
-                      <span>{editingSourceFile.isNew ? t('knowledgeModalBtnSaveNew') : t('knowledgeModalBtnSaveEdit')}</span>
+                      <span>{editingSourceFile.isCatalog
+                        ? (isEN ? 'Save Changes' : 'Lưu thay đổi')
+                        : editingSourceFile.isNew ? t('knowledgeModalBtnSaveNew') : t('knowledgeModalBtnSaveEdit')}</span>
                     </>
                   )}
-                </button>
+                </button>}
               </div>
             </div>
           </div>
@@ -2283,8 +2463,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   </h3>
                   <p className="text-[11px] text-stone-500">
                     {isEN
-                      ? 'Standards, Chunking Architecture & Best Practices for RAG & ChromaDB'
-                      : 'Quy chuẩn cấu trúc phân đoạn, bóc tách RAG và mẫu văn phong chuẩn cho Robot'}
+                      ? 'How to organize hotel information for the robot'
+                      : 'Cách trình bày thông tin khách sạn để robot dễ tra cứu'}
                   </p>
                 </div>
               </div>
@@ -2304,12 +2484,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                 <Zap className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <h4 className="font-bold text-blue-900 text-xs uppercase tracking-wide">
-                    {isEN ? '1. Why Markdown (.md) is the fastest format for Robot AI (< 5ms)?' : '1. Vì sao AI đọc Markdown (.md) nhanh nhất (< 5ms)?'}
+                    {isEN ? '1. Organize related information together' : '1. Gom thông tin liên quan theo từng mục'}
                   </h4>
                   <p className="text-blue-800 text-[11px]">
                     {isEN
-                      ? 'The backend chunker splits text by markdown header regex \\n(?=#+ ). Each section becomes a clean, independent semantic vector chunk in ChromaDB without parsing noise, OCR errors, or text corruption.'
-                      : 'Hệ thống Backend cắt đoạn (chunking) theo biểu thức chính quy \\n(?=#+ ). Mỗi tiêu đề # hoặc ## biến thành một mẩu tri thức độc lập có ngữ cảnh hoàn chỉnh trong ChromaDB, không bị lẫn rác hay vỡ chữ như file PDF/DOCX.'}
+                      ? 'Use one heading per service. Keep its location, opening hours and conditions in that section.'
+                      : 'Dùng một tiêu đề cho mỗi dịch vụ. Ghi vị trí, giờ hoạt động và điều kiện sử dụng trong cùng mục.'}
                   </p>
                 </div>
               </div>

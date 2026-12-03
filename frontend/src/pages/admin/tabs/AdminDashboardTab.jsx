@@ -93,13 +93,13 @@ export const AdminDashboardTab = ({
   const deptEntries = useMemo(() => {
     const dist = data.dept_distribution || {};
     const standardDepts = [
-      { id: 'Reception', name: t('deptReception'), count: dist.Reception || 0, color: '#1C1917' },
-      { id: 'Concierge', name: t('deptConcierge'), count: dist.Concierge || 0, color: '#334155' },
-      { id: 'F&B', name: t('deptFB'), count: dist['F&B'] || 0, color: '#57534E' },
-      { id: 'Kitchen', name: t('deptKitchen'), count: dist.Kitchen || 0, color: '#854D0E' },
-      { id: 'Bell Services', name: t('deptBell'), count: dist['Bell Services'] || 0, color: '#78716C' },
-      { id: 'Maintenance', name: t('deptMaintenance'), count: dist.Maintenance || 0, color: '#94A3B8' },
-      { id: 'Taxi', name: t('deptTaxi'), count: dist.Taxi || 0, color: '#A8A29E' },
+      { id: 'Reception', name: t('deptReception'), count: dist.Reception || 0, color: '#1D4ED8' },
+      { id: 'Concierge', name: t('deptConcierge'), count: dist.Concierge || 0, color: '#047857' },
+      { id: 'F&B', name: t('deptFB'), count: dist['F&B'] || 0, color: '#7E22CE' },
+      { id: 'Kitchen', name: t('deptKitchen'), count: dist.Kitchen || 0, color: '#B45309' },
+      { id: 'Bell Services', name: t('deptBell'), count: dist['Bell Services'] || 0, color: '#BE185D' },
+      { id: 'Maintenance', name: t('deptMaintenance'), count: dist.Maintenance || 0, color: '#0E7490' },
+      { id: 'Taxi', name: t('deptTaxi'), count: dist.Taxi || 0, color: '#475569' },
     ];
 
     const knownIds = new Set(standardDepts.map((d) => d.id));
@@ -144,6 +144,7 @@ export const AdminDashboardTab = ({
       };
     });
   }, [deptEntries]);
+  const highlightedDept = deptEntries.find((dept) => dept.id === selectedDeptHover);
 
   return (
     <div className="w-full flex flex-col min-h-full pb-6" style={{ color: '#262626' }}>
@@ -300,7 +301,7 @@ export const AdminDashboardTab = ({
             {/* Visual Donut Chart + Slices */}
             <div className="flex items-center justify-center py-1">
               <div className="relative w-32 h-32 flex items-center justify-center shrink-0">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
                   <circle
                     cx="50"
                     cy="50"
@@ -309,7 +310,7 @@ export const AdminDashboardTab = ({
                     strokeWidth="13"
                     fill="none"
                   />
-                  {donutSlices.map((slice) => (
+                  {donutSlices.filter((slice) => slice.count > 0).map((slice) => (
                     <circle
                       key={slice.id}
                       cx="50"
@@ -317,37 +318,41 @@ export const AdminDashboardTab = ({
                       r="38"
                       stroke={slice.color}
                       strokeWidth={selectedDeptHover === slice.id ? '16' : '13'}
+                      opacity={highlightedDept?.count > 0 && selectedDeptHover !== slice.id ? 0.28 : 1}
                       strokeDasharray={slice.strokeDasharray}
                       strokeDashoffset={slice.strokeDashoffset}
                       fill="none"
-                      className="transition-all duration-300 cursor-pointer"
+                      className="cursor-pointer motion-safe:transition-[stroke-width,opacity] motion-safe:duration-200"
                       onMouseEnter={() => setSelectedDeptHover(slice.id)}
                       onMouseLeave={() => setSelectedDeptHover(null)}
                     />
                   ))}
                 </svg>
                 {/* Center Text */}
-                <div className="absolute text-center select-none pointer-events-none">
-                  <div className="text-lg font-black font-mono leading-none" style={{ color: '#262626' }}>
-                    {data.total_tasks}
+                <div className="absolute max-w-[76px] text-center select-none pointer-events-none">
+                  <div className="text-lg font-black font-mono leading-none" style={{ color: highlightedDept?.color || '#262626' }}>
+                    {highlightedDept?.count ?? data.total_tasks}
                   </div>
                   <div className="text-[8px] font-semibold uppercase tracking-wider mt-0.5" style={{ color: '#8C8C8C' }}>
-                    {t('dashTotalTasksCenter')}
+                    {highlightedDept?.name || t('dashTotalTasksCenter')}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* 5 Department Progress Bars */}
-            <div className="space-y-2 text-xs">
+            <div className="text-xs">
               {deptEntries.map((dept) => {
                 const isHovered = selectedDeptHover === dept.id;
                 return (
                   <div
                     key={dept.id}
-                    className="space-y-1 cursor-pointer transition-all"
+                    tabIndex={0}
+                    className="cursor-default space-y-1 rounded-md px-1.5 py-1 motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1"
+                    style={{ backgroundColor: isHovered ? `${dept.color}12` : undefined, outlineColor: dept.color }}
                     onMouseEnter={() => setSelectedDeptHover(dept.id)}
                     onMouseLeave={() => setSelectedDeptHover(null)}
+                    onFocus={() => setSelectedDeptHover(dept.id)}
+                    onBlur={() => setSelectedDeptHover(null)}
                   >
                     <div className="flex justify-between items-center text-[11px]">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -357,7 +362,7 @@ export const AdminDashboardTab = ({
                         />
                         <span
                           className={`truncate transition-colors ${isHovered ? 'font-bold' : 'font-medium'}`}
-                          style={{ color: '#262626' }}
+                          style={{ color: isHovered ? dept.color : '#262626' }}
                         >
                           {dept.name}
                         </span>
@@ -366,11 +371,12 @@ export const AdminDashboardTab = ({
                         {dept.count} ({dept.pct}%)
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#E9E5DC' }}>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: `${dept.color}1A` }}>
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{
-                          width: `${Math.max(dept.pct, dept.count > 0 ? 4 : 0)}%`,
+                          width: `${dept.rawPercent * 100}%`,
+                          minWidth: dept.count > 0 ? 4 : 0,
                           backgroundColor: dept.color,
                         }}
                       />
@@ -408,12 +414,6 @@ export const AdminDashboardTab = ({
                 <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
                   {t('dashRecentActivitiesSub')}
                 </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full animate-pulse bg-emerald-600" />
-                <span className="text-[11px] font-mono font-semibold" style={{ color: '#8C8C8C' }}>
-                  {t('dashDbLive')}
-                </span>
               </div>
             </div>
 
@@ -482,7 +482,7 @@ export const AdminDashboardTab = ({
             {/* Table Footer with Navigation to Operations */}
             <div className="pt-2 border-t text-[11px] flex justify-between items-center" style={{ borderColor: '#E9E5DC' }}>
               <span className="text-[10px]" style={{ color: '#8C8C8C' }}>
-                {t('dashShowingLatest').replace('{count}', Math.min(data.recent_activities.length, 10))}
+                {t('dashShowingLatest').replace('{count}', data.recent_activities.length)}
               </span>
               <button
                 onClick={onNavigateToOperations}

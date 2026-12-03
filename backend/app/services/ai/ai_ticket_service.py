@@ -302,6 +302,12 @@ async def auto_create_ticket(
             if db:
                 from sqlalchemy import select
                 from app.models.hotel import Room
+                from app.services.guest_service_options import get_guest_service_option
+
+                service = await get_guest_service_option(db, "reception", "wake_up")
+                if service is not None and not service.is_active:
+                    return ""
+                service_label = service.name_vi if service else "Yêu cầu báo thức"
 
                 guest_name = f"Guest (Room {rm})"
                 guest_phone = None
@@ -316,7 +322,7 @@ async def auto_create_ticket(
                 req = SupportRequest(
                     ticket_code=ticket_code,
                     source="HCRobot Concierge AI Chat",
-                    title=f"Yêu cầu Báo thức (Phòng {rm}): {items}",
+                    title=f"{service_label} (Phòng {rm}): {items}",
                     room_number=rm,
                     description=items,
                     guest_name=guest_name,
@@ -331,7 +337,7 @@ async def auto_create_ticket(
                 await create_department_notification(
                     db=db,
                     department="Reception",
-                    title=f"Robot AI: Yêu cầu Báo thức mới #{ticket_code}",
+                    title=f"{service_label} · {ticket_code}",
                     description=f"Phòng {rm}{phone_note}: {items}",
                     request_id=req.id,
                     request_type="wake_up",
@@ -343,25 +349,36 @@ async def auto_create_ticket(
             # Chỉ tạo ticket Reception khi thực sự là yêu cầu lễ tân hợp lệ
             ticket_code = f"REC-{random.randint(1000, 99999)}"
             if db:
+                from app.services.guest_service_options import get_guest_service_options, match_guest_service_option
+
+                options = await get_guest_service_options(db, "reception")
+                service = match_guest_service_option((option for option in options if option.code != "wake_up"), items)
+                if not service:
+                    service = next((option for option in options if option.code == "reception"), None)
+                if service is not None and not service.is_active:
+                    return ""
+                service_label = service.name_vi if service else "Yêu cầu lễ tân"
+                service_code = service.code if service else "reception"
                 req = SupportRequest(
                     ticket_code=ticket_code,
                     source="HCRobot Concierge AI Chat",
-                    title=f"Yêu cầu Lễ tân từ Phòng {rm}: {items}",
+                    title=f"{service_label} (Phòng {rm}): {items}",
                     room_number=rm,
                     description=items,
                     guest_name=f"Guest (Room {rm})",
                     department_id="DEP-RECEPTION",
                     service_type_id="ST-RECEPTION",
+                    request_type=service_code,
                     status="Pending",
                 )
                 db.add(req)
                 await create_department_notification(
                     db=db,
                     department="Reception",
-                    title=f"Robot AI: Yêu cầu Lễ tân mới #{ticket_code}",
+                    title=f"{service_label} · {ticket_code}",
                     description=f"Phòng {rm}: {items}",
                     request_id=req.id,
-                    request_type="reception",
+                    request_type=service_code,
                     type="Request",
                 )
                 await db.commit()

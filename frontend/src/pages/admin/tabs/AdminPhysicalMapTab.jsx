@@ -101,7 +101,7 @@ import {
   Maximize2,
   MoveHorizontal,
 } from 'lucide-react';
-import { PANEL_SECTIONS, fitCanvasSize, loadPanelState, nextPanelState, savePanelState } from './physicalMapPanel';
+import { PANEL_SECTIONS, fitCanvasSize, loadPanelState, savePanelState } from './physicalMapPanel';
 import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
@@ -174,8 +174,8 @@ export const ZONE_TEMPLATES = [
     type: 'KEEP_OUT',
     label: 'Khu vực cấm vào (KEEP OUT)',
     badge: 'CẤM VÀO',
-    color: '#EF4444',
-    bgColor: 'rgba(239, 68, 68, 0.16)',
+    color: '#F87171',
+    bgColor: 'rgba(248, 113, 113, 0.16)',
     borderColor: '#DC2626',
     defaultSpeed: 0.0,
     description: 'Robot tuyệt đối không đi vào hay nhận điểm đến trong vùng này.',
@@ -184,8 +184,8 @@ export const ZONE_TEMPLATES = [
     type: 'SPEED_ZONE',
     label: 'Giới hạn tốc độ (SPEED ZONE)',
     badge: 'GIỚI HẠN TỐC ĐỘ',
-    color: '#F59E0B',
-    bgColor: 'rgba(245, 158, 11, 0.16)',
+    color: '#FBBF24',
+    bgColor: 'rgba(251, 191, 36, 0.16)',
     borderColor: '#D97706',
     defaultSpeed: 0.12,
     description: 'Tốc độ của robot tự động giảm xuống ngưỡng an toàn khi qua vùng này.',
@@ -195,7 +195,7 @@ export const ZONE_TEMPLATES = [
     label: 'Khu vực cấm dừng (NO STOP)',
     badge: 'CẤM DỪNG',
     color: '#FB7185',
-    bgColor: 'rgba(244, 63, 94, 0.16)',
+    bgColor: 'rgba(251, 113, 133, 0.16)',
     borderColor: '#E11D48',
     defaultSpeed: 0.15,
     description: 'Lối đi đông người hoặc cửa ra vào, robot chỉ được phép đi qua, cấm dừng chờ.',
@@ -359,17 +359,38 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [isSavingEndpoints, setIsSavingEndpoints] = useState(false);
   const [isSavingZones, setIsSavingZones] = useState(false);
 
-  // Thanh icon la noi duy nhat chuyen phan; luu ca phan dang mo khi tai lai.
-  const [panel, setPanel] = useState(() => ({ ...loadPanelState(), open: false }));
-  const closePopup = useCallback(() => setPanel((current) => ({ ...current, open: false })), []);
-  const openPanelSection = (section) => setPanel({ open: true, section });
+  // Thanh icon ho tro bat/tat nhieu popup cung luc; popup bam sau nam tren cung.
+  const [openSections, setOpenSections] = useState(() => (routeLibraryMode ? ['ROUTES'] : []));
+  const lastSectionRef = useRef(loadPanelState().section || 'telemetry');
+  const closePopup = useCallback((section = null) => {
+    setOpenSections((current) => (section ? current.filter((item) => item !== section) : []));
+  }, []);
+  const openPanelSection = (section) => {
+    lastSectionRef.current = section;
+    setOpenSections((current) => [...current.filter((item) => item !== section), section]);
+  };
+  const focusPopup = (section) => {
+    setOpenSections((current) => (
+      current[current.length - 1] === section
+        ? current
+        : [...current.filter((item) => item !== section), section]
+    ));
+  };
   const handlePanelRail = (key) => {
     setIsPickingRoute(false);
-    setPanel((current) => nextPanelState(current, key));
+    if (key == null) {
+      setOpenSections((current) => (current.length ? [] : [lastSectionRef.current]));
+      return;
+    }
+    lastSectionRef.current = key;
+    setOpenSections((current) => (
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
+    ));
   };
   useEffect(() => {
-    savePanelState(panel);
-  }, [panel]);
+    const last = openSections[openSections.length - 1] || lastSectionRef.current;
+    savePanelState({ open: openSections.length > 0, section: last });
+  }, [openSections]);
 
   // Canvas map gian theo khung chua (truoc day co dinh 850 x 560, toi da 960 x 640 px)
   const canvasHostRef = useRef(null);
@@ -487,7 +508,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const scannedRows = useMemo(() => displayPixels ? getScannedRows(displayPixels, mapConfig) : null, [displayPixels, mapConfig]);
   const scannedBounds = useMemo(() => rotationRadians
     ? getRotatedScanBounds(scannedRows, mapConfig.widthMeters, mapConfig.heightMeters, rotationRadians) : null,
-  [scannedRows, mapConfig, rotationRadians]);
+    [scannedRows, mapConfig, rotationRadians]);
   const viewGeometry = useMemo(() => ({ ...mapConfig, rotationRadians, scannedBounds }), [mapConfig, rotationRadians, scannedBounds]);
   const viewConfig = useMemo(() => ({ ...viewGeometry, view: mapView }), [viewGeometry, mapView]);
   const viewConfigRef = useRef(viewConfig);
@@ -1219,7 +1240,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const queueRoomWrite = (roomId, write) => {
     // Keep a room's edits and deletion in order even when the network is slow.
     const writes = roomWritesRef.current;
-    const next = (writes.get(roomId) || Promise.resolve()).catch(() => {}).then(write);
+    const next = (writes.get(roomId) || Promise.resolve()).catch(() => { }).then(write);
     writes.set(roomId, next);
     return next.finally(() => {
       if (writes.get(roomId) === next) writes.delete(roomId);
@@ -1504,12 +1525,44 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // 1. Xoa canvas voi mau nen Slate hien dai
-    ctx.fillStyle = mapSchematic ? '#EAF0F5' : '#0F172A';
+    // 1. Xoa canvas voi mau nen kem (#F2EFE9) khi o che do So do, Slate toi khi o che do quet tho
+    ctx.fillStyle = mapSchematic ? '#F2EFE9' : '#0F172A';
     ctx.fillRect(0, 0, width, height);
 
     const frame = mapFrame(width, height, viewConfig);
     const { scale, offsetX, offsetY, roomW, roomH, displayBounds } = frame;
+
+    // 1b. Luoi o vuong (grid cell 0.5m / 1m) o che do So do, quay dong bo cung map
+    if (mapSchematic && scale > 0) {
+      ctx.save();
+      if (rotationRadians) {
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate(rotationRadians);
+        ctx.translate(-width / 2, -height / 2);
+      }
+      const stepPx = 0.35 * scale;
+      const diag = Math.hypot(width, height);
+      const minX = Math.floor((-diag - offsetX) / stepPx) * stepPx + offsetX;
+      const maxX = width + diag;
+      const minY = Math.floor((-diag - offsetY) / stepPx) * stepPx + offsetY;
+      const maxY = height + diag;
+      ctx.lineWidth = 1;
+      for (let gx = minX, idx = 0; gx <= maxX; gx += stepPx, idx += 1) {
+        ctx.strokeStyle = idx % 2 === 0 ? 'rgba(38, 38, 38, 0.09)' : 'rgba(38, 38, 38, 0.05)';
+        ctx.beginPath();
+        ctx.moveTo(gx, minY);
+        ctx.lineTo(gx, maxY);
+        ctx.stroke();
+      }
+      for (let gy = minY, idx = 0; gy <= maxY; gy += stepPx, idx += 1) {
+        ctx.strokeStyle = idx % 2 === 0 ? 'rgba(38, 38, 38, 0.09)' : 'rgba(38, 38, 38, 0.05)';
+        ctx.beginPath();
+        ctx.moveTo(minX, gy);
+        ctx.lineTo(maxX, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (scannedBounds && !hideUnknown) {
       // Paint the backing in screen coordinates so it stays upright when the layers rotate.
       const padding = 8;
@@ -1750,30 +1803,30 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const effectiveYaw = robotPose.yaw + (invertHeading ? Math.PI : 0);
 
     if (showLaserScan && navigationRef.current.poseAt && scanPoints.length > 0) {
+      const rayStroke = mapSchematic ? 'rgba(56, 116, 148, 0.08)' : 'rgba(34, 211, 238, 0.12)';
+      const dotFill = mapSchematic ? 'rgba(56, 116, 148, 0.45)' : 'rgba(34, 211, 238, 0.72)';
+      const dotRadius = mapSchematic ? 1.4 : 1.6;
+      ctx.save();
+      ctx.lineWidth = 1;
       for (const pt of scanPoints) {
         const hit = laserPointToMap(pt, { ...robotPose, yaw: effectiveYaw });
         if (!hit) continue;
-        const { x: wx, y: wy } = hit;
-
-        const { x: lpx, y: lpy } = worldToCanvas(wx, wy, width, height);
+        const { x: lpx, y: lpy } = worldToCanvas(hit.x, hit.y, width, height);
 
         if (showLaserRays) {
           ctx.beginPath();
           ctx.moveTo(rpx, rpy);
           ctx.lineTo(lpx, lpy);
-          ctx.strokeStyle = 'rgba(6, 182, 212, 0.15)';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = rayStroke;
           ctx.stroke();
         }
 
         ctx.beginPath();
-        ctx.arc(lpx, lpy, 2, 0, Math.PI * 2);
-        ctx.fillStyle = '#06B6D4';
-        ctx.shadowColor = '#06B6D4';
-        ctx.shadowBlur = 4;
+        ctx.arc(lpx, lpy, dotRadius, 0, Math.PI * 2);
+        ctx.fillStyle = dotFill;
         ctx.fill();
-        ctx.shadowBlur = 0;
       }
+      ctx.restore();
     }
 
     // 7. Ve cac diem moc cua ban do
@@ -1982,35 +2035,47 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     ctx.translate(rpx, rpy);
     ctx.rotate(-effectiveYaw);
 
-    const robW = Math.max(mapSchematic ? 22 : 0, 0.33 * scale);
-    const robH = Math.max(mapSchematic ? 15 : 0, 0.17 * scale);
-
-    ctx.fillStyle = navigationRef.current.poseAt ? (mapSchematic ? '#234458' : '#F59E0B') : '#64748B';
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 2;
-    if (mapSchematic) {
-      ctx.beginPath();
-      ctx.roundRect(-robW / 2, -robH / 2, robW, robH, 5);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      ctx.fillRect(-robW / 2, -robH / 2, robW, robH);
-      ctx.strokeRect(-robW / 2, -robH / 2, robW, robH);
-    }
-
-    // Mui xe phia truoc (Heading indicator)
-    ctx.fillStyle = '#DC2626';
+    // Dung kich thuoc vat ly that (0.33m x 0.17m ke ca banh) theo scale cua ban do.
+    const robW = Math.max(8, 0.33 * scale);
+    const robH = Math.max(4, 0.17 * scale);
+    const wheelH = Math.max(1.5, robH * 0.14);
+    const bodyH = Math.max(2, robH - wheelH * 2);
+    const wheelW = robW * 0.62;
+    ctx.fillStyle = '#18181b';
     ctx.beginPath();
-    ctx.moveTo(robW / 2, 0);
-    ctx.lineTo(robW / 2 - 8, -5);
-    ctx.lineTo(robW / 2 - 8, 5);
-    ctx.closePath();
+    ctx.roundRect(-wheelW / 2, -robH / 2, wheelW, wheelH, 1);
+    ctx.roundRect(-wheelW / 2, robH / 2 - wheelH, wheelW, wheelH, 1);
     ctx.fill();
 
-    // Tam RPLiDAR
+    ctx.fillStyle = navigationRef.current.poseAt ? '#64748b' : '#94a3b8';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(0, 0, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#06B6D4';
+    ctx.roundRect(-robW / 2, -bodyH / 2, robW, bodyH, Math.min(3, bodyH * 0.25));
+    ctx.fill();
+    ctx.stroke();
+
+    // Tam RPLiDAR
+    const lidarR = Math.max(2, Math.min(4, bodyH * 0.24));
+    ctx.beginPath();
+    ctx.arc(0, 0, lidarR, 0, Math.PI * 2);
+    ctx.fillStyle = '#334155';
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1.2, lidarR * 0.36), 0, Math.PI * 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fill();
+
+    // Mui xe phia truoc (+X) mau trang dong bo Simulation
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(robW / 2 - 2, 0);
+    ctx.lineTo(robW / 2 - Math.min(8, robW * 0.24), -Math.min(4, robH * 0.25));
+    ctx.lineTo(robW / 2 - Math.min(8, robW * 0.24), Math.min(4, robH * 0.25));
+    ctx.closePath();
     ctx.fill();
 
     ctx.restore();
@@ -3025,7 +3090,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             setZoneDraft(null);
             if (!keepDrawing) setZoneDrawType(null);
           }}
-          className={`rounded border px-2 py-1 cursor-pointer ${zoneDrawShape === shape ? 'border-cyan-500 bg-cyan-950 text-cyan-200' : 'border-slate-700 bg-slate-800'}`}>
+          className={`rounded border px-2 py-1 cursor-pointer font-medium transition-colors ${zoneDrawShape === shape ? 'border-[#262626] bg-[#262626] text-[#F2EFE9]' : 'border-[#BFBFBD] bg-white text-[#262626] hover:bg-[#F2EFE9]'}`}>
           {label}
         </button>
       ))}
@@ -3034,30 +3099,32 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const zoneShapePicker = renderZoneShapePicker();
   const selectedRoom = selectedZone?.type === ROOM_ZONE.type;
   const drawingZoneLabel = zoneDrawType === ROOM_ZONE.type ? 'phòng' : zoneTemplate(zoneDrawType).badge;
-  const popupAction = mapActions.find((action) => action.key === panel.section);
-  const popupTitle = PANEL_SECTIONS.find((section) => section.key === panel.section)?.label
-    || popupAction?.title
-    || 'Thêm vào bản đồ';
+  const getPopupTitle = (sectionKey) => (
+    PANEL_SECTIONS.find((section) => section.key === sectionKey)?.label
+    || mapActions.find((action) => action.key === sectionKey)?.title
+    || 'Thêm vào bản đồ'
+  );
 
   return (
     <div className="flex flex-col h-full bg-slate-900 text-slate-100 overflow-hidden font-sans">
       {/* Main Workspace: Canvas Map Area + Right Control Panel */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
         {/* Map canvas */}
-        <div className={`flex-1 min-w-0 relative flex flex-col items-center justify-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-slate-200' : 'bg-slate-950'}`}>
+        <div className={`flex-1 min-w-0 relative flex flex-col items-center justify-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-[#F2EFE9]' : 'bg-slate-950'}`}>
           {/* Canvas Render Element */}
           {/* Khung chua canvas: kich thuoc do bang ResizeObserver -> canvas dung bang khung (map to ra
               khi thu gon panel ben phai). Canvas absolute de kich thuoc canvas khong day khung ra. */}
           <div ref={canvasHostRef} className="relative w-full flex-1 min-h-0">
-            <div className="absolute top-3 left-3 z-30 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-cyan-800 bg-slate-950/95 p-2 shadow-lg text-xs">
-              <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-cyan-300"><Navigation className="w-4 h-4" />Thư viện tuyến</button>
+            <div className="absolute top-3 left-3 z-30 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9]/95 p-2 text-[#262626] shadow-lg backdrop-blur-md text-xs">
+              {routeLibraryMode && <select aria-label="Bản đồ của tuyến" value={mapConfig.mapId} onChange={(e) => handleSelectMap(e.target.value)} className="max-w-40 p-1 rounded border border-[#BFBFBD] bg-white text-[#262626]">{mapLayouts.length ? mapLayouts.map((map) => <option key={map.map_id} value={map.map_id}>{isDefaultPhysicalMap(map.map_id) ? DEFAULT_PHYSICAL_MAP_ID : map.name}</option>) : <option value={mapConfig.mapId}>{mapConfig.name}</option>}</select>}
+              <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-[#262626] hover:text-black cursor-pointer"><Navigation className="w-4 h-4 text-[#262626]" />Thư viện tuyến</button>
               {isPickingRoute && <>
-                <span className="text-slate-300">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} điểm</span>
+                <span className="text-[#6B6862]">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} điểm</span>
                 {selectedRoutePointIndex >= 0 && <button type="button" onClick={() => handleDeleteRoutePoint(selectedRoutePointId)}
-                  className="flex items-center gap-1 rounded bg-rose-950 px-2 py-1 font-semibold text-rose-200" title="Delete">
+                  className="flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-100" title="Delete">
                   <Trash2 className="h-3.5 w-3.5" /> Xóa điểm {selectedRoutePointIndex + 1}
                 </button>}
-                <button type="button" onClick={() => { setIsPickingRoute(false); setRouteInsertBefore(null); openPanelSection('ROUTES'); }} className="px-3 py-1 rounded bg-cyan-700 font-bold">Xong</button>
+                <button type="button" onClick={() => { setIsPickingRoute(false); setRouteInsertBefore(null); openPanelSection('ROUTES'); }} className="px-3 py-1 rounded bg-[#262626] text-[#F2EFE9] font-bold hover:bg-[#333333]">Xong</button>
               </>}
             </div>
             <canvas
@@ -3076,12 +3143,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               onPointerLeave={() => {
                 setHoveredEndpointId(null);
                 setZoneEdgeHover(null);
-                  setZoneCursor(null);
+                setZoneCursor(null);
                 if (dragState?.type === 'PAN') handleCanvasMouseUp();
               }}
               style={{ touchAction: 'none', cursor: !zoneDrawType && !isPoseSetMode && !isAddEndpointMode ? (dragState ? 'grabbing' : zoneCursor || undefined) : undefined }}
               onContextMenu={(e) => e.preventDefault()}
-              className={`absolute inset-0 w-full h-full rounded-xl border border-slate-800 shadow-2xl bg-slate-900 ${dragState?.type === 'PAN'
+              className={`absolute inset-0 w-full h-full rounded-xl border shadow-2xl ${mapSchematic ? 'border-[#BFBFBD] bg-[#F2EFE9]' : 'border-slate-800 bg-slate-900'} ${dragState?.type === 'PAN'
                 ? 'cursor-grabbing'
                 : isPickingRoute || zoneDrawType
                   ? 'cursor-crosshair'
@@ -3104,12 +3171,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 }`}
             />
             {mapSchematic && (
-              <details className="absolute right-3 top-3 z-10 max-w-[calc(100%_-_1.5rem)] rounded-xl border border-slate-300/80 bg-white/95 text-xs text-slate-700 shadow-md backdrop-blur-sm">
-                <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
-                  <Layers aria-hidden="true" className="h-4 w-4 text-indigo-600" />
+              <details className="absolute left-3 top-14 z-10 max-w-[calc(100%_-_1.5rem)] rounded-xl border border-[#BFBFBD] bg-[#F2EFE9]/95 text-xs text-[#262626] shadow-md backdrop-blur-sm">
+                <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 font-semibold text-[#262626] [&::-webkit-details-marker]:hidden">
+                  <Layers aria-hidden="true" className="h-4 w-4 text-[#262626]" />
                   Chú thích bản đồ
                 </summary>
-                <ul className="grid grid-cols-2 gap-1.5 border-t border-slate-200 p-2 min-[520px]:grid-cols-3">
+                <ul className="grid grid-cols-2 gap-1.5 border-t border-[#BFBFBD]/80 p-2 min-[520px]:grid-cols-3">
                   {Object.values(SCHEMATIC_ANNOTATIONS).map(({ label, color, tint }) => (
                     <li key={label} className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium" style={{ color, backgroundColor: tint }}>
                       <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
@@ -3123,36 +3190,36 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             <div
               role="group"
               aria-label="Thu phóng bản đồ"
-              className="absolute bottom-3 right-3 z-20 flex flex-col items-stretch gap-1 p-1 rounded-lg bg-slate-950/90 border border-slate-700 shadow-xl text-slate-200"
+              className="absolute bottom-3 right-3 z-20 flex flex-col items-stretch gap-1 p-1 rounded-lg bg-[#F2EFE9]/95 border border-[#BFBFBD] shadow-lg text-[#262626] backdrop-blur-md"
             >
               <button
                 type="button"
                 onClick={() => zoomMapBy(1.25)}
                 disabled={mapView.zoom >= MAX_ZOOM - 1e-6}
-                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-[#E9E5DC] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title="Phóng to (hoặc lăn chuột lên trên map)"
                 aria-label="Phóng to"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
-              <div className="text-center text-[10px] font-mono text-slate-400 select-none" aria-live="polite">
+              <div className="text-center text-[10px] font-mono text-[#6B6862] select-none" aria-live="polite">
                 {Math.round(mapView.zoom * 100)}%
               </div>
               <button
                 type="button"
                 onClick={() => zoomMapBy(0.8)}
                 disabled={mapView.zoom <= 1 + 1e-6}
-                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-[#E9E5DC] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title="Thu nhỏ (hoặc lăn chuột xuống)"
                 aria-label="Thu nhỏ"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
-              <div className="h-px bg-slate-700 my-0.5" />
+              <div className="h-px bg-[#BFBFBD] my-0.5" />
               <button
                 type="button"
                 onClick={() => setMapView(fitWidthView(canvasSize.width, canvasSize.height, viewGeometry))}
-                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-800 cursor-pointer"
+                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-[#E9E5DC] cursor-pointer"
                 title="Vừa chiều ngang: map dọc phủ kín bề ngang, kéo lên/xuống để xem phần còn lại"
                 aria-label="Vừa chiều ngang"
               >
@@ -3162,7 +3229,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 type="button"
                 onClick={() => setMapView(DEFAULT_VIEW)}
                 disabled={isDefaultView(mapView)}
-                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-[#E9E5DC] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title="Xem toàn bộ map (vừa khung)"
                 aria-label="Xem toàn bộ map"
               >
@@ -3174,24 +3241,24 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           {/* Dong ho toc do (encoder) + huy hieu vung giam toc - de demo thay xe cham lai */}
           {isRosConnected && (
             <div
-              className={`absolute top-3 right-3 z-20 px-3 py-2 rounded-lg border shadow-xl text-right transition-colors duration-300 ${speedStatus.active
-                ? 'bg-amber-950/95 border-amber-500 text-amber-100'
-                : 'bg-slate-950/90 border-slate-700 text-slate-100'
+              className={`absolute top-3 right-3 z-20 px-3 py-2 rounded-xl border shadow-lg text-right backdrop-blur-md transition-colors duration-300 ${speedStatus.active
+                ? 'bg-amber-50/95 border-amber-400 text-amber-950'
+                : 'bg-[#F2EFE9]/95 border-[#BFBFBD] text-[#262626]'
                 }`}
               style={{ minWidth: 150 }}
             >
-              <div className="text-[10px] uppercase tracking-wide opacity-70">Tốc độ xe</div>
+              <div className="text-[10px] uppercase tracking-wide text-[#6B6862]">Tốc độ xe</div>
               <div className="font-mono font-bold text-2xl leading-tight">
                 {Math.abs(robotPose.linearVelocity || 0).toFixed(2)}
-                <span className="text-xs font-semibold ml-1 opacity-70">m/s</span>
+                <span className="text-xs font-semibold ml-1 text-[#6B6862]">m/s</span>
               </div>
               {speedStatus.active ? (
-                <div className="mt-1 text-[11px] font-bold text-amber-300 animate-pulse">{speedStatus.label}</div>
+                <div className="mt-1 text-[11px] font-bold text-amber-700 animate-pulse">{speedStatus.label}</div>
               ) : (
-                <div className="mt-1 text-[10px] opacity-60">{speedStatus.zone ? 'Xe chưa nhận mức giới hạn' : 'Ngoài vùng giảm tốc'}</div>
+                <div className="mt-1 text-[10px] text-[#6B6862]">{speedStatus.zone ? 'Xe chưa nhận mức giới hạn' : 'Ngoài vùng giảm tốc'}</div>
               )}
               {speedStatus.warning && (
-                <div className="mt-1 max-w-[260px] text-[10px] leading-snug text-left text-rose-300">{speedStatus.warning}</div>
+                <div className="mt-1 max-w-[260px] text-[10px] leading-snug text-left text-rose-700">{speedStatus.warning}</div>
               )}
             </div>
           )}
@@ -3406,7 +3473,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
           {/* FLOATING ACTION BAR: CHINH SUA ENDPOINT */}
           {selectedEndpoint && (
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center flex-nowrap whitespace-nowrap gap-2 px-3.5 py-2 rounded-xl border shadow-2xl backdrop-blur-md bg-slate-900/95 border-slate-700 text-xs text-slate-100 max-w-[95%] overflow-x-auto">
+            <div className="hc-cream-popup absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center flex-nowrap whitespace-nowrap gap-2 px-3.5 py-2 rounded-xl border shadow-2xl backdrop-blur-md bg-[#F2EFE9]/95 border-[#BFBFBD] text-xs text-[#262626] max-w-[95%] overflow-x-auto">
               {/* Dropdown Loai Endpoint */}
               <div className="flex items-center gap-1.5 shrink-0">
                 <span
@@ -3525,7 +3592,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           )}
 
           <div className="mt-2 flex w-full items-center gap-2">
-            <p role="status" aria-live="polite" className="min-w-0 flex-1 truncate text-[11px] text-cyan-300" title={navStatus}>
+            <p role="status" aria-live="polite" className={`min-w-0 flex-1 truncate text-[11px] ${mapSchematic ? 'text-[#262626]' : 'text-slate-300'}`} title={navStatus}>
               {navStatus}
             </p>
             {activeRouteOnMap && (
@@ -3547,783 +3614,764 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           </div>
         </div>
 
-        {/* Chi hien phan duoc chon tu thanh icon ben phai. */}
-        {panel.open && (
-          <PhysicalMapPopup key={panel.section} title={popupTitle} onClose={closePopup}>
-            {panel.section === 'APPEARANCE' && <PhysicalMapAppearanceControls
-              key={mapConfig.mapId}
-              appearance={appearance}
-              hasImage={Boolean(displayPixels)}
-              showOriginal={showOriginalMap}
-              onChange={updateMapAppearance}
-              onToggleOriginal={() => {
-                setMapView(DEFAULT_VIEW);
-                setShowOriginalMap((current) => !current);
-              }}
-              estimateRotation={() => displayPixels ? estimateMapRotation(displayPixels, mapConfig) : null}
-            />}
-            {panel.section === 'ROUTES' && <PhysicalMapRoutePlanner
-              unsavedEndpoints={hasUnsavedEndpoints}
-              key={mapConfig.mapId}
-              mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
-              onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
-              routeIssue={routeIssue}
-              selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
-              onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
-              binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
-              onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
-              onPickPoints={(insertBefore = null) => {
-                setRouteInsertBefore(insertBefore);
-                setSelectedRoutePointId(null);
-                setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);
-                setIsPoseSetMode(false); setPoseDraft(null); setZoneDrawType(null); setZoneDraft(null);
-                setSelectedEndpoint(null); setSelectedZone(null); closePopup();
-                setNavStatus(insertBefore === null
-                  ? 'Bấm để thêm điểm, bấm cạnh để chèn, kéo để dời điểm hoặc nhấn Delete để xóa điểm đã chọn.'
-                  : `Bấm vị trí muốn chèn trên chặng ${insertBefore}–${routeIsClosed(draftRoute.points) && insertBefore === draftRoute.points.length - 1 ? 1 : insertBefore + 1}.`);
-              }}
-            />}
-            {panel.section === 'ADD' && (
-              <div className="space-y-4">
-                <p className="text-xs leading-relaxed text-slate-400">Chọn loại cần thêm, sau đó đặt trực tiếp trên bản đồ.</p>
-                <div className="space-y-2">
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Điểm mốc / Point</h3>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { type: 'CHARGER', label: 'Trạm sạc', Icon: Battery },
-                      { type: 'PARK', label: 'Điểm đỗ', Icon: Home },
-                    ].map(({ type, label, Icon }) => (
-                      <button key={type} type="button" onClick={() => startPointPlacement(type)} className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/60 px-2 py-3 text-xs font-semibold text-blue-200 transition-colors hover:border-blue-500 hover:bg-blue-950/60">
-                        <Icon className="h-5 w-5" />
-                        {label}
+        {/* Hien thi tat ca cac popup dang duoc bat tren thanh icon ben phai. */}
+        {openSections.map((sectionKey, popupIndex) => {
+          const popupAction = mapActions.find((action) => action.key === sectionKey);
+          return (
+            <PhysicalMapPopup
+              key={sectionKey}
+              title={getPopupTitle(sectionKey)}
+              zIndex={40 + popupIndex}
+              initialOffset={{ x: -(popupIndex * 28), y: popupIndex * 32 }}
+              closeOnOutsideClick={false}
+              onFocus={() => focusPopup(sectionKey)}
+              onClose={() => closePopup(sectionKey)}
+            >
+              {sectionKey === 'APPEARANCE' && <PhysicalMapAppearanceControls
+                key={mapConfig.mapId}
+                appearance={appearance}
+                hasImage={Boolean(displayPixels)}
+                showOriginal={showOriginalMap}
+                onChange={updateMapAppearance}
+                onToggleOriginal={() => {
+                  setMapView(DEFAULT_VIEW);
+                  setShowOriginalMap((current) => !current);
+                }}
+                estimateRotation={() => displayPixels ? estimateMapRotation(displayPixels, mapConfig) : null}
+              />}
+              {sectionKey === 'ROUTES' && <PhysicalMapRoutePlanner
+                unsavedEndpoints={hasUnsavedEndpoints}
+                key={mapConfig.mapId}
+                mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
+                onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
+                routeIssue={routeIssue}
+                selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
+                onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
+                binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
+                onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
+                onPickPoints={(insertBefore = null) => {
+                  setRouteInsertBefore(insertBefore);
+                  setSelectedRoutePointId(null);
+                  setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);
+                  setIsPoseSetMode(false); setPoseDraft(null); setZoneDrawType(null); setZoneDraft(null);
+                  setSelectedEndpoint(null); setSelectedZone(null); closePopup();
+                  setNavStatus(insertBefore === null
+                    ? 'Bấm để thêm điểm, bấm cạnh để chèn, kéo để dời điểm hoặc nhấn Delete để xóa điểm đã chọn.'
+                    : `Bấm vị trí muốn chèn trên chặng ${insertBefore}–${routeIsClosed(draftRoute.points) && insertBefore === draftRoute.points.length - 1 ? 1 : insertBefore + 1}.`);
+                }}
+              />}
+              {sectionKey === 'ADD' && (
+                <div className="space-y-4">
+                  <p className="text-xs leading-relaxed text-slate-400">Chọn loại cần thêm, sau đó đặt trực tiếp trên bản đồ.</p>
+                  <div className="space-y-2">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Điểm mốc / Point</h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { type: 'CHARGER', label: 'Trạm sạc', Icon: Battery },
+                        { type: 'PARK', label: 'Điểm đỗ', Icon: Home },
+                      ].map(({ type, label, Icon }) => (
+                        <button key={type} type="button" onClick={() => startPointPlacement(type)} className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/60 px-2 py-3 text-xs font-semibold text-blue-200 transition-colors hover:border-blue-500 hover:bg-blue-950/60">
+                          <Icon className="h-5 w-5" />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-slate-500">Click trên map để đặt điểm. Nhấn Esc để hủy.</p>
+                  </div>
+                  <form className="space-y-2 border-t border-slate-800 pt-3" onSubmit={(event) => {
+                    event.preventDefault();
+                    const name = guidePointName.trim();
+                    if (!name) return;
+                    startPointPlacement('WAYPOINT', name);
+                    setGuidePointName('');
+                  }}>
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Đích dẫn khách ở sảnh</h3>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="min-w-0 flex-1 space-y-1 text-xs text-slate-300">
+                        <span>Tên điểm đến</span>
+                        <input
+                          type="text"
+                          value={guidePointName}
+                          onChange={(event) => setGuidePointName(event.target.value)}
+                          maxLength={100}
+                          className="block w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                        />
+                      </label>
+                      <button type="submit" disabled={!guidePointName.trim()}
+                        className="rounded-lg border border-slate-700 px-2.5 py-2 text-xs font-semibold text-blue-200 hover:border-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
+                        Chọn vị trí
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-400">Đặt điểm ở chỗ robot có thể dừng.</p>
+                  </form>
+                  <form className="space-y-2 border-t border-slate-800 pt-3" onSubmit={(event) => {
+                    event.preventDefault();
+                    if (newRoomName.trim()) toggleZoneDraw(ROOM_ZONE.type);
+                  }}>
+                    <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-200">
+                      <DoorClosed className="h-4 w-4" /> Phòng hoặc khu vực
+                    </h3>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="min-w-0 flex-1 space-y-1 text-xs text-slate-300">
+                        <span>Tên phòng</span>
+                        <input type="text" value={newRoomName} maxLength={100}
+                          onChange={(event) => setNewRoomName(event.target.value)}
+                          className="block w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-100 focus:border-indigo-400 focus:outline-none" />
+                      </label>
+                      <button type="submit" disabled={!newRoomName.trim()}
+                        className="rounded-lg border border-slate-700 px-2.5 py-2 text-xs font-semibold text-indigo-200 hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50">
+                        Vẽ vùng phòng
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-400">Khi lưu, hệ thống đặt điểm dẫn đường cùng tên cách mép phòng 25 cm nếu có chỗ dừng hợp lệ.</p>
+                  </form>
+                  <div className="space-y-2 border-t border-slate-800 pt-3">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Vùng / Zone</h3>
+                    {zoneShapePicker}
+                    {ZONE_TEMPLATES.map((template) => (
+                      <button key={template.type} type="button" onClick={() => toggleZoneDraw(template.type)} className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3 text-left transition-colors hover:border-slate-500 hover:bg-slate-800">
+                        <ShieldBan className="h-5 w-5 shrink-0" style={{ color: template.color }} />
+                        <span>
+                          <span className="block text-xs font-bold" style={{ color: template.color }}>{template.badge}</span>
+                          <span className="mt-1 block text-[11px] leading-relaxed text-slate-400">{template.description}</span>
+                        </span>
                       </button>
                     ))}
+                    <p className="text-[11px] text-slate-500">
+                      {zoneDrawShape === 'polygon'
+                        ? 'Chấm từng đỉnh trên map, bấm đỉnh đầu hoặc Hoàn tất để đóng hình. Nhấn Esc để hủy.'
+                        : 'Nhấn giữ và kéo trên map để vẽ vùng. Nhấn Esc để hủy.'}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-500">Click trên map để đặt điểm. Nhấn Esc để hủy.</p>
                 </div>
-                <form className="space-y-2 border-t border-slate-800 pt-3" onSubmit={(event) => {
-                  event.preventDefault();
-                  const name = guidePointName.trim();
-                  if (!name) return;
-                  startPointPlacement('WAYPOINT', name);
-                  setGuidePointName('');
-                }}>
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Đích dẫn khách ở sảnh</h3>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <label className="min-w-0 flex-1 space-y-1 text-xs text-slate-300">
-                      <span>Tên điểm đến</span>
-                      <input
-                        type="text"
-                        value={guidePointName}
-                        onChange={(event) => setGuidePointName(event.target.value)}
-                        maxLength={100}
-                        className="block w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
-                      />
-                    </label>
-                    <button type="submit" disabled={!guidePointName.trim()}
-                      className="rounded-lg border border-slate-700 px-2.5 py-2 text-xs font-semibold text-blue-200 hover:border-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
-                      Chọn vị trí
-                    </button>
+              )}
+              {popupAction && (
+                <div className="space-y-4">
+                  <p className="text-xs leading-relaxed text-slate-400">{popupAction.description}</p>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={popupAction.active}
+                    aria-label={popupAction.title}
+                    onClick={popupAction.onClick}
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-xs font-semibold hover:border-cyan-700"
+                  >
+                    <span>{popupAction.key === 'heading' ? popupAction.label : 'Hiển thị trên bản đồ'}</span>
+                    <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${popupAction.active ? 'bg-cyan-500' : 'bg-slate-700'}`}>
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${popupAction.active ? 'translate-x-[18px] left-0' : 'left-0.5'}`} />
+                    </span>
+                  </button>
+                </div>
+              )}
+              {/* Card 1: Telemetry Realtime */}
+              {sectionKey === 'telemetry' && (
+                <div className="p-3 rounded-xl bg-[#E9E5DC] border border-[#BFBFBD] scroll-mt-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#262626]">
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${isNavigating ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-white text-[#262626] border-[#BFBFBD]'
+                        }`}
+                    >
+                      {isNavigating ? 'Đang Di Chuyển' : navigationMapReady && isLocalized ? 'Đã Định Vị' : 'Chưa Sẵn Sàng Đi'}
+                    </span>
+                    <span className="flex items-center gap-1 text-emerald-700 font-mono text-[11px]">
+                      <Battery className="w-3.5 h-3.5" />
+                      {hardwareInfo.battery}%
+                    </span>
                   </div>
-                  <p className="text-[11px] text-slate-400">Đặt điểm ở chỗ robot có thể dừng.</p>
-                </form>
-                <form className="space-y-2 border-t border-slate-800 pt-3" onSubmit={(event) => {
-                  event.preventDefault();
-                  if (newRoomName.trim()) toggleZoneDraw(ROOM_ZONE.type);
-                }}>
-                  <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-200">
-                    <DoorClosed className="h-4 w-4" /> Phòng hoặc khu vực
-                  </h3>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <label className="min-w-0 flex-1 space-y-1 text-xs text-slate-300">
-                      <span>Tên phòng</span>
-                      <input type="text" value={newRoomName} maxLength={100}
-                        onChange={(event) => setNewRoomName(event.target.value)}
-                        className="block w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-slate-100 focus:border-indigo-400 focus:outline-none" />
-                    </label>
-                    <button type="submit" disabled={!newRoomName.trim()}
-                      className="rounded-lg border border-slate-700 px-2.5 py-2 text-xs font-semibold text-indigo-200 hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50">
-                      Vẽ vùng phòng
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-400">Khi lưu, hệ thống đặt điểm dẫn đường cùng tên cách mép phòng 25 cm nếu có chỗ dừng hợp lệ.</p>
-                </form>
-                <div className="space-y-2 border-t border-slate-800 pt-3">
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Vùng / Zone</h3>
-                  {zoneShapePicker}
-                  {ZONE_TEMPLATES.map((template) => (
-                    <button key={template.type} type="button" onClick={() => toggleZoneDraw(template.type)} className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-slate-700 bg-slate-800/60 p-3 text-left transition-colors hover:border-slate-500 hover:bg-slate-800">
-                      <ShieldBan className="h-5 w-5 shrink-0" style={{ color: template.color }} />
-                      <span>
-                        <span className="block text-xs font-bold" style={{ color: template.color }}>{template.badge}</span>
-                        <span className="mt-1 block text-[11px] leading-relaxed text-slate-400">{template.description}</span>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="p-2 rounded-lg bg-white border border-[#BFBFBD]">
+                      <span className="text-[10px] text-[#8C8C8C] block">X</span>
+                      <span className="text-[#262626] font-bold text-sm">{robotPose.x.toFixed(2)}m</span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white border border-[#BFBFBD]">
+                      <span className="text-[10px] text-[#8C8C8C] block">Y</span>
+                      <span className="text-[#262626] font-bold text-sm">{robotPose.y.toFixed(2)}m</span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white border border-[#BFBFBD]">
+                      <span className="text-[10px] text-[#8C8C8C] block">Yaw</span>
+                      <span className="text-[#262626] font-bold text-sm">
+                        {((robotPose.yaw * 180) / Math.PI).toFixed(0)}°
                       </span>
-                    </button>
-                  ))}
-                  <p className="text-[11px] text-slate-500">
-                    {zoneDrawShape === 'polygon'
-                      ? 'Chấm từng đỉnh trên map, bấm đỉnh đầu hoặc Hoàn tất để đóng hình. Nhấn Esc để hủy.'
-                      : 'Nhấn giữ và kéo trên map để vẽ vùng. Nhấn Esc để hủy.'}
-                  </p>
-                </div>
-              </div>
-            )}
-            {popupAction && (
-              <div className="space-y-4">
-                <p className="text-xs leading-relaxed text-slate-400">{popupAction.description}</p>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={popupAction.active}
-                  aria-label={popupAction.title}
-                  onClick={popupAction.onClick}
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-xs font-semibold hover:border-cyan-700"
-                >
-                  <span>{popupAction.key === 'heading' ? popupAction.label : 'Hiển thị trên bản đồ'}</span>
-                  <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${popupAction.active ? 'bg-cyan-500' : 'bg-slate-700'}`}>
-                    <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${popupAction.active ? 'translate-x-[18px] left-0' : 'left-0.5'}`} />
-                  </span>
-                </button>
-              </div>
-            )}
-            {/* Card 1: Telemetry Realtime & Hardware */}
-            {panel.section === 'telemetry' && (
-              <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 scroll-mt-3">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300 mb-2">
-                  <span className="flex items-center gap-1.5">
-                    <Activity className="w-3.5 h-3.5 text-cyan-400" />
-                    Dữ Liệu Telemetry Thực Tế
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono ${isNavigating ? 'bg-amber-950 text-amber-400 border border-amber-800' : 'bg-slate-800 text-slate-400'
-                      }`}
-                  >
-                    {isNavigating ? 'Đang Di Chuyển' : navigationMapReady && isLocalized ? 'Đã Định Vị' : 'Chưa Sẵn Sàng Đi'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2 rounded bg-slate-900 border border-slate-800/80">
-                    <span className="text-[10px] text-slate-500 block">TỌA ĐỘ X</span>
-                    <span className="text-cyan-400 font-bold text-sm">{robotPose.x.toFixed(2)}m</span>
-                  </div>
-                  <div className="p-2 rounded bg-slate-900 border border-slate-800/80">
-                    <span className="text-[10px] text-slate-500 block">TỌA ĐỘ Y</span>
-                    <span className="text-cyan-400 font-bold text-sm">{robotPose.y.toFixed(2)}m</span>
-                  </div>
-                  <div className="p-2 rounded bg-slate-900 border border-slate-800/80">
-                    <span className="text-[10px] text-slate-500 block">GÓC YAW</span>
-                    <span className="text-amber-400 font-bold text-sm">
-                      {((robotPose.yaw * 180) / Math.PI).toFixed(0)}°
-                    </span>
+                    </div>
                   </div>
                 </div>
+              )}
 
-                <div className="mt-2 pt-2 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400">
-                  <span className="flex items-center gap-1 text-slate-400">
-                    <Cpu className="w-3 h-3 text-cyan-400" />
-                    {hardwareInfo.model}
-                  </span>
-                  <span className="flex items-center gap-1 text-emerald-400 font-mono">
-                    <Battery className="w-3 h-3" />
-                    {hardwareInfo.battery}%
-                  </span>
-                </div>
-              </div>
-
-            )}
-
-            {/* Card Nav2 (che do ROS 2): bat map_server + AMCL + Nav2 voi map dang chon */}
-            {panel.section === 'nav2' && (
-              <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2 scroll-mt-3">
-                <label
-                  className="flex items-center w-full bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 text-xs"
-                  title={`${mapConfig.widthMeters}m × ${mapConfig.heightMeters}m • ${mapConfig.resolution}m/ô • gốc (${mapConfig.originX}, ${mapConfig.originY})`}
-                >
-                  <Layers className="w-3.5 h-3.5 text-cyan-400 mr-1.5 shrink-0" />
-                  <span className="text-[11px] font-semibold text-slate-400 mr-1.5">Bản đồ:</span>
-                  <select
-                    value={mapConfig.mapId}
-                    onChange={(e) => handleSelectMap(e.target.value)}
-                    disabled={Boolean(deletingMapId) || mapLayouts.length === 0}
-                    className="bg-slate-900 text-[11px] font-semibold text-slate-200 outline-none cursor-pointer disabled:cursor-not-allowed flex-1 min-w-0"
+              {/* Card Nav2 (che do ROS 2): bat map_server + AMCL + Nav2 voi map dang chon */}
+              {sectionKey === 'nav2' && (
+                <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2 scroll-mt-3">
+                  <label
+                    className="flex items-center w-full bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 text-xs"
+                    title={`${mapConfig.widthMeters}m × ${mapConfig.heightMeters}m • ${mapConfig.resolution}m/ô • gốc (${mapConfig.originX}, ${mapConfig.originY})`}
                   >
-                    {mapLayouts.length === 0 && (
-                      <option value={mapConfig.mapId}>{mapConfig.name}</option>
-                    )}
-                    {mapLayouts.map((m) => (
-                      <option key={m.map_id} value={m.map_id}>
-                        {isDefaultPhysicalMap(m.map_id) ? `${DEFAULT_PHYSICAL_MAP_ID} (mặc định)` : m.name} • {m.width_m}×{m.height_m}m
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <details className="rounded-lg border border-slate-800 bg-slate-900 text-xs">
-                  <summary className="cursor-pointer px-3 py-2 font-semibold text-slate-200">Quản lý bản đồ</summary>
-                  {mapLayouts.length ? (
-                    <ul className="max-h-48 divide-y divide-slate-800 overflow-y-auto border-t border-slate-800">
-                      {mapLayouts.map((layout) => {
-                        const blockedReason = mapDeleteBlockedReason(layout.map_id);
-                        return (
-                          <li key={layout.map_id} className="flex items-center justify-between gap-2 px-3 py-2">
-                            <span className="min-w-0 break-words text-slate-200">{layout.name}</span>
-                            {blockedReason ? (
-                              <span className="shrink-0 text-[10px] text-slate-400">{blockedReason}</span>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={Boolean(deletingMapId)}
-                                onClick={() => handleDeleteMap(layout)}
-                                aria-label={`Xóa bản đồ ${layout.name}`}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-rose-300 hover:bg-rose-950 disabled:opacity-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                {deletingMapId === layout.map_id ? 'Đang xóa…' : 'Xóa'}
-                              </button>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : <p className="px-3 pb-2 text-slate-400">Chưa có bản đồ đã lưu.</p>}
-                </details>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Toggle Target */}
-                  <div className="flex items-center bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs">
-                    <button
-                      onClick={() => setConnectionMode('pi5')}
-                      className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${connectionMode === 'pi5'
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                    >
-                      <Cpu className="w-3 h-3" />
-                      <span>Xe Thật Pi 5</span>
-                    </button>
-                    <button
-                      onClick={() => setConnectionMode('ros2')}
-                      className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${connectionMode === 'ros2'
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                    >
-                      <Activity className="w-3 h-3" />
-                      <span>ROS 2</span>
-                    </button>
-                  </div>
-
-                  {/* Connection status badge */}
-                  <div
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${isWsConnected
-                      ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800/80'
-                      : 'bg-rose-950/80 text-rose-400 border-rose-800/80'
-                      }`}
-                  >
-                    {isWsConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-                    <span>
-                      {isWsConnected
-                        ? connectionMode === 'pi5'
-                          ? `Pi 5 (${pi5Ip})`
-                          : 'ROS 2 Live'
-                        : 'Mất kết nối'}
-                    </span>
-                  </div>
-                </div>
-                <div className="h-px bg-slate-800 my-3" />
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                  <span className="flex items-center gap-1.5">
-                    <Navigation className="w-3.5 h-3.5 text-orange-400" />
-                    {connectionMode === 'pi5' ? 'Xe thật • Nav2 + tránh vật cản' : 'Nav2'}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${nav2Runtime.mode === 'NAVIGATION'
-                      ? 'bg-emerald-900/60 text-emerald-300'
-                      : 'bg-slate-800 text-slate-400'
-                      }`}
-                  >
-                    {nav2Runtime.mode}
-                    {nav2Runtime.activeMap ? ` • ${nav2Runtime.activeMap}` : ''}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleStartNav2}
-                  disabled={isStartingNav2}
-                  className="w-full px-2 py-1.5 rounded text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border bg-orange-600/90 text-white border-orange-500 hover:bg-orange-500 disabled:opacity-60"
-                  title="Nạp map đang chọn vào map_server, bật AMCL + Nav2 và vùng cấm (KEEP_OUT)"
-                >
-                  {isStartingNav2 ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Navigation className="w-3 h-3" />}
-                  {nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId
-                    ? 'Khởi động lại Nav2'
-                    : `Bật Nav2 với map "${mapConfig.mapId}"`}
-                </button>
-                <p className="text-[10px] leading-snug text-slate-500">
-                  1. Bật Navigation → 2. Chọn đúng chỗ xe đang đứng và kéo theo hướng mũi xe → 3. Đợi AMCL xác nhận rồi bấm Tới.
-                </p>
-                <p role="status" aria-live="polite" className="text-[11px] leading-relaxed text-cyan-200 bg-slate-900 rounded px-2 py-1.5 break-words">
-                  {navStatus}
-                </p>
-              </div>
-            )}
-
-            {/* Card 2: Dat vi tri ban dau (Initial Pose / 2D Pose Estimate) */}
-            {panel.section === 'pose' && (
-              <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2 scroll-mt-3">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                  <span className="flex items-center gap-1.5">
-                    <Crosshair className="w-3.5 h-3.5 text-emerald-400" />
-                    2. Vị Trí Ban Đầu Robot
-                  </span>
-                  {isSettingPose && <RefreshCw className="w-3.5 h-3.5 text-emerald-400 animate-spin" />}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsPoseSetMode((prev) => !prev);
-                      setPoseDraft(null);
-                      setSelectedEndpoint(null);
-                      setSelectedZone(null);
-                      setIsAddEndpointMode(false);
-                      setZoneDrawType(null);
-                      setZoneDraft(null);
-                      closePopup();
-                    }}
-                    disabled={isSettingPose || !navigationMapReady}
-                    className={`px-2 py-1.5 rounded text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border ${isPoseSetMode
-                      ? 'bg-emerald-600 text-white border-emerald-500 animate-pulse'
-                      : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                      }`}
-                    title="Click vào vị trí robot trên bản đồ, giữ chuột kéo theo hướng mũi xe rồi thả"
-                  >
-                    <Crosshair className="w-3 h-3" />
-                    {isPoseSetMode ? 'Hủy chọn' : 'Chọn trên map'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSetPoseAtDock}
-                    disabled={isSettingPose || !navigationMapReady || !dockEndpoint}
-                    className="px-2 py-1.5 rounded text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
-                    title="Robot đang đứng tại Trạm Sạc (Home), mũi xe theo hướng yaw của điểm dock"
-                  >
-                    <Home className="w-3 h-3" />
-                    Đặt tại Dock
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`flex items-center gap-1.5 text-[11px] ${isLocalized
-                      ? 'text-emerald-400'
-                      : managerLoc.tone === 'busy'
-                        ? 'text-amber-400'
-                        : managerLoc.tone === 'bad'
-                          ? 'text-rose-400'
-                          : 'text-slate-400'
-                      }`}
-                    title={managerLoc.fresh ? managerLoc.reason : undefined}
-                  >
-                    <ShieldCheck className="w-3 h-3" />
-                    {managerLoc.fresh
-                      ? managerLoc.label
-                      : localizationReady
-                        ? 'AMCL đã định vị bằng LiDAR'
-                        : 'Chưa xác nhận vị trí trên map'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleRelocalize}
-                    disabled={isSettingPose || !navigationMapReady}
-                    className="px-2 py-1 rounded text-[10px] font-semibold flex items-center gap-1 cursor-pointer transition-colors border bg-slate-900 text-cyan-300 border-slate-700 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
-                    title="Khớp lại tia LiDAR với bản đồ quanh vị trí hiện tại để sửa trôi odometry"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                    Định vị lại
-                  </button>
-                </div>
-
-                <p className="text-[10px] text-slate-400 leading-relaxed">
-                  {!navigationMapReady
-                    ? 'Hiện chưa có Navigation đúng map. Bật Nav2 ở bước 1 trước; chế độ MAPPING chỉ dùng để quét.'
-                    : !dockEndpoint
-                      ? 'Map chưa có Dock. Gốc (0,0) không phải vị trí mặc định của xe; hãy dùng Chọn trên map.'
-                      : 'Chỉ dùng Đặt tại Dock khi xe thật đang đứng đúng điểm Dock đã lưu.'}
-                </p>
-                {isPoseSetMode && (
-                  <p className="text-[10px] text-emerald-300/90 leading-snug">
-                    Click vào chỗ robot đang đứng, giữ chuột và kéo theo hướng mũi xe, rồi thả chuột.
-                  </p>
-                )}
-              </div>
-
-            )}
-
-            {/* NOI DUNG TAB 1: DANH SACH DIEM MOC (WAYPOINTS) */}
-            {panel.section === 'WAYPOINTS' && (
-              <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2.5">
-                {/* Toolbar them & luu endpoint */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleAddEndpoint('CHARGER')}
-                      className="px-2 py-1 rounded bg-emerald-600/80 hover:bg-emerald-600 text-white text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1"
-                      title="Thêm trạm sạc pin"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Trạm Sạc</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAddEndpoint('PARK')}
-                      className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1"
-                      title="Thêm điểm đỗ chờ"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Điểm Đỗ</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSaveEndpoints}
-                    disabled={isSavingEndpoints || !hasUnsavedEndpoints}
-                    className={`px-2.5 py-1 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${hasUnsavedEndpoints
-                      ? 'bg-emerald-600 text-white shadow-sm animate-pulse'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                      }`}
-                    title="Lưu tất cả điểm mốc vào CSDL"
-                  >
-                    <Save className="w-3 h-3" />
-                    <span>{isSavingEndpoints ? 'Lưu...' : 'Lưu'}</span>
-                  </button>
-                </div>
-
-                {isAddEndpointMode && (
-                  <label className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-blue-950/40 p-2 text-[11px] text-blue-200">
-                    <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                    <span>Ghim trên map:</span>
+                    <Layers className="w-3.5 h-3.5 text-cyan-400 mr-1.5 shrink-0" />
+                    <span className="text-[11px] font-semibold text-slate-400 mr-1.5">Bản đồ:</span>
                     <select
-                      aria-label="Loại điểm mốc cần ghim"
-                      value={addEndpointType}
-                      onChange={(e) => { setAddEndpointType(e.target.value); setAddEndpointName(null); }}
-                      className="min-w-0 flex-1 rounded bg-slate-900 p-1 text-slate-100 outline-none"
+                      value={mapConfig.mapId}
+                      onChange={(e) => handleSelectMap(e.target.value)}
+                      disabled={Boolean(deletingMapId) || mapLayouts.length === 0}
+                      className="bg-slate-900 text-[11px] font-semibold text-slate-200 outline-none cursor-pointer disabled:cursor-not-allowed flex-1 min-w-0"
                     >
-                      <option value="CHARGER">Trạm Sạc</option>
-                      <option value="PARK">Điểm Đỗ</option>
-                      <option value="WAYPOINT">{addEndpointName || 'Waypoint'}</option>
+                      {mapLayouts.length === 0 && (
+                        <option value={mapConfig.mapId}>{mapConfig.name}</option>
+                      )}
+                      {mapLayouts.map((m) => (
+                        <option key={m.map_id} value={m.map_id}>
+                          {isDefaultPhysicalMap(m.map_id) ? `${DEFAULT_PHYSICAL_MAP_ID} (mặc định)` : m.name} • {m.width_m}×{m.height_m}m
+                        </option>
+                      ))}
                     </select>
                   </label>
-                )}
-
-                {/* Danh sach Waypoints */}
-                <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                  {endpoints.map((ep) => {
-                    const tmpl = getEndpointTemplateInfo(ep.type);
-                    const isSelected = selectedEndpoint?.id === ep.id;
-                    const isNavTarget = isNavigating && navigatingEndpointId === ep.id;
-                    return (
-                      <div
-                        key={ep.id}
-                        onClick={() => handleNavigateToEndpoint(ep)}
-                        className={`p-2 rounded-lg border flex items-center justify-between transition-colors cursor-pointer ${isNavTarget
-                          ? 'bg-cyan-950/80 border-cyan-500 shadow-md ring-1 ring-cyan-400'
-                          : isSelected
-                            ? 'bg-blue-950/60 border-blue-500 shadow-sm'
-                            : 'bg-slate-900 hover:bg-slate-850 border-slate-800'
-                          }`}
-                      >
-                        <div className="flex items-center gap-2 overflow-hidden">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: tmpl.color || ep.color }}
-                          />
-                          <div className="truncate">
-                            <span className="text-xs font-semibold text-slate-200 block truncate flex items-center gap-1.5">
-                              <span>{ep.name}</span>
-                              {isNavTarget && (
-                                <span className="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-bold border border-cyan-500/40">
-                                  Đang tới...
-                                </span>
+                  <details className="rounded-lg border border-slate-800 bg-slate-900 text-xs">
+                    <summary className="cursor-pointer px-3 py-2 font-semibold text-slate-200">Quản lý bản đồ</summary>
+                    {mapLayouts.length ? (
+                      <ul className="max-h-48 divide-y divide-slate-800 overflow-y-auto border-t border-slate-800">
+                        {mapLayouts.map((layout) => {
+                          const blockedReason = mapDeleteBlockedReason(layout.map_id);
+                          return (
+                            <li key={layout.map_id} className="flex items-center justify-between gap-2 px-3 py-2">
+                              <span className="min-w-0 break-words text-slate-200">{layout.name}</span>
+                              {blockedReason ? (
+                                <span className="shrink-0 text-[10px] text-slate-400">{blockedReason}</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(deletingMapId)}
+                                  onClick={() => handleDeleteMap(layout)}
+                                  aria-label={`Xóa bản đồ ${layout.name}`}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-rose-300 hover:bg-rose-950 disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {deletingMapId === layout.map_id ? 'Đang xóa…' : 'Xóa'}
+                                </button>
                               )}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-mono block">
-                              ({Number(ep.x).toFixed(2)}m, {Number(ep.y).toFixed(2)}m) • {tmpl.type}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0 ml-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleNavigateToEndpoint(ep);
-                            }}
-                            className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${isNavTarget
-                              ? 'bg-cyan-600 text-white shadow-sm'
-                              : 'bg-slate-800 hover:bg-cyan-600 text-slate-300 hover:text-white'
-                              }`}
-                            title="Bấm để robot di chuyển tới điểm này"
-                          >
-                            <Navigation className="w-3 h-3" />
-                            <span>Tới</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteEndpoint(ep.id);
-                            }}
-                            className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 cursor-pointer transition-colors"
-                            title="Xóa điểm"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* NOI DUNG TAB 2: DANH SACH VUNG CHUC NANG (ZONES) */}
-            {panel.section === 'ZONES' && (
-              <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2.5">
-                {zoneShapePicker}
-                {/* Toolbar them & luu zone */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => toggleZoneDraw('KEEP_OUT')}
-                      className={`px-2 py-1 rounded text-white text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${zoneDrawType === 'KEEP_OUT' ? 'bg-rose-600 ring-2 ring-white/70' : 'bg-rose-600/80 hover:bg-rose-600'
-                        }`}
-                      title="Vẽ khu vực cấm vào theo hình đã chọn. Nav2 sẽ đi đường vòng, không nhận endpoint bên trong."
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>{zoneDrawType === 'KEEP_OUT' ? 'Đang Vẽ...' : 'Cấm Vào'}</span>
-                    </button>
-                    <button
-                      onClick={() => toggleZoneDraw('SPEED_ZONE')}
-                      className={`px-2 py-1 rounded text-white text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${zoneDrawType === 'SPEED_ZONE' ? 'bg-amber-600 ring-2 ring-white/70' : 'bg-amber-600/80 hover:bg-amber-600'
-                        }`}
-                      title="Vẽ vùng giới hạn tốc độ theo hình đã chọn. Robot tự chạy chậm lại khi vào vùng."
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>{zoneDrawType === 'SPEED_ZONE' ? 'Đang Vẽ...' : 'Tốc Độ'}</span>
-                    </button>
-                    <button
-                      onClick={() => toggleZoneDraw('NO_STOP')}
-                      className={`px-2 py-1 rounded text-white text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${zoneDrawType === 'NO_STOP' ? 'bg-pink-600 ring-2 ring-white/70' : 'bg-pink-600/80 hover:bg-pink-600'
-                        }`}
-                      title="Vẽ vùng cấm dừng theo hình đã chọn. Robot được đi ngang qua nhưng không nhận endpoint bên trong."
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>{zoneDrawType === 'NO_STOP' ? 'Đang Vẽ...' : 'Cấm Dừng'}</span>
-                    </button>
-                  </div>
-
-                  <button
-                    onClick={handleSaveZones}
-                    disabled={isSavingZones || !hasUnsavedMapZones || !isZoneSpeedValid}
-                    className={`px-2.5 py-1 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${hasUnsavedMapZones
-                      ? 'bg-emerald-600 text-white shadow-sm animate-pulse'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                      }`}
-                    title="Lưu tất cả vùng vào CSDL"
-                  >
-                    <Save className="w-3 h-3" />
-                    <span>{isSavingZones ? 'Lưu...' : 'Lưu'}</span>
-                  </button>
-                </div>
-
-                {/* Danh sach Zones */}
-                <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                  {zones.map((zone) => {
-                    const isSelected = selectedZone?.id === zone.id;
-                    const isSpeed = zone.type === 'SPEED_ZONE';
-                    const color = zoneTemplate(zone.type).color;
-                    return (
-                      <div
-                        key={zone.id}
-                        onClick={() => {
-                          setSelectedZone(zone);
-                          setSelectedEndpoint(null);
-                          setZoneDrawType(null);
-                          setZoneDraft(null);
-                        }}
-                        className={`p-2 rounded-lg border flex items-center justify-between transition-colors cursor-pointer ${isSelected
-                          ? 'bg-indigo-950/60 border-indigo-500 shadow-sm'
-                          : 'bg-slate-900 hover:bg-slate-850 border-slate-800'
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : <p className="px-3 pb-2 text-slate-400">Chưa có bản đồ đã lưu.</p>}
+                  </details>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Toggle Target */}
+                    <div className="flex items-center bg-white p-1 rounded-lg border border-[#BFBFBD] text-xs">
+                      <button
+                        onClick={() => setConnectionMode('pi5')}
+                        className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${connectionMode === 'pi5'
+                          ? 'bg-[#262626] text-[#F2EFE9] shadow-sm'
+                          : 'text-[#6B6862] hover:text-[#262626]'
                           }`}
                       >
-                        <div className="flex items-center gap-2 overflow-hidden">
-                          {zone.type === ROOM_ZONE.type
-                            ? <DoorClosed className="h-4 w-4 shrink-0 text-indigo-300" />
-                            : <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />}
-                          <div className="truncate">
-                            <span className="text-xs font-semibold text-slate-200 block truncate">{zone.name}</span>
-                            <span className="text-[10px] text-slate-400 font-mono block">
-                              {isPolygonZone(zone) ? `Đa giác · ${zone.vertices.length} đỉnh` : `${Number(zone.width).toFixed(1)}m×${Number(zone.height).toFixed(1)}m`}
-                              {' • '}Tâm ({Number(zone.x).toFixed(2)}, {Number(zone.y).toFixed(2)})
-                              {isSpeed && ` • ${zone.speed_limit}m/s`}
-                            </span>
+                        <Cpu className="w-3 h-3" />
+                        <span>Xe Thật Pi 5</span>
+                      </button>
+                      <button
+                        onClick={() => setConnectionMode('ros2')}
+                        className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${connectionMode === 'ros2'
+                          ? 'bg-[#262626] text-[#F2EFE9] shadow-sm'
+                          : 'text-[#6B6862] hover:text-[#262626]'
+                          }`}
+                      >
+                        <Activity className="w-3 h-3" />
+                        <span>ROS 2</span>
+                      </button>
+                    </div>
+
+                    {/* Connection status badge */}
+                    <div
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${isWsConnected
+                        ? 'bg-[#262626] text-[#F2EFE9] border-[#262626]'
+                        : 'bg-rose-50 text-rose-700 border-rose-300'
+                        }`}
+                    >
+                      {isWsConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+                      <span>
+                        {isWsConnected
+                          ? connectionMode === 'pi5'
+                            ? `Pi 5 (${pi5Ip})`
+                            : 'ROS 2 Live'
+                          : 'Mất kết nối'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-px bg-[#BFBFBD]/80 my-3" />
+                  <div className="flex items-center justify-between text-xs font-bold text-[#262626]">
+                    <span className="flex items-center gap-1.5">
+                      <Navigation className="w-3.5 h-3.5 text-[#262626]" />
+                      {connectionMode === 'pi5' ? 'Xe thật • Nav2 + tránh vật cản' : 'Nav2'}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono ${nav2Runtime.mode === 'NAVIGATION'
+                        ? 'bg-[#262626] text-[#F2EFE9]'
+                        : 'bg-white text-[#6B6862] border border-[#BFBFBD]'
+                        }`}
+                    >
+                      {nav2Runtime.mode}
+                      {nav2Runtime.activeMap ? ` • ${nav2Runtime.activeMap}` : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleStartNav2}
+                    disabled={isStartingNav2}
+                    className="w-full px-2 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border bg-[#262626] text-[#F2EFE9] border-[#262626] hover:bg-[#333333] disabled:opacity-60"
+                    title="Nạp map đang chọn vào map_server, bật AMCL + Nav2 và vùng cấm (KEEP_OUT)"
+                  >
+                    {isStartingNav2 ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Navigation className="w-3 h-3" />}
+                    {nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId
+                      ? 'Khởi động lại Nav2'
+                      : `Bật Nav2 với map "${mapConfig.mapId}"`}
+                  </button>
+                  <p className="text-[10px] leading-snug text-[#6B6862]">
+                    1. Bật Navigation → 2. Chọn đúng chỗ xe đang đứng và kéo theo hướng mũi xe → 3. Đợi AMCL xác nhận rồi bấm Tới.
+                  </p>
+                  <p role="status" aria-live="polite" className="text-[11px] leading-relaxed text-[#262626] bg-white border border-[#BFBFBD] rounded-lg px-2.5 py-1.5 break-words">
+                    {navStatus}
+                  </p>
+                </div>
+              )}
+
+              {/* Card 2: Dat vi tri ban dau (Initial Pose / 2D Pose Estimate) */}
+              {sectionKey === 'pose' && (
+                <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2 scroll-mt-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                    <span className="flex items-center gap-1.5">
+                      <Crosshair className="w-3.5 h-3.5 text-emerald-400" />
+                      2. Vị Trí Ban Đầu Robot
+                    </span>
+                    {isSettingPose && <RefreshCw className="w-3.5 h-3.5 text-emerald-400 animate-spin" />}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPoseSetMode((prev) => !prev);
+                        setPoseDraft(null);
+                        setSelectedEndpoint(null);
+                        setSelectedZone(null);
+                        setIsAddEndpointMode(false);
+                        setZoneDrawType(null);
+                        setZoneDraft(null);
+                        closePopup();
+                      }}
+                      disabled={isSettingPose || !navigationMapReady}
+                      className={`px-2 py-1.5 rounded text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border ${isPoseSetMode
+                        ? 'bg-emerald-600 text-white border-emerald-500 animate-pulse'
+                        : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+                        }`}
+                      title="Click vào vị trí robot trên bản đồ, giữ chuột kéo theo hướng mũi xe rồi thả"
+                    >
+                      <Crosshair className="w-3 h-3" />
+                      {isPoseSetMode ? 'Hủy chọn' : 'Chọn trên map'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSetPoseAtDock}
+                      disabled={isSettingPose || !navigationMapReady || !dockEndpoint}
+                      className="px-2 py-1.5 rounded text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
+                      title="Robot đang đứng tại Trạm Sạc (Home), mũi xe theo hướng yaw của điểm dock"
+                    >
+                      <Home className="w-3 h-3" />
+                      Đặt tại Dock
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`flex items-center gap-1.5 text-[11px] ${isLocalized
+                        ? 'text-emerald-400'
+                        : managerLoc.tone === 'busy'
+                          ? 'text-amber-400'
+                          : managerLoc.tone === 'bad'
+                            ? 'text-rose-400'
+                            : 'text-slate-400'
+                        }`}
+                      title={managerLoc.fresh ? managerLoc.reason : undefined}
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      {managerLoc.fresh
+                        ? managerLoc.label
+                        : localizationReady
+                          ? 'AMCL đã định vị bằng LiDAR'
+                          : 'Chưa xác nhận vị trí trên map'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRelocalize}
+                      disabled={isSettingPose || !navigationMapReady}
+                      className="px-2 py-1 rounded text-[10px] font-semibold flex items-center gap-1 cursor-pointer transition-colors border bg-slate-900 text-cyan-300 border-slate-700 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                      title="Khớp lại tia LiDAR với bản đồ quanh vị trí hiện tại để sửa trôi odometry"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Định vị lại
+                    </button>
+                  </div>
+
+                  <p className="text-[10px] text-slate-400 leading-relaxed">
+                    {!navigationMapReady
+                      ? 'Hiện chưa có Navigation đúng map. Bật Nav2 ở bước 1 trước; chế độ MAPPING chỉ dùng để quét.'
+                      : !dockEndpoint
+                        ? 'Map chưa có Dock. Gốc (0,0) không phải vị trí mặc định của xe; hãy dùng Chọn trên map.'
+                        : 'Chỉ dùng Đặt tại Dock khi xe thật đang đứng đúng điểm Dock đã lưu.'}
+                  </p>
+                  {isPoseSetMode && (
+                    <p className="text-[10px] text-emerald-300/90 leading-snug">
+                      Click vào chỗ robot đang đứng, giữ chuột và kéo theo hướng mũi xe, rồi thả chuột.
+                    </p>
+                  )}
+                </div>
+
+              )}
+
+              {/* NOI DUNG TAB 1: DANH SACH DIEM MOC (WAYPOINTS) */}
+              {sectionKey === 'WAYPOINTS' && (
+                <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2.5">
+                  {/* Toolbar them & luu endpoint */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleAddEndpoint('CHARGER')}
+                        className="px-2 py-1 rounded bg-emerald-600/80 hover:bg-emerald-600 text-white text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1"
+                        title="Thêm trạm sạc pin"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Trạm Sạc</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddEndpoint('PARK')}
+                        className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1"
+                        title="Thêm điểm đỗ chờ"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Điểm Đỗ</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleSaveEndpoints}
+                      disabled={isSavingEndpoints || !hasUnsavedEndpoints}
+                      className={`px-2.5 py-1 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${hasUnsavedEndpoints
+                        ? 'bg-emerald-600 text-white shadow-sm animate-pulse'
+                        : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                      title="Lưu tất cả điểm mốc vào CSDL"
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>{isSavingEndpoints ? 'Lưu...' : 'Lưu'}</span>
+                    </button>
+                  </div>
+
+                  {isAddEndpointMode && (
+                    <label className="flex items-center gap-2 rounded-lg border border-blue-500/50 bg-blue-950/40 p-2 text-[11px] text-blue-200">
+                      <Crosshair className="w-3.5 h-3.5 shrink-0" />
+                      <span>Ghim trên map:</span>
+                      <select
+                        aria-label="Loại điểm mốc cần ghim"
+                        value={addEndpointType}
+                        onChange={(e) => { setAddEndpointType(e.target.value); setAddEndpointName(null); }}
+                        className="min-w-0 flex-1 rounded bg-slate-900 p-1 text-slate-100 outline-none"
+                      >
+                        <option value="CHARGER">Trạm Sạc</option>
+                        <option value="PARK">Điểm Đỗ</option>
+                        <option value="WAYPOINT">{addEndpointName || 'Waypoint'}</option>
+                      </select>
+                    </label>
+                  )}
+
+                  {/* Danh sach Waypoints */}
+                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                    {endpoints.map((ep) => {
+                      const tmpl = getEndpointTemplateInfo(ep.type);
+                      const isSelected = selectedEndpoint?.id === ep.id;
+                      const isNavTarget = isNavigating && navigatingEndpointId === ep.id;
+                      return (
+                        <div
+                          key={ep.id}
+                          onClick={() => handleNavigateToEndpoint(ep)}
+                          className={`p-2 rounded-lg border flex items-center justify-between transition-colors cursor-pointer ${isNavTarget
+                            ? 'bg-cyan-950/80 border-cyan-500 shadow-md ring-1 ring-cyan-400'
+                            : isSelected
+                              ? 'bg-blue-950/60 border-blue-500 shadow-sm'
+                              : 'bg-slate-900 hover:bg-slate-850 border-slate-800'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2 overflow-hidden">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: tmpl.color || ep.color }}
+                            />
+                            <div className="truncate">
+                              <span className="text-xs font-semibold text-slate-200 block truncate flex items-center gap-1.5">
+                                <span>{ep.name}</span>
+                                {isNavTarget && (
+                                  <span className="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-bold border border-cyan-500/40">
+                                    Đang tới...
+                                  </span>
+                                )}
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-mono block">
+                                ({Number(ep.x).toFixed(2)}m, {Number(ep.y).toFixed(2)}m) • {tmpl.type}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0 ml-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleNavigateToEndpoint(ep);
+                              }}
+                              className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${isNavTarget
+                                ? 'bg-cyan-600 text-white shadow-sm'
+                                : 'bg-slate-800 hover:bg-cyan-600 text-slate-300 hover:text-white'
+                                }`}
+                              title="Bấm để robot di chuyển tới điểm này"
+                            >
+                              <Navigation className="w-3 h-3" />
+                              <span>Tới</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteEndpoint(ep.id);
+                              }}
+                              className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 cursor-pointer transition-colors"
+                              title="Xóa điểm"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
                           </div>
                         </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-                        <div className="flex items-center gap-1 shrink-0 ml-1">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedZone(zone);
-                              setSelectedEndpoint(null);
-                              setZoneDrawType(null);
-                              setZoneDraft(null);
-                            }}
-                            className="p-1 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-800 cursor-pointer transition-colors"
-                            title="Sửa vùng"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteZone(zone.id);
-                            }}
-                            className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 cursor-pointer transition-colors"
-                            title="Xóa vùng"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+              {/* NOI DUNG TAB 2: DANH SACH VUNG CHUC NANG (ZONES) */}
+              {sectionKey === 'ZONES' && (
+                <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2.5">
+                  {zoneShapePicker}
+                  {/* Toolbar them & luu zone */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => toggleZoneDraw('KEEP_OUT')}
+                        className={`px-2 py-1 rounded border text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${zoneDrawType === 'KEEP_OUT' ? 'bg-red-600 text-white border-red-600' : 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
+                          }`}
+                        title="Vẽ khu vực cấm vào theo hình đã chọn. Nav2 sẽ đi đường vòng, không nhận endpoint bên trong."
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{zoneDrawType === 'KEEP_OUT' ? 'Đang Vẽ...' : 'Cấm Vào'}</span>
+                      </button>
+                      <button
+                        onClick={() => toggleZoneDraw('SPEED_ZONE')}
+                        className={`px-2 py-1 rounded border text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${zoneDrawType === 'SPEED_ZONE' ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                          }`}
+                        title="Vẽ vùng giới hạn tốc độ theo hình đã chọn. Robot tự chạy chậm lại khi vào vùng."
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{zoneDrawType === 'SPEED_ZONE' ? 'Đang Vẽ...' : 'Tốc Độ'}</span>
+                      </button>
+                      <button
+                        onClick={() => toggleZoneDraw('NO_STOP')}
+                        className={`px-2 py-1 rounded border text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${zoneDrawType === 'NO_STOP' ? 'bg-rose-500 text-white border-rose-500' : 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'
+                          }`}
+                        title="Vẽ vùng cấm dừng theo hình đã chọn. Robot được đi ngang qua nhưng không nhận endpoint bên trong."
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{zoneDrawType === 'NO_STOP' ? 'Đang Vẽ...' : 'Cấm Dừng'}</span>
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={handleSaveZones}
+                      disabled={isSavingZones || !hasUnsavedMapZones || !isZoneSpeedValid}
+                      className={`px-2.5 py-1 rounded border text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${hasUnsavedMapZones
+                        ? 'bg-[#262626] text-[#F2EFE9] border-[#262626] shadow-sm animate-pulse'
+                        : 'bg-white text-[#8C8C8C] border-[#BFBFBD] cursor-not-allowed'
+                        }`}
+                      title="Lưu tất cả vùng vào CSDL"
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>{isSavingZones ? 'Lưu...' : 'Lưu'}</span>
+                    </button>
+                  </div>
+
+                  {/* Danh sach Zones */}
+                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                    {zones.map((zone) => {
+                      const isSelected = selectedZone?.id === zone.id;
+                      const isSpeed = zone.type === 'SPEED_ZONE';
+                      const color = zoneTemplate(zone.type).color;
+                      return (
+                        <div
+                          key={zone.id}
+                          onClick={() => {
+                            setSelectedZone(zone);
+                            setSelectedEndpoint(null);
+                            setZoneDrawType(null);
+                            setZoneDraft(null);
+                          }}
+                          className={`p-2 rounded-lg border flex items-center justify-between transition-colors cursor-pointer ${isSelected
+                            ? 'bg-indigo-950/60 border-indigo-500 shadow-sm'
+                            : 'bg-slate-900 hover:bg-slate-850 border-slate-800'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2 overflow-hidden">
+                            {zone.type === ROOM_ZONE.type
+                              ? <DoorClosed className="h-4 w-4 shrink-0 text-indigo-300" />
+                              : <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />}
+                            <div className="truncate">
+                              <span className="text-xs font-semibold text-slate-200 block truncate">{zone.name}</span>
+                              <span className="text-[10px] text-slate-400 font-mono block">
+                                {isPolygonZone(zone) ? `Đa giác · ${zone.vertices.length} đỉnh` : `${Number(zone.width).toFixed(1)}m×${Number(zone.height).toFixed(1)}m`}
+                                {' • '}Tâm ({Number(zone.x).toFixed(2)}, {Number(zone.y).toFixed(2)})
+                                {isSpeed && ` • ${zone.speed_limit}m/s`}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0 ml-1">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedZone(zone);
+                                setSelectedEndpoint(null);
+                                setZoneDrawType(null);
+                                setZoneDraft(null);
+                              }}
+                              className="p-1 rounded text-slate-400 hover:text-cyan-400 hover:bg-slate-800 cursor-pointer transition-colors"
+                              title="Sửa vùng"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteZone(zone.id);
+                              }}
+                              className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 cursor-pointer transition-colors"
+                              title="Xóa vùng"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* NOI DUNG TAB 3: TELEOP DIEU KHIEN THU CONG */}
-            {panel.section === 'TELEOP' && (
-              <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                  <span className="flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-amber-400" />
-                    Điều Khiển Thủ Công (D-Pad & Phím WASD)
-                  </span>
-                  <span className="text-[10px] text-amber-400 font-mono">
-                    {speedPercent}% ({maxLinearSpeed.toFixed(2)}m/s)
-                  </span>
-                </div>
-
-                {/* D-Pad Buttons */}
-                <div className="flex flex-col items-center justify-center gap-2 my-2">
-                  <button
-                    onMouseDown={() => sendTeleopCommand('forward', maxLinearSpeed, 0.0)}
-                    onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                    onTouchStart={() => sendTeleopCommand('forward', maxLinearSpeed, 0.0)}
-                    onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                    className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
-                    title="Tiến lên (W / Up)"
-                  >
-                    <ChevronUp className="w-5 h-5" />
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onMouseDown={() => sendTeleopCommand('left', 0.0, 0.5)}
-                      onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                      onTouchStart={() => sendTeleopCommand('left', 0.0, 0.5)}
-                      onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                      className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
-                      title="Quay trái (A / Left)"
-                    >
-                      <ChevronLeft className="w-5 h-5" />
-                    </button>
-
-                    <button
-                      onClick={handleStop}
-                      className="w-12 h-10 rounded-lg bg-rose-700 hover:bg-rose-600 border border-rose-500 flex items-center justify-center text-white font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-md"
-                      title="Dừng khẩn cấp (Space)"
-                    >
-                      STOP
-                    </button>
-
-                    <button
-                      onMouseDown={() => sendTeleopCommand('right', 0.0, -0.5)}
-                      onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                      onTouchStart={() => sendTeleopCommand('right', 0.0, -0.5)}
-                      onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                      className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
-                      title="Quay phải (D / Right)"
-                    >
-                      <ChevronRight className="w-5 h-5" />
-                    </button>
+                      );
+                    })}
                   </div>
-
-                  <button
-                    onMouseDown={() => sendTeleopCommand('backward', -maxLinearSpeed, 0.0)}
-                    onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                    onTouchStart={() => sendTeleopCommand('backward', -maxLinearSpeed, 0.0)}
-                    onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
-                    className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
-                    title="Lùi lại (S / Down)"
-                  >
-                    <ChevronDown className="w-5 h-5" />
-                  </button>
                 </div>
+              )}
 
-                {/* Speed slider toi uu cho LiDAR A1M8 quet tron ven */}
-                <div className="mt-2 text-xs">
-                  <div className="flex justify-between text-[10px] text-slate-400 mb-1">
-                    <span className="font-semibold text-amber-400">
-                      Tốc độ quét an toàn: {speedPercent}% ({maxLinearSpeed.toFixed(2)} m/s)
+              {/* NOI DUNG TAB 3: TELEOP DIEU KHIEN THU CONG */}
+              {sectionKey === 'TELEOP' && (
+                <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+                    <span className="flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-amber-400" />
+                      Điều Khiển Thủ Công (D-Pad & Phím WASD)
                     </span>
-                    <span>Max an toàn: 50%</span>
+                    <span className="text-[10px] text-amber-400 font-mono">
+                      {speedPercent}% ({maxLinearSpeed.toFixed(2)}m/s)
+                    </span>
                   </div>
-                  <input
-                    type="range"
-                    min="15"
-                    max="50"
-                    step="5"
-                    value={speedPercent}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setSpeedPercent(val);
-                      setMaxLinearSpeed(Number((val * 0.0048).toFixed(2)));
-                    }}
-                    className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-500"
-                  />
-                  <p className="mt-1 text-[9px] text-slate-400 italic">
-                    * Giảm tốc độ giúp RPLiDAR A1M8 (5.5Hz) quét đủ mật độ điểm, chống trượt bánh và chống méo bản đồ.
-                  </p>
-                </div>            </div>
-            )}
 
-            {/* Hardware connection info */}
-            {panel.section === 'telemetry' && (
-              <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800/80 text-[11px] text-slate-400 space-y-1">
-                <span className="font-bold text-slate-300 block">Thông Tin Kết Nối Thực Tế:</span>
-                <div className="flex justify-between text-[10px]">
-                  <span>Cổng Serial RPLiDAR:</span>
-                  <span className="text-cyan-400 font-mono">{hardwareInfo.port}</span>
-                </div>
-                <div className="flex justify-between text-[10px]">
-                  <span>Địa chỉ IP Pi 5:</span>
-                  <span className="text-emerald-400 font-mono">{pi5Ip}</span>
-                </div>
-                <div className="flex justify-between text-[10px]">
-                  <span>Tia quét nhận diện:</span>
-                  <span className="text-amber-400 font-mono">{scanPoints.length} điểm</span>
-                </div>
-              </div>
-            )}
-          </PhysicalMapPopup>
-        )}
+                  {/* D-Pad Buttons */}
+                  <div className="flex flex-col items-center justify-center gap-2 my-2">
+                    <button
+                      onMouseDown={() => sendTeleopCommand('forward', maxLinearSpeed, 0.0)}
+                      onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                      onTouchStart={() => sendTeleopCommand('forward', maxLinearSpeed, 0.0)}
+                      onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                      className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
+                      title="Tiến lên (W / Up)"
+                    >
+                      <ChevronUp className="w-5 h-5" />
+                    </button>
 
-        {/* Thanh icon: luon hien; bam icon mo dung phan, bam lai icon dang mo de thu gon */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onMouseDown={() => sendTeleopCommand('left', 0.0, 0.5)}
+                        onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                        onTouchStart={() => sendTeleopCommand('left', 0.0, 0.5)}
+                        onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                        className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
+                        title="Quay trái (A / Left)"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+
+                      <button
+                        onClick={handleStop}
+                        className="w-12 h-10 rounded-lg bg-rose-700 hover:bg-rose-600 border border-rose-500 flex items-center justify-center text-white font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-md"
+                        title="Dừng khẩn cấp (Space)"
+                      >
+                        STOP
+                      </button>
+
+                      <button
+                        onMouseDown={() => sendTeleopCommand('right', 0.0, -0.5)}
+                        onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                        onTouchStart={() => sendTeleopCommand('right', 0.0, -0.5)}
+                        onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                        className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
+                        title="Quay phải (D / Right)"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    <button
+                      onMouseDown={() => sendTeleopCommand('backward', -maxLinearSpeed, 0.0)}
+                      onMouseUp={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                      onTouchStart={() => sendTeleopCommand('backward', -maxLinearSpeed, 0.0)}
+                      onTouchEnd={() => sendTeleopCommand('stop', 0.0, 0.0)}
+                      className="w-12 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center text-white active:bg-amber-600 cursor-pointer transition-colors"
+                      title="Lùi lại (S / Down)"
+                    >
+                      <ChevronDown className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {/* Speed slider toi uu cho LiDAR A1M8 quet tron ven */}
+                  <div className="mt-2 text-xs">
+                    <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+                      <span className="font-semibold text-amber-400">
+                        Tốc độ quét an toàn: {speedPercent}% ({maxLinearSpeed.toFixed(2)} m/s)
+                      </span>
+                      <span>Max an toàn: 50%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="15"
+                      max="50"
+                      step="5"
+                      value={speedPercent}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setSpeedPercent(val);
+                        setMaxLinearSpeed(Number((val * 0.0048).toFixed(2)));
+                      }}
+                      className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                    />
+                    <p className="mt-1 text-[9px] text-slate-400 italic">
+                      * Giảm tốc độ giúp RPLiDAR A1M8 (5.5Hz) quét đủ mật độ điểm, chống trượt bánh và chống méo bản đồ.
+                    </p>
+                  </div>            </div>
+              )}
+
+            </PhysicalMapPopup>
+          );
+        })}
+
+        {/* Thanh icon: luon hien; bam icon de bat/tat popup tuong ung */}
         <nav
           data-physical-map-sidebar
           aria-label="Bảng điều khiển bản đồ"
@@ -4332,19 +4380,18 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           <button
             type="button"
             onClick={() => handlePanelRail(null)}
-            title={panel.open ? 'Đóng popup' : 'Mở popup điều khiển'}
-            aria-label={panel.open ? 'Đóng popup điều khiển' : 'Mở popup điều khiển'}
+            title={openSections.length > 0 ? 'Đóng tất cả popup' : 'Mở popup điều khiển'}
+            aria-label={openSections.length > 0 ? 'Đóng tất cả popup' : 'Mở popup điều khiển'}
             aria-haspopup="dialog"
-            aria-expanded={panel.open}
-            aria-controls="physical-map-panel"
+            aria-expanded={openSections.length > 0}
             className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8C8C8C] hover:text-[#262626] hover:bg-[#BFBFBD] cursor-pointer transition-colors"
           >
-            {panel.open ? <PanelRightClose className="w-5 h-5" /> : <PanelRightOpen className="w-5 h-5" />}
+            {openSections.length > 0 ? <PanelRightClose className="w-5 h-5" /> : <PanelRightOpen className="w-5 h-5" />}
           </button>
           <div className="w-7 h-px bg-[#BFBFBD] my-1" />
           {PANEL_SECTIONS.map(({ key, label }) => {
             const Icon = PANEL_ICONS[key];
-            const active = panel.open && panel.section === key;
+            const active = openSections.includes(key);
             const count = key === 'WAYPOINTS' ? endpoints.length : key === 'ZONES' ? zones.length : null;
             const title = count == null ? label : `${label} (${count})`;
             return (
@@ -4356,7 +4403,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 aria-label={title}
                 aria-haspopup="dialog"
                 aria-expanded={active}
-                aria-controls="physical-map-panel"
                 className={`w-9 h-9 rounded-lg flex items-center justify-center border cursor-pointer transition-colors ${active
                   ? 'bg-[#262626] text-white border-[#262626]'
                   : 'bg-transparent text-[#8C8C8C] border-[#BFBFBD] hover:bg-[#BFBFBD] hover:text-[#262626]'
@@ -4373,9 +4419,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             title="Thêm vùng hoặc điểm mốc"
             aria-label="Thêm vùng hoặc điểm mốc"
             aria-haspopup="dialog"
-            aria-expanded={panel.open && panel.section === 'ADD'}
-            aria-controls="physical-map-panel"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center border transition-colors cursor-pointer ${panel.open && panel.section === 'ADD' ? 'bg-[#262626] text-white border-[#262626]' : 'bg-transparent text-[#8C8C8C] border-[#BFBFBD] hover:text-[#262626] hover:bg-[#BFBFBD]'
+            aria-expanded={openSections.includes('ADD')}
+            className={`w-9 h-9 rounded-lg flex items-center justify-center border transition-colors cursor-pointer ${openSections.includes('ADD') ? 'bg-[#262626] text-white border-[#262626]' : 'bg-transparent text-[#8C8C8C] border-[#BFBFBD] hover:text-[#262626] hover:bg-[#BFBFBD]'
               }`}
           >
             <Plus className="w-[18px] h-[18px]" />
@@ -4388,8 +4433,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               title={label}
               aria-label={label}
               aria-haspopup="dialog"
-              aria-expanded={panel.open && panel.section === key}
-              aria-controls="physical-map-panel"
+              aria-expanded={openSections.includes(key)}
               className={`w-9 h-9 rounded-lg flex items-center justify-center border transition-colors cursor-pointer ${active ? 'bg-[#262626] text-white border-[#262626]' : 'bg-transparent text-[#8C8C8C] border-[#BFBFBD] hover:text-[#262626] hover:bg-[#BFBFBD]'
                 }`}
             >

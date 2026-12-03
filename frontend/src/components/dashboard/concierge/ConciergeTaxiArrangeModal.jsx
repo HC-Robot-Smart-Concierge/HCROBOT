@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Car, PhoneCall, Users, X } from 'lucide-react';
-import { TAXI_PARTNERS, taxiVehicleLabel } from '../../../utils/taxiAssistance';
+import { taxiVehicleLabel } from '../../../utils/taxiAssistance';
+import { useTaxiPartners } from '../../../hooks/useGuestServiceOptions';
 
 const OTHER_COMPANY = '__other__';
 const VEHICLE_OPTIONS = ['4-Seater Sedan', '7-Seater SUV', '16-Seater Van'];
 
 const emptyForm = (trip) => {
   const savedCompany = trip?.taxi_company || '';
-  const isPartner = TAXI_PARTNERS.some((p) => p.name === savedCompany);
   return {
-    company: savedCompany ? (isPartner ? savedCompany : OTHER_COMPANY) : '',
-    customCompany: savedCompany && !isPartner ? savedCompany : '',
+    company: savedCompany,
+    customCompany: '',
     vehicle_type: trip?.arranged_vehicle_type || trip?.vehicle_type || '',
     note: trip?.arrangement_note || '',
   };
@@ -22,6 +22,7 @@ const emptyForm = (trip) => {
  */
 export const ConciergeTaxiArrangeModal = ({ trip, onClose, onSubmit, isSubmitting = false, isEn = false }) => {
   const t = (vi, en) => (isEn ? en : vi);
+  const taxiPartners = useTaxiPartners(Boolean(trip));
   const [form, setForm] = useState(() => emptyForm(trip));
   const [error, setError] = useState('');
 
@@ -33,7 +34,7 @@ export const ConciergeTaxiArrangeModal = ({ trip, onClose, onSubmit, isSubmittin
   if (!trip) return null;
 
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
-  const selectedPartner = TAXI_PARTNERS.find((p) => p.name === form.company);
+  const selectedPartner = taxiPartners.find((p) => p.name === form.company);
   const companyName = form.company === OTHER_COMPANY ? form.customCompany.trim() : form.company;
   const vehicleOptions = form.vehicle_type && !VEHICLE_OPTIONS.includes(form.vehicle_type)
     ? [...VEHICLE_OPTIONS, form.vehicle_type]
@@ -112,13 +113,15 @@ export const ConciergeTaxiArrangeModal = ({ trip, onClose, onSubmit, isSubmittin
             {t('Hãng xe đã gọi', 'Taxi company')} *
             <select value={form.company} onChange={update('company')} disabled={isSubmitting} className={inputClass}>
               <option value="">{t('— Chọn hãng xe —', '— Choose a company —')}</option>
-              {TAXI_PARTNERS.map((p) => (
-                <option key={p.id} value={p.name}>{p.name} · {p.hotline}</option>
+              {taxiPartners.map((p) => (
+                <option key={p.id} value={p.name}>{isEn ? p.nameEn : p.name} · {p.hotline}</option>
               ))}
+              {form.company && form.company !== OTHER_COMPANY && !selectedPartner &&
+                <option value={form.company}>{form.company}</option>}
               <option value={OTHER_COMPANY}>{t('Khác (nhập tên)', 'Other (enter name)')}</option>
             </select>
           </label>
-          {selectedPartner && (
+          {selectedPartner?.hotline && (
             <a href={`tel:${selectedPartner.hotline.replace(/\s+/g, '')}`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
               <PhoneCall className="w-3.5 h-3.5" />{t('Gọi tổng đài', 'Call hotline')} {selectedPartner.hotline}
             </a>

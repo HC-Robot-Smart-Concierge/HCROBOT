@@ -1,5 +1,5 @@
 const API_BASE = '/api/v1';
-export const SIMULATOR_MAP_ID = 'simulator-lobby';
+export const SIMULATOR_MAP_ID = 'simulator-lobby-v2';
 
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 
@@ -339,7 +339,7 @@ export async function saveCurrentLidarMap(mapId = 'phong_lam_viec', name = 'Bả
   const res = await fetch(`${API_BASE}/map/save_map?${params.toString()}`, {
     method: 'POST',
   });
-  if (!res.ok) throw new Error('Không thể lưu bản đồ vào CSDL');
+  if (!res.ok) throw new Error('Không thể lưu bản đồ');
   return res.json();
 }
 
@@ -351,7 +351,7 @@ export async function loadSavedLidarMap(mapId = 'phong_lam_viec') {
   const res = await fetch(`${API_BASE}/map/load_map?${params.toString()}`, {
     method: 'POST',
   });
-  if (!res.ok) throw new Error('Không thể nạp bản đồ từ CSDL');
+  if (!res.ok) throw new Error('Không thể tải bản đồ');
   return res.json();
 }
 

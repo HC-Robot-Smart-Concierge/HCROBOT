@@ -1,32 +1,30 @@
 import {
-  calculateSafeWaypoints,
-  GAZEBO_LOBBY_WAYPOINTS,
+  GUEST_ENTRANCE,
+  LOBBY_WAYPOINTS,
   isLobbyWalkablePoint,
   resolveMoveTarget,
 } from './workflowSimulatorUtils';
+import { isSimulatorRouteClear, planSimulatorRoute, simulatorGoalViolation } from './simulatorNavigation';
 import { simulatorScreenKind } from './workflowSimulatorPresentation';
-import { isGuestWaitingAd } from '../../../../utils/workflowFlow';
 
-const ENTRANCE = { x: 0.55, y: 6.25 };
 const FOLLOW_DISTANCE = 1.15;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const point = (p) => ({ x: p.x, y: p.y });
 const INTERACTION_TYPES = new Set(['GREET', 'COMMUNICATE', 'LISTEN', 'RECOMMEND', 'CHOICE', 'CREATE_REQUEST', 'FEEDBACK']);
 
 export function hasSimulatedGuest(workflow, chargeRoutineId) {
-  const steps = workflow?.steps || [];
   return workflow?.guestDemo || (workflow?.id !== chargeRoutineId && workflow?.id !== 'wf-06-idle-promo' &&
-    (workflow?.execution_config?.execution_mode === 'ROBOT' || !steps.some((step) => isGuestWaitingAd(step, steps))) &&
-    steps.some((step) => INTERACTION_TYPES.has(step.type)));
+    (workflow?.steps || []).some((step) => INTERACTION_TYPES.has(step.type)));
 }
 
 function guestPickupTarget(step, endpoints = []) {
   if (step?.type !== 'MOVE') return null;
   const params = step.params || {};
   const target = resolveMoveTarget(step, endpoints);
+  if (!target) return null;
   const keys = [params.target_waypoint_id, params.target_value, target.id, target.key];
   const isEntrance = keys.some((key) => ['MAIN_ENTRANCE', 'ZONE_LOBBY'].includes(key)) ||
-    target.role === 'entrance' || distance(target, GAZEBO_LOBBY_WAYPOINTS.MAIN_ENTRANCE) < 0.15;
+    target.role === 'entrance' || distance(target, LOBBY_WAYPOINTS.MAIN_ENTRANCE) < 0.15;
   // A composed/copied workflow uses the same pickup destination as the robot.
   // Never anchor the waiting guest to the robot's departure pose.
   return isEntrance ? { ...point(target), yaw: 0 } : null;
@@ -57,57 +55,57 @@ export function guestActivity(workflow, step, endpoints = []) {
   return 'following';
 }
 
-export function guestMeetingPoint(robot) {
+export function guestMeetingPoint(robot, zones = []) {
   const yaw = Number.isFinite(robot.yaw) ? robot.yaw : 0;
   for (const radius of [1.2, 0.9, 1.5]) {
     for (const offset of [Math.PI / 2, -Math.PI / 2, 0, Math.PI, Math.PI / 4, -Math.PI / 4]) {
       const candidate = { x: robot.x + radius * Math.cos(yaw + offset), y: robot.y + radius * Math.sin(yaw + offset) };
-      if (isLobbyWalkablePoint(candidate)) return candidate;
+      if (isLobbyWalkablePoint(candidate) && !simulatorGoalViolation(candidate, zones) &&
+          isSimulatorRouteClear([robot, candidate], zones)) return candidate;
     }
   }
-  return point(GAZEBO_LOBBY_WAYPOINTS.CENTRAL_LOBBY);
+  return null;
 }
 
-function routeTo(guest, target) {
-  guest.route = calculateSafeWaypoints(guest.pose, target).slice(1).map(point);
+function routeTo(guest, target, zones) {
+  guest.route = (target && planSimulatorRoute(guest.pose, target, zones)?.slice(1).map(point)) || [];
 }
 
-export function createSimulatedGuest({ workflow, step, robot, endpoints, startPose }) {
+export function createSimulatedGuest({ workflow, step, robot, endpoints, zones }) {
   const activity = guestActivity(workflow, step, endpoints);
   const guest = {
-    pose: isLobbyWalkablePoint(startPose) ? point(startPose) : { ...ENTRANCE },
-    route: [], mode: 'approaching', activity,
+    pose: { ...GUEST_ENTRANCE }, route: [], mode: 'approaching', activity,
     lastRobot: point(robot), followed: false, reply: null, replySeconds: 0,
   };
-  updateGuestActivity(guest, { workflow, step, robot, endpoints });
+  updateGuestActivity(guest, { workflow, step, robot, endpoints, zones });
   return guest;
 }
 
-export function departSimulatedGuest(guest, robot, workflowId) {
+export function departSimulatedGuest(guest, robot, workflowId, zones = []) {
   if (!guest || guest.mode === 'leaving') return;
   guest.mode = 'leaving';
   guest.activity = 'leaving';
   guest.reply = null;
   // After an escort, the guest stays at the destination rather than following the robot home.
   const exit = guest.followed || workflowId === 'wf-07-guide-tour'
-    ? guestMeetingPoint({ ...robot, yaw: 0 })
-    : ENTRANCE;
-  routeTo(guest, exit);
+    ? guestMeetingPoint({ ...robot, yaw: 0 }, zones)
+    : GUEST_ENTRANCE;
+  routeTo(guest, exit, zones);
 }
 
-export function updateGuestActivity(guest, { workflow, step, robot, endpoints }) {
+export function updateGuestActivity(guest, { workflow, step, robot, endpoints, zones = [] }) {
   if (!guest || guest.mode === 'leaving') return;
   const activity = guestActivity(workflow, step, endpoints);
   guest.activity = activity;
   if (activity === 'leaving') {
-    departSimulatedGuest(guest, robot, workflow?.id);
+    departSimulatedGuest(guest, robot, workflow?.id, zones);
     return;
   }
   if (activity === 'following') {
     guest.followed = true;
     guest.meetingAnchor = null;
     guest.mode = 'following';
-    routeTo(guest, robot);
+    routeTo(guest, robot, zones);
     guest.lastRobot = point(robot);
     return;
   }
@@ -125,13 +123,14 @@ export function updateGuestActivity(guest, { workflow, step, robot, endpoints })
     if (guest.mode !== 'approaching') guest.mode = activity === 'waiting' ? 'waiting' : 'interacting';
     return;
   }
-  if (distance(guest.pose, robot) < 2.0 && activity !== 'waiting') {
+  if (distance(guest.pose, robot) < 2.0 && activity !== 'waiting' &&
+      isSimulatorRouteClear([guest.pose, robot], zones)) {
     guest.mode = 'interacting';
     guest.meetingAnchor = point(robot);
     guest.route = [];
     return;
   }
-  routeTo(guest, guestMeetingPoint(anchor));
+  routeTo(guest, guestMeetingPoint(anchor, zones), zones);
   guest.meetingAnchor = point(anchor);
   guest.mode = 'approaching';
 }
@@ -146,11 +145,14 @@ export function remainingGuestRoute(guest) {
 }
 
 // Mutates only the local visual actor. No ROS publication or service request is made here.
-export function advanceSimulatedGuest(guest, robot, seconds) {
+export function advanceSimulatedGuest(guest, robot, seconds, zones = []) {
   if (guest.mode === 'following') {
     const moved = distance(guest.lastRobot, robot);
-    if (moved > 2.5) routeTo(guest, robot); // A simulator reset/pose override, not a walked segment.
-    else if (moved >= 0.08) guest.route.push(point(robot));
+    if (moved >= 0.08) {
+      const lastPoint = guest.route.at(-1) || guest.pose;
+      if (moved > 2.5 || !isSimulatorRouteClear([lastPoint, robot], zones)) routeTo(guest, robot, zones);
+      else guest.route.push(point(robot));
+    }
     if (moved >= 0.08) guest.lastRobot = point(robot);
   }
   guest.replySeconds = Math.max(0, guest.replySeconds - seconds);

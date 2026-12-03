@@ -23,13 +23,13 @@ import {
 } from 'lucide-react';
 import {
   fetchAdvertisements,
+  fetchAdvertisementSettings,
+  updateAdvertisementSettings,
   uploadAdvertisement,
   createAdvertisement,
   updateAdvertisement,
   deleteAdvertisement,
   pushAdvertisementToRobot,
-  fetchAdvertisementSettings,
-  updateAdvertisementSettings,
 } from '../../../services/advertisementApi';
 import { useLanguage } from '../../../context/LanguageContext';
 
@@ -162,6 +162,10 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const [ads, setAds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [playbackSettings, setPlaybackSettings] = useState(null);
+  const [idleSecondsDraft, setIdleSecondsDraft] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState(null);
 
   // Filter & Search states
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'IMAGE' | 'VIDEO'
@@ -200,39 +204,50 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   // Push state
   const [pushingAdId, setPushingAdId] = useState(null);
 
-  // Idle auto-ad settings
-  const [idleAutoEnabled, setIdleAutoEnabled] = useState(true);
-  const [idleTimeoutSeconds, setIdleTimeoutSeconds] = useState(60);
-  const [isSavingIdleSettings, setIsSavingIdleSettings] = useState(false);
-  const [idleSaveFeedback, setIdleSaveFeedback] = useState(null);
-
   const fileInputRef = useRef(null);
 
   const loadData = async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [data, settings] = await Promise.all([
-        fetchAdvertisements(),
-        fetchAdvertisementSettings().catch(() => null),
-      ]);
-      if (Array.isArray(data)) {
-        setAds(data);
-      }
-      if (settings && typeof settings === 'object') {
-        setIdleAutoEnabled(Boolean(settings.auto_standby_enabled));
-        setIdleTimeoutSeconds(Number(settings.idle_timeout_seconds) || 60);
-      }
-    } catch (err) {
-      setError(err.message || t('adsNotifyLoadError'));
-    } finally {
-      setLoading(false);
+    setSettingsError(null);
+    const [adsResult, settingsResult] = await Promise.allSettled([
+      fetchAdvertisements(),
+      fetchAdvertisementSettings(),
+    ]);
+    if (adsResult.status === 'fulfilled' && Array.isArray(adsResult.value)) {
+      setAds(adsResult.value);
+    } else {
+      setError(t('adsNotifyLoadError'));
     }
+    if (settingsResult.status === 'fulfilled' && settingsResult.value) {
+      setPlaybackSettings(settingsResult.value);
+      setIdleSecondsDraft(String(settingsResult.value.idle_timeout_seconds));
+    } else {
+      setPlaybackSettings(null);
+      setSettingsError('adsPlaybackLoadError');
+    }
+    setLoading(false);
   };
 
   useEffect(() => {
     loadData();
   }, []);
+
+  const savePlaybackSettings = async (changes) => {
+    if (savingSettings || loading || !playbackSettings) return;
+    setSavingSettings(true);
+    setSettingsError(null);
+    try {
+      const saved = await updateAdvertisementSettings(changes);
+      setPlaybackSettings(saved);
+      if ('idle_timeout_seconds' in changes) setIdleSecondsDraft(String(saved.idle_timeout_seconds));
+      onNotify(t('adsPlaybackSaved'));
+    } catch {
+      setSettingsError('adsPlaybackSaveError');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const resetUploadForm = () => {
     setUploadFile(null);
@@ -405,42 +420,6 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
     }
   };
 
-  const handleSaveIdleSettings = async (nextEnabled = idleAutoEnabled, nextSeconds = idleTimeoutSeconds) => {
-    const normalizedSeconds = Math.min(3600, Math.max(5, Number(nextSeconds) || 60));
-    setIsSavingIdleSettings(true);
-    setIdleSaveFeedback(null);
-    try {
-      const saved = await updateAdvertisementSettings({
-        auto_standby_enabled: Boolean(nextEnabled),
-        idle_timeout_seconds: normalizedSeconds,
-      });
-      setIdleAutoEnabled(Boolean(saved.auto_standby_enabled));
-      setIdleTimeoutSeconds(Number(saved.idle_timeout_seconds) || normalizedSeconds);
-      const isEn = language !== 'VI';
-      setIdleSaveFeedback({
-        type: 'success',
-        text: isEn ? 'Saved' : 'Đã lưu',
-      });
-      setTimeout(() => setIdleSaveFeedback(null), 3000);
-      onNotify(
-        isEn
-          ? saved.auto_standby_enabled
-            ? `Auto idle ads enabled (${saved.idle_timeout_seconds}s)`
-            : 'Auto idle ads disabled'
-          : saved.auto_standby_enabled
-          ? `Đã bật tự động phát quảng cáo sau ${saved.idle_timeout_seconds}s không tương tác`
-          : 'Đã tắt tự động phát quảng cáo khi không tương tác'
-      );
-    } catch (err) {
-      setIdleSaveFeedback({
-        type: 'error',
-        text: err.message || (language !== 'VI' ? 'Save failed' : 'Lưu thất bại'),
-      });
-    } finally {
-      setIsSavingIdleSettings(false);
-    }
-  };
-
   const handleOpenEdit = (ad) => {
     setEditingAd({ ...ad });
   };
@@ -492,6 +471,9 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const totalActive = ads.filter((a) => a.is_active).length;
   const totalVideos = ads.filter((a) => a.media_type === 'VIDEO').length;
   const totalImages = ads.filter((a) => a.media_type === 'IMAGE').length;
+  const idleSeconds = Number(idleSecondsDraft);
+  const validIdleSeconds = Number.isInteger(idleSeconds) && idleSeconds >= 5 && idleSeconds <= 2_147_483_647;
+  const settingsBusy = loading || savingSettings || !playbackSettings;
 
   return (
     <div className="w-full flex flex-col min-h-full pb-6 select-none font-sans" style={{ color: '#262626' }}>
@@ -511,7 +493,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
         {/* Action buttons */}
         <div className="flex items-center gap-2 shrink-0">
-          <RefreshButton onClick={loadData} loading={loading} iconOnly />
+          <RefreshButton onClick={loadData} loading={loading || savingSettings} iconOnly />
 
           <button
             onClick={() => {
@@ -541,6 +523,57 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
       {/* Content Body */}
       <div className="p-4 sm:p-5 space-y-4">
+        <form
+          aria-labelledby="ads-playback-title"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BFBFBD] bg-white px-4 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (validIdleSeconds) void savePlaybackSettings({ idle_timeout_seconds: idleSeconds });
+          }}
+        >
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h3 id="ads-playback-title" className="text-sm font-bold">{t('adsPlaybackTitle')}</h3>
+              <button
+                type="button"
+                role={playbackSettings ? 'switch' : undefined}
+                aria-labelledby="ads-playback-title"
+                aria-checked={playbackSettings?.auto_standby_enabled}
+                disabled={settingsBusy}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${
+                  playbackSettings?.auto_standby_enabled ? 'border-[#262626] bg-[#262626] text-white' : 'border-[#BFBFBD] bg-[#F2EFE9]'
+                }`}
+                onClick={() => void savePlaybackSettings({ auto_standby_enabled: !playbackSettings.auto_standby_enabled })}
+              >
+                {playbackSettings ? t(playbackSettings.auto_standby_enabled ? 'adsPlaybackOn' : 'adsPlaybackOff') : '—'}
+              </button>
+            </div>
+            {settingsError && <p role="alert" className="mt-1 text-xs text-red-700">{t(settingsError)}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="ads-idle-delay" className="text-xs font-medium">{t('adsPlaybackDelay')}</label>
+            <input
+              id="ads-idle-delay"
+              type="number"
+              min="5"
+              max="2147483647"
+              step="1"
+              required
+              disabled={settingsBusy}
+              value={idleSecondsDraft}
+              onChange={(event) => setIdleSecondsDraft(event.target.value)}
+              className="w-20 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9] px-2 py-1.5 text-xs disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={settingsBusy || !validIdleSeconds || idleSeconds === playbackSettings?.idle_timeout_seconds}
+              className="rounded-lg bg-[#262626] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {t(savingSettings ? 'adsBtnSavingEdit' : 'adsPlaybackSaveDelay')}
+            </button>
+          </div>
+        </form>
+
         {/* Stats counter cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
@@ -561,104 +594,6 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
           <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
             <div className="text-[11px] font-bold" style={{ color: '#8C8C8C' }}>{t('adsCardImages')}</div>
             <div className="text-xl font-black mt-1" style={{ color: '#262626' }}>{totalImages}</div>
-          </div>
-        </div>
-
-        {/* Auto standby advertisement settings */}
-        <div
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border bg-white shadow-2xs"
-          style={{ borderColor: '#BFBFBD' }}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 rounded-lg shrink-0" style={{ backgroundColor: '#F2EFE9', color: '#262626' }}>
-              <Clock className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold" style={{ color: '#262626' }}>
-                {language !== 'VI'
-                  ? 'Auto-play Ads on Idle Screen'
-                  : 'Tự động phát quảng cáo khi không tương tác'}
-              </div>
-              <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
-                {language !== 'VI'
-                  ? 'Show active ads automatically when the robot screen has no interaction'
-                  : 'Tự chuyển sang trình chiếu quảng cáo khi màn hình Robot không có tương tác'}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={idleAutoEnabled}
-              disabled={isSavingIdleSettings}
-              onClick={() => {
-                const next = !idleAutoEnabled;
-                setIdleAutoEnabled(next);
-                handleSaveIdleSettings(next, idleTimeoutSeconds);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                idleAutoEnabled
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                  : 'border-neutral-300 bg-neutral-100 text-neutral-600'
-              }`}
-            >
-              <span>
-                {idleAutoEnabled
-                  ? language !== 'VI' ? 'Enabled' : 'Đang Bật'
-                  : language !== 'VI' ? 'Disabled' : 'Đang Tắt'}
-              </span>
-            </button>
-
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="ad-idle-timeout-input" className="text-xs font-semibold" style={{ color: '#555555' }}>
-                {language !== 'VI' ? 'After' : 'Sau'}
-              </label>
-              <input
-                id="ad-idle-timeout-input"
-                type="number"
-                min={5}
-                max={3600}
-                disabled={!idleAutoEnabled || isSavingIdleSettings}
-                value={idleTimeoutSeconds}
-                onChange={(e) => setIdleTimeoutSeconds(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && idleAutoEnabled && !isSavingIdleSettings) {
-                    handleSaveIdleSettings(idleAutoEnabled, idleTimeoutSeconds);
-                  }
-                }}
-                className="w-20 px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border focus:outline-none focus:ring-1 focus:ring-black disabled:opacity-50"
-                style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
-              />
-              <span className="text-xs font-medium" style={{ color: '#8C8C8C' }}>
-                {language !== 'VI' ? 'sec' : 'giây'}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              disabled={!idleAutoEnabled || isSavingIdleSettings}
-              onClick={() => handleSaveIdleSettings(idleAutoEnabled, idleTimeoutSeconds)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-40"
-              style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
-            >
-              {isSavingIdleSettings
-                ? language !== 'VI' ? 'Saving...' : 'Đang lưu...'
-                : language !== 'VI' ? 'Save' : 'Lưu'}
-            </button>
-
-            {idleSaveFeedback && (
-              <span
-                className={`text-xs font-semibold px-2 py-1 rounded-md ${
-                  idleSaveFeedback.type === 'success'
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-red-50 text-red-700 border border-red-200'
-                }`}
-              >
-                {idleSaveFeedback.text}
-              </span>
-            )}
           </div>
         </div>
 

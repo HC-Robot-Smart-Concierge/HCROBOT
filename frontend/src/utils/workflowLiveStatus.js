@@ -8,6 +8,10 @@ export const CONVERSATION_ACTIVITY_LABELS = {
   REQUEST_SENT: 'Đã gửi yêu cầu dịch vụ',
   REQUEST_FAILED: 'Chưa gửi được yêu cầu dịch vụ',
   DIRECTIONS: 'Đang chỉ đường',
+  GUIDANCE_CONFIRMATION: 'Đang chờ xác nhận dẫn đường',
+  GUIDANCE_PENDING: 'Đang chuẩn bị dẫn đường',
+  GUIDING: 'Đang dẫn đường',
+  GUIDANCE_STOPPING: 'Đang dừng dẫn đường',
   VIDEO_CALL: 'Đang kết nối lễ tân',
   FEEDBACK: 'Đang mời khách đánh giá',
   FAREWELL: 'Đang chào tạm biệt',
@@ -19,8 +23,11 @@ export const WORKFLOW_DEVICE_LABELS = {
 };
 
 export function currentConversationActivity({
-  feedback, closing, videoCall, verifyingRoom, directions, serviceMenu, thinking, speaking, recommendations, turn,
+  escortStatus, feedback, closing, videoCall, verifyingRoom, directions, serviceMenu, thinking, speaking, recommendations, turn,
 }) {
+  if (escortStatus === 'RUNNING') return 'GUIDING';
+  if (escortStatus === 'PENDING') return 'GUIDANCE_PENDING';
+  if (escortStatus === 'CANCELLING') return 'GUIDANCE_STOPPING';
   if (feedback) return 'FEEDBACK';
   if (closing) return 'FAREWELL';
   if (videoCall) return 'VIDEO_CALL';

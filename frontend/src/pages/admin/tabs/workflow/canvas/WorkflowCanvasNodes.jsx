@@ -2,7 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Infinity as InfinityIcon, Play, Repeat, RotateCw, Zap } from 'lucide-react';
 import { isChargerMove, workflowStepLabel } from '../../../../../utils/workflowExecution';
-import { CONVERSATION_ACTIVITY_LABELS, WORKFLOW_DEVICE_LABELS } from '../../../../../utils/workflowLiveStatus';
+import { WORKFLOW_DEVICE_LABELS } from '../../../../../utils/workflowLiveStatus';
 import { useLanguage } from '../../../../../context/LanguageContext';
 import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
 import { STEP_SCRATCH_THEMES } from '../workflowConstants';
@@ -17,6 +17,28 @@ const OUTPUT_ROW = 22;
 const HEADER = 58;
 
 const handleStyle = (color) => ({ width: 11, height: 11, background: color, border: '2px solid #fff' });
+
+function communicateActivityLabel(activity) {
+  switch (activity) {
+    case 'DIRECTIONS':
+    case 'GUIDANCE_CONFIRMATION':
+    case 'GUIDANCE_PENDING':
+    case 'GUIDING':
+    case 'GUIDANCE_STOPPING':
+      return 'Đang dẫn đường';
+    case 'THINKING':
+    case 'RESPONDING':
+    case 'RECOMMENDING':
+      return 'Đang trả lời thông tin';
+    case 'VERIFYING_ROOM':
+    case 'REQUESTING':
+      return 'Đang yêu cầu dịch vụ';
+    case 'VIDEO_CALL':
+      return 'Đang kết nối nhân viên';
+    default:
+      return null;
+  }
+}
 
 function StartNode({ data, selected }) {
   const rc = useRobotControlText();
@@ -96,14 +118,15 @@ function StepNode({ data, selected }) {
     </div>
     {live.length > 0 && (
       <div role="status" className="mt-1 space-y-1 rounded-b-lg border-t border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] text-emerald-950">
-        {live.map(({ source, activity }) => (
-          <div key={source}>
-            <p className="font-semibold">{WORKFLOW_DEVICE_LABELS[source] || 'Robot'} · Đang chạy</p>
-            {step.type === 'COMMUNICATE' && CONVERSATION_ACTIVITY_LABELS[activity] && (
-              <p>{CONVERSATION_ACTIVITY_LABELS[activity]}</p>
-            )}
-          </div>
-        ))}
+        {live.map(({ source, activity }) => {
+          const label = step.type === 'COMMUNICATE' ? communicateActivityLabel(activity) : null;
+          return (
+            <div key={source}>
+              <p className="font-semibold">{WORKFLOW_DEVICE_LABELS[source] || 'Robot'} · Đang chạy</p>
+              {label && <p>{label}</p>}
+            </div>
+          );
+        })}
       </div>
     )}
     {outputs.map((out, i) => {

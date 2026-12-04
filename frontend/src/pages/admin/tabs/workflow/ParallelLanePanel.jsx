@@ -32,7 +32,7 @@ export function ParallelLanePanel({ workflow, selectedId, onWorkflowChange, onSe
     </label>)}
     <button type="button" onClick={() => { onWorkflowChange(disableParallel(workflow)); onSelect(null); }}
       className="flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 font-bold text-rose-800 hover:bg-rose-50">
-      <Trash2 className="w-3.5 h-3.5" />Tắt chạy song song và xóa các bước của 2 làn này
+      <Trash2 className="w-3.5 h-3.5" />Tắt Chạy quảng cáo  và xóa các bước của 2 làn này
     </button>
   </section>;
 }

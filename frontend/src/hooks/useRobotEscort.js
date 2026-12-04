@@ -61,7 +61,13 @@ export function groundFloorEscortLookup(text, response, destination) {
   return { destination: destination.name, floor: 0 };
 }
 
-const guidanceAnswer = (en, vi, english, listen = false) => ({ message: en ? english : vi, listen });
+const guidanceAnswer = (en, vi, english, listen = false, activity) => ({ message: en ? english : vi, listen, activity });
+
+function escortRunStatus(run) {
+  return run.status === 'RUNNING' && !run.events?.some((event) => event.type === 'STEP_STARTED')
+    ? 'PENDING'
+    : run.status;
+}
 
 async function request(action, data, signal) {
   const response = await fetch(`/api/v1/map/escort/${action}`, {
@@ -91,10 +97,8 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
       try {
         const run = await request('status', { confirmation: active.confirmation }, controller.signal);
         if (controller.signal.aborted) return;
-        setActiveStatus(run.status);
-        const status = run.status === 'RUNNING' && !run.events?.some((event) => event.type === 'STEP_STARTED')
-          ? 'PENDING'
-          : run.status;
+        const status = escortRunStatus(run);
+        setActiveStatus(status);
         if (status !== lastStatus) {
           lastStatus = status;
           const en = active.en;
@@ -129,7 +133,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
 
   const resolveWaypoint = async (destination, { en, signal, fallbackToMap = false }) => {
     if (!enabled || !destination) return null;
-    const answer = (vi, english, listen) => guidanceAnswer(en, vi, english, listen);
+    const answer = (vi, english, listen, activity) => guidanceAnswer(en, vi, english, listen, activity);
     if (active) return answer('Dạ, em đang dẫn đường. Quý khách đợi xong hoặc nói “dừng dẫn đường” ạ.', 'Guidance is in progress. Please wait or say “stop guiding”.');
     let result;
     try {
@@ -143,7 +147,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     if (result.status === 'CONFIRM') {
       pending.current = { confirmation: result.confirmation, name: result.name, sessionId, en };
       return answer(`Quý khách muốn em dẫn tới ${result.name} phải không ạ? Hãy nói “xác nhận” hoặc “hủy”.`,
-        `Would you like me to take you to ${result.name}? Say “confirm” or “cancel”.`, true);
+        `Would you like me to take you to ${result.name}? Say “confirm” or “cancel”.`, true, 'GUIDANCE_CONFIRMATION');
     }
     if (result.status === 'DIRECTORY') {
       if (!result.names.length) return answer('Tầng này chưa có điểm dẫn đường đã lưu.', 'There are no saved guidance destinations on this floor.');
@@ -180,7 +184,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
       try {
         const run = await request('start', { confirmation: current.confirmation });
         pending.current = null;
-        setActiveStatus(run.status);
+        setActiveStatus(escortRunStatus(run));
         setActive(current);
         return answer('Dạ, em đã nhận yêu cầu. Quý khách chờ em sẵn sàng nhé.', 'I received your request. Please wait while I get ready.');
       } catch (error) {

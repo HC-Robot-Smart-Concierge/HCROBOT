@@ -37,7 +37,7 @@ export function NodePalette({ robotMode, hasBatteryBranch, hasParallel = false, 
         <p className="px-2 pt-1 text-[10px] font-bold uppercase tracking-wide text-stone-500">Xe thật</p>
         {!hasParallel && onEnableParallel && <button type="button" role="menuitem" onClick={() => pick(onEnableParallel)}
           className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-blue-50">
-          <Columns2 className="w-4 h-4 text-blue-600" /><span><b>Chạy song song</b><br /><span className="text-stone-500">Vừa đi tuyến vừa quảng cáo, gặp người thì nói chuyện</span></span>
+          <Columns2 className="w-4 h-4 text-blue-600" /><span><b>Chạy quảng cáo </b><br /><span className="text-stone-500">Vừa đi tuyến vừa quảng cáo, gặp người thì nói chuyện</span></span>
         </button>}
         <button type="button" role="menuitem" onClick={() => pick(() => onAdd(createChargerStep()))}
           className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-stone-100">

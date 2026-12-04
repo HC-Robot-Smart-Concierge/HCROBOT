@@ -25,7 +25,7 @@ Làn Xe chạy trong ROS worker. Làn Màn hình và nhánh gặp khách chạy 
 1. Trong lúc xe đi tuyến, màn hình robot phát quảng cáo toàn màn hình.
 2. LiDAR phát hiện vật lạ chắn tuyến → xe dừng, lượt chạy vẫn sống, màn hình đổi sang nói chuyện.
 3. Khách chào tạm biệt, hoặc không tương tác 20 giây → xe đi tiếp từ điểm tuyến chưa qua, quảng cáo phát lại.
-4. Admin bật bằng **Thêm node → Chạy song song** trên canvas của từng workflow. Mặc định tắt.
+4. Admin bật bằng **Thêm node → Chạy quảng cáo ** trên canvas của từng workflow. Mặc định tắt.
 
 **Không làm (đợt này)**
 - Nhận diện người bằng YOLO trên Pi (người dùng tích hợp sau). Thiết kế chừa chỗ thay bộ phát hiện.
@@ -113,7 +113,7 @@ Xác nhận bằng YOLO (`route_person_gate.py`): khi `/robot/person_detections`
 
 ### 5.6 Admin
 
-Trên canvas chế độ xe thật: **Thêm node → Chạy song song** tạo sẵn node Làn Màn hình (bước phát quảng cáo) và node Khi có người chắn đường (Chào khách → Nói chuyện). Chọn một trong hai node để chỉnh thời gian hoặc tắt chạy song song.
+Trên canvas chế độ xe thật: **Thêm node → Chạy quảng cáo ** tạo sẵn node Làn Màn hình (bước phát quảng cáo) và node Khi có người chắn đường (Chào khách → Nói chuyện). Chọn một trong hai node để chỉnh thời gian hoặc tắt Chạy quảng cáo .
 
 ### 5.7 Quan hệ với `1ae7114`
 

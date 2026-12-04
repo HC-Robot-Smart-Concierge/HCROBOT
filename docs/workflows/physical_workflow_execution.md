@@ -59,9 +59,9 @@ bash robot/ros2_configs/run_workflow.sh --check
   khi chọn xe thật: API từ chối cấu hình đó.
 - Workflow cũ mặc định **Màn hình Robot**, không tự chuyển sang xe thật.
 
-## Chạy song song: vừa đi tuyến vừa quảng cáo
+## Chạy quảng cáo : vừa đi tuyến vừa quảng cáo
 
-Trong sơ đồ workflow xe thật, chọn **Thêm node → Chạy song song**. Sơ đồ có thêm:
+Trong sơ đồ workflow xe thật, chọn **Thêm node → Chạy quảng cáo **. Sơ đồ có thêm:
 
 - **Làn Xe**: các bước nối từ Bắt đầu, nhận Di chuyển, Đi theo tuyến và Chờ.
 - **Làn Màn hình**: chạy cùng lúc, lặp đến khi Làn Xe xong, nhận Hiển thị, Phát lời và Chờ.

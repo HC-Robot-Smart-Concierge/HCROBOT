@@ -770,6 +770,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       .catch((err) => console.warn('Could not fetch voice settings:', err));
   }, [updateVoiceSettings, updateSpeechRate]);
 
+  const escort = useRobotEscort(isRobot && !phoneCameraTest, sessionId, (message, en) => {
+    setAiResponseText(message);
+    speak(message, en ? 'en-US' : 'vi-VN');
+  });
+  const escortInProgress = Boolean(escort.active);
+
   // Workflow Native Runner Hook (tích hợp Micro & Loa máy tính)
   const workflowTalkRef = useRef(null);
   const workflowFarewellRef = useRef(false);
@@ -998,7 +1004,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     activeWorkflow, activeStep, isWorkflowRunning, currentStepIndex, stepRun,
     startWorkflow, stopWorkflow,
     canStart: batteryGuard.canStartGuestSession && !batteryScreenActive,
-    busy: Boolean(isSpeaking || isSpeechPending || workflowFarewellRef.current || isSpeechActive || isProcessing || isVideoCallOpen || (transcript && transcript.trim())),
+    busy: Boolean(escortInProgress || isSpeaking || isSpeechPending || workflowFarewellRef.current || isSpeechActive || isProcessing || isVideoCallOpen || (transcript && transcript.trim())),
     activeAds,
     lastInteractionRef: lastInteractionTimeRef,
     onEnterPatrol: () => {
@@ -1090,6 +1096,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     activeWorkflow.id === laneWorkflowId(parallelRun.runId, screenLane);
   const reportedStep = isWorkflowRunning && (!screenLane || activeParallelLane) ? activeStep : null;
   const activity = reportedStep?.type === 'COMMUNICATE' ? currentConversationActivity({
+    escortStatus: escortInProgress ? escort.activeStatus : null,
     feedback: isFeedbackModalOpen,
     closing: workflowFarewellRef.current,
     videoCall: isVideoCallOpen,
@@ -1184,7 +1191,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   const workflowTalkTimeoutSec = Number(activeStep?.params?.silence_timeout_sec ?? activeStep?.params?.timeout);
   useEffect(() => {
-    if (!isKioskWorkflowTalking || isSpeaking || isSpeechPending || isSpeechActive || isProcessing || isTranscribing || isVideoCallOpen || isPinModalOpen) return undefined;
+    if (!isKioskWorkflowTalking || escortInProgress || isSpeaking || isSpeechPending || isSpeechActive || isProcessing || isTranscribing || isVideoCallOpen || isPinModalOpen) return undefined;
     const timeoutMs = (workflowTalkTimeoutSec > 0 && Number.isFinite(workflowTalkTimeoutSec) ? workflowTalkTimeoutSec : 30) * 1000;
     const talk = workflowTalkRef.current;
     const readyAt = Date.now();
@@ -1197,7 +1204,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
     timer = setTimeout(checkSilence, timeoutMs);
     return () => clearTimeout(timer);
-  }, [isKioskWorkflowTalking, stepRun, workflowTalkTimeoutSec, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isTranscribing, isVideoCallOpen, isPinModalOpen]);
+  }, [isKioskWorkflowTalking, escortInProgress, stepRun, workflowTalkTimeoutSec, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isTranscribing, isVideoCallOpen, isPinModalOpen]);
 
   const pausePromoForGuest = () => {
     if (!isIdlePromo) return;
@@ -2030,11 +2037,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     speak(msg, isEn ? 'en-US' : 'vi-VN');
   }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance]);
 
-  const escort = useRobotEscort(isRobot && !phoneCameraTest, sessionId, (message, en) => {
-    setAiResponseText(message);
-    speak(message, en ? 'en-US' : 'vi-VN');
-  });
-
   // 2. Gửi tới Ollama RAG Backend
   const handleStopTalkAndProcess = async (userText, options = {}) => {
     const force = Boolean(options?.force);
@@ -2346,6 +2348,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     const canOfferEscort = isRobot && !phoneCameraTest && !shouldBlockRouteGuidance;
     const presentEscortResponse = (guidance, voiceLanguage) => {
+      if (guidance.activity) recordConversationActivity(guidance.activity);
       clearTimeout(fillerTimerRef.current);
       clearTimeout(processingSafetyTimerRef.current);
       isProcessingRef.current = false;
@@ -3143,7 +3146,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               setIsProcessing(false);
               setAiResponseText(replyText);
               setCurrentState('RT-02');
-               if (shouldAwaitFollowUp) listenForFollowUp();
+              if (shouldAwaitFollowUp) listenForFollowUp();
             }
           }
         );
@@ -3832,8 +3835,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] rounded-lg bg-stone-950/85 px-3 py-2 text-xs font-medium text-white">
           {piGuest.status === 'ready' ? 'Đang chờ khách'
             : piGuest.status === 'loading' ? 'Đang mở camera Pi'
-            : piGuest.status === 'model_unavailable' ? 'Đang thử tải bộ nhận diện khuôn mặt'
-            : 'Camera Pi chưa có hình ảnh'}
+              : piGuest.status === 'model_unavailable' ? 'Đang thử tải bộ nhận diện khuôn mặt'
+                : 'Camera Pi chưa có hình ảnh'}
         </div>
       )}
 
@@ -4585,7 +4588,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           </div>
         )}
 
-        {/* Aurora Workflow Floating Status Banner (ẩn khi chạy song song để khách không bấm dừng làn) */}
+        {/* Aurora Workflow Floating Status Banner (ẩn khi Chạy quảng cáo  để khách không bấm dừng làn) */}
         {isWorkflowRunning && !parallelRun.active && (
           <div className="absolute top-5 left-1/2 -translate-x-1/2 z-40 px-5 py-2 rounded-full bg-stone-900/90 border border-stone-700 shadow-xl backdrop-blur-md flex items-center gap-3 animate-fadeIn text-stone-200">
             <span className="w-2.5 h-2.5 rounded-full bg-stone-300 animate-pulse" />

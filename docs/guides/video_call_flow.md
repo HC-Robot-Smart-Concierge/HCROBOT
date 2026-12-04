@@ -92,7 +92,7 @@ STT_STARTED
   - Khi dừng adapter (`stopCallAudioSttAdapter`), chỉ ngắt kết nối các node Web Audio nội bộ, không gọi `.stop()` lên audio track của `localStreamRef.current` để bảo toàn luồng thoại WebRTC.
 - **Backend Bilingual STT (`backend/app/services/ai/stt_service.py`):**
   - Nếu `faster_whisper` có sẵn: dùng Whisper tự động phát hiện ngôn ngữ từ âm thanh (`language=None`).
-  - Nếu `faster_whisper` không có sẵn: chạy song song 2 luồng `recognize_google(..., with_confidence=True)` cho `vi-VN` và `en-US` qua `ThreadPoolExecutor(max_workers=2)`.
+  - Nếu `faster_whisper` không có sẵn: Chạy quảng cáo  2 luồng `recognize_google(..., with_confidence=True)` cho `vi-VN` và `en-US` qua `ThreadPoolExecutor(max_workers=2)`.
   - Hàm `_score_bilingual_candidates` chấm điểm cả 2 ứng viên dựa trên độ tự tin âm học, dấu tiếng Việt, từ neo tiếng Việt so với tiếng Anh, và độ phủ từ.
 
 ### 4.2. Cơ chế chống trùng lặp (Deduplication)

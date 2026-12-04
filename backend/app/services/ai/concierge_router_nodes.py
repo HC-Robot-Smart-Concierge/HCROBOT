@@ -300,7 +300,46 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         "bản đồ", "ban do", "sơ đồ", "so do", "directions", "way to", "show me the way", "take me to",
     ]
     is_asking_info_fp = any(k in prompt_lower_fp for k in faq_kws_fp)
-    stored_room_fp = state.get("room_number") or session_manager.get_room_number(session_id)
+    stored_room_fp = extracted_room_fp or state.get("room_number") or session_manager.get_authenticated_room(session_id)
+
+    async def _reject_fast_path_if_room_not_checked_in(
+        room_candidate: Optional[str],
+        resp_lang_name: str,
+        resp_lang_code: str,
+    ) -> Optional[Dict[str, Any]]:
+        if not room_candidate or not is_valid_hotel_room(room_candidate):
+            return None
+        if state.get("is_room_authenticated") and session_manager.is_room_authenticated(session_id, room_candidate):
+            return None
+        from app.services.ai import concierge_graph as _cg
+        is_en_check = resp_lang_code == "en-US"
+        room_check = await _cg.query_room_order_status_db(room_candidate, is_en=is_en_check)
+        if room_check.get("is_occupied"):
+            return None
+        session_manager.discard_unverified_room(session_id, room_candidate)
+        session_manager.clear_pending_intent(session_id)
+        return {
+            "fast_path_hit": True,
+            "response": room_check.get(
+                "message",
+                "This room is not checked in yet. Please visit the Front Desk."
+                if is_en_check
+                else "Phòng chưa check-in. Quý khách vui lòng qua quầy lễ tân ạ.",
+            ),
+            "lang_name": resp_lang_name,
+            "lang_code": resp_lang_code,
+            "intent_category": "fast_path",
+            "action": "show_map",
+            "destination_key": room_check.get("destination_key", "front_desk"),
+            "eye_expression": None,
+            "trigger_video_call": False,
+            "trigger_menu": None,
+            "advertisement": None,
+            "missing_room_number": False,
+            "require_room_pin": False,
+            "room_number": None,
+            "target_room_number": None,
+        }
 
     # Lệnh mở trực tiếp Menu Dịch vụ phòng (khăn tắm, gối chăn, dọn phòng, spa, giặt ủi)
     if not is_asking_info_fp and re.search(
@@ -313,6 +352,9 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             if not language or language.lower() in ["auto", ""]
             else (language, "en-US" if (language.lower().startswith("en") or "english" in language.lower()) else "vi-VN")
         )
+        not_checked_in_rs = await _reject_fast_path_if_room_not_checked_in(stored_room_fp, lang_name_rs, lang_code_rs)
+        if not_checked_in_rs:
+            return not_checked_in_rs
         reply_rs = (
             "Here is our in-room service menu. You can tap items or speak directly to order towels, housekeeping, laundry, or spa!"
             if lang_code_rs == "en-US"
@@ -452,7 +494,12 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         logger.info(f"[Harness FastPath] Matched dynamic scenario! Fast response in <1ms for: '{prompt[:30]}...' (eye: {eye_expr}, action: {action_type})")
         explicit_fast_room = action_payload.get("target_room_number") if isinstance(action_payload, dict) else None
         verified_fast_room = state.get("room_number") if state.get("is_room_authenticated") else None
-        fast_room = explicit_fast_room or verified_fast_room
+        fast_room = explicit_fast_room or (extracted_room_fp if trigger_menu else None) or verified_fast_room
+        if trigger_menu in ("food_menu", "room_service", "maintenance", "bellman"):
+            not_checked_in_menu = await _reject_fast_path_if_room_not_checked_in(fast_room, lang_name, lang_code)
+            if not_checked_in_menu:
+                return not_checked_in_menu
+            dest_key = None
         return {
             "fast_path_hit": True,
             "response": reply,

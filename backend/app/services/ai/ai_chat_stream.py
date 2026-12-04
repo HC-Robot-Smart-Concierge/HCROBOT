@@ -185,6 +185,15 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             "báo thức", "bao thuc", "gọi dậy", "goi day", "wake up", "wake-up", "wakeup",
         ])
         fast_hit = None if is_action_svc else ollama_service.check_fast_path_full(request.prompt, request.language)
+        if fast_hit and current_room and not session_manager.is_room_authenticated(sid, current_room):
+            fast_act_check = fast_hit[3] if len(fast_hit) > 3 else None
+            fast_payload_check = fast_hit[4] if len(fast_hit) > 4 else None
+            fast_menu_check = fast_payload_check.get("trigger_menu") if isinstance(fast_payload_check, dict) else None
+            if (
+                fast_act_check in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
+                or fast_menu_check in ("food_menu", "room_service", "maintenance", "bellman")
+            ):
+                fast_hit = None
         if fast_hit:
             reply, _lang_name, lang_code, act_type, act_payload = fast_hit
             reply = ensure_followup_question(

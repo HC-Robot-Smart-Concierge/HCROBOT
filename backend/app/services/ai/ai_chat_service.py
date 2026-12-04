@@ -331,7 +331,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     fast_action = graph_result.get("action")
     if fast_hit_matched and fast_action == "none":
         destination_key = None
-    elif act == "query_order_status":
+    elif (
+        act == "query_order_status"
+        or graph_result.get("trigger_menu")
+        or act in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
+    ):
         destination_key = None
     else:
         destination_key = graph_result.get("destination_key") or _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)

@@ -344,6 +344,41 @@ async def test_unverified_room_never_leaks_into_room_service_menu_on_next_turn(r
             assert r4.trigger_menu == "room_service"
             assert r4.current_room_number is None
             assert r4.target_room_number is None
+
+            # Case 3: Direct menu-open phrases with unchecked-in room 301 must redirect to front_desk
+            # across Room Service, Food Menu, Maintenance, and Bellman (even on fast-path).
+            for idx, phrase in enumerate([
+                "mở dịch vụ phòng phòng 301",
+                "mở dịch vụ phòng 301",
+                "tôi muốn dịch vụ phòng 301",
+                "mở menu đồ ăn phòng 301",
+                "mở báo hỏng phòng 301",
+                "mở hỗ trợ hành lý phòng 301",
+            ]):
+                sid_phrase = f"session_menu_vacant_{idx}_{uuid4().hex}"
+                try:
+                    resp = await ai_chat_service.process_chat_request(
+                        db, ChatRequest(prompt=phrase, session_id=sid_phrase, language="Tiếng Việt")
+                    )
+                    assert resp.action == "show_map", f"Expected show_map for '{phrase}', got {resp.action}"
+                    assert resp.destination_key == "front_desk", f"Expected front_desk for '{phrase}', got {resp.destination_key}"
+                    assert resp.trigger_menu is None, f"Expected no menu for '{phrase}', got {resp.trigger_menu}"
+                    assert resp.current_room_number is None
+                    assert resp.target_room_number is None
+                finally:
+                    session_manager.reset_session(sid_phrase)
+
+            # Checked-in room 302 on "mở dịch vụ phòng phòng 302" opens the room service menu cleanly without map overlay.
+            sid_checked = f"session_menu_checked_{uuid4().hex}"
+            try:
+                resp_ok = await ai_chat_service.process_chat_request(
+                    db, ChatRequest(prompt="mở dịch vụ phòng phòng 302", session_id=sid_checked, language="Tiếng Việt")
+                )
+                assert resp_ok.trigger_menu == "room_service"
+                assert resp_ok.target_room_number == "302"
+                assert resp_ok.destination_key is None
+            finally:
+                session_manager.reset_session(sid_checked)
     finally:
         session_manager.reset_session(sid_vacant)
         session_manager.reset_session(sid_unverified)

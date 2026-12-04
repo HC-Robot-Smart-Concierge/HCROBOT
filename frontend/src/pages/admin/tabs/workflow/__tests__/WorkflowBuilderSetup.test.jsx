@@ -28,7 +28,7 @@ describe('Workflow builder selected-step layout', () => {
 
   it('annotates the live conversation on its saved node even when the lane has a different step index', () => {
     const live = liveStepsForWorkflow({
-      kiosk: { workflow_id: 'patrol', step_id: 'talk', step_index: 0, status: 'RUNNING', conversation_activity: 'FEEDBACK' },
+      kiosk: { workflow_id: 'patrol', step_id: 'talk', step_index: 0, status: 'RUNNING', conversation_activity: 'GUIDING' },
       robot: { workflow_id: 'patrol', step_id: 'route', status: 'RUNNING' },
       phone_test: { workflow_id: 'other', step_id: 'talk', status: 'RUNNING', conversation_activity: 'REQUEST_SENT' },
     }, 'patrol');
@@ -38,7 +38,7 @@ describe('Workflow builder selected-step layout', () => {
       </ReactFlowProvider></LanguageProvider>,
     );
 
-    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).toContain('Đang mời khách đánh giá');
+    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).toContain('Đang dẫn đường');
     expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Điện thoại thử');
     expect(markup({ step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi tuyến' })).toContain('Đang chạy');
     expect(markup({ step_id: 'another-talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Đang mời khách đánh giá');
@@ -46,7 +46,7 @@ describe('Workflow builder selected-step layout', () => {
 
   it('reports actual conversation state, including request progress and open feedback', () => {
     expect(currentConversationActivity({ thinking: true })).toBe('THINKING');
-    expect(currentConversationActivity({ recommendations: true })).toBe('RECOMMENDING');
+    expect(currentConversationActivity({ turn: 'RECOMMENDING', speaking: true })).toBe('RECOMMENDING');
     expect(currentConversationActivity({ thinking: true, turn: 'REQUESTING' })).toBe('REQUESTING');
     expect(currentConversationActivity({ speaking: true, turn: 'REQUEST_SENT' })).toBe('REQUEST_SENT');
     expect(currentConversationActivity({ feedback: true, closing: true, turn: 'REQUEST_SENT' })).toBe('FEEDBACK');

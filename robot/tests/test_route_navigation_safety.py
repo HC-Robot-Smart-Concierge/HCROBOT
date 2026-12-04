@@ -63,3 +63,23 @@ def test_route_bt_passes_intermediates_without_single_pose_actions_or_spin_recov
             assert service == 'local_costmap/clear_entirely_local_costmap'
         else:
             assert service == 'global_costmap/clear_entirely_global_costmap'
+
+
+def test_backup_reports_collision_and_stops_the_escape():
+    backup = NS(Goal=lambda: NS(target=NS(), time_allowance=NS()), Result=NS(COLLISION_AHEAD=714))
+    status = NS(STATUS_SUCCEEDED=4, STATUS_CANCELED=5)
+    run_action = load_method('workflow_executor.py', 'Executor', '_run_escape_action',
+                             BackUp=backup, GoalStatus=status, time=NS(monotonic=lambda: 10))
+    back_up = load_method('workflow_executor.py', 'Executor', '_back_up_for_escape', BackUp=backup)
+    handle = NS(accepted=True, goal_id=NS(uuid=bytes(16)), get_result_async=Mock())
+    result = NS(status=6, result=NS(error_code=714, error_msg='Collision Ahead'))
+    node = NS(spin_checked=Mock(return_value=False), active_goals=0, costmap=object(), costmap_at=10,
+              goal=None, backup_client=Mock(), finished_goal_ids=set(), emit=Mock(), _refresh_active_goals=Mock(),
+              future_result=Mock(side_effect=[handle, result]))
+    node._run_escape_action = lambda client, goal: run_action(node, client, goal)
+
+    assert back_up(node, .15) is False
+    node.backup_client.send_goal_async.assert_called_once()
+    assert node.goal is None
+    node.emit.assert_called_once()
+    assert 'vùng thân xe quét khi lùi' in node.emit.call_args.args[1]

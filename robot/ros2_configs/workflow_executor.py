@@ -494,13 +494,13 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
     def _run_escape_action(self, client, goal):
         if (self.spin_checked(waiting_for_path=True) or self.active_goals or not client.server_is_ready()
                 or self.costmap is None or time.monotonic() - self.costmap_at > 3):
-            return False
+            return False, 'Nav2 chưa sẵn sàng thực hiện thao tác.'
         deadline = time.monotonic() + 5
         self.goal_future = client.send_goal_async(goal)
         handle = self.future_result(self.goal_future, deadline)
         if not handle.accepted:
             self.goal_future = None
-            return False
+            return False, 'Nav2 từ chối lệnh.'
         self.goal = handle
         result = self.future_result(handle.get_result_async(), deadline)
         self.finished_goal_ids.add(bytes(handle.goal_id.uuid))
@@ -508,20 +508,31 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self._refresh_active_goals()
         if result.status == GoalStatus.STATUS_CANCELED:
             raise RunCancelled('Đã dừng thao tác thoát kẹt.')
-        return result.status == GoalStatus.STATUS_SUCCEEDED
+        if result.status == GoalStatus.STATUS_SUCCEEDED:
+            return True, ''
+        payload = getattr(result, 'result', None)
+        error_code = getattr(payload, 'error_code', 0)
+        if client is self.backup_client and error_code == BackUp.Result.COLLISION_AHEAD:
+            return False, 'Nav2 thấy vùng thân xe quét khi lùi chạm vùng bị chặn trên bản đồ vật cản.'
+        detail = getattr(payload, 'error_msg', '') or f'Mã lỗi Nav2 {error_code}, trạng thái {result.status}'
+        return False, f'Nav2 báo {detail.rstrip(".")}.'
 
     def _back_up_for_escape(self, distance):
         goal = BackUp.Goal()
         goal.target.x = -distance
         goal.speed = 0.10
         goal.time_allowance.sec = 4
-        return self._run_escape_action(self.backup_client, goal)
+        succeeded, detail = self._run_escape_action(self.backup_client, goal)
+        if not succeeded:
+            self.emit('STEP_RETRY', f'Chưa lùi được an toàn. {detail} Xe tiếp tục chờ đường thông.')
+        return succeeded
 
     def _spin_for_escape(self, yaw):
         goal = Spin.Goal()
         goal.target_yaw = yaw
         goal.time_allowance.sec = 4
-        return self._run_escape_action(self.spin_client, goal)
+        succeeded, _ = self._run_escape_action(self.spin_client, goal)
+        return succeeded
 
     def _wait_point_free(self, target):
         """Wait while an obstacle stands on the first point of a later round."""

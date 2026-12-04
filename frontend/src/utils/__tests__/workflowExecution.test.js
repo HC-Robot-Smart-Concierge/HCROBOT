@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { appendStep, connect, enableParallel, END_NODE, repairLinks, START, workflowToGraph } from '../workflowGraph';
 import { executionConfig, executionError, executionSummary, isChargerMove } from '../workflowExecution';
-import { canAdvanceWorkflowStep, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex } from '../workflowFlow';
+import { canAdvanceWorkflowStep, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex, usesAiRecommendations } from '../workflowFlow';
 import { linkFields, setLink } from '../workflowLinks';
 import { guestReturnStepId, guestTalkEndIntent, guestTalkExit } from '../workflowParallelRun';
 import { laneMembers } from '../workflowLanes';
@@ -92,6 +92,7 @@ describe('Workflow execution settings', () => {
     const workflow = { steps: [ad, alternate, talk] };
     expect(isGuestWaitingAd(ad)).toBe(true);
     expect(isAdGuestTalkStep(workflow, talk)).toBe(true);
+    expect(usesAiRecommendations(talk)).toBe(false);
     expect(isAdGuestTalkStep(workflow, alternate)).toBe(false);
     expect(executionError(workflow)).toBe('');
 
@@ -143,6 +144,10 @@ describe('Workflow execution settings', () => {
     expect(isAdGuestGreetingStep(workflow, greet)).toBe(true);
     expect(isAdGuestRecommendationStep(workflow, recommend)).toBe(true);
     expect(isAdGuestTalkStep(workflow, talk)).toBe(true);
+    expect(usesAiRecommendations(greet)).toBe(false);
+    expect(usesAiRecommendations(recommend)).toBe(true);
+    expect(usesAiRecommendations({ ...recommend, params: { ai_suggestion: false } })).toBe(false);
+    expect(usesAiRecommendations(talk)).toBe(false);
 
     ad.params.next_step_id = 'recommend';
     expect(executionError(workflow)).toBe('');

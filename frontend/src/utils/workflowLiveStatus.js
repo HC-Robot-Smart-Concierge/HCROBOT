@@ -23,7 +23,7 @@ export const WORKFLOW_DEVICE_LABELS = {
 };
 
 export function currentConversationActivity({
-  escortStatus, feedback, closing, videoCall, verifyingRoom, directions, serviceMenu, thinking, speaking, recommendations, turn,
+  escortStatus, feedback, closing, videoCall, verifyingRoom, directions, serviceMenu, thinking, speaking, turn,
 }) {
   if (escortStatus === 'RUNNING') return 'GUIDING';
   if (escortStatus === 'PENDING') return 'GUIDANCE_PENDING';
@@ -38,7 +38,6 @@ export function currentConversationActivity({
   if (turn === 'RECOMMENDING' && speaking) return turn;
   if (turn && turn !== 'RECOMMENDING') return turn;
   if (speaking) return 'RESPONDING';
-  if (recommendations) return 'RECOMMENDING';
   return 'LISTENING';
 }
 

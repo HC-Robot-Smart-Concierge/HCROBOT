@@ -73,6 +73,8 @@ import { catalogSources, readCatalogDocument } from '../../../utils/adminCatalog
 import { extractMarkdownTables } from '../../../utils/markdownTableHelper';
 import { AdminKnowledgePersonaTab } from './knowledge/AdminKnowledgePersonaTab';
 import { AdminKnowledgeFloorMapTab } from './knowledge/AdminKnowledgeFloorMapTab';
+import { HOTEL_FLOORS, HOTEL_DESTINATIONS } from '../../../components/robot/FloorMap';
+import { buildDynamicMapData, useGuestMapConfig } from '../../../services/guestMapApi';
 import {
   FilterBar,
   FilterButton,
@@ -170,6 +172,18 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(DEFAULT_FORM_STATE);
+  // Điểm đến lấy từ Sơ đồ tầng (Floor Maps & QR) để kịch bản "Hiện bản đồ" luôn trỏ đúng mã
+  const { config: guestMapConfig } = useGuestMapConfig();
+  const mapDestinations = React.useMemo(
+    () => buildDynamicMapData(guestMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS).destinations,
+    [guestMapConfig]
+  );
+  const mapDestinationOptions = React.useMemo(
+    () => Object.values(mapDestinations)
+      .map((d) => ({ id: d.id, label: `${d.name} · ${d.floorLevel}` }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'vi')),
+    [mapDestinations]
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Pagination State for Scenarios Table
@@ -1632,7 +1646,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                               {item.action_type === 'show_map' ? (
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
                                   <MapPin className="w-3 h-3" />
-                                  <span>{item.action_payload?.destination_key || t('knowledgeActionMap')}</span>
+                                  <span>{mapDestinations[item.action_payload?.destination_key]?.name || item.action_payload?.destination_key || t('knowledgeActionMap')}</span>
+                                  {item.action_payload?.destination_key && !mapDestinations[item.action_payload.destination_key] && (
+                                    <span className="text-red-600" title="Mã này không có trên Sơ đồ tầng (Floor Maps & QR) nên kiosk sẽ không mở bản đồ">· không có trên sơ đồ</span>
+                                  )}
                                 </span>
                               ) : item.action_type === 'call_reception' ? (
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200 inline-flex items-center gap-1">
@@ -2166,13 +2183,22 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-700 mb-1">
                     {t('knowledgeLabelDestinationKey')}
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={formData.destination_key}
                     onChange={(e) => setFormData({ ...formData, destination_key: e.target.value })}
-                    placeholder="restaurant, gym, pool, elevator"
-                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 font-mono text-[11px] focus:outline-none"
-                  />
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 text-[11px] focus:outline-none"
+                  >
+                    <option value="">— Chọn điểm đến trên Sơ đồ tầng —</option>
+                    {formData.destination_key && !mapDestinations[formData.destination_key] && (
+                      <option value={formData.destination_key}>{formData.destination_key} (không có trên sơ đồ)</option>
+                    )}
+                    {mapDestinationOptions.map((o) => (
+                      <option key={o.id} value={o.id}>{o.label} ({o.id})</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[10px] text-stone-500">
+                    Danh sách lấy từ Knowledge &amp; AI › Floor Maps &amp; Wayfinding. Điểm đến mới thêm ở đó sẽ tự có kịch bản "Chỉ đường" trong danh sách này.
+                  </p>
                 </div>
               )}
 

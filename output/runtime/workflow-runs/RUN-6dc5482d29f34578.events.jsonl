@@ -1,0 +1,4 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796376814.3005087}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796376814.3385408}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796376814.3530996}
+{"type": "FAILED", "message": "Xe chưa tới được điểm đầu tuyến. Quá hạn tín hiệu duy trì lượt chạy (lease): backend chưa gia hạn kịp.", "step_index": 0, "round_index": 0, "at": 1796376815.7681673}

@@ -86,6 +86,37 @@ def _is_map_or_nav_view_query(prompt_lower: str) -> bool:
     return has_map_kw and not has_service_kw
 
 
+_NAV_REQUEST_RE = re.compile(
+    r"chỉ đường|chi duong|dẫn đường|dan duong|đường đi|duong di|đường (?:đến|tới|toi|den)|duong (?:den|toi)|"
+    r"chỉ (?:tôi|mình|em) đường|ở đâu|o dau|nằm ở|chỗ nào|tầng mấy|bản đồ|ban do|sơ đồ|so do|"
+    r"dẫn (?:tôi|mình|em) (?:đến|tới|ra|lên|xuống)|đi (?:đến|tới) .+ (?:thế nào|như thế nào|sao)|"
+    r"directions?|where is|where's|how (?:do i|to|can i) get|way to|take me to|guide me|map",
+    re.IGNORECASE,
+)
+_SERVICE_WORDS_RE = re.compile(
+    r"taxi|đặt xe|dat xe|giặt|giat|dọn phòng|don phong|khăn|khan tam|món|đồ ăn|do an|hành lý|hanh ly|sửa|hỏng|hong",
+    re.IGNORECASE,
+)
+
+
+def is_navigation_request(prompt: str) -> bool:
+    """Câu hỏi đường / vị trí rõ ràng, kể cả có số phòng ("chỉ đường đến phòng 305").
+    Câu vừa hỏi đường vừa nêu dịch vụ ("đặt taxi đi tới sân bay") vẫn tính là dịch vụ."""
+    text = (prompt or "").lower()
+    return bool(_NAV_REQUEST_RE.search(text)) and not _SERVICE_WORDS_RE.search(text)
+
+
+def pending_intent_for_turn(session_id: str, prompt: str) -> Optional[Dict[str, Any]]:
+    """Yêu cầu dịch vụ đang chờ số phòng, nếu câu này là câu trả lời cho nó.
+    Câu hỏi đường ("chỉ đường đến phòng 305") KHÔNG phải câu trả lời: lượt này bỏ qua yêu cầu đang chờ
+    (để mở bản đồ, không bắt PIN) nhưng GIỮ NGUYÊN nó trong phiên, khách nói số phòng ở câu sau vẫn tiếp tục được."""
+    pending = session_manager.get_pending_intent(session_id)
+    if pending and not pending.get("waiting_for_wakeup_time") and is_navigation_request(prompt):
+        logger.info(f"[Harness] Navigation request in session '{session_id}' keeps pending intent '{pending.get('action')}' untouched: '{prompt}'")
+        return None
+    return pending
+
+
 def extract_wakeup_time(text: str) -> Optional[str]:
     """Trích xuất giờ báo thức từ câu nói của khách (vd: 6h30, 06:30, 6.00 sáng, 6h giờ sáng, 7 giờ, 6 am)."""
     if not text:
@@ -166,7 +197,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         }
 
     # Chặn ngay lập tức nếu khách yêu cầu / hỏi tới số phòng không tồn tại trong hệ thống (kể cả đặt đồ ăn, dịch vụ hay trả lời pending intent)
-    pending = session_manager.get_pending_intent(session_id)
+    pending = pending_intent_for_turn(session_id, prompt)
     extracted_room_fp = extract_room_number(prompt, is_answering_room=bool(pending))
     if extracted_room_fp and not is_valid_hotel_room(extracted_room_fp):
         if not language or language.lower() in ["auto", ""]:
@@ -288,7 +319,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         for act, kws in SERVICE_KEYWORDS.items()
         if act not in ["chitchat", "faq"]
     )
-    pending_fp = session_manager.get_pending_intent(session_id)
+    pending_fp = pending_intent_for_turn(session_id, prompt)
 
     is_actionable_call = bool(re.search(
         r'(cho (tôi|mình|em)|xin|lấy|mang|đem|gửi|thêm|mượn|cần|muốn|đặt|yêu cầu|order|bring|send|give me|need)\b',
@@ -470,8 +501,8 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
     clean_prompt = re.sub(r'^(?:hey rora|chào rora|chao rora|rora ơi|rora oi|hello rora|hi rora|rora)[\,\.\!\s]*', '', prompt, flags=re.IGNORECASE).strip() or prompt
     prompt_lower = clean_prompt.lower().strip()
 
-    # Kiểm tra xem session có pending_intent đang chờ số phòng không
-    pending = session_manager.get_pending_intent(session_id)
+    # Kiểm tra xem session có pending_intent đang chờ số phòng không (câu hỏi đường thì bỏ qua, không xoá)
+    pending = pending_intent_for_turn(session_id, clean_prompt)
     is_answering = bool(pending)
 
     # 1. Bóc tách nhanh số phòng linh hoạt

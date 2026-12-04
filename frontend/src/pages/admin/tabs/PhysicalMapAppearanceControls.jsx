@@ -3,25 +3,22 @@ import { Eye, EyeOff, RotateCcw, Wand2 } from 'lucide-react';
 import { DEFAULT_MAP_APPEARANCE, MAX_MAP_ROTATION } from './physicalMapAppearance';
 
 const FILTERS = [
+  ['showGrid', 'Lưới 0,5 m'],
   ['filterNoise', 'Lọc đốm nhiễu'],
   ['smoothWalls', 'Gọt mép tường'],
   ['hideUnknown', 'Ẩn vùng chưa quét'],
 ];
 
-export default function PhysicalMapAppearanceControls({ appearance, hasImage, showOriginal, onChange, onToggleOriginal, estimateRotation }) {
+export default function PhysicalMapAppearanceControls({ appearance, hasImage, showOriginal, onChange, onToggleOriginal, rotationDegrees, estimatedRotation }) {
   const [angleHint, setAngleHint] = useState('');
   const update = (changes, fitView = false) => {
     setAngleHint('');
     onChange({ ...appearance, ...changes }, fitView);
   };
   const autoAlign = () => {
-    const rotation = estimateRotation();
-    if (rotation === null) {
-      setAngleHint('Chưa tìm thấy hướng tường đủ rõ. Hãy chỉnh góc bằng thanh trượt.');
-      return;
-    }
-    update({ rotation }, true);
-    setAngleHint(rotation === 0 ? 'Các tường chính đã gần ngang hoặc dọc.' : `Đã cân góc ${rotation}°.`);
+    update({ schematic: true, showGrid: true, smoothWalls: true, rotation: estimatedRotation === null ? appearance.rotation : null }, true);
+    setAngleHint(estimatedRotation === null ? 'Hướng tường chưa đủ rõ. Bạn có thể chỉnh góc bằng thanh trượt.'
+      : estimatedRotation === 0 ? 'Các tường chính đã gần ngang hoặc dọc.' : `Đã cân góc ${estimatedRotation}°.`);
   };
 
   return (
@@ -48,12 +45,12 @@ export default function PhysicalMapAppearanceControls({ appearance, hasImage, sh
         </div>
         <div className="space-y-2 rounded-lg border border-slate-800 p-3">
           <label className="block space-y-2">
-            <span className="flex items-center justify-between"><span>Góc hiển thị</span><span className="tabular-nums text-cyan-200">{appearance.rotation}°</span></span>
+            <span className="flex items-center justify-between"><span>Góc hiển thị</span><span className="tabular-nums text-cyan-200">{rotationDegrees}°</span></span>
             <input type="range" className="block w-full accent-cyan-500" min={-MAX_MAP_ROTATION} max={MAX_MAP_ROTATION} step="0.25"
-              value={appearance.rotation} onChange={(event) => update({ rotation: event.target.valueAsNumber })} />
+              value={rotationDegrees} onChange={(event) => update({ rotation: event.target.valueAsNumber })} />
           </label>
           <button type="button" onClick={autoAlign} className="flex items-center gap-1.5 rounded-lg bg-cyan-950 px-2.5 py-1.5 font-semibold text-cyan-200 hover:bg-cyan-900">
-            <Wand2 className="h-4 w-4" /> Tự cân góc
+            <Wand2 className="h-4 w-4" /> Căn thẳng bản đồ
           </button>
           {angleHint && <p role="status" className="text-slate-300">{angleHint}</p>}
         </div>

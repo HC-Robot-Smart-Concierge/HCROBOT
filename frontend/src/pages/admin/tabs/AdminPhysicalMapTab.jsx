@@ -111,7 +111,7 @@ import {
   DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, rotateCanvasPoint, wheelZoomFactor, zoomViewAt,
 } from './physicalMapView';
 import {
-  DEFAULT_MAP_APPEARANCE, drawMapSchematic, estimateMapRotation, getRotatedScanBounds, getScannedRows, loadMapAppearances,
+  DEFAULT_MAP_APPEARANCE, drawMapGrid, drawMapSchematic, estimateMapRotation, getRotatedScanBounds, getScannedRows, loadMapAppearances,
   makeMapDisplayCanvas, makeMapSchematic, saveMapAppearance,
 } from './physicalMapAppearance';
 import {
@@ -434,7 +434,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [mapAppearances, setMapAppearances] = useState(loadMapAppearances);
   const [showOriginalMap, setShowOriginalMap] = useState(false);
   const appearance = { ...DEFAULT_MAP_APPEARANCE, ...mapAppearances[mapConfig.mapId] };
-  const rotationRadians = showOriginalMap ? 0 : (Number(appearance.rotation) || 0) * Math.PI / 180;
   const updateMapAppearance = (next, fitView = false) => {
     setMapAppearances((settings) => ({ ...settings, [mapConfig.mapId]: next }));
     saveMapAppearance(mapConfig.mapId, next);
@@ -505,6 +504,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     context.drawImage(mapImage, 0, 0);
     return context.getImageData(0, 0, canvas.width, canvas.height);
   }, [mapImage, mapPixels]);
+  const estimatedRotation = useMemo(() => displayPixels ? estimateMapRotation(displayPixels, mapConfig) : null,
+    [displayPixels, mapConfig]);
+  const rotationDegrees = appearance.rotation ?? (appearance.schematic ? estimatedRotation : null) ?? 0;
+  const rotationRadians = showOriginalMap ? 0 : rotationDegrees * Math.PI / 180;
   const scannedRows = useMemo(() => displayPixels ? getScannedRows(displayPixels, mapConfig) : null, [displayPixels, mapConfig]);
   const scannedBounds = useMemo(() => rotationRadians
     ? getRotatedScanBounds(scannedRows, mapConfig.widthMeters, mapConfig.heightMeters, rotationRadians) : null,
@@ -518,7 +521,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   }, [canvasSize, viewGeometry]);
   const zoomMapBy = (factor) =>
     setMapView((v) => zoomViewAt(v, factor, canvasSize.width / 2, canvasSize.height / 2, canvasSize.width, canvasSize.height, viewGeometry));
-  const { filterNoise, smoothWalls, hideUnknown, schematic } = appearance;
+  const { filterNoise, smoothWalls, hideUnknown, schematic, showGrid } = appearance;
   const hideRasterUnknown = hideUnknown || Boolean(scannedBounds);
   const showSchematic = Boolean(displayPixels) && schematic && !showOriginalMap;
   const mapSchematic = useMemo(() => {
@@ -1532,37 +1535,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const frame = mapFrame(width, height, viewConfig);
     const { scale, offsetX, offsetY, roomW, roomH, displayBounds } = frame;
 
-    // 1b. Luoi o vuong (grid cell 0.5m / 1m) o che do So do, quay dong bo cung map
-    if (mapSchematic && scale > 0) {
-      ctx.save();
-      if (rotationRadians) {
-        ctx.translate(width / 2, height / 2);
-        ctx.rotate(rotationRadians);
-        ctx.translate(-width / 2, -height / 2);
-      }
-      const stepPx = 0.35 * scale;
-      const diag = Math.hypot(width, height);
-      const minX = Math.floor((-diag - offsetX) / stepPx) * stepPx + offsetX;
-      const maxX = width + diag;
-      const minY = Math.floor((-diag - offsetY) / stepPx) * stepPx + offsetY;
-      const maxY = height + diag;
-      ctx.lineWidth = 1;
-      for (let gx = minX, idx = 0; gx <= maxX; gx += stepPx, idx += 1) {
-        ctx.strokeStyle = idx % 2 === 0 ? 'rgba(38, 38, 38, 0.09)' : 'rgba(38, 38, 38, 0.05)';
-        ctx.beginPath();
-        ctx.moveTo(gx, minY);
-        ctx.lineTo(gx, maxY);
-        ctx.stroke();
-      }
-      for (let gy = minY, idx = 0; gy <= maxY; gy += stepPx, idx += 1) {
-        ctx.strokeStyle = idx % 2 === 0 ? 'rgba(38, 38, 38, 0.09)' : 'rgba(38, 38, 38, 0.05)';
-        ctx.beginPath();
-        ctx.moveTo(minX, gy);
-        ctx.lineTo(maxX, gy);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
     if (scannedBounds && !hideUnknown) {
       // Paint the backing in screen coordinates so it stays upright when the layers rotate.
       const padding = 8;
@@ -1582,7 +1554,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     // 2. Tinh toan padding va ti le thu phong
     // (cung cong thuc voi worldToCanvas, gom ca zoom/keo map)
     if (mapSchematic) {
-      drawMapSchematic(ctx, mapSchematic, frame, hideRasterUnknown);
+      drawMapSchematic(ctx, mapSchematic, frame, { hideUnknown: hideRasterUnknown, showGrid, rotation: rotationRadians });
     } else {
       if (!scannedBounds) {
         ctx.fillStyle = '#1E293B';
@@ -1596,6 +1568,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         ctx.drawImage(displayMapImage, offsetX, offsetY, roomW, roomH);
         ctx.restore();
       }
+      if (showGrid) drawMapGrid(ctx, frame, rotationRadians);
     }
 
     // 3b. Lop costmap Nav2 (che do ROS 2): do = vat can/vung cam, cam = vung noi an toan
@@ -1607,25 +1580,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(costmap.canvas, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
       ctx.restore();
-    }
-
-    if (!mapSchematic && !scannedBounds) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= mapConfig.widthMeters; x += 0.5) {
-        const px = offsetX + x * scale;
-        ctx.beginPath();
-        ctx.moveTo(px, offsetY);
-        ctx.lineTo(px, offsetY + roomH);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= mapConfig.heightMeters; y += 0.5) {
-        const py = offsetY + y * scale;
-        ctx.beginPath();
-        ctx.moveTo(offsetX, py);
-        ctx.lineTo(offsetX + roomW, py);
-        ctx.stroke();
-      }
     }
 
     const schematicLabels = [];
@@ -1803,8 +1757,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const effectiveYaw = robotPose.yaw + (invertHeading ? Math.PI : 0);
 
     if (showLaserScan && navigationRef.current.poseAt && scanPoints.length > 0) {
-      const rayStroke = mapSchematic ? 'rgba(56, 116, 148, 0.08)' : 'rgba(34, 211, 238, 0.12)';
-      const dotFill = mapSchematic ? 'rgba(56, 116, 148, 0.45)' : 'rgba(34, 211, 238, 0.72)';
+      const rayStroke = 'rgba(34, 211, 238, 0.12)';
+      const dotFill = 'rgba(34, 211, 238, 0.72)';
       const dotRadius = mapSchematic ? 1.4 : 1.6;
       ctx.save();
       ctx.lineWidth = 1;
@@ -2181,6 +2135,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     mapSchematic,
     hideUnknown,
     hideRasterUnknown,
+    showGrid,
     scannedBounds,
     rotationRadians,
     mapConfig,
@@ -3636,7 +3591,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                   setMapView(DEFAULT_VIEW);
                   setShowOriginalMap((current) => !current);
                 }}
-                estimateRotation={() => displayPixels ? estimateMapRotation(displayPixels, mapConfig) : null}
+                rotationDegrees={rotationDegrees}
+                estimatedRotation={estimatedRotation}
               />}
               {sectionKey === 'ROUTES' && <PhysicalMapRoutePlanner
                 unsavedEndpoints={hasUnsavedEndpoints}

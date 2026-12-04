@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { AudioWave } from './AudioWave';
 import { RobotFace } from './RobotFace';
-import { FloorMap, getLocalizedDestination } from './FloorMap';
+import { FloorMap, getLocalizedDestination, HOTEL_FLOORS, HOTEL_DESTINATIONS } from './FloorMap';
+import { buildDynamicMapData, useGuestMapConfig, localizeCustomDestination } from '../../services/guestMapApi';
 import {
   Clock,
   Menu,
@@ -159,9 +160,7 @@ export const MobileRobotScreen = ({
   speechError,
   transcript = '',
   volumeLevel = 0,
-  serviceSuggestions = [],
   workflowDisplay = null,
-  onSelectSuggestion,
   workflowTrigger,
   onOpenFacilities,
   onOpenFoodMenu,
@@ -218,7 +217,16 @@ export const MobileRobotScreen = ({
   const displayText = aiResponseText || spokenSubtitle;
   const isNavigating = currentState === 'RT-05' || isMapManualOpen;
 
-  const currentDestination = getLocalizedDestination(navigationDestinationKey || 'restroom_ground', isEn);
+  // Điểm đến Admin cấu hình (Floor Maps & QR) => cùng lời chỉ đường với màn hình ngang / giọng đọc / QR
+  const { config: guestMapConfig } = useGuestMapConfig();
+  const dynamicMap = useMemo(
+    () => buildDynamicMapData(guestMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [guestMapConfig]
+  );
+  const customNavDest = dynamicMap.isCustom ? dynamicMap.destinations?.[navigationDestinationKey] : null;
+  const currentDestination = customNavDest
+    ? localizeCustomDestination(customNavDest, isEn)
+    : getLocalizedDestination(navigationDestinationKey || 'restroom_ground', isEn);
 
   // Secret Multi-Tap Gesture (Chạm 5 lần liên tiếp trong 2s để mở đăng xuất chuẩn Kiosk)
   const tapCountRef = useRef(0);
@@ -981,19 +989,6 @@ export const MobileRobotScreen = ({
               )}
             </div>
           </main>
-        )}
-
-        {!isNavigating && !isUtilitiesMenuOpen && serviceSuggestions.length > 0 && (
-          <div className="relative z-30 flex shrink-0 flex-wrap justify-center gap-1.5 border-t border-stone-200/70 bg-[#F5F2EB] p-2 robot-safe-x"
-            aria-label={isEn ? 'Suggested services' : 'Gợi ý dịch vụ'}>
-            {serviceSuggestions.map((suggestion) => (
-              <button key={suggestion} type="button"
-                className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-900 shadow-sm active:bg-stone-100"
-                onClick={(event) => { event.stopPropagation(); onSelectSuggestion?.(suggestion); }}>
-                {suggestion}
-              </button>
-            ))}
-          </div>
         )}
 
         {/* Vùng chạm bí mật góc dưới bên phải cho Mobile (Chạm 5 lần trong 2s để đăng xuất) */}

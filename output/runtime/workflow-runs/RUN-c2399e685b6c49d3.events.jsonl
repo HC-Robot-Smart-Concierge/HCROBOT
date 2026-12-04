@@ -1,0 +1,27 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796375333.8993447}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796375333.9096012}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796375333.9219844}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796375347.3042402}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796375347.3119693}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796375358.5347154}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796375358.5401945}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 2, "round_index": 0, "at": 1796375361.2249398}
+{"type": "STEP_RETRY", "message": "Pi chặn xoay. Kiểm tra và thử lùi thẳng 15 cm để lấy chỗ quay.", "step_index": 2, "round_index": 0, "at": 1796375366.2449942}
+{"type": "STEP_RETRY", "message": "Chưa lùi được an toàn. Xe tiếp tục chờ đường thông.", "step_index": 2, "round_index": 0, "at": 1796375366.3149414}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 2, "round_index": 0, "at": 1796375426.4406543}
+{"type": "STEP_RETRY", "message": "Nav2 chưa hoàn thành đường lách (trạng thái Nav2 6). Xe chờ đường thông để thử lại.", "step_index": 2, "round_index": 0, "at": 1796375426.4944875}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 2, "round_index": 0, "at": 1796375433.1771336}
+{"type": "STEP_RETRY", "message": "Đã lách qua vật cản, xe đi tiếp trên tuyến.", "step_index": 2, "round_index": 0, "at": 1796375455.8579001}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796375455.886055}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1796375455.8908498}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 3, "round_index": 0, "at": 1796375464.243736}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 4, "round_index": 0, "at": 1796375464.2494373}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 4, "round_index": 0, "at": 1796375481.6302893}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 5, "round_index": 0, "at": 1796375481.6324844}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 5, "round_index": 0, "at": 1796375481.634268}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 6, "round_index": 0, "at": 1796375481.6370223}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 6, "round_index": 0, "at": 1796375495.0624456}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 7, "round_index": 0, "at": 1796375495.0650494}
+{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 7, "round_index": 0, "at": 1796375498.6791267}
+{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 120, "round_index": 0, "at": 1796375500.0125659}
+{"type": "FAILED", "message": "Quá hạn tín hiệu duy trì lượt chạy (lease): backend chưa gia hạn kịp.", "step_index": 120, "round_index": 0, "at": 1796375508.278857}

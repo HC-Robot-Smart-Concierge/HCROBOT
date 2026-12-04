@@ -222,7 +222,7 @@ def test_permanent_control_write_failure_does_not_corrupt_or_extend_old_lease(tm
 
 
 @pytest.mark.asyncio
-async def test_control_keeps_renewing_while_scheduler_waits_on_slow_database(runtime, monkeypatch):
+async def test_control_and_ownership_keep_renewing_while_scheduler_waits(runtime, monkeypatch):
     import app.services.workflow_runtime as module
     monkeypatch.setattr(module, 'CONTROL_INTERVAL_SECONDS', .01)
     entered = asyncio.Event()
@@ -231,17 +231,25 @@ async def test_control_keeps_renewing_while_scheduler_waits_on_slow_database(run
         entered.set()
         await never_finished_query.wait()
     runtime.tick = slow_tick
+    view = await enqueue(runtime)
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, view['id'])
+        run.status, run.owner = 'RUNNING', runtime.owner
+        await db.commit()
     item = supervised_item(runtime)
-    runtime.running['run'] = item
+    previous_confirmation = time.monotonic() - 15
+    item.update(db_confirmed_at=previous_confirmation, events=runtime.directory / 'empty.events.jsonl')
+    runtime.running[view['id']] = item
     runtime.start()
     try:
         await asyncio.wait_for(entered.wait(), 1)
         for _ in range(50):
             await asyncio.sleep(.01)
-            if item.get('control_sequence', 0) >= 3:
+            if item.get('control_sequence', 0) >= 3 and item['db_confirmed_at'] > previous_confirmation:
                 break
         data = json.loads(item['control'].read_text(encoding='utf-8'))
         assert data['sequence'] >= 3
+        assert item['db_confirmed_at'] > previous_confirmation
         assert data['cancel'] is False
         assert data['expires_at'] > time.time() + 9
         assert not never_finished_query.is_set()

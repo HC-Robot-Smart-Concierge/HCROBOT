@@ -4,7 +4,7 @@ import { AudioWave } from '../../components/robot/AudioWave';
 import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
 import { useAuth } from '../../context/AuthContext';
 import { groundFloorEscortLookup, useRobotEscort } from '../../hooks/useRobotEscort';
-import { PhoneCall, Sparkles, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
+import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
 import { RobotFoodMenuScreen } from '../../components/robot/RobotFoodMenuScreen';
@@ -28,7 +28,7 @@ import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { isFeedbackWorkflowStep } from '../../utils/workflowFeedback';
 import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
 import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
-import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, usesAdPlaylist } from '../../utils/workflowFlow';
+import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
 import { usePiGuestFace } from '../../hooks/usePiGuestFace';
 import { RUN_STALE_MS, adPlaylist, guestTalkEndIntent, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
@@ -1023,7 +1023,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const parallelPiGuestId = !phoneCameraTest && parallelRun.hasGuestLane ? parallelRun.runId : null;
   const standalonePiGuestId = !phoneCameraTest && isWorkflowRunning && !parallelRun.active
     && activeWorkflow?.steps?.some((step, _, steps) => isGuestWaitingAd(step, steps)
-      || (step.type === 'RECOMMEND' && step.params?.ai_suggestion !== false)) ? activeWorkflow.id : null;
+      || usesAiRecommendations(step)) ? activeWorkflow.id : null;
   const piGuestWorkflowId = parallelPiGuestId || standalonePiGuestId;
   const piGuest = usePiGuestFace(piGuestWorkflowId,
     { analyzeProfile: !parallelPiGuestId || parallelRun.phase === 'GUEST_HOLD' });
@@ -1033,9 +1033,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, [parallelPiGuestId, piGuest, updatePiGuest]);
   const phoneCameraTestActive = phoneCameraTest && isWorkflowRunning && activeWorkflow?.id === phoneCameraWorkflowId;
   const isRecommendationStep = activeStep?.type === 'RECOMMEND';
-  const needsRecommendations = (isRecommendationStep && activeStep.params?.ai_suggestion !== false) || isAdGuestGreeting || isAdGuestTalking;
+  const needsRecommendations = usesAiRecommendations(activeStep);
   const phoneCameraKioskActive = !phoneCameraTest && !piGuestWorkflowId && mobileCameraAvailable && !parallelRun.active &&
-    (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || isAdGuestTalking || (isRecommendationStep && needsRecommendations));
+    (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || isAdGuestTalking || needsRecommendations);
   const usePhoneDemographics = phoneCameraTest || phoneCameraKioskActive;
   const guestProfile = piGuestWorkflowId ? piGuest.profile : usePhoneDemographics ? phoneDemographics
     : guestPresent ? { ageGroup: guestAgeGroup, gender: guestGender } : null;
@@ -1048,8 +1048,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [serviceRecommendations, setServiceRecommendations] = useState(null);
   const loadedRecommendations = serviceRecommendations?.key === recommendationKey ? serviceRecommendations.items : [];
   const adGuestPresent = phoneCameraTest ? phoneGuestPresent : piGuest.present;
-  const workflowSuggestions = isAdGuestTalking && !isProcessing && !isSpeaking && !isSpeechPending && !isVideoCallOpen && !isPinModalOpen
-    ? loadedRecommendations : [];
   const nodeSuggestions = needsRecommendations && loadedRecommendations.length
     ? loadedRecommendations : [activeStep?.params?.highlight_item].filter(Boolean);
 
@@ -1105,7 +1103,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     serviceMenu: activeMenuType || isTaxiModalOpen || taxiFlowStage || requestPhase,
     thinking: isProcessing || isTranscribing,
     speaking: isSpeaking || isSpeechPending || isSpeechActive,
-    recommendations: workflowSuggestions.length > 0,
     turn: conversationTurn?.stepRun === stepRun ? conversationTurn.activity : null,
   }) : null;
   useRobotWorkflowStatus(
@@ -2388,8 +2385,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         effectiveRoomNumber,
         chatSignal,
         {
-          ageGroup: needsRecommendations ? recommendationAge : guestAgeGroup,
-          gender: needsRecommendations ? recommendationGender : guestGender,
+          ageGroup: needsRecommendations ? recommendationAge : isWorkflowRunning ? 'unknown' : guestAgeGroup,
+          gender: needsRecommendations ? recommendationGender : isWorkflowRunning ? 'unknown' : guestGender,
           preferredLanguage: languageRef.current,
         }
       );
@@ -3956,7 +3953,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         speechError={ttsError || speechError}
         transcript={transcript}
         volumeLevel={volumeLevel}
-        serviceSuggestions={workflowSuggestions}
         workflowDisplay={showWorkflowStep && isWorkflowRunning && activeWorkflow?.id !== 'wf-06-idle-promo' && ((activeStep?.type === 'SHOW' && !showGuestAdPlaylist) || activeStep?.type === 'MOVE' || activeStep?.type === 'LISTEN' || (activeStep?.type === 'COMMUNICATE' && !isWorkflowGuestTalking) || activeStep?.type === 'CREATE_REQUEST' || activeStep?.type === 'CHOICE' || activeStep?.type === 'RECOMMEND') ? (
           <KioskDisplayPreview
             activeStep={activeStep}
@@ -3974,9 +3970,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             onSubmitFeedback={submitWorkflowStepFeedback}
           />
         ) : null}
-        onSelectSuggestion={(prompt) => {
-          handleStopTalkAndProcess(prompt, { force: true });
-        }}
         workflowTrigger={null}
         availableWorkflows={availableWorkflows}
         onStartWorkflow={startWorkflow}
@@ -4832,26 +4825,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     setActiveFacilityAd(null);
                   }}
                 />
-              )}
-
-              {/* Gợi ý dịch vụ trong bước trò chuyện của workflow */}
-              {workflowSuggestions.length > 0 && !isSpeaking && (
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 animate-fadeIn z-20 max-w-xl">
-                  {workflowSuggestions.map((promptText, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleStopTalkAndProcess(promptText, { force: true });
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-stone-900/90 hover:bg-stone-800 text-stone-200 hover:text-white border border-stone-700/80 hover:border-amber-500/80 text-xs font-medium transition-all shadow-lg cursor-pointer flex items-center gap-1.5 active:scale-95"
-                    >
-                      <Sparkles className="w-3 h-3 text-amber-400" />
-                      <span>{promptText}</span>
-                    </button>
-                  ))}
-                </div>
               )}
 
               {/* 2. Khi đang nghe (Listening): Hiển thị AudioWave và trạng thái thu âm thực tế */}

@@ -266,3 +266,99 @@ Tất cả các tầng đều được kết nối thẳng bằng **Thang máy A
 - **Dịch vụ chung khách sạn — Burger King:**
 - **Dịch vụ chung khách sạn — Villa Milk:**
 <!-- FACILITY_ADS_SYNC_END -->
+
+---
+
+<!-- GUEST_MAP_SYNC_START -->
+## 14. Sơ Đồ Tầng & Điểm Đến Chỉ Đường (Đồng Bộ Từ Admin Floor Maps & QR)
+
+> Mục này trùng khớp với bản đồ đang hiển thị trên kiosk robot và trang QR. Khi khác các mục phía trên, thông tin vị trí và chỉ đường ở MỤC NÀY là mới nhất và được ưu tiên.
+
+### Danh sách tầng
+- B2: Hầm B2 · Bãi Đỗ Xe Ô Tô
+- B1: Hầm B1 · Bãi Xe Máy
+- Ground: Tầng Trệt · Sảnh & Tiếp Tân (Tầng Trệt — vị trí Robot)
+- Tầng 2: Tầng 2 · Bếp Trung Tâm & Room Service 24/7
+- Tầng 3: Tầng 3 · Phòng Nghỉ (301-310)
+- Tầng 4: Tầng 4 · Phòng Nghỉ (401-410)
+- Tầng 5: Tầng 5 · Hồ Bơi, Spa & Gym
+- Tầng 6: Tầng 6 · Rooftop Coffee & Bar
+
+### Điểm đến & hướng dẫn chỉ đường
+#### B2 — Hầm B2 · Bãi Đỗ Xe Ô Tô
+- Bãi Đỗ Xe Ô Tô (Hầm B2) (mã bản đồ: `parking_car`) — nằm tại B2, nhóm Bãi Xe & Vận Chuyển, đi bộ khoảng 2 Phút (90m); đi thang máy lên B2.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm xuống B2. Chặng 2: Ra khỏi thang máy tại B2, đi thẳng, rẽ trái, đi tiếp là tới Bãi Đỗ Xe Ô Tô (Hầm B2).
+#### B1 — Hầm B1 · Bãi Xe Máy
+- Bãi Giữ Xe Máy (Hầm B1) (mã bản đồ: `parking_bike`) — nằm tại B1, nhóm Bãi Xe & Vận Chuyển, đi bộ khoảng 2 Phút (85m); đi thang máy lên B1.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm xuống B1. Chặng 2: Ra khỏi thang máy tại B1, đi thẳng là tới Bãi Giữ Xe Máy (Hầm B1).
+#### Ground — Tầng Trệt · Sảnh & Tiếp Tân
+- Quầy Lễ Tân (Front Desk) (mã bản đồ: `front_desk`) — nằm tại Ground, nhóm Dịch Vụ Khách Hàng, đi bộ khoảng 1 Phút (15m); ngay Tầng Trệt, đi bộ từ vị trí Robot.
+  - Đường đi: Từ vị trí Robot tại Ground, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp là tới Quầy Lễ Tân (Front Desk).
+- Nhà Vệ Sinh Sảnh (Lobby Restroom) (mã bản đồ: `restroom_ground`) — nằm tại Ground, nhóm Tiện Ích Vệ Sinh, đi bộ khoảng 1 Phút (25m); ngay Tầng Trệt, đi bộ từ vị trí Robot.
+  - Đường đi: Từ vị trí Robot tại Ground, đi thẳng, rẽ trái, đi tiếp là tới Nhà Vệ Sinh Sảnh (Lobby Restroom).
+#### Tầng 2 — Tầng 2 · Bếp Trung Tâm & Room Service 24/7
+- Bếp Trung Tâm & Room Service 24/7 (Quầy Nhận Món) (mã bản đồ: `restaurant`) — nằm tại Tầng 2, nhóm Ẩm Thực Tận Phòng, đi bộ khoảng 2 Phút (80m); đi thang máy lên Tầng 2.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 2. Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng, rẽ trái, đi tiếp là tới Bếp Trung Tâm & Room Service 24/7 (Quầy Nhận Món).
+- Nhà Vệ Sinh Tầng 2 (Restroom) (mã bản đồ: `restroom_f2`) — nằm tại Tầng 2, nhóm Tiện Ích Vệ Sinh, đi bộ khoảng 2 Phút (90m); đi thang máy lên Tầng 2.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 2. Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng, rẽ trái, đi tiếp là tới Nhà Vệ Sinh Tầng 2 (Restroom).
+#### Tầng 3 — Tầng 3 · Phòng Nghỉ (301-310)
+- Phòng Nghỉ 301 (mã bản đồ: `room_301`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2 Phút (85m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 301.
+- Phòng Nghỉ 302 (mã bản đồ: `room_302`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2 Phút (90m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 302.
+- Phòng Nghỉ 303 (mã bản đồ: `room_303`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (95m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 303.
+- Phòng Nghỉ 304 (mã bản đồ: `room_304`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (100m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 304.
+- Phòng Nghỉ 305 (mã bản đồ: `room_305`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (105m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 305.
+- Phòng Nghỉ 306 (mã bản đồ: `room_306`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (100m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 306.
+- Phòng Nghỉ 307 (mã bản đồ: `room_307`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2 Phút (95m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 307.
+- Phòng Nghỉ 308 (mã bản đồ: `room_308`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2 Phút (90m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 308.
+- Phòng Nghỉ 309 (mã bản đồ: `room_309`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2 Phút (85m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 309.
+- Phòng Nghỉ 310 (mã bản đồ: `room_310`) — nằm tại Tầng 3, nhóm Phòng Khách, đi bộ khoảng 2 Phút (85m); đi thang máy lên Tầng 3.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3. Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 310.
+#### Tầng 4 — Tầng 4 · Phòng Nghỉ (401-410)
+- Phòng Nghỉ 401 (mã bản đồ: `room_401`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (85m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 401.
+- Phòng Nghỉ 402 (mã bản đồ: `room_402`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (90m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 402.
+- Phòng Nghỉ 403 (mã bản đồ: `room_403`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 3 Phút (95m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 403.
+- Phòng Nghỉ 404 (mã bản đồ: `room_404`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 3 Phút (100m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 404.
+- Phòng Nghỉ 405 (mã bản đồ: `room_405`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 3 Phút (105m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 405.
+- Phòng Nghỉ 406 (mã bản đồ: `room_406`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 3 Phút (100m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 406.
+- Phòng Nghỉ 407 (mã bản đồ: `room_407`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (95m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 407.
+- Phòng Nghỉ 408 (mã bản đồ: `room_408`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (90m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 408.
+- Phòng Nghỉ 409 (mã bản đồ: `room_409`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (85m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 409.
+- Phòng Nghỉ 410 (mã bản đồ: `room_410`) — nằm tại Tầng 4, nhóm Phòng Khách, đi bộ khoảng 2.5 Phút (85m); đi thang máy lên Tầng 4.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4. Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 410.
+#### Tầng 5 — Tầng 5 · Hồ Bơi, Spa & Gym
+- Hồ Bơi Vô Cực (Infinity Pool) (mã bản đồ: `infinity_pool`) — nằm tại Tầng 5, nhóm Thư Giãn & Bơi Lội, đi bộ khoảng 3 Phút (115m); đi thang máy lên Tầng 5.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5. Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Hồ Bơi Vô Cực (Infinity Pool).
+- Fitness & Gym Center (mã bản đồ: `gym`) — nằm tại Tầng 5, nhóm Thể Thao & Sức Khỏe, đi bộ khoảng 3 Phút (110m); đi thang máy lên Tầng 5.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5. Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ trái, đi tiếp là tới Fitness & Gym Center.
+- Phòng Thay Đồ & Tắm (Locker Room) (mã bản đồ: `locker_room`) — nằm tại Tầng 5, nhóm Tiện Ích Hồ Bơi & Gym, đi bộ khoảng 3 Phút (110m); đi thang máy lên Tầng 5.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5. Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Phòng Thay Đồ & Tắm (Locker Room).
+- Thảo Mộc Spa & Massage (mã bản đồ: `spa`) — nằm tại Tầng 5, nhóm Chăm Sóc Sức Khỏe, đi bộ khoảng 3 Phút (105m); đi thang máy lên Tầng 5.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5. Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ phải, đi tiếp là tới Thảo Mộc Spa & Massage.
+#### Tầng 6 — Tầng 6 · Rooftop Coffee & Bar
+- Rooftop Coffee & View (mã bản đồ: `rooftop_coffee`) — nằm tại Tầng 6, nhóm Cafe Sân Thượng, đi bộ khoảng 4 Phút (130m); đi thang máy lên Tầng 6.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6. Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Rooftop Coffee & View.
+- Sky Lounge Bar (mã bản đồ: `bar`) — nằm tại Tầng 6, nhóm Đồ Uống & Rượu Vang, đi bộ khoảng 4 Phút (120m); đi thang máy lên Tầng 6.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6. Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ phải, đi tiếp là tới Sky Lounge Bar.
+- Phòng VIP Karaoke (mã bản đồ: `karaoke`) — nằm tại Tầng 6, nhóm Giải Trí Âm Nhạc, đi bộ khoảng 4 Phút (125m); đi thang máy lên Tầng 6.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6. Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ trái, đi tiếp là tới Phòng VIP Karaoke.
+- Cửa Hàng Lưu Niệm (Gift Shop) (mã bản đồ: `gift_shop`) — nằm tại Tầng 6, nhóm Mua Sắm & Quà Tặng, đi bộ khoảng 4 Phút (120m); đi thang máy lên Tầng 6.
+  - Đường đi: Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6. Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Cửa Hàng Lưu Niệm (Gift Shop).
+<!-- GUEST_MAP_SYNC_END -->

@@ -38,6 +38,13 @@ const parseDefaultPathWaypoints = (pathStr) => {
   return pts.slice(1, -1);
 };
 
+// Dấu vân tay hình học: đổi => lời chỉ đường / md / Fast-Path cần Lưu lại để cập nhật
+const routeGeometryKey = (floors, destinations) =>
+  JSON.stringify([
+    (floors || []).map((f) => [f.id, f.level, f.is_ground, f.robot_coords, f.elevator_coords, f.ground_to_elevator_waypoints]),
+    (destinations || []).map((d) => [d.id, d.name, d.floor_id, d.coords, d.waypoints, d.distance]),
+  ]);
+
 const buildInitialFloorsFromDefaults = () =>
   HOTEL_FLOORS.map((f, idx) => {
     const isGround = f.id === '3' || f.level === 'Ground';
@@ -72,14 +79,18 @@ const buildInitialDestinationsFromDefaults = () =>
     distance: d.distance || '80m',
     coords: d.coords || { x: 920, y: 580 },
     waypoints: parseDefaultPathWaypoints(d.routeTarget),
-    step1_text: d.step1Text || '',
-    step2_text: d.step2Text || '',
+    // Để trống: lời chỉ đường được backend sinh từ chính đường vẽ (auto_step*_text)
+    step1_text: '',
+    step2_text: '',
+    step1_text_en: '',
+    step2_text_en: '',
   }));
 
 export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
   const [floors, setFloors] = useState([]);
   const [destinations, setDestinations] = useState([]);
   const [hasCustomConfig, setHasCustomConfig] = useState(false);
+  const [savedGeometryKey, setSavedGeometryKey] = useState('');
   const [selectedFloorId, setSelectedFloorId] = useState('');
   const [selectedDestId, setSelectedDestId] = useState('');
   // 'destination' | 'dest_path' | 'elevator' | 'robot' | 'leg1_path'
@@ -115,6 +126,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         const sorted = [...data.floors].sort((a, b) => a.floor_number - b.floor_number);
         setFloors(sorted);
         setDestinations(data.destinations || []);
+        setSavedGeometryKey(routeGeometryKey(sorted, data.destinations || []));
         setHasCustomConfig(true);
         const ground = sorted.find((f) => f.is_ground) || sorted[0];
         setSelectedFloorId(ground.id);
@@ -124,6 +136,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         );
         setFloors(defFloors);
         setDestinations(buildInitialDestinationsFromDefaults());
+        setSavedGeometryKey('');
         setHasCustomConfig(false);
         const ground = defFloors.find((f) => f.is_ground) || defFloors[0];
         setSelectedFloorId(ground?.id || '');
@@ -350,6 +363,8 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
       waypoints: [],
       step1_text: '',
       step2_text: '',
+      step1_text_en: '',
+      step2_text_en: '',
     };
     setDestinations((prev) => [...prev, nextDest]);
     setSelectedDestId(cleanId);
@@ -371,7 +386,12 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         destinations,
       });
       setHasCustomConfig(saved.has_custom_config);
-      onShowToast('Đã lưu cấu hình Sơ đồ tầng, Đường dẫn & Tri thức AI');
+      // Nhận lại lời chỉ đường backend vừa sinh từ đường vẽ
+      const savedFloors = [...(saved.floors || [])].sort((a, b) => a.floor_number - b.floor_number);
+      setFloors(savedFloors);
+      setDestinations(saved.destinations || []);
+      setSavedGeometryKey(routeGeometryKey(savedFloors, saved.destinations || []));
+      onShowToast('Đã lưu Sơ đồ tầng, đồng bộ Knowledge Vault (RAG) & kịch bản Fast-Path chỉ đường');
     } catch (err) {
       onShowToast(err.message || 'Lưu cấu hình thất bại');
     } finally {
@@ -763,7 +783,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    accept="image/png,image/jpeg,image/webp"
                     onChange={handleUploadImage}
                     className="hidden"
                   />
@@ -1015,6 +1035,62 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                   {selectedFloor.width}x{selectedFloor.height}px
                 </span>
               </div>
+
+              {selectedDest && (
+                <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-stone-800">Lời chỉ đường · {selectedDest.name}</span>
+                    <span className="text-[10px] text-stone-500">
+                      Dùng cho giọng đọc kiosk, trang QR, Knowledge Vault (mục 14) và Fast-Path
+                    </span>
+                  </div>
+                  {routeGeometryKey(floors, destinations) !== savedGeometryKey && (
+                    <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      Đường đi / vị trí đã thay đổi. Bấm "Lưu cấu hình" để sinh lại lời chỉ đường và đồng bộ file md, RAG, Fast-Path.
+                    </div>
+                  )}
+                  {[
+                    {
+                      field: 'step1_text',
+                      auto: 'auto_step1_text',
+                      label: selectedFloor?.is_ground ? 'Đường đi (từ Robot) · Tiếng Việt' : 'Chặng 1 (Robot → Thang máy) · Tiếng Việt',
+                      hint: selectedFloor?.is_ground
+                        ? 'Sinh từ đường vẽ từ vị trí Robot tới điểm đến này trên Tầng Trệt.'
+                        : 'Dùng chung cho mọi điểm đến khác tầng: chỉ đổi khi sửa đường Robot → Thang máy ở Tầng Trệt. Đường vẽ trên tầng này đổi lời ở Chặng 2.',
+                    },
+                    { field: 'step1_text_en', auto: 'auto_step1_text_en', label: selectedFloor?.is_ground ? 'Route (from robot) · English' : 'Step 1 (Robot → Elevator) · English' },
+                    ...(selectedFloor?.is_ground ? [] : [
+                      {
+                        field: 'step2_text',
+                        auto: 'auto_step2_text',
+                        label: 'Chặng 2 (Thang máy → Điểm đến) · Tiếng Việt',
+                        hint: 'Sinh từ đường vẽ trên tầng này (Thang máy → điểm đến): thêm/bớt điểm uốn rồi bấm "Lưu cấu hình" để cập nhật.',
+                      },
+                      { field: 'step2_text_en', auto: 'auto_step2_text_en', label: 'Step 2 (Elevator → Destination) · English' },
+                    ]),
+                  ].map(({ field, auto, label, hint }) => (
+                    <div key={field} className="space-y-1">
+                      <div className="text-[11px] font-semibold text-stone-600">{label}</div>
+                      {hint && <div className="text-[10px] text-amber-700">{hint}</div>}
+                      <div className="text-[11px] text-stone-700 bg-white border border-stone-200 rounded-lg px-2.5 py-1.5">
+                        <span className="font-semibold text-emerald-700">Tự sinh từ đường vẽ: </span>
+                        {selectedDest[auto] || <span className="italic text-stone-400">bấm "Lưu cấu hình" để tạo</span>}
+                      </div>
+                      <textarea
+                        rows={2}
+                        maxLength={500}
+                        value={selectedDest[field] || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setDestinations((prev) => prev.map((d) => (d.id === selectedDest.id ? { ...d, [field]: v } : d)));
+                        }}
+                        placeholder="Để trống = dùng lời tự sinh ở trên (khuyên dùng để luôn khớp đường vẽ)"
+                        className="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-[11px] text-stone-900 focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

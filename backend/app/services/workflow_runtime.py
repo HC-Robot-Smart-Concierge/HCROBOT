@@ -33,6 +33,7 @@ CONTROL_INTERVAL_SECONDS = 1.0
 # Stop before the database's 25 s stale-owner recovery can release the robot.
 DATABASE_AUTHORIZATION_SECONDS = 20.0
 STATUS_REFRESH_SECONDS = 10.0
+STATUS_SEND_TIMEOUT_SECONDS = 2.0
 # Every teammate's backend shares the Supabase database and used to race for PENDING
 # runs. A backend without the robot's Nav2 stack won the race, started a ROS worker
 # that could not drive the robot, and the run died when its 10 s lease ran out.
@@ -102,6 +103,7 @@ class WorkflowRuntime:
         self.task = None
         self.control_task = None
         self.battery_task = None
+        self.monitor_task = None
 
     async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None, *, run_id=None, local_only=False, map_id=None):
         if not map_id and has_map_bindings(workflow.steps or []):
@@ -248,10 +250,11 @@ class WorkflowRuntime:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.control_task = asyncio.create_task(self.control_loop())
         self.battery_task = asyncio.create_task(self.battery_loop())
+        self.monitor_task = asyncio.create_task(self.monitor_loop())
         self.task = asyncio.create_task(self.loop())
 
     async def close(self):
-        tasks = [task for task in (self.task, self.control_task, self.battery_task) if task is not None]
+        tasks = [task for task in (self.task, self.control_task, self.battery_task, self.monitor_task) if task is not None]
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -333,7 +336,10 @@ class WorkflowRuntime:
         item['phase_sent'], item['status_sent_at'] = item.get('phase'), now
         try:
             from app.services.notification_manager import notification_manager
-            await notification_manager.broadcast_to_department(None, status_payload(run, item))
+            await asyncio.wait_for(
+                notification_manager.broadcast_to_department(None, status_payload(run, item)),
+                timeout=STATUS_SEND_TIMEOUT_SECONDS,
+            )
         except Exception:
             logger.exception('Cannot publish workflow run status %s', run.id)
 
@@ -347,6 +353,16 @@ class WorkflowRuntime:
                 except OSError:
                     # Failed file writes do not extend the worker's previous lease.
                     logger.exception('Cannot renew workflow control %s', run_id)
+            await asyncio.sleep(CONTROL_INTERVAL_SECONDS)
+
+    async def monitor_loop(self):
+        # Renew ownership even while the scheduler is checking localization or schedules.
+        while True:
+            for run_id in list(self.running):
+                try:
+                    await self.monitor(run_id)
+                except Exception:
+                    logger.exception('Cannot monitor workflow run %s', run_id)
             await asyncio.sleep(CONTROL_INTERVAL_SECONDS)
 
     async def battery_loop(self):
@@ -448,8 +464,6 @@ class WorkflowRuntime:
                 await db.commit()
                 if claimed.rowcount:
                     await self.launch(run)
-        for run_id in list(self.running):
-            await self.monitor(run_id)
 
     async def launch(self, run):
         request = self.directory / f'{run.id}.json'

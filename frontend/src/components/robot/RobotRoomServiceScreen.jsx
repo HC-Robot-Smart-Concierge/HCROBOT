@@ -333,6 +333,7 @@ export const RobotRoomServiceScreen = ({
   onRequestSuccess,
   onNotCheckedIn,
   onPinVerifiedSuccess = () => {},
+  onRoomSessionExpired = () => {},
   sessionId = null,
   lastVoiceTranscript = null,
   voiceReplyText = '',
@@ -552,6 +553,7 @@ export const RobotRoomServiceScreen = ({
     try {
       const res = await createRoomServiceOrder({
         room_number: roomToUse,
+        room_session_id: sessionId,
         guest_name: guestNameOverride || undefined,
         special_instructions: requestNote
           ? `[Dịch vụ phòng Room Service] ${requestNote}`
@@ -591,6 +593,13 @@ export const RobotRoomServiceScreen = ({
         });
       }
     } catch (err) {
+      if (err?.code === 'room_session_required') {
+        setIsLocalPinVerified(false);
+        onRoomSessionExpired(roomToUse);
+        setIsPinModalSelectingRoom(false);
+        setIsPinModalOpen(true);
+        return;
+      }
       setSubmitError(
         err?.message ||
           (isEn

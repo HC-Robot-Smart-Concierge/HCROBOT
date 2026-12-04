@@ -1,0 +1,26 @@
+## 3.6.1 Create Room Service Order|ORD|Food and Beverage Room Service|3.6.1|The Robot screen is open on the food menu "Danh Mục Món Ăn" (EN: "Food Categories") with available dishes, the room number is selected and the Kitchen, Room Service and Reception dashboards are open
+Open the food menu|Open the robot food menu|The screen shows "Xin mời quý khách chọn món ăn" (EN: "Please choose your dishes") and the dish categories
+Search for a dish|Type a dish name in "Tìm món ngon..."|Only matching dishes are shown and "Xóa tìm kiếm" clears the search
+Search without a result|Type a word that matches no dish|The screen shows "Không tìm thấy món ăn phù hợp" and "Vui lòng thử tìm với từ khóa khác"
+Add a dish|Click "+ Thêm" on a dish|The dish appears in the selection list with quantity 1
+Change the quantity|Click "Thêm 1 món" then "Bớt 1 món"|The quantity goes up and down and the total changes
+Remove a dish|Click "Xóa món"|The dish leaves the list and the list shows "Chưa có món nào được chọn." when empty
+Choose the delivery room|Click "Chọn số phòng";Select room 402|The line "Phục vụ tới phòng:" shows 402
+Place an order|Add dishes;Select the room;Confirm the order|The screen shows "Đặt Món Thành Công!" with "Mã đơn:" followed by the order code
+Order appears on the Kitchen dashboard|Place an order|The Kitchen dashboard shows a new order and a notification "Đơn món ăn mới #<number> - Phòng 402"
+Order appears on the Room Service dashboard|Place an order|The Room Service dashboard shows the notification "Đơn Room Service mới #<number>"
+Bill reaches Reception|Place an order|Reception shows the notification "Hóa đơn Room Service #<number> - Phòng 402" with the charge added to the room bill
+Total amount|Order 2 x a dish priced 50,000|The total shown is 100,000 and the order total is 100,000
+Second order within 10 minutes|Place an order;Place another order for the same room within 10 minutes|The screen shows "Gộp Món Thành Công!" (EN: "Order Updated!") and the dishes join the first order
+Merged order notification|Merge a second order|Kitchen shows "Đơn gộp món #<number> - Phòng 402" and Reception shows "Cập nhật hóa đơn gộp #<number> - Phòng 402"
+Same dish merged|Order Phở bò twice within 10 minutes|The existing line shows the added quantity
+Order after 10 minutes|Place an order;Wait more than 10 minutes;Place another order|A new separate order is created
+Guest name from the room|Order from a room with a checked-in guest|The order shows the guest name and phone of that room
+Room without a guest|Order from a room with no guest record|The order shows "Khách Phòng <number>" and phone "Ext <number>"
+Order a room service item|Open "Dịch Vụ Phòng";Add a service;Click "Xác Nhận Dịch Vụ Phòng"|The request is created for the Room Service department and "Ghi vào hóa đơn phòng:" shows the charge
+Free service|Request a complimentary service|The charge shows "Miễn phí"
+Request merged into an open request|Send a second service request within 10 minutes|The screen shows "Gộp Yêu Cầu Thành Công!" (EN: "Request Updated!")
+Order without a room|Try to confirm an order with no room selected|The screen shows "Chưa có phòng" and the order is not sent
+Empty order|Open the confirmation with no dish|The list shows "Chưa có món nào được chọn." and ordering is not possible
+Backend unreachable|Stop the backend;Confirm an order|An error message is shown and the selection is kept|Backend is stopped
+Return to the robot|Click "Quay lại Robot"|The Robot screen opens again

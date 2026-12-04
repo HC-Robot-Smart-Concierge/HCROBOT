@@ -1,0 +1,18 @@
+## 3.9.1 Submit Guest Rating|RAT|Guest Ratings and Feedback|3.9.1|The Robot screen shows the quick survey window after a conversation and the Concierge, Reception and Admin dashboards are open
+Open the survey|Finish a conversation with the robot|The window "Khảo sát nhanh" (EN: "Quick Survey") shows "Chấm Điểm Dịch Vụ" (EN: "Rate Our Service") with five stars
+Hint text|Open the survey|The hint "Chạm vào số sao quý khách muốn đánh giá" (EN: "Tap a star to submit your rating") is shown
+Give 5 stars|Tap the fifth star|The rating is sent at once, the window shows "Cảm Ơn Quý Khách!" (EN: "Thank You!") and closes
+Give 4 stars|Tap the fourth star|The rating is saved and no alert is sent to any dashboard
+Give 3 stars|Tap the third star|The rating is saved and an urgent alert "[CẢNH BÁO] Đánh giá tiêu cực (Phòng <room>) - 3 Sao" reaches Concierge
+Give 1 star|Tap the first star|The rating is saved and urgent alerts reach Concierge, Reception and Admin
+Alert for Reception and Admin|Give 2 stars|Reception and Admin both show "[CẢNH BÁO] Đánh giá thấp (Phòng <room>) - 2 Sao"
+Alert text|Give 2 stars with a comment|The Concierge alert shows the room, the stars and the comment and asks to open the conversation history
+Rating from the lobby kiosk|Give 3 stars without a verified room|The alert says "Kiosk Sảnh"
+Rating without a comment|Give 3 stars without a comment|The alert says "Khách không để lại ghi chú chi tiết"
+Rating is listed for Admin|Give a rating;Open the Admin ratings view|The rating, category, comment and time appear in the list
+Conversation is linked|Give a rating after a conversation|The rating is linked to that chat session in the history
+Skip the survey|Click "Bỏ qua đánh giá" (EN: "Skip feedback")|The window closes and no rating is saved
+Language of the window|Switch the window to English and Vietnamese|The title, hint and thank-you text follow the chosen language
+Save failure|Stop the backend;Tap a star|The window shows "Chưa Lưu Được Đánh Giá" (EN: "Could Not Save Rating") with "Chưa lưu được đánh giá. Vui lòng thử lại hoặc liên hệ nhân viên khách sạn."
+Alert failure does not lose the rating|Make the notification service fail;Give 1 star|The rating is still saved and the thank-you text is shown
+Rating outside 1 to 5|Send a rating of 0 or 6 to the API|The request is refused as invalid

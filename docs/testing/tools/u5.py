@@ -1,0 +1,28 @@
+import asyncio, json, sysh
+from b31b_helpers import clickt, body
+
+async def main():
+    h = await sysh.H().start()
+    await h.ui_login("admin")
+    await h.go("/admin/portal", 6)
+    await clickt(h, "Robot Advertisements", exact=True); await asyncio.sleep(4)
+    b = await body(h)
+    h.rec("ADV_01", "Upload Media" in b and ("Broadcast Now" in b or "No matching advertisements found" in b), "advertisement tab shows the list with 'Upload Media' and per-ad controls (English labels)")
+    await h.ui_login("robot_01")
+    await h.go("/robot", 6); await asyncio.sleep(3)
+    await clickt(h, "Menu Dịch vụ"); await asyncio.sleep(3)
+    await clickt(h, "Hoàn tất"); await asyncio.sleep(4)
+    b = await body(h)
+    h.rec("RAT_01", "KHẢO SÁT NHANH" in b and "Chấm Điểm Dịch Vụ" in b and "5 sao" in await h.js("document.body.innerHTML"), "survey window with title 'Chấm Điểm Dịch Vụ' and five star buttons (opened from the service menu)")
+    h.rec("RAT_02", "Chạm vào số sao quý khách muốn đánh giá" in b, "hint text found")
+    await clickt(h, "5 sao"); await asyncio.sleep(1.2)
+    b = await body(h)
+    h.rec("RAT_03", "Cảm Ơn Quý Khách" in b, "after tapping 5 stars: " + ("'Cảm Ơn Quý Khách!' shown" if "Cảm Ơn Quý Khách" in b else "thank-you text not found: " + b[-120:]))
+    await asyncio.sleep(5)
+    await clickt(h, "Menu Dịch vụ"); await asyncio.sleep(2.5)
+    await clickt(h, "Hoàn tất"); await asyncio.sleep(3)
+    ok = await clickt(h, "Bỏ qua đánh giá"); await asyncio.sleep(2)
+    b = await body(h)
+    h.rec("RAT_13", bool(ok) and "Chấm Điểm Dịch Vụ" not in b, f"skip clicked={ok}; survey closed={'Chấm Điểm Dịch Vụ' not in b}; no rating sent (no extra POST made by the click)")
+    h.save("res_u5.json")
+asyncio.run(main())

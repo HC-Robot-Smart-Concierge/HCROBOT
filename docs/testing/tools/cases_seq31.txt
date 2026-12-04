@@ -1,0 +1,64 @@
+## 3.1.1 Login|LOGIN|Staff Authentication and Profile|3.1.1|The Login page (/login) is open and the backend is running
+Open the Login page|Open the system URL;Click the staff login entry|The card "Đăng Nhập Hệ Thống" shows the fields "Tên đăng nhập (Username)" and "Mật khẩu (Password)", the button "Đăng Nhập Hệ Thống" and the button "← Trang Chủ"
+Back to the Landing page|Click "← Trang Chủ"|The Landing page opens
+Login with the Admin account|Enter the Admin username and password;Click "Đăng Nhập Hệ Thống"|The Admin Portal opens at /admin/portal|An Admin account exists
+Login with a Reception account|Enter "reception" and its password;Click "Đăng Nhập Hệ Thống"|The Reception dashboard opens at /staff/reception|A Reception account exists
+Login with a Housekeeping account|Enter "housekeeping" and its password;Click "Đăng Nhập Hệ Thống"|The room-service (Housekeeping) dashboard opens|A Housekeeping account exists
+Login with a Maintenance account|Enter "maintenance" and its password;Click "Đăng Nhập Hệ Thống"|The Maintenance dashboard opens|A Maintenance account exists
+Login with a Bell Services account|Enter "bellman" and its password;Click "Đăng Nhập Hệ Thống"|The Bell Services dashboard opens|A Bell Services account exists
+Login with a Concierge account|Enter "concierge" and its password;Click "Đăng Nhập Hệ Thống"|The Concierge dashboard opens|A Concierge account exists
+Login with a Kitchen account|Enter "kitchen" and its password;Click "Đăng Nhập Hệ Thống"|The Kitchen dashboard opens|A Kitchen account exists
+Account with an unknown department|Sign in with an account whose department matches none of the known departments|The Reception dashboard opens (BR-AUTH-02: unknown department defaults to Reception)|An account with an unknown department exists
+Login with the Robot account|Enter "robot_01" and its password;Click "Đăng Nhập Hệ Thống"|The Robot screen opens at /robot|A Robot account exists
+Username is case-insensitive and trimmed|Enter "  ADMIN " in Username;Enter the Admin password;Click "Đăng Nhập Hệ Thống"|Sign-in succeeds and the Admin Portal opens|An Admin account exists
+Department alias as username|Enter the alias "frontdesk" and the Reception password;Click "Đăng Nhập Hệ Thống"|The Reception dashboard opens|A Reception account exists
+Show and hide the password|Type a password;Click the eye button titled "Hiện mật khẩu";Click it again|The password is shown as text then masked again and the title switches to "Ẩn mật khẩu"
+Empty username|Clear Username;Enter a password;Click "Đăng Nhập Hệ Thống"|The browser stops the submit with "Please fill out this field." on Username and no request is sent|The required attribute of the field is active
+Empty password|Enter a username;Clear Password;Click "Đăng Nhập Hệ Thống"|The browser stops the submit with "Please fill out this field." on Password and no request is sent
+Wrong password|Enter a valid username and a wrong password;Click "Đăng Nhập Hệ Thống"|A red banner shows "Tên đăng nhập hoặc mật khẩu không chính xác." and the user stays on /login
+Unknown username|Enter a username that does not exist;Enter any password;Click "Đăng Nhập Hệ Thống"|A red banner shows "Tên đăng nhập hoặc mật khẩu không chính xác."
+Deactivated account|Enter the credentials of a deactivated account;Click "Đăng Nhập Hệ Thống"|A red banner shows "Tài khoản này đã bị vô hiệu hóa (xóa mềm). Vui lòng liên hệ Quản trị viên."|A deactivated account exists
+Wrong password on a deactivated account|Enter the deactivated username and a wrong password;Click "Đăng Nhập Hệ Thống"|The banner is the wrong-password message and not the deactivated message|A deactivated account exists
+Backend unreachable|Stop the backend;Enter credentials;Click "Đăng Nhập Hệ Thống"|A red banner shows "Không thể kết nối tới máy chủ xác thực. Vui lòng thử lại sau."|Backend is stopped
+Button state while signing in|Enter valid credentials;Click "Đăng Nhập Hệ Thống" and watch the button|The button reads "Đang xác thực..." and is disabled until the response arrives
+Session is kept after reload|Sign in;Reload the page|The user stays signed in and the same workspace opens|User is signed in
+Open Login while signed in|Sign in;Open the /login address|The user is redirected to their workspace|User is signed in
+Successful login is audited|Sign in as a staff user;Sign in as Admin and open Logs|A LOGIN entry with the actor, role and department exists|An Admin account exists
+Failed login is logged|Try to sign in with a wrong password;Sign in as Admin and open Logs|A LOGIN_FAILED entry for that username exists|An Admin account exists
+## 3.1.2 Logout|LOGOUT|Staff Authentication and Profile|3.1.2|A staff member is signed in on a department dashboard
+Logout from the staff sidebar|Click the logout button (tooltip "Sign Out") in the user card at the bottom of the sidebar|The session ends and the Landing page opens
+Logout from the room-service header|Open the room-service dashboard;Click the logout icon (title "Đăng Xuất" in Vietnamese, "Log Out" in English)|The session ends and the Landing page opens|A Housekeeping account is signed in
+Logout from the Admin Portal|Open the Admin Portal;Click the logout button|The session ends and the Landing page opens|An Admin account is signed in
+Protected page after logout|Logout;Press the browser Back button|The Login page is shown and the dashboard is not visible
+Local session is cleared|Logout;Check the stored session of the browser|The stored token and user (aurora_jwt_token, aurora_user_profile) are removed
+Logout with an expired session|Let the token expire;Click logout|Logout completes without an error and the Landing page opens|Session has expired
+Logout while the backend is down|Stop the backend;Click logout|The local session is cleared and the Landing page opens|Backend is stopped
+Logout is audited|Logout;Sign in as Admin and open Logs|A LOGOUT entry with the actor exists|An Admin account exists
+Logout confirmation message|Logout and watch the response of POST /api/v1/auth/logout|The response is success=true with the message "Đăng xuất tài khoản <username> thành công."
+## 3.1.3 Change Password|PWD|Staff Authentication and Profile|3.1.3|A test account is signed in on a staff dashboard (for example Reception) and the Change password form of the profile card is open
+Open the Change Password form|Click the user card at the bottom of the sidebar;Click "Change password"|The form "Security & password" shows "Current password", "New password" and "Confirm new password" and the buttons "Discard" and "Save password" (VI: "Mật khẩu hiện tại", "Mật khẩu mới", "Xác nhận mật khẩu mới", "Lưu Thay Đổi Mật Khẩu")
+Empty current password|Leave "Current password" empty;Fill the new password;Click "Save password"|The notice "Enter your current password." (VI: "Vui lòng nhập mật khẩu hiện tại!") is shown and nothing is sent
+New password of 5 characters|Enter the current password;Enter a 5-character new password and the same confirmation;Click "Save password"|The notice "The new password must contain at least 6 characters." (VI: "Mật khẩu mới phải có ít nhất 6 ký tự!") is shown and nothing is sent
+New password of 6 characters|Enter the current password;Enter a 6-character new password and the same confirmation;Click "Save password"|The notice "Password updated." (VI: "Đã cập nhật mật khẩu mới thành công!") is shown
+Confirmation does not match|Enter different new and confirm passwords;Click "Save password"|The notice "The new password and confirmation do not match." (VI: "Mật khẩu mới và xác nhận mật khẩu không trùng khớp!") is shown and nothing is sent
+Wrong current password|Enter a wrong current password;Enter a valid new password and confirmation;Click "Save password"|The notice shows the server message "Mật khẩu hiện tại không chính xác" and the password is unchanged
+Fields are cleared after success|Change the password successfully|The three password fields are empty again
+Login with the new password|Change the password;Sign out;Sign in with the new password|Sign-in succeeds
+Old password stops working|Change the password;Sign out;Sign in with the old password|The banner "Tên đăng nhập hoặc mật khẩu không chính xác." is shown
+Backend unreachable|Stop the backend;Fill the form correctly;Click "Save password"|An error notice is shown and the password is unchanged|Backend is stopped
+Discard the change|Fill the form;Click "Discard"|The form closes and the password is unchanged
+Button state while saving|Fill the form correctly;Click "Save password" and watch the button|The button reads "Saving..." (VI equivalent) and cannot be clicked twice
+## 3.1.4 Create Staff Account|ACC|Staff Authentication and Profile|3.1.4|Admin is signed in and the Staff tab of the Admin Portal is open
+Open the Add Account window|Click "Thêm Tài Khoản" (EN: "Add Account")|The window "Thêm nhân sự mới" (EN: "Add New Account") opens with HỌ VÀ TÊN, TÊN ĐĂNG NHẬP, MẬT KHẨU and BỘ PHẬN, the password 123456 and the first department selected
+Create a valid account|Enter a full name and a new username;Keep the default password;Select a department;Click "Tạo nhân sự" (EN: "Create Account")|The message "Đã tạo thành công nhân sự <name>" (EN: "Successfully created account: <name>") appears, the window closes and the new account is listed
+Empty full name|Leave HỌ VÀ TÊN empty;Enter a username;Click "Tạo nhân sự"|The browser stops the submit with "Please fill out this field." on HỌ VÀ TÊN, the window stays open and nothing is created
+Empty username|Enter a full name;Leave TÊN ĐĂNG NHẬP empty;Click "Tạo nhân sự"|The browser stops the submit with "Please fill out this field." on TÊN ĐĂNG NHẬP, the window stays open and nothing is created
+Duplicate username|Enter an existing username;Click "Tạo nhân sự"|The message starts "Lỗi khi tạo nhân sự:" and contains "đã tồn tại trong hệ thống. Vui lòng chọn tên khác."|An account with that username exists
+Username is lower-cased and spaces become underscores|Enter " New_User " as username;Click "Tạo nhân sự"|The field shows "_new_user_" and the account is created with that username
+Blank password is refused|Clear MẬT KHẨU;Click "Tạo nhân sự"|The browser stops the submit with "Please fill out this field." on MẬT KHẨU, the window stays open and nothing is created
+New account signs in on its department dashboard|Create an account in the Maintenance department;Logout;Sign in with the new account|The Maintenance dashboard opens
+New Reception account dashboard|Create an account in the Reception department;Sign in with it|The Reception dashboard opens
+Robot support option|Switch on "Tiếp nhận hỗ trợ Robot";Create the account|The account is created and marked to receive robot support calls
+Cancel the window|Fill the form;Click "Hủy"|The window closes and no account is created
+Button state while creating|Fill the form;Click "Tạo nhân sự" and watch the button|The button reads "Đang tạo..." (EN: "Creating...") until the response arrives
+Backend unreachable|Stop the backend;Fill the form;Click "Tạo nhân sự"|A message starting "Lỗi khi tạo nhân sự:" is shown and nothing is created|Backend is stopped

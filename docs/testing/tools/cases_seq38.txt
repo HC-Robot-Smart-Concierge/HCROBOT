@@ -1,0 +1,37 @@
+## 3.8.1 Request Human Support|HSR|Human Video Support and Recordings|3.8.1|The Robot screen is open, a Concierge account is signed in on the Concierge dashboard and the backend is running
+Guest asks for a person|Say "Tôi muốn nói chuyện với nhân viên"|The robot opens the video call window and shows "Connecting to support staff..." while it waits
+Request appears for Concierge|Ask for a person|The Concierge dashboard shows a new live request "CCG-<number>" with the status Pending
+Concierge is notified|Ask for a person|Concierge receives the notification "Cuộc gọi hỗ trợ mới: CCG-<number>" of type Live Assistance
+Request details|Open the new request|The request shows the location "Main Lobby Kiosk", the guest name "Hotel Guest" and the guest words as the description
+Priority|Open the new request|The request is marked with High priority
+Conversation is kept|Talk to the robot before asking for a person;Ask for a person|The earlier conversation lines are shown to Concierge as the transcript
+Support session is created|Ask for a person;Open the call history|A session "LIVE-<number>" with the status Active and the category "Live Call Support" is listed and linked to the request
+Concierge accepts|Click answer on the request|The video call opens on both screens and the request leaves the waiting state
+Request without a room|Ask for a person on the lobby kiosk without a verified room|The room shows "Main Lobby Kiosk"
+Request with a room|Verify room 402;Ask for a person|The request shows room 402 and the guest name of the room
+No Concierge answers|Ask for a person and leave the call unanswered|The robot keeps "Connecting to support staff..." until the guest ends the call
+Backend unreachable|Stop the backend;Ask for a person|The robot says it cannot connect and the call window does not open|Backend is stopped
+## 3.8.2 Video Call and Recording|VCR|Human Video Support and Recordings|3.8.2|A live request exists, Concierge and the robot guest are in the same call and the browser has camera and microphone permission
+Both sides see each other|Concierge answers the request|The guest sees "Nhân viên Concierge" (EN: "Concierge Staff") and Concierge sees "Màn hình khách" (EN: "Guest Kiosk")
+Mute the microphone|Click "Bật micro" / "Mute microphone"|The label changes between "Mic muted" and "Mic active" and the other side hears nothing while muted
+Mute the speaker|Click "Bật loa" / "Mute speaker"|The sound of the other side is muted
+Camera off and on|Click "Bật camera"|The video of that side stops and starts again
+Language choice|Open "Chọn ngôn ngữ giao tiếp"|The choices "Tiếng Việt (không dịch)" and "Tiếng Anh (tự động dịch Việt - Anh)" are shown
+Live subtitles|Speak in Vietnamese while English is chosen|The other side sees the translated subtitle and hears the spoken translation
+Joining in either order|Let the guest join first then Concierge, then repeat with the order reversed|Both sides connect in each order and the guest side starts the call
+Rejoin after a drop|Close the guest tab and open it again with the same link|The call room accepts the new connection in place of the old one
+Peer leaves|Concierge clicks "Rời khỏi cuộc gọi"|The guest sees "Cuộc gọi đã kết thúc" (EN: "Call ended") and the guest is told "Đối phương đã ngắt kết nối cuộc gọi."
+Call cannot be set up|Block the camera and microphone permission|The screen shows "Không thể thiết lập cuộc gọi" (EN: "No Device Available")
+Same call from the ticket code|Open the call with the ticket code, the request id and the session code|All three open the same call room
+LAN and Tailscale guests|Connect the guest from the hotel Wi-Fi and from Tailscale|The video connects in both cases
+Recording is accepted|End a call that was recorded|The recording is accepted at once and shows the status saving (HTTP 202) so the robot closes quickly
+Recording is saved first|End a recorded call|A temporary file appears in the recordings folder before the cloud upload starts
+Cloud upload in the background|Wait after the call|The session shows the recording as ready with a playable link and thumbnail
+Cloud storage not configured|Remove the cloud settings;End a recorded call|The video is saved locally and plays from the local link
+Cloud upload fails|Break the cloud connection;End a recorded call|The video is saved locally and the session stays playable
+Recording that is not a video|Upload a text file as the recording|The upload is refused with "Định dạng file không hợp lệ, yêu cầu file video"
+Empty recording|Upload an empty recording|The upload is refused with "File video trống không có dữ liệu"
+Recording over 100 MB|Upload a recording larger than 100 MB|The upload is refused with "File video vượt quá giới hạn 100MB"
+Request completed after the call|End a call that is linked to a request|The linked request status becomes Completed
+Subtitles saved with the recording|End a call that had subtitles|The session keeps the bilingual subtitle list
+Call times stored|End a recorded call|The session shows the start time, the end time and the duration in seconds

@@ -1,0 +1,35 @@
+## 3.5.1 Configure Workflow|WFC|Robot Workflows and Job Execution|3.5.1|Admin is signed in on the Workflow tab of the Admin Portal
+Create a workflow|Open the workflow builder;Enter a scenario name;Add at least one step;Click save|The message "Đã lưu kịch bản "<name>"" appears and the workflow is listed
+Save a draft|Enter a name;Leave a "Đi theo tuyến" step without a route;Save as draft|The message "Đã lưu bản nháp "<name>"" appears and the workflow stays switched off
+Empty workflow name|Leave the name empty;Click save|The message "Vui lòng nhập tên kịch bản workflow" is shown and nothing is saved
+Run without any step|Open a workflow with no step;Click run|The message "Thêm ít nhất một bước trước khi chạy workflow." is shown
+Activate a workflow with an unconfigured route step|Add a "Đi theo tuyến" step without a route;Switch the workflow on;Save|The workflow is saved as active while route parameters remain pending assignment on Physical Map
+Step needs configuration|Add a step that misses a setting;Try to run it|The message "Bước <n> cần cấu hình: <issues>" is shown
+Route repeat count outside 1 to 100|Enter 0 or 101 as the repeat count of a route step|The message "Số vòng của bước Đi theo tuyến phải từ 1 đến 100." is shown
+Chosen route no longer exists|Select a route;Delete the route on the Physical Map;Save|The message "Tuyến đã chọn không còn khả dụng. Chọn lại hoặc để trống để cấu hình sau trên Map." is shown
+Scheduled workflow without a schedule|Set the trigger to "Theo lịch";Switch the workflow on;Remove every schedule;Save|The save is refused with "Workflow theo lịch cần ít nhất một lịch đang bật"
+Two schedules with the same time|Add two enabled schedules with the same day, time and time zone;Save|The save is refused with "Các lịch đang bật không được trùng giờ, ngày và múi giờ"
+Schedule preview|Add a schedule;Wait for the preview|The next run times are listed after "Đang tính lịch…" and no robot command is sent
+Reserved guest scenario id|Send a workflow with an id that starts with "guest-demo-"|The save is refused with "Guest scenario IDs are reserved for the simulator."
+Edit an existing workflow|Open a saved workflow;Change its name;Save|The name is updated in the list and the update time changes
+Delete a workflow|Delete a workflow and confirm|The message "Đã xóa kịch bản "<name>"" appears and it leaves the list
+Save error|Stop the backend;Click save|The message "Lỗi khi lưu: <error>" is shown|Backend is stopped
+Send the workflow to the robot|Select execution on the robot;Click run|The message "Đã gửi workflow." appears and a run is listed|The robot is online
+Send failure|Make the robot unavailable;Click run|The message "Không gửi được workflow: <error>" is shown
+## 3.5.2 Run Scheduled Workflow|WFR|Robot Workflows and Job Execution|3.5.2|A scheduled workflow is active, runs on the robot (ROBOT mode) and the robot is online
+Workflow starts at its scheduled minute|Set a schedule for the next minute;Wait|A run is created at that minute and the robot starts moving
+Run appears in the run list|Wait for the scheduled minute|The run list shows the new run with the status PENDING then RUNNING
+Only the listed weekdays run|Set a schedule for another weekday|No run is created today
+Disabled schedule does not run|Disable the schedule item|No run is created at that time
+Inactive workflow does not run|Switch the workflow off|No run is created at the scheduled time
+Screen-mode workflow does not run|Set the workflow to screen mode|No robot run is created
+Time zone is respected|Set a schedule at 08:00 for Asia/Ho_Chi_Minh and for UTC|Each schedule starts at its own local time
+Same slot never runs twice|Keep the backend running through the scheduled minute|Only one run exists for that minute
+Robot busy at the scheduled time|Start another run;Wait for a scheduled minute|The scheduled run is listed as SKIPPED with "Robot đang bận tại giờ chạy."
+Target inside a keep-out zone|Schedule a route that ends in a keep-out zone|No run is created and the log shows "Điểm đến nằm trong vùng <zone> (KEEP_OUT)."
+Target inside a no-stop zone|Schedule a route that ends in a no-stop zone|No run is created and the log shows "Điểm đến nằm trong vùng <zone> (NO_STOP)."
+Robot differs from the config|Send a run for another robot|The request is refused with "Robot được chọn không khớp cấu hình workflow."
+Manual run while the robot is busy|Start a run;Start a second manual run|The second run is refused with "Robot đang có lượt chạy khác. Dừng hoặc chờ lượt đó hoàn tất."
+Stop a running workflow|Click stop on a running run|The run shows CANCELLING then CANCELLED and the robot stops
+Lost worker|Stop the robot worker during a run;Wait 25 seconds|The run is marked FAILED with "Bộ thực thi mất kết nối; lượt chạy không được tự tiếp tục."
+Backend restart during the minute|Restart the backend in the scheduled minute|No duplicate run is created

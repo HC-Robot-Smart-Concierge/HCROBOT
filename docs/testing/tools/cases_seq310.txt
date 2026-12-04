@@ -1,0 +1,44 @@
+## 3.10.1 View Activity Logs|LOG|Audit Logs and Advertisement Display|3.10.1|Admin is signed in and the tab "Nhật Ký Hệ Thống & Kiểm Toán" (EN: "System Logs & Audit Trail") is open
+Open the logs|Open the logs tab|The tabs "Nhật Ký Vận Hành", "Kiểm Toán Bảo Mật" and "Lịch Sử Hội Thoại AI" are shown and the newest log is at the top
+Readable login line|Sign in as a staff member;Refresh the logs|A line "Nhân viên '<name>' đã đăng nhập thành công vào hệ thống." appears
+Readable logout line|Logout;Sign in as Admin and refresh the logs|A line "Nhân viên '<name>' đã đăng xuất thành công khỏi hệ thống." appears
+Robot actions|Sign in as the robot account|The line starts with "Robot '<name>'" instead of "Nhân viên"
+Create, update and delete lines|Create, edit and delete a record|The lines say "đã tạo mới dữ liệu", "đã cập nhật dữ liệu" and "đã xóa dữ liệu khỏi hệ thống"
+Hidden session and token|Open a log that mentions a session or a token|The session shows as "Phiên làm việc" and the token as "***"
+Filter by level|Choose the levels Error and Warning|Only error and warning logs are listed
+Filter by category|Choose the category "AI"|Only AI voice logs are listed
+Filter by actor|Choose the actor type Admin|Only logs of Admin actors are listed
+Filter by department|Enter a department name|Logs that mention that name in the module, message or event type are listed
+Search|Type a word in "Tìm nội dung, tác nhân, correlation ID..."|Logs whose message, event, module, correlation id, actor or request id match the word are listed
+Filter by dates|Choose a start and an end date|Only logs between the dates are listed
+Page through the logs|Go to page 3 with 50 logs per page|The 101st to 150th logs are shown and the page count is rounded up
+Empty result|Filter for something that does not exist|The text "Không có nhật ký nào phù hợp với bộ lọc" (EN: "No logs match the selected filter") is shown
+Trace a transaction|Open a log with a correlation id|The full timeline of that transaction is listed
+Trace of an unknown id|Request a trace for an id that does not exist|The message "No logs found with correlation_id '<id>'" is shown
+Statistics|Open the statistics cards|The cards show totals for the logs
+Export|Click "Xuất CSV" and "Xuất JSON"|A CSV and a JSON file with the filtered logs are saved
+Security audit trail|Open "Kiểm Toán Bảo Mật"|Audit entries show the actor, action, resource and before and after states
+Page size limit|Ask the API for 201 logs per page|The request is refused
+## 3.10.2 Upload Advertisement|ADV|Audit Logs and Advertisement Display|3.10.2|Admin is signed in on the tab "Quản Lý Quảng Cáo & Media Robot" (EN: "Robot Media & Advertisements") and the robot screen is in standby
+Open the advertisement tab|Open the tab|The list of advertisements is shown, or "Chưa có quảng cáo nào phù hợp" (EN: "No matching advertisements found") when it is empty
+Upload an image|Click upload;Choose an image;Enter a title in "Tiêu đề quảng cáo";Confirm|The message "Successfully uploaded ad "<title>"!" (VI equivalent) appears and the advertisement is listed
+Upload a video|Choose a video file as the media type "VIDEO"|The advertisement is listed with its play duration taken from the video
+Title is trimmed|Enter a title with spaces around it|The advertisement is shown with the trimmed title
+Play duration|Enter 20 in "Thời lượng phát (giây)"|The advertisement plays for 20 seconds on the robot
+Priority order|Create two advertisements with priority 1 and 9|The robot shows the priority 9 advertisement first
+Activate after upload|Tick "Kích hoạt phát ngay sau khi tải lên"|The advertisement is active and appears on the robot
+Inactive advertisement|Leave the activate box empty|The advertisement is saved but not shown on the robot
+Target audience|Choose a gender and age group|The advertisement is shown only to matching guests, "Tất cả" means everyone
+Link to a facility|Choose a facility in "Cơ sở vật chất liên kết (Đồng bộ RAG)"|The robot can answer questions about that facility using the advertisement text
+English text|Fill the English title and description|The English knowledge file shows the English text and the Vietnamese file shows the Vietnamese text
+Knowledge refresh|Upload an advertisement for a facility;Ask the robot about it|The robot answers with the new advertisement information
+Robot idle playlist|Leave the robot in standby|The robot plays the active advertisements by priority and then newest first
+Automatic playlist only|Switch on automatic playback only|Only advertisements with automatic playback are shown
+Push to the robot|Click push on an advertisement|The message "Đã phát quảng cáo "<title>" lên màn hình Robot!" appears and the robot shows it
+Switch on or off|Toggle an advertisement|The message "Đã bật quảng cáo "<title>"" or "Đã tắt quảng cáo "<title>"" appears
+Delete an advertisement|Click "Xóa quảng cáo" and confirm|The message "Đã xóa quảng cáo "<title>"" appears and it leaves the list
+Empty file|Try to upload an empty file|The upload is refused with "Tệp tin tải lên rỗng"
+Cloud storage not configured|Remove the cloud settings;Upload an image|The file is saved locally under static uploads and still plays
+Cloud upload fails|Break the cloud connection;Upload a video|The file is saved locally and plays
+Upload error|Stop the backend;Upload an advertisement|The message "Lỗi khi tải lên..." (EN: "Upload failed: <error>") is shown and nothing is saved|Backend is stopped
+Sync failure after saving|Make the knowledge sync fail;Upload an advertisement|An error "Lỗi tải lên và lưu quảng cáo: <error>" is shown although the advertisement is already saved

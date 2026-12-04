@@ -26,7 +26,11 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { calculateFloorRoute } from '../../services/indoorNavigation/index.js';
+<<<<<<< Updated upstream
 import { buildDynamicMapData, preloadGuestMapConfig, useGuestMapConfig, localizeCustomDestination } from '../../services/guestMapApi';
+=======
+import { buildDynamicMapData, preloadGuestMapConfig, useGuestMapConfig } from '../../services/guestMapApi';
+>>>>>>> Stashed changes
 
 // Nạp sẵn sơ đồ tầng (Admin > Floor Maps & QR Wayfinding) khi kiosk khởi động
 export const preloadFloorMapLayouts = () => {
@@ -1380,6 +1384,7 @@ export const FloorMap = ({
   // Nét vẽ chuẩn theo ảnh rộng 1840px: ảnh tầng Admin tải lên nhỏ hơn thì thu nhỏ theo
   const mk = (activeFloor?.width || 1840) / 1840;
 
+<<<<<<< Updated upstream
   // Vị trí robot / thang máy Admin đặt (Floor Maps & QR); chưa cấu hình => toạ độ mặc định của bản đồ cũ
   const robotPt = (dynamicMap.isCustom && dynamicMap.groundFloor?.robot_coords) || { x: 350, y: 580 };
   const groundElevatorPt = (dynamicMap.isCustom && dynamicMap.groundFloor?.elevator_coords) || { x: 1715, y: 560 };
@@ -1431,6 +1436,12 @@ export const FloorMap = ({
   };
 
   // Link QR: token 15 phút; trang QR tự đọc sơ đồ từ /api/v1/guest-maps (IP: đã lưu > tên máy > Wi-Fi nội bộ)
+=======
+  // Chưa nạp xong cấu hình sơ đồ => chờ, không lóe bản đồ mặc định
+  const isWaitingFloorLayout = isMapConfigLoading;
+
+  // Link QR: token 15 phút, chọn Wi-Fi/Tailscale; trang QR tự đọc sơ đồ từ /api/v1/guest-maps
+>>>>>>> Stashed changes
   const qrMapUrl = useMemo(
     () => getMobileGuestMapUrl(currentDest.id, preferredHostIp),
     [currentDest.id, preferredHostIp]

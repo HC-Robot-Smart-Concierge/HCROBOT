@@ -1,10 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
+<<<<<<< Updated upstream
 import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
 import { useAuth } from '../../context/AuthContext';
 import { groundFloorEscortLookup, useRobotEscort } from '../../hooks/useRobotEscort';
 import { PhoneCall, Sparkles, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
+=======
+import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi, preloadFloorMapLayouts } from '../../components/robot/FloorMap';
+import { buildDynamicMapData, useGuestMapConfig } from '../../services/guestMapApi';
+import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Star, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
+>>>>>>> Stashed changes
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
 import { RobotFoodMenuScreen } from '../../components/robot/RobotFoodMenuScreen';
@@ -200,9 +206,28 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, []);
 
   // Giữ mã QR URL cố định để không bị giật ma trận khi đồng hồ 8s đếm ngược re-render
+<<<<<<< Updated upstream
   const qrMapUrl = useMemo(() => {
     return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp);
   }, [navigationDestinationKey, preferredQrHostIp]);
+=======
+  // Đường chặng 1 theo vị trí robot do FloorMap tính (null nếu chưa có layout Tầng Trệt / vị trí robot)
+  const qrMapUrl = useMemo(() => {
+    return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp);
+  }, [navigationDestinationKey, preferredQrHostIp]);
+
+  const { config: customMapConfig } = useGuestMapConfig();
+
+  const dynamicMapData = useMemo(
+    () => buildDynamicMapData(customMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [customMapConfig]
+  );
+
+  const allAvailableDestinations = useMemo(
+    () => ({ ...HOTEL_DESTINATIONS, ...(dynamicMapData?.destinations || {}) }),
+    [dynamicMapData]
+  );
+>>>>>>> Stashed changes
 
   const [language, setLanguage] = useState('Tiếng Việt');
   const languageRef = useRef('Tiếng Việt');

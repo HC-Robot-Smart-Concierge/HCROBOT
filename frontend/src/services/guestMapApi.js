@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 const API_BASE = '/api/v1/guest-maps';
 
+<<<<<<< Updated upstream
 // Lưu / tải ảnh / khôi phục: backend chỉ cho Admin đã đăng nhập (JWT)
 function authHeaders(extra = {}) {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('aurora_jwt_token') : null;
@@ -35,12 +36,21 @@ function publishConfig(cfg) {
   configCacheJson = json;
   configListeners.forEach((fn) => fn(cfg));
 }
+=======
+// Cấu hình đã nạp gần nhất: lần mở map sau hiện ngay (không lóe bản mặc định), vẫn nạp lại nền
+let configCache = null;
+let configInflight = null;
+>>>>>>> Stashed changes
 
 export function preloadGuestMapConfig() {
   if (configInflight) return configInflight;
   configInflight = fetchGuestMapConfig()
     .then((cfg) => {
+<<<<<<< Updated upstream
       publishConfig(cfg);
+=======
+      configCache = cfg;
+>>>>>>> Stashed changes
       return cfg;
     })
     .finally(() => {
@@ -49,15 +59,20 @@ export function preloadGuestMapConfig() {
   return configInflight;
 }
 
+<<<<<<< Updated upstream
 /**
  * Hook: { config, loading } - loading chỉ true khi chưa từng nạp được cấu hình.
  * Kiosk chạy liên tục => tự nạp lại mỗi 60s và khi màn hình hiện lại, để điểm đến Admin vừa thêm/sửa có hiệu lực ngay.
  */
+=======
+/** Hook: { config, loading } - loading chỉ true khi chưa từng nạp được cấu hình. */
+>>>>>>> Stashed changes
 export function useGuestMapConfig() {
   const [config, setConfig] = useState(() => configCache);
   const [loading, setLoading] = useState(() => !configCache);
   useEffect(() => {
     let alive = true;
+<<<<<<< Updated upstream
     let retryTimer = null;
     let attempt = 0;
     const onConfig = (cfg) => {
@@ -94,11 +109,34 @@ export function useGuestMapConfig() {
       clearInterval(interval);
       if (retryTimer) clearTimeout(retryTimer);
       document.removeEventListener('visibilitychange', onVisible);
+=======
+    let timer = null;
+    let attempt = 0;
+    const load = () => {
+      preloadGuestMapConfig()
+        .then((cfg) => {
+          if (!alive) return;
+          setConfig(cfg);
+          setLoading(false);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setLoading(false); // lỗi => dùng bản mặc định, thử lại phía sau
+          attempt += 1;
+          timer = setTimeout(load, Math.min(30000, 3000 * attempt));
+        });
+    };
+    load();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+>>>>>>> Stashed changes
     };
   }, []);
   return { config, loading };
 }
 
+<<<<<<< Updated upstream
 /** Điểm đến Admin cấu hình có tên xuất hiện trong câu nói (giống _match_custom_guest_map_poi ở backend). */
 // Câu có ý hỏi đường (so trên bản bỏ dấu để nhận cả chữ STT không dấu)
 const NAV_INTENT_RE = /(o dau|cho nao|noi nao|tang may|chi duong|dan duong|duong di|duong den|duong toi|loi di|di den|di toi|di ra|di len|dan toi|dat toi|cach di|cach den|ban do|so do|where|direction|how (?:do i|to) get|\bmap\b|take me|guide me)/;
@@ -121,6 +159,8 @@ export function matchCustomDestination(prompt, config = configCache) {
   return null;
 }
 
+=======
+>>>>>>> Stashed changes
 /**
  * Fetch custom guest floor map & wayfinding configuration.
  */
@@ -151,7 +191,11 @@ export async function saveGuestMapConfig(payload) {
       throw new Error(await readError(res, `Lưu cấu hình bản đồ thất bại (${res.status})`));
     }
     const saved = await res.json();
+<<<<<<< Updated upstream
     publishConfig(saved);
+=======
+    configCache = saved;
+>>>>>>> Stashed changes
     return saved;
   } catch (err) {
     console.error('saveGuestMapConfig error:', err);

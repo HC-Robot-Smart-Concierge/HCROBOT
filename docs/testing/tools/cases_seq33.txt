@@ -1,0 +1,17 @@
+## 3.3.1 Upload Knowledge Document|KB|Knowledge Base Management|3.3.1|Admin is signed in and the tab "Kho Tài Liệu Tri Thức" (EN: "Knowledge Vault") of the Admin Portal is open
+Open the upload area|Open the tab "Kho Tài Liệu Tri Thức"|The card "TẢI LÊN FILE TRI THỨC MARKDOWN (.MD)" shows the drop area "Kéo thả file Markdown (.md) vào đây hoặc bấm để chọn file" and the hint that only Markdown (.md) is supported
+Choose a Markdown file by browsing|Click the drop area;Select a valid .md file|The drop area shows "Đã chọn: <name> (<size> KB)" and "— Bấm để chọn file khác"
+Choose a Markdown file by drag and drop|Drag a .md file onto the drop area|The drop area shows the selected file name and size
+Upload a valid Markdown file|Select a valid .md file;Click the upload button|The message "Đã bóc tách và nạp tài liệu: <name>" (EN: "Ingested file: <name>") appears, the selection is cleared and the file appears in the source list with status "Đã đồng bộ"
+Uploaded knowledge is answered by the robot|Upload a .md file that states a new opening time;Ask the robot about that opening time|Rora answers with the opening time from the uploaded file|The robot screen is open
+Choose a file that is not Markdown|Select a .pdf or .txt file|The message "Hệ thống chỉ hỗ trợ upload file định dạng Markdown (.md)" (EN: "Only Markdown (.md) files are supported for Knowledge Vault") appears and the file is not selected
+Upload with no file selected|Click the upload button without choosing a file|The message "Kéo thả file Markdown (.md) vào đây hoặc bấm để chọn file" appears and nothing is sent
+Upload file name with capital letters in the extension|Select a file named "POOL.MD";Click the upload button|The file is accepted and ingested
+Re-upload a file with the same name|Upload "pool.md";Change its text;Upload "pool.md" again|The new text replaces the old text in the source list and in the robot answers
+Number of chunks after upload|Upload a .md file that has two headings|The source list shows 2 chunks for the file (R4 RAGFileUploadResponse.chunks_created)
+Empty Markdown file|Upload an empty .md file|The upload is accepted and the file shows 0 chunks
+File name with a path|Send an upload whose file name is "../evil.md"|The file is stored inside the knowledge vault only and nothing is written outside it
+Upload error message|Stop the backend;Select a .md file;Click the upload button|A message starting "Lỗi tải lên:" (EN: "Upload error:") is shown and the file stays selected|Backend is stopped
+Upload button state|Click the upload button and watch the screen|The button is disabled while the file is uploading
+Answer cache is refreshed|Ask the robot a question about an old fact;Upload a .md file that changes that fact;Ask again|The second answer uses the new fact and not the cached one
+Vietnamese and English files|Upload "pool_vi.md" and "pool_en.md"|Each file is listed with its own language label

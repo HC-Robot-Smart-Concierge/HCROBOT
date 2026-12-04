@@ -1,0 +1,54 @@
+## 3.4.1 Explore and Save Map|MAP|Robot Mapping and Navigation|3.4.1|Admin is signed in on the robot control and map screen (Admin Portal) and the ROS 2 runtime (WSL2) is available
+Start mapping|Click "1. Bắt Đầu Quét Map"|The screen shows "MAPPING • ĐANG QUÉT" and SLAM Toolbox and Foxglove are started
+Start self-exploration|Enter a map name;Click "Quét Full Phòng (SLAM)"|The robot starts "Robot tự hành tìm đường quét phòng" and drives itself after the sensor check and a 10-second countdown
+Second click during the start guard|Click "Quét Full Phòng (SLAM)";Click it again within 150 seconds|The second click does not restart the scan and the screen says the robot is already starting
+Stop exploration|Click "Dừng Quét Tự Hành"|The robot stops, SLAM keeps running and the map can still be saved
+Save the scanned map|Scan the area;Enter the name in "Tên bản đồ sẽ lưu";Click "2. Lưu, Khóa & Chạy Nav"|The map is saved as YAML and PGM and the message "Đã lưu và xác thực bản đồ '<name>', sẵn sàng chuyển sang Navigation." is shown
+Map name is normalised|Save a map named "Lobby 1"|The map is stored as "Lobby_1"
+Save without scan data|Start mapping;Click "2. Lưu, Khóa & Chạy Nav" before any scan data arrives|The message "Từ chối lưu vì bản đồ chưa nhận được dữ liệu tia quét nào." is shown and no map file is created
+Save while SLAM is not running|Click "2. Lưu, Khóa & Chạy Nav" before starting mapping|The message starts "SLAM Toolbox chưa chạy ở chế độ MAPPING." and nothing is saved|SLAM is not running
+Save in navigation mode|Start navigation;Click "2. Lưu, Khóa & Chạy Nav"|The message starts "Đang ở NAVIGATION" and nothing is saved|Navigation is running
+Empty map name|Leave "Tên bản đồ sẽ lưu" empty;Click save|The message "Tên bản đồ không hợp lệ." is shown
+Save a map with an existing name|Save a map named "lobby";Scan again;Save "lobby" again|The newer scan replaces the earlier files
+Saved map appears in the store|Save a map;Open "Kho Bản Đồ Đã Lưu"|The new map is listed and can be loaded with "Chọn bản đồ nạp nhanh"
+Lock and resume mapping|Click "Khóa Bản Đồ Gốc";Click "Mở Khóa Quét Map"|The map is locked ("MAPPING ĐANG TẠM DỪNG") and scanning continues after unlocking
+Reset the map|Click "Xóa Bản Đồ (Reset)"|The SLAM grid is cleared and the robot returns to (0,0)
+## 3.4.2 Endpoints and Zones|EPZ|Robot Mapping and Navigation|3.4.2|Admin is signed in on the Physical Map screen with a saved map selected
+Add an endpoint|Click "Thêm vùng hoặc điểm mốc";Place a point;Enter a name in "Đặt tên điểm mốc...";Click "Lưu tất cả điểm mốc vào CSDL"|The endpoint is saved and listed on the map
+Add a charger point|Click "Thêm trạm sạc pin";Place the point;Save|The endpoint is saved with the type CHARGER
+Add a parking point|Click "Thêm điểm đỗ chờ";Place the point;Save|The endpoint is saved with the type PARK
+Endpoint inside a keep-out zone|Draw a keep-out zone;Place an endpoint inside it;Save|The save is refused with "Tọa độ (x, y) nằm trong Khu vực cấm vào (Keep-out Zone) '<zone>'!"
+Endpoint inside a no-stop zone|Draw a no-stop zone;Place an endpoint inside it;Save|The save is refused with a message that the point lies in the No-Stop Zone and the robot may only pass through
+Endpoint inside a speed zone|Draw a speed zone;Place an endpoint inside it;Save|The endpoint is saved
+Draw a keep-out zone|Choose the keep-out zone tool;Draw a shape;Enter a name in "Đặt tên vùng...";Click "Lưu tất cả vùng vào CSDL"|The zone is saved and Nav2 will route around it
+Draw a no-stop zone|Choose the no-stop tool;Draw a shape;Save|The zone is saved and the robot may pass through but not stop
+Draw a speed zone with a valid limit|Choose the speed-limit tool;Enter 0.5 m/s;Save|The zone is saved with the limit 0.5
+Speed limit outside 0.01 to 1.00|Enter a speed limit of 1.5 for a speed zone;Save|The save is refused with "Giới hạn tốc độ phải từ 0.01 đến 1.00 m/s."
+Zone with no area|Draw a zone with width 0;Save|The save is refused with "Vùng phải có tọa độ hữu hạn và kích thước dương."
+Keep-out zone over an endpoint|Draw a keep-out zone over an existing endpoint;Save|The save is refused with "Không thể đặt vùng cấm vào '<zone>' đè lên endpoint '<name>'. Hãy xóa endpoint đó trước, rồi vẽ lại vùng."
+Delete an endpoint|Select an endpoint;Click "Xóa điểm mốc này"|The endpoint disappears from the map
+Delete a zone|Select a zone;Click "Xóa vùng này"|The zone disappears from the map
+Polygon zone editing|Select a polygon zone;Drag a vertex;Select a vertex and press Delete|The shape changes and the zone keeps at least 3 vertices
+## 3.4.3 Navigate to Endpoint|NAV|Robot Mapping and Navigation|3.4.3|Admin is signed in on the Physical Map screen, Navigation is running and the robot position is set
+Send the robot to an endpoint|Click an endpoint on the map;Click "Điều hướng robot chạy tới điểm này"|The message "Đã nhận mục tiêu (x: <x>, y: <y>)" is shown and the robot starts moving
+Target inside a keep-out zone|Pick a target inside a keep-out zone;Send the robot|The request is rejected with "Đích đến (x, y) nằm trong Khu vực cấm vào (Keep-out Zone) '<zone>'!" and the robot does not move
+Target inside a no-stop zone|Pick a target inside a no-stop zone;Send the robot|The request is rejected with a message that the point lies in the No-Stop Zone and the robot cannot end there
+Target outside the zone edge|Pick a target just outside a keep-out zone;Send the robot|The robot accepts the target and goes around the zone
+Target inside a speed zone|Pick a target inside a speed zone;Send the robot|The robot accepts the target and slows down inside the zone
+Navigation is not running|Stop Navigation;Try to send the robot|The screen shows "Chưa kết nối Nav2. Bật Nav2 với map này trước."
+Robot position not set|Open the map without setting the robot position;Try to send the robot|The screen shows "Chưa có vị trí trên map. Dùng “Chọn trên map” để đặt vị trí trước."
+Emergency stop|Send the robot;Click "Dừng khẩn cấp (Space)"|The robot stops at once
+Target outside the map|Click a point outside the map|The screen asks "Chọn điểm bên trong bản đồ."
+## 3.4.4 Update Robot Profile|PROF|Robot Mapping and Navigation|3.4.4|Admin is signed in on the Robot Management screen (tab "Hồ sơ") for robot RC-001
+Open the profile|Open Robot Management;Click the tab "Hồ sơ" (EN: "Profile")|The robot profile shows the name, model, serial number, firmware, status, battery, location, online flag, IP address and notes
+Save the profile|Change the robot name;Click save|The message "Đã cập nhật hồ sơ & trạng thái RC-001." (EN: "RC-001 profile & status saved.") is shown and the new name is listed
+Battery above 100|Enter 150 as the battery level;Save|The battery is saved as 100
+Battery below 0|Enter -5 as the battery level;Save|The battery is saved as 0
+Status is stored in capital letters|Set the status to "idle";Save|The status shows "IDLE"
+Quick status action|Use a quick action button of the robot|The message "Đã chuyển trạng thái RC-001 sang <status>." (EN: "RC-001 status updated to <status>.") is shown
+Error status alerts the Admin|Set the status to ERROR;Save|An urgent notification "[CẢNH BÁO ROBOT] RC-001 báo lỗi phần cứng / vận hành" appears for the Admin
+Offline status alerts the Admin|Set the status to OFFLINE;Save|A notification "[CẢNH BÁO KẾT NỐI] Robot RC-001 mất kết nối" appears for the Admin
+Low battery alerts the Admin|Lower the battery from 80 to 14;Save|A notification "[PIN YẾU] Robot RC-001 còn 14% pin" appears for the Admin
+Battery of exactly 15 percent|Lower the battery from 80 to 15;Save|No low-battery notification is sent
+Heartbeat time is refreshed|Save the profile;Read the last heartbeat|The last heartbeat shows the time of the save
+Save error|Stop the backend;Click save|An error message with the server error text is shown|Backend is stopped

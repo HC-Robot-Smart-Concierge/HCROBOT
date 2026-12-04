@@ -1,0 +1,67 @@
+## 3.7.1 Verify Room PIN|PIN|Guest Service Requests and Room Verification|3.7.1|The Robot screen is open and the guest asked for a service that needs room verification (the PIN window is shown)
+Choose the room|Click "Chọn Số Phòng Lưu Trú";Select room 402|The room 402 is selected and the PIN entry follows (rooms 301–310 are on "Floor 3" and 401–410 on "Floor 4")
+No room selected|Try to continue without choosing a room|The message "Quý khách vui lòng chọn số phòng lưu trú trên màn hình ạ." (EN: "Please select your room number on the screen.") is shown
+Enter the correct PIN|Select room 402;Enter its four-digit PIN|The guest is verified and the requested service continues
+Verify room with NFC card|Tap the room NFC card at the kiosk|The guest is verified by NFC without entering a PIN
+Wrong PIN|Enter a wrong PIN|The message "Mã PIN phòng không chính xác. Quý khách vui lòng thử lại sau." (EN: "Incorrect room PIN. Please try again.") is shown
+Fifth wrong PIN|Enter a wrong PIN five times|The message "Quý khách đã nhập sai mã PIN 5 lần. Hệ thống tạm khóa 1 phút. Quý khách vui lòng thử lại sau." is shown
+Entry while locked|After the lock enter the right PIN within 1 minute|The message "Quý khách đã nhập sai mã PIN 5 lần. Hệ thống tạm khóa 1 phút. Quý khách vui lòng thử lại sau (<n>s)." is shown and the PIN is not accepted
+Entry after the lock|Wait 1 minute after the lock;Enter the right PIN|The guest is verified
+One wrong PIN after the lock ends|Wait 1 minute after the lock;Enter one wrong PIN|The message "Mã PIN phòng không chính xác. Quý khách vui lòng thử lại sau." is shown and the room is not locked again
+Room number typed as PIN|Enter the room number "402" as the PIN|The PIN is refused with "Mã PIN phòng không chính xác. Quý khách vui lòng thử lại sau."
+Room not checked in|Select a room that has not checked in;Enter any PIN|The message "Dạ phòng 402 chưa làm thủ tục nhận phòng. Quý khách vui lòng đến quầy Lễ tân trước khi yêu cầu dịch vụ ạ." appears and the robot offers "Chỉ đường đến Quầy Lễ Tân" (EN: "Directions to Reception")
+Forgot the PIN|Click "Quên mã PIN?"|The text "Quên Mã PIN Phòng?" (EN: "Forgot Your Room PIN?") explains that the robot cannot reset it and the guest should contact reception, and "Quay lại nhập mã PIN" returns to the entry
+Verified session is remembered|Verify once;Ask for another service in the same conversation|The robot does not ask for the PIN again for that room
+Maintenance request after verification|Report a fault;Verify the room|A repair ticket is created and the screen says "Xác thực phòng 402 thành công! Yêu cầu đã được chuyển tới bộ phận liên quan."
+Repeated fault report|Report the same fault twice|The second report is answered as a duplicate and no new ticket is created
+Housekeeping request after verification|Ask for towels;Verify the room|A Room Service ticket "RS-<number>" is created
+Verification only|Verify without asking for a service|The message "Xác thực phòng 402 thành công!" is shown and no ticket is created
+## 3.7.2 Create Service Request|SRQ|Guest Service Requests and Room Verification|3.7.2|The guest is verified on the Robot screen and the Room Service and Reception dashboards are open
+Ask the robot for towels|Say "Cho tôi 2 khăn tắm";Verify the room|A Room Service request is created and the robot confirms it
+Room Service is notified|Create a request|Room Service shows the notification "Yêu cầu Phục vụ phòng mới #RS-<number>"
+Request details|Open the new request|The title, room 402, description and guest name "Hotel Guest" (or the guest of the room) are shown
+Request is Pending|Open the new request|The status is "Pending" and the progress is 0
+Wake-up call request|Ask the robot for a wake-up call at 6 am|A Reception request "WU-<number>" is created and Reception shows "Yêu cầu lễ tân · WU-<number>"
+Reception request|Ask the robot for a late check-out|A Reception request "REC-<number>" is created and Reception shows "Yêu cầu lễ tân mới: REC-<number>"
+Guest name from the room|Create a Reception request from room 402|The request shows the guest name and phone of room 402
+Request without a room|Create a Reception request at the lobby desk|The room shows "Lobby Desk"
+Request while the backend is down|Stop the backend;Send a request|The robot says it cannot send the request and no ticket exists|Backend is stopped
+## 3.7.3 Confirm Service Request|CNF|Guest Service Requests and Room Verification|3.7.3|A staff member is signed in on a department dashboard that lists a Pending request
+Accept a request|Open the request;Click accept|The status changes to "In Progress" and the progress shows 50
+Complete a request|Open the request;Click complete|The status changes to "Completed" and the progress shows 100
+Return to pending|Set the status back to "Pending"|The progress is 0 and the assignee is cleared
+Assign staff|Choose a staff member;Save|The request shows that staff member and is linked to the account
+Add a note|Type a note;Save|The note replaces the request description
+Reject with a reason|Set the status to "Rejected" and enter a reason|The reason is saved as the reject reason
+Room service order follows the request|Complete a room service request|The linked order shows "Completed" with progress 100 and the same note
+Kitchen order ready|Set a food order to "Ready"|Room Service shows "Bếp đã làm xong món #<code>!"
+Kitchen order sent to the kitchen|Set a food order to "Sent to kitchen"|Kitchen shows "Đơn Room Service #<code> chuyển Bếp"
+Completed order is not notified twice|Complete a completed food order again|No second notification is sent
+Update shows on every dashboard|Change a status|Every open dashboard shows the new status without reload
+Unknown request|Open a request that was deleted;Change its status|The message "Không tìm thấy yêu cầu #<code>" is shown
+## 3.7.4 Book Taxi|TXB|Guest Service Requests and Room Verification|3.7.4|The Robot screen is open on the taxi window and the Taxi and Concierge dashboards are open
+Choose how to book|Open the taxi window|The screen offers "1. Tự gọi hãng taxi" (EN: "1. Call a taxi directly") and "2. Nhờ nhân viên đặt xe" (EN: "2. Ask staff to arrange")
+Call a partner directly|Choose "1. Tự gọi hãng taxi"|The list "Danh Bạ Taxi Uy Tín" shows partner hotlines
+Choose a vehicle|Choose "Chọn loại xe mong muốn"|The options "4-Seater Sedan", "7-Seater SUV" and "16-Seater Van" are shown
+Ask staff to arrange|Choose "2. Nhờ nhân viên đặt xe";Enter the passengers or note;Click "Gửi yêu cầu"|The robot says "Em đã gửi yêu cầu cho nhân viên đặt xe giúp. Nhân viên sẽ liên hệ theo thông tin phòng của quý khách ạ." and the screen shows "Bộ phận điều phối xe sảnh đã nhận được yêu cầu"
+Taxi assistance reaches Concierge|Send the request for a checked-in room|Concierge shows "Yêu cầu Đặt xe mới #TX-<number>" titled "Nhờ đặt xe: Phòng <room>"
+Trip booking reaches Taxi|Book a trip to the airport with time, guests and vehicle|Taxi shows "Yêu cầu Đặt xe mới #TX-<number>" with the description lines "Điểm đến", "Thời gian đón", "Số lượng khách" and "Loại xe"
+Room not checked in|Ask for taxi assistance from a room that has not checked in|The request is refused with "Room must be checked in before requesting taxi assistance"
+Trip without a destination|Send a trip booking with no destination|The request is refused with "A destination is required for a trip booking"
+Passengers outside 1 to 100|Enter 0 or 101 passengers|The request is refused
+Send error|Stop the backend;Click "Gửi yêu cầu"|The message "Chưa gửi được yêu cầu. Quý khách vui lòng thử lại." (EN: "Could not send your request. Please try again.") is shown|Backend is stopped
+Voice send|Say the request instead of tapping|The robot sends it and answers in the same language
+Window closes by itself|Wait after the request is sent|The window closes after 45 seconds or when the guest says it is done ("Hoàn tất")
+## 3.7.5 Confirm Taxi Booking|TXC|Guest Service Requests and Room Verification|3.7.5|A Concierge or Taxi staff member is signed in on the taxi dashboard and a taxi request is Pending
+Start calling|Open the request;Click the call button|The status becomes "Calling" and the progress shows 50
+Complete the booking|Click complete|The status becomes "Completed" and the progress shows 100
+Vietnamese status words|Use the status "thành công"|The request shows "Completed"
+Cancel the request|Click cancel|The status becomes "Cancelled"
+Return to pending|Set the status to "Pending"|The progress is 0
+Driver and plate|Enter the driver name and the licence plate;Save|The request shows the driver and plate
+Note on the request|Enter a note;Save|The note is added to the description after "Ghi chú:"
+Arrangement made by Concierge|Enter the taxi company, driver phone, pickup time and vehicle;Save|The arrangement is saved with the name of the staff member and the time
+Blank arrangement fields|Leave the arrangement fields blank;Save|No arrangement is saved
+Clear a driver|Save an arrangement with the driver left blank|The driver is removed
+Unknown taxi request|Open a request that was deleted;Change its status|The message "Không tìm thấy yêu cầu đặt xe Taxi" is shown
+Dashboard counters|Change statuses|The counters for pending, calling and completed requests follow the changes

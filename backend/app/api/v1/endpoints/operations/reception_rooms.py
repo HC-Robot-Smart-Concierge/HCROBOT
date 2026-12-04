@@ -281,6 +281,8 @@ async def verify_room_pin(
     is_nfc_matched = bool(room_tag and norm_input == room_tag)
 
     if not (is_pin_matched or is_nfc_matched):
+        if payload.session_id:
+            session_manager.discard_unverified_room(payload.session_id, room.room_number)
         attempt_info["count"] = attempt_info.get("count", 0) + 1
         if attempt_info["count"] >= PIN_LOCKOUT_MAX_ATTEMPTS:
             attempt_info["locked_until"] = now_ts + PIN_LOCKOUT_DURATION_SEC

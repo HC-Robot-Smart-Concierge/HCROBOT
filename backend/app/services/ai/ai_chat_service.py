@@ -57,14 +57,8 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     """
     sid = request.session_id or "default_session"
 
-    # Cập nhật số phòng nếu truyền trực tiếp hoặc bóc tách từ câu nói
+    # Chỉ bóc tách số phòng từ câu nói hiện tại (KHÔNG tự lưu dính vào phiên nếu chưa xác thực PIN/NFC)
     extracted_from_prompt = extract_room_number(request.prompt)
-    if request.room_number and is_valid_hotel_room(request.room_number):
-        session_manager.set_room_number(sid, request.room_number)
-    elif extracted_from_prompt and is_valid_hotel_room(extracted_from_prompt):
-        session_manager.set_room_number(sid, extracted_from_prompt)
-
-    current_room = session_manager.get_room_number(sid)
     history = session_manager.get_history(sid)
     cur_lang_name, cur_lang_code = select_turn_language(
         request.prompt, request.language,
@@ -75,8 +69,24 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     information = await guest_information_reply(request, sid, cur_lang_name, cur_lang_code)
     if information:
         return information
-    await session_manager.validate_room_session(db, sid)
-    current_room = session_manager.get_room_number(sid)
+    verified_room = await session_manager.validate_room_session(db, sid)
+    session_manager.clear_unverified_room(sid)
+    pending_intent_cur = session_manager.get_pending_intent(sid)
+    pending_wakeup_room = (
+        pending_intent_cur.get("room_number")
+        if (pending_intent_cur and pending_intent_cur.get("waiting_for_wakeup_time"))
+        else None
+    )
+    if extracted_from_prompt and is_valid_hotel_room(extracted_from_prompt):
+        current_room = extracted_from_prompt
+    elif request.room_number and is_valid_hotel_room(request.room_number):
+        current_room = str(request.room_number).strip()
+    elif verified_room and is_valid_hotel_room(verified_room):
+        current_room = verified_room
+    elif pending_wakeup_room and is_valid_hotel_room(pending_wakeup_room):
+        current_room = pending_wakeup_room
+    else:
+        current_room = None
     knowledge_revision = get_knowledge_revision()
 
     # 0. REDIS CLOUD FAST AI CACHE CHECK (< 5ms)
@@ -151,7 +161,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             lang_code=lang_code,
             action=act,
             session_id=sid,
-            current_room_number=(current_room if is_valid_hotel_room(current_room) else None),
+            current_room_number=(verified_room if is_valid_hotel_room(verified_room) else None),
             destination_key=dest_key,
             trigger_video_call=False,
             ticket_created=False,
@@ -204,7 +214,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             lang_code=cur_lang_code,
             action="conversation",
             session_id=sid,
-            current_room_number=(current_room if is_valid_hotel_room(current_room) else None),
+            current_room_number=(verified_room if is_valid_hotel_room(verified_room) else None),
             destination_key=None,
             trigger_video_call=False,
             ticket_created=False,
@@ -240,11 +250,16 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     if act == "switch_language":
         session_manager.set_language(sid, detected_lang)
 
-    # Cập nhật số phòng mới nhất từ kết quả Graph hoặc Session Manager
-    updated_room = graph_result.get("room_number") or session_manager.get_room_number(sid)
-    if updated_room and is_valid_hotel_room(updated_room):
-        session_manager.set_room_number(sid, updated_room)
-        current_room = updated_room
+    # Không lưu số phòng chưa xác thực PIN/NFC sang các lượt sau; chỉ giữ số phòng đã xác thực trong phiên
+    session_manager.clear_unverified_room(sid)
+    verified_room = session_manager.get_authenticated_room(sid)
+    graph_room = graph_result.get("room_number")
+    if graph_room and is_valid_hotel_room(graph_room):
+        current_room = graph_room
+    elif "room_number" in graph_result and graph_room is None:
+        current_room = None
+    else:
+        current_room = verified_room
 
     # Xử lý Intent phân loại tác vụ dịch vụ / cuộc gọi
     act = graph_result.get("action")
@@ -252,7 +267,17 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     is_video_call = bool(graph_result.get("trigger_video_call") or act == "concierge")
     missing_room = bool(graph_result.get("missing_room_number", False))
     require_pin = bool(graph_result.get("require_room_pin", False))
-    target_room = graph_result.get("target_room_number") or current_room
+    raw_target_room = graph_result.get("target_room_number")
+    if raw_target_room and is_valid_hotel_room(raw_target_room):
+        target_room = str(raw_target_room).strip()
+    elif require_pin and current_room and is_valid_hotel_room(current_room):
+        target_room = current_room
+    elif "target_room_number" in graph_result and raw_target_room is None:
+        target_room = None
+    elif verified_room and is_valid_hotel_room(verified_room):
+        target_room = verified_room
+    else:
+        target_room = None
     pending_act = graph_result.get("pending_service_action") or (act if require_pin or missing_room else None)
     pending_items = graph_result.get("pending_service_items") or items
     status_q_type = graph_result.get("status_query_type")
@@ -321,7 +346,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     suggested = get_dynamic_suggested_prompts(
         prompt=request.prompt,
         reply=reply,
-        action=act,
+        action=act or "conversation",
         destination_key=destination_key,
         lang_code=lang_code,
         age_group=request.age_group,
@@ -367,7 +392,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         lang_code=lang_code,
         action=act,
         session_id=sid,
-        current_room_number=(current_room if is_valid_hotel_room(current_room) else None),
+        current_room_number=(verified_room if is_valid_hotel_room(verified_room) else None),
         missing_room_number=missing_room,
         trigger_video_call=is_video_call,
         support_session_id=support_session_id,

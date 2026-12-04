@@ -205,8 +205,8 @@ async def create_taxi_request(
     room = None
     if resolved_room:
         room = (await db.execute(select(Room).where(Room.room_number == resolved_room))).scalar_one_or_none()
-    if assistance and (room is None or (room.status or "").upper() != "OCCUPIED"):
-        raise HTTPException(status_code=400, detail="Room must be checked in before requesting taxi assistance")
+    if (assistance or resolved_room) and (room is None or (room.status or "").upper() != "OCCUPIED"):
+        raise HTTPException(status_code=400, detail="Room must be checked in before requesting taxi service")
     ticket_code = f"TX-{random.randint(10000, 99999)}"
     title = (f"Nhờ đặt xe: Phòng {resolved_room}" if assistance else
              f"Taxi: {resolved_room or req_in.pickup_location or 'Guest'} -> {destination}")

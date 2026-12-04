@@ -97,6 +97,26 @@ _SERVICE_WORDS_RE = re.compile(
     r"taxi|đặt xe|dat xe|giặt|giat|dọn phòng|don phong|khăn|khan tam|món|đồ ăn|do an|hành lý|hanh ly|sửa|hỏng|hong",
     re.IGNORECASE,
 )
+_EXPLICIT_TAXI_BOOKING_RE = re.compile(
+    r"(?:đặt|dat|gọi|goi|bắt|bat|thuê|thue|cần|can|muốn|muon|book|call|need|want|arrange|order)\s+(?:giúp\s+|dùm\s+|cho\s+(?:tôi|mình|em)\s+)?(?:một\s+|1\s+|a\s+|the\s+)?(?:xe\s+)?(?:taxi|xe\s+đưa\s+đón|xe\s+ra\s+sân\s+bay|xe\s+đi|xe\s+đến|xe\s+tới|grab|cab)"
+    r"|\b(?:taxi|đặt xe|dat xe|gọi xe|goi xe)\b.*\b(?:phòng|phong|room)\s*\d{3,4}\b"
+    r"|\b(?:phòng|phong|room)\s*\d{3,4}\b.*\b(?:đặt|dat|gọi|goi|book|call)\s+(?:xe\s+)?(?:taxi|xe)\b",
+    re.IGNORECASE,
+)
+_TAXI_PRICE_OR_TIME_FAQ_RE = re.compile(
+    r"\b(?:bao nhiêu tiền|bao nhieu tien|giá bao nhiêu|gia bao nhieu|bảng giá|bang gia|mất bao lâu|mat bao lau|mấy phút|may phut|bao xa|how much|how far|how long|fare|price|cost)\b",
+    re.IGNORECASE,
+)
+
+
+def is_explicit_taxi_booking_request(prompt: str) -> bool:
+    """Return True when the guest is asking to book/call a taxi (even with destination words like 'đến', 'Hội An', 'bãi biển')."""
+    text = (prompt or "").strip()
+    if not text:
+        return False
+    if _TAXI_PRICE_OR_TIME_FAQ_RE.search(text):
+        return False
+    return bool(_EXPLICIT_TAXI_BOOKING_RE.search(text))
 
 
 def is_navigation_request(prompt: str) -> bool:
@@ -347,7 +367,8 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         any(k in prompt_lower_fp for k in query_status_kws_fp) or is_reject_inquiry_fp
     )
     # Bỏ qua Fast-Path nếu có pending intent, hoặc tra cứu tiến độ đơn món/dịch vụ, hoặc yêu cầu hành động dịch vụ
-    if pending_fp or is_query_status_fp or is_reject_inquiry_fp or (is_service_action and not is_asking_info_fp and (is_actionable_call or not stored_room_fp)):
+    is_taxi_booking_fp = is_explicit_taxi_booking_request(prompt)
+    if pending_fp or is_query_status_fp or is_reject_inquiry_fp or is_taxi_booking_fp or (is_service_action and not is_asking_info_fp and (is_actionable_call or not stored_room_fp)):
         if not language or language.lower() in ["auto", ""]:
             lang_name, lang_code = ollama_service.detect_language(prompt)
         else:
@@ -429,6 +450,9 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         elif action_type == "switch_language":
             session_manager.set_language(session_id, lang_name)
         logger.info(f"[Harness FastPath] Matched dynamic scenario! Fast response in <1ms for: '{prompt[:30]}...' (eye: {eye_expr}, action: {action_type})")
+        explicit_fast_room = action_payload.get("target_room_number") if isinstance(action_payload, dict) else None
+        verified_fast_room = state.get("room_number") if state.get("is_room_authenticated") else None
+        fast_room = explicit_fast_room or verified_fast_room
         return {
             "fast_path_hit": True,
             "response": reply,
@@ -442,8 +466,8 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "trigger_menu": trigger_menu,
             "advertisement": matched_ad,
             "missing_room_number": False,
-            "room_number": (action_payload.get("target_room_number") if isinstance(action_payload, dict) else None) or state.get("room_number"),
-            "target_room_number": (action_payload.get("target_room_number") if isinstance(action_payload, dict) else None) or state.get("room_number"),
+            "room_number": fast_room,
+            "target_room_number": fast_room,
         }
 
     # Fast-path cho yêu cầu mở bản đồ chung chung ("cho tôi xem bản đồ", "mở bản đồ", "map của tôi đâu") tránh timeout 4.8s LLM
@@ -517,10 +541,11 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
             "session_id": session_id,
         }
 
-    current_room = state.get("room_number") or session_manager.get_room_number(session_id)
+    # Chỉ tái sử dụng số phòng đã được xác thực PIN/NFC hoặc số phòng được nêu trong chính lượt nói này
+    pending_wakeup_room = pending.get("room_number") if (pending and pending.get("waiting_for_wakeup_time")) else None
+    current_room = state.get("room_number") or session_manager.get_authenticated_room(session_id) or pending_wakeup_room
     if extracted_room:
         current_room = extracted_room
-        session_manager.set_room_number(session_id, extracted_room)
 
     # 2. Heuristic nhận diện dịch vụ khách sạn (< 0.1ms) từ centralized constants
 
@@ -646,7 +671,9 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
     is_asking_info = any(kw in prompt_lower for kw in faq_keywords) or has_co_khong
 
     action = None
-    if not is_asking_info:
+    if is_explicit_taxi_booking_request(clean_prompt):
+        action = "taxi"
+    elif not is_asking_info:
         SERVICE_INTENT_PRIORITY = [
             "cancel_service",
             "taxi",
@@ -706,6 +733,7 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
                     "action": "wake_up",
                     "items": "",
                     "prompt": clean_prompt,
+                    "room_number": current_room,
                     "waiting_for_wakeup_time": True,
                 })
                 return {

@@ -535,7 +535,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isSpeechPending = false,
     isSpeechActive = false,
     speechRate,
-    speechError: ttsError,
     updateSpeechRate,
     viVoice,
     enVoice,
@@ -2321,7 +2320,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     // Trích xuất số phòng trực tiếp từ giọng nói (hỗ trợ cả chữ số và số nói tiếng Việt)
     const rawSpokenRoom = extractSpokenRoomNumber(query);
     const spokenRoomDetected = (rawSpokenRoom && isValidHotelRoom(rawSpokenRoom)) ? rawSpokenRoom : null;
-    const effectiveRoomNumber = spokenRoomDetected || (isValidHotelRoom(authenticatedRoom) ? authenticatedRoom : (isValidHotelRoom(activeRoomNumber) ? activeRoomNumber : null));
+    // Chỉ gửi số phòng khách vừa nói hoặc số phòng đã xác thực PIN/NFC — KHÔNG gửi số phòng chưa xác thực còn sót lại
+    const effectiveRoomNumber = spokenRoomDetected || (isValidHotelRoom(authenticatedRoom) ? authenticatedRoom : null);
 
     // SINGLE SOURCE OF TRUTH: Không mở Modal UI trước khi Backend phản hồi để tránh tranh chấp Regex
     // Backend (concierge_graph / scenario_service) sẽ phân loại ý định chính xác và trả về trigger_menu hoặc action.
@@ -2518,13 +2518,23 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           chatRes.audio_base64 = null; // Re-synthesize cleanly with the appended follow-up question
         }
 
-        const updatedRoom =
-          (isValidHotelRoom(chatRes.target_room_number) ? chatRes.target_room_number : null) ||
-          (isValidHotelRoom(chatRes.room_number) ? chatRes.room_number : null) ||
-          (isValidHotelRoom(chatRes.current_room_number) ? chatRes.current_room_number : null) ||
-          spokenRoomDetected;
-        if (updatedRoom) {
+        const isNotCheckedInReply =
+          chatRes.destination_key === 'front_desk' &&
+          !chatRes.require_room_pin &&
+          !chatRes.room_number &&
+          !chatRes.target_room_number;
+        const updatedRoom = isNotCheckedInReply
+          ? null
+          : (isValidHotelRoom(chatRes.target_room_number) ? chatRes.target_room_number : null) ||
+            (isValidHotelRoom(chatRes.room_number) ? chatRes.room_number : null) ||
+            (isValidHotelRoom(chatRes.current_room_number) ? chatRes.current_room_number : null) ||
+            spokenRoomDetected;
+        if (isNotCheckedInReply) {
+          setActiveRoomNumber(authenticatedRoom || null);
+        } else if (updatedRoom) {
           setActiveRoomNumber(updatedRoom);
+        } else if (!authenticatedRoom) {
+          setActiveRoomNumber(null);
         }
         const isStatusAction = chatRes.action === 'query_order_status';
         const isAskRoomQuestion = chatRes.missing_room_number || /ở phòng bao nhiêu|xin số phòng|cho rora biết mình đang ở phòng|room number so i can check/i.test(replyText);
@@ -3323,11 +3333,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const notCheckedInMsg = isEn
       ? `Room ${info?.roomNumber || ''} is not checked in. Please visit reception before requesting services.`
       : `Dạ phòng ${info?.roomNumber || ''} chưa làm thủ tục nhận phòng. Quý khách vui lòng liên hệ lễ tân trước khi yêu cầu dịch vụ ạ.`;
+    isPinModalOpenRef.current = false;
+    setIsPinModalOpen(false);
+    setIsFoodMenuOpen(false);
+    setIsRoomServiceMenuOpen(false);
+    setIsMaintenanceMenuOpen(false);
+    setIsBellmanMenuOpen(false);
+    setTaxiFlowStage(null);
+    // Không bao giờ giữ phiên phòng chưa check-in; chỉ giữ lại phòng đã xác thực PIN trước đó (nếu có)
+    setActiveRoomNumber(authenticatedRoom || null);
     setAiResponseText(notCheckedInMsg);
     setNavigationDestinationKey(info?.destination_key || 'front_desk');
     setCurrentState('RT-05');
     speak(notCheckedInMsg, isEn ? 'en-US' : 'vi-VN');
-  }, [language, speak]);
+  }, [authenticatedRoom, language, setTaxiFlowStage, speak]);
 
   const handleForgotPinFallback = useCallback((info) => {
     isPinModalOpenRef.current = false;
@@ -3625,6 +3644,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onClose={() => {
           setIsFoodMenuOpen(false);
           setIsRoomServiceMenuOpen(false);
+          setActiveRoomNumber(authenticatedRoom || null);
         }}
         onRoomChange={(room) => {
           setActiveRoomNumber(room);
@@ -3674,7 +3694,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             setAuthenticatedRoom(null);
           }
         }}
-        onClose={() => setIsMaintenanceMenuOpen(false)}
+        onClose={() => {
+          setIsMaintenanceMenuOpen(false);
+          setActiveRoomNumber(authenticatedRoom || null);
+        }}
         onRequestSuccess={(req) => {
           recordConversationActivity('REQUEST_SENT');
           markRoomServiceCompleted(req?.room_number || req?.location || authenticatedRoom);
@@ -3717,7 +3740,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             setAuthenticatedRoom(null);
           }
         }}
-        onClose={() => setIsBellmanMenuOpen(false)}
+        onClose={() => {
+          setIsBellmanMenuOpen(false);
+          setActiveRoomNumber(authenticatedRoom || null);
+        }}
         onRequestSuccess={(req) => {
           recordConversationActivity('REQUEST_SENT');
           markRoomServiceCompleted(req?.room_number || req?.location || authenticatedRoom);
@@ -3754,6 +3780,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onClose={() => {
           setIsRoomServiceMenuOpen(false);
           setIsFoodMenuOpen(false);
+          setActiveRoomNumber(authenticatedRoom || null);
         }}
         onRoomChange={(room) => {
           setActiveRoomNumber(room);
@@ -3940,7 +3967,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       )}
 
       <MobileRobotScreen
-        activeRoomNumber={activeRoomNumber}
+        activeRoomNumber={authenticatedRoom}
         guestEmotion={guestEmotion}
         eyeExpression={activeEyeExpression}
         aiResponseText={aiResponseText}
@@ -3965,7 +3992,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onStopSpeaking={handleStopSpeaking}
         onToggleAutoListen={() => setIsAutoListen((value) => !value)}
         onToggleLanguage={toggleLanguage}
-        speechError={ttsError || speechError}
+        speechError={speechError}
         transcript={transcript}
         volumeLevel={volumeLevel}
         serviceSuggestions={workflowSuggestions}
@@ -4058,6 +4085,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           stopSpeaking();
           stopListening();
           resetTranscript();
+          setActiveRoomNumber(authenticatedRoom || null);
           setIsFoodMenuOpen(true);
           setIsRoomServiceMenuOpen(false);
           setIsMaintenanceMenuOpen(false);
@@ -4075,6 +4103,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           stopSpeaking();
           stopListening();
           resetTranscript();
+          setActiveRoomNumber(authenticatedRoom || null);
           setIsRoomServiceMenuOpen(true);
           setIsFoodMenuOpen(false);
           setIsMaintenanceMenuOpen(false);
@@ -4092,6 +4121,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           stopSpeaking();
           stopListening();
           resetTranscript();
+          setActiveRoomNumber(authenticatedRoom || null);
           setIsBellmanMenuOpen(true);
           setIsMaintenanceMenuOpen(false);
           setIsFoodMenuOpen(false);
@@ -4109,6 +4139,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           stopSpeaking();
           stopListening();
           resetTranscript();
+          setActiveRoomNumber(authenticatedRoom || null);
           setIsMaintenanceMenuOpen(true);
           setIsFoodMenuOpen(false);
           setIsRoomServiceMenuOpen(false);
@@ -4190,17 +4221,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         {/* Top-Right Controls: Phòng hiện tại, Thoát phiên, Ngôn ngữ & Menu Dịch Vụ */}
         <div className="absolute top-5 right-5 z-40 flex items-center gap-2.5">
-          {/* Active Room Session & Nút Thoát phiên cho Desktop */}
-          {activeRoomNumber && (
+          {/* Active Room Session & Nút Thoát phiên cho Desktop (chỉ hiển thị khi phòng đã xác thực PIN/NFC) */}
+          {authenticatedRoom && (
             <div className="flex items-center gap-2 bg-stone-900/85 backdrop-blur-md px-3 py-1.5 rounded-full border border-stone-700/80 shadow-lg animate-fadeIn">
               <span className="flex items-center gap-1.5 text-xs font-mono font-bold text-stone-200">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                {language === 'English' ? `Room ${activeRoomNumber}` : `Phòng ${activeRoomNumber}`}
+                {language === 'English' ? `Room ${authenticatedRoom}` : `Phòng ${authenticatedRoom}`}
               </span>
               <button
                 type="button"
                 onClick={handleManualResetSession}
-                title={language === 'English' ? `Exit session for room ${activeRoomNumber}` : `Thoát phiên phòng ${activeRoomNumber}`}
+                title={language === 'English' ? `Exit session for room ${authenticatedRoom}` : `Thoát phiên phòng ${authenticatedRoom}`}
                 className="h-6 px-2.5 rounded-full bg-rose-950/70 hover:bg-rose-900 text-rose-200 hover:text-white border border-rose-800/60 text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 touch-manipulation"
                 aria-label={language === 'English' ? 'Exit session' : 'Thoát phiên'}
               >
@@ -4341,6 +4372,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     stopSpeaking();
                     stopListening();
                     resetTranscript();
+                    setActiveRoomNumber(authenticatedRoom || null);
                     setIsFoodMenuOpen(true);
                     setIsRoomServiceMenuOpen(false);
                     setIsMaintenanceMenuOpen(false);
@@ -4372,6 +4404,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     stopSpeaking();
                     stopListening();
                     resetTranscript();
+                    setActiveRoomNumber(authenticatedRoom || null);
                     setIsRoomServiceMenuOpen(true);
                     setIsFoodMenuOpen(false);
                     setIsMaintenanceMenuOpen(false);
@@ -4403,6 +4436,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     stopSpeaking();
                     stopListening();
                     resetTranscript();
+                    setActiveRoomNumber(authenticatedRoom || null);
                     setIsBellmanMenuOpen(true);
                     setIsMaintenanceMenuOpen(false);
                     setIsFoodMenuOpen(false);
@@ -4433,6 +4467,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     stopSpeaking();
                     stopListening();
                     resetTranscript();
+                    setActiveRoomNumber(authenticatedRoom || null);
                     setIsMaintenanceMenuOpen(true);
                     setIsFoodMenuOpen(false);
                     setIsRoomServiceMenuOpen(false);
@@ -4937,12 +4972,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         </main>
 
         {/* 3. Bottom Dev State Switcher (Chỉ là các hình tròn nhỏ màu xám/trung tính đại diện cho State, không chữ) */}
-        {ttsError && (
-          <div role="alert" className="absolute bottom-16 left-1/2 -translate-x-1/2 z-[70] max-w-[90%] rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 shadow">
-            {ttsError}
-          </div>
-        )}
-
         <footer className={`absolute bottom-4 left-1/2 -translate-x-1/2 bg-stone-900/80 px-3.5 py-2 rounded-full flex items-center gap-3 shadow-2xl backdrop-blur-md border border-stone-800/80 z-10 transition-all duration-300 ${aiResponseText || isSpeaking ? 'opacity-0 pointer-events-none' : 'opacity-20 hover:opacity-100'
           }`}>
           {[
@@ -5159,7 +5188,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             language,
             'neutral',
             sessionId,
-            authenticatedRoom || activeRoomNumber || null
+            authenticatedRoom || null
           );
           const reply = chatRes?.response || facility.knowledge?.summary || '';
           if (reply) {
@@ -5210,6 +5239,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onClose={(reason) => {
           if (reason === 'manual') {
             stopSpeaking();
+            setActiveRoomNumber(authenticatedRoom || null);
           }
           isPinModalOpenRef.current = false;
           setIsPinModalOpen(false);

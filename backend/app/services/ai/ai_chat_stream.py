@@ -137,11 +137,6 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
     try:
         sid = request.session_id or "default_session"
         extracted_from_prompt = extract_room_number(request.prompt)
-        if request.room_number:
-            session_manager.set_room_number(sid, request.room_number)
-        elif extracted_from_prompt:
-            session_manager.set_room_number(sid, extracted_from_prompt)
-        current_room = session_manager.get_room_number(sid)
         history = session_manager.get_history(sid)
         turn_name, turn_code = select_turn_language(request.prompt, request.language, request.preferred_language or session_manager.get_language(sid))
         request = request.model_copy(update={"language": turn_name})
@@ -158,8 +153,24 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             yield f"data: {json.dumps(result, ensure_ascii=False)}\n\n"
             return
         async with AsyncSessionLocal() as db:
-            await session_manager.validate_room_session(db, sid)
-        current_room = session_manager.get_room_number(sid)
+            verified_room = await session_manager.validate_room_session(db, sid)
+        session_manager.clear_unverified_room(sid)
+        pending_intent_cur = session_manager.get_pending_intent(sid)
+        pending_wakeup_room = (
+            pending_intent_cur.get("room_number")
+            if (pending_intent_cur and pending_intent_cur.get("waiting_for_wakeup_time"))
+            else None
+        )
+        if extracted_from_prompt and is_valid_hotel_room(extracted_from_prompt):
+            current_room = extracted_from_prompt
+        elif request.room_number and is_valid_hotel_room(request.room_number):
+            current_room = str(request.room_number).strip()
+        elif verified_room and is_valid_hotel_room(verified_room):
+            current_room = verified_room
+        elif pending_wakeup_room and is_valid_hotel_room(pending_wakeup_room):
+            current_room = pending_wakeup_room
+        else:
+            current_room = None
 
         # 1. KIỂM TRA HARNESS: MEGA FAST-PATH (< 1ms)
         # Bỏ qua Fast-Path tĩnh nếu câu hỏi mang tính yêu cầu dịch vụ / đồ dùng buồng phòng
@@ -220,7 +231,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "event": "done",
                 "full_text": reply,
                 "lang_code": lang_code,
-                "room_number": current_room,
+                "room_number": verified_room if is_valid_hotel_room(verified_room) else None,
                 "action": act_type or "fast_path",
                 "destination_key": dest_key,
                 "suggested_prompts": suggested,
@@ -242,7 +253,6 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
         if category == "service":
             effective_room = router_state.get("room_number") or current_room
             if effective_room and is_valid_hotel_room(effective_room):
-                session_manager.set_room_number(sid, effective_room)
                 current_room = effective_room
 
             fsm_state = await service_fsm_node({
@@ -313,8 +323,13 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             session_manager.add_turn(sid, "user", request.prompt, language=final_lang_code)
             session_manager.add_turn(sid, "assistant", fsm_reply, language=final_lang_code, intent_action=fsm_action)
 
+            session_manager.clear_unverified_room(sid)
+            verified_room = session_manager.get_authenticated_room(sid)
             response_room = fsm_state.get("room_number")
-            valid_response_room = response_room if is_valid_hotel_room(response_room) else (current_room if is_valid_hotel_room(current_room) else None)
+            valid_response_room = (
+                response_room if is_valid_hotel_room(response_room)
+                else (verified_room if is_valid_hotel_room(verified_room) else None)
+            )
             done_payload = {
                 "event": "done",
                 "full_text": fsm_reply,
@@ -328,6 +343,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "missing_room_number": missing_room,
                 "waiting_for_wakeup_time": waiting_wakeup_time,
                 "action": fsm_action,
+                "destination_key": fsm_state.get("destination_key"),
                 "trigger_menu": fsm_state.get("trigger_menu"),
                 "trigger_video_call": is_call,
             }

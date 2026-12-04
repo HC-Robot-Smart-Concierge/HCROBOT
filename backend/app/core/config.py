@@ -25,7 +25,8 @@ class Settings(BaseSettings):
     # LLM Engine Configuration ('gemini' or 'ollama')
     LLM_PROVIDER: str = "groq"
     GEMINI_API_KEY: Optional[str] = None
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_API_KEYS: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite"
 
     # Ollama Configuration (Llama / Qwen local)
     # Ollama Configuration (Default for all team members)
@@ -36,6 +37,8 @@ class Settings(BaseSettings):
 
     # Groq Cloud AI Configuration (Optional: Only active when configured)
     GROQ_API_KEY: Optional[str] = None
+    GROQ_API_KEY_FALLBACK: Optional[str] = None
+    GROQ_API_KEYS: Optional[str] = None
     GROQ_MODEL: str = "qwen/qwen3.8-27b"
 
     # Free Edge TTS: no API key or billing configuration is required.
@@ -75,20 +78,43 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    @staticmethod
+    def _parse_api_keys(*raw_sources: Optional[str]) -> list[str]:
+        """Gom và loại bỏ trùng lặp các API key phân cách bằng dấu phẩy/chấm phẩy/xuống dòng."""
+        keys: list[str] = []
+        for raw in raw_sources:
+            if not raw:
+                continue
+            for part in str(raw).replace(";", ",").replace("\n", ",").split(","):
+                cleaned = part.strip()
+                if cleaned and cleaned not in keys:
+                    keys.append(cleaned)
+        return keys
+
+    @property
+    def gemini_api_keys(self) -> list[str]:
+        """Trả về danh sách Gemini API key đã loại bỏ trùng lặp theo thứ tự ưu tiên."""
+        return self._parse_api_keys(self.GEMINI_API_KEY, self.GEMINI_API_KEYS)
+
     @property
     def is_gemini_active(self) -> bool:
         """Kiểm tra xem Gemini có đang được kích hoạt và có API key hay không."""
-        return self.LLM_PROVIDER.lower() == "gemini" and bool(self.GEMINI_API_KEY)
+        return self.LLM_PROVIDER.lower() == "gemini" and bool(self.gemini_api_keys)
+
+    @property
+    def groq_api_keys(self) -> list[str]:
+        """Trả về danh sách Groq API key đã loại bỏ trùng lặp theo đúng thứ tự ưu tiên."""
+        return self._parse_api_keys(self.GROQ_API_KEY, self.GROQ_API_KEY_FALLBACK, self.GROQ_API_KEYS)
 
     @property
     def is_groq_active(self) -> bool:
         """Kiểm tra xem Groq Cloud có đang được cấu hình API key hay không."""
-        return bool(self.GROQ_API_KEY)
+        return bool(self.groq_api_keys)
 
     @property
     def active_llm_model(self) -> str:
         """Trả về tên model đang ưu tiên thực tế (Groq -> Gemini -> Ollama)."""
-        if self.GROQ_API_KEY:
+        if self.groq_api_keys:
             return self.GROQ_MODEL
         if self.is_gemini_active:
             return self.GEMINI_MODEL

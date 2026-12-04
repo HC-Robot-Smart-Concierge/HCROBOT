@@ -36,7 +36,7 @@ import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview'
 import { fetchWorkflows } from '../../services/workflowApi';
 import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
-import { useSpeechRecognition, getSemanticSilenceDebounce } from '../../hooks/useSpeechRecognition';
+import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations } from '../../services/aiApi';
 import { playEarcon } from '../../utils/audioFeedback';
@@ -541,7 +541,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     enVoice,
     updateVoiceSettings,
   } = useSpeechSynthesis();
-  const speak = (...args) => batteryScreenRef.current ? Promise.resolve() : speakMessage(...args);
+  const stopListeningRef = useRef(null);
+  const speak = (...args) => {
+    if (batteryScreenRef.current) return Promise.resolve();
+    if (isMobileLoudspeakerDevice()) {
+      stopListeningRef.current?.({ releaseMicrophone: true });
+    }
+    return speakMessage(...args);
+  };
   const stopSpeaking = useCallback(() => {
     if (!batteryScreenRef.current) cancelSpeech();
   }, [cancelSpeech]);
@@ -566,6 +573,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   } = useSpeechRecognition({
     isSpeaking: Boolean(isSpeaking || isSpeechPending || isSpeechActive),
   }) || {};
+  stopListeningRef.current = stopListening;
   const startListening = useCallback((...args) => {
     if (!batteryScreenRef.current) return listenForGuest?.(...args);
   }, [listenForGuest]);

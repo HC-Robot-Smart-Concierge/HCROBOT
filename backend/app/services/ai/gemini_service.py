@@ -1,6 +1,7 @@
 """Google Gemini AI service with Groq Cloud fallback for chat, streaming, and intent extraction."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -35,25 +36,55 @@ class GeminiService:
 
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
-        self.model = settings.GEMINI_MODEL or "gemini-2.5-flash"
+        self.model = settings.GEMINI_MODEL or "gemini-3.1-flash-lite"
+        self._key_cooldown_until: Dict[str, float] = {}
+        self._dead_models: set[str] = set()
         self.fallback_models = [
             self.model,
-            "gemini-2.5-flash",
+            "gemini-3.1-flash-lite",
             "gemini-flash-lite-latest",
-            "gemini-flash-latest",
+            "gemini-3-flash-preview",
         ]
         seen = set()
         self.candidate_models = [m for m in self.fallback_models if not (m in seen or seen.add(m))]
 
+    @staticmethod
+    def _key_id(api_key: str) -> str:
+        return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:10]
+
+    @property
+    def api_keys(self) -> List[str]:
+        return settings._parse_api_keys(self.api_key, settings.GEMINI_API_KEY, settings.GEMINI_API_KEYS)
+
     @property
     def current_api_key(self) -> str:
-        return self.api_key or settings.GEMINI_API_KEY or ""
+        keys = self.api_keys
+        return keys[0] if keys else ""
+
+    def _active_keys(self) -> List[str]:
+        now = time.time()
+        return [
+            k for k in self.api_keys
+            if self._key_cooldown_until.get(self._key_id(k), 0.0) <= now
+        ]
+
+    def _candidate_attempts(self) -> List[Tuple[str, str]]:
+        keys = self._active_keys()
+        return [
+            (key, model)
+            for model in self.candidate_models
+            if model not in self._dead_models
+            for key in keys
+        ]
+
+    def _mark_key_cooldown(self, api_key: str, seconds: float = 300.0) -> None:
+        self._key_cooldown_until[self._key_id(api_key)] = time.time() + seconds
 
     @property
     def is_configured(self) -> bool:
         if time.time() < getattr(self, "_quota_exhausted_until", 0):
             return False
-        return bool(self.current_api_key.strip())
+        return bool(self._active_keys())
 
     @staticmethod
     def detect_language(text: str) -> Tuple[str, str]:
@@ -129,7 +160,7 @@ class GeminiService:
         messages = build_openai_messages(system_prompt, prompt, chat_history, sanitize_user=False)
         return await call_groq_chat(
             messages,
-            api_key=settings.GROQ_API_KEY or "",
+            api_key=settings.groq_api_keys,
             model=settings.GROQ_MODEL,
             json_mode=json_mode,
             max_tokens=max_tokens,
@@ -148,7 +179,7 @@ class GeminiService:
         messages = build_openai_messages(system_prompt, prompt, chat_history, sanitize_user=False)
         async for token in stream_groq_chat(
             messages,
-            api_key=settings.GROQ_API_KEY or "",
+            api_key=settings.groq_api_keys,
             model=settings.GROQ_MODEL,
             max_tokens=max_tokens,
             log_prefix="[Groq Stream Fallback]",
@@ -209,18 +240,22 @@ class GeminiService:
         )
 
         has_yielded = False
-        for model in self.candidate_models:
-            stream_url = f"{GEMINI_API_BASE}/models/{model}:streamGenerateContent?alt=sse&key={self.current_api_key}"
+        for api_key, model in self._candidate_attempts():
+            if model in self._dead_models:
+                continue
+            stream_url = f"{GEMINI_API_BASE}/models/{model}:streamGenerateContent?alt=sse&key={api_key}"
             model_payload = self._payload_for_model(payload, model)
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(connect=3.0, read=10.0, write=3.0, pool=3.0)) as client:
                     async with client.stream("POST", stream_url, json=model_payload, headers={"Content-Type": "application/json"}) as resp:
                         if resp.status_code != 200:
                             err_text = await resp.aread()
-                            if resp.status_code == 429:
-                                self._quota_exhausted_until = time.time() + 300
+                            if resp.status_code == 404:
+                                self._dead_models.add(model)
+                            elif resp.status_code in (401, 403, 429):
+                                self._mark_key_cooldown(api_key, 300.0)
                             logger.warning(
-                                f"[GeminiService] Model '{model}' stream status {resp.status_code}: "
+                                f"[GeminiService] Model '{model}' (key={self._key_id(api_key)[:6]}) stream status {resp.status_code}: "
                                 f"{err_text.decode('utf-8', errors='ignore')[:150]}"
                             )
                             continue
@@ -283,8 +318,10 @@ class GeminiService:
             prompt, rag_context, language, emotion, chat_history, stored_room_number, age_group, gender
         )
 
-        for model in self.candidate_models:
-            url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={self.current_api_key}"
+        for api_key, model in self._candidate_attempts():
+            if model in self._dead_models:
+                continue
+            url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={api_key}"
             model_payload = self._payload_for_model(payload, model)
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(connect=3.0, read=5.0, write=3.0, pool=3.0)) as client:
@@ -292,7 +329,7 @@ class GeminiService:
                     if resp.status_code == 200:
                         candidates = resp.json().get("candidates", [])
                         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
-                        if parts:
+                        if parts and parts[0].get("text"):
                             reply = parts[0].get("text", "").strip()
                             if lang_code != "zh-CN":
                                 reply = re.sub(r"[\u4e00-\u9fff\u3400-\u4dbf]+", "", reply).strip()
@@ -300,10 +337,13 @@ class GeminiService:
                             final_lang_name, final_lang_code = resolve_reply_language(reply, lang_code, self.detect_language)
                             return reply, final_lang_name, final_lang_code
                     else:
-                        if resp.status_code == 429:
-                            self._quota_exhausted_until = time.time() + 300
+                        if resp.status_code == 404:
+                            self._dead_models.add(model)
+                            logger.warning(f"[GeminiService] Model '{model}' status 404, skipping model: {resp.text[:120]}")
+                        elif resp.status_code in (401, 403, 429):
+                            self._mark_key_cooldown(api_key, 300.0)
                             logger.warning(
-                                f"[GeminiService] Model '{model}' status 429 (Quota Exhausted). Cooldown active for 5m: {resp.text[:120]}"
+                                f"[GeminiService] Model '{model}' (key={self._key_id(api_key)[:6]}) status {resp.status_code}. Cooldown active for 5m: {resp.text[:120]}"
                             )
                         else:
                             logger.warning(f"[GeminiService] Model '{model}' status {resp.status_code}: {resp.text[:150]}")
@@ -382,8 +422,10 @@ class GeminiService:
         )
         payload = self._format_gemini_payload(prompt=user_speech, system_prompt=system_prompt, json_mode=True)
 
-        for model in self.candidate_models:
-            url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={self.current_api_key}"
+        for api_key, model in self._candidate_attempts():
+            if model in self._dead_models:
+                continue
+            url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={api_key}"
             model_payload = self._payload_for_model(payload, model)
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(connect=3.0, read=5.0, write=3.0, pool=3.0)) as client:
@@ -394,6 +436,10 @@ class GeminiService:
                         if extracted_room_regex and not parsed_json.get("room_number"):
                             parsed_json["room_number"] = extracted_room_regex
                         return parsed_json
+                    if resp.status_code == 404:
+                        self._dead_models.add(model)
+                    elif resp.status_code in (401, 403, 429):
+                        self._mark_key_cooldown(api_key, 300.0)
             except Exception as e:
                 logger.warning(f"[GeminiService Intent] Error with model '{model}': {e}")
 

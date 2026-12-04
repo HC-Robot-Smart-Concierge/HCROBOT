@@ -1,11 +1,12 @@
 """Shared bilingual language detection, Concierge system prompt assembly, and Groq API helpers."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
 import time
-from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
+from typing import Any, AsyncGenerator, Dict, List, Optional, Sequence, Tuple, Union
 
 import httpx
 
@@ -222,18 +223,72 @@ def build_openai_messages(
 
 
 _GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
-_GROQ_FALLBACK_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
-_GROQ_MODEL_COOLDOWN_UNTIL: Dict[str, float] = {}
+_GROQ_FALLBACK_MODELS = (
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+)
+_GROQ_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, str], float] = {}
+_GROQ_KEY_COOLDOWN_UNTIL: Dict[str, float] = {}
+
+
+def _groq_key_id(api_key: str) -> str:
+    """Return a non-secret fingerprint for tracking per-key rate-limit cooldowns."""
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:10]
+
+
+def _normalize_groq_keys(api_key: Union[str, Sequence[str], None]) -> List[str]:
+    """Normalize a single key, comma-separated string, or sequence into unique keys."""
+    if not api_key:
+        return []
+    raw_items = [api_key] if isinstance(api_key, str) else list(api_key)
+    keys: List[str] = []
+    for item in raw_items:
+        if not item:
+            continue
+        for part in str(item).replace(";", ",").replace("\n", ",").split(","):
+            cleaned = part.strip()
+            if cleaned and cleaned not in keys:
+                keys.append(cleaned)
+    return keys
 
 
 def _groq_candidate_models(primary: Optional[str]) -> List[str]:
-    """Return ordered active Groq models, skipping models currently in 429 cooldown."""
-    now = time.time()
+    """Return ordered unique Groq models starting from primary."""
     ordered: List[str] = []
     for candidate in (primary or "qwen/qwen3.8-27b", *_GROQ_FALLBACK_MODELS):
-        if candidate and candidate not in ordered and _GROQ_MODEL_COOLDOWN_UNTIL.get(candidate, 0.0) <= now:
+        if candidate and candidate not in ordered:
             ordered.append(candidate)
     return ordered
+
+
+def _groq_candidate_attempts(
+    api_key: Union[str, Sequence[str], None], primary: Optional[str]
+) -> List[Tuple[str, str]]:
+    """Return ordered (api_key, model_name) pairs skipping cooled-down keys/models."""
+    now = time.time()
+    keys = _normalize_groq_keys(api_key)
+    models = _groq_candidate_models(primary)
+    attempts: List[Tuple[str, str]] = []
+    for model_name in models:
+        for key in keys:
+            kid = _groq_key_id(key)
+            if _GROQ_KEY_COOLDOWN_UNTIL.get(kid, 0.0) > now:
+                continue
+            if _GROQ_MODEL_COOLDOWN_UNTIL.get((kid, model_name), 0.0) > now:
+                continue
+            attempts.append((key, model_name))
+    return attempts
+
+
+def _groq_headers(api_key: str, *, stream: bool = False) -> Dict[str, str]:
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "User-Agent": "curl/8.0.1",
+    }
+    if stream:
+        headers["Accept"] = "text/event-stream"
+    return headers
 
 
 def _build_groq_payload(
@@ -263,9 +318,9 @@ def _build_groq_payload(
 
 
 def _handle_groq_429(
-    model_name: str, headers: httpx.Headers, log_prefix: str
+    api_key: str, model_name: str, headers: httpx.Headers, log_prefix: str
 ) -> Optional[float]:
-    """Record cooldown on TPD/long 429s; return brief wait seconds only for short transient limits."""
+    """Record per-(key, model) cooldown on 429s; return brief wait seconds only for short limits."""
     should_retry = headers.get("x-should-retry", "").strip().lower()
     raw_retry = headers.get("retry-after")
     retry_sec: Optional[float] = None
@@ -275,12 +330,13 @@ def _handle_groq_429(
         except ValueError:
             retry_sec = None
 
+    kid = _groq_key_id(api_key)
     if should_retry == "false" or (retry_sec is not None and retry_sec > 1.8):
         cooldown = min(retry_sec if retry_sec is not None else 120.0, 300.0)
-        _GROQ_MODEL_COOLDOWN_UNTIL[model_name] = time.time() + cooldown
+        _GROQ_MODEL_COOLDOWN_UNTIL[(kid, model_name)] = time.time() + cooldown
         logger.warning(
-            f"{log_prefix} Model '{model_name}' rate limited (retry-after={raw_retry}, x-should-retry={should_retry or 'unset'}); "
-            f"cooling down {cooldown:.0f}s and switching model immediately."
+            f"{log_prefix} Model '{model_name}' (key={kid[:6]}) rate limited (retry-after={raw_retry}, x-should-retry={should_retry or 'unset'}); "
+            f"cooling down {cooldown:.0f}s and switching key/model immediately."
         )
         return None
 
@@ -290,30 +346,27 @@ def _handle_groq_429(
 async def call_groq_chat(
     messages: List[Dict[str, str]],
     *,
-    api_key: str,
+    api_key: Union[str, Sequence[str]],
     model: Optional[str],
     json_mode: bool = False,
     max_tokens: int = 150,
     log_prefix: str = "[Groq API]",
 ) -> Optional[str]:
-    """Call Groq chat completions with fast SLA-safe 429 cooldown and automatic model failover."""
-    if not api_key:
-        return None
-    candidates = _groq_candidate_models(model)
-    if not candidates:
-        logger.warning(f"{log_prefix} All Groq models are in rate-limit cooldown, skipping to next tier.")
+    """Call Groq chat completions with fast SLA-safe 429 cooldown and automatic key/model failover."""
+    attempts = _groq_candidate_attempts(api_key, model)
+    if not attempts:
+        logger.warning(f"{log_prefix} All Groq keys/models are in rate-limit cooldown, skipping to next tier.")
         return None
 
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "User-Agent": "curl/8.0.1",
-    }
     timeout = httpx.Timeout(connect=2.5, read=3.0, write=2.5, pool=2.5)
 
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            for candidate in candidates:
+            for key, candidate in attempts:
+                kid = _groq_key_id(key)
+                if _GROQ_KEY_COOLDOWN_UNTIL.get(kid, 0.0) > time.time():
+                    continue
+                headers = _groq_headers(key)
                 payload = _build_groq_payload(candidate, messages, max_tokens=max_tokens, json_mode=json_mode)
                 for attempt in range(2):
                     res = await client.post(_GROQ_CHAT_URL, headers=headers, json=payload)
@@ -321,16 +374,20 @@ async def call_groq_chat(
                         content = (res.json()["choices"][0]["message"].get("content") or "").strip()
                         if content:
                             return content
-                        logger.warning(f"{log_prefix} Model '{candidate}' returned empty content, trying next model...")
+                        logger.warning(f"{log_prefix} Model '{candidate}' returned empty content, trying next...")
                         break
                     if res.status_code == 429:
-                        wait_sec = _handle_groq_429(candidate, res.headers, log_prefix)
-                        if wait_sec is None or attempt == 1 or len(candidates) > 1:
+                        wait_sec = _handle_groq_429(key, candidate, res.headers, log_prefix)
+                        if wait_sec is None or attempt == 1 or len(attempts) > 1:
                             if wait_sec is not None:
-                                _GROQ_MODEL_COOLDOWN_UNTIL[candidate] = time.time() + 15.0
+                                _GROQ_MODEL_COOLDOWN_UNTIL[(kid, candidate)] = time.time() + 15.0
                             break
                         await asyncio.sleep(wait_sec)
                         continue
+                    if res.status_code in (401, 403):
+                        _GROQ_KEY_COOLDOWN_UNTIL[kid] = time.time() + 300.0
+                        logger.warning(f"{log_prefix} Key {kid[:6]} unauthorized ({res.status_code}), cooling down key 300s.")
+                        break
                     logger.warning(f"{log_prefix} Warning ({candidate}) status={res.status_code}: {res.text[:120]}")
                     break
     except Exception as e:
@@ -341,35 +398,35 @@ async def call_groq_chat(
 async def stream_groq_chat(
     messages: List[Dict[str, str]],
     *,
-    api_key: str,
+    api_key: Union[str, Sequence[str]],
     model: Optional[str],
     max_tokens: int = 150,
     log_prefix: str = "[Groq Stream]",
     raise_on_error: bool = True,
 ) -> AsyncGenerator[str, None]:
-    """Stream tokens from Groq chat completions SSE endpoint with instant 429 failover."""
-    if not api_key:
-        return
-    candidates = _groq_candidate_models(model)
-    if not candidates:
-        logger.warning(f"{log_prefix} All Groq models are in rate-limit cooldown, skipping to next tier.")
+    """Stream tokens from Groq chat completions SSE endpoint with instant key/model 429 failover."""
+    attempts = _groq_candidate_attempts(api_key, model)
+    if not attempts:
+        logger.warning(f"{log_prefix} All Groq keys/models are in rate-limit cooldown, skipping to next tier.")
         return
 
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "Accept": "text/event-stream",
-        "User-Agent": "curl/8.0.1",
-    }
     timeout = httpx.Timeout(connect=2.5, read=8.0, write=2.5, pool=2.5)
 
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            for candidate in candidates:
+            for key, candidate in attempts:
+                kid = _groq_key_id(key)
+                if _GROQ_KEY_COOLDOWN_UNTIL.get(kid, 0.0) > time.time():
+                    continue
+                headers = _groq_headers(key, stream=True)
                 payload = _build_groq_payload(candidate, messages, max_tokens=max_tokens, stream=True)
                 async with client.stream("POST", _GROQ_CHAT_URL, headers=headers, json=payload) as response:
                     if response.status_code == 429:
-                        _handle_groq_429(candidate, response.headers, log_prefix)
+                        _handle_groq_429(key, candidate, response.headers, log_prefix)
+                        continue
+                    if response.status_code in (401, 403):
+                        _GROQ_KEY_COOLDOWN_UNTIL[kid] = time.time() + 300.0
+                        logger.warning(f"{log_prefix} Key {kid[:6]} unauthorized ({response.status_code}), cooling down key 300s.")
                         continue
                     if response.status_code != 200:
                         err_text = await response.aread()

@@ -150,11 +150,16 @@ async def test_checkin_verification_and_checkout_invalidate_only_live_room_bindi
             verified = await client.post("/rooms/verify-pin", json={**verify, "pin": "1234"})
             assert verified.status_code == 200
             assert verified.json()["verified"] is True
-            card = await client.post("/rooms/verify-nfc", json={
+            # Legacy NFC endpoint is removed; second session verifies by PIN only.
+            removed_nfc = await client.post("/rooms/verify-nfc", json={
                 "tagCode": "test-card-301", "session_id": card_session_id, "skip_ticket_creation": True,
             })
-            assert card.status_code == 200
-            assert card.json()["room_number"] == "301"
+            assert removed_nfc.status_code == 404
+            second_pin = await client.post("/rooms/verify-pin", json={
+                "room_number": "301", "pin": "1234", "session_id": card_session_id, "action": "verify_only",
+            })
+            assert second_pin.status_code == 200
+            assert second_pin.json()["room_number"] == "301"
 
             session_manager.set_room_number(session_id, "302")
             not_checked_in = await client.post("/rooms/verify-pin", json={**verify, "room_number": "302", "pin": "0000"})
@@ -351,9 +356,11 @@ async def test_unverified_room_never_leaks_into_room_service_menu_on_next_turn(r
                 "mở dịch vụ phòng phòng 301",
                 "mở dịch vụ phòng 301",
                 "tôi muốn dịch vụ phòng 301",
+                "tôi muốn massage phòng 301",
                 "mở menu đồ ăn phòng 301",
                 "mở báo hỏng phòng 301",
                 "mở hỗ trợ hành lý phòng 301",
+                "mở menu hành lý phòng 301",
             ]):
                 sid_phrase = f"session_menu_vacant_{idx}_{uuid4().hex}"
                 try:

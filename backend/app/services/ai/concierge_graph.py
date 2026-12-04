@@ -16,6 +16,7 @@ from app.services.ai.concierge_router_nodes import (
     ConciergeState,
     fast_path_node,
     intent_router_node,
+    reject_if_room_not_checked_in,
 )
 from app.services.ai.concierge_status_formatter import handle_order_status_inquiry
 from app.services.ai.constants import (
@@ -96,31 +97,12 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
     )
 
     async def _reject_if_room_not_checked_in():
-        if not current_room or is_room_auth:
-            return None
-        room_check = await query_room_order_status_db(current_room, is_en=is_en)
-        if room_check.get("is_occupied"):
-            return None
-        session_manager.discard_unverified_room(session_id, current_room)
-        session_manager.clear_pending_intent(session_id)
-        return {
-            "missing_room_number": False,
-            "room_number": None,
-            "target_room_number": None,
-            "action": "show_map",
-            "require_room_pin": False,
-            "pending_service_action": None,
-            "pending_service_items": None,
-            "trigger_menu": None,
-            "trigger_video_call": False,
-            "response": room_check.get(
-                "message",
-                "This room is not checked in yet. Please visit the Front Desk."
-                if is_en
-                else "Phòng chưa check-in. Quý khách vui lòng qua quầy lễ tân ạ.",
-            ),
-            "destination_key": room_check.get("destination_key", "front_desk"),
-        }
+        return await reject_if_room_not_checked_in(
+            session_id=session_id,
+            room_number=current_room,
+            is_room_authenticated=is_room_auth,
+            lang_code=lang_code,
+        )
 
     # Chặn tuyệt đối nếu số phòng không tồn tại trong hệ thống (trước mọi nhánh mở menu/tạo ticket)
     if action == "invalid_room" or (current_room and not is_valid_hotel_room(current_room)):

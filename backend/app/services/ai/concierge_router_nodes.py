@@ -9,6 +9,7 @@ from app.services.bell_request_service import is_bell_inquiry
 from app.services.maintenance_request_service import is_fault_report
 from app.services.ai.constants import (
     BELLMAN_MENU_TRIGGER_KEYWORDS,
+    MAINTENANCE_MENU_TRIGGER_KEYWORDS,
     SERVICE_KEYWORDS,
     contains_keyword,
     get_room_pin_prompt,
@@ -168,6 +169,66 @@ def extract_wakeup_time(text: str) -> Optional[str]:
     return None
 
 
+async def reject_if_room_not_checked_in(
+    *,
+    session_id: str,
+    room_number: Optional[str],
+    is_room_authenticated: bool,
+    lang_code: str = "vi-VN",
+    lang_name: Optional[str] = None,
+    fast_path: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """
+    Hàm kiểm tra chung duy nhất cho mọi menu (Đồ ăn, Dịch vụ phòng, Kỹ thuật, Hành lý) và mọi dịch vụ phòng:
+    Nếu có số phòng hợp lệ nhưng chưa xác thực PIN và phòng chưa check-in (status != OCCUPIED),
+    xóa phòng chưa xác thực khỏi session và trả về chỉ dẫn ra quầy Lễ tân (front_desk).
+    """
+    if not room_number or not is_valid_hotel_room(room_number):
+        return None
+    if is_room_authenticated and session_manager.is_room_authenticated(session_id, room_number):
+        return None
+
+    from app.services.ai import concierge_graph as _cg
+
+    is_en = lang_code == "en-US"
+    room_check = await _cg.query_room_order_status_db(room_number, is_en=is_en)
+    if room_check.get("is_occupied"):
+        return None
+
+    session_manager.discard_unverified_room(session_id, room_number)
+    session_manager.clear_pending_intent(session_id)
+    result: Dict[str, Any] = {
+        "missing_room_number": False,
+        "room_number": None,
+        "target_room_number": None,
+        "action": "show_map",
+        "require_room_pin": False,
+        "pending_service_action": None,
+        "pending_service_items": None,
+        "trigger_menu": None,
+        "trigger_video_call": False,
+        "response": room_check.get(
+            "message",
+            "This room is not checked in yet. Please visit the Front Desk."
+            if is_en
+            else "Phòng chưa check-in. Quý khách vui lòng qua quầy lễ tân ạ.",
+        ),
+        "destination_key": room_check.get("destination_key", "front_desk"),
+    }
+    if fast_path:
+        result.update(
+            {
+                "fast_path_hit": True,
+                "lang_name": lang_name or ("English" if is_en else "Tiếng Việt"),
+                "lang_code": lang_code,
+                "intent_category": "fast_path",
+                "eye_expression": None,
+                "advertisement": None,
+            }
+        )
+    return result
+
+
 async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
     """
     Node 1: Dynamic Fast-Path Rule Engine.
@@ -302,45 +363,6 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
     is_asking_info_fp = any(k in prompt_lower_fp for k in faq_kws_fp)
     stored_room_fp = extracted_room_fp or state.get("room_number") or session_manager.get_authenticated_room(session_id)
 
-    async def _reject_fast_path_if_room_not_checked_in(
-        room_candidate: Optional[str],
-        resp_lang_name: str,
-        resp_lang_code: str,
-    ) -> Optional[Dict[str, Any]]:
-        if not room_candidate or not is_valid_hotel_room(room_candidate):
-            return None
-        if state.get("is_room_authenticated") and session_manager.is_room_authenticated(session_id, room_candidate):
-            return None
-        from app.services.ai import concierge_graph as _cg
-        is_en_check = resp_lang_code == "en-US"
-        room_check = await _cg.query_room_order_status_db(room_candidate, is_en=is_en_check)
-        if room_check.get("is_occupied"):
-            return None
-        session_manager.discard_unverified_room(session_id, room_candidate)
-        session_manager.clear_pending_intent(session_id)
-        return {
-            "fast_path_hit": True,
-            "response": room_check.get(
-                "message",
-                "This room is not checked in yet. Please visit the Front Desk."
-                if is_en_check
-                else "Phòng chưa check-in. Quý khách vui lòng qua quầy lễ tân ạ.",
-            ),
-            "lang_name": resp_lang_name,
-            "lang_code": resp_lang_code,
-            "intent_category": "fast_path",
-            "action": "show_map",
-            "destination_key": room_check.get("destination_key", "front_desk"),
-            "eye_expression": None,
-            "trigger_video_call": False,
-            "trigger_menu": None,
-            "advertisement": None,
-            "missing_room_number": False,
-            "require_room_pin": False,
-            "room_number": None,
-            "target_room_number": None,
-        }
-
     # Lệnh mở trực tiếp Menu Dịch vụ phòng (khăn tắm, gối chăn, dọn phòng, spa, giặt ủi)
     if not is_asking_info_fp and re.search(
         r"\b(?:mở|mo|xem|hiện|hien|cho xem|đặt|dat|gọi|goi|muốn|muon|cần|can|open|show|order)\b.*\b(?:menu\s*dịch vụ|dịch vụ phòng|dich vu phong|tiện ích phòng|tien ich phong|room service)\b"
@@ -352,7 +374,14 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             if not language or language.lower() in ["auto", ""]
             else (language, "en-US" if (language.lower().startswith("en") or "english" in language.lower()) else "vi-VN")
         )
-        not_checked_in_rs = await _reject_fast_path_if_room_not_checked_in(stored_room_fp, lang_name_rs, lang_code_rs)
+        not_checked_in_rs = await reject_if_room_not_checked_in(
+            session_id=session_id,
+            room_number=stored_room_fp,
+            is_room_authenticated=bool(state.get("is_room_authenticated")),
+            lang_code=lang_code_rs,
+            lang_name=lang_name_rs,
+            fast_path=True,
+        )
         if not_checked_in_rs:
             return not_checked_in_rs
         reply_rs = (
@@ -390,6 +419,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
     )) or any(k in prompt_lower_fp for k in [
         'đặt dịch vụ', 'dat dich vu', 'dịch vụ lên phòng', 'dich vu len phong', 'thêm dịch vụ', 'them dich vu',
         'dịch vụ phòng', 'dich vu phong', 'hỗ trợ hành lý', 'ho tro hanh ly', 'mang hành lý', 'gửi hành lý',
+        'menu hành lý', 'menu hanh ly', 'menu bellman', 'danh mục hành lý', 'dịch vụ hành lý',
         'xách đồ', 'chuyển phòng', 'báo mất', 'bao mat', 'đồ thất lạc', 'do that lac', 'thất lạc', 'that lac',
         'bị mất', 'bi mat', 'mất đồ', 'mat do', 'mất ví', 'mat vi', 'mất túi', 'mat tui', 'mất điện thoại',
         'quên đồ', 'quen do', 'để quên', 'de quen', 'bỏ quên', 'bo quen', 'rơi đồ', 'roi do', 'làm rơi',
@@ -496,7 +526,14 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         verified_fast_room = state.get("room_number") if state.get("is_room_authenticated") else None
         fast_room = explicit_fast_room or (extracted_room_fp if trigger_menu else None) or verified_fast_room
         if trigger_menu in ("food_menu", "room_service", "maintenance", "bellman"):
-            not_checked_in_menu = await _reject_fast_path_if_room_not_checked_in(fast_room, lang_name, lang_code)
+            not_checked_in_menu = await reject_if_room_not_checked_in(
+                session_id=session_id,
+                room_number=fast_room,
+                is_room_authenticated=bool(state.get("is_room_authenticated")),
+                lang_code=lang_code,
+                lang_name=lang_name,
+                fast_path=True,
+            )
             if not_checked_in_menu:
                 return not_checked_in_menu
             dest_key = None
@@ -588,7 +625,7 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
             "session_id": session_id,
         }
 
-    # Chỉ tái sử dụng số phòng đã được xác thực PIN/NFC hoặc số phòng được nêu trong chính lượt nói này
+    # Chỉ tái sử dụng số phòng đã được xác thực PIN hoặc số phòng được nêu trong chính lượt nói này
     pending_wakeup_room = pending.get("room_number") if (pending and pending.get("waiting_for_wakeup_time")) else None
     current_room = state.get("room_number") or session_manager.get_authenticated_room(session_id) or pending_wakeup_room
     if extracted_room:
@@ -742,9 +779,15 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
         # food/amenity words such as "nước" also match.
         if action in (None, "room_service", "housekeeping") and is_fault_report(clean_prompt):
             action = "maintenance"
-    # "menu hành lý" contains the FAQ word "menu" but asks for the Bellman menu.
+    # "menu hành lý" / "menu đồ ăn" / "menu kỹ thuật" contain the FAQ word "menu" but explicitly ask to open a service menu.
     if not action and any(k in prompt_lower for k in BELLMAN_MENU_TRIGGER_KEYWORDS):
         action = "bellman"
+    elif not action and any(k in prompt_lower for k in MAINTENANCE_MENU_TRIGGER_KEYWORDS):
+        action = "maintenance"
+    elif not action and any(k in prompt_lower for k in (
+        "menu đồ ăn", "menu do an", "menu món", "menu mon", "menu ẩm thực", "thực đơn món", "food menu", "dining menu",
+    )):
+        action = "room_service"
 
     items_text = clean_prompt
     if pending and pending.get("waiting_for_wakeup_time") and not action:

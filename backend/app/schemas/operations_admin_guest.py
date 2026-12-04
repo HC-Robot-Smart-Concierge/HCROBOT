@@ -172,39 +172,23 @@ class TaxiDashboardResponse(BaseModel):
 
 
 # ---------------------------------------------------------
-# Room PIN / NFC Verification & Check-in Schemas
+# Room PIN Verification & Check-in Schemas
 # ---------------------------------------------------------
 class RoomPinVerifyRequest(BaseModel):
     room_number: str = Field(..., description="Số phòng cần xác thực (vd: '302', '402')")
     pin: Optional[str] = Field(None, description="Mã PIN 4 số được cấp khi nhận phòng")
-    tag_code: Optional[str] = Field(None, alias="tagCode", description="Mã NDEF Tag Code hoặc UID thẻ phòng quẹt tại Robot Kiosk")
-    nfc_card_uid: Optional[str] = Field(None, description="Mã UID thẻ NFC phòng quẹt tại Robot Kiosk (legacy)")
     action: Optional[str] = Field(None, description="Hành động dịch vụ: 'room_service', 'housekeeping', 'bellman', 'maintenance'")
     items: Optional[str] = Field(None, description="Chi tiết món đồ hoặc yêu cầu dịch vụ")
     note: Optional[str] = Field(None, description="Ghi chú thêm nếu có")
-    skip_ticket_creation: Optional[bool] = Field(False, description="Nếu True, chỉ xác thực PIN/NFC mà không tạo SupportRequest tự động")
-    create_ticket: Optional[bool] = Field(True, description="Nếu False, chỉ xác thực PIN/NFC mà không tạo SupportRequest tự động")
-    session_id: Optional[str] = Field(None, description="Session ID hiện tại của Kiosk để ghi nhớ xác thực trong phiên")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class RoomNfcVerifyRequest(BaseModel):
-    tag_code: Optional[str] = Field(None, alias="tagCode", description="Mã NDEF Tag Code hoặc UID thẻ phòng (vd: '401', 'ROOM-401', '1D:28:9A:56:21:10:80')")
-    nfc_card_uid: Optional[str] = Field(None, description="Mã UID thẻ NFC phòng (legacy)")
-    room_number: Optional[str] = Field(None, description="Số phòng (tùy chọn)")
-    action: Optional[str] = Field(None, description="Hành động dịch vụ: 'room_service', 'housekeeping', 'bellman', 'maintenance'")
-    items: Optional[str] = Field(None, description="Chi tiết món đồ hoặc yêu cầu dịch vụ")
-    note: Optional[str] = Field(None, description="Ghi chú thêm nếu có")
-    skip_ticket_creation: Optional[bool] = Field(False, description="Nếu True, chỉ xác thực PIN/NFC mà không tạo SupportRequest tự động")
-    create_ticket: Optional[bool] = Field(True, description="Nếu False, chỉ xác thực PIN/NFC mà không tạo SupportRequest tự động")
+    skip_ticket_creation: Optional[bool] = Field(False, description="Nếu True, chỉ xác thực PIN mà không tạo SupportRequest tự động")
+    create_ticket: Optional[bool] = Field(True, description="Nếu False, chỉ xác thực PIN mà không tạo SupportRequest tự động")
     session_id: Optional[str] = Field(None, description="Session ID hiện tại của Kiosk để ghi nhớ xác thực trong phiên")
 
     model_config = ConfigDict(populate_by_name=True)
 
 
 class RoomPinVerifyResponse(BaseModel):
-    verified: bool = Field(..., description="True nếu mã PIN hoặc thẻ phòng hợp lệ")
+    verified: bool = Field(..., description="True nếu mã PIN phòng hợp lệ")
     duplicate: bool = False
     merged: bool = False
     success: bool = Field(True, description="True nếu xác thực thành công")
@@ -213,7 +197,7 @@ class RoomPinVerifyResponse(BaseModel):
     ticket_code: Optional[str] = Field(None, description="Mã ticket được tạo tự động sau khi xác thực thành công")
     bell_service: Optional[str] = None
     service_labels: Optional[Dict[str, str]] = None
-    verification_type: Optional[str] = Field("PIN", description="Hình thức xác thực: 'PIN' hoặc 'NFC'")
+    verification_type: Optional[str] = Field("PIN", description="Hình thức xác thực: 'PIN'")
     tag_code: Optional[str] = Field(None, alias="tagCode", description="Mã TagCode của phòng")
     message: str = Field(..., description="Thông báo kết quả")
 

@@ -131,7 +131,7 @@ def build_concierge_system_prompt(
         prompt = (
             base_persona
             + "6. MANDATORY SERVICE & ROOM NUMBER RULES:\n"
-            + "   - NEVER claim that a room service, dining, maintenance, luggage, or taxi request has been booked, saved, or dispatched unless the system explicitly confirmed it after room check-in and PIN/NFC verification.\n"
+            + "   - NEVER claim that a room service, dining, maintenance, luggage, or taxi request has been booked, saved, or dispatched unless the system explicitly confirmed it after room check-in and PIN verification.\n"
             + "   - If the guest asks to book a room service or taxi without verified check-in/session, politely ask for their room number or advise them to complete check-in and verify their room at the kiosk.\n"
             + "7. KNOWLEDGE INTEGRITY (STRICT RAG & FACTS):\n"
             + "   - All factual details regarding hotel amenities, timings, room types, and services are strictly governed by [Hotel Knowledge Base (RAG)] and Admin-configured facts.\n"
@@ -145,7 +145,7 @@ def build_concierge_system_prompt(
         prompt = (
             base_persona
             + "8. QUY TẮC BẮT BUỘC VỀ YÊU CẦU DỊCH VỤ LIÊN QUAN TỚI SỐ PHÒNG:\n"
-            + "   - TUYỆT ĐỐI KHÔNG tự ý nói 'đã ghi nhận yêu cầu' hoặc 'đã đặt thành công' cho dịch vụ phòng, đồ ăn, bảo trì, hành lý hay đặt xe taxi nếu hệ thống chưa xác thực phòng đã check-in và mã PIN/NFC.\n"
+            + "   - TUYỆT ĐỐI KHÔNG tự ý nói 'đã ghi nhận yêu cầu' hoặc 'đã đặt thành công' cho dịch vụ phòng, đồ ăn, bảo trì, hành lý hay đặt xe taxi nếu hệ thống chưa xác thực phòng đã check-in và mã PIN.\n"
             + "   - Khi khách hỏi hoặc yêu cầu dịch vụ phòng / đặt xe taxi mà chưa xác thực phiên phòng, hãy lịch sự hướng dẫn khách cung cấp số phòng đã check-in và xác thực mã PIN/thẻ phòng (hoặc liên hệ quầy Lễ tân nếu chưa nhận phòng).\n"
             + "9. NGUYÊN TẮC BẢO TOÀN THÔNG TIN (RAG VÀ FAST-PATH):\n"
             + "   - Toàn bộ thông tin về cơ sở vật chất, tiện ích, giờ hoạt động và quy định do [Cơ sở tri thức khách sạn (RAG)] và Admin quản lý.\n"

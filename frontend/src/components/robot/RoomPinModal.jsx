@@ -6,11 +6,8 @@ import {
   AlertCircle,
   X,
   ShieldCheck,
-  KeyRound,
-  CreditCard,
-  Radio,
 } from 'lucide-react';
-import { verifyRoomPin, verifyRoomNfc } from '../../services/operationsApi';
+import { verifyRoomPin } from '../../services/operationsApi';
 
 export const PIN_LOCKOUT_MAX_ATTEMPTS = 5;
 export const PIN_LOCKOUT_DURATION_SEC = 60;
@@ -69,7 +66,6 @@ export const RoomPinModal = ({
   onVerifiedSuccess,
   onNotCheckedIn,
   onForgotPin,
-  initialTab = 'pin',
   isSelectingRoomInitial = false,
   skipTicketCreation = true,
   sessionId = null,
@@ -88,7 +84,6 @@ export const RoomPinModal = ({
     return '3';
   });
 
-  const [activeTab, setActiveTab] = useState(initialTab || 'pin');
   const [pin, setPin] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -132,17 +127,10 @@ export const RoomPinModal = ({
     return () => clearInterval(timer);
   }, [lockoutRemaining, selectedRoom, t]);
 
-  const [nfcStatus, setNfcStatus] = useState('idle');
-  const [nfcStatusMsg, setNfcStatusMsg] = useState('');
-
-  const nfcAbortControllerRef = useRef(null);
-  const keyBufferRef = useRef('');
-  const lastKeyTimeRef = useRef(0);
-  const handleVerifyNfcRef = useRef(null);
   const wasOpenRef = useRef(false);
   const pinAttemptScope = useRef(null);
   const initialRoomInput = useRef(null);
-  initialRoomInput.current = { room: roomNumber, selecting: isSelectingRoomInitial, tab: initialTab };
+  initialRoomInput.current = { room: roomNumber, selecting: isSelectingRoomInitial };
 
   // Phát thông báo hướng dẫn chọn phòng / nhập mã PIN khi mở bảng (trừ khi luồng gọi đã chủ động đọc câu dẫn riêng)
   useEffect(() => {
@@ -157,163 +145,9 @@ export const RoomPinModal = ({
     speak(willSelectRoom ? getRoomSelectPrompt(isEn) : getRoomPinPrompt(roomNumber, isEn), langCode);
   }, [isOpen, suppressInitialSpeech, isSelectingRoomInitial, roomNumber, isEn, langCode, speak]);
 
-  const startWebNfcScan = useCallback(async () => {
-    if (typeof window === 'undefined') return;
-
-    if (!('NDEFReader' in window)) {
-      setNfcStatus('unsupported');
-      setNfcStatusMsg(t('Trình duyệt chưa hỗ trợ Web NFC. Cần dùng Google Chrome trên Android.', 'Web NFC is unavailable. Use Google Chrome on Android.'));
-      return;
-    }
-
-    try {
-      if (nfcAbortControllerRef.current) {
-        try { nfcAbortControllerRef.current.abort(); } catch (e) { }
-      }
-
-      const controller = new AbortController();
-      nfcAbortControllerRef.current = controller;
-      const ndef = new window.NDEFReader();
-
-      setNfcStatus('starting');
-      setNfcStatusMsg(t('Đang kích hoạt đầu đọc thẻ NFC...', 'Starting the NFC reader...'));
-
-      ndef.onreading = async (event) => {
-        let ndefText = '';
-        if (event.message && event.message.records && event.message.records.length > 0) {
-          for (const record of event.message.records) {
-            try {
-              if (record.recordType === 'text') {
-                const textDecoder = new TextDecoder(record.encoding || 'utf-8');
-                ndefText = textDecoder.decode(record.data);
-                break;
-              } else if (record.recordType === 'url' || record.data) {
-                const textDecoder = new TextDecoder();
-                ndefText = textDecoder.decode(record.data);
-                break;
-              }
-            } catch (decErr) {
-              console.warn('[WebNFC] Decode error:', decErr);
-            }
-          }
-        }
-
-        const tagCode = (ndefText || '').trim() || event.serialNumber;
-        if (tagCode) {
-          setNfcStatus('read_detected');
-          setNfcStatusMsg(t(`Đã nhận diện thẻ: ${tagCode}. Đang đối chiếu...`, `Card detected: ${tagCode}. Verifying...`));
-          setIsLoading(true);
-          setErrorMessage('');
-
-          if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate([100, 50, 100]); } catch (e) { }
-          }
-
-          try {
-            const res = await verifyRoomNfc(
-              tagCode,
-              selectedRoom || null,
-              pendingAction,
-              pendingItems,
-              null,
-              (skipTicketCreation || ["taxi", "book_taxi", "taxi_booking", "query_order_status", "query_service_status", "query_taxi_status"].includes(pendingAction)),
-              sessionId
-            );
-            if (controller.signal.aborted) return;
-            setIsSuccess(true);
-            setSuccessInfo(res);
-            setIsLoading(false);
-            setNfcStatusMsg(t(`Xác thực thành công phòng ${res.room_number} (${res.guest_name})!`, `Room ${res.room_number} verified (${res.guest_name})!`));
-
-            if (onVerifiedSuccess) {
-              onVerifiedSuccess(res, res.room_number || selectedRoom);
-            }
-            setTimeout(() => {
-              if (!controller.signal.aborted) onClose();
-            }, 1000);
-          } catch (err) {
-            if (controller.signal.aborted) return;
-            console.error('[RoomPinModal] verify-nfc error:', err);
-            setIsLoading(false);
-            setNfcStatus('error');
-            setErrorMessage(t('Thẻ NFC không hợp lệ hoặc phòng chưa check-in.', 'The NFC card is invalid or the room is not checked in.'));
-            setIsShaking(true);
-            setTimeout(() => setIsShaking(false), 500);
-          }
-        } else {
-          setErrorMessage(t('Thẻ không trả về dữ liệu NDEF hoặc mã UID.', 'The card did not return NDEF data or a UID.'));
-        }
-      };
-
-      ndef.onreadingerror = () => {
-        setNfcStatusMsg(t('Lỗi đọc: Hãy giữ yên thẻ NFC trong 1-2 giây.', 'Read error: hold the NFC card still for 1–2 seconds.'));
-      };
-
-      await ndef.scan({ signal: controller.signal });
-      setNfcStatus('scanning');
-      setNfcStatusMsg(t('Đang lắng nghe thẻ NFC... Vui lòng áp thẻ vào mặt lưng thiết bị.', 'Ready to scan. Hold the NFC card against the back of the device.'));
-    } catch (err) {
-      console.warn('[WebNFC] Scan error:', err);
-      setNfcStatus('error');
-      if (err.name === 'NotAllowedError') {
-        setNfcStatusMsg(t('Quyền truy cập NFC bị từ chối.', 'NFC access was denied.'));
-      } else {
-        setNfcStatusMsg(t('Không thể mở đầu đọc NFC. Vui lòng thử lại.', 'Unable to start the NFC reader. Please try again.'));
-      }
-    }
-  }, [selectedRoom, pendingAction, pendingItems, skipTicketCreation, sessionId, onVerifiedSuccess, onClose, t]);
-
-  const handleVerifyNfc = useCallback(
-    async (scannedCode) => {
-      const attemptScope = pinAttemptScope.current;
-      if (!attemptScope || !scannedCode || isLoading || isSuccess) return;
-
-      setIsLoading(true);
-      setErrorMessage('');
-      setNfcStatus('read_detected');
-      setNfcStatusMsg(t(`Nhận diện thẻ USB: ${scannedCode}. Đang xác thực...`, `USB card detected: ${scannedCode}. Verifying...`));
-
-      try {
-        const res = await verifyRoomNfc(
-          scannedCode,
-          selectedRoom || null,
-          pendingAction,
-          pendingItems,
-          null,
-          (skipTicketCreation || ["taxi", "book_taxi", "taxi_booking", "query_order_status", "query_service_status", "query_taxi_status"].includes(pendingAction)),
-          sessionId
-        );
-        if (pinAttemptScope.current !== attemptScope) return;
-        setIsSuccess(true);
-        setSuccessInfo(res);
-        setIsLoading(false);
-        setNfcStatusMsg(t(`Xác thực thành công phòng ${res.room_number} (${res.guest_name})!`, `Room ${res.room_number} verified (${res.guest_name})!`));
-
-        if (onVerifiedSuccess) {
-          onVerifiedSuccess(res, res.room_number || selectedRoom);
-        }
-
-        setTimeout(() => {
-          if (pinAttemptScope.current === attemptScope) onClose();
-        }, 1000);
-      } catch (err) {
-        if (pinAttemptScope.current !== attemptScope) return;
-        console.error('[RoomPinModal] USB verify-nfc error:', err);
-        setIsLoading(false);
-        setNfcStatus('error');
-        setErrorMessage(t('Thẻ phòng không khớp hoặc chưa làm thủ tục nhận phòng.', 'The room card does not match or the room is not checked in.'));
-        setIsShaking(true);
-        setTimeout(() => setIsShaking(false), 500);
-      }
-    },
-    [isLoading, isSuccess, selectedRoom, pendingAction, pendingItems, skipTicketCreation, sessionId, onVerifiedSuccess, onClose, t]
-  );
-
-  handleVerifyNfcRef.current = handleVerifyNfc;
-
   useEffect(() => {
     if (!isOpen) return;
-    const { room, selecting, tab } = initialRoomInput.current;
+    const { room, selecting } = initialRoomInput.current;
     pinAttemptScope.current = {};
     setIsForgotPinView(false);
     setPin('');
@@ -322,46 +156,14 @@ export const RoomPinModal = ({
     setIsSuccess(false);
     setSuccessInfo(null);
     setIsShaking(false);
-    setNfcStatus('idle');
-    setNfcStatusMsg('');
     setSelectedRoom(room || '');
     setIsSelectingRoom(Boolean(selecting || !room));
     setRoomFloorTab(String(room || '').startsWith('4') ? '4' : '3');
-    setActiveTab(tab || 'pin');
 
     return () => {
       pinAttemptScope.current = null;
-      if (nfcAbortControllerRef.current) {
-        try { nfcAbortControllerRef.current.abort(); } catch (e) { }
-        nfcAbortControllerRef.current = null;
-      }
     };
   }, [isOpen, sessionId]);
-
-  useEffect(() => {
-    if (!isOpen || activeTab !== 'nfc') return;
-
-    const handleKeyDown = (e) => {
-      const now = Date.now();
-      if (now - lastKeyTimeRef.current > 150) {
-        keyBufferRef.current = '';
-      }
-      lastKeyTimeRef.current = now;
-
-      if (e.key === 'Enter') {
-        const scannedUid = keyBufferRef.current.trim();
-        if (scannedUid.length >= 6) {
-          handleVerifyNfcRef.current(scannedUid);
-        }
-        keyBufferRef.current = '';
-      } else if (e.key.length === 1) {
-        keyBufferRef.current += e.key;
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, activeTab, t]);
 
   const handleKeyPress = useCallback((digit) => {
     if (isLoading || isSuccess || lockoutRemaining > 0) return;
@@ -382,7 +184,7 @@ export const RoomPinModal = ({
   }, [isLoading, isSuccess, lockoutRemaining, t]);
 
   useEffect(() => {
-    if (isOpen && pin.length === 4 && !isLoading && !isSuccess && activeTab === 'pin' && selectedRoom && !isSelectingRoom) {
+    if (isOpen && pin.length === 4 && !isLoading && !isSuccess && selectedRoom && !isSelectingRoom) {
       const attemptScope = pinAttemptScope.current;
       const submitPin = async () => {
         setIsLoading(true);
@@ -393,7 +195,6 @@ export const RoomPinModal = ({
             pin,
             pendingAction,
             pendingItems,
-            null,
             null,
             (skipTicketCreation || ["taxi", "book_taxi", "taxi_booking", "query_order_status", "query_service_status", "query_taxi_status"].includes(pendingAction)),
             sessionId
@@ -471,7 +272,7 @@ export const RoomPinModal = ({
 
       submitPin();
     }
-  }, [isOpen, pin, isLoading, isSuccess, activeTab, selectedRoom, isSelectingRoom, pendingAction, pendingItems,
+  }, [isOpen, pin, isLoading, isSuccess, selectedRoom, isSelectingRoom, pendingAction, pendingItems,
     skipTicketCreation, sessionId, onVerifiedSuccess, onNotCheckedIn, onClose, t, speak, langCode]);
 
   if (!isOpen) return null;

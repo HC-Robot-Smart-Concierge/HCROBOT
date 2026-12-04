@@ -1,4 +1,4 @@
-"""Room PIN/NFC verification, room directory, check-in and check-out routes."""
+"""Room PIN verification, room directory, check-in and check-out routes."""
 
 import random
 import time
@@ -15,7 +15,6 @@ from app.models.hotel import Room
 from app.schemas.operations import (
     RoomCheckInRequest,
     RoomInfoResponse,
-    RoomNfcVerifyRequest,
     RoomPinVerifyRequest,
     RoomPinVerifyResponse,
 )
@@ -61,13 +60,6 @@ async def require_reception_access(user=Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="Reception access required")
 
 
-def normalize_nfc_uid(uid: Optional[str]) -> str:
-    """Chuẩn hóa mã UID thẻ NFC: xóa dấu :, gạch ngang, khoảng trắng và chuyển chữ thường."""
-    if not uid:
-        return ""
-    return uid.replace(":", "").replace("-", "").replace(" ", "").strip().lower()
-
-
 def _resolve_kiosk_ticket_routing(action: str, items_text: str) -> Tuple[str, str, str, str, str]:
     act_lower = (action or "").lower()
     if any(k in act_lower for k in ["maintenance", "bảo trì", "sửa", "hong"]):
@@ -83,13 +75,11 @@ def _resolve_kiosk_ticket_routing(action: str, items_text: str) -> Tuple[str, st
 
 async def _complete_room_verification(
     room: Room,
-    payload: Any,
+    payload: RoomPinVerifyRequest,
     *,
-    verification_type: str,
-    is_nfc_flow: bool,
     db: AsyncSession,
 ) -> RoomPinVerifyResponse:
-    """Finalize room authentication: optionally create/merge SupportRequest, bind session, build response."""
+    """Finalize room PIN authentication: optionally create/merge SupportRequest, bind session, build response."""
     room_version = room.updated_at
     ticket_code = None
     duplicate = False
@@ -109,22 +99,16 @@ async def _complete_room_verification(
             raw_items_or_note or "",
         )
         ticket_code = f"{prefix}-{random.randint(1000, 99999)}"
-        default_items = "Yêu cầu dịch vụ phòng qua Kiosk (Thẻ NFC)" if is_nfc_flow else "Yêu cầu dịch vụ phòng qua Kiosk"
-        items_str = raw_items_or_note or default_items
-        nfc_tag = " (NFC)" if is_nfc_flow else ""
-        default_title = (
-            f"Yêu cầu từ Kiosk (Phòng {room.room_number} - Thẻ NFC)"
-            if is_nfc_flow
-            else f"Yêu cầu từ Kiosk (Phòng {room.room_number})"
-        )
+        items_str = raw_items_or_note or "Yêu cầu dịch vụ phòng qua Kiosk"
+        default_title = f"Yêu cầu từ Kiosk (Phòng {room.room_number})"
         req_title = (
-            f"Báo cáo đồ thất lạc Phòng {room.room_number}{nfc_tag}: {items_str}"
+            f"Báo cáo đồ thất lạc Phòng {room.room_number}: {items_str}"
             if req_type_str == "lost_found"
-            else f"Hỗ trợ hành lý Phòng {room.room_number}{nfc_tag}: {items_str}"
+            else f"Hỗ trợ hành lý Phòng {room.room_number}: {items_str}"
             if dept_id == "DEP-BELL"
             else default_title
         )
-        source_label = "Robot Kiosk (NFC Verified)" if is_nfc_flow else f"Robot Kiosk ({verification_type} Verified)"
+        source_label = "Robot Kiosk (PIN Verified)"
         new_req = SupportRequest(
             ticket_code=ticket_code,
             title=req_title,
@@ -161,11 +145,7 @@ async def _complete_room_verification(
             await db.flush()
 
         if not duplicate and not bell_ticket:
-            new_order_title = (
-                f"Đơn mới #{ticket_code} (Đã quẹt thẻ NFC)"
-                if is_nfc_flow
-                else f"Đơn mới #{ticket_code} (Đã xác thực {verification_type})"
-            )
+            new_order_title = f"Đơn mới #{ticket_code} (Đã xác thực PIN)"
             await create_department_notification(
                 db,
                 department=dept_name_str,
@@ -186,7 +166,7 @@ async def _complete_room_verification(
         or not should_create_ticket
         or payload.action in _NO_TICKET_MSG_ACTIONS
     )
-    subject = f"thẻ phòng {room.room_number}" if is_nfc_flow else f"phòng {room.room_number}"
+    subject = f"phòng {room.room_number}"
     success_msg = (
         f"Xác thực {subject} thành công!"
         if is_no_ticket
@@ -199,7 +179,7 @@ async def _complete_room_verification(
         room_number=room.room_number,
         guest_name=room.current_guest_name,
         ticket_code=ticket_code,
-        verification_type=verification_type,
+        verification_type="PIN",
         tagCode=room.tag_code,
         duplicate=duplicate,
         merged=merged,
@@ -274,13 +254,9 @@ async def verify_room_pin(
         )
 
     entered_pin = (payload.pin or "").strip()
-    norm_input = normalize_nfc_uid(payload.tag_code or payload.nfc_card_uid)
-    room_tag = normalize_nfc_uid(room.tag_code)
-
     is_pin_matched = len(entered_pin) == 4 and entered_pin.isdigit() and entered_pin == (room.pin_code or "").strip()
-    is_nfc_matched = bool(room_tag and norm_input == room_tag)
 
-    if not (is_pin_matched or is_nfc_matched):
+    if not is_pin_matched:
         if payload.session_id:
             session_manager.discard_unverified_room(payload.session_id, room.room_number)
         attempt_info["count"] = attempt_info.get("count", 0) + 1
@@ -298,62 +274,9 @@ async def verify_room_pin(
         )
 
     ROOM_PIN_ATTEMPTS.pop(clean_room, None)
-    verification_type = "NFC" if is_nfc_matched else "PIN"
     return await _complete_room_verification(
         room,
         payload,
-        verification_type=verification_type,
-        is_nfc_flow=False,
-        db=db,
-    )
-
-
-@router.post(
-    "/rooms/verify-nfc",
-    response_model=RoomPinVerifyResponse,
-    tags=TAG_REC,
-    summary="Xác thực tự động bằng quét thẻ NFC / NDEF tagCode (Tự động nhận diện số phòng)",
-)
-async def verify_room_nfc(
-    payload: RoomNfcVerifyRequest,
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Quẹt thẻ NFC / Đọc NDEF tagCode tại Robot Kiosk:
-    - Nhận diện tag_code (chuỗi NDEF record hoặc UID phần cứng).
-    - Tự động tra cứu phòng tương ứng đang lưu trú.
-    - Tự động tạo ticket dịch vụ SupportRequest nếu có action / items.
-    """
-    tag_input = (payload.tag_code or payload.nfc_card_uid or "").strip()
-    norm_entered = normalize_nfc_uid(tag_input)
-    if not norm_entered:
-        raise HTTPException(status_code=400, detail="Dữ liệu thẻ NFC (tagCode/NDEF) không hợp lệ.")
-
-    res = await db.execute(select(Room).where(Room.status == "OCCUPIED", Room.tag_code.is_not(None)))
-    rooms = res.scalars().all()
-
-    matched_room = None
-    for r in rooms:
-        norm_room_tag = normalize_nfc_uid(r.tag_code)
-        if norm_room_tag and norm_entered == norm_room_tag:
-            result = await db.execute(
-                select(Room).where(Room.id == r.id, Room.status == "OCCUPIED", Room.tag_code == r.tag_code)
-                .with_for_update().execution_options(populate_existing=True)
-            )
-            matched_room = result.scalar_one_or_none()
-            break
-
-    if not matched_room:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Mã thẻ (tagCode: '{tag_input}') không tồn tại trên hệ thống hoặc phòng chưa được check-in.",
-        )
-
-    return await _complete_room_verification(
-        matched_room,
-        payload,
-        verification_type="NFC",
-        is_nfc_flow=True,
         db=db,
     )
 

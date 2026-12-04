@@ -2328,7 +2328,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     // Trích xuất số phòng trực tiếp từ giọng nói (hỗ trợ cả chữ số và số nói tiếng Việt)
     const rawSpokenRoom = extractSpokenRoomNumber(query);
     const spokenRoomDetected = (rawSpokenRoom && isValidHotelRoom(rawSpokenRoom)) ? rawSpokenRoom : null;
-    // Chỉ gửi số phòng khách vừa nói hoặc số phòng đã xác thực PIN/NFC — KHÔNG gửi số phòng chưa xác thực còn sót lại
+    // Chỉ gửi số phòng khách vừa nói hoặc số phòng đã xác thực PIN — KHÔNG gửi số phòng chưa xác thực còn sót lại
     const effectiveRoomNumber = spokenRoomDetected || (isValidHotelRoom(authenticatedRoom) ? authenticatedRoom : null);
 
     // SINGLE SOURCE OF TRUTH: Không mở Modal UI trước khi Backend phản hồi để tránh tranh chấp Regex
@@ -3251,7 +3251,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     handleStopTalkAndProcess(promptText, { force: true });
   };
 
-  // Callback khi khách hàng xác thực mã PIN phòng hoặc thẻ NFC thành công tại Kiosk
+  // Callback khi khách hàng xác thực mã PIN phòng thành công tại Kiosk
   const handlePinVerifiedSuccess = useCallback(async (result, selectedRoom) => {
     const verifiedRoom = result?.room_number || selectedRoom || pinModalRoomNumber;
     if (verifiedRoom) {
@@ -4229,7 +4229,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         {/* Top-Right Controls: Phòng hiện tại, Thoát phiên, Ngôn ngữ & Menu Dịch Vụ */}
         <div className="absolute top-5 right-5 z-40 flex items-center gap-2.5">
-          {/* Active Room Session & Nút Thoát phiên cho Desktop (chỉ hiển thị khi phòng đã xác thực PIN/NFC) */}
+          {/* Active Room Session & Nút Thoát phiên cho Desktop (chỉ hiển thị khi phòng đã xác thực PIN) */}
           {authenticatedRoom && (
             <div className="flex items-center gap-2 bg-stone-900/85 backdrop-blur-md px-3 py-1.5 rounded-full border border-stone-700/80 shadow-lg animate-fadeIn">
               <span className="flex items-center gap-1.5 text-xs font-mono font-bold text-stone-200">
@@ -5064,16 +5064,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 </label>
                 <input
                   type="password"
-                  placeholder="Nhập mật khẩu (Mặc định: 123456)"
+                  placeholder="Nhập mật khẩu"
                   value={logoutPassword}
                   onChange={(e) => setLogoutPassword(e.target.value)}
                   autoFocus
                   required
                   className="w-full px-4 py-2.5 rounded-2xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
                 />
-                <p className="text-[11px] text-stone-500 font-medium mt-2">
-                  Mật khẩu mẫu: <code className="text-stone-800 font-bold">123456</code> hoặc <code className="text-stone-800 font-bold">robot123</code>
-                </p>
               </div>
 
               <div className="flex items-center gap-3 pt-2">
@@ -5150,7 +5147,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         autoSubmitOnExpire={false}
         onClose={handleCloseFeedback}
         sessionId={sessionId}
-        roomNumber={activeRoomNumber || 'Main Lobby Kiosk'}
+        roomNumber={authenticatedRoom || null}
         guestName={language === 'English' ? 'Hotel Guest' : 'Khách lưu trú'}
         language={language}
         onCompleted={handleFeedbackCompleted}
@@ -5259,12 +5256,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         sessionId={sessionId}
         pendingItems={pinModalItems}
         // A spoken Bellman request has no menu to submit it after verification, so the
-        // PIN/NFC endpoint creates the ticket (it de-duplicates open requests per room).
+        // PIN endpoint creates the ticket (it de-duplicates open requests per room).
         skipTicketCreation={pinModalAction !== 'bellman'}
         onVerifiedSuccess={handlePinVerifiedSuccess}
         onNotCheckedIn={handlePinNotCheckedIn}
         onForgotPin={handleForgotPinFallback}
-        initialTab="pin"
       />
 
       {/* MODAL ĐẶT XE & GỌI TAXI NHANH (FAST-PATH & TOUCH KIOSK) */}

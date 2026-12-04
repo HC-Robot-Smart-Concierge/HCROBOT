@@ -57,7 +57,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     """
     sid = request.session_id or "default_session"
 
-    # Chỉ bóc tách số phòng từ câu nói hiện tại (KHÔNG tự lưu dính vào phiên nếu chưa xác thực PIN/NFC)
+    # Chỉ bóc tách số phòng từ câu nói hiện tại (KHÔNG tự lưu dính vào phiên nếu chưa xác thực PIN)
     extracted_from_prompt = extract_room_number(request.prompt)
     history = session_manager.get_history(sid)
     cur_lang_name, cur_lang_code = select_turn_language(
@@ -250,7 +250,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     if act == "switch_language":
         session_manager.set_language(sid, detected_lang)
 
-    # Không lưu số phòng chưa xác thực PIN/NFC sang các lượt sau; chỉ giữ số phòng đã xác thực trong phiên
+    # Không lưu số phòng chưa xác thực PIN sang các lượt sau; chỉ giữ số phòng đã xác thực trong phiên
     session_manager.clear_unverified_room(sid)
     verified_room = session_manager.get_authenticated_room(sid)
     graph_room = graph_result.get("room_number")

@@ -4,7 +4,7 @@ import { OTTO_STEP_TYPES } from './workflowConstants';
 import { WorkflowStepBlock } from './WorkflowStepBlock';
 import { WorkflowMetaPanel } from './WorkflowMetaPanel';
 import { WorkflowTriggerPanel } from './WorkflowTriggerPanel';
-import { WorkflowCurrentStatus } from './WorkflowCurrentStatus';
+import { WorkflowCurrentStatus, workflowIsRunning } from './WorkflowCurrentStatus';
 import { WorkflowCanvas } from './canvas/WorkflowCanvas';
 import { DriveAndAdsPanel } from './DriveAndAdsPanel';
 import { ParallelLanePanel } from './ParallelLanePanel';
@@ -45,6 +45,7 @@ function BatteryBranchPanel({ workflow, onWorkflowChange, onSelect }) {
 export const WorkflowBuilderModal = ({
   isOpen,
   workflow,
+  readOnly = false,
   currentWorkflows,
   workflows = [],
   onSelectWorkflow,
@@ -75,6 +76,8 @@ export const WorkflowBuilderModal = ({
   }, [workflow?.id, isOpen]);
 
   if (!isOpen || !workflow) return null;
+  const running = !guestEditor && workflowIsRunning(currentWorkflows?.data, workflow.id);
+  const viewOnly = readOnly || running;
   const triggerSelected = !guestEditor && selectedId === START;
   const batterySelected = selectedId === BATTERY && Boolean(eventBranch(workflow, 'LOW_BATTERY'));
   const laneSelected = [SCREEN_LANE, GUEST_EVENT].includes(selectedId) && Boolean(parallelOf(workflow));
@@ -85,24 +88,26 @@ export const WorkflowBuilderModal = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div role="dialog" aria-modal="true" aria-label={rc('Workflow setup')}
+      <div role="dialog" aria-modal="true" aria-label={viewOnly ? `Sơ đồ workflow ${workflow.name}` : rc('Workflow setup')}
         className="w-[98vw] max-w-[1600px] rounded-2xl border shadow-2xl flex flex-col h-[94vh] max-h-[96vh] overflow-hidden"
         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
         <div className="px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 shrink-0" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
           <div className="min-w-0">
             <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2 text-[#262626]">
-              <Layers className="w-4 h-4" /><span>{rc('Workflow setup')}</span>
+              <Layers className="w-4 h-4" /><span>{viewOnly ? workflow.name : rc('Workflow setup')}</span>
             </h3>
-            <p className="text-[11px] sm:text-xs mt-0.5 text-[#8C8C8C]">{rc(guestEditor
+            {viewOnly ? <p className="mt-0.5 text-xs text-stone-700">{running
+              ? 'Chế độ xem · Có thể chỉnh sửa sau khi lượt chạy kết thúc.'
+              : 'Chế độ xem sơ đồ'}</p> : <p className="text-[11px] sm:text-xs mt-0.5 text-[#8C8C8C]">{rc(guestEditor
               ? 'Connect the ports to link steps. Select a step to edit it.'
-              : 'Connect the ports to link steps. Select the Trigger node to set how it starts or schedule it.')}</p>
-            {!guestEditor && <WorkflowCurrentStatus current={currentWorkflows} compact />}
-            {pendingRoute && <p className="mt-1 text-xs text-amber-800">{rc('Save the workflow and assign routes in Physical Map before running it.')}</p>}
+              : 'Connect the ports to link steps. Select the Trigger node to set how it starts or schedule it.')}</p>}
+            {!guestEditor && <WorkflowCurrentStatus current={currentWorkflows} compact workflowId={viewOnly ? workflow.id : undefined} />}
+            {!viewOnly && pendingRoute && <p className="mt-1 text-xs text-amber-800">{rc('Save the workflow and assign routes in Physical Map before running it.')}</p>}
           </div>
           <div className="flex items-center gap-2">
             {guestEditor && <span className="max-w-52 truncate text-xs font-semibold" title={workflow.name}>{workflow.name}</span>}
             {guestEditor?.languagePicker}
-            {onSelectWorkflow && <select aria-label="Chọn workflow để cấu hình" value={workflow.id || ''} onChange={(e) => {
+            {!viewOnly && onSelectWorkflow && <select aria-label="Chọn workflow để cấu hình" value={workflow.id || ''} onChange={(e) => {
               const id = e.target.value;
               if (id === workflow.id) return;
               const original = workflows.find((item) => item.id === workflow.id);
@@ -110,7 +115,8 @@ export const WorkflowBuilderModal = ({
               onSelectWorkflow(id);
             }} className="bg-white/60 border border-stone-300 rounded-lg px-2 py-1.5 text-xs max-w-[240px]">
               {!workflows.some((item) => item.id === workflow.id) && <option value={workflow.id || ''}>{workflow.name || 'Workflow mới'}</option>}
-              {workflows.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              {workflows.map((item) => <option value={item.id} key={item.id}
+                disabled={item.id !== workflow.id && workflowIsRunning(currentWorkflows?.data, item.id)}>{item.name}</option>)}
             </select>}
             <button type="button" onClick={onClose} disabled={Boolean(guestEditor && isLoading)} className="px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 hover:bg-[#FAF8F5]" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}>
               <X className="w-3.5 h-3.5" /><span>{rc('Close')}</span>
@@ -118,14 +124,16 @@ export const WorkflowBuilderModal = ({
           </div>
         </div>
 
-        <div role="tablist" aria-label={rc('Workflow setup')} className="flex gap-1 px-4 pt-2 shrink-0 border-b border-stone-300">
+        {!viewOnly && <div role="tablist" aria-label={rc('Workflow setup')} className="flex gap-1 px-4 pt-2 shrink-0 border-b border-stone-300">
           {TABS.map(([key, label, Icon]) => <button key={key} type="button" role="tab" aria-selected={panel === key} onClick={() => setPanel(key)}
             className={`flex items-center gap-1.5 rounded-t-lg px-4 py-2 text-xs font-bold ${panel === key ? 'bg-white text-stone-900 border border-b-0 border-stone-300' : 'text-stone-600 hover:bg-white/60'}`}>
             <Icon className="w-4 h-4" />{rc(label)}
           </button>)}
-        </div>
+        </div>}
 
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+        {viewOnly ? <div className="flex-1 min-h-0">
+          <WorkflowCanvas workflow={workflow} routes={routes} onSelect={noop} onChange={noop} liveSteps={liveSteps} readOnly />
+        </div> : <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
           {panel === 'steps' && <>
             <div className="flex-1 min-h-[45vh] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-stone-300">
               <WorkflowCanvas workflow={workflow} routes={routes} selectedId={selectedId}
@@ -172,9 +180,9 @@ export const WorkflowBuilderModal = ({
           {panel === 'workflow' && <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
             {guestEditor?.metadata || <WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={onWorkflowMetaChange} />}
           </div>}
-        </div>
+        </div>}
 
-        <div className="px-5 py-3 border-t flex items-center justify-between shrink-0" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
+        {!viewOnly && <div className="px-5 py-3 border-t flex items-center justify-between shrink-0" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
           <button type="button" onClick={onClose} disabled={Boolean(guestEditor && isLoading)} className="px-4 py-2 rounded-lg text-xs font-bold border shadow-xs hover:bg-[#FAF8F5]" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}>
             {rc('Cancel')}
           </button>
@@ -183,7 +191,7 @@ export const WorkflowBuilderModal = ({
           <button type="button" onClick={onSave} disabled={isLoading} className="px-5 py-2 rounded-lg text-xs font-bold shadow-xs disabled:opacity-50 hover:bg-[#363636]" style={{ backgroundColor: '#262626', color: '#FFFFFF' }}>
             {rc(isLoading ? 'Saving…' : 'Save workflow')}
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   );

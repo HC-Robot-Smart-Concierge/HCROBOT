@@ -7,7 +7,8 @@ import { PhysicalMapBatterySimulator } from './PhysicalMapBatterySimulator';
 import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 
 export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
-  selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false }) {
+  selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
+  workflowRunning = false }) {
   const [allRoutes, setAllRoutes] = useState([]);
   const routes = allRoutes.filter((item) => item.execution_config.route.map_id === mapId);
   const [workflows, setWorkflows] = useState([]);
@@ -138,6 +139,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     updatePoints([...points, routePoint(ep.x, ep.y, ep)]);
   };
   const save = async () => {
+    if (workflowRunning) return;
     setBusy(true); setMessage('');
     let savedRoute = null;
     try {
@@ -202,7 +204,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
         </select>
       </label>
       {workflow && <label className="block space-y-1"><span className="font-bold">Bước nhận tham số tuyến</span>
-        <select aria-label="Bước nhận tham số tuyến" value={selectedStep?.step_id || ''} disabled={busy} onChange={(e) => selectStep(workflow, e.target.value)} className="w-full rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
+        <select aria-label="Bước nhận tham số tuyến" value={selectedStep?.step_id || ''} disabled={busy || workflowRunning} onChange={(e) => selectStep(workflow, e.target.value)} className="w-full rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
           <option value="">Chọn bước Đi theo tuyến…</option>
           {routeSteps.map((step) => <option key={step.step_id} value={step.step_id}>{step.title}{routeBindingForMap(step, allRoutes, mapId).route_id ? ' · đã có tuyến' : ' · chờ cấu hình'}</option>)}
         </select>
@@ -223,7 +225,8 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       }} className="flex items-center gap-1 px-3 py-2 rounded-lg bg-[#262626] text-[#F2EFE9] hover:bg-[#333333] font-bold cursor-pointer"><Plus className="w-3 h-3" />Tạo tuyến</button>
     </div>
     {message && !(workflow && selectedStep) && <p role="status" className="rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">{message}</p>}
-    {draft && <fieldset disabled={busy} className="min-w-0 space-y-3">
+    {workflowRunning && <p role="status" className="font-semibold text-amber-900">Dừng workflow trước khi chỉnh tuyến.</p>}
+    {draft && <fieldset disabled={busy || workflowRunning} className="min-w-0 space-y-3">
       <label className="block space-y-1"><span className="font-bold">Tên tuyến</span><input value={draft.name} maxLength={150} onChange={(e) => update('name', e.target.value)} className="w-full rounded-lg border border-[#BFBFBD] bg-white px-3 py-2 text-[#262626]" /></label>
       <button type="button" onClick={() => onPickPoints()} className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#262626] hover:bg-[#333333] text-[#F2EFE9] py-2.5 font-bold cursor-pointer"><MousePointer2 className="w-4 h-4" />Vẽ và chỉnh tuyến trên map</button>
       <p className="text-[#6B6862] text-[11px]">Bấm cạnh để chèn điểm, kéo điểm để dời, nhấn Delete để xóa, hoặc bấm lại điểm đầu để khép kín.</p>
@@ -268,7 +271,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     </fieldset>}
     <PhysicalMapBatterySimulator workflow={workflow} />
     {workflow && selectedStep && <>
-      <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave} busy={busy} feedback={message} awaitingRoutes={awaitingRoutes}
+      <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave} busy={busy || workflowRunning} feedback={message} awaitingRoutes={awaitingRoutes}
         onActivate={() => runAction(true)} onStart={() => runAction(false)} />
       <WorkflowRunsPanel key={`${workflow.id}:${startedRun?.workflowId === workflow.id ? startedRun.runId : ''}`}
         workflowId={workflow.id} runId={startedRun?.workflowId === workflow.id ? startedRun.runId : undefined} />

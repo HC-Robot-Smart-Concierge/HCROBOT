@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from app.models.workflow import RobotWorkflow
-from app.models.workflow_run import WorkflowRun
+from app.models.workflow_run import ACTIVE_RUN_STATUSES, LOCAL_PENDING, WorkflowRun
 from app.repositories.workflow_repository import WorkflowRepository
 from app.schemas.workflow import WorkflowExecutionConfig, WorkflowScreenReport
 from app.services.workflow_battery import POLL_SECONDS, has_battery_branch, run_percent, simulation
@@ -41,7 +41,6 @@ WORKER_CHECK_SECONDS = 5.0
 # Nobody running Navigation claimed it: fail with a clear reason and free the robot.
 # Generous because created_at comes from the creating machine's clock (~20 s skew seen).
 PENDING_TIMEOUT_SECONDS = 60.0
-LOCAL_PENDING = 'PENDING_LOCAL'
 NO_WORKER_ERROR = ('Chưa có bộ thực thi nhận được định vị mới và Nav2 trên đúng bản đồ của workflow. '
                    'Kiểm tra Navigation trên máy điều khiển robot rồi chạy lại.')
 NO_LOCAL_WORKER_ERROR = ('Backend nhận lệnh chưa thấy Nav2 và định vị đúng map hoặc đã khởi động lại. '
@@ -98,6 +97,7 @@ class WorkflowRuntime:
         self.owner = uuid.uuid4().hex
         self.running = {}
         self.screen_reports = {}
+        self.screen_stops = {}
         self._worker_map = None
         self._worker_checked_at = float('-inf')
         self.task = None
@@ -177,6 +177,8 @@ class WorkflowRuntime:
             key: report for key, report in self.screen_reports.items()
             if now - report[0] < SCREEN_STATUS_TTL
         }
+        self.screen_stops = {key: target for key, target in self.screen_stops.items()
+                             if key in self.screen_reports}
 
     def report_screen(self, report: WorkflowScreenReport):
         now = time.monotonic()
@@ -184,17 +186,35 @@ class WorkflowRuntime:
         key = (report.source, report.screen_id)
         previous = self.screen_reports.get(key)
         if previous and report.sequence <= previous[1].sequence:
-            return
+            return False
         if previous is None and len(self.screen_reports) >= MAX_SCREEN_REPORTS:
             oldest = min(self.screen_reports, key=lambda key: self.screen_reports[key][0])
             del self.screen_reports[oldest]
+            self.screen_stops.pop(oldest, None)
         self.screen_reports[key] = (now, report)
+        target = (report.workflow_id, report.run_id)
+        if self.screen_stops.get(key) == target:
+            return True
+        self.screen_stops.pop(key, None)
+        return False
+
+    def active_screen_reports(self):
+        self.expire_screen_reports(time.monotonic())
+        return {key: report for key, (_, report) in self.screen_reports.items() if report.workflow_id}
+
+    async def stop_workflow(self, workflow_id, repo):
+        for run_id in await repo.list_active_run_ids(workflow_id):
+            self.signal_run_stop(run_id)
+            await self.request_run_stop(repo.db, run_id)
+        for key, report in self.active_screen_reports().items():
+            if report.workflow_id == workflow_id and not report.run_id:
+                self.screen_stops[key] = (workflow_id, None)
 
     async def current_workflows(self, include_route=False):
         async with self.sessions() as db:
             run = await db.scalar(select(WorkflowRun).where(
                 WorkflowRun.active_robot_id == 'RC-001',
-                WorkflowRun.status.in_(['PENDING', LOCAL_PENDING, 'RUNNING', 'CANCELLING']),
+                WorkflowRun.status.in_(ACTIVE_RUN_STATUSES),
             ))
         robot = None
         if run:
@@ -203,7 +223,7 @@ class WorkflowRuntime:
             index = None if pending else run.current_step_index
             step = steps[index] if index is not None and 0 <= index < len(steps) else {}
             robot = {
-                'workflow_id': run.workflow_id, 'workflow_name': run.name,
+                'run_id': run.id, 'workflow_id': run.workflow_id, 'workflow_name': run.name,
                 'status': 'PENDING' if pending else run.status,
                 'step_index': index, 'step_title': step.get('title'),
                 'step_id': (step.get('params') or {}).get('source_route_step_id') or step.get('step_id'),
@@ -211,8 +231,10 @@ class WorkflowRuntime:
             if include_route:
                 robot['route'] = current_route_snapshot(steps, index, run.payload.get('map_id'))
 
-        self.expire_screen_reports(time.monotonic())
-        result = {'robot': robot}
+        active_ids = {report.workflow_id for report in self.active_screen_reports().values()}
+        if run:
+            active_ids.add(run.workflow_id)
+        result = {'robot': robot, 'active_workflow_ids': sorted(active_ids)}
         for source in ('kiosk', 'phone_test'):
             reports = (entry for entry in self.screen_reports.values() if entry[1].source == source)
             latest = max(reports, key=lambda entry: (bool(entry[1].workflow_id), entry[0]), default=None)
@@ -222,26 +244,34 @@ class WorkflowRuntime:
                 report = latest[1]
                 result[source] = {
                     'workflow_id': report.workflow_id, 'workflow_name': report.workflow_name,
-                    'status': 'RUNNING' if report.workflow_id else 'IDLE',
+                    'status': ('CANCELLING' if (source, report.screen_id) in self.screen_stops
+                               else 'RUNNING' if report.workflow_id else 'IDLE'),
+                    'run_id': report.run_id,
                     'step_index': report.step_index, 'step_title': report.step_title,
                     'step_id': report.step_id,
                     'conversation_activity': report.conversation_activity,
                 }
         return result
 
-    async def cancel(self, run_id):
+    def signal_run_stop(self, run_id):
         item = self.running.get(run_id)
         if item is not None:
             # An explicit stop must not wait for a database round trip.
             item['cancel_requested'] = True
             self.refresh_control(item)
+
+    async def request_run_stop(self, db, run_id):
+        # Conditional updates prevent a simultaneous worker claim from losing cancellation.
+        await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id,
+                         WorkflowRun.status.in_(['PENDING', LOCAL_PENDING]))
+                         .values(status='CANCELLED', active_robot_id=None, completed_at=datetime.utcnow()))
+        await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.status == 'RUNNING')
+                         .values(status='CANCELLING'))
+
+    async def cancel(self, run_id):
+        self.signal_run_stop(run_id)
         async with self.sessions() as db:
-            # Conditional updates prevent a simultaneous worker claim from losing cancellation.
-            await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id,
-                             WorkflowRun.status.in_(['PENDING', LOCAL_PENDING]))
-                             .values(status='CANCELLED', active_robot_id=None, completed_at=datetime.utcnow()))
-            await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.status == 'RUNNING')
-                             .values(status='CANCELLING'))
+            await self.request_run_stop(db, run_id)
             await db.commit()
             run = await db.get(WorkflowRun, run_id)
             return run_view(run) if run else None
@@ -440,10 +470,16 @@ class WorkflowRuntime:
                 try:
                     slot = due_slot(workflow, datetime.now(timezone.utc))
                     if slot:
-                        config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
-                        await self.enqueue(workflow, repo, robot_id=config.robot_id, slot=slot)
+                        locked = await repo.get_for_update(workflow.id)
+                        if locked and locked.is_active and locked.trigger_type == 'SCHEDULE':
+                            slot = due_slot(locked, datetime.now(timezone.utc))
+                            if slot:
+                                config = WorkflowExecutionConfig.model_validate(locked.execution_config or {})
+                                await self.enqueue(locked, repo, robot_id=config.robot_id, slot=slot)
+                        await db.commit()
                 except ValueError as exc:
                     logger.warning('Invalid scheduled workflow %s: %s', workflow.id, exc)
+                    await db.commit()
             for status, error in (('PENDING', NO_WORKER_ERROR), (LOCAL_PENDING, NO_LOCAL_WORKER_ERROR)):
                 await db.execute(update(WorkflowRun).where(
                     WorkflowRun.status == status,

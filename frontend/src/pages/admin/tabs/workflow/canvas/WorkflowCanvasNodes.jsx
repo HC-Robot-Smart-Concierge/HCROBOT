@@ -48,7 +48,7 @@ function StartNode({ data, selected }) {
     <Handle type="source" id="ok" position={Position.Right} style={handleStyle(OK_COLOR)} />
   </div>;
   return <div className={`relative rounded-xl bg-stone-900 text-white shadow ${selected ? 'ring-2 ring-offset-2 ring-stone-500' : ''}`}>
-    <button type="button" onClick={(event) => { event.stopPropagation(); data.onConfigure(); }}
+    <button type="button" disabled={!data.onConfigure} onClick={(event) => { event.stopPropagation(); data.onConfigure(); }}
       className="nodrag nopan block w-full rounded-xl px-4 py-2 text-left text-xs" aria-label="Cấu hình Trigger">
       <span className="flex items-center gap-1.5 font-bold"><Zap className="h-3.5 w-3.5" />Trigger</span>
       <span className="mt-0.5 block max-w-36 truncate text-[10px] text-stone-300">
@@ -73,7 +73,7 @@ function BatteryNode({ data, selected }) {
     <label className="mt-1 flex items-center gap-1 text-amber-900">
       <input
         type="number" min="5" max="90" step="1" key={data.threshold} defaultValue={data.threshold}
-        aria-label="Ngưỡng pin yếu (%)"
+        aria-label="Ngưỡng pin yếu (%)" readOnly={data.readOnly}
         onBlur={(e) => data.onThreshold?.(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         className="nodrag nopan w-14 rounded border border-amber-300 bg-white px-1 py-0.5 font-mono"

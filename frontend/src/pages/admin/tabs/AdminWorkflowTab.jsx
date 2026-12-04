@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   fetchWorkflows,
+  fetchWorkflowById,
   fetchGuestScenarioCopies,
   saveGuestScenarioCopy,
   saveWorkflow,
@@ -35,7 +36,7 @@ import { useWorkflowEditing } from './workflow/useWorkflowEditing';
 import { expandWorkflowRoutes, SELECTED_MAP_STORAGE_KEY, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { stepSetup } from '../../../utils/workflowStepSetup';
 import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
-import { useCurrentWorkflows, WorkflowCurrentStatus } from './workflow/WorkflowCurrentStatus';
+import { useCurrentWorkflows, WorkflowCurrentStatus, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 
 export { OTTO_STEP_TYPES };
 
@@ -75,6 +76,7 @@ export const AdminWorkflowTab = () => {
   // Editor State
   const [editingWorkflow, setEditingWorkflow] = useState(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [viewingWorkflow, setViewingWorkflow] = useState(null);
   const editing = useWorkflowEditing(setEditingWorkflow, setIsEditorOpen);
 
   useEffect(() => { setSaveError(''); }, [editingWorkflow]);
@@ -115,6 +117,7 @@ export const AdminWorkflowTab = () => {
 
   const handleSaveWorkflow = async () => {
     setSaveError('');
+    if (workflowIsRunning(currentWorkflows.data, editingWorkflow?.id)) return;
     // Canvas links are explicit so steps reached only by a branch never fall through.
     const toSave = repairLinks(editingWorkflow);
     // A toast would be hidden behind the editor, so the reason is shown inside it.
@@ -150,6 +153,7 @@ export const AdminWorkflowTab = () => {
   };
 
   const handleDeleteWorkflow = async (id, name) => {
+    if (workflowIsRunning(currentWorkflows.data, id)) return;
     if (!window.confirm(`Xác nhận xóa kịch bản "${name}"?`)) return;
     try {
       setIsLoading(true);
@@ -166,6 +170,7 @@ export const AdminWorkflowTab = () => {
   const handleToggleActive = async (wf) => {
     try {
       await setWorkflowActive(wf.id, !wf.is_active);
+      currentWorkflows.refresh();
       await loadData();
     } catch (err) {
       showNotification('Lỗi cập nhật: ' + err.message);
@@ -201,6 +206,7 @@ export const AdminWorkflowTab = () => {
   };
 
   const handleEdit = (workflow) => {
+    if (workflowIsRunning(currentWorkflows.data, workflow.id)) return;
     if (!workflow.guestDemo) {
       editing.openEdit(workflow);
       return;
@@ -225,10 +231,19 @@ export const AdminWorkflowTab = () => {
     if (!hasRunConfiguration(wf)) return;
     try {
       const result = await executeWorkflow(wf.id, { robot_id: 'RC-001' });
+      currentWorkflows.refresh();
       if (result.run_id) setStartedRunId(result.run_id);
       showNotification(result.message || 'Đã gửi workflow.');
     } catch (err) {
       showNotification(`Không gửi được workflow: ${err.message}`);
+    }
+  };
+
+  const handleViewWorkflow = async (id) => {
+    try {
+      setViewingWorkflow(await fetchWorkflowById(id));
+    } catch (err) {
+      showNotification(`Không mở được sơ đồ workflow: ${err.message}`);
     }
   };
 
@@ -313,11 +328,12 @@ export const AdminWorkflowTab = () => {
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4" style={{ backgroundColor: '#F2EFE9' }}>
-          <WorkflowCurrentStatus current={currentWorkflows} />
+          <WorkflowCurrentStatus current={currentWorkflows} onViewWorkflow={handleViewWorkflow} />
           <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />
           {/* Workflow Cards Grid - 2 Cột rộng rãi, màu xám #E9E5DC đồng bộ */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {listedWorkflows.map((wf) => {
+              const running = workflowIsRunning(currentWorkflows.data, wf.id);
               const stepCount = wf.steps?.length || 0;
               const displayName = workflowName(wf, language);
               const pendingRoutes = wf.guestDemo || wf.execution_config?.execution_mode !== 'ROBOT' ? 0 : unconfiguredRouteSteps(wf).length;
@@ -358,6 +374,9 @@ export const AdminWorkflowTab = () => {
                       {(language === 'EN' ? wf.description_en || wf.description : wf.description) || rc('No description')}
                     </p>
                     {!wf.guestDemo && <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf, language)}</p>}
+                    {running && <p className="mt-1 text-xs font-semibold text-amber-900">
+                      Dừng workflow trong mục Workflow hiện tại để chỉnh sửa.
+                    </p>}
                     {pendingRoutes > 0 && <p className="mt-1 text-[11px] text-amber-800">
                       {language === 'VI' ? `Chờ gán tuyến cho ${pendingRoutes} bước trên bản đồ xe thật.`
                         : `Assign a route to ${pendingRoutes} ${pendingRoutes === 1 ? 'step' : 'steps'} on the physical map before running.`}
@@ -403,7 +422,7 @@ export const AdminWorkflowTab = () => {
                       </button>
                       {!wf.guestDemo && <button
                         type="button"
-                        disabled={pendingRoutes > 0}
+                        disabled={pendingRoutes > 0 || running || !wf.is_active}
                         onClick={() => handleDispatchToRobot(wf)}
                         className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
                         style={{ backgroundColor: '#262626', borderColor: '#262626', color: '#FFFFFF' }}
@@ -428,7 +447,8 @@ export const AdminWorkflowTab = () => {
                       <button
                         type="button"
                         onClick={() => handleEdit(wf)}
-                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2EFE9] transition-colors"
+                        disabled={running}
+                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2EFE9] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
                         title={rc(wf.guestDemo ? 'Edit guest scenario' : 'Edit workflow')}
                       >
@@ -437,7 +457,8 @@ export const AdminWorkflowTab = () => {
                       {!wf.guestDemo && <button
                         type="button"
                         onClick={() => handleDeleteWorkflow(wf.id, wf.name)}
-                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-red-100 hover:border-red-300 hover:text-red-700 transition-colors"
+                        disabled={running}
+                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-red-100 hover:border-red-300 hover:text-red-700 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#8C8C8C' }}
                         title={rc('Delete workflow')}
                       >
@@ -459,19 +480,24 @@ export const AdminWorkflowTab = () => {
 
       {/* MODAL 1: WORKFLOW BUILDER (Scratch-style block editor) */}
       <WorkflowBuilderModal
-        isOpen={isEditorOpen}
-        workflow={editingWorkflow}
+        isOpen={isEditorOpen || Boolean(viewingWorkflow)}
+        workflow={viewingWorkflow || editingWorkflow}
+        readOnly={Boolean(viewingWorkflow)}
         currentWorkflows={currentWorkflows}
         workflows={workflows}
         onSelectWorkflow={(id) => {
           const selected = workflows.find((item) => item.id === id);
-          if (selected) editing.openEdit(selected);
+          if (selected) handleEdit(selected);
         }}
         waypoints={waypoints}
         routes={routes}
         isLoading={isSaving}
         saveError={saveError}
         onClose={() => {
+          if (viewingWorkflow) {
+            setViewingWorkflow(null);
+            return;
+          }
           setIsEditorOpen(false);
           setEditingWorkflow(null);
         }}

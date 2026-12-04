@@ -1,0 +1,106 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796378619.543753}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796378619.5625215}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796378619.5819232}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796378626.1276052}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796378626.1291175}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796378633.9559617}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796378633.9581265}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796378640.705685}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 3, "round_index": 0, "at": 1796378640.7081323}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 3, "round_index": 0, "at": 1796378646.7719111}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 4, "round_index": 0, "at": 1796378646.7747028}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 4, "round_index": 0, "at": 1796378653.6587977}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 4, "round_index": 0, "at": 1796378661.9609962}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 5, "round_index": 0, "at": 1796378661.9628487}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 5, "round_index": 0, "at": 1796378663.605797}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 5, "round_index": 0, "at": 1796378665.6325097}
+{"type": "STEP_RETRY", "message": "Pi chặn xoay. Kiểm tra và thử lùi thẳng 15 cm để lấy chỗ quay.", "step_index": 5, "round_index": 0, "at": 1796378665.6345508}
+{"type": "STEP_RETRY", "message": "Đã lùi ra. Thử quay nhẹ sang phải, phía thoáng hơn.", "step_index": 5, "round_index": 0, "at": 1796378668.351182}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 5, "round_index": 0, "at": 1796378681.1908996}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 6, "round_index": 0, "at": 1796378681.1925936}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 6, "round_index": 0, "at": 1796378681.1949325}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 7, "round_index": 0, "at": 1796378681.1961243}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 7, "round_index": 0, "at": 1796378687.3924685}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 8, "round_index": 0, "at": 1796378687.3943226}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 8, "round_index": 0, "at": 1796378694.8889527}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 9, "round_index": 0, "at": 1796378694.8905003}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 9, "round_index": 0, "at": 1796378703.0246859}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 10, "round_index": 0, "at": 1796378703.0259984}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 10, "round_index": 0, "at": 1796378704.9263968}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 10, "round_index": 0, "at": 1796378710.42459}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 11, "round_index": 0, "at": 1796378710.4272065}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 11, "round_index": 0, "at": 1796378719.6252606}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 12, "round_index": 0, "at": 1796378719.6284554}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 12, "round_index": 0, "at": 1796378728.8028698}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 2 · Điểm trung gian", "step_index": 13, "round_index": 0, "at": 1796378728.8047078}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 13, "round_index": 0, "at": 1796378728.8062284}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 14, "round_index": 0, "at": 1796378728.8073857}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 14, "round_index": 0, "at": 1796378735.2598772}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 15, "round_index": 0, "at": 1796378735.2611914}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 15, "round_index": 0, "at": 1796378743.0256398}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 16, "round_index": 0, "at": 1796378743.0270195}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 16, "round_index": 0, "at": 1796378749.5557573}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 17, "round_index": 0, "at": 1796378749.557712}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 17, "round_index": 0, "at": 1796378755.7904732}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 18, "round_index": 0, "at": 1796378755.7915602}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 18, "round_index": 0, "at": 1796378764.8561525}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 19, "round_index": 0, "at": 1796378764.8573034}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 19, "round_index": 0, "at": 1796378773.6556668}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 3 · Điểm trung gian", "step_index": 20, "round_index": 0, "at": 1796378773.6565783}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 20, "round_index": 0, "at": 1796378773.657534}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 4 · Điểm trung gian", "step_index": 21, "round_index": 0, "at": 1796378773.658326}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 21, "round_index": 0, "at": 1796378779.7582784}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 4 · Điểm trung gian", "step_index": 22, "round_index": 0, "at": 1796378779.7595656}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 22, "round_index": 0, "at": 1796378786.2241006}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 4 · Điểm trung gian", "step_index": 23, "round_index": 0, "at": 1796378786.2253325}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 23, "round_index": 0, "at": 1796378793.592441}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 4 · Điểm trung gian", "step_index": 24, "round_index": 0, "at": 1796378793.5937934}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 24, "round_index": 0, "at": 1796378800.425384}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 4 · Điểm trung gian", "step_index": 25, "round_index": 0, "at": 1796378800.4264836}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 25, "round_index": 0, "at": 1796378806.4905329}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 4 · Điểm trung gian", "step_index": 26, "round_index": 0, "at": 1796378806.4916165}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 26, "round_index": 0, "at": 1796378815.957094}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 4 · Điểm trung gian", "step_index": 27, "round_index": 0, "at": 1796378815.9584486}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 27, "round_index": 0, "at": 1796378815.959898}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 5 · Điểm trung gian", "step_index": 28, "round_index": 0, "at": 1796378815.9617343}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 28, "round_index": 0, "at": 1796378822.0891635}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 5 · Điểm trung gian", "step_index": 29, "round_index": 0, "at": 1796378822.0905702}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 29, "round_index": 0, "at": 1796378829.6883922}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 5 · Điểm trung gian", "step_index": 30, "round_index": 0, "at": 1796378829.6896212}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 30, "round_index": 0, "at": 1796378836.2299416}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 5 · Điểm trung gian", "step_index": 31, "round_index": 0, "at": 1796378836.231459}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 31, "round_index": 0, "at": 1796378842.56437}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 5 · Điểm trung gian", "step_index": 32, "round_index": 0, "at": 1796378842.5656302}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 32, "round_index": 0, "at": 1796378843.754412}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 32, "round_index": 0, "at": 1796378845.5625067}
+{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 32, "round_index": 0, "at": 1796378850.7671235}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 32, "round_index": 0, "at": 1796378891.186283}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 32, "round_index": 0, "at": 1796378891.203276}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 5 · Điểm trung gian", "step_index": 33, "round_index": 0, "at": 1796378891.2048674}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 33, "round_index": 0, "at": 1796378891.2101362}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 33, "round_index": 0, "at": 1796378891.2661016}
+{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 33, "round_index": 0, "at": 1796378896.7143493}
+{"type": "GUEST_RESUME", "message": "Hết 20 giây không tương tác", "step_index": 33, "round_index": 0, "at": 1796378927.3255432}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 33, "round_index": 0, "at": 1796378927.3371518}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 33, "round_index": 0, "at": 1796378927.3684638}
+{"type": "STEP_RETRY", "message": "Đang thử đường lách để quay lại tuyến.", "step_index": 33, "round_index": 0, "at": 1796378988.8078694}
+{"type": "STEP_RETRY", "message": "Đã lách qua vật cản, xe đi tiếp trên tuyến.", "step_index": 33, "round_index": 0, "at": 1796378998.1268249}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 33, "round_index": 0, "at": 1796379006.259777}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 5 · Điểm trung gian", "step_index": 34, "round_index": 0, "at": 1796379006.261562}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 34, "round_index": 0, "at": 1796379006.2636874}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 6 · Điểm trung gian", "step_index": 35, "round_index": 0, "at": 1796379006.2658713}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 35, "round_index": 0, "at": 1796379012.0573628}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 6 · Điểm trung gian", "step_index": 36, "round_index": 0, "at": 1796379012.058543}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 36, "round_index": 0, "at": 1796379018.95714}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 6 · Điểm trung gian", "step_index": 37, "round_index": 0, "at": 1796379018.9587717}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 37, "round_index": 0, "at": 1796379027.5549223}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 6 · Điểm trung gian", "step_index": 38, "round_index": 0, "at": 1796379027.5564222}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 38, "round_index": 0, "at": 1796379033.527342}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 6 · Điểm trung gian", "step_index": 39, "round_index": 0, "at": 1796379033.5296578}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 39, "round_index": 0, "at": 1796379035.1227486}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 39, "round_index": 0, "at": 1796379040.4886506}
+{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 39, "round_index": 0, "at": 1796379042.8550248}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 39, "round_index": 0, "at": 1796379110.0729218}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 39, "round_index": 0, "at": 1796379110.0882392}
+{"type": "STEP_RETRY", "message": "Xe dừng. Chờ xác nhận đường thông để thử đi tiếp trên tuyến.", "step_index": 39, "round_index": 0, "at": 1796379142.9139261}
+{"type": "FAILED", "message": "Các nhánh của đường vẽ quá sát nhau để phân biệt chặng. Giãn tuyến rồi chạy lại.", "step_index": 39, "round_index": 0, "at": 1796379143.9285018}

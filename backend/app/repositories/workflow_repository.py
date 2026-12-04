@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models.workflow import RobotWorkflow, RobotWaypoint
+from app.models.workflow_run import ACTIVE_RUN_STATUSES, WorkflowRun
 from app.repositories.base import BaseRepository
 
 GUEST_SCENARIO_TRIGGER = "GUEST_SIMULATION"
@@ -43,8 +44,15 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
 
     async def get_for_update(self, workflow_id: str) -> Optional[RobotWorkflow]:
         result = await self.db.execute(select(RobotWorkflow).where(
-            RobotWorkflow.id == workflow_id, RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER).with_for_update())
+            RobotWorkflow.id == workflow_id, RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER)
+            .with_for_update().execution_options(populate_existing=True))
         return result.scalar_one_or_none()
+
+    async def list_active_run_ids(self, workflow_id: str) -> Sequence[str]:
+        stmt = select(WorkflowRun.id).where(
+            WorkflowRun.workflow_id == workflow_id, WorkflowRun.status.in_(ACTIVE_RUN_STATUSES),
+        )
+        return (await self.db.scalars(stmt)).all()
 
     async def list_guest_scenario_copies(self) -> dict:
         result = await self.db.execute(select(RobotWorkflow.id, RobotWorkflow.execution_config).where(

@@ -32,6 +32,15 @@ _workflows_seeded = False
 DEFAULT_WORKFLOWS_BY_ID = {workflow["id"]: workflow for workflow in CORE_WORKFLOWS}
 
 
+async def require_workflow_idle(workflow_id, repo):
+    from app.services.workflow_runtime import workflow_runtime
+
+    if (await repo.list_active_run_ids(workflow_id)
+            or any(report.workflow_id == workflow_id
+                   for report in workflow_runtime.active_screen_reports().values())):
+        raise HTTPException(status_code=409, detail="Hãy dừng workflow và chờ lượt chạy kết thúc trước khi chỉnh sửa.")
+
+
 def workflow_response(workflow):
     response = WorkflowResponse.model_validate(workflow)
     default = DEFAULT_WORKFLOWS_BY_ID.get(response.id)
@@ -172,7 +181,9 @@ async def create_or_save_workflow(
     wf_id = payload.id or f"wf-{uuid.uuid4().hex[:8]}"
     if wf_id.startswith("guest-demo-") or payload.trigger_type == GUEST_SCENARIO_TRIGGER:
         raise HTTPException(status_code=422, detail="Guest scenario IDs are reserved for the simulator.")
-    existing = await repo.get_by_id(wf_id)
+    existing = await repo.get_for_update(wf_id)
+    if existing:
+        await require_workflow_idle(wf_id, repo)
 
     # Convert steps models to plain dicts for JSON column
     steps_data = [s.model_dump() if hasattr(s, "model_dump") else s for s in payload.steps]
@@ -216,6 +227,17 @@ async def update_workflow(
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Workflow")
 
+    if payload.model_fields_set == {"is_active"} and payload.is_active is False:
+        from app.services.workflow_runtime import workflow_runtime
+
+        await workflow_runtime.stop_workflow(workflow_id, repo)
+        existing.is_active = False
+        existing.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        await repo.commit()
+        await repo.refresh(existing)
+        return existing
+
+    await require_workflow_idle(workflow_id, repo)
     if payload.trigger_type == GUEST_SCENARIO_TRIGGER:
         raise HTTPException(status_code=422, detail="Guest scenarios are edited in the simulator.")
     effective_trigger = payload.trigger_type if payload.trigger_type is not None else existing.trigger_type
@@ -268,6 +290,7 @@ async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRoute
     workflow = await repo.get_for_update(workflow_id)
     if not workflow or (workflow.execution_config or {}).get('route'):
         raise HTTPException(status_code=404, detail="Không tìm thấy workflow cần gán tuyến")
+    await require_workflow_idle(workflow_id, repo)
     steps = deepcopy(workflow.steps or [])
     matches = [s for s in steps if s.get('step_id') == step_id]
     if len(matches) != 1 or matches[0].get('type') != 'FOLLOW_ROUTE':
@@ -307,9 +330,10 @@ async def delete_workflow(
     workflow_id: str,
     repo: WorkflowRepository = Depends(get_workflow_repository),
 ):
-    existing = await repo.get_by_id(workflow_id)
+    existing = await repo.get_for_update(workflow_id)
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Workflow")
+    await require_workflow_idle(workflow_id, repo)
 
     for workflow in await repo.list_workflows():
         if workflow.id == workflow_id:
@@ -344,8 +368,7 @@ async def current_workflows(include_route: bool = False):
 @router.post("/runs/screen-status", summary="Màn hình robot cập nhật bước workflow hiện tại")
 async def report_screen_workflow(payload: WorkflowScreenReport):
     from app.services.workflow_runtime import workflow_runtime
-    workflow_runtime.report_screen(payload)
-    return {"status": "ok"}
+    return {"status": "ok", "stop_requested": workflow_runtime.report_screen(payload)}
 
 
 @router.post("/runs/guest", summary="Màn hình robot báo khách: dừng xe, giữ xe, hoặc cho xe đi tiếp")
@@ -381,13 +404,23 @@ async def cancel_workflow_run(run_id: str):
     return run
 
 
+@router.post("/{workflow_id}/stop", summary="Dừng workflow trên xe và màn hình")
+async def stop_workflow(workflow_id: str, repo: WorkflowRepository = Depends(get_workflow_repository)):
+    from app.services.workflow_runtime import workflow_runtime
+
+    await repo.get_for_update(workflow_id)
+    await workflow_runtime.stop_workflow(workflow_id, repo)
+    await repo.commit()
+    return {"status": "ok"}
+
+
 @router.post("/{workflow_id}/execute", response_model=WorkflowExecuteResponse, summary="Gửi workflow hoặc tạo lượt chạy xe thật")
 async def execute_workflow(
     workflow_id: str,
     payload: WorkflowExecuteRequest = WorkflowExecuteRequest(),
     repo: WorkflowRepository = Depends(get_workflow_repository),
 ):
-    wf = await repo.get_by_id(workflow_id)
+    wf = await repo.get_for_update(workflow_id)
     if not wf:
         raise HTTPException(status_code=404, detail="Không tìm thấy Workflow")
     if not wf.is_active:

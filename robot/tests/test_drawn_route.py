@@ -94,11 +94,12 @@ def executor_methods(clock):
     tree = ast.parse(source.read_text(encoding='utf-8'))
     executor = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Executor')
     methods = [node for node in executor.body if isinstance(node, ast.FunctionDef) and node.name in (
-        '_follow_drawn_route', '_wait_route_front_clear', '_wait_point_free', 'run_route_laps', 'on_collision_wait_cancel', 'spin_checked',
+        '_follow_drawn_route', '_approach_route_entry', '_wait_route_front_clear', '_wait_point_free',
+        'run_route_laps', 'on_collision_wait_cancel', 'spin_checked',
     )]
     scope = dict(globals(), time=SimpleNamespace(monotonic=clock),
                  GoalStatus=SimpleNamespace(STATUS_SUCCEEDED=4, STATUS_CANCELED=5),
-                 goal_cell_allowed=lambda *_: True, ROUTE_ENTRY_TOLERANCE_M=.25,
+                 goal_cell_allowed=lambda *_: True, ROUTE_ENTRY_TOLERANCE_M=.25, ROUTE_ENTRY_SETTLE_SECONDS=1.5,
                  INVALID_CONTROLLER=101, NO_VALID_CONTROL=106, FAILED_TO_MAKE_PROGRESS=105,
                   ROUTE_RESUMED_DISTANCE_M=.06, MAX_ABORTS_WITHOUT_PROGRESS=3)
     exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), 'exec'), scope)
@@ -139,10 +140,12 @@ def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_
     worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
                              index=0, round=0, route_resuming=False, goal=None, _wait_action_server=Mock(),
                              _route_robot_xy=lambda: samples[robot_index][:2] if at_entry else (-1.16, 0),
+                             reason=lambda: None,
                              move=Mock(side_effect=move_to_entry), emit=Mock(),
                              _send_follow_path=send_path, spin_checked=drive_one_sample,
                              _advance_route_progress=Mock(), _refresh_active_goals=Mock(),
                              _clear_blocked=Mock(), _wait_point_free=Mock(return_value=0))
+    worker._approach_route_entry = scope['_approach_route_entry'].__get__(worker)
 
     scope['_follow_drawn_route'](worker, steps)
 
@@ -153,6 +156,49 @@ def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_
     completed = [call.args[0] for call in worker._advance_route_progress.call_args_list]
     assert completed == sorted(completed)
     assert completed[-1] == len(steps) - 1
+
+
+@pytest.mark.parametrize(('mode', 'moves', 'error'), [
+    ('settles', 1, None),
+    ('missing_transform', 1, None),
+    ('retry_succeeds', 2, None),
+    ('stays_far', 2, '42 cm sau hai lần tiếp cận'),
+    ('loses_localization', 1, 'Chưa xác nhận được định vị'),
+])
+def test_route_entry_waits_for_valid_pose_before_retrying(mode, moves, error):
+    now = 100.0
+
+    def spin():
+        nonlocal now
+        now += .25
+
+    def robot_xy():
+        if mode == 'missing_transform' and now < 100.5:
+            raise RuntimeError('Chưa có vị trí robot trên map')
+        if mode in ('settles', 'missing_transform') and now >= 100.5:
+            return (.24, 0)
+        if mode == 'retry_succeeds' and worker.move.call_count == 2:
+            return (.24, 0)
+        return (.42, 0)
+
+    def reason():
+        if mode == 'loses_localization' and worker.move.call_count:
+            return 'Robot chưa định vị'
+        return None
+
+    worker = SimpleNamespace(move=Mock(), emit=Mock(), reason=reason, spin_checked=spin, _route_robot_xy=robot_xy)
+    approach = executor_methods(lambda: now)['_approach_route_entry']
+    target = {'target_x': 0.0, 'target_y': 0.0, 'target_yaw': 0.0, 'timeout_sec': 8}
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            approach(worker, target, 106)
+    else:
+        approach(worker, target, 106)
+
+    assert worker.move.call_count == moves
+    assert worker.move.call_args_list[0].args[0]['timeout_sec'] == 6
+    if moves == 2:
+        assert worker.move.call_args_list[1].args[0]['timeout_sec'] == 4.5
 
 
 @pytest.mark.parametrize('blocked_for, stopped_at, front_sensor_blocked, costmap_resumes_at, outage_until, outage_reason', [

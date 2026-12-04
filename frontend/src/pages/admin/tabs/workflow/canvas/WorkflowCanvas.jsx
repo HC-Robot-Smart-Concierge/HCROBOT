@@ -47,7 +47,7 @@ function freezePositions(workflow, nodes) {
  * n8n-style editor. The parent owns the workflow; every edit returns a whole new
  * workflow through onChange. Links are explicit, so branch-only steps never fall through.
  */
-export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange, liveSteps }) {
+export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange, liveSteps, readOnly = false }) {
   const rc = useRobotControlText();
   const { language } = useLanguage();
   const guestDemo = Boolean(workflow.guestDemo);
@@ -62,10 +62,10 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     const isParallel = Boolean(parallelOf(workflow));
     const decorated = nodes.map((node) => {
       if (node.type === 'battery') {
-        return { ...node, data: { ...node.data, onThreshold: (value) => onChange(setBatteryThreshold(workflow, value)) } };
+        return { ...node, data: { ...node.data, readOnly, onThreshold: (value) => onChange(setBatteryThreshold(workflow, value)) } };
       }
       if (node.type === 'start') {
-        return { ...node, draggable: false, data: { ...node.data, guestDemo, onConfigure: () => onSelect(node.id) } };
+        return { ...node, draggable: false, data: { ...node.data, guestDemo, onConfigure: readOnly ? undefined : () => onSelect(node.id) } };
       }
       if (node.type !== 'step') return { ...node, draggable: false, selectable: false };
       const issues = guestDemo ? [] : [...stepSetup(node.data.step, routes).issues, ...(parallelIssues[node.id] || [])];
@@ -79,7 +79,7 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
         : edge.sourceHandle === 'cancel' ? rc('Cancel') : edge.label,
     }));
     return { nodes: decorated, edges: localizedEdges };
-  }, [workflow, routes, robotMode, guestDemo, onChange, onSelect, rc, language]);
+  }, [workflow, routes, robotMode, guestDemo, readOnly, onChange, onSelect, rc, language]);
 
   const [nodes, setNodes] = useState(() => markSelected(graph.nodes, selectedId));
   const flow = useRef(null);
@@ -126,7 +126,7 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
   const selectedEdge = edges.find((edge) => edge.selected && edge.deletable !== false);
 
   return <div className="relative h-full w-full bg-stone-50" aria-label={rc('Diagram')}>
-    {guestDemo ? (
+    {!readOnly && (guestDemo ? (
       <div className="absolute left-3 top-3 z-10 flex gap-2">
         <button type="button"
           onClick={() => addStep(createStep('SHOW', { title: rc('New scenario step'), params: { guest_scene: { activity: 'viewing' } } }))}
@@ -144,8 +144,8 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       </div>
     ) : <NodePalette robotMode={robotMode} hasBatteryBranch={hasBatteryBranch} hasParallel={hasParallel} onAdd={addStep}
       onAddBattery={() => { commit((wf) => setBatteryBranch(wf, true, createChargerStep())); onSelect(BATTERY); }}
-      onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(null); }} />}
-    {selectedEdge && <button type="button"
+      onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(null); }} />)}
+    {!readOnly && selectedEdge && <button type="button"
       className="absolute right-3 top-3 z-10 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 shadow hover:bg-rose-50"
       onClick={() => { deleteSelection({ edges: [selectedEdge] }); onSelect(null); }}>
       {rc('Delete connection')}
@@ -154,18 +154,21 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       onInit={(instance) => { flow.current = instance; }}
       nodes={liveNodes}
       edges={edges}
-      onEdgesChange={onEdgesChange}
+      onEdgesChange={readOnly ? undefined : onEdgesChange}
       isValidConnection={(c) => c.source !== c.target}
       nodeTypes={NODE_TYPES}
       edgeTypes={EDGE_TYPES}
       onNodesChange={onNodesChange}
-      onNodeDragStop={(_, node) => onChange(setPosition(workflow, node.id, node.position))}
-      onConnect={(connection) => commit((wf) => connect(wf, connection))}
-      onDelete={deleteSelection}
+      onNodeDragStop={readOnly ? undefined : (_, node) => onChange(setPosition(workflow, node.id, node.position))}
+      onConnect={readOnly ? undefined : (connection) => commit((wf) => connect(wf, connection))}
+      onDelete={readOnly ? undefined : deleteSelection}
       onNodeClick={(_, node) => onSelect(['start', 'step', 'battery'].includes(node.type) ? node.id : null)}
       onEdgeClick={(_, edge) => onSelect(edge.data?.guestEntry ? GUEST_EVENT : null)}
       onPaneClick={() => onSelect(null)}
-      deleteKeyCode={['Backspace', 'Delete']}
+      nodesDraggable={!readOnly}
+      nodesConnectable={!readOnly}
+      elementsSelectable={!readOnly}
+      deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
       fitView
       fitViewOptions={{ padding: 0.2 }}
       minZoom={0.2}

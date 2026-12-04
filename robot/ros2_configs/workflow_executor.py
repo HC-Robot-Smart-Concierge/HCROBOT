@@ -35,6 +35,7 @@ from workflow_navigation_logic import (
 # obstacles. 'planner': the previous NavigateThroughPoses behaviour (Nav2 picks the path).
 ROUTE_MODE = os.getenv('HCROBOT_ROUTE_MODE', 'drawn').strip().lower()
 ROUTE_ENTRY_TOLERANCE_M = 0.25  # matches the NavigateToPose goal checker's XY tolerance
+ROUTE_ENTRY_SETTLE_SECONDS = 1.5
 # Regulated Pure Pursuit, defined in nav2_params.yaml for drawn routes only.
 DRAWN_ROUTE_CONTROLLER = os.getenv('HCROBOT_DRAWN_ROUTE_CONTROLLER', 'FollowDrawnPath')
 INVALID_CONTROLLER = FollowPath.Result.INVALID_CONTROLLER
@@ -340,6 +341,44 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             return self._follow_route_planner(steps)
         return self._follow_drawn_route(steps)
 
+    def _approach_route_entry(self, target, route_deadline):
+        entry = (target['target_x'], target['target_y'])
+        entry_deadline = min(route_deadline, time.monotonic() + target.get('timeout_sec', 120))
+        limit = ROUTE_ENTRY_TOLERANCE_M + 0.05
+        self.emit('ROUTE_APPROACH', 'Nav2 đang đưa xe tới điểm đầu của tuyến.')
+        for attempt in range(2):
+            remaining = entry_deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError('Hết thời gian xác nhận vị trí tại điểm đầu tuyến.')
+            if attempt and (reason := self.reason()):
+                raise RuntimeError(f'Chưa xác nhận được định vị ở đầu tuyến. {reason}')
+            try:
+                self.move({**target, 'timeout_sec': remaining})
+            except (RuntimeError, TimeoutError) as exc:
+                raise RuntimeError(f'Xe chưa tới được điểm đầu tuyến. {exc}') from exc
+
+            settle_until = min(entry_deadline, time.monotonic() + ROUTE_ENTRY_SETTLE_SECONDS)
+            # The final Nav2 result and the map-frame pose arrive on different ROS topics.
+            while True:
+                reason = self.reason()
+                if reason is None:
+                    try:
+                        distance = math.dist(self._route_robot_xy(), entry)
+                    except RuntimeError as exc:
+                        reason = str(exc)
+                    else:
+                        if distance <= limit:
+                            return
+                if time.monotonic() >= settle_until:
+                    break
+                self.spin_checked()
+            if reason:
+                raise RuntimeError(f'Chưa xác nhận được định vị ở đầu tuyến. {reason}')
+            if attempt == 0:
+                self.emit('ROUTE_APPROACH', f'Xe còn cách điểm đầu {distance * 100:.0f} cm. Nav2 thử vào tuyến thêm một lần.')
+
+        raise RuntimeError(f'Xe còn cách điểm đầu tuyến {distance * 100:.0f} cm sau hai lần tiếp cận (giới hạn {limit * 100:.0f} cm).')
+
     def _follow_drawn_route(self, steps):
         """Track the admin-drawn polyline with the controller only (no global planner).
 
@@ -366,13 +405,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             entry = (first['target_x'], first['target_y'])
             if not self.route_resuming and math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M:
                 deadline += self._wait_point_free(first)
-                self.emit('ROUTE_APPROACH', 'Nav2 đang đưa xe tới điểm đầu của tuyến.')
-                try:
-                    self.move(first)
-                except RuntimeError as exc:
-                    raise RuntimeError(f'Xe chưa tới được điểm đầu tuyến. {exc}') from exc
-                if math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M + 0.05:
-                    raise RuntimeError('Nav2 đã kết thúc chặng vào tuyến nhưng xe còn ngoài phạm vi điểm đầu.')
+                self._approach_route_entry(first, deadline)
             # After a guest hold the robot stands on the drawn line: drive on along it.
             samples = densify(targets, start=self._route_robot_xy() if self.route_resuming else None)
             lengths = arc_lengths(samples)

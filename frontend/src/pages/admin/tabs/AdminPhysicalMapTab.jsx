@@ -105,7 +105,7 @@ import { PANEL_SECTIONS, fitCanvasSize, loadPanelState, savePanelState } from '.
 import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
-import { useCurrentWorkflows } from './workflow/WorkflowCurrentStatus';
+import { useCurrentWorkflows, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
 import {
   DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, rotateCanvasPoint, wheelZoomFactor, zoomViewAt,
@@ -304,6 +304,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Diem dich den dang chon (Click-to-Navigate)
   const [selectedGoal, setSelectedGoal] = useState(null);
   const [navStatus, setNavStatus] = useState('Sẵn sàng');
+  const [annotationError, setAnnotationError] = useState('');
   const [isNavigating, setIsNavigating] = useState(false);
   // Planner overlay for an endpoint selected directly on this map.
   const [navPath, setNavPath] = useState([]);
@@ -349,12 +350,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const deleteZoneVertexRef = useRef(null);
   useEffect(() => { setSelectedZoneVertex(null); setZoneEdgeHover(null); }, [selectedZone?.id]);
   const [hasUnsavedEndpoints, setHasUnsavedEndpoints] = useState(false);
-  const dirtyEndpointsRef = useRef(new Set());
+  const dirtyEndpointsRef = useRef(new Map());
   const markEndpointDirty = (id) => {
-    dirtyEndpointsRef.current.add(id);
+    dirtyEndpointsRef.current.set(id, {});
     setHasUnsavedEndpoints(true);
   };
   const [hasUnsavedZones, setHasUnsavedZones] = useState(false);
+  const dirtyZonesRef = useRef(new Map());
+  const markZoneDirty = (id) => {
+    dirtyZonesRef.current.set(id, {});
+    setHasUnsavedZones(true);
+  };
   const [isZoneSpeedValid, setIsZoneSpeedValid] = useState(true);
   const [isSavingEndpoints, setIsSavingEndpoints] = useState(false);
   const [isSavingZones, setIsSavingZones] = useState(false);
@@ -423,8 +429,21 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [zoneDrawShape, setZoneDrawShape] = useState('polygon');
   const [newRoomName, setNewRoomName] = useState('');
   const [dirtyRooms, setDirtyRooms] = useState(() => new Map());
-  const roomWritesRef = useRef(new Map());
   const hasUnsavedMapZones = hasUnsavedZones || dirtyRooms.size > 0;
+  const annotationWrites = useRef({ pending: new Map(), revision: 0 });
+  const annotationEditing = useRef(false);
+  annotationEditing.current = Boolean(dragState || hasUnsavedEndpoints || hasUnsavedMapZones);
+  const queueAnnotationWrite = async (key, write) => {
+    const writes = annotationWrites.current;
+    const next = (writes.pending.get(key) || Promise.resolve()).catch(() => {}).then(write);
+    writes.revision += 1;
+    writes.pending.set(key, next);
+    try {
+      return await next;
+    } finally {
+      if (writes.pending.get(key) === next) writes.pending.delete(key);
+    }
+  };
   const [zoneDraft, setZoneDraft] = useState(null); // { type, a: {x,y}, b: {x,y} } toa do the gioi
 
   // Ban do dang chon (thong so tu .yaml) va anh map (.pgm giai ma thanh canvas)
@@ -473,6 +492,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return routeLegWallViolation(a, b, mapConfig, mapPixels);
   }, [zones, mapConfig, mapPixels]);
   const draftRoute = routeDraft?.execution_config?.route;
+  const routeWorkflowRunning = routeBinding?.mapId === mapConfig.mapId
+    && workflowIsRunning(currentWorkflows, routeBinding.workflowId);
   const selectedRoutePointIndex = draftRoute?.map_id === mapConfig.mapId
     ? draftRoute.points.findIndex((point) => point.id === selectedRoutePointId) : -1;
   const invalidRoutePoints = useMemo(() => {
@@ -581,7 +602,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setIsAddEndpointMode(false);
     setNavPath([]);
     setPoseDraft(null);
-    dirtyEndpointsRef.current.clear();
+    dirtyEndpointsRef.current = new Map();
+    dirtyZonesRef.current = new Map();
+    setDirtyRooms(new Map());
     setHasUnsavedEndpoints(false);
     setHasUnsavedZones(false);
   };
@@ -636,46 +659,63 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
   };
 
-  // Nap anh map + diem moc / vung cua map dang chon
+  // Điểm mốc và vùng được chia sẻ qua API theo map đang xem.
   useEffect(() => {
-    let isMounted = true;
+    const controller = new AbortController();
     const mapId = mapConfig.mapId;
+    let timer;
     setLoadedMapImage(null);
     setEndpoints([]);
     setZones([]);
+    setAnnotationError('');
 
     fetchMapLayoutImage(mapId)
       .then((img) => {
-        if (isMounted) setLoadedMapImage({ mapId, image: img });
+        if (!controller.signal.aborted) setLoadedMapImage({ mapId, image: img });
       })
       .catch((err) => {
         console.warn(`[AdminPhysicalMapTab] Failed to load map image "${mapId}":`, err);
       });
 
-    const loadData = async () => {
+    const update = (records, setRecords, setSelected) => {
+      const unchanged = (before, after) => JSON.stringify(before) === JSON.stringify(after);
+      setRecords((current) => unchanged(current, records) ? current : records);
+      setSelected((current) => {
+        if (!current) return null;
+        const saved = records.find((item) => item.id === current.id) || null;
+        return unchanged(current, saved) ? current : saved;
+      });
+    };
+    const refresh = async () => {
       try {
-        const dbWps = await fetchWaypoints(mapId);
-        if (isMounted && Array.isArray(dbWps)) {
-          setEndpoints(dbWps);
+        const writes = annotationWrites.current;
+        if (annotationEditing.current || writes.pending.size) return;
+        const { revision } = writes;
+        const [waypoints, zones] = await Promise.allSettled([
+          fetchWaypoints(mapId, controller.signal),
+          fetchZones(mapId, controller.signal),
+        ]);
+        if (controller.signal.aborted || viewConfigRef.current.mapId !== mapId
+          || annotationEditing.current || writes.pending.size || writes.revision !== revision) return;
+        if (waypoints.status === 'fulfilled') {
+          update(waypoints.value, setEndpoints, setSelectedEndpoint);
         }
-      } catch (e) {
-        // Giu danh sach hien tai neu API loi
-      }
-
-      try {
-        const dbZones = await fetchZones(mapId);
-        if (isMounted && Array.isArray(dbZones)) {
-          setZones(dbZones.map((zone) => zone.type === 'SLOW_SPEED' ? { ...zone, type: 'SPEED_ZONE' } : zone));
+        if (zones.status === 'fulfilled') {
+          const normalized = zones.value.map((zone) =>
+            zone.type === 'SLOW_SPEED' ? { ...zone, type: 'SPEED_ZONE' } : zone);
+          update(normalized, setZones, setSelectedZone);
         }
-      } catch (e) {
-        // Giu danh sach hien tai neu API loi
+        setAnnotationError(waypoints.status === 'rejected' || zones.status === 'rejected'
+          ? 'Chưa đồng bộ được điểm mốc hoặc vùng trên bản đồ.' : '');
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 3000);
       }
     };
-
-    loadData();
+    refresh();
 
     return () => {
-      isMounted = false;
+      controller.abort();
+      clearTimeout(timer);
     };
   }, [mapConfig.mapId]);
 
@@ -1145,15 +1185,31 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
   };
 
+  const saveDirtyEndpoints = async () => {
+    const dirty = dirtyEndpointsRef.current;
+    const pending = endpoints.filter((endpoint) => dirty.has(endpoint.id));
+    const results = await Promise.allSettled(pending.map((endpoint) => {
+      const edit = dirty.get(endpoint.id);
+      edit.saving ??= queueAnnotationWrite(`endpoint:${endpoint.id}`,
+        () => saveWaypoint({ ...endpoint, map_id: mapConfig.mapId }))
+        .then(() => { if (dirty.get(endpoint.id) === edit) dirty.delete(endpoint.id); })
+        .finally(() => { edit.saving = null; });
+      return edit.saving;
+    }));
+    if (dirtyEndpointsRef.current !== dirty) return;
+    setHasUnsavedEndpoints(dirty.size > 0);
+    const errors = results.flatMap((result, index) => result.status === 'rejected'
+      ? [`${pending[index].name}: ${result.reason.message}`] : []);
+    if (errors.length) throw new Error(errors.join(' · '));
+    return pending;
+  };
+
   const handleSaveEndpoints = async () => {
     setIsSavingEndpoints(true);
     try {
-      for (const ep of endpoints) {
-        await saveWaypoint({ ...ep, map_id: mapConfig.mapId });
-      }
-      dirtyEndpointsRef.current.clear();
-      setHasUnsavedEndpoints(false);
-      setNavStatus('Đã lưu toàn bộ điểm mốc vào CSDL');
+      const saved = await saveDirtyEndpoints();
+      if (!saved) return;
+      setNavStatus('Đã lưu thay đổi điểm mốc vào CSDL');
 
       if (rosClientRef.current?.isConnected) {
         rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(endpoints));
@@ -1163,7 +1219,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       }
     } catch (err) {
       console.warn('[AdminPhysicalMapTab] Failed to save endpoints:', err);
-      setNavStatus('Lỗi khi lưu điểm mốc vào CSDL');
+      setNavStatus(`Chưa lưu được điểm mốc: ${err.message}`);
     } finally {
       setIsSavingEndpoints(false);
     }
@@ -1172,29 +1228,18 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Keo / sua / them diem moc thi tu luu: workflow chay theo toa do trong CSDL, khong theo hinh ve tren map.
   useEffect(() => {
     if (!hasUnsavedEndpoints || dragState) return undefined;
-    const timer = setTimeout(async () => {
-      const pending = endpoints.filter((ep) => dirtyEndpointsRef.current.has(ep.id));
-      dirtyEndpointsRef.current.clear();
-      const failed = [];
-      for (const ep of pending) {
-        try {
-          await saveWaypoint({ ...ep, map_id: ep.map_id || mapConfig.mapId });
-        } catch (err) {
-          failed.push(`${ep.name}: ${err.message}`);
-        }
-      }
-      if (failed.length) {
-        setNavStatus(`⛔ Chưa lưu được điểm mốc (bấm Lưu để thử lại): ${failed.join(' · ')}`);
-      } else if (dirtyEndpointsRef.current.size === 0) {
-        setHasUnsavedEndpoints(false);
-        if (pending.length) setNavStatus(`Đã lưu ${pending.map((ep) => `${ep.name} (${Number(ep.x).toFixed(2)}, ${Number(ep.y).toFixed(2)})`).join(', ')}`);
-      }
+    const timer = setTimeout(() => {
+      saveDirtyEndpoints().then((saved) => {
+        if (saved?.length) setNavStatus(`Đã lưu ${saved.map((ep) => ep.name).join(', ')}`);
+      }).catch((err) => setNavStatus(`Chưa lưu được điểm mốc (bấm Lưu để thử lại): ${err.message}`));
     }, 600);
     return () => clearTimeout(timer);
   }, [endpoints, hasUnsavedEndpoints, dragState, mapConfig.mapId]);
 
   const handleDeleteEndpoint = (id) => {
     const target = endpoints.find((ep) => ep.id === id);
+    const dirty = dirtyEndpointsRef.current;
+    const pendingEdit = dirty.get(id);
     const nextList = endpoints.filter((ep) => ep.id !== id);
     setEndpoints(nextList);
     if (selectedEndpoint?.id === id) {
@@ -1208,14 +1253,20 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     dirtyEndpointsRef.current.delete(id);
     setHasUnsavedEndpoints(dirtyEndpointsRef.current.size > 0);
 
-    deleteWaypoint(id).catch((err) => {
-      console.warn('Lỗi khi xóa endpoint ở backend:', err.message);
-    });
+    queueAnnotationWrite(`endpoint:${id}`, () => deleteWaypoint(id).catch((err) => {
+      if (err.status !== 404) throw err;
+    }))
+      .then(() => setNavStatus(`Đã xóa điểm mốc "${target?.name || id}"`))
+      .catch((err) => {
+        if (dirtyEndpointsRef.current !== dirty) return;
+        if (target) setEndpoints((current) => [...current, target]);
+        if (pendingEdit) markEndpointDirty(id);
+        setNavStatus(`Chưa xóa được điểm mốc: ${err.message}`);
+      });
 
     if (rosClientRef.current?.isConnected) {
       rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(nextList));
     }
-    setNavStatus(`Đã xóa điểm mốc "${target?.name || id}"`);
   };
 
   // ==========================================
@@ -1240,16 +1291,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
   }).catch((err) => console.warn('Chưa đồng bộ được vùng đã lưu:', err.message));
 
-  const queueRoomWrite = (roomId, write) => {
-    // Keep a room's edits and deletion in order even when the network is slow.
-    const writes = roomWritesRef.current;
-    const next = (writes.get(roomId) || Promise.resolve()).catch(() => { }).then(write);
-    writes.set(roomId, next);
-    return next.finally(() => {
-      if (writes.get(roomId) === next) writes.delete(roomId);
-    });
-  };
-
   const syncRoomWaypoint = (id, waypoint, mapId) => {
     if (!id || viewConfigRef.current.mapId !== mapId) return;
     dirtyEndpointsRef.current.delete(id);
@@ -1263,7 +1304,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const saveRoom = async (room) => {
     const name = room.name.trim();
     if (!name) throw new Error('Nhập tên cho phòng trước khi lưu.');
-    const result = await queueRoomWrite(room.id, () => saveZone({ ...room, name }));
+    const result = await queueAnnotationWrite(`zone:${room.id}`, () => saveZone({ ...room, name }));
     syncRoomWaypoint(result.room_waypoint_id, result.waypoint, room.map_id);
     setDirtyRooms((current) => {
       if (current.get(room.id) !== room) return current;
@@ -1284,9 +1325,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       });
       return;
     }
-    saveZone({ ...zone, map_id: mapConfig.mapId })
+    queueAnnotationWrite(`zone:${zone.id}`, () => saveZone({ ...zone, map_id: mapConfig.mapId }))
       .then(() => Promise.all([publishSavedZones(), refreshNav2Keepout(prefix)]))
       .catch((err) => {
+        if (viewConfigRef.current.mapId !== mapConfig.mapId) return;
         console.warn('Lỗi lưu zone vào backend:', err.message);
         if (err.status === 409) {
           setZones((current) => current.flatMap((item) => item === zone ? (previousZone ? [previousZone] : []) : [item]));
@@ -1294,7 +1336,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           rejectZoneRule(err.message);
           return;
         }
-        setHasUnsavedZones(true);
+        markZoneDirty(zone.id);
         setNavStatus(`Chưa lưu được vùng "${zone.name}" vào CSDL: ${err.message}`);
       });
   };
@@ -1417,7 +1459,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     if (updated.type === ROOM_ZONE.type) {
       setDirtyRooms((current) => new Map(current).set(updated.id, updated));
     } else {
-      setHasUnsavedZones(true);
+      markZoneDirty(updated.id);
     }
 
     return true;
@@ -1447,12 +1489,19 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const roomSaves = Promise.allSettled([...dirtyRooms.values()].map(saveRoom));
     try {
       if (hasUnsavedZones) {
-        for (const z of zones.filter((zone) => zone.type !== ROOM_ZONE.type)) {
-          await saveZone({ ...z, map_id: mapConfig.mapId });
-          savedAny = true;
-        }
-        setHasUnsavedZones(false);
-        await Promise.all([publishSavedZones(), refreshNav2Keepout('Đã lưu vùng chức năng')]);
+        const dirty = dirtyZonesRef.current;
+        const pending = zones.filter((zone) => dirty.has(zone.id));
+        const results = await Promise.allSettled(pending.map((zone) => {
+          const edit = dirty.get(zone.id);
+          return queueAnnotationWrite(`zone:${zone.id}`, () => saveZone({ ...zone, map_id: mapConfig.mapId })).then(() => {
+            savedAny = true;
+            if (dirty.get(zone.id) === edit) dirty.delete(zone.id);
+          });
+        }));
+        if (dirtyZonesRef.current === dirty) setHasUnsavedZones(dirty.size > 0);
+        const failure = results.find((result) => result.status === 'rejected');
+        if (failure) throw failure.reason;
+        if (savedAny) await Promise.all([publishSavedZones(), refreshNav2Keepout('Đã lưu vùng chức năng')]);
       }
     } catch (err) {
       console.warn('[AdminPhysicalMapTab] Failed to save zones:', err);
@@ -1483,7 +1532,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         next.delete(id);
         return next;
       });
-      queueRoomWrite(id, () => deleteZone(id).catch((err) => {
+      queueAnnotationWrite(`zone:${id}`, () => deleteZone(id).catch((err) => {
         if (err.status !== 404) throw err;
       })).then((result) => {
         syncRoomWaypoint(result?.room_waypoint_id, null, target.map_id);
@@ -1501,15 +1550,20 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     if (selectedZone?.id === id) {
       setSelectedZone(null);
     }
-    setHasUnsavedZones(true);
+    const pendingEdit = dirtyZonesRef.current.get(id);
+    dirtyZonesRef.current.delete(id);
+    setHasUnsavedZones(dirtyZonesRef.current.size > 0);
 
-    deleteZone(id)
+    queueAnnotationWrite(`zone:${id}`, () => deleteZone(id))
       .then(() => Promise.all([publishSavedZones(), refreshNav2Keepout(`Đã xóa vùng "${target?.name || id}"`)]))
       .catch((err) => {
-        console.warn('Lỗi xóa zone ở backend:', err.message);
+        if (viewConfigRef.current.mapId !== mapConfig.mapId) return;
+        if (err.status !== 404 && target) {
+          setZones((current) => current.some((zone) => zone.id === id) ? current : [...current, target]);
+          if (pendingEdit) markZoneDirty(id);
+        }
+        rejectZoneRule(`Chưa xóa được vùng: ${err.message}`);
       });
-
-    setNavStatus(`Đã xóa vùng "${target?.name || id}"`);
   };
 
   // ==========================================
@@ -2196,12 +2250,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // ==========================================
   const updateRoutePoints = (previousPoints, points) => setRouteDraft((previous) => {
     const route = previous?.execution_config?.route;
-    if (route?.points !== previousPoints) return previous;
+    if (routeWorkflowRunning || route?.points !== previousPoints) return previous;
     return { ...previous, execution_config: { ...previous.execution_config, route: { ...route, points } } };
   });
 
   const handleDeleteRoutePoint = (pointId) => {
-    if (draftRoute?.map_id !== mapConfig.mapId || dragState?.type === 'ROUTE_POINT') return;
+    if (routeWorkflowRunning || draftRoute?.map_id !== mapConfig.mapId || dragState?.type === 'ROUTE_POINT') return;
     const points = removeRoutePoint(draftRoute.points, pointId);
     if (points === draftRoute.points) return;
     updateRoutePoints(draftRoute.points, points);
@@ -2279,6 +2333,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
 
     if (isPickingRoute && draftRoute?.map_id === mapConfig.mapId) {
+      if (routeWorkflowRunning) {
+        setNavStatus('Dừng workflow trước khi chỉnh tuyến.');
+        return;
+      }
       const original = draftRoute.points;
       const closed = routeIsClosed(original);
       const target = routeInsertBefore === null ? routeCanvasTarget(original, point, canvas) : { pointIndex: -1 };
@@ -3315,7 +3373,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 zone={selectedZone}
                 onCommit={(speed) => handleUpdateSelectedZone('speed_limit', speed)}
                 motorMinSpeed={healthState?.motor_min_linear_speed_mps}
-                onDirty={() => setHasUnsavedZones(true)}
+                onDirty={() => markZoneDirty(selectedZone.id)}
                 onValidityChange={setIsZoneSpeedValid}
               />}
 
@@ -3549,6 +3607,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             <p role="status" aria-live="polite" className={`min-w-0 flex-1 truncate text-[11px] ${mapSchematic ? 'text-[#262626]' : 'text-slate-300'}`} title={navStatus}>
               {navStatus}
             </p>
+            {annotationError && <span role="status" className="text-[11px] font-semibold text-amber-600">{annotationError}</span>}
             {activeRouteOnMap && (
               <span className="shrink-0 rounded border border-emerald-800 bg-emerald-950 px-2 py-1 text-[11px] font-semibold text-emerald-300"
                 title={runningRobot?.workflow_name}>
@@ -3596,6 +3655,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               />}
               {sectionKey === 'ROUTES' && <PhysicalMapRoutePlanner
                 unsavedEndpoints={hasUnsavedEndpoints}
+                workflowRunning={routeWorkflowRunning}
                 key={mapConfig.mapId}
                 mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
                 onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}

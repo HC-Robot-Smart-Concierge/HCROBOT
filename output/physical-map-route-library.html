@@ -1,0 +1,196 @@
+<style>
+  #route-library-preview {
+    color-scheme: light dark;
+    --lib-paper: light-dark(#fbfaf6,#21221e);
+    --lib-panel: light-dark(#fffefa,#282a25);
+    --lib-inset: light-dark(#f0eee6,#30332c);
+    --lib-line: light-dark(#dcd9cf,#474b41);
+    --lib-ink: light-dark(#252720,#f2f1ea);
+    --lib-secondary: light-dark(#575b50,#b9bfb0);
+    --lib-route: light-dark(#21624c,#89d3af);
+    --lib-selection: light-dark(#e7f1e9,#2b4034);
+    color: var(--lib-ink);
+    font: 14px/1.45 system-ui,sans-serif;
+    padding: 12px;
+  }
+  #route-library-preview * { box-sizing: border-box; }
+  #route-library-preview h3, #route-library-preview h4, #route-library-preview p { margin: 0; }
+  #route-library-preview h3 { font-size: 18px; }
+  #route-library-preview h4 { font-size: 16px; }
+  #route-library-preview small { color: var(--lib-secondary); font-size: 12px; }
+  #route-library-preview .library-shell { border: 1px solid var(--lib-line); border-radius: 14px; background: var(--lib-paper); overflow: hidden; }
+  #route-library-preview .library-header { padding: 14px 16px; border-bottom: 1px solid var(--lib-line); }
+  #route-library-preview .library-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr); }
+  #route-library-preview .library-catalog, #route-library-preview .library-detail { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px 16px; }
+  #route-library-preview .library-catalog { border-right: 1px solid var(--lib-line); }
+  #route-library-preview .library-catalog ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+  #route-library-preview label { display: grid; gap: 4px; }
+  #route-library-preview input, #route-library-preview select, #route-library-preview button { font: inherit; color: inherit; background: var(--lib-panel); border: 1px solid var(--lib-line); border-radius: 8px; padding: 7px 9px; min-height: 38px; }
+  #route-library-preview input, #route-library-preview select { width: 100%; min-width: 0; }
+  #route-library-preview .library-catalog button { width: 100%; text-align: left; display: grid; gap: 1px; }
+  #route-library-preview .library-catalog button[aria-pressed="true"] { background: var(--lib-selection); border-color: var(--lib-route); }
+  #route-library-preview .library-detail .library-subject { display: grid; gap: 2px; }
+  #route-library-preview .library-map { display: block; width: 100%; max-height: 175px; background: var(--lib-inset); border-radius: 8px; }
+  #route-library-preview .library-usage { border-top: 1px solid var(--lib-line); padding-top: 8px; display: grid; gap: 3px; }
+  #route-library-preview .library-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #route-library-preview button.library-primary { color: var(--lib-panel); background: var(--lib-route); border-color: var(--lib-route); }
+  #route-library-preview .library-assignment { display: grid; gap: 8px; }
+  #route-library-preview [hidden] { display: none !important; }
+  @media (max-width: 570px) {
+    #route-library-preview .library-content { grid-template-columns: 1fr; }
+    #route-library-preview .library-catalog { border-right: 0; border-bottom: 1px solid var(--lib-line); }
+  }
+  @media (pointer: coarse) { #route-library-preview input, #route-library-preview select, #route-library-preview button { min-height: 44px; } }
+</style>
+<div id="route-library-preview" class="viz-dotted-background">
+  <section class="library-shell" aria-labelledby="route-library-preview-heading">
+    <header class="library-header">
+      <small>Physical Map · Sảnh tầng 1</small>
+      <h3 id="route-library-preview-heading">Thư viện tuyến đường</h3>
+    </header>
+    <div class="library-content">
+      <section class="library-catalog" aria-label="Tuyến đã lưu">
+        <label><span>Tìm tuyến</span><input data-search type="search" placeholder="Tên tuyến trong bản đồ này" /></label>
+        <ul aria-label="Danh sách tuyến">
+          <li data-entry><button type="button" data-route="0" aria-pressed="true"><strong>Tuần tra sảnh</strong><small>5 điểm · Khép kín</small></button></li>
+          <li data-entry><button type="button" data-route="1" aria-pressed="false"><strong>Trạm sạc → Lễ tân</strong><small>3 điểm · Tuyến mở</small></button></li>
+          <li data-entry><button type="button" data-route="2" aria-pressed="false"><strong>Lễ tân → Hành lang</strong><small>4 điểm · Tuyến mở</small></button></li>
+        </ul>
+        <p data-no-results role="status" hidden>Chưa có tuyến phù hợp.</p>
+      </section>
+      <section class="library-detail" aria-label="Chi tiết tuyến đã chọn">
+        <div class="library-subject">
+          <h4 data-title>Tuần tra sảnh</h4>
+          <small data-subtitle>5 điểm · Khép kín · Trạm sạc → Trạm sạc</small>
+        </div>
+        <svg class="library-map" viewBox="0 0 320 165" role="img" aria-label="Xem trước tuyến Tuần tra sảnh">
+          <path d="M18 16H302V149H18Z M18 55H86V16 M230 16V55H302 M18 111H86V149 M230 149V111H302" fill="none" stroke="var(--lib-line)" stroke-width="2"/>
+          <g fill="var(--lib-secondary)" font-family="system-ui,sans-serif" font-size="12" text-anchor="middle">
+            <text x="52" y="40">Trạm sạc</text><text x="267" y="40">Lễ tân</text><text x="265" y="134">Hành lang</text>
+          </g>
+          <polyline data-path points="51,75 145,75 267,75 267,94 51,94 51,75" stroke="var(--lib-route)" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <g data-points fill="var(--lib-panel)" stroke="var(--lib-route)" stroke-width="2">
+            <circle cx="51" cy="75" r="5"/><circle cx="145" cy="75" r="5"/><circle cx="267" cy="75" r="5"/>
+            <circle cx="267" cy="94" r="5"/><circle cx="51" cy="94" r="5"/>
+          </g>
+        </svg>
+        <div class="library-usage">
+          <small>Đang được dùng ở</small>
+          <p data-usage>Tuần tra buổi sáng → Đi theo tuyến</p>
+        </div>
+        <div class="library-actions">
+          <button type="button" class="library-primary" data-open aria-expanded="false" aria-controls="route-library-assignment">Gán vào workflow</button>
+        </div>
+        <form id="route-library-assignment" class="library-assignment" data-assignment hidden>
+          <label><span>Workflow</span><select data-workflow><option>Tuần tra buổi sáng</option><option>Đón khách</option></select></label>
+          <label><span>Bước</span><select data-step></select></label>
+          <div class="library-actions"><button class="library-primary" type="submit">Xác nhận gán</button></div>
+        </form>
+        <small data-feedback role="status"></small>
+      </section>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('route-library-preview');
+    const routes = [
+      { name: 'Tuần tra sảnh', kind: 'Khép kín', ends: 'Trạm sạc → Trạm sạc', points: [[51,75],[145,75],[267,75],[267,94],[51,94]] },
+      { name: 'Trạm sạc → Lễ tân', kind: 'Tuyến mở', ends: 'Trạm sạc → Lễ tân', points: [[51,75],[145,75],[267,75]] },
+      { name: 'Lễ tân → Hành lang', kind: 'Tuyến mở', ends: 'Lễ tân → Hành lang', points: [[267,75],[195,75],[195,94],[267,94]] },
+    ];
+    const entries = [...root.querySelectorAll('[data-entry]')];
+    const buttons = [...root.querySelectorAll('[data-route]')];
+    const search = root.querySelector('[data-search]');
+    const detail = root.querySelector('.library-detail');
+    const map = root.querySelector('.library-map');
+    const dots = root.querySelector('[data-points]');
+    const open = root.querySelector('[data-open]');
+    const form = root.querySelector('[data-assignment]');
+    const workflow = root.querySelector('[data-workflow]');
+    const step = root.querySelector('[data-step]');
+    const feedback = root.querySelector('[data-feedback]');
+    const state = { index: 0, query: '', assigned: { 'Tuần tra buổi sáng → Đi theo tuyến': 0, 'Đón khách → Đến hành lang': 2 } };
+    const normalize = (value) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+    function render() {
+      const query = normalize(state.query.trim());
+      const visible = routes.map((route, index) => {
+        const matches = normalize(route.name).includes(query);
+        entries[index].hidden = !matches;
+        return matches;
+      });
+      const any = visible.some(Boolean);
+      root.querySelector('[data-no-results]').hidden = any;
+      detail.hidden = !any;
+      if (!any) return;
+      if (!visible[state.index]) state.index = visible.indexOf(true);
+      const route = routes[state.index];
+      buttons.forEach((button, index) => button.setAttribute('aria-pressed', index === state.index));
+      root.querySelector('[data-title]').textContent = route.name;
+      root.querySelector('[data-subtitle]').textContent = `${route.points.length} điểm · ${route.kind} · ${route.ends}`;
+      const uses = Object.entries(state.assigned).filter(([, index]) => index === state.index).map(([label]) => label);
+      root.querySelector('[data-usage]').textContent = uses.join(' · ') || 'Chưa gán vào workflow';
+      map.setAttribute('aria-label', `Xem trước tuyến ${route.name}`);
+      const path = route.kind === 'Khép kín' ? [...route.points, route.points[0]] : route.points;
+      root.querySelector('[data-path]').setAttribute('points', path.map((point) => point.join(',')).join(' '));
+      dots.replaceChildren(...route.points.map(([x, y]) => {
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', x);
+        dot.setAttribute('cy', y);
+        dot.setAttribute('r', '5');
+        return dot;
+      }));
+    }
+    function remember() {
+      window.openai?.setWidgetState?.({ privateContent: { ...state } })?.catch(() => {});
+    }
+    function restore(saved) {
+      const value = saved?.privateContent;
+      if (routes[value?.index]) state.index = value.index;
+      if (typeof value?.query === 'string') state.query = value.query;
+      if (value?.assigned && typeof value.assigned === 'object') state.assigned = value.assigned;
+      search.value = state.query;
+      render();
+    }
+    function setAssignment(opened) {
+      form.hidden = !opened;
+      open.setAttribute('aria-expanded', opened);
+      open.textContent = opened ? 'Đóng gán tuyến' : 'Gán vào workflow';
+    }
+    function showSteps() {
+      const names = workflow.selectedIndex === 0 ? ['Đi theo tuyến'] : ['Đến lễ tân', 'Đến hành lang'];
+      step.replaceChildren(...names.map((name) => {
+        const option = document.createElement('option');
+        option.textContent = name;
+        return option;
+      }));
+    }
+    search.addEventListener('input', () => {
+      state.query = search.value;
+      feedback.textContent = '';
+      setAssignment(false);
+      render();
+      remember();
+    });
+    buttons.forEach((button, index) => button.addEventListener('click', () => {
+      state.index = index;
+      feedback.textContent = '';
+      setAssignment(false);
+      render();
+      remember();
+    }));
+    open.addEventListener('click', () => setAssignment(form.hidden));
+    workflow.addEventListener('change', showSteps);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      state.assigned[`${workflow.value} → ${step.value}`] = state.index;
+      setAssignment(false);
+      render();
+      feedback.textContent = 'Đã gán tuyến trong bản mẫu.';
+      remember();
+    });
+    showSteps();
+    restore(window.openai?.widgetState);
+    window.addEventListener('openai:set_globals', (event) => restore(event.detail?.globals?.widgetState));
+  })();
+</script>

@@ -62,6 +62,7 @@ class MemoryRepository:
     def __init__(self): self.items = {}
     async def get_by_id(self, key): return self.items.get(key)
     async def get_for_update(self, key): return self.items.get(key)
+    async def list_active_run_ids(self, key): return []
     async def create(self, item, autocommit=False): self.items[item.id] = item
     async def commit(self): pass
     async def refresh(self, item): pass

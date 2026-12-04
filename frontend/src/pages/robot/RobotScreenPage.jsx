@@ -1113,7 +1113,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     reportedStep ? currentStepIndex : undefined,
     reportedStep?.step_id,
     activity,
-    activeParallelLane ? parallelRun.runId : null,
+    reportedStep && !screenLane ? null : parallelRun.runId,
+    phoneCameraTestActive ? stopPhoneCameraTest : stopWorkflow,
   );
   const greetedAdGuestRef = useRef(false);
   const adGuestPresentRef = useRef(false);

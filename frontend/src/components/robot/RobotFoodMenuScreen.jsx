@@ -19,13 +19,6 @@ import {
 import { createRoomServiceOrder } from '../../services/operationsApi';
 import { createKioskSessionId } from '../../utils/kioskSessionId';
 import { RoomPinModal } from './RoomPinModal';
-import { MenuVoiceButton, MenuVoiceSubtitle } from './MenuVoiceBar';
-import { useMenuVoiceInteraction } from '../../hooks/useMenuVoiceInteraction';
-import {
-  extractRoomIfValid,
-  isMenuConfirmVoice,
-  matchCatalogItemsByVoice,
-} from '../../utils/menuVoiceAssistant';
 
 export const INITIAL_MENU_CATEGORIES = [
   { id: 'appetizers', name: 'Khai vị & Ăn nhẹ', nameEn: 'Appetizers & Snacks', icon: '' },
@@ -804,15 +797,8 @@ export const RobotFoodMenuScreen = ({
   onRoomSessionExpired = () => {},
   sessionId: parentSessionId = null,
   language = 'Tiếng Việt',
-  lastVoiceTranscript = null,
-  voiceReplyText = '',
-  isListening = false,
-  isSpeaking = false,
-  transcript = '',
   speak = null,
-  onStartTalk = null,
   onStopSpeaking = null,
-  onUnhandledVoice = null,
 }) => {
   const isEn = language === 'English' || language === 'EN';
   const [standaloneSessionId] = useState(createKioskSessionId);
@@ -821,8 +807,6 @@ export const RobotFoodMenuScreen = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState({}); // { [itemId]: { item, qty } }
   const [orderError, setOrderError] = useState('');
-  const [voiceConfirmTick, setVoiceConfirmTick] = useState(0);
-  const usedVoiceRef = useRef(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [orderNote, setOrderNote] = useState('');
   const [deliveryRoom, setDeliveryRoom] = useState(() => {
@@ -1121,98 +1105,6 @@ export const RobotFoodMenuScreen = ({
     }
   };
 
-  useEffect(() => {
-    if (voiceConfirmTick > 0) {
-      handleConfirmOrder();
-    }
-  }, [voiceConfirmTick]);
-
-  const {
-    voiceReply,
-    clearVoiceReply,
-    announce,
-    toggleVoice,
-  } = useMenuVoiceInteraction({
-    lastVoiceTranscript,
-    voiceReplyText,
-    speak,
-    onStartTalk,
-    onStopSpeaking,
-    isSpeaking,
-    isEn,
-    onUnhandledVoice,
-    onVoiceCommand: (text) => {
-      usedVoiceRef.current = true;
-      setOrderError('');
-      const spokenRoom = extractRoomIfValid(text);
-      if (spokenRoom) {
-        setDeliveryRoom(spokenRoom);
-        if (typeof onRoomChange === 'function') onRoomChange(spokenRoom);
-      }
-      const matched = matchCatalogItemsByVoice(text, INITIAL_FOOD_ITEMS);
-      const isConfirm = isMenuConfirmVoice(text);
-
-      if (matched.length > 0) {
-        setCart((prev) => {
-          const next = { ...prev };
-          for (const { item, qty } of matched) {
-            const cur = next[item.id]?.qty || 0;
-            next[item.id] = { item, qty: cur + qty };
-          }
-          return next;
-        });
-        setIsReviewModalOpen(true);
-        const summary = matched.map((m) => `${m.qty} ${getFoodItemDisplayName(m.item, isEn)}`).join(', ');
-        if (isConfirm) {
-          setVoiceConfirmTick((n) => n + 1);
-        } else {
-          announce(
-            isEn
-              ? `Added ${summary} to your cart. Say Confirm or tap Place Order to send it to the Kitchen.`
-              : `Dạ em đã thêm ${summary} vào giỏ món. Quý khách nói Xác nhận hoặc chạm Đặt món để gửi tới Bếp nhé ạ.`
-          );
-        }
-        return true;
-      }
-
-      if (isConfirm) {
-        if (totalItemsCount > 0) {
-          setVoiceConfirmTick((n) => n + 1);
-        } else {
-          announce(
-            isEn
-              ? 'Your cart is currently empty. Which dish from the menu would you like to order?'
-              : 'Giỏ món hiện đang trống. Quý khách muốn gọi món gì trong thực đơn ạ?'
-          );
-        }
-        return true;
-      }
-
-      return false;
-    },
-  });
-
-  useEffect(() => {
-    if (orderSuccessData && usedVoiceRef.current) {
-      usedVoiceRef.current = false;
-      announce(
-        orderSuccessData.isMerged
-          ? (isEn
-              ? `Your items for Room ${orderSuccessData.room} have been merged into Kitchen order #${orderSuccessData.orderCode}.`
-              : `Dạ đơn món của Phòng ${orderSuccessData.room} đã được gộp chung vào đơn Bếp #${orderSuccessData.orderCode} ạ.`)
-          : (isEn
-              ? `Your food order #${orderSuccessData.orderCode} for Room ${orderSuccessData.room} has been sent directly to the Kitchen.`
-              : `Dạ đơn món #${orderSuccessData.orderCode} cho Phòng ${orderSuccessData.room} đã được lưu và gửi thẳng tới bộ phận Bếp rồi ạ.`)
-      );
-    }
-  }, [orderSuccessData, isEn, announce]);
-
-  useEffect(() => {
-    if (orderError && usedVoiceRef.current) {
-      announce(orderError);
-    }
-  }, [orderError, announce]);
-
   return (
     <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#F5F2EB] text-[#1A1917] select-none flex overflow-hidden font-sans z-30 overscroll-none touch-none">
       {/* CẢNH BÁO XOAY NGANG MÀN HÌNH KHI Ở CHẾ ĐỘ DỌC (PORTRAIT GUARD - GIỐNG ẢNH 1) */}
@@ -1275,15 +1167,6 @@ export const RobotFoodMenuScreen = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <MenuVoiceButton
-              isListening={isListening}
-              isSpeaking={isSpeaking}
-              isEn={isEn}
-              onToggle={() => {
-                usedVoiceRef.current = true;
-                toggleVoice();
-              }}
-            />
             {/* Search Box */}
             <div className="relative hidden lg:block w-48">
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1806,13 +1689,6 @@ export const RobotFoodMenuScreen = ({
           </div>
         </div>
       )}
-      <MenuVoiceSubtitle
-        message={voiceReply}
-        transcript={transcript}
-        isListening={isListening}
-        isEn={isEn}
-        onClear={clearVoiceReply}
-      />
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import os
 import sys
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool
@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 from app.core.config import settings
 
 
-def connection_pool_limits(database_url):
+def connection_pool_limits(database_url: str) -> dict[str, int]:
     url = make_url(database_url)
     # Supavisor session mode keeps one server-side client for every pooled
     # connection, including idle ones. Leave room for other backend sessions.
@@ -17,13 +17,13 @@ def connection_pool_limits(database_url):
         return {"pool_size": 3, "max_overflow": 2}
     return {"pool_size": 10, "max_overflow": 10}
 
-connect_args = {}
+connect_args: dict[str, Any] = {}
 # Supabase Pooler (Transaction Mode port 6543 / PgBouncer) requires statement_cache_size=0 for asyncpg
-if "6543" in str(settings.async_database_url) or "pooler.supabase.com" in str(settings.async_database_url):
+if "6543" in settings.async_database_url or "pooler.supabase.com" in settings.async_database_url:
     connect_args["statement_cache_size"] = 0
 
 # In tests or CI, use NullPool so connections aren't tied to closed event loops
-engine_kwargs = {
+engine_kwargs: dict[str, Any] = {
     "echo": False,
     "future": True,
     "connect_args": connect_args,
@@ -117,6 +117,7 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         if conn.dialect.name == "postgresql":
+            # Prevent startup DDL from hanging indefinitely when another pooled session is idle in transaction.
             await conn.execute(text("SET LOCAL lock_timeout = '3s'"))
         await conn.run_sync(Base.metadata.create_all)
         await seed_guest_service_options(conn)

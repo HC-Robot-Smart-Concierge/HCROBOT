@@ -7,6 +7,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.models import SupportRequest
 from app.models.support import HumanSupportSession
@@ -44,6 +45,7 @@ router.include_router(recordings_router)
     response_model=ConciergeDashboardResponse,
     tags=TAG_CONCIERGE,
     summary="Dashboard Concierge: Phiên hỗ trợ Live Call và trợ giúp khách hàng mới nhất",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_concierge_dashboard(
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
@@ -177,6 +179,7 @@ async def create_concierge_live_request(
     response_model=List[ConciergeLiveRequestResponse],
     tags=TAG_CONCIERGE,
     summary="Danh sách toàn bộ yêu cầu hỗ trợ Concierge & Live Call",
+    dependencies=[Depends(get_current_user)],
 )
 async def list_concierge_requests(
     status: Optional[str] = Query(None, description="Lọc theo trạng thái yêu cầu"),
@@ -226,12 +229,14 @@ async def get_concierge_request(
     response_model=ConciergeLiveRequestResponse,
     tags=TAG_CONCIERGE,
     summary="Cập nhật trạng thái cuộc gọi, phân công hoặc đóng phiên Live Call Concierge",
+    dependencies=[Depends(get_current_user)],
 )
 @router.patch(
     "/concierge/calls/{request_id}",
     response_model=ConciergeLiveRequestResponse,
     tags=TAG_CONCIERGE,
     include_in_schema=False,
+    dependencies=[Depends(get_current_user)],
 )
 async def update_concierge_request(
     request_id: str,
@@ -276,6 +281,7 @@ async def update_concierge_request(
     response_model=List[ConciergeEmotionAlertResponse],
     tags=TAG_CONCIERGE,
     summary="Danh sách cảnh báo khách hàng có biểu cảm khó chịu cho bộ phận Concierge",
+    dependencies=[Depends(get_current_user)],
 )
 async def list_concierge_emotion_alerts(
     status_q: Optional[str] = Query(None, alias="status", description="Lọc theo trạng thái: Pending, In Progress, Completed"),
@@ -340,6 +346,7 @@ async def create_concierge_emotion_alert(
     response_model=ConciergeEmotionAlertResponse,
     tags=TAG_CONCIERGE,
     summary="Cập nhật trạng thái xử lý cảnh báo khách hàng khó chịu (Concierge)",
+    dependencies=[Depends(get_current_user)],
 )
 async def update_concierge_emotion_alert(
     request_id: str,

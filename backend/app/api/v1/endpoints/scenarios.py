@@ -11,10 +11,11 @@ from app.schemas.scenario import (
     DialogueScenarioListResponse,
     ScenarioAudioSyncResponse,
 )
+from app.api.v1.endpoints.auth import require_admin
 from app.services.ai.scenario_service import scenario_service
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 
 @router.get("", response_model=DialogueScenarioListResponse, summary="Lấy danh sách kịch bản hội thoại")

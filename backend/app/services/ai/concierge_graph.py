@@ -85,11 +85,42 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
     action = state.get("action") or "room_service"
     if action in ("book_taxi", "taxi_booking"):
         action = "taxi"
-    current_room = state.get("room_number") or session_manager.get_room_number(session_id)
+    current_room = state.get("room_number") or session_manager.get_authenticated_room(session_id)
     items = state.get("items") or "dịch vụ"
     lang_code = state.get("lang_code", "vi-VN")
 
     is_en = (lang_code == "en-US")
+    is_room_auth = bool(
+        current_room
+        and (state.get("is_room_authenticated") or session_manager.is_room_authenticated(session_id, current_room))
+    )
+
+    async def _reject_if_room_not_checked_in():
+        if not current_room or is_room_auth:
+            return None
+        room_check = await query_room_order_status_db(current_room, is_en=is_en)
+        if room_check.get("is_occupied"):
+            return None
+        session_manager.discard_unverified_room(session_id, current_room)
+        session_manager.clear_pending_intent(session_id)
+        return {
+            "missing_room_number": False,
+            "room_number": None,
+            "target_room_number": None,
+            "action": "show_map",
+            "require_room_pin": False,
+            "pending_service_action": None,
+            "pending_service_items": None,
+            "trigger_menu": None,
+            "trigger_video_call": False,
+            "response": room_check.get(
+                "message",
+                "This room is not checked in yet. Please visit the Front Desk."
+                if is_en
+                else "Phòng chưa check-in. Quý khách vui lòng qua quầy lễ tân ạ.",
+            ),
+            "destination_key": room_check.get("destination_key", "front_desk"),
+        }
 
     # Chặn tuyệt đối nếu số phòng không tồn tại trong hệ thống (trước mọi nhánh mở menu/tạo ticket)
     if action == "invalid_room" or (current_room and not is_valid_hotel_room(current_room)):
@@ -143,6 +174,9 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                                   (action == "maintenance" and contains_keyword((items or "").lower(), MAINTENANCE_MENU_TRIGGER_KEYWORDS))
 
     if action == "maintenance" and is_general_mnt_menu_request:
+        not_checked_in_resp = await _reject_if_room_not_checked_in()
+        if not_checked_in_resp:
+            return not_checked_in_resp
         if lang_code == "en-US":
             mnt_reply = f"Certainly! I have opened our Maintenance & Repair menu on screen{f' for Room {current_room}' if current_room else ''}. Please select the issue you are experiencing or track your repair progress!"
         else:
@@ -166,6 +200,9 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         or any(k in bell_text for k in BELLMAN_MENU_TRIGGER_KEYWORDS)
         or not classify_bell_request(bell_text)
     ):
+        not_checked_in_resp = await _reject_if_room_not_checked_in()
+        if not_checked_in_resp:
+            return not_checked_in_resp
         session_manager.clear_pending_intent(session_id)  # The menu collects the room itself.
         room_part_en = f" for Room {current_room}" if current_room else ""
         room_part_vi = f" cho Phòng {current_room}" if current_room else ""
@@ -189,9 +226,19 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         # Kiểm tra check-in ngay khi khách giới thiệu phòng
         room_check = await query_room_order_status_db(current_room or "", is_en=is_en)
         if not room_check.get("is_occupied"):
+            if current_room:
+                session_manager.discard_unverified_room(session_id, current_room)
+            session_manager.clear_pending_intent(session_id)
             return {
                 "missing_room_number": False,
-                "room_number": current_room,
+                "room_number": None,
+                "target_room_number": None,
+                "action": "show_map",
+                "require_room_pin": False,
+                "pending_service_action": None,
+                "pending_service_items": None,
+                "trigger_menu": None,
+                "trigger_video_call": False,
                 "response": room_check.get("message", "Phòng chưa check-in. Quý khách vui lòng qua quầy lễ tân ạ."),
                 "destination_key": room_check.get("destination_key", "front_desk"),
             }
@@ -237,6 +284,9 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "in room dining", "order meal", "order meals", "order dishes", "show menu", "open food menu"
     ])
     if action == "room_service" and is_general_food_menu_request:
+        not_checked_in_resp = await _reject_if_room_not_checked_in()
+        if not_checked_in_resp:
+            return not_checked_in_resp
         if is_en:
             food_reply = f"Certainly! I have opened our In-Room Dining Menu on screen{' for Room ' + current_room if current_room else ''}. Please browse and choose your favorite dishes and drinks!"
         else:
@@ -258,6 +308,9 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "dịch vụ phòng", "dich vu phong", "tiện ích phòng", "tien ich phong", "room service"
     ])
     if action in ["room_service", "housekeeping", "laundry"] and is_general_svc_menu_request:
+        not_checked_in_resp = await _reject_if_room_not_checked_in()
+        if not_checked_in_resp:
+            return not_checked_in_resp
         if is_en:
             svc_reply = f"Certainly! I have opened our Room Service menu on screen{' for Room ' + current_room if current_room else ''}. Please browse and choose your favorite items!"
         else:
@@ -335,6 +388,9 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "món ăn", "mon an", "đồ ăn", "do an", "menu ẩm thực", "menu nhà bếp", "dining menu"
     ])
     if action == "room_service" and is_general_food_menu_request:
+        not_checked_in_resp = await _reject_if_room_not_checked_in()
+        if not_checked_in_resp:
+            return not_checked_in_resp
         if lang_code == "en-US":
             food_reply = f"Certainly! I have opened our In-Room Dining Menu on screen for Room {current_room}. Please browse and choose your favorite dishes and drinks!"
         else:
@@ -356,6 +412,9 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "dịch vụ phòng", "dich vu phong", "tiện ích phòng", "room service"
     ])
     if action in ["room_service", "housekeeping", "laundry"] and is_general_svc_menu_request:
+        not_checked_in_resp = await _reject_if_room_not_checked_in()
+        if not_checked_in_resp:
+            return not_checked_in_resp
         if lang_code == "en-US":
             svc_reply = f"Certainly! I have opened our Room Service menu on screen for Room {current_room}. Please browse and choose your favorite items!"
         else:
@@ -373,9 +432,18 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
     # Kiểm tra phòng đã check-in chưa trước khi cho phép đặt dịch vụ
     room_check_order = await query_room_order_status_db(current_room, is_en=is_en)
     if not room_check_order.get("is_occupied"):
+        session_manager.discard_unverified_room(session_id, current_room)
+        session_manager.clear_pending_intent(session_id)
         return {
             "missing_room_number": False,
-            "room_number": current_room,
+            "room_number": None,
+            "target_room_number": None,
+            "action": "show_map",
+            "require_room_pin": False,
+            "pending_service_action": None,
+            "pending_service_items": None,
+            "trigger_menu": None,
+            "trigger_video_call": False,
             "response": room_check_order.get("message", "Phòng chưa check-in. Quý khách vui lòng qua quầy lễ tân ạ."),
             "destination_key": room_check_order.get("destination_key", "front_desk"),
         }

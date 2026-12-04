@@ -5,7 +5,8 @@ import shutil
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, Query
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query
+from app.api.v1.endpoints.auth import require_admin
 from app.schemas.rag import (
     RAGDocumentItem,
     RAGDocumentListResponse,
@@ -55,7 +56,7 @@ def get_rag_facilities(lang: str = Query("vi", description="Ngôn ngữ tài li�
         )
 
 
-@router.get("/stats", response_model=RAGStatsResponse, summary="Thống kê tổng quan tri thức RAG")
+@router.get("/stats", response_model=RAGStatsResponse, summary="Thống kê tổng quan tri thức RAG", dependencies=[Depends(require_admin)])
 def get_rag_stats():
     """
     Trả về số liệu thống kê: Tổng mẩu tri thức, số file nguồn, phân bổ theo danh mục.
@@ -91,7 +92,7 @@ def get_rag_stats():
         )
 
 
-@router.get("/sources", response_model=RAGSourceFilesResponse, summary="Danh sách các file nguồn đã nạp vào Robot")
+@router.get("/sources", response_model=RAGSourceFilesResponse, summary="Danh sách các file nguồn đã nạp vào Robot", dependencies=[Depends(require_admin)])
 def get_rag_sources():
     """
     Quét danh sách các file trong thư mục tri thức Obsidian & Uploads.
@@ -143,7 +144,7 @@ def get_rag_sources():
         )
 
 
-@router.post("/sources/save", response_model=RAGActionResponse, summary="Lưu trực tiếp nội dung file Markdown xuống ổ đĩa và tái đồng bộ ChromaDB")
+@router.post("/sources/save", response_model=RAGActionResponse, summary="Lưu trực tiếp nội dung file Markdown xuống ổ đĩa và tái đồng bộ ChromaDB", dependencies=[Depends(require_admin)])
 def save_source_file(payload: dict):
     """
     Lưu nội dung chỉnh sửa của file .md trực tiếp vào backend/knowledge_vault/ và tự động sync RAG.
@@ -176,7 +177,7 @@ def save_source_file(payload: dict):
         )
 
 
-@router.post("/sources/sync-bilingual", response_model=RAGActionResponse, summary="Đồng bộ song ngữ Anh - Việt cho các file Knowledge Vault")
+@router.post("/sources/sync-bilingual", response_model=RAGActionResponse, summary="Đồng bộ song ngữ Anh - Việt cho các file Knowledge Vault", dependencies=[Depends(require_admin)])
 def sync_bilingual_sources():
     """
     Đồng bộ song ngữ giữa file tiếng Việt và file tiếng Anh trong Knowledge Vault,
@@ -197,7 +198,7 @@ def sync_bilingual_sources():
         )
 
 
-@router.delete("/sources/{filename}", response_model=RAGActionResponse, summary="Xóa file tài liệu nguồn")
+@router.delete("/sources/{filename}", response_model=RAGActionResponse, summary="Xóa file tài liệu nguồn", dependencies=[Depends(require_admin)])
 def delete_source_file(filename: str):
     """
     Xóa file tài liệu nguồn khỏi knowledge_vault hoặc static/uploads.
@@ -225,7 +226,7 @@ def delete_source_file(filename: str):
     )
 
 
-@router.post("/upload-file", response_model=RAGFileUploadResponse, summary="Tải file Markdown (.md) nạp vào Kho tri thức Robot")
+@router.post("/upload-file", response_model=RAGFileUploadResponse, summary="Tải file Markdown (.md) nạp vào Kho tri thức Robot", dependencies=[Depends(require_admin)])
 def upload_rag_file(
     file: UploadFile = File(...),
     category: Optional[str] = Form("general"),
@@ -269,7 +270,7 @@ def upload_rag_file(
         )
 
 
-@router.get("/documents", response_model=RAGDocumentListResponse, summary="Xem tất cả tài liệu tri thức trong ChromaDB")
+@router.get("/documents", response_model=RAGDocumentListResponse, summary="Xem tất cả tài liệu tri thức trong ChromaDB", dependencies=[Depends(require_admin)])
 def list_rag_documents():
     """
     Lấy danh sách toàn bộ thông tin tri thức khách sạn đang được lưu trong ChromaDB.
@@ -297,7 +298,7 @@ def list_rag_documents():
         )
 
 
-@router.post("/documents", response_model=RAGActionResponse, summary="Thêm hoặc Cập nhật (Upsert) tài liệu tri thức")
+@router.post("/documents", response_model=RAGActionResponse, summary="Thêm hoặc Cập nhật (Upsert) tài liệu tri thức", dependencies=[Depends(require_admin)])
 def upsert_rag_document(doc: RAGDocumentItem):
     """
     Thêm mới một đoạn tri thức (FAQ/Quy định) vào ChromaDB. Nếu ID đã tồn tại thì tự động cập nhật nội dung mới.
@@ -324,7 +325,7 @@ def upsert_rag_document(doc: RAGDocumentItem):
         )
 
 
-@router.delete("/documents/{doc_id}", response_model=RAGActionResponse, summary="Xóa tài liệu tri thức theo ID")
+@router.delete("/documents/{doc_id}", response_model=RAGActionResponse, summary="Xóa tài liệu tri thức theo ID", dependencies=[Depends(require_admin)])
 def delete_rag_document(doc_id: str):
     """
     Xóa một tài liệu tri thức khỏi ChromaDB theo ID.
@@ -345,7 +346,7 @@ def delete_rag_document(doc_id: str):
         )
 
 
-@router.post("/sync-obsidian", summary="Đồng bộ tự động tất cả ghi chú Obsidian Vault vào ChromaDB")
+@router.post("/sync-obsidian", summary="Đồng bộ tự động tất cả ghi chú Obsidian Vault vào ChromaDB", dependencies=[Depends(require_admin)])
 def sync_obsidian_vault():
     """
     Quét toàn bộ file Markdown (.md) trong thư mục Obsidian Vault và tự động nạp vào ChromaDB.

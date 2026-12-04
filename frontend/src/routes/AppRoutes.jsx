@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth, resolveStaffDashboard, isRobotUser } from '../context/AuthContext';
+import { AUTH_EXPIRED_EVENT } from '../services/authApi';
 import { useNotifications } from '../context/NotificationContext';
 import { useLanguage } from '../context/LanguageContext';
 import { ProtectedRoute, PageLoadingScreen } from './ProtectedRoute';
@@ -71,6 +72,23 @@ export const AppRoutes = () => {
   } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Auto-logout & redirect to /login when backend rejects an expired/invalid JWT (HTTP 401)
+  React.useEffect(() => {
+    const handleAuthExpired = () => {
+      showNotification(
+        language === 'VI'
+          ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+          : 'Your session has expired. Please sign in again.'
+      );
+      if (location.pathname.startsWith('/admin') || location.pathname.startsWith('/staff')) {
+        navigate('/login', { replace: true });
+      }
+    };
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+  }, [language, location.pathname, navigate, showNotification]);
 
   // Preload lazy route chunk in parallel with AuthContext session check so F5 reloads without a second loading stage
   React.useEffect(() => {

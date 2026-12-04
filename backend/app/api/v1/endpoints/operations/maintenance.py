@@ -53,6 +53,7 @@ with _MAINTENANCE_CATALOG_PATH.open("r", encoding="utf-8") as _f:
     responses={
         200: {"description": "Lấy dữ liệu Dashboard Kỹ thuật kèm KPI sự cố, kỹ thuật viên trực và bản đồ khu vực."}
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_maintenance_dashboard(
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
@@ -181,6 +182,7 @@ async def create_maintenance_request(
         200: {"description": "Lấy chi tiết yêu cầu sự cố kỹ thuật thành công."},
         404: {"description": "Không tìm thấy yêu cầu kỹ thuật."},
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_maintenance_request(
     request_id: str,
@@ -201,6 +203,7 @@ async def get_maintenance_request(
     response_model=MaintenanceRequestResponse,
     tags=TAG_MNT,
     summary="Cập nhật trạng thái sự cố bảo trì",
+    dependencies=[Depends(get_current_user)],
 )
 async def update_maintenance_request_status(
     request_id: str,

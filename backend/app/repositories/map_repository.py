@@ -72,7 +72,7 @@ class MapRepository(BaseRepository[RobotWaypoint]):
         yaw: float,
         floor: str,
         type: str = "WAYPOINT",
-        description: str = "",
+        description: Optional[str] = "",
         map_id: Optional[str] = None,
     ) -> RobotWaypoint:
         """Create or update a waypoint coordinate (map_id=None keeps the current map)."""
@@ -141,9 +141,9 @@ class MapRepository(BaseRepository[RobotWaypoint]):
         width: float,
         height: float,
         type: str = "KEEP_OUT",
-        speed_limit: float = 0.3,
+        speed_limit: Optional[float] = 0.3,
         floor: str = "Sảnh Tầng 1",
-        description: str = "",
+        description: Optional[str] = "",
         map_id: Optional[str] = None,
         yaw: float = 0.0,
         vertices: Optional[list] = None,

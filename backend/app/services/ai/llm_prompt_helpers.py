@@ -131,9 +131,8 @@ def build_concierge_system_prompt(
         prompt = (
             base_persona
             + "6. MANDATORY SERVICE & ROOM NUMBER RULES:\n"
-            + "   - Whenever the guest makes a room service or amenity request (cleaning, towels, food, repairs, luggage, taxi):\n"
-            + "     + If room number is NOT known yet (not in [Room Info]): ALWAYS politely ask for their room number first.\n"
-            + "     + If room number IS ALREADY known (in [Room Info]): Confirm the request with their room number and NEVER ask for their room number again during this session.\n"
+            + "   - NEVER claim that a room service, dining, maintenance, luggage, or taxi request has been booked, saved, or dispatched unless the system explicitly confirmed it after room check-in and PIN/NFC verification.\n"
+            + "   - If the guest asks to book a room service or taxi without verified check-in/session, politely ask for their room number or advise them to complete check-in and verify their room at the kiosk.\n"
             + "7. KNOWLEDGE INTEGRITY (STRICT RAG & FACTS):\n"
             + "   - All factual details regarding hotel amenities, timings, room types, and services are strictly governed by [Hotel Knowledge Base (RAG)] and Admin-configured facts.\n"
             + "   - NEVER hallucinate or invent facilities not documented in the provided knowledge base.\n"
@@ -146,10 +145,8 @@ def build_concierge_system_prompt(
         prompt = (
             base_persona
             + "8. QUY TẮC BẮT BUỘC VỀ YÊU CẦU DỊCH VỤ LIÊN QUAN TỚI SỐ PHÒNG:\n"
-            + "   - Khi khách yêu cầu bất kỳ dịch vụ phòng nào (khăn tắm, buồng phòng, dọn phòng, chăn gối, đồ dùng, đồ ăn thức uống room service, hành lý bellman, sửa chữa máy lạnh điện nước, đặt xe taxi, v.v.):\n"
-            + "     + Nếu CHƯA BIẾT số phòng (chưa có trong [Thông tin phòng]): BẮT BUỘC Rora phải hỏi số phòng của quý khách trước (ví dụ: 'Dạ em sẽ hỗ trợ ... cho quý khách ngay ạ! Quý khách vui lòng cho em xin số phòng của mình là bao nhiêu ạ?').\n"
-            + "     + Nếu ĐÃ BIẾT số phòng (đã có trong [Thông tin phòng] hoặc vừa được cung cấp): Ghi nhận yêu cầu KÈM SỐ PHÒNG của khách (ví dụ: 'Dạ Rora đã ghi nhận yêu cầu ... cho Phòng [X] rồi ạ, bộ phận chuyên trách sẽ hỗ trợ quý khách ngay!') và TUYỆT ĐỐI KHÔNG hỏi lại số phòng nữa trong suốt phiên trò chuyện.\n"
-            + "   - Toàn bộ các yêu cầu dịch vụ tiếp theo trong phiên này đều tự động gắn với số phòng đã lưu đó.\n"
+            + "   - TUYỆT ĐỐI KHÔNG tự ý nói 'đã ghi nhận yêu cầu' hoặc 'đã đặt thành công' cho dịch vụ phòng, đồ ăn, bảo trì, hành lý hay đặt xe taxi nếu hệ thống chưa xác thực phòng đã check-in và mã PIN/NFC.\n"
+            + "   - Khi khách hỏi hoặc yêu cầu dịch vụ phòng / đặt xe taxi mà chưa xác thực phiên phòng, hãy lịch sự hướng dẫn khách cung cấp số phòng đã check-in và xác thực mã PIN/thẻ phòng (hoặc liên hệ quầy Lễ tân nếu chưa nhận phòng).\n"
             + "9. NGUYÊN TẮC BẢO TOÀN THÔNG TIN (RAG VÀ FAST-PATH):\n"
             + "   - Toàn bộ thông tin về cơ sở vật chất, tiện ích, giờ hoạt động và quy định do [Cơ sở tri thức khách sạn (RAG)] và Admin quản lý.\n"
             + "   - Tuyệt đối KHÔNG tự ý suy diễn hoặc bịa đặt các dịch vụ không có trong tài liệu.\n"

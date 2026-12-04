@@ -5,6 +5,7 @@ from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.core.database import get_db
 from app.models import (
     ManagementDirective,
@@ -46,6 +47,7 @@ router = APIRouter()
     response_model=AdminOperationsSummary,
     tags=TAG_ADMIN,
     summary="Admin: Thống kê số lượng ticket theo bộ phận",
+    dependencies=[Depends(require_admin)],
 )
 async def get_admin_operations_summary(db: AsyncSession = Depends(get_db)):
     """
@@ -84,10 +86,12 @@ async def get_admin_operations_summary(db: AsyncSession = Depends(get_db)):
     "/tasks",
     tags=TAG_OPS,
     summary="Danh sách tất cả yêu cầu dịch vụ / Tasks toàn khách sạn",
+    dependencies=[Depends(get_current_user)],
 )
 @router.get(
     "/admin/tasks",
     include_in_schema=False,
+    dependencies=[Depends(get_current_user)],
 )
 async def get_tasks(
     department: Optional[str] = None,
@@ -117,10 +121,12 @@ async def get_tasks(
     "/tasks/{ticket_id}",
     tags=TAG_OPS,
     summary="Xem chi tiết một phiếu yêu cầu / Task",
+    dependencies=[Depends(get_current_user)],
 )
 @router.get(
     "/admin/tasks/{ticket_id}",
     include_in_schema=False,
+    dependencies=[Depends(get_current_user)],
 )
 async def get_task_detail(
     ticket_id: str,
@@ -181,6 +187,7 @@ get_admin_task_detail = get_task_detail
     "/admin/dispatch",
     tags=TAG_ADMIN,
     summary="Admin: Tạo lệnh điều phối công việc toàn khách sạn",
+    dependencies=[Depends(require_admin)],
 )
 async def dispatch_admin_task(
     payload: AdminTaskDispatchCreate,
@@ -255,10 +262,12 @@ async def dispatch_admin_task(
     "/tasks/{ticket_id}",
     tags=TAG_OPS,
     summary="Cập nhật trạng thái và phân công xử lý yêu cầu nghiệp vụ / Task toàn khách sạn",
+    dependencies=[Depends(get_current_user)],
 )
 @router.put(
     "/tasks/{ticket_id}",
     include_in_schema=False,
+    dependencies=[Depends(get_current_user)],
 )
 async def update_task_status(
     ticket_id: str,
@@ -342,6 +351,7 @@ update_generic_request_status = update_task_status
     status_code=status.HTTP_201_CREATED,
     tags=TAG_OPS,
     summary="Phát chỉ thị điều hành quản lý liên bộ phận",
+    dependencies=[Depends(get_current_user)],
 )
 async def create_operational_directive(
     dir_in: DirectiveCreate,
@@ -374,6 +384,7 @@ async def create_operational_directive(
     response_model=List[HumanSupportSessionResponse],
     tags=TAG_ADMIN,
     summary="Admin: Xem danh sách các phiên đàm thoại giọng nói Robot với khách",
+    dependencies=[Depends(require_admin)],
 )
 async def get_admin_conversations(
     status: Optional[str] = None,
@@ -391,6 +402,7 @@ async def get_admin_conversations(
     response_model=HumanSupportSessionResponse,
     tags=TAG_ADMIN,
     summary="Admin: Xem chi tiết toàn bộ lịch sử đàm thoại song ngữ của 1 phiên",
+    dependencies=[Depends(require_admin)],
 )
 async def get_admin_conversation_detail(
     session_id: str,
@@ -406,7 +418,12 @@ async def get_admin_conversation_detail(
     return session_item
 
 
-@router.get("/analytics/summary", tags=TAG_ADMIN, summary="Admin: Thống kê phân tích số liệu thực tế từ Database")
+@router.get(
+    "/analytics/summary",
+    tags=TAG_ADMIN,
+    summary="Admin: Thống kê phân tích số liệu thực tế từ Database",
+    dependencies=[Depends(require_admin)],
+)
 async def get_analytics_summary(
     period: str = Query("all", pattern="^(all|weekly|monthly)$", description="Khoảng thời gian: all, weekly, monthly"),
     db: AsyncSession = Depends(get_db),

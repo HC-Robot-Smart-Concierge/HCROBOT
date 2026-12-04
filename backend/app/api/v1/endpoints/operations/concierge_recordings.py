@@ -21,6 +21,7 @@ from fastapi import (
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.models.support import HumanSupportSession
 from app.repositories import (
     SupportRequestRepository,
@@ -210,6 +211,7 @@ async def _sync_local_fallback_recordings(
     "/concierge/recordings/sync-cloudinary",
     tags=TAG_CONCIERGE,
     summary="Đồng bộ các bản ghi video có sẵn từ Cloudinary về CSDL (Hướng 1)",
+    dependencies=[Depends(get_current_user)],
 )
 async def sync_cloudinary_recordings(
     session_repo: SupportSessionRepository = Depends(get_support_session_repository),

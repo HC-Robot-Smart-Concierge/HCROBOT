@@ -5,6 +5,163 @@
 const AUTH_URL = '/api/v1/auth';
 const TOKEN_KEY = 'aurora_jwt_token';
 const USER_KEY = 'aurora_user_profile';
+export const AUTH_EXPIRED_EVENT = 'aurora:auth-expired';
+
+const LOGIN_API_PATH = `${AUTH_URL}/login`;
+const LOGOUT_API_PATH = `${AUTH_URL}/logout`;
+
+let installedFetchState = null;
+
+export function clearLocalAuthSession() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem('aurora_user');
+    localStorage.removeItem('aurora_active_view');
+    localStorage.removeItem('aurora_active_menu');
+  } catch {
+    // Ignore storage access errors in restricted browser contexts.
+  }
+}
+
+export function getAuthHeaders(extraHeaders = {}) {
+  const token = getStoredToken();
+  return token
+    ? { ...extraHeaders, Authorization: `Bearer ${token}` }
+    : { ...extraHeaders };
+}
+
+export function notifyAuthExpired(detail = {}) {
+  const hadSession = Boolean(getStoredToken() || getStoredUser());
+  clearLocalAuthSession();
+  if (!hadSession && !detail?.force) {
+    return false;
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent(AUTH_EXPIRED_EVENT, {
+        detail: {
+          status: detail?.status ?? 401,
+          url: detail?.url ?? null,
+          reason: detail?.reason ?? 'unauthorized',
+        },
+      })
+    );
+  }
+  return true;
+}
+
+function resolveSameOriginApiPath(input) {
+  const rawUrl =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : typeof Request !== 'undefined' && input instanceof Request
+          ? input.url
+          : '';
+
+  if (!rawUrl) return null;
+  if (rawUrl.startsWith('/api/v1/') && !rawUrl.startsWith('//')) {
+    return rawUrl.split('?')[0];
+  }
+
+  const baseOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : null;
+  if (!baseOrigin) return null;
+
+  try {
+    const parsed = new URL(rawUrl, baseOrigin);
+    if (parsed.origin === baseOrigin && parsed.pathname.startsWith('/api/v1/')) {
+      return parsed.pathname;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Installs an idempotent same-origin `/api/v1/` fetch interceptor:
+ * - Automatically attaches `Authorization: Bearer <token>` when a JWT is stored (except `/api/v1/auth/login`)
+ *   without forcing `Content-Type` (preserving `FormData` multipart boundaries).
+ * - Never leaks the JWT to cross-origin URLs (e.g., Pi 5 LAN IPs or external services).
+ * - Automatically clears local auth state and emits `aurora:auth-expired` on HTTP 401.
+ */
+export function installAuthFetchInterceptor() {
+  if (typeof globalThis === 'undefined' || typeof globalThis.fetch !== 'function') {
+    return () => {};
+  }
+
+  if (installedFetchState && globalThis.fetch === installedFetchState.wrappedFetch) {
+    return installedFetchState.uninstall;
+  }
+
+  const originalFetch = globalThis.fetch.bind(globalThis);
+
+  const wrappedFetch = async (input, init) => {
+    const apiPath = resolveSameOriginApiPath(input);
+    if (!apiPath) {
+      return originalFetch(input, init);
+    }
+
+    const isLoginPath = apiPath === LOGIN_API_PATH;
+    const isLogoutPath = apiPath === LOGOUT_API_PATH;
+    const storedToken = getStoredToken();
+
+    let nextInput = input;
+    let nextInit = init;
+    let hadAuthHeader = false;
+
+    if (typeof Request !== 'undefined' && input instanceof Request) {
+      const headers = new Headers(init?.headers || input.headers);
+      if (storedToken && !isLoginPath && !headers.has('authorization')) {
+        headers.set('Authorization', `Bearer ${storedToken}`);
+      }
+      hadAuthHeader = headers.has('authorization');
+      if (storedToken && !isLoginPath) {
+        nextInput = new Request(input, { ...init, headers });
+        nextInit = undefined;
+      }
+    } else {
+      const headers = new Headers(init?.headers || undefined);
+      if (storedToken && !isLoginPath && !headers.has('authorization')) {
+        headers.set('Authorization', `Bearer ${storedToken}`);
+        nextInit = { ...(init || {}), headers };
+      }
+      hadAuthHeader = headers.has('authorization');
+    }
+
+    const response = await originalFetch(nextInput, nextInit);
+
+    if (
+      response &&
+      response.status === 401 &&
+      !isLoginPath &&
+      !isLogoutPath &&
+      (hadAuthHeader || Boolean(getStoredToken()) || Boolean(getStoredUser()))
+    ) {
+      notifyAuthExpired({ status: 401, url: apiPath });
+    }
+
+    return response;
+  };
+
+  const uninstall = () => {
+    if (globalThis.fetch === wrappedFetch) {
+      globalThis.fetch = originalFetch;
+    }
+    if (installedFetchState?.wrappedFetch === wrappedFetch) {
+      installedFetchState = null;
+    }
+  };
+
+  installedFetchState = { wrappedFetch, uninstall };
+  globalThis.fetch = wrappedFetch;
+  return uninstall;
+}
 
 /**
  * Perform login via the FastAPI backend.
@@ -55,7 +212,12 @@ export function getStoredUser() {
 }
 
 export function getStoredToken() {
-  return localStorage.getItem(TOKEN_KEY);
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export async function logoutUser() {
@@ -73,11 +235,7 @@ export async function logoutUser() {
       console.warn('[AuthApi] Backend logout notification warning:', e);
     }
   }
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-  localStorage.removeItem('aurora_user');
-  localStorage.removeItem('aurora_active_view');
-  localStorage.removeItem('aurora_active_menu');
+  clearLocalAuthSession();
 }
 
 export function updateStoredUser(updatedUser) {
@@ -94,7 +252,12 @@ export function updateStoredUser(updatedUser) {
  */
 export async function fetchCurrentUser() {
   const token = getStoredToken();
-  if (!token) return null;
+  if (!token) {
+    if (getStoredUser()) {
+      clearLocalAuthSession();
+    }
+    return null;
+  }
 
   try {
     const controller = new AbortController();
@@ -106,6 +269,11 @@ export async function fetchCurrentUser() {
       signal: controller.signal,
     });
     clearTimeout(timer);
+
+    if (response.status === 401 || response.status === 403) {
+      notifyAuthExpired({ status: response.status, url: `${AUTH_URL}/me` });
+      return null;
+    }
 
     if (!response.ok) return null;
 

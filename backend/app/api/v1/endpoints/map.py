@@ -10,6 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel
 
+from app.api.v1.endpoints.auth import require_admin
 from app.repositories import MapRepository, get_map_repository
 from app.schemas.map import (
     MapMetaData,
@@ -104,17 +105,17 @@ async def get_current_map(repo: MapRepository = Depends(get_map_repository)):
     )
 
 
-@router.get("/lidar_status", summary="Kiểm tra trạng thái phần cứng RPLiDAR COM9 thực tế")
+@router.get("/lidar_status", summary="Kiểm tra trạng thái phần cứng RPLiDAR COM9 thực tế", dependencies=[Depends(require_admin)])
 async def get_lidar_status():
     return rplidar_service.get_status()
 
 
-@router.get("/ros2/runtime", summary="Trạng thái WSL2, Rosbridge và Foxglove")
+@router.get("/ros2/runtime", summary="Trạng thái WSL2, Rosbridge và Foxglove", dependencies=[Depends(require_admin)])
 async def get_ros2_runtime_status():
     return await asyncio.to_thread(ros2_runtime_service.get_status)
 
 
-@router.post("/ros2/start_mapping", summary="Bật chế độ quét map và Foxglove từ trình duyệt")
+@router.post("/ros2/start_mapping", summary="Bật chế độ quét map và Foxglove từ trình duyệt", dependencies=[Depends(require_admin)])
 async def start_ros2_mapping():
     try:
         return await asyncio.to_thread(ros2_runtime_service.start_mapping)
@@ -122,7 +123,7 @@ async def start_ros2_mapping():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
-@router.post("/ros2/start_explore", summary="Xe thật TỰ ĐI quét map (SLAM + Nav2 + frontier explorer)")
+@router.post("/ros2/start_explore", summary="Xe thật TỰ ĐI quét map (SLAM + Nav2 + frontier explorer)", dependencies=[Depends(require_admin)])
 async def start_ros2_explore(request: Ros2ExploreRequest):
     try:
         return await asyncio.to_thread(
@@ -132,12 +133,12 @@ async def start_ros2_explore(request: Ros2ExploreRequest):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
-@router.post("/ros2/stop_explore", summary="Dừng xe tự quét (giữ SLAM để còn lưu map)")
+@router.post("/ros2/stop_explore", summary="Dừng xe tự quét (giữ SLAM để còn lưu map)", dependencies=[Depends(require_admin)])
 async def stop_ros2_explore():
     return await asyncio.to_thread(ros2_runtime_service.stop_exploration)
 
 
-@router.post("/ros2/save", summary="Lưu Occupancy Grid ROS 2 hiện tại thành YAML/PGM")
+@router.post("/ros2/save", summary="Lưu Occupancy Grid ROS 2 hiện tại thành YAML/PGM", dependencies=[Depends(require_admin)])
 async def save_ros2_map(request: Ros2MapRequest):
     try:
         return await asyncio.to_thread(ros2_runtime_service.save_map, request.name)
@@ -145,7 +146,7 @@ async def save_ros2_map(request: Ros2MapRequest):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
-@router.post("/ros2/start_navigation", summary="Bật Map Server, AMCL, Nav2 và Foxglove")
+@router.post("/ros2/start_navigation", summary="Bật Map Server, AMCL, Nav2 và Foxglove", dependencies=[Depends(require_admin)])
 async def start_ros2_navigation(request: Ros2MapRequest, repo: MapRepository = Depends(get_map_repository)):
     try:
         zones = await _nav2_zones_for(repo, request.name)
@@ -158,6 +159,7 @@ async def start_ros2_navigation(request: Ros2MapRequest, repo: MapRepository = D
 @router.post(
     "/ros2/keepout_mask/{map_name}",
     summary="Tạo lại mask vùng cấm (Keepout Filter) và giới hạn tốc độ (Speed Filter) cho Nav2 từ CSDL",
+    dependencies=[Depends(require_admin)],
 )
 async def update_ros2_keepout_mask(map_name: str, repo: MapRepository = Depends(get_map_repository)):
     """Gọi sau khi lưu/xóa vùng: ghi các mask mới và nạp lại ngay nếu Nav2 đang chạy."""
@@ -172,7 +174,7 @@ async def update_ros2_keepout_mask(map_name: str, repo: MapRepository = Depends(
     return {"status": "SUCCESS", **result}
 
 
-@router.post("/toggle_lock", summary="Bật/tắt chế độ khóa bản đồ tĩnh")
+@router.post("/toggle_lock", summary="Bật/tắt chế độ khóa bản đồ tĩnh", dependencies=[Depends(require_admin)])
 async def toggle_map_lock(lock: Optional[bool] = None):
     """Khóa bản đồ (để bản đồ đứng yên cố định không bị trôi) hoặc mở khóa (để quét thêm không gian mới)."""
     new_state = rplidar_service.set_map_lock(not rplidar_service.is_map_locked if lock is None else lock)
@@ -184,13 +186,13 @@ async def toggle_map_lock(lock: Optional[bool] = None):
     return {"status": "SUCCESS", "message": msg, "is_map_locked": new_state}
 
 
-@router.post("/reset_map", summary="Xóa trắng bản đồ 2D để tiến hành quét SLAM lại từ đầu")
+@router.post("/reset_map", summary="Xóa trắng bản đồ 2D để tiến hành quét SLAM lại từ đầu", dependencies=[Depends(require_admin)])
 async def reset_map():
     rplidar_service.reset_grid_map()
     return {"status": "SUCCESS", "message": "Đã xử lý reset bản đồ 2D"}
 
 
-@router.post("/connect_lidar", summary="Kích hoạt kết nối với cổng COM9 của RPLiDAR")
+@router.post("/connect_lidar", summary="Kích hoạt kết nối với cổng COM9 của RPLiDAR", dependencies=[Depends(require_admin)])
 async def connect_lidar_hardware():
     success = await asyncio.to_thread(rplidar_service.connect)
     if success:
@@ -203,7 +205,7 @@ async def connect_lidar_hardware():
     return {"status": "FAILED", "message": rplidar_service.last_error or "Lỗi kết nối cổng COM9"}
 
 
-@router.post("/scan_360", summary="Kích hoạt robot quay 360 độ để quét toàn cảnh phòng")
+@router.post("/scan_360", summary="Kích hoạt robot quay 360 độ để quét toàn cảnh phòng", dependencies=[Depends(require_admin)])
 async def trigger_scan_360():
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
@@ -213,7 +215,7 @@ async def trigger_scan_360():
         return {"status": "SUCCESS", "message": "Đã gửi lệnh quét 360 độ tới robot"}
 
 
-@router.post("/teleop", summary="Điều khiển thủ công Robot di chuyển")
+@router.post("/teleop", summary="Điều khiển thủ công Robot di chuyển", dependencies=[Depends(require_admin)])
 async def trigger_teleop(payload: dict):
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
@@ -223,7 +225,7 @@ async def trigger_teleop(payload: dict):
         return {"status": "SUCCESS", "command": payload.get("command")}
 
 
-@router.post("/navigate", response_model=NavigationResponse, summary="Gửi mục tiêu di chuyển Robot")
+@router.post("/navigate", response_model=NavigationResponse, summary="Gửi mục tiêu di chuyển Robot", dependencies=[Depends(require_admin)])
 async def navigate_to_target(
     request: NavigationRequest,
     repo: MapRepository = Depends(get_map_repository),

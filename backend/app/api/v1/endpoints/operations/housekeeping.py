@@ -4,6 +4,7 @@ from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.models import Staff, SupportRequest, ManagementDirective
 from app.schemas.operations import (
@@ -38,6 +39,7 @@ router = APIRouter()
     responses={
         200: {"description": "Lấy dữ liệu Dashboard phục vụ phòng (tương thích ngược)."}
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_housekeeping_dashboard(
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
@@ -125,6 +127,7 @@ async def get_housekeeping_dashboard(
     responses={
         201: {"description": "Tạo ticket phục vụ phòng thành công và lưu vào bảng support_requests."}
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def create_housekeeping_request(
     req_in: HousekeepingRequestCreate,
@@ -170,6 +173,7 @@ async def create_housekeeping_request(
         200: {"description": "Lấy chi tiết yêu cầu buồng phòng thành công."},
         404: {"description": "Không tìm thấy yêu cầu buồng phòng."},
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_housekeeping_request(
     request_id: str,

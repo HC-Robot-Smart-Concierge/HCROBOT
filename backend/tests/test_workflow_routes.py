@@ -73,6 +73,7 @@ async def test_missing_disabled_and_oversized_routes_rejected():
 async def test_api_validates_references_and_guards_in_use_route_deletion():
     from fastapi import FastAPI
     from httpx import AsyncClient, ASGITransport
+    from app.api.v1.endpoints.auth import require_admin
     from app.api.v1.endpoints.workflows import router, get_workflow_repository
 
     route = template()
@@ -81,6 +82,7 @@ async def test_api_validates_references_and_guards_in_use_route_deletion():
     app = FastAPI()
     app.include_router(router, prefix="/workflows")
     app.dependency_overrides[get_workflow_repository] = lambda: repo
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id="admin-1", default_dashboard="admin_portal")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.delete("/workflows/route-1")
         assert response.status_code == 409

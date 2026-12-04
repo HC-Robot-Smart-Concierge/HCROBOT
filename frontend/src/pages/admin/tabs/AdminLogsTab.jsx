@@ -13,6 +13,7 @@ import {
   getLogExportUrl,
 } from '../../../services/logsApi';
 import { fetchChatSessions, fetchSessionMessages } from '../../../services/aiApi';
+import { getAuthHeaders } from '../../../services/authApi';
 import { AdminLogsAuditAndChatViews, AdminChatTranscriptModal } from './AdminLogsAuditAndChatViews';
 import {
   FilterBar,
@@ -392,19 +393,41 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
     if (currentPage !== 1) handlePageChange(1);
   };
 
-  const handleExportLogs = (format = 'csv') => {
+  const handleExportLogs = async (format = 'csv') => {
     const url = getLogExportUrl(format, {
       level: selectedLevels.length > 0 ? selectedLevels : 'ALL',
       category: selectedCategories.length > 0 ? selectedCategories : 'ALL',
       department: selectedDepartments.length > 0 ? selectedDepartments : 'ALL',
       search: searchQuery,
     });
-    window.open(url, '_blank');
     showToast(
       language === 'EN'
         ? `Downloading ${format.toUpperCase()} log file...`
         : `Đang tải xuống tệp Log ${format.toUpperCase()}...`
     );
+    try {
+      const response = await fetch(url, { headers: getAuthHeaders() });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `hcrobot_logs.${format === 'json' ? 'json' : 'csv'}`;
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(blobUrl);
+      }, 2000);
+    } catch {
+      showToast(
+        language === 'EN'
+          ? 'Failed to export log file.'
+          : 'Không thể xuất tệp Log.'
+      );
+    }
   };
 
   const handleOpenTrace = async (correlationId) => {

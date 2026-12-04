@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import List, Optional
 
 import yaml
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
+
+from app.api.v1.endpoints.auth import require_admin
 
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeService, ros2_runtime_service
 from app.services.hardware.rplidar_service import MAPS_DIR, rplidar_service
@@ -126,7 +128,7 @@ def _build_slam_zip_bytes(safe_name: str, yaml_path: str, pgm_path: str, json_pa
     return zip_buffer.getvalue()
 
 
-@router.post("/save_map", summary="Lưu bản đồ Occupancy Grid hiện tại vào file lưu trữ cố định")
+@router.post("/save_map", summary="Lưu bản đồ Occupancy Grid hiện tại vào file lưu trữ cố định", dependencies=[Depends(require_admin)])
 async def save_current_map(
     map_id: str = "phong_lam_viec",
     name: str = "Bản đồ Phòng Làm Việc",
@@ -143,7 +145,7 @@ async def save_current_map(
     }
 
 
-@router.get("/download/{map_name}", summary="Tải file bản đồ về máy tính cá nhân (ZIP hoặc từng file .yaml/.pgm/.json)")
+@router.get("/download/{map_name}", summary="Tải file bản đồ về máy tính cá nhân (ZIP hoặc từng file .yaml/.pgm/.json)", dependencies=[Depends(require_admin)])
 async def download_map_file(map_name: str, format: str = "zip"):
     """
     Tải gói bản đồ SLAM trực tiếp về thư mục Downloads của người dùng (chỉ lưu trên máy tính admin, không lưu CSDL).
@@ -187,7 +189,7 @@ async def download_map_file(map_name: str, format: str = "zip"):
     )
 
 
-@router.post("/load_map", summary="Nạp lại bản đồ cố định đã lưu từ CSDL/file")
+@router.post("/load_map", summary="Nạp lại bản đồ cố định đã lưu từ CSDL/file", dependencies=[Depends(require_admin)])
 async def load_saved_map(map_id: str = "phong_lam_viec", lock: bool = True):
     """Tải lại bản đồ 2D cố định đã lưu từ trước vào bộ nhớ hệ thống."""
     if not rplidar_service.load_map_from_storage(map_id=map_id, lock=lock):
@@ -200,7 +202,7 @@ async def load_saved_map(map_id: str = "phong_lam_viec", lock: bool = True):
     }
 
 
-@router.get("/list_saved_maps", summary="Lấy danh sách các bản đồ đã lưu trên máy tính (robot/maps và static/maps)")
+@router.get("/list_saved_maps", summary="Lấy danh sách các bản đồ đã lưu trên máy tính (robot/maps và static/maps)", dependencies=[Depends(require_admin)])
 async def list_saved_maps():
     """Trả về danh sách tất cả các bản đồ có sẵn trên đĩa máy tính (robot/maps và static/maps)."""
     maps = []
@@ -338,7 +340,7 @@ def _image_used_by_another_map(path: Path, map_name: str) -> bool:
     return False
 
 
-@router.delete("/saved/{map_name}", summary="Xóa file bản đồ trên máy tính")
+@router.delete("/saved/{map_name}", summary="Xóa file bản đồ trên máy tính", dependencies=[Depends(require_admin)])
 async def delete_saved_map(map_name: str):
     """Xóa file bản đồ trên máy tính (robot/maps và static/maps)."""
     safe_name = _sanitize_map_name(map_name)

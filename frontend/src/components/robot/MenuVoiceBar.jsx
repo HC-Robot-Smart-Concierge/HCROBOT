@@ -1,8 +1,10 @@
 import React from 'react';
-import { Mic, Volume2, X } from 'lucide-react';
+import { Mic, Volume2 } from 'lucide-react';
 
 /**
- * Compact header mic trigger + floating voice subtitle pill shared by all 4 full-screen service menus.
+ * Compact header mic trigger shared by all 4 full-screen service menus.
+ * Voice subtitle pill (`MenuVoiceSubtitle`) is intentionally hidden inside service menus
+ * so it never overlaps menu cards while voice control remains active.
  */
 export const MenuVoiceButton = ({
   isListening = false,
@@ -39,30 +41,4 @@ export const MenuVoiceButton = ({
   );
 };
 
-export const MenuVoiceSubtitle = ({
-  message = '',
-  transcript = '',
-  isListening = false,
-  isEn = false,
-  onClear = () => {},
-}) => {
-  const display = message || (isListening ? (transcript || (isEn ? 'Listening...' : 'Rora đang nghe quý khách...')) : '');
-  if (!display) return null;
-
-  return (
-    <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-40 max-w-[90vw] sm:max-w-lg px-4 py-2 rounded-full bg-stone-900/92 text-stone-100 border border-stone-700 shadow-2xl flex items-center gap-2.5 text-xs animate-in fade-in duration-150">
-      <span className={`w-2 h-2 rounded-full shrink-0 ${isListening ? 'bg-rose-400 animate-ping' : 'bg-emerald-400'}`} />
-      <span className="font-medium leading-snug line-clamp-2">{display}</span>
-      {message && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="text-stone-400 hover:text-white shrink-0 cursor-pointer"
-          aria-label="Close subtitle"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      )}
-    </div>
-  );
-};
+export const MenuVoiceSubtitle = () => null;

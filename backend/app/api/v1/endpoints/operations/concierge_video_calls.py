@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.models import SupportRequest
 from app.models.support import HumanSupportSession
@@ -94,6 +95,7 @@ async def _resolve_video_call_aliases(clean_session: str) -> None:
     response_model=List[HumanSupportSessionItem],
     tags=TAG_CONCIERGE,
     summary="Lấy danh sách các phiên hỗ trợ người thật & video call đã ghi hình",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_human_support_sessions(
     limit: int = Query(50, ge=1, le=500, description="Số lượng bản ghi tối đa"),
@@ -112,6 +114,7 @@ async def get_human_support_sessions(
     "/concierge/video-calls/metrics",
     tags=TAG_CONCIERGE,
     summary="Thống kê số liệu Video Call & Bản ghi WF-04 phục vụ Admin và Quản trị",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_video_calls_metrics(
     start_date: Optional[str] = Query(None, description="ISO format: YYYY-MM-DD hoặc YYYY-MM-DDTHH:MM:SS"),
@@ -163,6 +166,7 @@ async def get_video_calls_metrics(
     response_model=HumanSupportSessionItem,
     tags=TAG_CONCIERGE,
     summary="Chi tiết một phiên HumanSupportSession",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_human_support_session_detail(
     session_id: str,

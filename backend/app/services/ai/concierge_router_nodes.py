@@ -14,7 +14,7 @@ from app.services.ai.constants import (
     get_room_pin_prompt,
 )
 from app.services.ai.ollama_service import ollama_service
-from app.services.ai.prompt_guard import check_prompt_injection, get_rejection_reply
+from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.ai.session_manager import (
     extract_room_number,
     format_invalid_room_reply,
@@ -179,20 +179,19 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
     language = state.get("language")
     session_id = state.get("session_id") or "default_session"
 
-    # 0.0. Kiem tra bao mat: Chan dung Prompt Injection ngay lap tuc (< 0.05ms)
-    if check_prompt_injection(prompt):
-        lang_code = "en-US" if (language and (language == "English" or "en" in str(language).lower())) else "vi-VN"
-        lang_name = "English" if lang_code == "en-US" else "Tiếng Việt"
-        rejection_reply = get_rejection_reply(lang_code)
-        logger.warning(f"[PromptGuard] Blocked prompt injection in session '{session_id}': '{prompt[:80]}'")
+    lang_name, lang_code = ollama_service.detect_language(prompt) if not language or language == "auto" else (
+        ("English", "en-US") if str(language).lower().startswith("en") else ("Tiếng Việt", "vi-VN")
+    )
+    blocked = screen_guest_turn(prompt, session_id, lang_name, lang_code)
+    if blocked:
         return {
             "fast_path_hit": True,
-            "response": rejection_reply,
+            "response": blocked.response,
             "lang_name": lang_name,
             "lang_code": lang_code,
             "language": lang_name,
             "intent_category": "security_guard",
-            "action": "chitchat",
+            "action": blocked.action,
             "destination_key": None,
             "trigger_video_call": False,
             "trigger_menu": None,

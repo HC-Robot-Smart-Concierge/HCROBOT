@@ -8,6 +8,7 @@ from app.services.ai.ollama_service import ollama_service
 from app.services.ai.session_manager import session_manager
 from app.services.ai.tts_service import tts_service
 from app.services.ai.speech_language import select_turn_language
+from app.services.ai.prompt_guard import screen_guest_turn
 
 logger = logging.getLogger(__name__)
 
@@ -104,13 +105,17 @@ class PipecatPipelineService:
         session["is_speaking"] = True
 
         try:
-            turn_name, _ = select_turn_language(user_speech, "auto", session_manager.get_language(session_id))
+            turn_name, turn_code = select_turn_language(user_speech, "auto", session_manager.get_language(session_id))
             session_manager.set_language(session_id, turn_name)
-            reply, lang_name, lang_code = await ollama_service.generate_response(
-                prompt=user_speech,
-                language=turn_name,
-                stored_room_number=room_number,
-            )
+            blocked = screen_guest_turn(user_speech, session_id, turn_name, turn_code)
+            if blocked:
+                reply, lang_code = blocked.response, turn_code
+            else:
+                reply, _, lang_code = await ollama_service.generate_response(
+                    prompt=user_speech,
+                    language=turn_name,
+                    stored_room_number=room_number,
+                )
 
             if session["is_interrupted"]:
                 return {"interrupted": True, "reply": reply, "audio_b64": "", "provider": "barge_in"}
@@ -170,6 +175,15 @@ class PipecatPipelineService:
             # 1. Nhận diện ngôn ngữ
             lang_name, lang_code = select_turn_language(user_speech, language, session_manager.get_language(session_id))
             session_manager.set_language(session_id, lang_name)
+            blocked = screen_guest_turn(user_speech, session_id, lang_name, lang_code)
+            if blocked:
+                yield {"type": "text_chunk", "text": blocked.response, "lang_code": lang_code, "action": blocked.action}
+                audio = await tts_service.synthesize_chunk(blocked.response, language=lang_code)
+                if audio and not session["is_interrupted"]:
+                    yield {"type": "audio_chunk", "data": audio}
+                session["is_speaking"] = False
+                yield {"type": "done", "full_text": blocked.response, "lang_code": lang_code, "action": blocked.action}
+                return
 
             # 2. Lấy bộ nhớ hội thoại và số phòng từ session_manager để giao tiếp tự nhiên đa lượt
             from app.services.ai.session_manager import extract_room_number

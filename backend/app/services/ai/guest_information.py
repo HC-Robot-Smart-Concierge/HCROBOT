@@ -7,6 +7,7 @@ from time import monotonic
 from app.core.database import AsyncSessionLocal
 from app.schemas.ai import ChatRequest, ChatResponse
 from app.services.ai.prompt_guard import check_prompt_injection
+from app.services.ai.scenario_seed_data import GUEST_INFORMATION_SCENARIO_IDS
 from app.services.ai.scenario_service import scenario_service
 from app.services.ai.session_manager import session_manager
 from app.services.ai.tts_service import tts_service
@@ -15,9 +16,6 @@ from app.services.maintenance_request_service import normalize_text
 
 logger = logging.getLogger(__name__)
 
-_INFORMATION_SCENARIOS = frozenset({
-    "scn-room-service-overview", "scn-aurora-address", "scn-beach-nonnuoc", "scn-beach-mykhe",
-})
 _ACCEPT_TAXI = re.compile(
     r"(?:da )?(?:co|vang|duoc|dong y|ok|okay)(?: (?:a|nhe|cam on))?"
     r"|(?:da )?(?:(?:co|vang|duoc|toi muon) )?(?:dat|goi) (?:taxi|xe)(?: giup(?: (?:toi|minh))?)?(?: (?:a|nhe|di|voi))?"
@@ -31,7 +29,7 @@ _OFFER_TTL = 90
 async def warm_up_guest_information_audio() -> None:
     try:
         async with AsyncSessionLocal() as db:
-            await scenario_service.batch_pre_generate_all(db, scenario_ids=_INFORMATION_SCENARIOS)
+            await scenario_service.batch_pre_generate_all(db, scenario_ids=GUEST_INFORMATION_SCENARIO_IDS)
     except Exception:
         logger.exception("Could not warm up guest information audio")
 
@@ -59,7 +57,7 @@ async def guest_information_reply(
     elif offer and monotonic() < offer["expires_at"] and _DECLINE_TAXI.fullmatch(prompt):
         reply = "Of course. Is there anything else I can help with?" if english else "Dạ vâng. Quý khách có cần em hỗ trợ thêm gì không ạ?"
     else:
-        hit = scenario_service.match_fast_path(prompt, lang_code, scenario_ids=_INFORMATION_SCENARIOS)
+        hit = scenario_service.match_fast_path(prompt, lang_code, scenario_ids=GUEST_INFORMATION_SCENARIO_IDS)
         if not hit or hit[3] != "none" or not isinstance(hit[4], dict):
             return None
         reply, _, _, action, payload = hit

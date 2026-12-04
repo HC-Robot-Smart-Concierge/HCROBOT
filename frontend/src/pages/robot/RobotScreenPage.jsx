@@ -3,7 +3,7 @@ import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
 import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
 import { useAuth } from '../../context/AuthContext';
-import { groundFloorEscortLookup, useRobotEscort } from '../../hooks/useRobotEscort';
+import { escortIntent, groundFloorEscortLookup, useRobotEscort } from '../../hooks/useRobotEscort';
 import { PhoneCall, Sparkles, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
@@ -20,7 +20,7 @@ import {
   isConciergeVoiceIntent,
   isDismissVoiceIntent,
 } from '../../components/robot/RobotTaxiModal';
-import { assistanceReplyIntent, blocksVoiceWayfinding, canOpenVoiceVideoCall, isTaxiAction } from '../../utils/robotConversationGuards';
+import { assistanceReplyIntent, blocksVoiceWayfinding, canOpenVoiceVideoCall, hasFoodMenuIntent, isTaxiAction } from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
 import { workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { WorkflowGuestRequestPanel } from '../admin/tabs/workflow/WorkflowGuestRequestPanel';
@@ -38,7 +38,7 @@ import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
 import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
-import { sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations } from '../../services/aiApi';
+import { checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations } from '../../services/aiApi';
 import { playEarcon } from '../../utils/audioFeedback';
 
 import { MessengerVideoCallModal } from '../../components/video/MessengerVideoCallModal';
@@ -2050,6 +2050,37 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     speak(message, en ? 'en-US' : 'vi-VN');
   });
 
+  const presentBlockedGuestInput = ({ response, lang_code: langCode }) => {
+    clearTimeout(processingSafetyTimerRef.current);
+    clearTimeout(fillerTimerRef.current);
+    clearRouteGuidanceTimers();
+    stopListening();
+    resetTranscript();
+    clearEmotionAssistance();
+    escort.discardPending();
+    taxiOfferExpiresAtRef.current = 0;
+    taxiDestinationRef.current = null;
+    setTaxiFlowStage(null);
+    setTaxiVoiceInput('');
+    setIsTaxiModalOpen(false);
+    isTaxiModalOpenRef.current = false;
+    setIsPinModalOpen(false);
+    isPinModalOpenRef.current = false;
+    setIsFoodMenuOpen(false);
+    setIsRoomServiceMenuOpen(false);
+    setIsBellmanMenuOpen(false);
+    setIsMaintenanceMenuOpen(false);
+    setMenuVoiceInput(null);
+    setIsAutoQrModalOpen(false);
+    setNavigationDestinationKey(null);
+    setActiveFacilityAd(null);
+    isProcessingRef.current = false;
+    setIsProcessing(false);
+    setCurrentState('RT-02');
+    setAiResponseText(response);
+    speak(response, langCode);
+  };
+
   // 2. Gửi tới Ollama RAG Backend
   const handleStopTalkAndProcess = async (userText, options = {}) => {
     const force = Boolean(options?.force);
@@ -2092,6 +2123,29 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return;
     }
     recordConversationActivity(null);
+
+    // These handlers consume speech locally, without sending it to the chat API.
+    const needsInputCheck = isTaxiModalOpenRef.current || taxiFlowStageRef.current ||
+      (activeMenuTypeRef.current && !options?.bypassMenuVoice) || isUnhappyAssistanceOpen || isWorkflowGuestTalking;
+    if (needsInputCheck) {
+      const checkId = ++activeChatRequestIdRef.current;
+      isProcessingRef.current = true;
+      let decision;
+      try {
+        decision = await checkGuestInput(query, sessionId, languageRef.current);
+      } catch {
+        const english = languageRef.current === 'English';
+        decision = english
+          ? { response: 'I could not process your request. Please try again.', lang_code: 'en-US' }
+          : { response: 'Dạ, em chưa xử lý được yêu cầu. Quý khách vui lòng thử lại.', lang_code: 'vi-VN' };
+      }
+      if (checkId !== activeChatRequestIdRef.current) return;
+      isProcessingRef.current = false;
+      if (decision) {
+        presentBlockedGuestInput(decision);
+        return;
+      }
+    }
 
     // Only finalized guest speech may answer the optional assistance question.
     // Service flows own their replies (room numbers, PINs and booking choices).
@@ -2383,7 +2437,21 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
 
     try {
-      if (canOfferEscort && !awaitingTaxiConfirmation) {
+      const localEscortLookup = canOfferEscort && escortIntent(query).lookup;
+      let allowLocalEscort = true;
+      if (localEscortLookup && !needsInputCheck && !awaitingTaxiConfirmation) {
+        try {
+          const decision = await checkGuestInput(query, sessionId, languageRef.current, chatSignal);
+          if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
+          if (decision) {
+            presentBlockedGuestInput(decision);
+            return;
+          }
+        } catch {
+          allowLocalEscort = false;
+        }
+      }
+      if (allowLocalEscort && canOfferEscort && !awaitingTaxiConfirmation) {
         const guidance = await escort.consume(query, {
           en: isEnQuery, hotelDestination: HOTEL_DESTINATIONS[fastDestKey], signal: chatSignal,
         });
@@ -2412,6 +2480,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       // Nếu người dùng đã kích hoạt câu nói mới, ngắt lời hoặc timeout xảy ra -> Hủy bỏ câu cũ
       if (currentChatId !== activeChatRequestIdRef.current || chatRes?.aborted) {
         if (fillerTimerRef.current) clearTimeout(fillerTimerRef.current);
+        return;
+      }
+
+      if (chatRes.action === 'guest_input_blocked') {
+        presentBlockedGuestInput(chatRes);
         return;
       }
 
@@ -2514,7 +2587,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         const isFoodModalAction =
           chatRes.action === 'room_service' &&
           !isStatusQueryPrompt &&
-          /đặt món|gọi món|thực đơn|menu|đồ ăn|món ăn|cơm|phở|uống|ăn|pizza/i.test(lowerQuery);
+          hasFoodMenuIntent(query);
         const willOpenMenuModal =
           Boolean(chatRes.trigger_menu) ||
           ['housekeeping', 'laundry', 'show_facilities', 'book_taxi', 'taxi', 'taxi_booking'].includes(chatRes.action) ||
@@ -2694,7 +2767,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             return;
           } else if (chatRes.action === 'room_service') {
             // Backend action 'room_service' là Ẩm thực F&B -> Chỉ mở menu đồ ăn nếu khách có ý định chọn món, TUYỆT ĐỐI KHÔNG mở dịch vụ phòng
-            const isFoodIntent = /đặt món|gọi món|thực đơn|menu|đồ ăn|món ăn|cơm|phở|uống|ăn|pizza/i.test(lowerQuery);
+            const isFoodIntent = hasFoodMenuIntent(query);
             if (isFoodIntent) {
               if (updatedRoom) {
                 setActiveRoomNumber(updatedRoom);

@@ -22,6 +22,7 @@ from app.services.ai.concierge_graph import concierge_graph
 from app.services.ai.concierge_router_nodes import ensure_followup_question
 from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
+from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.ai.session_manager import (
     extract_room_number,
     is_valid_hotel_room,
@@ -57,13 +58,17 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     """
     sid = request.session_id or "default_session"
 
-    # Chỉ bóc tách số phòng từ câu nói hiện tại (KHÔNG tự lưu dính vào phiên nếu chưa xác thực PIN/NFC)
-    extracted_from_prompt = extract_room_number(request.prompt)
-    history = session_manager.get_history(sid)
     cur_lang_name, cur_lang_code = select_turn_language(
         request.prompt, request.language,
         request.preferred_language or session_manager.get_language(sid),
     )
+    blocked = screen_guest_turn(request.prompt, sid, cur_lang_name, cur_lang_code)
+    if blocked:
+        return blocked
+
+    # Room mentions are transient until PIN/NFC verification.
+    extracted_from_prompt = extract_room_number(request.prompt)
+    history = session_manager.get_history(sid)
     request = request.model_copy(update={"language": cur_lang_name})
     session_manager.set_language(sid, cur_lang_name)
     information = await guest_information_reply(request, sid, cur_lang_name, cur_lang_code)

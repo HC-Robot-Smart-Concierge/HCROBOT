@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,6 +11,8 @@ from app.schemas.operations import TaxiRequestCreate
 from app.services.ai import guest_information
 from app.services.ai.ai_chat_service import process_chat_request
 from app.services.ai.ai_chat_stream import generate_chat_stream
+from app.services.ai.scenario_seed_data import DEFAULT_SEED_SCENARIOS, GUEST_INFORMATION_SCENARIO_IDS
+from app.services.ai.scenario_service import _LEGACY_GUEST_TRIGGER_DIGESTS, _build_orm_from_seed, _sync_system_record
 from app.services.ai.session_manager import session_manager
 
 
@@ -31,6 +34,7 @@ def information_dependencies(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("prompt", "fragment"), [
     ("Dịch vụ phòng có gì?", "khăn tắm"),
+    ("Dich vu phong co gi", "khăn tắm"),
     ("Cho hỏi dịch vụ phòng bên mình có gì vậy?", "giặt ủi"),
     ("What do you offer for room service?", "extra towels"),
     ("Khách sạn AURORA ở đâu?", "5 đường Trường Sa"),
@@ -93,6 +97,35 @@ async def test_an_unrelated_turn_invalidates_offer_and_specific_requests_bypass_
     assert await match("Đồng ý") is None
     assert await match("Dịch vụ phòng giá bao nhiêu?") is None
     assert await match("Kiểm tra tiến độ dọn phòng") is None
+    assert await match("Tôi muốn đi biển Mỹ Khê, đặt taxi giúp tôi") is None
+
+
+@pytest.mark.parametrize("scenario_id", sorted(GUEST_INFORMATION_SCENARIO_IDS))
+def test_seeded_triggers_are_editable_phrases_and_upgrade_legacy_rows(scenario_id, monkeypatch):
+    seed = next(item for item in DEFAULT_SEED_SCENARIOS if item["id"] == scenario_id)
+    assert seed["match_type"] == "exact"
+    assert all(phrase.strip() and not any(c in phrase for c in "^$[]{}()") for phrase in seed["match_keywords"])
+
+    legacy_rules = [r"^sample(?: wording){0", "2}$", "^another phrase$"]
+    legacy_digest = sha256(",".join(legacy_rules).encode("utf-8")).hexdigest()
+    monkeypatch.setitem(_LEGACY_GUEST_TRIGGER_DIGESTS, scenario_id, legacy_digest)
+    record = _build_orm_from_seed(seed, is_system=True)
+    record.match_type = "keyword" if scenario_id == "scn-beach-mykhe" else "regex"
+    record.match_keywords = legacy_rules
+    record.is_custom_edited = True
+    record.response_vi = "Phản hồi do quản trị viên chỉnh sửa."
+    record.action_payload = {"eye_expression": "happy"}
+
+    assert _sync_system_record(record, seed)
+    assert record.match_keywords == seed["match_keywords"]
+    assert record.match_type == "exact"
+    assert record.response_vi == "Phản hồi do quản trị viên chỉnh sửa."
+    assert record.action_payload == {**seed["action_payload"], "eye_expression": "happy"}
+    assert not _sync_system_record(record, seed)
+
+    record.match_keywords = ["Cụm từ riêng của khách sạn"]
+    assert not _sync_system_record(record, seed)
+    assert record.match_keywords == ["Cụm từ riêng của khách sạn"]
 
 
 @pytest.mark.asyncio

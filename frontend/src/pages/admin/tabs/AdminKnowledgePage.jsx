@@ -71,6 +71,7 @@ import {
 import { KnowledgeTableEditor } from '../../../components/admin/KnowledgeTableEditor';
 import { catalogSources, readCatalogDocument } from '../../../utils/adminCatalogDocument';
 import { extractMarkdownTables } from '../../../utils/markdownTableHelper';
+import { buildScenarioActionPayload, formatScenarioTriggers, parseScenarioTriggers } from '../../../utils/scenarioTriggerFields';
 import { AdminKnowledgePersonaTab } from './knowledge/AdminKnowledgePersonaTab';
 import { AdminKnowledgeFloorMapTab } from './knowledge/AdminKnowledgeFloorMapTab';
 import { HOTEL_FLOORS, HOTEL_DESTINATIONS } from '../../../components/robot/FloorMap';
@@ -105,6 +106,8 @@ const DEFAULT_FORM_STATE = {
   response_vi: '',
   response_en: '',
   action_type: 'none',
+  original_action_type: 'none',
+  original_action_payload: null,
   destination_key: '',
   eye_expression: 'none',
   is_fast_path: true,
@@ -719,18 +722,20 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
   const handleOpenEditModal = (item) => {
     setEditingId(item.id);
-    const kwString = Array.isArray(item.match_keywords) ? item.match_keywords.join(', ') : '';
+    const matchType = item.match_type || 'keyword';
     const destKey = item.action_payload?.destination_key || '';
     const eyeExpr = item.action_payload?.eye_expression || 'none';
 
     setFormData({
       title: item.title || '',
       category: item.category || 'faq',
-      match_keywords: kwString,
-      match_type: item.match_type || 'keyword',
+      match_keywords: formatScenarioTriggers(item.match_keywords, matchType),
+      match_type: matchType,
       response_vi: item.response_vi || '',
       response_en: item.response_en || '',
       action_type: item.action_type || 'none',
+      original_action_type: item.action_type || 'none',
+      original_action_payload: item.action_payload ?? null,
       destination_key: destKey,
       eye_expression: eyeExpr,
       is_fast_path: item.is_fast_path !== undefined ? item.is_fast_path : true,
@@ -749,29 +754,15 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
     setIsSubmitting(true);
     try {
-      const kwList = formData.match_keywords
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean);
-
-      const actionPayload = {};
-      if (formData.action_type === 'show_map' && formData.destination_key.trim()) {
-        actionPayload.destination_key = formData.destination_key.trim();
-      }
-      if (formData.eye_expression && formData.eye_expression !== 'none') {
-        actionPayload.eye_expression = formData.eye_expression;
-      }
-      const finalPayload = Object.keys(actionPayload).length > 0 ? actionPayload : null;
-
       const payload = {
         title: formData.title.trim(),
         category: formData.category,
-        match_keywords: kwList,
+        match_keywords: parseScenarioTriggers(formData.match_keywords, formData.match_type),
         match_type: formData.match_type,
         response_vi: formData.response_vi.trim(),
         response_en: formData.response_en.trim() || null,
         action_type: formData.action_type,
-        action_payload: finalPayload,
+        action_payload: buildScenarioActionPayload(formData),
         is_fast_path: formData.is_fast_path,
         is_active: formData.is_active,
         priority: Number(formData.priority) || 0,
@@ -1535,16 +1526,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
                           {/* Match Keywords */}
                           <td className="py-2.5 px-3">
-                            <div className="flex flex-wrap gap-1 max-w-xs">
+                            <div className="flex max-w-xs flex-wrap gap-1">
                               {keywords.slice(0, 4).map((kw, idx) => (
                                 <span
                                   key={idx}
-                                  className="px-1.5 py-0.5 rounded text-[10px] font-mono border"
-                                  style={{
-                                    backgroundColor: '#F2EFE9',
-                                    color: '#262626',
-                                    borderColor: '#BFBFBD',
-                                  }}
+                                  title={kw}
+                                  className="max-w-full truncate rounded border border-[#BFBFBD] bg-[#F2EFE9] px-1.5 py-0.5 font-mono text-[10px] text-[#262626]"
                                 >
                                   {kw}
                                 </span>
@@ -2108,16 +2095,28 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-700 mb-1">
-                  {t('knowledgeLabelKeywords')}
+                <label htmlFor="scenario-triggers" className="block text-[11px] font-bold uppercase tracking-wider text-stone-700 mb-1">
+                  {t(formData.match_type === 'regex' ? 'knowledgeLabelRegexRules' : 'knowledgeLabelKeywords')}
                 </label>
-                <input
-                  type="text"
-                  value={formData.match_keywords}
-                  onChange={(e) => setFormData({ ...formData, match_keywords: e.target.value })}
-                  placeholder={t('knowledgePlaceholderKeywords')}
-                  className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 font-mono text-[11px] focus:outline-none"
-                />
+                {formData.match_type === 'regex' ? (
+                  <textarea
+                    id="scenario-triggers"
+                    rows={4}
+                    spellCheck={false}
+                    value={formData.match_keywords}
+                    onChange={(e) => setFormData({ ...formData, match_keywords: e.target.value })}
+                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-[11px] text-stone-900"
+                  />
+                ) : (
+                  <input
+                    id="scenario-triggers"
+                    type="text"
+                    value={formData.match_keywords}
+                    onChange={(e) => setFormData({ ...formData, match_keywords: e.target.value })}
+                    placeholder={t('knowledgePlaceholderKeywords')}
+                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-[11px] text-stone-900"
+                  />
+                )}
               </div>
 
               <div>

@@ -16,6 +16,10 @@ _KEYWORD_REFS: Dict[str, List[str]] = {
     "FOOD_MENU_TRIGGER_KEYWORDS": FOOD_MENU_TRIGGER_KEYWORDS,
 }
 
+GUEST_INFORMATION_SCENARIO_IDS = frozenset({
+    "scn-room-service-overview", "scn-aurora-address", "scn-beach-nonnuoc", "scn-beach-mykhe",
+})
+
 
 def load_default_seed_scenarios() -> List[Dict[str, Any]]:
     """Load default fast-path scenarios from JSON and hydrate shared keyword lists."""

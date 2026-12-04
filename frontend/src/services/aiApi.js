@@ -7,6 +7,27 @@ import { getAuthHeaders } from './authApi';
 
 const API_BASE_URL = '/api/v1/ai';
 
+export async function checkGuestInput(prompt, sessionId, preferredLanguage, signal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timeout = setTimeout(abort, 3000);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  try {
+    const response = await fetch(`${API_BASE_URL}/input-check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, session_id: sessionId, preferred_language: preferredLanguage }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('Could not check the guest command');
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
 export async function fetchServiceRecommendations({ language, ageGroup, gender, signal }) {
   const response = await fetch(`${API_BASE_URL}/service-recommendations`, {
     method: 'POST',

@@ -112,6 +112,22 @@ export function getSemanticSilenceDebounce(text, isCurrentFinal = true) {
   return isCurrentFinal ? SPEECH_FINAL_SILENCE_MS : INTERIM_FINALIZE_DEBOUNCE_MS;
 }
 
+/** Detect mobile browsers where holding an AEC mic forces audio into earpiece mode. */
+export function isMobileLoudspeakerDevice(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (!nav) return false;
+  const ua = nav.userAgent || '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || ((nav.maxTouchPoints || 0) > 1 && /Macintosh/i.test(ua));
+}
+
+/** Build microphone constraints that keep loudspeaker routing intact on mobile devices. */
+export function getMicAudioConstraints(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  return {
+    echoCancellation: !isMobileLoudspeakerDevice(nav),
+    noiseSuppression: true,
+    autoGainControl: true,
+  };
+}
+
 // ============================================================
 // Main Hook: useSpeechRecognition (Dual-Engine: Browser + Backend STT)
 // ============================================================
@@ -348,13 +364,11 @@ export const useSpeechRecognition = (callbacks = {}) => {
           return !captureCancelled();
         }
 
-        // Xin quyền và lấy stream micro thực
+        // Xin quyền và lấy stream micro thực.
+        // Trên mobile (Android/iOS), echoCancellation: true ép OS vào chế độ loa thoại (Voice Call) làm loa AI nhỏ;
+        // vì Kiosk tắt mic trước khi AI phát loa nên tắt AEC trên mobile để giữ audio route ở loa ngoài.
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
+          audio: getMicAudioConstraints(),
         });
 
         if (captureCancelled()) {
@@ -797,7 +811,8 @@ export const useSpeechRecognition = (callbacks = {}) => {
     }
   };
 
-  const stopListening = useCallback(({ releaseMicrophone = false } = {}) => {
+  const stopListening = useCallback(({ releaseMicrophone } = {}) => {
+    const shouldRelease = releaseMicrophone ?? isMobileLoudspeakerDevice();
     shouldListenRef.current = false;
     transcribeControllerRef.current?.abort();
     transcribeControllerRef.current = null;
@@ -823,7 +838,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
     setIsListening(false);
     setMicLive(false);
     clearSpeechFinalizeTimer();
-    stopAudioAnalyser(releaseMicrophone);
+    stopAudioAnalyser(shouldRelease);
   }, [stopAudioAnalyser, clearSpeechFinalizeTimer]);
 
   const resetTranscript = useCallback(() => {

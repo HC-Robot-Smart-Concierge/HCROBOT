@@ -65,9 +65,48 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
 
 
+async def _existing_schema(conn) -> tuple[set[str], dict[str, set[str]]]:
+    """Return existing table names and {table_name: {col_names}} in one read-only pass."""
+    from sqlalchemy import inspect, text
+
+    if conn.dialect.name == "postgresql":
+        rows = (await conn.execute(text(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema()"
+        ))).fetchall()
+        cols: dict[str, set[str]] = {}
+        for table_name, col_name in rows:
+            cols.setdefault(table_name, set()).add(col_name)
+        return set(cols.keys()), cols
+
+    def _inspect_sqlite(connection):
+        insp = inspect(connection)
+        tables = set(insp.get_table_names())
+        return tables, {t: {c["name"] for c in insp.get_columns(t)} for t in tables}
+
+    return await conn.run_sync(_inspect_sqlite)
+
+
+async def _ensure_column(
+    conn,
+    existing_cols: dict[str, set[str]],
+    table: str,
+    column: str,
+    ddl_type: str,
+) -> None:
+    """Execute ALTER TABLE only when the column is genuinely absent."""
+    from sqlalchemy import text
+
+    cols = existing_cols.get(table)
+    if cols is None or column in cols:
+        return
+    await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+    cols.add(column)
+
+
 async def init_db() -> None:
     """Create missing database tables and apply backward-compatible schema patches."""
-    from sqlalchemy import inspect, select, text
+    from sqlalchemy import select, text
     from sqlalchemy.dialects.postgresql import insert as postgres_insert
     from sqlalchemy.dialects.sqlite import insert as sqlite_insert
     from app.api.v1.endpoints.operations.maintenance import DEFAULT_MAINTENANCE_CATALOG
@@ -80,7 +119,6 @@ async def init_db() -> None:
         if conn.dialect.name == "postgresql":
             # Prevent startup DDL from hanging indefinitely when another pooled session is idle in transaction.
             await conn.execute(text("SET LOCAL lock_timeout = '3s'"))
-
         await conn.run_sync(Base.metadata.create_all)
         await seed_guest_service_options(conn)
         insert = postgres_insert if conn.dialect.name == "postgresql" else sqlite_insert
@@ -91,108 +129,42 @@ async def init_db() -> None:
             if not await conn.scalar(select(model.id).limit(1)):
                 await conn.execute(insert(model).values(entries).on_conflict_do_nothing(index_elements=["id"]))
 
-        # Inspect existing columns BEFORE issuing ALTER TABLE:
-        # PostgreSQL `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` still acquires AccessExclusiveLock,
-        # which blocks startup indefinitely if any other session is `idle in transaction` on the table.
-        patch_tables = (
-            "robot_workflows",
-            "zones",
-            "advertisement_playback_settings",
-            "human_support_sessions",
-            "advertisements",
-            "support_requests",
-            "robots",
-        )
-        if conn.dialect.name == "postgresql":
-            rows = (
-                await conn.execute(
-                    text(
-                        "SELECT table_name, column_name "
-                        "FROM information_schema.columns "
-                        "WHERE table_schema = current_schema() AND table_name = ANY(:tables)"
-                    ),
-                    {"tables": list(patch_tables)},
-                )
-            ).fetchall()
-            existing_columns: dict[str, set[str]] = {}
-            for tbl, col in rows:
-                existing_columns.setdefault(tbl, set()).add(col)
-
-            existing_tables = {
-                row[0]
-                for row in (
-                    await conn.execute(
-                        text(
-                            "SELECT table_name FROM information_schema.tables "
-                            "WHERE table_schema = current_schema() AND table_name = ANY(:tables)"
-                        ),
-                        {"tables": [*patch_tables, "maps"]},
-                    )
-                ).fetchall()
-            }
-        else:
-            def _inspect_sqlite(sync_conn):
-                insp = inspect(sync_conn)
-                tables = set(insp.get_table_names())
-                cols = {
-                    tbl: {c["name"] for c in insp.get_columns(tbl)}
-                    for tbl in patch_tables
-                    if tbl in tables
-                }
-                return tables, cols
-
-            existing_tables, existing_columns = await conn.run_sync(_inspect_sqlite)
-
-        def _missing(table: str, column: str) -> bool:
-            return table in existing_tables and column not in existing_columns.get(table, set())
+        existing_tables, existing_cols = await _existing_schema(conn)
 
         # Workflow schedule settings are metadata, separate from executable steps.
-        if _missing("robot_workflows", "execution_config"):
-            await conn.execute(text("ALTER TABLE robot_workflows ADD COLUMN execution_config JSON NOT NULL DEFAULT '{}'"))
+        await _ensure_column(conn, existing_cols, "robot_workflows", "execution_config", "JSON NOT NULL DEFAULT '{}'")
 
         # Existing installations must retain the orientation when editing zones.
         # Keep this additive patch independent of the legacy optional patches below.
-        if conn.dialect.name == "postgresql":
-            if _missing("zones", "yaw"):
-                await conn.execute(text("ALTER TABLE zones ADD COLUMN IF NOT EXISTS yaw DOUBLE PRECISION NOT NULL DEFAULT 0"))
-            if _missing("zones", "vertices"):
-                await conn.execute(text("ALTER TABLE zones ADD COLUMN IF NOT EXISTS vertices JSON"))
-            if _missing("advertisement_playback_settings", "revision"):
-                await conn.execute(text(
-                    "ALTER TABLE IF EXISTS advertisement_playback_settings "
-                    "ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0"
-                ))
-        else:
-            if _missing("zones", "yaw"):
-                await conn.execute(text("ALTER TABLE zones ADD COLUMN yaw FLOAT NOT NULL DEFAULT 0"))
-            if _missing("zones", "vertices"):
-                await conn.execute(text("ALTER TABLE zones ADD COLUMN vertices JSON"))
+        float_type = "DOUBLE PRECISION" if conn.dialect.name == "postgresql" else "FLOAT"
+        await _ensure_column(conn, existing_cols, "zones", "yaw", f"{float_type} NOT NULL DEFAULT 0")
+        await _ensure_column(conn, existing_cols, "zones", "vertices", "JSON")
+        await _ensure_column(conn, existing_cols, "advertisement_playback_settings", "revision", "INTEGER NOT NULL DEFAULT 0")
 
         legacy_patches = (
-            ("human_support_sessions", "chat_session_id", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS chat_session_id VARCHAR(64);"),
-            ("advertisements", "title_en", "ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS title_en VARCHAR(200);"),
-            ("advertisements", "description_en", "ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS description_en TEXT;"),
-            ("advertisements", "facility_key", "ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS facility_key VARCHAR(80);"),
-            ("advertisements", "target_gender", "ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS target_gender VARCHAR(20) DEFAULT 'ALL';"),
-            ("advertisements", "target_age_group", "ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS target_age_group VARCHAR(30) DEFAULT 'ALL';"),
-            ("advertisements", "auto_play", "ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS auto_play BOOLEAN DEFAULT FALSE;"),
-            ("human_support_sessions", "account_id", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS account_id VARCHAR(50);"),
-            ("human_support_sessions", "recording_url", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_url TEXT;"),
-            ("human_support_sessions", "recording_public_id", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_public_id VARCHAR(150);"),
-            ("human_support_sessions", "recording_duration", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_duration INTEGER;"),
-            ("human_support_sessions", "recording_status", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_status VARCHAR(30) DEFAULT 'ready';"),
-            ("human_support_sessions", "thumbnail_url", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;"),
-            ("human_support_sessions", "call_started_at", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS call_started_at TIMESTAMP;"),
-            ("human_support_sessions", "call_ended_at", "ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS call_ended_at TIMESTAMP;"),
-            ("support_requests", "priority", "ALTER TABLE support_requests ADD COLUMN IF NOT EXISTS priority VARCHAR(20) DEFAULT 'NORMAL';"),
-            ("robots", "serial_number", "ALTER TABLE robots ADD COLUMN IF NOT EXISTS serial_number VARCHAR(80);"),
-            ("robots", "firmware_version", "ALTER TABLE robots ADD COLUMN IF NOT EXISTS firmware_version VARCHAR(50);"),
-            ("robots", "notes", "ALTER TABLE robots ADD COLUMN IF NOT EXISTS notes TEXT;"),
+            ("human_support_sessions", "chat_session_id", "VARCHAR(64)"),
+            ("advertisements", "title_en", "VARCHAR(200)"),
+            ("advertisements", "description_en", "TEXT"),
+            ("advertisements", "facility_key", "VARCHAR(80)"),
+            ("advertisements", "target_gender", "VARCHAR(20) DEFAULT 'ALL'"),
+            ("advertisements", "target_age_group", "VARCHAR(30) DEFAULT 'ALL'"),
+            ("advertisements", "auto_play", "BOOLEAN DEFAULT FALSE"),
+            ("human_support_sessions", "account_id", "VARCHAR(50)"),
+            ("human_support_sessions", "recording_url", "TEXT"),
+            ("human_support_sessions", "recording_public_id", "VARCHAR(150)"),
+            ("human_support_sessions", "recording_duration", "INTEGER"),
+            ("human_support_sessions", "recording_status", "VARCHAR(30) DEFAULT 'ready'"),
+            ("human_support_sessions", "thumbnail_url", "TEXT"),
+            ("human_support_sessions", "call_started_at", "TIMESTAMP"),
+            ("human_support_sessions", "call_ended_at", "TIMESTAMP"),
+            ("support_requests", "priority", "VARCHAR(20) DEFAULT 'NORMAL'"),
+            ("robots", "serial_number", "VARCHAR(80)"),
+            ("robots", "firmware_version", "VARCHAR(50)"),
+            ("robots", "notes", "TEXT"),
         )
         try:
-            for tbl, col, ddl in legacy_patches:
-                if _missing(tbl, col):
-                    await conn.execute(text(ddl))
+            for table, column, ddl_type in legacy_patches:
+                await _ensure_column(conn, existing_cols, table, column, ddl_type)
             # Xóa bảng maps theo yêu cầu không lưu bản đồ vào CSDL
             if "maps" in existing_tables:
                 await conn.execute(text("DROP TABLE IF EXISTS maps CASCADE;"))

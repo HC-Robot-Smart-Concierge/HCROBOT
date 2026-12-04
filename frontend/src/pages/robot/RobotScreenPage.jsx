@@ -1901,6 +1901,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Xử lý các lựa chọn đặt xe (Lựa chọn 1: Hotline tự gọi, Lựa chọn 2: Nhờ Concierge đặt giùm)
   const handleSelectTaxiSelfBooking = useCallback(() => {
     taxiCompletedRef.current = false;
+    markRoomServiceCompleted(authenticatedRoom);
     setTaxiFlowStage(null);
     setTaxiVoiceInput('');
     stopListening();
@@ -1916,7 +1917,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
       setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
     });
-  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, language]);
+  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, language, authenticatedRoom, markRoomServiceCompleted]);
 
   const handleSelectTaxiConciergeBooking = useCallback((reply = '') => {
     setTaxiInitialRequest([taxiRequestContextRef.current, typeof reply === 'string' ? reply : ''].filter(Boolean).join('\n'));
@@ -5281,6 +5282,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         liveTranscript={transcript}
         onSuccess={() => {
           taxiCompletedRef.current = true;
+          markRoomServiceCompleted(authenticatedRoom);
+        }}
+        onSelfBookingOpened={() => {
           markRoomServiceCompleted(authenticatedRoom);
         }}
       />

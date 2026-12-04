@@ -99,19 +99,23 @@ export function getTaxiCloseFollowUpMessage({ justBooked = false, closeReason = 
   }
   if (closeReason === 'voice_dismiss') {
     return isEn
-      ? 'You are welcome! How may I assist you further?'
-      : 'Dạ vâng, em có thể hỗ trợ gì thêm cho quý khách ạ?';
+      ? 'You are welcome! Would you like any further assistance?'
+      : 'Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?';
   }
   if (closeReason === 'auto') {
     return isEn
-      ? 'How may I assist you further?'
-      : 'Dạ vâng, em có thể hỗ trợ gì thêm cho quý khách ạ?';
+      ? 'Would you like any further assistance?'
+      : 'Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?';
   }
   return null;
 }
 
 export function isDismissVoiceIntent(transcript) {
   return /cảm ơn|cám ơn|cam on|thank you|thanks|không cần(?: gì| nữa)?|khong can(?: gi| nua)?|không còn(?: gì)?(?: cần)? hỗ trợ|nothing else|no thanks|tắt|tat|đóng|dong|xong rồi|xong roi|được rồi|duoc roi|ok rồi|thôi|thoát|quay lại|close|dismiss/i.test(String(transcript || '').normalize('NFC'));
+}
+
+export function isExplicitEndConversationIntent(transcript) {
+  return /(không còn(?: gì)?(?: cần)? hỗ trợ|khong con(?: gi)?(?: can)? ho tro|không còn gì(?: nữa)?|khong con gi(?: nua)?|không cần hỗ trợ|khong can ho tro|không cần gì(?: thêm| nữa)?|khong can gi(?: them| nua)?|không cần nữa|khong can nua|không có yêu cầu gì thêm|không có gì nữa|tạm biệt|tam biet|hẹn gặp lại|kết thúc phiên|no more help|no further assistance|nothing else|nothing more|do not need anything|don't need anything|\bbye\b|\bgoodbye\b)/i.test(String(transcript || '').normalize('NFC'));
 }
 
 export function isSelfBookingVoiceIntent(transcript) {
@@ -153,7 +157,7 @@ export function isEditVoiceIntent(transcript) {
 export const RobotTaxiModal = ({
   isOpen, onClose, activeRoomNumber = null, initialMode = 'self_booking',
   initialRequest = '', destination = null, language = 'Tiếng Việt', lastVoiceTranscript = '',
-  onSuccess, speak, onStartTalk, onStopListening, isListening = false, isRobotSpeaking = false, liveTranscript = '',
+  onSuccess, onSelfBookingOpened, speak, onStartTalk, onStopListening, isListening = false, isRobotSpeaking = false, liveTranscript = '',
 }) => {
   const taxiPartners = useTaxiPartners(isOpen);
   const isEn = language === 'English' || language === 'EN';
@@ -173,9 +177,11 @@ export const RobotTaxiModal = ({
   const submitLockRef = useRef(false);
   const lastProcessedTranscriptRef = useRef('');
   const onCloseRef = useRef(onClose);
+  const onSelfBookingOpenedRef = useRef(onSelfBookingOpened);
   const isOpenRef = useRef(isOpen);
   const requestVersionRef = useRef(0);
   onCloseRef.current = onClose;
+  onSelfBookingOpenedRef.current = onSelfBookingOpened;
   isOpenRef.current = isOpen;
 
   const describeRequirements = (details = requirements) => {
@@ -236,6 +242,12 @@ export const RobotTaxiModal = ({
   }, [isOpen, initialMode]);
 
   useEffect(() => {
+    if (isOpen && mode === 'self_booking') {
+      onSelfBookingOpenedRef.current?.();
+    }
+  }, [isOpen, mode]);
+
+  useEffect(() => {
     if (!isOpen || !['self_booking', 'concierge_confirmed'].includes(mode)) return;
     return startAutoCloseTimer({
       durationSeconds: mode === 'concierge_confirmed' ? CONFIRMED_AUTO_CLOSE_SECONDS : AUTO_CLOSE_SECONDS,
@@ -286,8 +298,9 @@ export const RobotTaxiModal = ({
     const reply = String(rawReply || '').trim();
     if (!reply || submitLockRef.current) return;
     if (mode === 'self_booking' || mode === 'concierge_confirmed') {
-      const conversationEnded = isNoFurtherHelpOrThankYou(reply);
-      if (conversationEnded || isDismissVoiceIntent(reply)) onClose?.('voice_dismiss', conversationEnded);
+      const explicitEnd = isExplicitEndConversationIntent(reply);
+      const isDismiss = isDismissVoiceIntent(reply) || isNoFurtherHelpOrThankYou(reply);
+      if (explicitEnd || isDismiss) onClose?.('voice_dismiss', explicitEnd);
       return;
     }
     if (mode === 'options') {

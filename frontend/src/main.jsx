@@ -3,7 +3,10 @@ import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
 import { LanguageProvider } from './context/LanguageContext.jsx';
+import { installAuthFetchInterceptor } from './services/authApi.js';
 import './index.css';
+
+installAuthFetchInterceptor();
 
 // Tự động reload khi gặp lỗi chunk preload sau khi deploy bản mới
 window.addEventListener('vite:preloadError', () => {

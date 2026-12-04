@@ -8,6 +8,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from app.api.v1.endpoints.auth import require_admin
 from app.core.database import get_db
 from app.models.advertisement import Advertisement, AdvertisementPlaybackSettings
 from app.schemas.advertisement import (
@@ -37,7 +38,12 @@ async def get_advertisement_settings(db: AsyncSession = Depends(get_db)):
     return AdvertisementSettings.model_validate(row) if row else AdvertisementSettings()
 
 
-@router.patch("/settings", response_model=AdvertisementSettings, summary="Lưu cài đặt phát quảng cáo tự động")
+@router.patch(
+    "/settings",
+    response_model=AdvertisementSettings,
+    summary="Lưu cài đặt phát quảng cáo tự động",
+    dependencies=[Depends(require_admin)],
+)
 async def update_advertisement_settings(payload: AdvertisementSettingsUpdate, db: AsyncSession = Depends(get_db)):
     changes = payload.model_dump(exclude_none=True)
     if not changes:
@@ -62,7 +68,12 @@ async def update_advertisement_settings(payload: AdvertisementSettingsUpdate, db
     return settings
 
 
-@router.get("", response_model=List[AdvertisementResponse], summary="Lấy danh sách tất cả quảng cáo (Admin)")
+@router.get(
+    "",
+    response_model=List[AdvertisementResponse],
+    summary="Lấy danh sách tất cả quảng cáo (Admin)",
+    dependencies=[Depends(require_admin)],
+)
 async def get_all_advertisements(db: AsyncSession = Depends(get_db)):
     try:
         stmt = select(Advertisement).order_by(desc(Advertisement.priority), desc(Advertisement.created_at))
@@ -98,7 +109,12 @@ async def get_active_advertisements(
         )
 
 
-@router.post("/upload", response_model=AdvertisementResponse, summary="Tải lên media quảng cáo (Cloudinary) và lưu cấu hình")
+@router.post(
+    "/upload",
+    response_model=AdvertisementResponse,
+    summary="Tải lên media quảng cáo (Cloudinary) và lưu cấu hình",
+    dependencies=[Depends(require_admin)],
+)
 async def upload_advertisement(
     file: UploadFile = File(...),
     title: str = Form(...),
@@ -179,7 +195,12 @@ async def upload_advertisement(
         )
 
 
-@router.post("", response_model=AdvertisementResponse, summary="Thêm mới quảng cáo từ URL có sẵn")
+@router.post(
+    "",
+    response_model=AdvertisementResponse,
+    summary="Thêm mới quảng cáo từ URL có sẵn",
+    dependencies=[Depends(require_admin)],
+)
 async def create_advertisement(
     payload: AdvertisementCreate,
     db: AsyncSession = Depends(get_db),
@@ -223,7 +244,12 @@ async def create_advertisement(
         )
 
 
-@router.get("/{ad_id}", response_model=AdvertisementResponse, summary="Lấy chi tiết một quảng cáo")
+@router.get(
+    "/{ad_id}",
+    response_model=AdvertisementResponse,
+    summary="Lấy chi tiết một quảng cáo",
+    dependencies=[Depends(require_admin)],
+)
 async def get_advertisement_by_id(ad_id: str, db: AsyncSession = Depends(get_db)):
     ad = await db.get(Advertisement, ad_id)
     if not ad:
@@ -234,7 +260,12 @@ async def get_advertisement_by_id(ad_id: str, db: AsyncSession = Depends(get_db)
     return ad
 
 
-@router.put("/{ad_id}", response_model=AdvertisementResponse, summary="Cập nhật thông tin hoặc trạng thái quảng cáo")
+@router.put(
+    "/{ad_id}",
+    response_model=AdvertisementResponse,
+    summary="Cập nhật thông tin hoặc trạng thái quảng cáo",
+    dependencies=[Depends(require_admin)],
+)
 async def update_advertisement(
     ad_id: str,
     payload: AdvertisementUpdate,
@@ -270,7 +301,11 @@ async def update_advertisement(
         )
 
 
-@router.delete("/{ad_id}", summary="Xóa quảng cáo và tệp tin trên Cloudinary")
+@router.delete(
+    "/{ad_id}",
+    summary="Xóa quảng cáo và tệp tin trên Cloudinary",
+    dependencies=[Depends(require_admin)],
+)
 async def delete_advertisement(ad_id: str, db: AsyncSession = Depends(get_db)):
     try:
         ad = await db.get(Advertisement, ad_id)
@@ -300,7 +335,11 @@ async def delete_advertisement(ad_id: str, db: AsyncSession = Depends(get_db)):
         )
 
 
-@router.post("/{ad_id}/push", summary="Đẩy quảng cáo xuống màn hình Robot tức thì")
+@router.post(
+    "/{ad_id}/push",
+    summary="Đẩy quảng cáo xuống màn hình Robot tức thì",
+    dependencies=[Depends(require_admin)],
+)
 async def push_advertisement_to_robot(
     ad_id: str,
     db: AsyncSession = Depends(get_db),

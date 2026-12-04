@@ -1,10 +1,11 @@
 import asyncio
 import logging
 import uuid
-from typing import List
+from typing import List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 
+from app.api.v1.endpoints.auth import require_admin
 from app.models.workflow import RobotWorkflow
 from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
 from app.repositories.workflow_repository import GUEST_SCENARIO_TRIGGER
@@ -109,7 +110,7 @@ async def validate_saved_steps(steps, config, is_active, repo):
         await validate_physical_settings(steps, config, repo)
 
 
-@router.post("/schedule-preview", summary="Xem lịch dự kiến, không phát lệnh robot")
+@router.post("/schedule-preview", summary="Xem lịch dự kiến, không phát lệnh robot", dependencies=[Depends(require_admin)])
 async def preview_workflow_schedule(payload: WorkflowSchedulePreviewRequest):
     from app.services.workflow_schedule import preview_schedule
     return {"occurrences": preview_schedule(payload.execution_config),
@@ -140,7 +141,7 @@ async def list_guest_scenario_copies(repo: WorkflowRepository = Depends(get_work
     return await repo.list_guest_scenario_copies()
 
 
-@router.put("/guest-scenarios/{scenario_id}", response_model=GuestScenarioCopy)
+@router.put("/guest-scenarios/{scenario_id}", response_model=GuestScenarioCopy, dependencies=[Depends(require_admin)])
 async def save_guest_scenario_copy(
     payload: GuestScenarioCopy,
     scenario_id: str = Path(max_length=50, pattern=r"^guest-demo-[a-z0-9_-]+$"),
@@ -164,7 +165,7 @@ async def get_workflow_by_id(
     return workflow_response(wf)
 
 
-@router.post("", response_model=WorkflowResponse, summary="Tạo mới hoặc cập nhật kịch bản Workflow")
+@router.post("", response_model=WorkflowResponse, summary="Tạo mới hoặc cập nhật kịch bản Workflow", dependencies=[Depends(require_admin)])
 async def create_or_save_workflow(
     payload: WorkflowCreate,
     repo: WorkflowRepository = Depends(get_workflow_repository),
@@ -205,7 +206,7 @@ async def create_or_save_workflow(
         return new_wf
 
 
-@router.put("/{workflow_id}", response_model=WorkflowResponse, summary="Cập nhật Workflow")
+@router.put("/{workflow_id}", response_model=WorkflowResponse, summary="Cập nhật Workflow", dependencies=[Depends(require_admin)])
 async def update_workflow(
     workflow_id: str,
     payload: WorkflowUpdate,
@@ -258,7 +259,7 @@ async def update_workflow(
 
 
 @router.put("/{workflow_id}/steps/{step_id}/route", response_model=WorkflowResponse,
-            summary="Gán tuyến trên map cho một bước workflow")
+            summary="Gán tuyến trên map cho một bước workflow", dependencies=[Depends(require_admin)])
 async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRouteBindingRequest,
                           repo: WorkflowRepository = Depends(get_workflow_repository)):
     from copy import deepcopy
@@ -302,7 +303,7 @@ async def bind_step_route(workflow_id: str, step_id: str, payload: WorkflowRoute
     return workflow
 
 
-@router.delete("/{workflow_id}", summary="Xóa Workflow")
+@router.delete("/{workflow_id}", summary="Xóa Workflow", dependencies=[Depends(require_admin)])
 async def delete_workflow(
     workflow_id: str,
     repo: WorkflowRepository = Depends(get_workflow_repository),
@@ -329,8 +330,8 @@ async def delete_workflow(
 from app.services.notification_manager import notification_manager
 
 
-@router.get("/runs/recent", summary="Lịch sử lượt chạy xe thật")
-async def recent_workflow_runs(workflow_id: str = None):
+@router.get("/runs/recent", summary="Lịch sử lượt chạy xe thật", dependencies=[Depends(require_admin)])
+async def recent_workflow_runs(workflow_id: Optional[str] = None):
     from app.services.workflow_runtime import workflow_runtime
     return await workflow_runtime.list_runs(workflow_id)
 
@@ -360,19 +361,19 @@ async def battery_simulation_state():
     return {"simulated_percent": simulation.percent, "real_percent": await read_battery()}
 
 
-@router.get("/runs/battery-simulation", summary="Pin thật (ước tính) và pin giả lập")
+@router.get("/runs/battery-simulation", summary="Pin thật (ước tính) và pin giả lập", dependencies=[Depends(require_admin)])
 async def get_battery_simulation():
     return await battery_simulation_state()
 
 
-@router.put("/runs/battery-simulation", summary="Giả lập % pin để thử nhánh pin yếu (null: tắt)")
+@router.put("/runs/battery-simulation", summary="Giả lập % pin để thử nhánh pin yếu (null: tắt)", dependencies=[Depends(require_admin)])
 async def put_battery_simulation(payload: WorkflowBatterySimulation):
     from app.services.workflow_runtime import workflow_runtime
     workflow_runtime.simulate_battery(payload.percent)
     return await battery_simulation_state()
 
 
-@router.post("/runs/{run_id}/cancel", summary="Dừng lượt chạy xe thật")
+@router.post("/runs/{run_id}/cancel", summary="Dừng lượt chạy xe thật", dependencies=[Depends(require_admin)])
 async def cancel_workflow_run(run_id: str):
     from app.services.workflow_runtime import workflow_runtime
     run = await workflow_runtime.cancel(run_id)
@@ -381,7 +382,7 @@ async def cancel_workflow_run(run_id: str):
     return run
 
 
-@router.post("/{workflow_id}/execute", response_model=WorkflowExecuteResponse, summary="Gửi workflow hoặc tạo lượt chạy xe thật")
+@router.post("/{workflow_id}/execute", response_model=WorkflowExecuteResponse, summary="Gửi workflow hoặc tạo lượt chạy xe thật", dependencies=[Depends(require_admin)])
 async def execute_workflow(
     workflow_id: str,
     payload: WorkflowExecuteRequest = WorkflowExecuteRequest(),
@@ -402,6 +403,8 @@ async def execute_workflow(
                                                  local_only=True, map_id=payload.map_id)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not run:
+            raise HTTPException(status_code=409, detail="Không tạo được lượt chạy workflow.")
         return WorkflowExecuteResponse(status=run["status"], message="Đã tạo lượt chạy; chờ kiểm tra Nav2 và định vị.",
                                        workflow_id=wf.id, executed_steps=0, logs=[], run_id=run["id"])
     steps = await validated_route_steps(wf.steps or [], repo)

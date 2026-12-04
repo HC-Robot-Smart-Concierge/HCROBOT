@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.models import SupportRequest
 from app.schemas.operations import (
@@ -43,6 +44,7 @@ router = APIRouter()
     responses={
         200: {"description": "Lấy dữ liệu Dashboard Bell Services thành công kèm KPI, danh sách yêu cầu và nhân sự trực."}
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_bell_services_dashboard(
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
@@ -207,6 +209,7 @@ async def create_bell_request(
     response_model=BellRequestResponse,
     tags=TAG_BELL,
     summary="Cập nhật trạng thái và nhân viên xử lý yêu cầu Bell Services",
+    dependencies=[Depends(get_current_user)],
 )
 async def update_bell_request(
     request_id: str,
@@ -238,6 +241,7 @@ async def update_bell_request(
             "description": "Không tìm thấy yêu cầu Bell Services.",
         },
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_bell_request(
     request_id: str,

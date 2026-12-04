@@ -1,3 +1,5 @@
+import { getAuthHeaders } from './authApi';
+
 const API_BASE = '/api/v1';
 export const SIMULATOR_MAP_ID = 'simulator-lobby-v2';
 
@@ -31,7 +33,7 @@ async function errorFromResponse(res, fallback) {
 export async function saveWaypoint(waypoint) {
   const res = await fetch(`${API_BASE}/map/waypoints`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(waypoint),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi lưu Waypoint');
@@ -44,7 +46,7 @@ export async function saveWaypoint(waypoint) {
 export async function updateWaypoint(waypointId, waypoint) {
   const res = await fetch(`${API_BASE}/map/waypoints/${waypointId}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(waypoint),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi cập nhật Endpoint');
@@ -57,6 +59,7 @@ export async function updateWaypoint(waypointId, waypoint) {
 export async function deleteWaypoint(waypointId) {
   const res = await fetch(`${API_BASE}/map/waypoints/${waypointId}`, {
     method: 'DELETE',
+    headers: getAuthHeaders(),
   });
   if (!res.ok) throw new Error('Lỗi khi xóa Waypoint');
   return res.json();
@@ -80,7 +83,7 @@ export async function fetchGuestScenarioCopies() {
 export async function saveGuestScenarioCopy(scenarioId, copy) {
   const response = await fetch(`${API_BASE}/workflows/guest-scenarios/${encodeURIComponent(scenarioId)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(copy),
   });
   if (!response.ok) throw await errorFromResponse(response, 'Could not save the guest scenario.');
@@ -103,7 +106,7 @@ export async function saveWorkflow(workflow) {
   const payload = workflow.trigger_type === 'AUTO_DETECT' ? { ...workflow, trigger_type: 'MANUAL' } : workflow;
   const res = await fetch(`${API_BASE}/workflows`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -116,7 +119,7 @@ export async function saveWorkflow(workflow) {
 
 async function updateWorkflow(workflowId, fields) {
   const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    method: 'PUT', headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(fields),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không cập nhật được workflow');
@@ -134,7 +137,7 @@ export function activatePhysicalWorkflow(workflow) {
 export async function previewWorkflowSchedule(executionConfig, signal) {
   const res = await fetch(`${API_BASE}/workflows/schedule-preview`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ execution_config: { ...executionConfig, route: null } }),
     signal,
   });
@@ -152,6 +155,7 @@ export async function previewWorkflowSchedule(executionConfig, signal) {
 export async function deleteWorkflow(workflowId) {
   const res = await fetch(`${API_BASE}/workflows/${workflowId}`, {
     method: 'DELETE',
+    headers: getAuthHeaders(),
   });
   if (!res.ok) throw new Error('Lỗi khi xóa Workflow');
   return res.json();
@@ -163,7 +167,7 @@ export async function deleteWorkflow(workflowId) {
 export async function executeWorkflow(workflowId, payload = {}) {
   const res = await fetch(`${API_BASE}/workflows/${workflowId}/execute`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi chạy Workflow');
@@ -171,7 +175,7 @@ export async function executeWorkflow(workflowId, payload = {}) {
 }
 
 export async function fetchWorkflowRuns(signal) {
-  const res = await fetch(`${API_BASE}/workflows/runs/recent`, { signal });
+  const res = await fetch(`${API_BASE}/workflows/runs/recent`, { signal, headers: getAuthHeaders() });
   if (!res.ok) throw await errorFromResponse(res, 'Không tải được lịch sử chạy workflow');
   return res.json();
 }
@@ -191,13 +195,19 @@ export async function reportScreenWorkflow(payload, signal) {
 }
 
 export async function cancelWorkflowRun(runId) {
-  const res = await fetch(`${API_BASE}/workflows/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' });
+  const res = await fetch(`${API_BASE}/workflows/runs/${encodeURIComponent(runId)}/cancel`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
   if (!res.ok) throw await errorFromResponse(res, 'Không dừng được lượt chạy');
   return res.json();
 }
 
 export async function fetchBatterySimulation() {
-  const res = await fetch(`${API_BASE}/workflows/runs/battery-simulation`, { cache: 'no-store' });
+  const res = await fetch(`${API_BASE}/workflows/runs/battery-simulation`, {
+    cache: 'no-store',
+    headers: getAuthHeaders(),
+  });
   if (!res.ok) throw await errorFromResponse(res, 'Không đọc được trạng thái giả lập pin');
   return res.json();
 }
@@ -205,7 +215,7 @@ export async function fetchBatterySimulation() {
 /** percent null turns the simulation off. */
 export async function setBatterySimulation(percent) {
   const res = await fetch(`${API_BASE}/workflows/runs/battery-simulation`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ percent }),
+    method: 'PUT', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ percent }),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không đổi được giả lập pin');
   return res.json();
@@ -213,7 +223,7 @@ export async function setBatterySimulation(percent) {
 
 export async function bindWorkflowRoute(workflowId, stepId, route, expectedRouteId, repeatCount, repeatForever) {
   const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepId)}/route`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    method: 'PUT', headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ route_id: route.id, map_id: route.execution_config.route.map_id,
       expected_route_id: expectedRouteId || null, repeat_count: repeatCount ?? undefined,
       repeat_forever: repeatForever ?? undefined }),
@@ -300,7 +310,7 @@ export async function fetchMapLayoutImage(mapId) {
 export async function saveZone(zone) {
   const res = await fetch(`${API_BASE}/map/zones`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(zone),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi lưu Vùng Chức Năng');
@@ -313,7 +323,7 @@ export async function saveZone(zone) {
 export async function updateZone(zoneId, zone) {
   const res = await fetch(`${API_BASE}/map/zones/${zoneId}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(zone),
   });
   if (!res.ok) throw new Error('Lỗi khi cập nhật Vùng Chức Năng');
@@ -326,6 +336,7 @@ export async function updateZone(zoneId, zone) {
 export async function deleteZone(zoneId) {
   const res = await fetch(`${API_BASE}/map/zones/${zoneId}`, {
     method: 'DELETE',
+    headers: getAuthHeaders(),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi xóa Vùng Chức Năng');
   return res.json();
@@ -338,6 +349,7 @@ export async function saveCurrentLidarMap(mapId = 'phong_lam_viec', name = 'Bả
   const params = new URLSearchParams({ map_id: mapId, name, floor });
   const res = await fetch(`${API_BASE}/map/save_map?${params.toString()}`, {
     method: 'POST',
+    headers: getAuthHeaders(),
   });
   if (!res.ok) throw new Error('Không thể lưu bản đồ');
   return res.json();
@@ -350,6 +362,7 @@ export async function loadSavedLidarMap(mapId = 'phong_lam_viec') {
   const params = new URLSearchParams({ map_id: mapId, lock: 'true' });
   const res = await fetch(`${API_BASE}/map/load_map?${params.toString()}`, {
     method: 'POST',
+    headers: getAuthHeaders(),
   });
   if (!res.ok) throw new Error('Không thể tải bản đồ');
   return res.json();
@@ -362,6 +375,7 @@ export async function toggleLidarMapLock(lock = null) {
   const params = lock !== null ? `?lock=${lock}` : '';
   const res = await fetch(`${API_BASE}/map/toggle_lock${params}`, {
     method: 'POST',
+    headers: getAuthHeaders(),
   });
   if (!res.ok) throw new Error('Không thể thay đổi trạng thái khóa bản đồ');
   return res.json();
@@ -393,13 +407,16 @@ export function getMapWebSocketUrl() {
 }
 
 export async function listSavedMaps() {
-  const res = await fetch(`${API_BASE}/map/list_saved_maps`);
+  const res = await fetch(`${API_BASE}/map/list_saved_maps`, { headers: getAuthHeaders() });
   if (!res.ok) throw new Error('Không thể lấy danh sách bản đồ đã lưu');
   return res.json();
 }
 
 export async function deleteSavedMapFile(mapId) {
-  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}`, { method: 'DELETE' });
+  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
   if (!res.ok) throw await errorFromResponse(res, 'Không thể xóa bản đồ');
   return res.json();
 }
@@ -416,19 +433,22 @@ async function parseRos2RuntimeResponse(res, fallbackMessage) {
 }
 
 export async function fetchRos2RuntimeStatus() {
-  const res = await fetch(`${API_BASE}/map/ros2/runtime`);
+  const res = await fetch(`${API_BASE}/map/ros2/runtime`, { headers: getAuthHeaders() });
   return parseRos2RuntimeResponse(res, 'Không đọc được trạng thái ROS 2/WSL2');
 }
 
 export async function startRos2Mapping() {
-  const res = await fetch(`${API_BASE}/map/ros2/start_mapping`, { method: 'POST' });
+  const res = await fetch(`${API_BASE}/map/ros2/start_mapping`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
   return parseRos2RuntimeResponse(res, 'Không khởi động được chế độ quét map');
 }
 
 export async function saveRos2Map(mapName) {
   const res = await fetch(`${API_BASE}/map/ros2/save`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ name: mapName }),
   });
   return parseRos2RuntimeResponse(res, 'Không lưu được bản đồ ROS 2');
@@ -438,7 +458,7 @@ export async function saveRos2Map(mapName) {
 export async function startRos2Explore(mapName, autoSave = true) {
   const res = await fetch(`${API_BASE}/map/ros2/start_explore`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ name: mapName || 'auto_explored_map', auto_save: autoSave }),
   });
   return parseRos2RuntimeResponse(res, 'Không khởi động được chế độ tự quét map');
@@ -446,14 +466,17 @@ export async function startRos2Explore(mapName, autoSave = true) {
 
 // Dung xe tu quet: tat explorer + Nav2, gui stop toi Pi; GIU SLAM de con luu map.
 export async function stopRos2Explore() {
-  const res = await fetch(`${API_BASE}/map/ros2/stop_explore`, { method: 'POST' });
+  const res = await fetch(`${API_BASE}/map/ros2/stop_explore`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
   return parseRos2RuntimeResponse(res, 'Không dừng được chế độ tự quét map');
 }
 
 export async function startRos2Navigation(mapName, piIp = null) {
   const res = await fetch(`${API_BASE}/map/ros2/start_navigation`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ name: mapName, ...(piIp ? { pi_ip: piIp } : {}) }),
   });
   return parseRos2RuntimeResponse(res, 'Không khởi động được Navigation');
@@ -463,6 +486,7 @@ export async function startRos2Navigation(mapName, piIp = null) {
 export async function updateRos2KeepoutMask(mapName) {
   const res = await fetch(`${API_BASE}/map/ros2/keepout_mask/${encodeURIComponent(mapName)}`, {
     method: 'POST',
+    headers: getAuthHeaders(),
   });
   return parseRos2RuntimeResponse(res, 'Không cập nhật được vùng cấm cho Nav2');
 }

@@ -6,6 +6,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.models import Department
 from app.repositories import StaffRepository, get_staff_repository
 from app.schemas.operations import (
@@ -49,6 +50,7 @@ def _build_department_detail(dept: Department, *, include_relations: bool = True
     tags=TAG_STAFF,
     summary="Danh sách các phòng ban khách sạn",
     responses={200: {"description": "Lấy danh mục phòng ban thành công."}},
+    dependencies=[Depends(get_current_user)],
 )
 async def list_departments(
     is_active: Optional[bool] = Query(
@@ -76,6 +78,7 @@ async def list_departments(
         201: {"description": "Tạo phòng ban thành công."},
         400: {"description": "Mã code hoặc tên phòng ban đã tồn tại."},
     },
+    dependencies=[Depends(require_admin)],
 )
 async def create_department(
     dept_in: DepartmentCreate,
@@ -118,6 +121,7 @@ async def create_department(
         200: {"description": "Thông tin chi tiết phòng ban, danh sách loại dịch vụ và tổng số nhân sự."},
         404: {"description": "Không tìm thấy phòng ban với mã ID hoặc code được cung cấp."},
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_department_detail(
     department_id: str = Path(
@@ -155,6 +159,7 @@ async def get_department_detail(
         200: {"description": "Cập nhật thông tin phòng ban thành công."},
         404: {"description": "Không tìm thấy phòng ban."},
     },
+    dependencies=[Depends(require_admin)],
 )
 async def update_department(
     dept_in: DepartmentUpdate,
@@ -197,6 +202,7 @@ async def update_department(
         200: {"description": "Đã vô hiệu hóa phòng ban thành công."},
         404: {"description": "Không tìm thấy phòng ban."},
     },
+    dependencies=[Depends(require_admin)],
 )
 async def delete_department(
     department_id: str = Path(..., description="ID hoặc mã code phòng ban"),
@@ -225,6 +231,7 @@ async def delete_department(
     tags=TAG_STAFF,
     summary="Danh mục các loại hình dịch vụ khách sạn (Service Types)",
     responses={200: {"description": "Lấy danh mục các loại hình dịch vụ khách sạn thành công."}},
+    dependencies=[Depends(get_current_user)],
 )
 async def list_service_types(
     department_id: Optional[str] = Query(

@@ -1,3 +1,5 @@
+import { getAuthHeaders } from './authApi';
+
 const API_BASE = '/api/v1/advertisements';
 
 /**
@@ -5,7 +7,7 @@ const API_BASE = '/api/v1/advertisements';
  */
 export async function fetchAdvertisements() {
   try {
-    const res = await fetch(API_BASE);
+    const res = await fetch(API_BASE, { headers: getAuthHeaders() });
     if (!res.ok) {
       throw new Error(`Lỗi tải danh sách quảng cáo: ${res.statusText}`);
     }
@@ -50,7 +52,7 @@ export async function fetchAdvertisementSettings() {
 export async function updateAdvertisementSettings(changes) {
   const response = await fetch(`${API_BASE}/settings`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(changes),
   });
   if (!response.ok) throw new Error('Unable to save advertisement settings');
@@ -65,6 +67,7 @@ export async function uploadAdvertisement(formData) {
   try {
     const res = await fetch(`${API_BASE}/upload`, {
       method: 'POST',
+      headers: getAuthHeaders(),
       body: formData,
     });
     if (!res.ok) {
@@ -85,7 +88,7 @@ export async function createAdvertisement(payload) {
   try {
     const res = await fetch(API_BASE, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -106,7 +109,7 @@ export async function updateAdvertisement(adId, payload) {
   try {
     const res = await fetch(`${API_BASE}/${adId}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -127,6 +130,7 @@ export async function deleteAdvertisement(adId) {
   try {
     const res = await fetch(`${API_BASE}/${adId}`, {
       method: 'DELETE',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) {
       const errorJson = await res.json().catch(() => ({}));
@@ -146,6 +150,7 @@ export async function pushAdvertisementToRobot(adId) {
   try {
     const res = await fetch(`${API_BASE}/${adId}/push`, {
       method: 'POST',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) {
       const errorJson = await res.json().catch(() => ({}));

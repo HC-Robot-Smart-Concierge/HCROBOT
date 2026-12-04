@@ -11,6 +11,7 @@ from httpx import AsyncClient, ASGITransport
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from app.api.v1.endpoints import map_waypoints, workflows
+from app.api.v1.endpoints.auth import require_admin
 from app.api.v1.endpoints.workflows import router, get_workflow_repository
 from app.models.map import EndpointGroup, EndpointGroupMember
 from app.models.workflow import RobotWaypoint, RobotWorkflow, RobotZone
@@ -95,6 +96,7 @@ def setup():
     app = FastAPI()
     app.include_router(router, prefix='/workflows')
     app.dependency_overrides[get_workflow_repository] = lambda: repo
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id='admin-1', default_dashboard='admin_portal')
     return app, repo
 
 

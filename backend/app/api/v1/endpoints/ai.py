@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Depends, status, WebSocket, Upload
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.core.database import get_db
 from app.schemas.ai import (
     ChatRequest,
@@ -188,7 +189,7 @@ async def get_robot_voice_settings():
     return tts_service.get_voice_settings()
 
 
-@router.post("/voice-settings", response_model=VoiceSettingsResponse, summary="Admin cập nhật tốc độ và giọng nói AI của Robot")
+@router.post("/voice-settings", response_model=VoiceSettingsResponse, summary="Admin cập nhật tốc độ và giọng nói AI của Robot", dependencies=[Depends(require_admin)])
 async def update_robot_voice_settings(req: VoiceSettingsRequest):
     """Admin điều chỉnh tốc độ nói (0.5x - 2.0x) và giọng đọc của Robot trên toàn hệ thống."""
     return tts_service.update_voice_settings(
@@ -206,7 +207,7 @@ async def get_robot_persona_settings():
     return persona_service.get_persona()
 
 
-@router.post("/persona-settings", response_model=PersonaSettingsResponse, summary="Admin cập nhật Persona & Văn phong của Robot")
+@router.post("/persona-settings", response_model=PersonaSettingsResponse, summary="Admin cập nhật Persona & Văn phong của Robot", dependencies=[Depends(require_admin)])
 async def update_robot_persona_settings(req: PersonaSettingsRequest):
     """Admin tùy biến tên robot, tên khách sạn, phong cách giao tiếp và các câu thoại hệ thống."""
     from app.services.ai.persona_service import persona_service
@@ -214,7 +215,7 @@ async def update_robot_persona_settings(req: PersonaSettingsRequest):
     return persona_service.update_persona(updates)
 
 
-@router.post("/persona-settings/reset", response_model=PersonaSettingsResponse, summary="Khôi phục Persona mặc định của Robot")
+@router.post("/persona-settings/reset", response_model=PersonaSettingsResponse, summary="Khôi phục Persona mặc định của Robot", dependencies=[Depends(require_admin)])
 async def reset_robot_persona_settings():
     """Khôi phục các thông số Persona và câu thoại chuẩn ban đầu."""
     from app.services.ai.persona_service import persona_service
@@ -290,7 +291,7 @@ async def flush_session_endpoint(request: SessionResetRequest, db: AsyncSession 
     return {"success": True, "saved": saved, "session_id": request.session_id}
 
 
-@router.get("/sessions", summary="Xem danh sách các phiên hội thoại đã lưu")
+@router.get("/sessions", summary="Xem danh sách các phiên hội thoại đã lưu", dependencies=[Depends(get_current_user)])
 async def get_all_chat_sessions(db: AsyncSession = Depends(get_db)):
     """Lấy danh sách các phiên hội thoại (Chat Sessions) đã lưu trong PostgreSQL."""
     try:
@@ -300,7 +301,7 @@ async def get_all_chat_sessions(db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/sessions/{session_id}/messages", summary="Xem chi tiết tin nhắn của một phiên hội thoại")
+@router.get("/sessions/{session_id}/messages", summary="Xem chi tiết tin nhắn của một phiên hội thoại", dependencies=[Depends(get_current_user)])
 async def get_session_messages(session_id: str, db: AsyncSession = Depends(get_db)):
     """Lấy chi tiết danh sách tin nhắn hội thoại của một phiên từ PostgreSQL."""
     try:
@@ -321,7 +322,7 @@ async def submit_feedback(fb_in: FeedbackCreate, db: AsyncSession = Depends(get_
     return await submit_guest_feedback(db=db, fb_in=fb_in)
 
 
-@router.get("/feedback", response_model=List[FeedbackResponse], summary="Xem danh sách phản hồi và đánh giá của khách hàng")
+@router.get("/feedback", response_model=List[FeedbackResponse], summary="Xem danh sách phản hồi và đánh giá của khách hàng", dependencies=[Depends(get_current_user)])
 async def get_all_feedbacks(
     category: Optional[str] = None,
     limit: int = Query(50, ge=1, le=100, description="Số lượng bản ghi tối đa"),

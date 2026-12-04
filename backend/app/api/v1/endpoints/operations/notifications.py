@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status, WebSocket
 from app.services.notification_manager import notification_manager
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.schemas.operations import NotificationCreate, NotificationResponse
@@ -65,7 +66,7 @@ def resolve_notification_viewer_key(
 # 13. NOTIFICATION CENTER (Phòng ban & Toàn hệ thống)
 # =====================================================================
 
-@router.get("/notifications", response_model=List[NotificationResponse], tags=TAG_NOTIF)
+@router.get("/notifications", response_model=List[NotificationResponse], tags=TAG_NOTIF, dependencies=[Depends(get_current_user)])
 async def get_notifications(
     department: Optional[str] = None,
     limit: int = 50,
@@ -82,7 +83,7 @@ async def get_notifications(
     return await repo.list_notifications(department=department, limit=limit, viewer_key=viewer_key)
 
 
-@router.post("/notifications", response_model=NotificationResponse, status_code=status.HTTP_201_CREATED, tags=TAG_NOTIF)
+@router.post("/notifications", response_model=NotificationResponse, status_code=status.HTTP_201_CREATED, tags=TAG_NOTIF, dependencies=[Depends(get_current_user)])
 async def create_notification_endpoint(
     notif_in: NotificationCreate,
     db: AsyncSession = Depends(get_db),
@@ -102,7 +103,7 @@ async def create_notification_endpoint(
     return notif
 
 
-@router.patch("/notifications/{notification_id}/read", response_model=NotificationResponse, tags=TAG_NOTIF)
+@router.patch("/notifications/{notification_id}/read", response_model=NotificationResponse, tags=TAG_NOTIF, dependencies=[Depends(get_current_user)])
 async def toggle_notification_read(
     notification_id: str,
     department: Optional[str] = Query(None),
@@ -118,7 +119,7 @@ async def toggle_notification_read(
     return notif
 
 
-@router.post("/notifications/mark-all-read", tags=TAG_NOTIF)
+@router.post("/notifications/mark-all-read", tags=TAG_NOTIF, dependencies=[Depends(get_current_user)])
 async def mark_all_notifications_read(
     department: Optional[str] = None,
     viewer_id: Optional[str] = Query(None),
@@ -131,7 +132,7 @@ async def mark_all_notifications_read(
     return {"message": "Đã đánh dấu tất cả thông báo là đã đọc", "department": department}
 
 
-@router.delete("/notifications/{notification_id}", tags=TAG_NOTIF)
+@router.delete("/notifications/{notification_id}", tags=TAG_NOTIF, dependencies=[Depends(get_current_user)])
 async def delete_notification_item(
     notification_id: str,
     department: Optional[str] = Query(None),

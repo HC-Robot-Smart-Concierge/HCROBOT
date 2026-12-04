@@ -10,13 +10,14 @@ from sqlalchemy import select, func
 from app.core.database import get_db
 from app.models.logging import ActorTypeEnum, LogEvent, AuditLog
 from app.repositories import AuditLogRepository, get_audit_log_repository
+from app.api.v1.endpoints.auth import require_admin
 from app.services.logger_service import (
     query_logs_async,
     get_log_statistics_async,
     get_trace_by_correlation_id_async,
 )
 
-router = APIRouter(prefix="/logs")
+router = APIRouter(prefix="/logs", dependencies=[Depends(require_admin)])
 
 def clean_log_message(msg: str) -> str:
     if not msg:
@@ -51,7 +52,7 @@ def serialize_log(log: LogEvent) -> dict:
         "category": log.category.value if hasattr(log.category, "value") else str(log.category),
         "event_type": log.event_type,
         "module": log.module,
-        "message": clean_log_message(log.message),
+        "message": clean_log_message(str(log.message or "")),
         "actor_type": log.actor_type.value if hasattr(log.actor_type, "value") else str(log.actor_type),
         "actor_id": log.actor_id,
         "robot_id": log.robot_id,

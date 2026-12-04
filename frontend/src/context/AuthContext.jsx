@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
+  AUTH_EXPIRED_EVENT,
+  clearLocalAuthSession,
+  getStoredToken,
   getStoredUser,
   fetchCurrentUser,
   logoutUser,
@@ -131,15 +134,23 @@ export const normalizeLegacyView = (view, user) => {
 };
 
 export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(() => getStoredUser());
+  const [currentUser, setCurrentUser] = useState(() => (getStoredToken() ? getStoredUser() : null));
   const [isLoading, setIsLoading] = useState(true);
 
   const syncProfile = useCallback(async () => {
+    if (!getStoredToken()) {
+      clearLocalAuthSession();
+      setCurrentUser(null);
+      setIsLoading(false);
+      return;
+    }
     try {
       const freshUser = await fetchCurrentUser();
       if (freshUser) {
         setCurrentUser(freshUser);
         updateStoredUser(freshUser);
+      } else if (!getStoredToken()) {
+        setCurrentUser(null);
       }
     } catch (e) {
       console.warn('[AuthContext] syncProfile failed:', e);
@@ -151,6 +162,27 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     syncProfile();
   }, [syncProfile]);
+
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      clearLocalAuthSession();
+      setCurrentUser(null);
+      setIsLoading(false);
+    };
+
+    const handleStorageChange = (event) => {
+      if (event.key === 'aurora_jwt_token' && !event.newValue) {
+        setCurrentUser(null);
+      }
+    };
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    window.addEventListener('storage', handleStorageChange);
+    return () => {
+      window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, []);
 
   const login = (user, targetDashboard = null) => {
     if (user?.username === 'manager') {

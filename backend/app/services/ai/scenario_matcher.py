@@ -233,7 +233,7 @@ def _match_time_greeting(
             if is_en
             else "Dạ em chào buổi tối quý khách! Chúc quý khách một buổi tối thư thái tại khách sạn Aurora. Quý khách cần em hỗ trợ gì ạ?"
         )
-    return reply, lang_name, lang_code, "none", None
+    return reply, lang_name, lang_code, "none", {"eye_expression": "happy"}
 
 
 def match_fast_path_scenarios(

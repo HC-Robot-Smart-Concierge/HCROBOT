@@ -184,6 +184,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 trigger_video_call=act_type in ("trigger_video_call", "call_reception"),
             )
             dest_key = act_payload.get("destination_key") if isinstance(act_payload, dict) else None
+            eye_expr = act_payload.get("eye_expression") if isinstance(act_payload, dict) else None
             if not dest_key and act_type != "none":
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
             logger.info(f"[AIChatStream Fast-Path] Trả lời tức thì <1ms cho: '{request.prompt[:30]}' (dest: {dest_key})")
@@ -223,6 +224,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "room_number": current_room,
                 "action": act_type or "fast_path",
                 "destination_key": dest_key,
+                "eye_expression": eye_expr,
                 "suggested_prompts": suggested,
                 "audio_base64": audio_b64,
                 "mime_type": mime_type or "audio/mp3",

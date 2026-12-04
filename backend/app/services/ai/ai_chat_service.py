@@ -114,17 +114,22 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         if dest_key == "infinity_pool":
             dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid) or dest_key
 
-        # Đảm bảo không bị mất destination_key nếu cache cũ lưu None
-        if not dest_key:
+        # Đảm bảo không bị mất destination_key hoặc eye_expression nếu cache cũ lưu None
+        sc_match = None
+        if not dest_key or not cached_ai.get("eye_expression"):
             from app.services.ai.scenario_service import scenario_service
             sc_match = scenario_service.match_fast_path(request.prompt, lang_code=lang_code)
-            if sc_match and len(sc_match) >= 5:
+            if not dest_key and sc_match and len(sc_match) >= 5:
                 if sc_match[3] == "none":
                     dest_key = None
                 elif isinstance(sc_match[4], dict):
                     dest_key = sc_match[4].get("destination_key")
             if not dest_key and (not sc_match or sc_match[3] != "none"):
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
+
+        cached_eye_expr = cached_ai.get("eye_expression")
+        if not cached_eye_expr and sc_match and len(sc_match) >= 5 and isinstance(sc_match[4], dict):
+            cached_eye_expr = sc_match[4].get("eye_expression")
 
         session_manager.add_turn(sid, "user", request.prompt, language=lang_code)
         session_manager.add_turn(sid, "assistant", reply, language=lang_code, intent_action=act)
@@ -153,6 +158,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             session_id=sid,
             current_room_number=(current_room if is_valid_hotel_room(current_room) else None),
             destination_key=dest_key,
+            eye_expression=cached_eye_expr,
             trigger_video_call=False,
             ticket_created=False,
             advertisement=(cached_ai.get("advertisement") if cached_ai else None),
@@ -177,6 +183,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "is_room_authenticated": bool(current_room and session_manager.is_room_authenticated(sid, current_room)),
         "chat_history": history,
         "destination_key": None,
+        "eye_expression": None,
         "trigger_video_call": False,
     }
     graph_config: RunnableConfig = {"configurable": {"thread_id": sid}}
@@ -349,6 +356,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
                     "lang_code": lang_code,
                     "action": act,
                     "destination_key": destination_key,
+                    "eye_expression": eye_expression,
                     "trigger_video_call": is_video_call,
                     "advertisement": graph_result.get("advertisement"),
                 },

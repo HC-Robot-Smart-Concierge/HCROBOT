@@ -47,6 +47,7 @@ async def guest_information_reply(
     prompt = normalize_text(request.prompt)
     english = lang_code == "en-US"
     action = "none"
+    eye_expr = None
     taxi_destination = None
     await_taxi_confirmation = False
 
@@ -62,6 +63,7 @@ async def guest_information_reply(
         if not hit or hit[3] != "none" or not isinstance(hit[4], dict):
             return None
         reply, _, _, action, payload = hit
+        eye_expr = payload.get("eye_expression")
         destination = payload.get("taxi_offer_destination")
         if isinstance(destination, dict) and all(
             isinstance(destination.get(lang), str) and destination[lang].strip() for lang in ("vi", "en")
@@ -78,6 +80,7 @@ async def guest_information_reply(
         detected_language=lang_name,
         lang_code=lang_code,
         action=action,
+        eye_expression=eye_expr,
         session_id=session_id,
         taxi_destination=taxi_destination,
         await_taxi_confirmation=await_taxi_confirmation,

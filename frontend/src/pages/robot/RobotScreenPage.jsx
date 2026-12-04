@@ -505,7 +505,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [activeEyeExpression, setActiveEyeExpression] = useState(null);
   const eyeExpressionTimeoutRef = useRef(null);
 
-  const triggerEyeExpression = useCallback((expr, duration = 3800) => {
+  const triggerEyeExpression = useCallback((expr, duration = 6000) => {
     if (!expr || expr === 'none') return;
     if (eyeExpressionTimeoutRef.current) {
       clearTimeout(eyeExpressionTimeoutRef.current);
@@ -2755,6 +2755,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             triggerEyeExpression('look_right');
           } else if (['nhìn quanh', 'đảo mắt', 'xung quanh', 'ngắm nhìn', 'tham quan', 'khách sạn có gì', 'look around'].some(k => lowerQuery.includes(k))) {
             triggerEyeExpression('look_around');
+          } else if (['dễ thương', 'xinh quá', 'đáng yêu', 'người yêu', 'cute', 'adorable'].some(k => lowerQuery.includes(k))) {
+            triggerEyeExpression('blush');
+          } else if (['chuyện cười', 'chuyện vui', 'trò đùa', 'tell a joke', 'funny'].some(k => lowerQuery.includes(k))) {
+            triggerEyeExpression('wink');
+          } else if (['hát một bài', 'hát đi', 'sing a song'].some(k => lowerQuery.includes(k))) {
+            triggerEyeExpression('musical');
+          } else if (['tuyệt vời', 'xuất sắc', 'amazing', 'awesome'].some(k => lowerQuery.includes(k))) {
+            triggerEyeExpression('sparkle');
           }
         }
 

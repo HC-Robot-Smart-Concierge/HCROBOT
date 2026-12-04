@@ -11,7 +11,9 @@
     "category": "faq",
     "match_type": "regex",
     "action_type": "none",
-    "action_payload": {},
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "is_system": true,
@@ -29,7 +31,9 @@
     "category": "faq",
     "match_type": "regex",
     "action_type": "none",
-    "action_payload": {},
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "is_system": true,
@@ -52,7 +56,8 @@
       "taxi_offer_destination": {
         "vi": "Bãi biển Non Nước",
         "en": "Non Nuoc Beach"
-      }
+      },
+      "eye_expression": "look_around"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -94,7 +99,8 @@
     "action_type": "switch_language",
     "action_payload": {
       "target_language": "English",
-      "lang_code": "en-US"
+      "lang_code": "en-US",
+      "eye_expression": "happy"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -134,7 +140,8 @@
     "action_type": "switch_language",
     "action_payload": {
       "target_language": "Tiếng Việt",
-      "lang_code": "vi-VN"
+      "lang_code": "vi-VN",
+      "eye_expression": "happy"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -160,7 +167,8 @@
     "response_en": "I have switched to English. How can I help you?",
     "action_type": "switch_language",
     "action_payload": {
-      "target_language": "toggle"
+      "target_language": "toggle",
+      "eye_expression": "happy"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -236,7 +244,9 @@
     "response_vi": "Dạ wifi miễn phí tại sảnh và các phòng là 'Aurora_Guest', mật khẩu kết nối là 'aurora2026' ạ.",
     "response_en": "Complimentary Wi-Fi in the lobby and rooms is 'Aurora_Guest', with the password 'aurora2026'.",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 100
@@ -267,7 +277,9 @@
     "response_vi": "Dạ đây là khách sạn 5 sao Aurora Grand Hotel ạ! Em là Rora, trợ lý Robot Concierge rất hân hạnh được phục vụ và đồng hành cùng quý khách.",
     "response_en": "This is the 5-star Aurora Grand Hotel! I am Rora, your smart AI Concierge Robot, delighted to assist you during your stay.",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 98
@@ -470,7 +482,7 @@
     "response_en": "If you suspect you have left behind or lost any personal belongings, please contact the Front Desk immediately or dial '0' from your room telephone. Our Housekeeping and Security teams securely log and store all lost items to return them to you promptly.",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "look_around"
+      "eye_expression": "curious"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -611,7 +623,9 @@
     "response_vi": "Dạ, Rora nghe đây ạ! Em có thể hỗ trợ gì cho quý khách?",
     "response_en": "Yes, Rora is here! How can I help you, guest?",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 95
@@ -633,7 +647,9 @@
     "response_vi": "Dạ em khỏe ạ! Cảm ơn quý khách đã quan tâm. Em có thể hỗ trợ gì cho kỳ nghỉ của mình hôm nay ạ?",
     "response_en": "I am doing great, thank you for asking! How may I assist you with your stay today?",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 95
@@ -988,7 +1004,9 @@
     "response_vi": "Dạ không có gì ạ! Rora rất hân hạnh được hỗ trợ quý khách. Quý khách có cần em hỗ trợ gì thêm không ạ?",
     "response_en": "You are most welcome! Rora is always delighted to assist you. How may I assist you further?",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 95
@@ -1009,7 +1027,9 @@
     "response_vi": "Dạ tạm biệt quý khách! Chúc quý khách một ngày tràn ngập niềm vui và hẹn sớm gặp lại ạ.",
     "response_en": "Goodbye! Wishing you a joyful day and looking forward to seeing you again.",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 95
@@ -1073,7 +1093,9 @@
     "response_vi": "Dạ em là Rora, trợ lý Robot Concierge thông minh của khách sạn 5 sao Aurora Grand. Rất hân hạnh được phục vụ và đồng hành cùng quý khách ạ!",
     "response_en": "I am Rora, the smart AI Concierge Robot at Aurora Grand Hotel. It is my pleasure to assist you!",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "happy"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 95
@@ -1499,7 +1521,7 @@
     "response_en": "The iconic Dragon Bridge fire and water breathing spectacle takes place at 9:00 PM every Saturday and Sunday evening. We recommend arriving around 8:45 PM along the riverbank for the best view!",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "happy"
+      "eye_expression": "sparkle"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -1679,7 +1701,8 @@
     "response_en": "Which room are you heading to? Please let me know your room number so I can display the floor map and guide you.",
     "action_type": "none",
     "action_payload": {
-      "pending_action": "navigate_room"
+      "pending_action": "navigate_room",
+      "eye_expression": "look_around"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -1777,7 +1800,9 @@
     "response_vi": "Dạ khách sạn Aurora Grand có đầy đủ tiện ích 5 sao: Dịch vụ ẩm thực gọi món tận phòng 24/7 (Room Service), Hồ bơi vô cực, Phòng Gym và Spa thư giãn tại Tầng 5, cùng Rooftop Coffee & Sky Bar tại Tầng 6. Quý khách cần em hỗ trợ gì thêm không ạ?",
     "response_en": "Aurora Grand Hotel offers full 5-star amenities: 24/7 In-Room Dining Service, Infinity Pool, Gym & Spa on Level 5, and Rooftop Coffee & Sky Bar on Level 6. How may I assist you further?",
     "action_type": "none",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "sparkle"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 90
@@ -1879,7 +1904,9 @@
     "response_vi": "Dạ em đang kết nối cuộc gọi video trực tiếp tới nhân viên Concierge cho quý khách ngay đây ạ, quý khách vui lòng đợi trong giây lát!",
     "response_en": "Certainly! I am connecting you to a live Concierge specialist via video call right away, please hold on for a moment!",
     "action_type": "trigger_video_call",
-    "action_payload": null,
+    "action_payload": {
+      "eye_expression": "attentive"
+    },
     "is_fast_path": true,
     "is_active": true,
     "priority": 90
@@ -1992,7 +2019,7 @@
     "response_en": "Thank you so much for your heartwarming compliment! Bringing a smile to your face and assisting your journey is my greatest pleasure every single day!",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "happy"
+      "eye_expression": "blush"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -2122,7 +2149,7 @@
     "response_en": "Rora is happily single and completely dedicated to welcoming wonderful guests at Aurora Grand Hotel! My silicon processor is 100% devoted to 5-star hospitality!",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "happy"
+      "eye_expression": "blush"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -2146,7 +2173,10 @@
     "action_type": "none",
     "is_fast_path": true,
     "is_active": true,
-    "priority": 95
+    "priority": 95,
+    "action_payload": {
+      "eye_expression": "happy"
+    }
   },
   {
     "id": "scn-rooftop-coffee",
@@ -2333,7 +2363,7 @@
     "response_en": "Why did the robot go on vacation? To recharge its batteries and enjoy 5-star room service! I hope that brought a smile to your face today!",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "happy"
+      "eye_expression": "wink"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -2368,7 +2398,7 @@
     "response_en": "La la la! Welcome to Aurora Grand Hotel, where sunshine meets the blue sea, and every moment is filled with joy! Thank you for enjoying my little robotic tune!",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "happy"
+      "eye_expression": "musical"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -2577,7 +2607,7 @@
     "response_en": "I feast on 220V electrical power from my charging dock and sip on high-speed gigabit data! However, I know every mouthwatering restaurant in town to recommend to you!",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "happy"
+      "eye_expression": "wink"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -2608,7 +2638,7 @@
     "response_en": "I am in my second year as an advanced AI Concierge Robot! While young in hardware, my hospitality knowledge is trained to the highest 5-star international standards!",
     "action_type": "none",
     "action_payload": {
-      "eye_expression": "look_around"
+      "eye_expression": "wink"
     },
     "is_fast_path": true,
     "is_active": true,
@@ -2658,7 +2688,10 @@
     "action_type": "none",
     "is_fast_path": true,
     "is_active": true,
-    "priority": 95
+    "priority": 95,
+    "action_payload": {
+      "eye_expression": "happy"
+    }
   },
   {
     "id": "scn-gym",
@@ -2707,7 +2740,10 @@
     "action_type": "none",
     "is_fast_path": true,
     "is_active": true,
-    "priority": 95
+    "priority": 95,
+    "action_payload": {
+      "eye_expression": "happy"
+    }
   },
   {
     "id": "scn-pool",
@@ -2839,7 +2875,10 @@
     "action_type": "none",
     "is_fast_path": true,
     "is_active": true,
-    "priority": 95
+    "priority": 95,
+    "action_payload": {
+      "eye_expression": "happy"
+    }
   },
   {
     "id": "scn-rooftop-bar",
@@ -2988,7 +3027,10 @@
     "action_type": "none",
     "is_fast_path": true,
     "is_active": true,
-    "priority": 95
+    "priority": 95,
+    "action_payload": {
+      "eye_expression": "happy"
+    }
   },
   {
     "id": "scn-spa",

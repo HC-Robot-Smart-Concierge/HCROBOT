@@ -49,6 +49,7 @@ class ConciergeState(TypedDict, total=False):
     ticket_code: Optional[str]
     trigger_video_call: Optional[bool]
     destination_key: Optional[str]
+    eye_expression: Optional[str]
     response: str
     require_room_pin: Optional[bool]
     target_room_number: Optional[str]
@@ -192,6 +193,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "intent_category": "fast_path",
             "action": action_type,
             "destination_key": None,
+            "eye_expression": (action_payload.get("eye_expression") if isinstance(action_payload, dict) else None) or "happy",
             "trigger_video_call": False,
             "trigger_menu": None,
         }
@@ -216,6 +218,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "intent_category": "fast_path",
             "action": "conversation",
             "destination_key": None,
+            "eye_expression": None,
             "room_number": None,
             "target_room_number": None,
             "missing_room_number": False,
@@ -263,6 +266,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "intent_category": "fast_path",
             "action": "none",
             "destination_key": None,
+            "eye_expression": "happy",
             "trigger_video_call": False,
             "trigger_menu": None,
         }
@@ -484,6 +488,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
 
     return {
         "fast_path_hit": False,
+        "eye_expression": None,
         "lang_name": lang_name,
         "lang_code": lang_code,
     }

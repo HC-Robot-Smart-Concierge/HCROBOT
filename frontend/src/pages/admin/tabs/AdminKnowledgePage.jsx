@@ -1683,6 +1683,13 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                     {item.action_payload.eye_expression === 'look_right' && t('knowledgeEyeLookRight')}
                                     {item.action_payload.eye_expression === 'look_around' && t('knowledgeEyeLookAround')}
                                     {item.action_payload.eye_expression === 'happy' && t('knowledgeEyeHappy')}
+                                    {item.action_payload.eye_expression === 'blush' && (isEN ? 'Blush / Shy' : 'Má hồng / Ngại ngùng')}
+                                    {item.action_payload.eye_expression === 'wink' && (isEN ? 'Playful Wink' : 'Nháy mắt tinh nghịch')}
+                                    {item.action_payload.eye_expression === 'musical' && (isEN ? 'Musical / Singing' : 'Hát / Nốt nhạc')}
+                                    {item.action_payload.eye_expression === 'sparkle' && (isEN ? 'Sparkle / Excited' : 'Lấp lánh / Hào hứng')}
+                                    {item.action_payload.eye_expression === 'curious' && (isEN ? 'Curious Tilt' : 'Nghiêng đầu tò mò')}
+                                    {item.action_payload.eye_expression === 'attentive' && (isEN ? 'Attentive' : 'Chú tâm')}
+                                    {item.action_payload.eye_expression === 'sad' && (isEN ? 'Empathy / Sad' : 'Đồng cảm / Buồn')}
                                   </span>
                                 </span>
                               ) : !item.action_type || item.action_type === 'none' ? (
@@ -2174,6 +2181,13 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     <option value="look_right">{t('knowledgeEyeLookRight')}</option>
                     <option value="look_around">{t('knowledgeEyeLookAround')}</option>
                     <option value="happy">{t('knowledgeEyeHappy')}</option>
+                    <option value="blush">{isEN ? 'Blush / Cute' : 'Má hồng / Dễ thương'}</option>
+                    <option value="wink">{isEN ? 'Playful Wink' : 'Nháy mắt tinh nghịch'}</option>
+                    <option value="musical">{isEN ? 'Musical / Singing' : 'Hát / Lắc lư nhịp'}</option>
+                    <option value="sparkle">{isEN ? 'Sparkle / Excited' : 'Mắt sao lấp lánh'}</option>
+                    <option value="curious">{isEN ? 'Curious Head Tilt' : 'Nghiêng đầu tò mò'}</option>
+                    <option value="attentive">{isEN ? 'Attentive / Focused' : 'Chú tâm / Lắng nghe'}</option>
+                    <option value="sad">{isEN ? 'Empathy / Sad' : 'Đồng cảm / Buồn'}</option>
                   </select>
                 </div>
               </div>

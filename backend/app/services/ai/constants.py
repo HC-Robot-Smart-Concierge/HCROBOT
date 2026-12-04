@@ -36,7 +36,7 @@ SERVICE_KEYWORDS: Dict[str, List[str]] = {
         "muốn massage", "muon massage", "cần massage", "can massage", "massage phòng", "massage phong", "mát xa phòng", "mat xa phong"
     ],
     "room_service": [
-        "cơm", "com", "nước", "nuoc", "ăn", "an", "uống", "uong", "đồ ăn", "do an",
+        "cơm", "com", "nước", "nuoc", "muốn ăn", "muon an", "muốn uống", "muon uong", "đồ ăn", "do an",
         "trà", "tra", "cà phê", "ca phe", "pizza", "phở", "pho", "bánh", "banh",
         "mì", "mi", "mì xào", "mi xao", "hải sản", "hai san", "bún", "bun", "cháo", "chao", "súp", "sup",
         "món", "mon", "món ăn", "mon an", "đồ ăn thức uống",

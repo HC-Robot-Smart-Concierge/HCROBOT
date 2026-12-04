@@ -22,6 +22,7 @@ from app.services.ai.concierge_graph import concierge_graph
 from app.services.ai.concierge_router_nodes import ensure_followup_question
 from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
+from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.ai.session_manager import (
     extract_room_number,
     is_valid_hotel_room,
@@ -57,13 +58,17 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     """
     sid = request.session_id or "default_session"
 
-    # Chỉ bóc tách số phòng từ câu nói hiện tại (KHÔNG tự lưu dính vào phiên nếu chưa xác thực PIN)
-    extracted_from_prompt = extract_room_number(request.prompt)
-    history = session_manager.get_history(sid)
     cur_lang_name, cur_lang_code = select_turn_language(
         request.prompt, request.language,
         request.preferred_language or session_manager.get_language(sid),
     )
+    blocked = screen_guest_turn(request.prompt, sid, cur_lang_name, cur_lang_code)
+    if blocked:
+        return blocked
+
+    # Room mentions are transient until PIN verification.
+    extracted_from_prompt = extract_room_number(request.prompt)
+    history = session_manager.get_history(sid)
     request = request.model_copy(update={"language": cur_lang_name})
     session_manager.set_language(sid, cur_lang_name)
     information = await guest_information_reply(request, sid, cur_lang_name, cur_lang_code)
@@ -124,17 +129,22 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         if dest_key == "infinity_pool":
             dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid) or dest_key
 
-        # Đảm bảo không bị mất destination_key nếu cache cũ lưu None
-        if not dest_key:
+        # Đảm bảo không bị mất destination_key hoặc eye_expression nếu cache cũ lưu None
+        sc_match = None
+        if not dest_key or not cached_ai.get("eye_expression"):
             from app.services.ai.scenario_service import scenario_service
             sc_match = scenario_service.match_fast_path(request.prompt, lang_code=lang_code)
-            if sc_match and len(sc_match) >= 5:
+            if not dest_key and sc_match and len(sc_match) >= 5:
                 if sc_match[3] == "none":
                     dest_key = None
                 elif isinstance(sc_match[4], dict):
                     dest_key = sc_match[4].get("destination_key")
             if not dest_key and (not sc_match or sc_match[3] != "none"):
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
+
+        cached_eye_expr = cached_ai.get("eye_expression")
+        if not cached_eye_expr and sc_match and len(sc_match) >= 5 and isinstance(sc_match[4], dict):
+            cached_eye_expr = sc_match[4].get("eye_expression")
 
         session_manager.add_turn(sid, "user", request.prompt, language=lang_code)
         session_manager.add_turn(sid, "assistant", reply, language=lang_code, intent_action=act)
@@ -163,6 +173,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             session_id=sid,
             current_room_number=(verified_room if is_valid_hotel_room(verified_room) else None),
             destination_key=dest_key,
+            eye_expression=cached_eye_expr,
             trigger_video_call=False,
             ticket_created=False,
             advertisement=(cached_ai.get("advertisement") if cached_ai else None),
@@ -187,6 +198,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "is_room_authenticated": bool(current_room and session_manager.is_room_authenticated(sid, current_room)),
         "chat_history": history,
         "destination_key": None,
+        "eye_expression": None,
         "trigger_video_call": False,
     }
     graph_config: RunnableConfig = {"configurable": {"thread_id": sid}}
@@ -378,6 +390,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
                     "lang_code": lang_code,
                     "action": act,
                     "destination_key": destination_key,
+                    "eye_expression": eye_expression,
                     "trigger_video_call": is_video_call,
                     "advertisement": graph_result.get("advertisement"),
                 },

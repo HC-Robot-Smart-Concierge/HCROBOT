@@ -29,6 +29,7 @@ from app.services.ai.session_manager import (
 )
 from app.services.ai.tts_service import tts_service
 from app.services.ai.speech_language import select_turn_language
+from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.bell_request_service import bell_request_message
 from app.services.maintenance_request_service import (
     duplicate_maintenance_message,
@@ -136,22 +137,24 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
     """
     try:
         sid = request.session_id or "default_session"
-        extracted_from_prompt = extract_room_number(request.prompt)
-        history = session_manager.get_history(sid)
         turn_name, turn_code = select_turn_language(request.prompt, request.language, request.preferred_language or session_manager.get_language(sid))
         request = request.model_copy(update={"language": turn_name})
-        session_manager.set_language(sid, turn_name)
 
         # 0. Instant ACK (< 5ms)
         yield f"data: {json.dumps({'event': 'ack', 'status': 'connected'}, ensure_ascii=False)}\n\n"
 
-        information = await guest_information_reply(request, sid, turn_name, turn_code)
+        information = screen_guest_turn(request.prompt, sid, turn_name, turn_code)
+        if information is None:
+            session_manager.set_language(sid, turn_name)
+            information = await guest_information_reply(request, sid, turn_name, turn_code)
         if information:
             yield f"data: {json.dumps({'event': 'token', 'token': information.response}, ensure_ascii=False)}\n\n"
             result = information.model_dump(mode="json", exclude_none=True)
             result.update(event="done", full_text=information.response)
             yield f"data: {json.dumps(result, ensure_ascii=False)}\n\n"
             return
+        extracted_from_prompt = extract_room_number(request.prompt)
+        history = session_manager.get_history(sid)
         async with AsyncSessionLocal() as db:
             verified_room = await session_manager.validate_room_session(db, sid)
         session_manager.clear_unverified_room(sid)
@@ -204,6 +207,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 trigger_video_call=act_type in ("trigger_video_call", "call_reception"),
             )
             dest_key = act_payload.get("destination_key") if isinstance(act_payload, dict) else None
+            eye_expr = act_payload.get("eye_expression") if isinstance(act_payload, dict) else None
             if not dest_key and act_type != "none":
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
             logger.info(f"[AIChatStream Fast-Path] Trả lời tức thì <1ms cho: '{request.prompt[:30]}' (dest: {dest_key})")
@@ -243,6 +247,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "room_number": verified_room if is_valid_hotel_room(verified_room) else None,
                 "action": act_type or "fast_path",
                 "destination_key": dest_key,
+                "eye_expression": eye_expr,
                 "suggested_prompts": suggested,
                 "audio_base64": audio_b64,
                 "mime_type": mime_type or "audio/mp3",

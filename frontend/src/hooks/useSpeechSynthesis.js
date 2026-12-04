@@ -6,6 +6,69 @@ const EN_VOICE = 'en-US-JennyNeural';
 const POLICY = 'fixed-female-v1';
 const audioCache = new Map();
 const clampRate = value => Math.max(0.5, Math.min(2, Number(value) || 1));
+export const DEFAULT_SPEECH_VOLUME = 2.8;
+export const MIN_SPEECH_VOLUME = 0.5;
+export const MAX_SPEECH_VOLUME = 4.0;
+
+/** Clamp speech gain multiplier into a safe positive range, keeping legacy non-numeric values at default. */
+export function clampSpeechVolume(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return DEFAULT_SPEECH_VOLUME;
+  return Math.max(MIN_SPEECH_VOLUME, Math.min(MAX_SPEECH_VOLUME, numeric));
+}
+
+/**
+ * Compute pre-gain, compressor, makeup-gain, and safety-limiter parameters.
+ * EdgeTTS raw MP3 speech averages around -19 dBFS RMS; leveling peaks then applying
+ * makeup gain before a -1 dBFS brickwall limiter maximizes loudness without clipping.
+ */
+export function getSpeechGainProfile(targetVolume) {
+  const preGain = clampSpeechVolume(targetVolume);
+  const makeupGain = preGain <= 1.0 ? preGain : Math.min(3.2, 1.4 + preGain * 0.55);
+  return {
+    preGain,
+    makeupGain,
+    leveler: { threshold: -16, knee: 12, ratio: 4, attack: 0.003, release: 0.14 },
+    limiter: { threshold: -1.0, knee: 0, ratio: 20, attack: 0.001, release: 0.05 },
+  };
+}
+
+/** Connect source -> preGain -> leveler -> makeupGain -> brickwall limiter -> destination. */
+export function connectSpeechOutputChain(ctx, source, targetVolume) {
+  const profile = getSpeechGainProfile(targetVolume);
+  const preGainNode = ctx.createGain();
+  preGainNode.gain.value = profile.preGain;
+
+  const leveler = ctx.createDynamicsCompressor();
+  leveler.threshold.value = profile.leveler.threshold;
+  leveler.knee.value = profile.leveler.knee;
+  leveler.ratio.value = profile.leveler.ratio;
+  leveler.attack.value = profile.leveler.attack;
+  leveler.release.value = profile.leveler.release;
+
+  const makeupGainNode = ctx.createGain();
+  makeupGainNode.gain.value = profile.makeupGain;
+
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = profile.limiter.threshold;
+  limiter.knee.value = profile.limiter.knee;
+  limiter.ratio.value = profile.limiter.ratio;
+  limiter.attack.value = profile.limiter.attack;
+  limiter.release.value = profile.limiter.release;
+
+  source.connect(preGainNode);
+  preGainNode.connect(leveler);
+  leveler.connect(makeupGainNode);
+  makeupGainNode.connect(limiter);
+  limiter.connect(ctx.destination);
+
+  return () => {
+    for (const node of [preGainNode, leveler, makeupGainNode, limiter]) {
+      try { node.disconnect(); } catch {}
+    }
+  };
+}
+
 const canonicalLang = value => /^(en|english)/i.test(value || '') ? 'en-US' : 'vi-VN';
 const ratePercent = rate => {
   const percent = Math.round((rate - 1) * 100);
@@ -32,9 +95,8 @@ export const useSpeechSynthesis = () => {
   const [speechRate, setRate] = useState(() => {
     try { return clampRate(localStorage.getItem('rora_speech_rate')); } catch { return 1; }
   });
-  const clampVolume = value => Math.max(0.5, Math.min(3.0, Number(value) || 1.85));
   const [speechVolume, setVolume] = useState(() => {
-    try { return clampVolume(localStorage.getItem('rora_speech_volume')); } catch { return 1.85; }
+    try { return clampSpeechVolume(localStorage.getItem('rora_speech_volume')); } catch { return DEFAULT_SPEECH_VOLUME; }
   });
   const rateRef = useRef(speechRate);
   const volumeRef = useRef(speechVolume);
@@ -107,15 +169,17 @@ export const useSpeechSynthesis = () => {
     try { localStorage.setItem('rora_speech_rate', String(next)); } catch { /* storage optional */ }
   }, []);
   const updateSpeechVolume = useCallback(value => {
-    const next = clampVolume(value);
+    const next = clampSpeechVolume(value);
     volumeRef.current = next;
     setVolume(next);
     try { localStorage.setItem('rora_speech_volume', String(next)); } catch { /* storage optional */ }
   }, []);
   const updateVoiceSettings = useCallback(settings => {
     if (settings?.speech_rate != null) updateSpeechRate(settings.speech_rate);
-    if (settings?.volume != null || settings?.speech_volume != null) {
-      updateSpeechVolume(settings.volume ?? settings.speech_volume);
+    const rawVolume = settings?.speech_volume ?? settings?.volume;
+    // Ignore backend EdgeTTS percentage strings like "+0%" so frontend boost is preserved.
+    if (rawVolume != null && Number.isFinite(Number(rawVolume)) && Number(rawVolume) > 0) {
+      updateSpeechVolume(rawVolume);
     }
     // Ignore stale/male voice selections in storage and cross-tab messages.
     try {
@@ -128,7 +192,22 @@ export const useSpeechSynthesis = () => {
     updateVoiceSettings({});
     const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('hcrobot_voice_settings') : null;
     if (channel) channel.onmessage = event => updateVoiceSettings(event.data);
-    return () => { channel?.close(); cancel(); };
+    const unlockContext = () => {
+      const ctx = getContext();
+      if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
+    };
+    window.addEventListener('click', unlockContext, { passive: true });
+    window.addEventListener('touchstart', unlockContext, { passive: true });
+    window.addEventListener('pointerdown', unlockContext, { passive: true });
+    window.addEventListener('keydown', unlockContext, { passive: true });
+    return () => {
+      window.removeEventListener('click', unlockContext);
+      window.removeEventListener('touchstart', unlockContext);
+      window.removeEventListener('pointerdown', unlockContext);
+      window.removeEventListener('keydown', unlockContext);
+      channel?.close();
+      cancel();
+    };
   }, [cancel, updateVoiceSettings]);
 
   const checkCurrent = (epoch, signal) => {
@@ -167,7 +246,7 @@ export const useSpeechSynthesis = () => {
       onStart?.();
     };
 
-    // 1. Ưu tiên Web Audio API với GainNode khuếch đại âm lượng to rõ (+85%) và Compressor chống vỡ tiếng
+    // 1. Ưu tiên Web Audio API với chuỗi Pre-Gain -> Leveler -> Makeup-Gain -> Brickwall Limiter để giọng nói to rõ, không vỡ tiếng
     const ctx = getContext();
     if (ctx && ctx.state !== 'closed') {
       try {
@@ -182,20 +261,7 @@ export const useSpeechSynthesis = () => {
             source.buffer = decoded;
             source.playbackRate.value = 1;
 
-            const gainNode = ctx.createGain();
-            const boost = Math.max(0.5, Math.min(3.0, Number(volumeRef.current) || 1.85));
-            gainNode.gain.value = boost;
-
-            const compressor = ctx.createDynamicsCompressor();
-            compressor.threshold.value = -15;
-            compressor.knee.value = 30;
-            compressor.ratio.value = 12;
-            compressor.attack.value = 0.003;
-            compressor.release.value = 0.25;
-
-            source.connect(gainNode);
-            gainNode.connect(compressor);
-            compressor.connect(ctx.destination);
+            const disconnectChain = connectSpeechOutputChain(ctx, source, volumeRef.current);
 
             activeSourceRef.current = source;
 
@@ -210,6 +276,7 @@ export const useSpeechSynthesis = () => {
               }
               try { source.stop(); } catch {}
               try { source.disconnect(); } catch {}
+              disconnectChain();
             };
 
             const aborted = () => { cleanup(); reject(abortError()); };

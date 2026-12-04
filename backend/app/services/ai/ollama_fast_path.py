@@ -5,13 +5,15 @@ import logging
 import re
 from typing import Any, Dict, Optional, Tuple
 
-from app.services.ai.constants import BELLMAN_MENU_TRIGGER_KEYWORDS, FOOD_MENU_TRIGGER_KEYWORDS, SERVICE_KEYWORDS
+from app.services.ai.constants import BELLMAN_MENU_TRIGGER_KEYWORDS, FOOD_MENU_TRIGGER_KEYWORDS, SERVICE_KEYWORDS, build_keyword_regex
 from app.services.ai.scenario_service import scenario_service
 from app.services.bell_request_service import classify_bell_request
 from app.services.maintenance_request_service import is_fault_report
 from app.services.rag.facility_ads_sync import match_facility_ads_fast_path
 
 logger = logging.getLogger(__name__)
+
+_MENU_TRIGGER_RE = build_keyword_regex(FOOD_MENU_TRIGGER_KEYWORDS + BELLMAN_MENU_TRIGGER_KEYWORDS)
 
 _SERVICE_ACTION_VERBS = [
     "đặt", "cần", "muốn", "yêu cầu", "sửa", "cho", "xin", "lấy", "mang", "giao", "gọi", "đổi",
@@ -107,7 +109,7 @@ def check_fast_path_full(
     has_action_verb = any(v in prompt_lower for v in _SERVICE_ACTION_VERBS)
     has_service_noun = any(n in prompt_lower for n in _SERVICE_NOUNS)
     is_bell_task = any(k in prompt_lower for k in SERVICE_KEYWORDS["bellman"]) and bool(classify_bell_request(prompt))
-    is_menu_trigger = any(k in prompt_lower for k in FOOD_MENU_TRIGGER_KEYWORDS) or any(k in prompt_lower for k in BELLMAN_MENU_TRIGGER_KEYWORDS)
+    is_menu_trigger = bool(_MENU_TRIGGER_RE.search(prompt_lower))
     if not is_menu_trigger and (
         (has_action_verb and has_service_noun)
         or is_fault_report(prompt)

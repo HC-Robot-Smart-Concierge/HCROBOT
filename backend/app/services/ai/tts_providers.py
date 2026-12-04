@@ -26,11 +26,12 @@ socket.getaddrinfo = _edge_ipv4_getaddrinfo
 
 
 def clean_text_for_tts(text: str) -> str:
-    """Strip markdown/emoji and normalize time/punctuation so speech sounds natural."""
+    """Strip markdown/emoji/music glyphs and normalize time/punctuation so speech sounds natural."""
     if not text:
         return ""
     t = re.sub(r"[*#_`\[\]()~]", "", text)
-    t = re.sub(r"[\U00010000-\U0010ffff]", "", t)
+    # Strip both supplementary emojis (🎵) and BMP dingbats/music notes (♪ ♫ ♬ ✨) that break EdgeTTS SSML.
+    t = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf]", "", t)
     t = re.sub(r"^[\s*•\-–—]+\s*", "", t, flags=re.MULTILINE)
     if is_vietnamese(t):
         t = re.sub(
@@ -173,7 +174,7 @@ async def synthesize_edge_tts_detailed(
     last_err_code = "TTS_AUDIO_EMPTY"
     last_err_detail = f"EdgeTTS returned 0 bytes for voice={voice}"
 
-    max_attempts = 2
+    max_attempts = 3
     per_attempt_timeout = max(0.02, float(attempt_timeout)) if attempt_timeout is not None else 16.0
 
     chunks = [
@@ -185,15 +186,21 @@ async def synthesize_edge_tts_detailed(
 
     for attempt in range(max_attempts):
         current_voice = voice
+        current_rate = "+0%" if (attempt == max_attempts - 1 and selected_rate != "+0%") else selected_rate
+        attempt_chunks = (
+            [c for c in split_text_for_edge_tts(clean_text, max_chars=260) if re.search(r"[^\W_]", c, re.UNICODE)]
+            if attempt == max_attempts - 1 and len(clean_text) > 260
+            else chunks
+        )
         if attempt > 0:
             logger.info(f"[TTSService] EdgeTTS attempt {attempt + 1}: Retrying same voice {current_voice}")
 
         try:
-            if len(chunks) == 1:
+            if len(attempt_chunks) == 1:
                 communicate = _edge_tts.Communicate(
-                    chunks[0],
+                    attempt_chunks[0],
                     current_voice,
-                    rate=selected_rate,
+                    rate=current_rate,
                     volume=selected_volume,
                 )
                 audio_bytes = await asyncio.wait_for(
@@ -204,12 +211,12 @@ async def synthesize_edge_tts_detailed(
                 async def _synth_all_chunks() -> bytes:
                     # Synthesize sequentially to avoid concurrent Microsoft EdgeTTS NoAudioReceived throttling
                     parts: list[bytes] = []
-                    for chunk in chunks:
+                    for chunk in attempt_chunks:
                         part_bytes = await _collect_edge_audio(
                             _edge_tts.Communicate(
                                 chunk,
                                 current_voice,
-                                rate=selected_rate,
+                                rate=current_rate,
                                 volume=selected_volume,
                             )
                         )
@@ -235,7 +242,7 @@ async def synthesize_edge_tts_detailed(
             last_err_detail = f"{type(e).__name__}: {e} (voice={current_voice}, attempt={attempt + 1})"
             logger.warning(f"[TTSService] EdgeTTS attempt {attempt + 1} error: {last_err_detail}")
         if attempt < max_attempts - 1:
-            await asyncio.sleep(0.3 * (attempt + 1))
+            await asyncio.sleep(0.5 if attempt == 0 else 1.2)
 
     return None, last_err_code, last_err_detail
 

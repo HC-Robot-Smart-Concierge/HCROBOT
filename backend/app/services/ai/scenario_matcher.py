@@ -10,11 +10,13 @@ from app.services.ai.constants import (
     ORDER_OR_SERVICE_EXCLUSION_REGEX,
     STATUS_QUERY_REGEX,
 )
+from app.services.ai.scenario_seed_data import GUEST_INFORMATION_SCENARIO_IDS
 from app.services.ai.session_manager import (
     extract_room_number,
     format_invalid_room_reply,
     is_valid_hotel_room,
 )
+from app.services.maintenance_request_service import normalize_text
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,7 @@ _TIME_GREETING_RE = re.compile(
     r"^(xin chào|chào bạn|chào em|hello|hi|good morning|good afternoon|good evening)[\?\.\!\s]*$",
     re.IGNORECASE,
 )
+_AMBIGUOUS_FOOD_TRIGGERS = {"ăn", "an", "uống", "uong"}
 
 _NON_BEDROOM_FACILITIES = [
     "gym", "karaoke", "họp", "hop", "xông hơi", "xong hoi", "spa", "bếp", "bep",
@@ -120,8 +123,14 @@ def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
 def _scenario_matches_prompt(scn: Dict[str, Any], normalized: str, prompt_lower: str) -> bool:
     keywords = scn.get("match_keywords") or []
     match_type = scn.get("match_type", "keyword")
+    payload = scn.get("action_payload")
+    if scn.get("action_type") == "open_food_menu" or (isinstance(payload, dict) and payload.get("trigger_menu") == "food_menu"):
+        keywords = [keyword for keyword in keywords if keyword.lower().strip() not in _AMBIGUOUS_FOOD_TRIGGERS]
 
     if match_type == "exact":
+        if scn.get("id") in GUEST_INFORMATION_SCENARIO_IDS:
+            prompt = normalize_text(prompt_lower)
+            return any(prompt == normalize_text(kw) for kw in keywords)
         return any(
             normalized == kw.lower().strip() or prompt_lower == kw.lower().strip()
             for kw in keywords
@@ -233,7 +242,7 @@ def _match_time_greeting(
             if is_en
             else "Dạ em chào buổi tối quý khách! Chúc quý khách một buổi tối thư thái tại khách sạn Aurora. Quý khách cần em hỗ trợ gì ạ?"
         )
-    return reply, lang_name, lang_code, "none", None
+    return reply, lang_name, lang_code, "none", {"eye_expression": "happy"}
 
 
 def match_fast_path_scenarios(

@@ -40,6 +40,8 @@ from app.services.ai.session_manager import session_manager
 from app.services.ai.stt_service import transcribe_audio_wav, transcribe_audio_wav_detailed
 from app.services.ai.tts_service import tts_service
 from app.services.ai.ollama_service import ollama_service
+from app.services.ai.prompt_guard import screen_guest_turn
+from app.services.ai.speech_language import select_turn_language
 from app.services.ai.translation_service import translation_service
 
 logger = logging.getLogger(__name__)
@@ -66,7 +68,7 @@ async def chat_with_robot(request: ChatRequest, db: AsyncSession = Depends(get_d
     """
     try:
         with open("ai_chat_debug.log", "a", encoding="utf-8") as f:
-            f.write(f"[{datetime.utcnow().isoformat()}] INCOMING CHAT: prompt='{request.prompt}', session='{request.session_id}', room='{request.room_number}'\n")
+            f.write(f"[{datetime.utcnow().isoformat()}] INCOMING CHAT: prompt_len={len(request.prompt)}\n")
         res = await process_chat_request(db=db, request=request)
         with open("ai_chat_debug.log", "a", encoding="utf-8") as f:
             f.write(f"[{datetime.utcnow().isoformat()}] OK CHAT: action='{res.action}', resp_len={len(res.response or '')}\n")
@@ -90,6 +92,14 @@ async def chat_stream_endpoint(request: ChatRequest):
     Tích hợp Fast-Path (<1ms) và Service FSM (<2ms) kết hợp duy trì bộ nhớ đa lượt Session Memory.
     """
     return StreamingResponse(generate_chat_stream(request), media_type="text/event-stream")
+
+
+@router.post("/input-check", response_model=Optional[ChatResponse])
+async def check_guest_input(request: ChatRequest):
+    """Screen a kiosk command before a local menu or navigation handler consumes it."""
+    sid = request.session_id or "default_session"
+    lang_name, lang_code = select_turn_language(request.prompt, request.language, request.preferred_language)
+    return screen_guest_turn(request.prompt, sid, lang_name, lang_code)
 
 
 # -----------------------------------------------------------------------------
@@ -241,6 +251,10 @@ async def extract_service_intent(request: IntentRequest, db: AsyncSession = Depe
     """
     try:
         sid = request.session_id or "default_session"
+        lang_name, lang_code = select_turn_language(request.user_speech, "auto", session_manager.get_language(sid))
+        blocked = screen_guest_turn(request.user_speech, sid, lang_name, lang_code)
+        if blocked:
+            return IntentResponse(action=blocked.action, suggested_reply=blocked.response, session_id=sid, raw_output={})
 
         if request.room_number:
             session_manager.set_room_number(sid, request.room_number)

@@ -15,7 +15,7 @@ from app.services.ai.constants import (
     get_room_pin_prompt,
 )
 from app.services.ai.ollama_service import ollama_service
-from app.services.ai.prompt_guard import check_prompt_injection, get_rejection_reply
+from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.ai.session_manager import (
     extract_room_number,
     format_invalid_room_reply,
@@ -50,6 +50,7 @@ class ConciergeState(TypedDict, total=False):
     ticket_code: Optional[str]
     trigger_video_call: Optional[bool]
     destination_key: Optional[str]
+    eye_expression: Optional[str]
     response: str
     require_room_pin: Optional[bool]
     target_room_number: Optional[str]
@@ -239,20 +240,19 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
     language = state.get("language")
     session_id = state.get("session_id") or "default_session"
 
-    # 0.0. Kiem tra bao mat: Chan dung Prompt Injection ngay lap tuc (< 0.05ms)
-    if check_prompt_injection(prompt):
-        lang_code = "en-US" if (language and (language == "English" or "en" in str(language).lower())) else "vi-VN"
-        lang_name = "English" if lang_code == "en-US" else "Tiếng Việt"
-        rejection_reply = get_rejection_reply(lang_code)
-        logger.warning(f"[PromptGuard] Blocked prompt injection in session '{session_id}': '{prompt[:80]}'")
+    lang_name, lang_code = ollama_service.detect_language(prompt) if not language or language == "auto" else (
+        ("English", "en-US") if str(language).lower().startswith("en") else ("Tiếng Việt", "vi-VN")
+    )
+    blocked = screen_guest_turn(prompt, session_id, lang_name, lang_code)
+    if blocked:
         return {
             "fast_path_hit": True,
-            "response": rejection_reply,
+            "response": blocked.response,
             "lang_name": lang_name,
             "lang_code": lang_code,
             "language": lang_name,
             "intent_category": "security_guard",
-            "action": "chitchat",
+            "action": blocked.action,
             "destination_key": None,
             "trigger_video_call": False,
             "trigger_menu": None,
@@ -273,6 +273,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "intent_category": "fast_path",
             "action": action_type,
             "destination_key": None,
+            "eye_expression": (action_payload.get("eye_expression") if isinstance(action_payload, dict) else None) or "happy",
             "trigger_video_call": False,
             "trigger_menu": None,
         }
@@ -297,6 +298,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "intent_category": "fast_path",
             "action": "conversation",
             "destination_key": None,
+            "eye_expression": None,
             "room_number": None,
             "target_room_number": None,
             "missing_room_number": False,
@@ -344,6 +346,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "intent_category": "fast_path",
             "action": "none",
             "destination_key": None,
+            "eye_expression": "happy",
             "trigger_video_call": False,
             "trigger_menu": None,
         }
@@ -592,6 +595,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
 
     return {
         "fast_path_hit": False,
+        "eye_expression": None,
         "lang_name": lang_name,
         "lang_code": lang_code,
     }

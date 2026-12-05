@@ -16,8 +16,8 @@
 #
 # MAP=...: map phai quet tu CUNG world Gazebo (map xe that khong khop tuong ao -> AMCL lac).
 # Nav2 dung cau hinh xe that + sim_navigation_overrides.yaml de can huong dich trong Gazebo.
-# Foxglove: ws://127.0.0.1:8765 - Teleop panel publish /cmd_vel (geometry_msgs/Twist).
-# Web Admin (ROS 2 Gia Lap): ws://127.0.0.1:9090.
+# Foxglove: the configured FOXGLOVE_PORT - Teleop panel publish /cmd_vel (geometry_msgs/Twist).
+# Web Admin (ROS 2 Gia Lap): the configured ROSBRIDGE_PORT.
 set -e
 
 source /opt/ros/jazzy/setup.bash
@@ -33,6 +33,7 @@ if [ -e /dev/dxg ] && [ "${GZ_SOFTWARE:-0}" != "1" ] && [ -z "${GALLIUM_DRIVER:-
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/bridge_ports.sh"
 ROBOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORLD="${WORLD:-$ROBOT_DIR/worlds/hotel_room.world}"
 export GZ_SIM_RESOURCE_PATH="$ROBOT_DIR/models:${GZ_SIM_RESOURCE_PATH:-}"
@@ -68,7 +69,6 @@ pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
 pkill -f "costmap_filter_info_server" 2>/dev/null || true
 pkill -9 -f "gz sim" 2>/dev/null || true
 pkill -9 -f "parameter_bridge" 2>/dev/null || true
-fuser -k 9090/tcp 8765/tcp 2>/dev/null || true
 sleep 1
 
 echo "=== [1/6] GAZEBO SIM ($(basename "$WORLD")) ==="
@@ -122,11 +122,11 @@ ros2 run tf2_ros static_transform_publisher \
   --ros-args -p use_sim_time:=true &
 TF_PID=$!
 
-echo "=== [4/6] FOXGLOVE BRIDGE :8765 + ROSBRIDGE :9090 ==="
+echo "=== [4/6] FOXGLOVE BRIDGE :$FOXGLOVE_PORT + ROSBRIDGE :$ROSBRIDGE_PORT ==="
 ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
-  port:=8765 address:=0.0.0.0 use_sim_time:=true &
+  port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=true &
 FOX_PID=$!
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml &
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:="$ROSBRIDGE_PORT" &
 WS_PID=$!
 sleep 2
 
@@ -197,14 +197,14 @@ trap cleanup EXIT INT TERM
 
 echo "=========================================================="
 echo " [6/6] MO PHONG SAN SANG - XE THAT KHONG BI DIEU KHIEN"
-echo "  Foxglove : ws://127.0.0.1:8765"
+echo "  Foxglove : ws://127.0.0.1:$FOXGLOVE_PORT"
 echo "    - 3D panel: Fixed frame = map (hoac odom neu SLAM=0 va khong co MAP)"
 if [ -n "$MAP_YAML" ]; then
 echo "    - Costmap: /global_costmap/costmap /local_costmap/costmap /plan /keepout_filter_mask /speed_limit"
 echo "    - Gui dich: publish /goal_pose (Foxglove 'Publish pose')"
 fi
 echo "    - Teleop panel: topic /cmd_vel de lai xe ao"
-echo "  Web Admin: ROS 2 Gia Lap (ws://127.0.0.1:9090)"
+echo "  Web Admin: ROS 2 Gia Lap (ws://127.0.0.1:$ROSBRIDGE_PORT)"
 echo "  Luu map ao: bash $SCRIPT_DIR/save_ros2_map.sh ten_map --no-pause"
 echo "  Ctrl+C de tat."
 echo "=========================================================="

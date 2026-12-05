@@ -1,8 +1,26 @@
-import { defineConfig, createLogger } from 'vite';
+import { defineConfig, createLogger, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import path from 'path';
 import os from 'os';
+import { fileURLToPath } from 'node:url';
+
+const backendEnvDir = fileURLToPath(new URL('../backend/', import.meta.url));
+
+function bridgePortDefines(mode) {
+  const env = loadEnv(mode, backendEnvDir, ['ROSBRIDGE_PORT', 'FOXGLOVE_PORT']);
+  const port = (name, fallback) => {
+    const value = env[name] ?? String(fallback);
+    if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535) {
+      throw new Error(`${name} must be a port between 1 and 65535.`);
+    }
+    return Number(value);
+  };
+  const rosbridgePort = port('ROSBRIDGE_PORT', 9090);
+  const foxglovePort = port('FOXGLOVE_PORT', 8765);
+  if (rosbridgePort === foxglovePort) throw new Error('ROSBRIDGE_PORT and FOXGLOVE_PORT must be different.');
+  return { __HCROBOT_ROSBRIDGE_PORT__: rosbridgePort, __HCROBOT_FOXGLOVE_PORT__: foxglovePort };
+}
 
 const detectHostNetworkIps = () => {
   let tailscaleIp = '';
@@ -88,11 +106,12 @@ const preventEconnresetPlugin = () => ({
   },
 });
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   customLogger,
   define: {
     __DETECTED_TAILSCALE_IP__: JSON.stringify(detectedIps.tailscaleIp),
     __DETECTED_LAN_IP__: JSON.stringify(detectedIps.lanIp),
+    ...bridgePortDefines(mode),
   },
   plugins: [react(), basicSsl(), preventEconnresetPlugin()],
   resolve: {
@@ -164,5 +183,5 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 1200,
   },
-});
+}));
 

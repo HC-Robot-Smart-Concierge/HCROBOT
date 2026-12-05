@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote_plus
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,15 @@ class Settings(BaseSettings):
 
     SUPABASE_URL: Optional[str] = None
     SUPABASE_STORAGE_KEY: Optional[str] = None
+
+    ROSBRIDGE_PORT: int = Field(default=9090, ge=1, le=65535)
+    FOXGLOVE_PORT: int = Field(default=8765, ge=1, le=65535)
+
+    @model_validator(mode="after")
+    def validate_bridge_ports(self):
+        if self.ROSBRIDGE_PORT == self.FOXGLOVE_PORT:
+            raise ValueError("ROSBRIDGE_PORT và FOXGLOVE_PORT phải khác nhau.")
+        return self
     
     # ChromaDB Configuration
     CHROMA_PERSIST_DIR: str = "./chroma_db"

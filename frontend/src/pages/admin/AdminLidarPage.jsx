@@ -26,6 +26,7 @@ import {
   parseOccupancyGrid,
   parseLaserScan,
   quaternionToYaw,
+  getRosbridgeUrl,
 } from '../../services/rosbridgeService';
 import { defaultMapName, describeExploreResult, isExploreCoverageVerified, piRequestErrorMessage } from './exploreResult';
 import {
@@ -66,7 +67,7 @@ const PI5_API =
 // Tu quet xe that: tu luc bam den khi frontier_explorer chay mat ~20-30 s
 // (kiem tra Pi/LiDAR/encoder + bat Nav2 + dem nguoc 10 s an toan).
 const EXPLORE_START_GRACE_MS = 60000;
-const ROSBRIDGE_DEFAULT_URL = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.0.1:9090';
+const ROSBRIDGE_DEFAULT_URL = getRosbridgeUrl();
 
 // Trạng thái nguồn Pi 5 do robot/scripts/pi_power_monitor.py phân loại.
 const PI_POWER_BADGES = {
@@ -390,7 +391,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     }
   };
 
-  // ROS 2 Rosbridge Connection (port 9090)
+  // ROS 2 Rosbridge connection
   useEffect(() => {
     setIsWsConnected(false);
 
@@ -704,7 +705,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             : rc("Map unlocked. Scanning and map updates resumed.")
         );
       } else {
-        setNavNotification(rc("Not connected to Rosbridge 9090!"));
+        setNavNotification(rc('Not connected to Rosbridge ({0})!', [rosbridgeUrl]));
       }
     } catch (err) {
       setNavNotification(rc("Could not lock/unlock map: {0}", [err.message]));
@@ -1659,7 +1660,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               >
                 <span className="font-bold">{rc('Reconnect')}</span>
                 <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
-                  {rc('Reconnect to Rosbridge 9090')}
+                  {rc('Reconnect to Rosbridge')}
                 </span>
               </button>
             </div>

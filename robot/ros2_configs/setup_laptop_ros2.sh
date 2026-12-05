@@ -1,5 +1,6 @@
 #!/bin/bash
 set -e
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "=== [1/4] CAI DAT ROS 2 JAZZY & CAC GOI SLAM / NAV2 TREN LAPTOP WSL2 ==="
 sudo apt update
@@ -47,28 +48,30 @@ echo "export CYCLONEDDS_URI=file://$CONFIG_DIR/cyclonedds.xml" >> ~/.bashrc
 echo "export ROS_DOMAIN_ID=0" >> ~/.bashrc
 
 echo "=== [4/4] TAO FILE CHAY SLAM, ROSBRIDGE & FOXGLOVE ==="
-cat << 'EOF' > "$CONFIG_DIR/start_laptop_stack.sh"
-#!/bin/bash
+{
+printf '#!/bin/bash\nset -e\nsource %q\n' "$SCRIPT_DIR/bridge_ports.sh"
+cat << 'EOF'
 source /opt/ros/jazzy/setup.bash
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export CYCLONEDDS_URI=file://$HOME/ros2_configs/cyclonedds.xml
 export ROS_DOMAIN_ID=0
 
-echo "1. Khoi dong Rosbridge WebSocket tren port 9090..."
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml &
+echo "1. Khoi dong Rosbridge WebSocket tren port $ROSBRIDGE_PORT..."
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:="$ROSBRIDGE_PORT" &
 ROSBRIDGE_PID=$!
 
-echo "2. Khoi dong Foxglove Bridge tren port 8765..."
-ros2 launch foxglove_bridge foxglove_bridge_launch.xml port:=8765 address:=0.0.0.0 &
+echo "2. Khoi dong Foxglove Bridge tren port $FOXGLOVE_PORT..."
+ros2 launch foxglove_bridge foxglove_bridge_launch.xml port:="$FOXGLOVE_PORT" address:=0.0.0.0 &
 FOXGLOVE_PID=$!
 
 echo "3. Khoi dong Slam Toolbox (Online Async)..."
 ros2 launch slam_toolbox online_async_launch.py use_sim_time:=False &
 SLAM_PID=$!
 
-echo "He thong ROS 2 dang chay: rosbridge=:9090, foxglove=:8765."
+echo "He thong ROS 2 dang chay: rosbridge=:$ROSBRIDGE_PORT, foxglove=:$FOXGLOVE_PORT."
 wait $ROSBRIDGE_PID $FOXGLOVE_PID $SLAM_PID
 EOF
+} > "$CONFIG_DIR/start_laptop_stack.sh"
 chmod +x "$CONFIG_DIR/start_laptop_stack.sh"
 
 echo "=== HOAN TAT SETUP LAPTOP WSL2 ==="

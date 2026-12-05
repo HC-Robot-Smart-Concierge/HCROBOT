@@ -19,6 +19,7 @@ import {
   ROS_TOPICS,
   ROS_MSG_TYPES,
   createZoneSyncMsg,
+  getRosbridgeUrl,
 } from '../../../services/rosbridgeService';
 import { ADDABLE_OTTO_STEP_TYPES } from './workflow/workflowConstants';
 import { unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
@@ -239,7 +240,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
     let unbindZoneTel = null;
     try {
       const hostname = window.location.hostname || 'localhost';
-      const wsUrl = `ws://${hostname}:9090`;
+      const wsUrl = getRosbridgeUrl(hostname);
       client = new RosbridgeClient(wsUrl, { autoReconnect: true });
       rosClientRef.current = client;
       client.connect();

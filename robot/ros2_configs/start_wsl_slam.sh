@@ -14,6 +14,7 @@ source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/bridge_ports.sh"
 EXPLORE="${EXPLORE:-0}"
 if [ "$EXPLORE" = "1" ]; then
   # Tu quet xe that di theo DOAN THANG: xoay tai cho (38%, cat xung nhu lai tay) roi
@@ -38,8 +39,6 @@ pkill -f "frontier_explorer.py" 2>/dev/null || true
 # Gac cong dinh vi cua che do Navigation con sot se HUY moi goal cua bo tu quet => tat.
 pkill -INT -f "[l]ocalization_manager.py" 2>/dev/null || true
 pkill -f "[n]avigation_launch.py" 2>/dev/null || true
-fuser -k 9090/tcp 2>/dev/null || true
-fuser -k 8765/tcp 2>/dev/null || true
 sleep 1
 
 echo "=== [1/5] KHOI DONG ROBOT STATE PUBLISHER (URDF 3D Model & TF Tree) ==="
@@ -48,14 +47,14 @@ ros2 run robot_state_publisher robot_state_publisher "$URDF_PATH" &
 RSP_PID=$!
 sleep 1
 
-echo "=== [2/5] KHOI DONG ROSBRIDGE WEBSOCKET SERVER (Port 9090) ==="
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml &
+echo "=== [2/5] KHOI DONG ROSBRIDGE WEBSOCKET SERVER (Port $ROSBRIDGE_PORT) ==="
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:="$ROSBRIDGE_PORT" &
 BRIDGE_PID=$!
 sleep 2
 
-echo "=== [3/5] KHOI DONG FOXGLOVE BRIDGE (Port 8765) ==="
+echo "=== [3/5] KHOI DONG FOXGLOVE BRIDGE (Port $FOXGLOVE_PORT) ==="
 ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
-  port:=8765 address:=0.0.0.0 use_sim_time:=False &
+  port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False &
 FOXGLOVE_PID=$!
 sleep 2
 
@@ -181,8 +180,8 @@ echo "   - Robot Model: Load URDF tu robot/description/robot.urdf"
 echo "   - Topic /scan dang nhan tia tu Pi 5 qua Tailscale"
 echo "   - SLAM Toolbox dang dung Occupancy Grid Map tren /map"
 echo "   - MODE=MAPPING: chi dung de tao map mot lan"
-echo "   - Rosbridge WebSocket mo tai ws://127.0.0.1:9090 cho Web Admin"
-echo "   - Foxglove WebSocket mo tai ws://127.0.0.1:8765 cho map realtime"
+echo "   - Rosbridge WebSocket mo tai ws://127.0.0.1:$ROSBRIDGE_PORT cho Web Admin"
+echo "   - Foxglove WebSocket mo tai ws://127.0.0.1:$FOXGLOVE_PORT cho map realtime"
 echo "=========================================================="
 
 if [ -n "$EXPLORE_PID" ]; then

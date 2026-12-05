@@ -5,6 +5,7 @@ source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/bridge_ports.sh"
 MODE="${1:-navigation}"
 MAP_NAME="${2:-MAP_MAIN}"
 
@@ -25,13 +26,15 @@ fi
 if [ "$MAPPING_RUNNING" = true ]; then
     echo "MAPPING dang chay: giu nguyen pose graph va occupancy map hien tai."
 
-    if ! pgrep -x rosbridge_websocket >/dev/null; then
+    if ! (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null; then
+        pkill -f '[r]os2 launch rosbridge_server' 2>/dev/null || true
         nohup ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
-          >/tmp/hcrobot-rosbridge.log 2>&1 &
+          port:="$ROSBRIDGE_PORT" >/tmp/hcrobot-rosbridge.log 2>&1 &
     fi
-    if ! pgrep -x foxglove_bridge >/dev/null; then
+    if ! (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
+        pkill -f '[r]os2 launch foxglove_bridge' 2>/dev/null || true
         nohup ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
-          port:=8765 address:=0.0.0.0 use_sim_time:=False \
+          port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False \
           >/tmp/hcrobot-foxglove.log 2>&1 &
     fi
 else
@@ -48,11 +51,11 @@ else
     sleep 3
 fi
 
-echo "Dang cho Rosbridge :9090 va Foxglove :8765..."
+echo "Dang cho Rosbridge :$ROSBRIDGE_PORT va Foxglove :$FOXGLOVE_PORT..."
 for _attempt in $(seq 1 30); do
-    if (echo >/dev/tcp/127.0.0.1/9090) 2>/dev/null \
-      && (echo >/dev/tcp/127.0.0.1/8765) 2>/dev/null; then
-        echo "READY: rosbridge=ws://127.0.0.1:9090 foxglove=ws://127.0.0.1:8765"
+    if (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null \
+      && (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
+        echo "READY: rosbridge=ws://127.0.0.1:$ROSBRIDGE_PORT foxglove=ws://127.0.0.1:$FOXGLOVE_PORT"
         exit 0
     fi
     sleep 1

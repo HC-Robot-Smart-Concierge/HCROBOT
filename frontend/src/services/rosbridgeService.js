@@ -1,7 +1,13 @@
 /**
  * Rosbridge v2.0 Protocol Client for ROS 2 Navigation & SLAM Toolbox
- * Connects directly to rosbridge_websocket (port 9090) over native WebSockets
+ * Connects directly to rosbridge_websocket over native WebSockets
  */
+
+export const ROSBRIDGE_PORT = __HCROBOT_ROSBRIDGE_PORT__;
+export const FOXGLOVE_PORT = __HCROBOT_FOXGLOVE_PORT__;
+
+export const getRosbridgeUrl = (host = '127.0.0.1') =>
+  import.meta.env.VITE_ROSBRIDGE_URL || `ws://${host}:${ROSBRIDGE_PORT}`;
 
 export const ROS_TOPICS = {
   MAP: '/map',

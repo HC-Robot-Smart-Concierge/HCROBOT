@@ -9,6 +9,7 @@ import {
   createInitialPoseMsg,
   createWaypointSyncMsg,
   createZoneSyncMsg,
+  getRosbridgeUrl,
 } from '../../../services/rosbridgeService';
 import {
   fetchWaypoints,
@@ -113,7 +114,7 @@ const PANEL_ICONS = {
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
 const PI5_API = `http://${PI5_IP}:8000/api/v1`;
 const PI5_WS = `ws://${PI5_IP}:8000/api/v1/map/ws`;
-const ROSBRIDGE_DEFAULT_URL = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.0.1:9090';
+const ROSBRIDGE_DEFAULT_URL = getRosbridgeUrl();
 
 const DEFAULT_MAP_CONFIG = {
   mapId: DEFAULT_PHYSICAL_MAP_ID,

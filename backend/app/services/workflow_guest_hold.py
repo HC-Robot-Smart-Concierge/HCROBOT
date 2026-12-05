@@ -73,6 +73,8 @@ def status_payload(run, item):
         "parallel": bool(parallel), "no_interaction_sec": parallel.get("no_interaction_sec", 20),
         "battery_branch": bool(item.get("battery_branch")),
         "battery_branch_triggered": bool(item.get("battery_branch_triggered")),
+        "battery_custom": bool(item.get("battery_custom")),
+        "battery_presentation": item.get("battery_presentation"),
         "cooldown_sec": parallel.get("cooldown_sec", 30),
         "screen_steps": lanes.get("screen") or [], "guest_steps": lanes.get("guest") or [],
         "guest_source_step_ids": item.get("guest_sources") or [],

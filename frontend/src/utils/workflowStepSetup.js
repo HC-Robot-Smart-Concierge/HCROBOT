@@ -43,7 +43,9 @@ export function stepSetup(step, routes = []) {
     }
     case 'SHOW':
       if (!hasText(p.screen_mode) && !hasText(p.screen_type) && !hasText(p.content_id)) issues.push('Chọn nội dung hiển thị.');
-      summary = p.display_banner || p.screen_mode || p.content_id || 'Chưa chọn nội dung';
+      summary = (p.screen_mode || p.content_id || p.screen_type) === 'LOW_BATTERY'
+        ? p.battery_title || 'Màn hình pin yếu'
+        : p.display_banner || p.screen_mode || p.content_id || 'Chưa chọn nội dung';
       break;
     case 'COMMUNICATE': summary = p.initial_prompt || 'Đối thoại với khách'; break;
     default: break;

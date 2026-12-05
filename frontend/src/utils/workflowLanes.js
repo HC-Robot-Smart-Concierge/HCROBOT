@@ -9,7 +9,7 @@ export const LANE_TYPES = {
   screen: new Set(['SHOW', 'SPEAK', 'WAIT']),
   guest: new Set(['GREET', 'SPEAK', 'COMMUNICATE', 'LISTEN', 'CHOICE', 'SHOW', 'RECOMMEND', 'CREATE_REQUEST', 'FEEDBACK', 'WAIT']),
 };
-LANE_TYPES.battery = LANE_TYPES.robot;
+LANE_TYPES.battery = new Set([...LANE_TYPES.robot, 'SPEAK', 'SHOW']);
 export const LANE_NAMES = { battery: 'Nhánh pin yếu', robot: 'Làn Xe', screen: 'Làn Màn hình', guest: 'Nhánh gặp khách' };
 
 export const parallelOf = (workflow) => {
@@ -51,21 +51,43 @@ export const robotIds = (workflow) => {
 };
 export const batteryIds = (workflow) => {
   const branch = (workflow?.execution_config?.event_branches || []).find((b) => b.event === 'LOW_BATTERY');
-  return branch ? reach(workflow.steps || [], branch.next_step_id) : [];
+  if (!branch) return [];
+  const steps = workflow.steps || [];
+  const main = reach(steps, branch.next_step_id);
+  return branch.parallel_step_id ? [...new Set([...main, ...reach(steps, branch.parallel_step_id)])] : main;
 };
+
+export function batteryJoinError(workflow) {
+  const branch = workflow?.execution_config?.event_branches?.find((item) => item.event === 'LOW_BATTERY');
+  if (!branch?.parallel_step_id) return '';
+  const steps = workflow.steps || [];
+  const first = steps.find((step) => step.step_id === branch.next_step_id);
+  const second = steps.find((step) => step.step_id === branch.parallel_step_id);
+  if (![first?.type, second?.type].includes('SPEAK') || ![first?.type, second?.type].includes('SHOW')) {
+    return 'Nhánh pin yếu song song cần một bước SPEAK và một bước SHOW.';
+  }
+  const join = first.params?.next_step_id;
+  if (join !== second.params?.next_step_id || !steps.some((step) => step.step_id === join && LANE_TYPES.robot.has(step.type))) {
+    return 'Nối SPEAK và SHOW tới cùng một bước của xe, ví dụ Về trạm sạc.';
+  }
+  return '';
+}
 
 /** Step ids of each lane; a step reached from two lanes is listed in both. */
 export function laneMembers(workflow) {
   const parallel = parallelOf(workflow);
   const steps = workflow?.steps || [];
-  if (!parallel || !steps.length) return { robot: [], screen: [], guest: [] };
+  if (!steps.length) return { robot: [], screen: [], guest: [] };
+  const battery = batteryIds(workflow);
+  if (!parallel) return battery.length ? { robot: robotIds(workflow), screen: [], guest: [], battery }
+    : { robot: [], screen: [], guest: [] };
   const screen = parallel.screen_step_id ? reach(steps, parallel.screen_step_id) : [];
   return {
     robot: reach(steps, steps[0].step_id),
     screen,
     // A guest step wired back to the ads ends the talk and resumes the ads there.
     guest: parallel.guest_step_id ? reach(steps, parallel.guest_step_id, screen) : [],
-    ...(batteryIds(workflow).length ? { battery: batteryIds(workflow) } : {}),
+    ...(battery.length ? { battery } : {}),
   };
 }
 

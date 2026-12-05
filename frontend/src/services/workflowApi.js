@@ -180,6 +180,16 @@ export async function fetchWorkflowRuns(signal) {
   return res.json();
 }
 
+export async function reportBatterySpeechDone(runId, presentationId) {
+  const response = await fetch(`${API_BASE}/workflows/runs/${encodeURIComponent(runId)}/battery-speech-done`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ presentation_id: presentationId }),
+  });
+  if (!response.ok) throw await errorFromResponse(response, 'Chưa gửi được xác nhận phát lời thoại.');
+  return response.json();
+}
+
 export async function fetchCurrentWorkflows(signal, { includeRoute = false } = {}) {
   const query = includeRoute ? '?include_route=true' : '';
   const res = await fetch(`${API_BASE}/workflows/runs/current${query}`, { signal, cache: 'no-store' });

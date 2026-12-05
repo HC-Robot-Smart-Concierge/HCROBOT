@@ -183,6 +183,7 @@ export const MobileRobotScreen = ({
   onStartWorkflow,
   onCallStaff,
   onCloseAiResponse,
+  faceMode = null,
   eyeExpression = null,
   showQrModalExternal = false,
   qrCountdown = null,
@@ -900,7 +901,7 @@ export const MobileRobotScreen = ({
               {/* Khuôn mặt Robot to rõ nổi bật */}
               <div className="w-full flex items-center justify-center transition-transform active:scale-95 duration-200 scale-110 sm:scale-125">
                 <RobotFace
-                  mode={getRobotMode(currentState, isSpeaking, isProcessing, isListening)}
+                  mode={faceMode || getRobotMode(currentState, isSpeaking, isProcessing, isListening)}
                   eyeExpression={eyeExpression}
                   isSpeakingActive={isSpeaking}
                   size="mobile"

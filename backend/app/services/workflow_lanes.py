@@ -8,7 +8,8 @@ from copy import deepcopy
 END = "END"
 ROBOT_TYPES = {"MOVE", "FOLLOW_ROUTE", "WAIT"}
 SCREEN_TYPES = {"SHOW", "SPEAK", "WAIT"}
-BATTERY_TYPES = ROBOT_TYPES
+BATTERY_PRESENTATION_TYPES = {"SPEAK", "SHOW"}
+BATTERY_TYPES = ROBOT_TYPES | BATTERY_PRESENTATION_TYPES
 GUEST_TYPES = {"GREET", "SPEAK", "COMMUNICATE", "LISTEN", "CHOICE", "SHOW",
                "RECOMMEND", "CREATE_REQUEST", "FEEDBACK", "WAIT"}
 LANE_NAMES = {"robot": "Làn Xe", "screen": "Làn Màn hình", "guest": "Nhánh gặp khách",
@@ -96,8 +97,29 @@ def _reach(steps, entry, screen=()):
 
 def battery_lane(steps, branches):
     """Steps run instead of the route when the battery is low; empty without such a branch."""
-    entry = next((b.next_step_id for b in branches or [] if b.event == "LOW_BATTERY"), END)
-    return [] if entry == END else _reach(steps, entry)
+    branch = next((b for b in branches or [] if b.event == "LOW_BATTERY"), None)
+    if not branch or branch.next_step_id == END:
+        return []
+    lane = _reach(steps, branch.next_step_id)
+    if branch.parallel_step_id:
+        reached = {step["step_id"] for step in lane}
+        lane.extend(step for step in _reach(steps, branch.parallel_step_id) if step["step_id"] not in reached)
+    return lane
+
+
+def check_battery_join(steps, branches):
+    branch = next((b for b in branches or [] if b.event == "LOW_BATTERY"), None)
+    if not branch or not branch.parallel_step_id:
+        return
+    by_id = {step["step_id"]: step for step in steps}
+    first = by_id.get(branch.next_step_id, {})
+    second = by_id.get(branch.parallel_step_id, {})
+    if {first.get("type"), second.get("type")} != BATTERY_PRESENTATION_TYPES:
+        raise ValueError("Nhánh pin yếu song song cần một bước SPEAK và một bước SHOW.")
+    target = (first.get("params") or {}).get("next_step_id")
+    if (not isinstance(target, str) or target != (second.get("params") or {}).get("next_step_id")
+            or target not in by_id or by_id[target].get("type") not in ROBOT_TYPES):
+        raise ValueError("Nối SPEAK và SHOW tới cùng một bước của xe, ví dụ Về trạm sạc.")
 
 
 def check_battery_lane(steps, branches):

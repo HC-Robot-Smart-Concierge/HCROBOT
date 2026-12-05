@@ -200,7 +200,7 @@ function edgesOf(wf) {
     edges.push(edge(START, 'ok', wf.steps[0].step_id));
   }
   const parallel = parallelOf(wf);
-  const lanes = parallel ? laneMap(wf) : {};
+  const lanes = laneMap(wf);
   wf.steps.forEach((step) => stepOutputs(step, wf.steps, isRobotMode(wf)).forEach((out) => {
     if (!out.link) return;
     if (toNode(out.link) === END_NODE && (isOutputDisconnected(step, out.handle) || hidesEndEdge(wf, step, lanes[step.step_id]))) return;
@@ -213,6 +213,11 @@ function edgesOf(wf) {
   if (branch) edges.push(edge(START, 'ok', BATTERY, { id: `${START}:battery`, deletable: false, data: { lane: 'battery' } }));
   if (branch && !wf.execution_config.ui_battery_disconnected) {
     edges.push(edge(BATTERY, 'ok', branch.next_step_id, { data: { battery: true } }));
+    if (branch.parallel_step_id) {
+      edges.push(edge(BATTERY, 'ok', branch.parallel_step_id, {
+        id: `${BATTERY}:parallel`, data: { battery: true },
+      }));
+    }
   }
   if (parallel?.screen_step_id) {
     edges.push(edge(START, 'ok', parallel.screen_step_id, { id: `${START}:screen`, data: { lane: 'screen' } }));
@@ -295,8 +300,7 @@ export function workflowToGraph(workflow) {
   const wf = explicitLinks(workflow);
   const layout = autoLayout(wf);
   const branch = branchOf(wf);
-  const parallel = parallelOf(wf);
-  const lanes = parallel ? laneMap(wf) : {};
+  const lanes = laneMap(wf);
   const nodes = [
     { id: START, type: 'start', position: layout[START], deletable: false, data: {
       triggerType: wf.trigger_type,
@@ -363,7 +367,24 @@ export function connect(workflow, { source, sourceHandle, target }) {
   }
   if (source === BATTERY) {
     const branch = branchOf(wf);
-    if (branch) branch.next_step_id = toLink(target);
+    if (!branch) return wf;
+    const to = toLink(target);
+    if (to === branch.next_step_id || to === branch.parallel_step_id) {
+      delete wf.execution_config.ui_battery_disconnected;
+      return wf;
+    }
+    const typeOf = (id) => wf.steps.find((step) => step.step_id === id)?.type;
+    const type = typeOf(to);
+    const first = typeOf(branch.next_step_id);
+    if (branch.parallel_step_id) {
+      if (type === first) branch.next_step_id = to;
+      else if (type === typeOf(branch.parallel_step_id)) branch.parallel_step_id = to;
+      else return wf;
+    } else if ((first === 'SPEAK' && type === 'SHOW') || (first === 'SHOW' && type === 'SPEAK')) {
+      branch.parallel_step_id = to;
+    } else {
+      branch.next_step_id = to;
+    }
     delete wf.execution_config.ui_battery_disconnected;
     return wf;
   }
@@ -415,7 +436,7 @@ function setRunsForever(step, forever, alone = false) {
   if (forever && !(step.type === 'FOLLOW_ROUTE' && alone)) step.params.open_end = true;
 }
 
-export function disconnect(workflow, { source, sourceHandle, data }) {
+export function disconnect(workflow, { source, sourceHandle, target, data }) {
   if (data?.guestEntry) {
     const wf = explicitLinks(workflow);
     const step = wf.steps.find((s) => s.step_id === source);
@@ -430,10 +451,22 @@ export function disconnect(workflow, { source, sourceHandle, data }) {
     if (!data?.lane) wf.execution_config.ui_start_disconnected = true;
     return wf;
   }
+  if (source === BATTERY) {
+    const wf = explicitLinks(workflow);
+    const branch = branchOf(wf);
+    if (!branch) return wf;
+    if (branch.parallel_step_id && target === branch.parallel_step_id) {
+      delete branch.parallel_step_id;
+    } else {
+      branch.next_step_id = branch.parallel_step_id || FLOW_END;
+      delete branch.parallel_step_id;
+      if (branch.next_step_id === FLOW_END) wf.execution_config.ui_battery_disconnected = true;
+    }
+    return wf;
+  }
   if (sourceHandle !== 'err') {
     const lane = batteryIds(workflow).includes(source) ? 'battery' : laneMap(workflow || {})[source];
     const wf = connect(workflow, { source, sourceHandle, target: END_NODE });
-    if (source === BATTERY && branchOf(wf)) wf.execution_config.ui_battery_disconnected = true;
     const step = wf.steps.find((s) => s.step_id === source);
     if (step) {
       if (sourceHandle === 'skip-feedback') delete step.params.skip_feedback_next_step_id;
@@ -491,7 +524,14 @@ export function removeStep(workflow, stepId) {
     if (p.on_error?.next_step_id) p.on_error.next_step_id = clear(p.on_error.next_step_id);
   });
   // The branch stays (the backend rejects an empty next_step_id): a removed target means END.
-  (wf.execution_config.event_branches || []).forEach((b) => { b.next_step_id = clear(b.next_step_id); });
+  (wf.execution_config.event_branches || []).forEach((branch) => {
+    if (branch.next_step_id === stepId) {
+      branch.next_step_id = branch.parallel_step_id || FLOW_END;
+      delete branch.parallel_step_id;
+    } else if (branch.parallel_step_id === stepId) {
+      delete branch.parallel_step_id;
+    }
+  });
   if (parallel) {
     // The vehicle lane starts at the first step: never let a screen or guest step become it.
     const lanes = laneMap({ ...wf, steps: wf.steps.slice(1) });

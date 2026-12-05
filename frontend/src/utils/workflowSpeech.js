@@ -5,6 +5,22 @@ export const workflowSpeechLanguage = (step, language) =>
 
 export const isGuestConversationStep = (step) => step?.type === 'GREET' || step?.type === 'COMMUNICATE';
 
+export const WORKFLOW_FACE_EXPRESSIONS = {
+  HAPPY_SMILE: { mode: 'happy', label: 'Mỉm cười' },
+  SAD: { mode: 'sad', label: 'Buồn' },
+  WELCOME: { mode: 'welcome', label: 'Chào đón' },
+  LISTENING: { mode: 'listening', label: 'Lắng nghe' },
+  LOOK_UP: { mode: 'look_up', label: 'Nhìn lên' },
+  LOOK_LEFT: { mode: 'look_left', label: 'Nhìn sang trái' },
+  LOOK_RIGHT: { mode: 'look_right', label: 'Nhìn sang phải' },
+  LOOK_AROUND: { mode: 'look_around', label: 'Nhìn quanh' },
+};
+
+export function workflowFaceMode(step) {
+  if (!['GREET', 'SPEAK'].includes(step?.type)) return null;
+  return WORKFLOW_FACE_EXPRESSIONS[step.params?.face_expression]?.mode || null;
+}
+
 export const CHARGING_FAREWELL_PREVIEW_SECONDS = 8;
 
 export const chargingFarewell = (language) => englishLanguage(language)
@@ -72,6 +88,7 @@ export function workflowStepSpeech(step, language, { preview = false } = {}) {
       const mode = p.content_id || p.screen_mode || p.screen_type;
       if (mode === 'UI_RATING' || mode === 'FEEDBACK') return feedbackSpeech(step, language);
       if (p.speech_text || p.text) return p.speech_text || p.text;
+      if (mode === 'LOW_BATTERY') return '';
       if (mode === 'UI_CONFIRMATION' || mode === 'CONFIRMATION') return requestSpeech('confirm', language);
       if (mode === 'UI_SERVICE_FORM' || mode === 'SERVICE_FORM' || mode === 'UI_WAKEUP_FORM') return requestSpeech('details', language);
       if (mode === 'UI_WAITING_STAFF' || mode === 'CALL_STAFF_WAIT') return requestSpeech('wait', language);

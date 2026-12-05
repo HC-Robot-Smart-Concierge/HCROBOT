@@ -9,6 +9,7 @@ import { LINK_UNWIRED } from '../../../../utils/workflowLinks';
 import { useLanguage } from '../../../../context/LanguageContext';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 import { workflowStepLabel } from '../../../../utils/workflowExecution';
+import { WORKFLOW_FACE_EXPRESSIONS } from '../../../../utils/workflowSpeech';
 
 const FLOW_SELECT_CLASS =
   'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs max-w-[260px]';
@@ -56,6 +57,7 @@ export const WorkflowStepBlock = ({
   const Icon = theme.icon;
   const params = step.params || {};
   const waitsForGuest = allowGuestWait && isGuestWaitingAd(step, allSteps);
+  const batteryScreen = (params.screen_mode || params.content_id || params.screen_type) === 'LOW_BATTERY';
 
   const [availableAds, setAvailableAds] = useState([]);
 
@@ -393,6 +395,15 @@ export const WorkflowStepBlock = ({
                 <option value="1.0">1.0x</option>
                 <option value="1.15">1.15x</option>
               </select>
+              <label className="flex items-center gap-2">
+                Biểu cảm
+                <select className={FLOW_SELECT_CLASS} value={params.face_expression || ''}
+                  onChange={(e) => handleFieldChange('face_expression', e.target.value)}>
+                  <option value="">Tự động</option>
+                  {Object.entries(WORKFLOW_FACE_EXPRESSIONS).map(([id, { label }]) =>
+                    <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
             </>
           )}
 
@@ -422,7 +433,21 @@ export const WorkflowStepBlock = ({
                 <option value="UI_CONFIRMATION">Xác nhận dịch vụ</option>
                 <option value="UI_WAITING_STAFF">Kết nối Lễ tân khẩn cấp</option>
                 <option value="FEEDBACK">Đánh giá mức độ hài lòng</option>
+                <option value="LOW_BATTERY">Pin yếu / hết pin</option>
               </select>
+
+              {batteryScreen && <div className="basis-full space-y-2">
+                <label className="flex flex-col gap-1">
+                  Tiêu đề màn hình
+                  <input type="text" value={params.battery_title || ''} className={FLOW_INPUT_CLASS}
+                    onChange={(e) => handleFieldChange('battery_title', e.target.value)} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  Nội dung màn hình
+                  <textarea rows={3} value={params.battery_message || ''} className={FLOW_INPUT_CLASS}
+                    onChange={(e) => handleFieldChange('battery_message', e.target.value)} />
+                </label>
+              </div>}
 
               {allowGuestWait && isGuestAdMode(params.screen_mode || params.content_id) && (
                 <label className="basis-full flex items-center gap-2 text-xs font-semibold text-stone-700">
@@ -452,14 +477,14 @@ export const WorkflowStepBlock = ({
                 </>
               )}
 
-              <span>banner</span>
+              {!batteryScreen && <><span>banner</span>
               <input
                 type="text"
                 value={params.display_banner || ''}
                 onChange={(e) => handleFieldChange('display_banner', e.target.value)}
                 placeholder="Tiêu đề banner..."
                 className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
-              />
+              /></>}
               {!waitsForGuest && <>
               <span>thời lượng</span>
               <input
@@ -477,7 +502,7 @@ export const WorkflowStepBlock = ({
               <span>giây</span>
               </>}
 
-              {(params.screen_mode === 'PROMO_VIDEO' ||
+              {(batteryScreen || params.screen_mode === 'PROMO_VIDEO' ||
                 params.screen_mode === 'PROMO_IMAGE' ||
                 params.media_type === 'VIDEO' ||
                 params.media_type === 'IMAGE' ||
@@ -487,6 +512,14 @@ export const WorkflowStepBlock = ({
                     <Film className="w-3.5 h-3.5" />
                     URL Media:
                   </span>
+                  {batteryScreen && <label className="flex items-center gap-1">
+                    Loại media
+                    <select className={FLOW_SELECT_CLASS} value={params.media_type === 'VIDEO' ? 'VIDEO' : 'IMAGE'}
+                      onChange={(e) => handleFieldChange('media_type', e.target.value)}>
+                      <option value="IMAGE">Ảnh</option>
+                      <option value="VIDEO">Video</option>
+                    </select>
+                  </label>}
                   <input
                     type="text"
                     list={`ad-media-list-show-${index}`}

@@ -1,4 +1,4 @@
-import { batteryIds, endlessRouteError, laneMembers, parallelError, parallelOf, robotIds, runsForever } from './workflowLanes';
+import { batteryIds, batteryJoinError, endlessRouteError, LANE_TYPES, laneMembers, parallelError, parallelOf, robotIds, runsForever } from './workflowLanes';
 import { hasAdGuestSequence, isGuestWaitingAd } from './workflowFlow';
 
 export const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -18,6 +18,10 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
   }
   if (!['SCREEN', 'ROBOT'].includes(config.execution_mode)) return 'Chọn chế độ thực thi hợp lệ.';
   if (config.execution_mode === 'ROBOT') {
+    if (!forSave) {
+      const joinError = batteryJoinError(workflow);
+      if (joinError) return joinError;
+    }
     // Parallel workflow: only the vehicle lane has to be drivable; the other lanes run on the screen.
     const parallel = parallelOf(workflow);
     const laneError = parallelError(workflow, { forSave });
@@ -30,7 +34,10 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
     if (!forSave && [...battery].some((id) => driving.has(id))) return 'Nhánh pin yếu không được dùng chung bước với Làn Xe.';
     const driveIds = lanes ? new Set([...lanes.robot, ...battery]) : null;
     const driven = (workflow.steps || []).filter((s) => !driveIds || driveIds.has(s.step_id));
-    if (driven.some((s) => !['MOVE', 'FOLLOW_ROUTE', 'WAIT'].includes(s.type))) return 'Xe thật hiện hỗ trợ Di chuyển, Đi theo tuyến và Chờ. Các bước giao tiếp dùng chế độ màn hình.';
+    if (driven.some((s) => !(battery.has(s.step_id) && !driving.has(s.step_id)
+      ? LANE_TYPES.battery : LANE_TYPES.robot).has(s.type))) {
+      return 'Xe thật hiện hỗ trợ Di chuyển, Đi theo tuyến và Chờ. Đặt bước giao tiếp ở làn màn hình, hoặc nối SPEAK và SHOW vào nhánh pin yếu.';
+    }
     if (driven.some((s) => s.type === 'MOVE' && !isChargerMove(s) && !s.params?.map_id)) return 'Bước MOVE cần gắn map. Hãy dùng bước Đi theo tuyến với tuyến lưu từ Physical Map.';
   }
   if (config.execution_mode === 'SCREEN') {

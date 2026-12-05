@@ -5,6 +5,7 @@ import { AudioWave } from '../../../../components/robot/AudioWave';
 import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
 import { KioskDisplayPreview } from './KioskDisplayPreview';
 import { isGuestWaitingAd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
+import { workflowFaceMode } from '../../../../utils/workflowSpeech';
 
 export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
   if (!isOpen || !workflow) return null;
@@ -152,7 +153,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
       return 'welcome';
     }
     if (activeStep.type === 'COMMUNICATE') return 'listening';
-    if (activeStep.type === 'SPEAK') return 'speaking';
+    if (activeStep.type === 'SPEAK') return workflowFaceMode(activeStep) || 'speaking';
     if (activeStep.type === 'LISTEN') return 'listening';
     if (activeStep.type === 'RECOMMEND') return 'processing';
     return 'welcome';

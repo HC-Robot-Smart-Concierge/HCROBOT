@@ -4,7 +4,7 @@ import '@xyflow/react/dist/style.css';
 import {
   BATTERY, ESCORT, GUEST_EVENT, setBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
 } from '../../../../../utils/workflowGraph';
-import { laneIssues, parallelOf, runsForever } from '../../../../../utils/workflowLanes';
+import { LANE_TYPES, laneIssues, parallelOf, runsForever } from '../../../../../utils/workflowLanes';
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
 import { BATTERY_COLOR, ERROR_COLOR, GUEST_COLOR, NODE_TYPES, OK_COLOR, SCREEN_COLOR } from './WorkflowCanvasNodes';
 import { NodePalette, createChargerStep, createStep } from './NodePalette';
@@ -12,7 +12,6 @@ import { Plus, LayoutGrid } from 'lucide-react';
 import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
 import { useLanguage } from '../../../../../context/LanguageContext';
 
-const ROBOT_TYPES = new Set(['MOVE', 'FOLLOW_ROUTE', 'WAIT']);
 const LANE_COLORS = { screen: SCREEN_COLOR, guest: GUEST_COLOR, battery: BATTERY_COLOR };
 
 /** The wire back to the ads runs below the nodes instead of behind them. */
@@ -70,7 +69,9 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       }
       if (node.type !== 'step') return { ...node, draggable: false, selectable: false };
       const issues = guestDemo ? [] : [...stepSetup(node.data.step, routes).issues, ...(parallelIssues[node.id] || [])];
-      if (robotMode && !isParallel && !ROBOT_TYPES.has(node.data.step.type)) issues.push('Bước màn hình: kéo dây từ Trigger để chạy ở nhánh song song.');
+      if (robotMode && !isParallel && node.data.lane !== 'battery' && !LANE_TYPES.robot.has(node.data.step.type)) {
+        issues.push('Bước màn hình: nối vào làn màn hình hoặc nhánh pin yếu.');
+      }
       const { params = {} } = node.data.step;
       const forever = endless && !node.data.lane?.match(/screen|guest|battery/) && (params.repeat_forever === true || params.open_end === true);
       return { ...node, data: { ...node.data, issues, forever } };

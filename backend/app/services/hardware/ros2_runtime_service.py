@@ -107,9 +107,24 @@ class Ros2RuntimeService:
             *args,
         ]
 
-    def _spawn(self, script_name: str, *args: str, log_prefix: str, env: Optional[dict] = None) -> int:
+    @staticmethod
+    def _startup_log_tail(path: Path) -> str:
+        try:
+            with path.open("rb") as log:
+                size = log.seek(0, os.SEEK_END)
+                log.seek(max(0, size - 4096))
+                data = log.read()
+        except OSError:
+            return ""
+        encoding = "utf-16-le" if b"\0" in data else "utf-8-sig"
+        return data.decode(encoding, errors="replace").strip("\ufeff\r\n \t")[-800:]
+
+    def _spawn(
+        self, script_name: str, *args: str, log_prefix: str,
+        env: Optional[dict] = None, startup_check_sec: float = 0,
+    ) -> int:
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         stdout_path = self.runtime_dir / f"{log_prefix}-{timestamp}.out.log"
         stderr_path = self.runtime_dir / f"{log_prefix}-{timestamp}.err.log"
         command = self._wsl_command(script_name, *args, env=env)
@@ -119,7 +134,7 @@ class Ros2RuntimeService:
             stdout_handle = open(stdout_path, "a", encoding="utf-8")
             stderr_handle = open(stderr_path, "a", encoding="utf-8")
             try:
-                self._launcher = subprocess.Popen(
+                launcher = subprocess.Popen(
                     command,
                     cwd=str(self.project_root),
                     stdin=subprocess.DEVNULL,
@@ -133,7 +148,25 @@ class Ros2RuntimeService:
                 stdout_handle.close()
                 stderr_handle.close()
 
-        return int(self._launcher.pid)
+            if startup_check_sec:
+                try:
+                    exit_code = launcher.wait(timeout=startup_check_sec)
+                except subprocess.TimeoutExpired:
+                    pass
+                else:
+                    details = "\n".join(filter(None, (
+                        self._startup_log_tail(stderr_path), self._startup_log_tail(stdout_path),
+                    )))
+                    if "E_ACCESSDENIED" in details:
+                        raise Ros2RuntimeError(
+                            "Windows từ chối mở Ubuntu WSL (E_ACCESSDENIED). "
+                            "Hãy chạy backend từ phiên Windows đã cài Ubuntu-24.04 rồi thử lại."
+                        )
+                    suffix = f" {details}" if details else ""
+                    raise Ros2RuntimeError(f"Tiến trình quét map đã thoát khi khởi động (mã {exit_code}).{suffix}")
+            self._launcher = launcher
+
+        return int(launcher.pid)
 
     def start_mapping(self) -> dict:
         pid = self._spawn("start_wsl_slam.sh", log_prefix="foxglove-mapping-web")
@@ -167,7 +200,7 @@ class Ros2RuntimeService:
         env = {"EXPLORE": "1", "EXPLORE_SAVE": safe_name}
         if os.getenv("PI5_IP"):
             env["PI5_IP"] = os.environ["PI5_IP"]
-        pid = self._spawn("start_wsl_slam.sh", log_prefix="explore-web", env=env)
+        pid = self._spawn("start_wsl_slam.sh", log_prefix="explore-web", env=env, startup_check_sec=1.5)
         if self._launcher is not None:
             self._explore_launch = (self._launcher, time.monotonic())
         self._last_mode = "EXPLORING"

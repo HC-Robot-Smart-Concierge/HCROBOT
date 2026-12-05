@@ -2,11 +2,11 @@
 
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_serializer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,12 +46,33 @@ class HumanSupportSessionItem(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @field_serializer("call_started_at", "call_ended_at", "created_at", "updated_at")
+    def serialize_utc_timestamp(self, value: Optional[datetime]) -> Optional[str]:
+        if value is None:
+            return None
+        utc_dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        return utc_dt.isoformat().replace("+00:00", "Z")
 
-def _parse_iso_naive(raw: Optional[str]) -> Optional[datetime]:
+
+def _parse_iso_naive(raw: Optional[str], *, end_of_day: bool = False) -> Optional[datetime]:
     if not raw:
         return None
     try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00")).replace(tzinfo=None)
+        clean = raw.strip()
+        # Date-only filter (YYYY-MM-DD): interpret in the server PC's local timezone and convert to UTC.
+        if len(clean) == 10 and clean[4] == "-" and clean[7] == "-":
+            local_tz = datetime.now().astimezone().tzinfo
+            y, m, d = (int(part) for part in clean.split("-"))
+            local_dt = (
+                datetime(y, m, d, 23, 59, 59, 999999, tzinfo=local_tz)
+                if end_of_day
+                else datetime(y, m, d, 0, 0, 0, 0, tzinfo=local_tz)
+            )
+            return local_dt.astimezone(timezone.utc).replace(tzinfo=None)
+        parsed = datetime.fromisoformat(clean.replace("Z", "+00:00"))
+        if parsed.tzinfo is not None:
+            return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed
     except Exception:
         return None
 
@@ -133,7 +154,7 @@ async def get_video_calls_metrics(
     start_dt = _parse_iso_naive(start_date)
     if start_dt:
         stmt = stmt.where(HumanSupportSession.created_at >= start_dt)
-    end_dt = _parse_iso_naive(end_date)
+    end_dt = _parse_iso_naive(end_date, end_of_day=True)
     if end_dt:
         stmt = stmt.where(HumanSupportSession.created_at <= end_dt)
 

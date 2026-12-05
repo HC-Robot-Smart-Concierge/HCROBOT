@@ -12,7 +12,6 @@ import {
   Minimize2,
   AlertCircle,
   Languages,
-  Sparkles,
 } from 'lucide-react';
 import { uploadCallRecording, getCallSignalingWsUrl } from '../../services/conciergeApi';
 import { quickTranslateText, synthesizeSpeech, transcribeCallAudio } from '../../services/aiApi';
@@ -23,6 +22,9 @@ import {
   advanceExpectedSeqOnFailure,
   calculateFrameRms,
   encodeWavBlobFromFloat32,
+  encodePcm16Base64,
+  decodePcm16Base64,
+  shouldUploadCallRecording,
   normalizeLanguageCode,
 } from './videoCallTranslationHelpers';
 
@@ -110,6 +112,7 @@ export const MessengerVideoCallModal = ({
   const [remoteFallbackFrame, setRemoteFallbackFrame] = useState('');
   const [hasRemoteVideoFrame, setHasRemoteVideoFrame] = useState(false);
   const [peerHasWebRtcVideo, setPeerHasWebRtcVideo] = useState(false);
+  const [peerHasWebRtcAudio, setPeerHasWebRtcAudio] = useState(false);
 
   // Live Subtitle & Auto-Translation State (EN ⇄ VI)
   const isInitialGuestVi =
@@ -126,11 +129,7 @@ export const MessengerVideoCallModal = ({
   const [interimText, setInterimText] = useState('');
   const [peerInterim, setPeerInterim] = useState(null);
   const [callTranscripts, setCallTranscripts] = useState([]);
-  const [showTranslateSettings, setShowTranslateSettings] = useState(false);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
-  const [showTestPanel, setShowTestPanel] = useState(false);
-  const [testCustomText, setTestCustomText] = useState('');
-  const [isTestTranslating, setIsTestTranslating] = useState(false);
 
   // References
   const localVideoRef = useRef(null);
@@ -144,8 +143,15 @@ export const MessengerVideoCallModal = ({
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
   const recordingResourcesRef = useRef(null);
+  const recordingDurationRef = useRef(0);
+  const recordingSessionIdRef = useRef(null);
+  const recordingUploadedForSessionRef = useRef(null);
   const remoteFallbackImageRef = useRef(null);
   const callStartTimeRef = useRef(null);
+  const autoMutedByBrowserRef = useRef(false);
+  const hasWebRtcRemoteAudioRef = useRef(false);
+  const wsAudioRelayRef = useRef(null);
+  const wsAudioNextPlayTimeRef = useRef(0);
   const lastWebSpeechResultAtRef = useRef(0);
   const timerIntervalRef = useRef(null);
   const iceCandidatesQueueRef = useRef([]);
@@ -168,6 +174,7 @@ export const MessengerVideoCallModal = ({
   const peerInterimTimerRef = useRef(null);
   const interpreterAudioRef = useRef(null);
   const playInterpreterAudioRef = useRef(null);
+  const playWsAudioFallbackChunkRef = useRef(null);
   const activeGuestLanguageRef = useRef(isInitialGuestVi ? 'Tiếng Việt' : 'English');
   const translateModeRef = useRef(initialTranslateMode);
   const inputLangModeRef = useRef('auto');
@@ -357,13 +364,14 @@ export const MessengerVideoCallModal = ({
         if (recordingResourcesRef.current.drawInterval) {
           clearInterval(recordingResourcesRef.current.drawInterval);
         }
-        if (recordingResourcesRef.current.audioCtx && recordingResourcesRef.current.audioCtx.state !== 'closed') {
+        if (recordingResourcesRef.current.ownsAudioCtx && recordingResourcesRef.current.audioCtx && recordingResourcesRef.current.audioCtx.state !== 'closed') {
           recordingResourcesRef.current.audioCtx.close().catch(() => {});
         }
         recordingResourcesRef.current = null;
       }
 
       recordedChunksRef.current = [];
+      recordingSessionIdRef.current = sessionId;
       const canvas = document.createElement('canvas');
       canvas.width = 1280;
       canvas.height = 720;
@@ -414,9 +422,11 @@ export const MessengerVideoCallModal = ({
       drawFrame();
       const drawInterval = setInterval(drawFrame, 40);
 
-      // Mix âm thanh 2 chiều (Micro Lễ tân + Audio Khách) vào 1 Audio track
+      // Mix âm thanh 2 chiều (Micro Lễ tân + Audio Khách + Audio Fallback WS) vào 1 Audio track
+      const sharedCtx = getOrCreateAudioContext();
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const audioCtx = AudioCtx ? new AudioCtx() : null;
+      const ownsAudioCtx = !sharedCtx;
+      const audioCtx = sharedCtx || (AudioCtx ? new AudioCtx() : null);
       let mixedAudioTracks = [];
       const connectedTrackIds = new Set();
       let audioDest = null;
@@ -490,6 +500,8 @@ export const MessengerVideoCallModal = ({
       recordingResourcesRef.current = {
         drawInterval,
         audioCtx,
+        ownsAudioCtx,
+        audioDest,
         compositeStream,
         attachAudioTracks,
       };
@@ -503,10 +515,16 @@ export const MessengerVideoCallModal = ({
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
 
     const recorder = mediaRecorderRef.current;
-    const durationSec = recordingDuration;
+    mediaRecorderRef.current = null;
+    const targetSession = recordingSessionIdRef.current || sessionId;
+    recordingSessionIdRef.current = null;
+    const durationSec = recordingDurationRef.current;
     const startedAt = callStartTimeRef.current;
+    callStartTimeRef.current = null;
+    recordingDurationRef.current = 0;
     const endedAt = new Date().toISOString();
     const transcripts = callTranscriptsRef.current ? [...callTranscriptsRef.current] : [];
+    setIsRecording(false);
 
     const cleanupRecordingResources = () => {
       if (recordingResourcesRef.current) {
@@ -518,7 +536,7 @@ export const MessengerVideoCallModal = ({
             try { t.stop(); } catch {}
           });
         }
-        if (recordingResourcesRef.current.audioCtx && recordingResourcesRef.current.audioCtx.state !== 'closed') {
+        if (recordingResourcesRef.current.ownsAudioCtx && recordingResourcesRef.current.audioCtx && recordingResourcesRef.current.audioCtx.state !== 'closed') {
           recordingResourcesRef.current.audioCtx.close().catch(() => {});
         }
         recordingResourcesRef.current = null;
@@ -526,21 +544,33 @@ export const MessengerVideoCallModal = ({
     };
 
     const finalizeAndSend = () => {
+      const chunksSnapshot = recordedChunksRef.current ? [...recordedChunksRef.current] : [];
+      recordedChunksRef.current = [];
       cleanupRecordingResources();
-      if (role === 'staff' && recordedChunksRef.current && recordedChunksRef.current.length > 0) {
-        const mime = recorder?.mimeType || 'video/webm';
-        const blob = new Blob(recordedChunksRef.current, { type: mime });
-        uploadCallRecording(sessionId, blob, durationSec, startedAt, endedAt, transcripts)
-          .then((uploadRes) => {
-            console.log('[VideoCall] Background recording upload accepted (HTTP 202):', uploadRes);
-            if (typeof onCallEnded === 'function') {
-              onCallEnded(uploadRes);
-            }
-          })
-          .catch((upErr) => {
-            console.warn('[VideoCall] Background upload notice:', upErr?.message || upErr);
-          });
+
+      if (
+        !shouldUploadCallRecording({
+          role,
+          chunksCount: chunksSnapshot.length,
+          targetSessionId: targetSession,
+          lastUploadedSessionId: recordingUploadedForSessionRef.current,
+        })
+      ) {
+        return;
       }
+
+      recordingUploadedForSessionRef.current = targetSession;
+      const mime = recorder?.mimeType || 'video/webm';
+      const blob = new Blob(chunksSnapshot, { type: mime });
+      uploadCallRecording(targetSession, blob, durationSec, startedAt, endedAt, transcripts)
+        .then((uploadRes) => {
+          if (typeof onCallEnded === 'function') {
+            onCallEnded(uploadRes);
+          }
+        })
+        .catch((upErr) => {
+          console.warn('[VideoCall] Background upload notice:', upErr?.message || upErr);
+        });
     };
 
     if (recorder && recorder.state !== 'inactive') {
@@ -604,10 +634,52 @@ export const MessengerVideoCallModal = ({
         }).catch(() => {});
       } catch (e) {}
     }
+    if (recordingResourcesRef.current?.audioCtx && recordingResourcesRef.current.audioCtx.state === 'suspended') {
+      recordingResourcesRef.current.audioCtx.resume().catch(() => {});
+    }
     if (remoteVideoRef.current) {
+      if (autoMutedByBrowserRef.current) {
+        autoMutedByBrowserRef.current = false;
+        isSpeakerMutedRef.current = false;
+        setIsSpeakerMuted(false);
+        setIsAudioBlocked(false);
+      }
       remoteVideoRef.current.muted = isSpeakerMutedRef.current;
       remoteVideoRef.current.play().catch(() => {});
     }
+  }, [getOrCreateAudioContext]);
+
+  const playWsAudioFallbackChunk = useCallback((pcm16Base64, sampleRate = 16000) => {
+    if (!pcm16Base64 || isSpeakerMutedRef.current || hasWebRtcRemoteAudioRef.current) return;
+    const samples = decodePcm16Base64(pcm16Base64);
+    if (!samples.length) return;
+    const ctx = getOrCreateAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {
+        setIsAudioBlocked(true);
+      });
+      if (ctx.state === 'suspended') {
+        setIsAudioBlocked(true);
+        return;
+      }
+    }
+    try {
+      const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+      buffer.getChannelData(0).set(samples);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+      if (recordingResourcesRef.current?.audioDest && recordingResourcesRef.current?.audioCtx === ctx) {
+        try {
+          src.connect(recordingResourcesRef.current.audioDest);
+        } catch {}
+      }
+      const now = ctx.currentTime;
+      const startAt = Math.max(now + 0.02, wsAudioNextPlayTimeRef.current);
+      src.start(startAt);
+      wsAudioNextPlayTimeRef.current = startAt + buffer.duration;
+    } catch {}
   }, [getOrCreateAudioContext]);
 
   // Hàng đợi phát âm thanh thông dịch AI tuần tự cho cả hai bên (Robot Kiosk & Staff)
@@ -751,6 +823,11 @@ export const MessengerVideoCallModal = ({
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
           source.connect(ctx.destination);
+          if (recordingResourcesRef.current?.audioDest && recordingResourcesRef.current?.audioCtx === ctx) {
+            try {
+              source.connect(recordingResourcesRef.current.audioDest);
+            } catch {}
+          }
           source.onended = () => handleAudioFinished('PLAY_ENDED');
           activeAudioSourceRef.current = source;
           markPlaybackStarted(audioBuffer.duration || 4.0, 'web_audio');
@@ -859,6 +936,10 @@ export const MessengerVideoCallModal = ({
     playInterpreterAudioRef.current = playInterpreterAudio;
   }, [playInterpreterAudio]);
 
+  useEffect(() => {
+    playWsAudioFallbackChunkRef.current = playWsAudioFallbackChunk;
+  }, [playWsAudioFallbackChunk]);
+
   // 5. Kết nối WebSocket Signaling & RTCPeerConnection
   const setupWebRTC = useCallback(async () => {
     try {
@@ -897,13 +978,16 @@ export const MessengerVideoCallModal = ({
 
         if (remoteVideoRef.current) {
           remoteVideoRef.current.srcObject = remoteStreamRef.current;
+          remoteVideoRef.current.muted = isSpeakerMutedRef.current;
           const playPromise = remoteVideoRef.current.play();
           if (playPromise !== undefined) {
             playPromise.catch((e) => {
               if (e.name !== 'AbortError' && e.name === 'NotAllowedError' && remoteVideoRef.current) {
+                autoMutedByBrowserRef.current = true;
                 remoteVideoRef.current.muted = true;
                 isSpeakerMutedRef.current = true;
                 setIsSpeakerMuted(true);
+                setIsAudioBlocked(true);
                 remoteVideoRef.current.play().catch(() => {});
               }
             });
@@ -911,6 +995,9 @@ export const MessengerVideoCallModal = ({
         }
         setCallStatus('connected');
         callStatusRef.current = 'connected';
+        if (event.track.kind === 'audio') {
+          markRemoteWebRtcReadyIfConnected();
+        }
         if (role === 'staff') {
           if (!mediaRecorderRef.current && remoteStreamRef.current) {
             startRecording(remoteStreamRef.current);
@@ -1317,9 +1404,17 @@ export const MessengerVideoCallModal = ({
               }
               remoteFallbackImageRef.current.src = data.frame;
             }
+          } else if (data.type === 'audio_chunk') {
+            if (data.senderRole !== role && data.pcm16Base64 && playWsAudioFallbackChunkRef.current) {
+              playWsAudioFallbackChunkRef.current(data.pcm16Base64, data.sampleRate || 16000);
+            }
           } else if (data.type === 'webrtc_video_ready') {
             if (data.senderRole !== role) {
               setPeerHasWebRtcVideo(true);
+            }
+          } else if (data.type === 'webrtc_audio_ready') {
+            if (data.senderRole !== role) {
+              setPeerHasWebRtcAudio(true);
             }
           } else if (data.type === 'translate_mode_change' || data.type === 'translate_mode_sync') {
             if (data.mode) {
@@ -1382,8 +1477,18 @@ export const MessengerVideoCallModal = ({
       isEndingRef.current = false;
       isMicMutedRef.current = false;
       isSpeakerMutedRef.current = false;
+      autoMutedByBrowserRef.current = false;
+      hasWebRtcRemoteAudioRef.current = false;
+      mediaRecorderRef.current = null;
+      recordedChunksRef.current = [];
+      callStartTimeRef.current = null;
+      recordingDurationRef.current = 0;
+      recordingSessionIdRef.current = null;
+      recordingUploadedForSessionRef.current = null;
+      wsAudioNextPlayTimeRef.current = 0;
       setIsMicMuted(false);
       setIsSpeakerMuted(false);
+      setIsRecording(false);
       setCallStatus('calling');
       callStatusRef.current = 'calling';
       setRecordingDuration(0);
@@ -1392,6 +1497,7 @@ export const MessengerVideoCallModal = ({
       setRemoteFallbackFrame('');
       setHasRemoteVideoFrame(false);
       setPeerHasWebRtcVideo(false);
+      setPeerHasWebRtcAudio(false);
       setActiveSubtitle(null);
       setInterimText('');
       setPeerInterim(null);
@@ -1408,6 +1514,14 @@ export const MessengerVideoCallModal = ({
     }
 
     return () => {
+      if (
+        role === 'staff' &&
+        !isEndingRef.current &&
+        (mediaRecorderRef.current || (recordedChunksRef.current && recordedChunksRef.current.length > 0))
+      ) {
+        isEndingRef.current = true;
+        stopRecordingAndUpload();
+      }
       cleanUpResources();
     };
   }, [isOpen, sessionId, role]);
@@ -1419,14 +1533,18 @@ export const MessengerVideoCallModal = ({
       if (!callStartTimeRef.current) {
         callStartTimeRef.current = new Date().toISOString();
       }
+      if (role === 'staff' && !mediaRecorderRef.current && !isEndingRef.current) {
+        startRecording(remoteStreamRef.current);
+      }
       callTimer = setInterval(() => {
-        setRecordingDuration((prev) => prev + 1);
+        recordingDurationRef.current += 1;
+        setRecordingDuration(recordingDurationRef.current);
       }, 1000);
     }
     return () => {
       if (callTimer) clearInterval(callTimer);
     };
-  }, [callStatus]);
+  }, [callStatus, role]);
 
   // Đồng bộ lại srcObject khi DOM video mount/re-render và kích hoạt relay video qua WS nếu P2P WebRTC chưa lên hình
   useEffect(() => {
@@ -1445,7 +1563,8 @@ export const MessengerVideoCallModal = ({
     const pcState = pcRef.current?.connectionState;
     const iceState = pcRef.current?.iceConnectionState;
     const isIceReady = pcState === 'connected' || iceState === 'connected' || iceState === 'completed';
-    if (isIceReady && remoteVideoRef.current && remoteVideoRef.current.videoWidth > 0) {
+    if (!isIceReady) return;
+    if (remoteVideoRef.current && remoteVideoRef.current.videoWidth > 0) {
       setHasRemoteVideoFrame(true);
       setRemoteFallbackFrame('');
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -1455,7 +1574,83 @@ export const MessengerVideoCallModal = ({
         }));
       }
     }
+    const liveRemoteAudio = remoteStreamRef.current?.getAudioTracks?.().some((t) => t.readyState === 'live' && !t.muted);
+    if (liveRemoteAudio && !hasWebRtcRemoteAudioRef.current) {
+      hasWebRtcRemoteAudioRef.current = true;
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({
+          type: 'webrtc_audio_ready',
+          senderRole: role,
+        }));
+      }
+    }
   }, [role]);
+
+  // WebSocket PCM16 audio relay fallback when WebRTC P2P audio is unavailable (symmetric with video_frame fallback)
+  useEffect(() => {
+    if (!isOpen || callStatus !== 'connected' || peerHasWebRtcAudio) return undefined;
+    const stream = localStreamRef.current;
+    if (!stream || stream.getAudioTracks().length === 0) return undefined;
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return undefined;
+
+    let ctx;
+    let source;
+    let processor;
+    let sinkGain;
+    let stopped = false;
+
+    try {
+      ctx = new AudioCtx({ sampleRate: 16000 });
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      source = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+      processor = ctx.createScriptProcessor(4096, 1, 1);
+      sinkGain = ctx.createGain();
+      sinkGain.gain.value = 0;
+
+      processor.onaudioprocess = (event) => {
+        if (stopped || isEndingRef.current || isMicMutedRef.current) return;
+        const ws = wsRef.current;
+        if (!ws || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 120000) return;
+        const input = event.inputBuffer.getChannelData(0);
+        if (calculateFrameRms(input) < 0.004) return;
+        const pcm16Base64 = encodePcm16Base64(input);
+        if (!pcm16Base64) return;
+        try {
+          ws.send(JSON.stringify({
+            type: 'audio_chunk',
+            senderRole: role,
+            sampleRate: ctx.sampleRate || 16000,
+            pcm16Base64,
+          }));
+        } catch {}
+      };
+
+      source.connect(processor);
+      processor.connect(sinkGain);
+      sinkGain.connect(ctx.destination);
+      wsAudioRelayRef.current = { ctx, source, processor, sinkGain };
+    } catch {
+      // Ignore if browser rejects secondary AudioContext
+    }
+
+    return () => {
+      stopped = true;
+      try {
+        if (processor) {
+          processor.onaudioprocess = null;
+          processor.disconnect();
+        }
+      } catch {}
+      try { if (source) source.disconnect(); } catch {}
+      try { if (sinkGain) sinkGain.disconnect(); } catch {}
+      try {
+        if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {});
+      } catch {}
+      wsAudioRelayRef.current = null;
+    };
+  }, [isOpen, callStatus, peerHasWebRtcAudio, role]);
 
   useEffect(() => {
     if (!isOpen || callStatus !== 'connected' || peerHasWebRtcVideo) return;
@@ -2396,98 +2591,6 @@ export const MessengerVideoCallModal = ({
     handleProcessSpokenTextRef.current = handleProcessSpokenText;
   }, [handleProcessSpokenText]);
 
-  // Giả lập câu nói của Khách (English hoặc Tiếng Việt) để kiểm tra âm thanh TTS & phụ đề
-  const handleSimulateGuestSpeech = async (text) => {
-    if (!text || !text.trim() || isTestTranslating) return;
-    try {
-      setIsTestTranslating(true);
-      setInterimText('');
-      const clean = text.trim();
-      const res = await quickTranslateText({
-        text: clean,
-        sourceLang: 'auto',
-        targetLang: 'vi',
-        sessionId: sessionId,
-        senderRole: 'guest',
-        withAudio: true,
-      });
-
-      const utteranceId = `sim_guest_${Date.now()}`;
-      const payload = {
-        type: 'live_subtitle',
-        senderRole: 'guest',
-        utteranceId,
-        seq: ++guestTtsSeqRef.current,
-        originalText: clean,
-        translatedText: res.translated_text || clean,
-        needsTranslation: Boolean(res.needs_translation),
-        sourceLang: res.source_lang || 'en',
-        targetLang: 'vi',
-        audioBase64: res.audio_base64 || null,
-        timestamp: Date.now(),
-      };
-
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify(payload));
-      }
-      displaySubtitleLocally(payload);
-
-      if (payload.needsTranslation && payload.audioBase64 && playInterpreterAudioRef.current) {
-        playInterpreterAudioRef.current(payload.audioBase64, payload.translatedText, { utteranceId });
-      }
-    } catch (err) {
-      console.warn('[VideoCall Flow] Simulate guest speech error:', err);
-    } finally {
-      setIsTestTranslating(false);
-    }
-  };
-
-  // Giả lập câu nói của Nhân viên (Tiếng Việt -> Dịch sang Tiếng Anh cho Khách) để kiểm tra giọng đọc Jenny
-  const handleSimulateStaffSpeech = async (text) => {
-    if (!text || !text.trim() || isTestTranslating) return;
-    try {
-      setIsTestTranslating(true);
-      setInterimText('');
-      const clean = text.trim();
-      const res = await quickTranslateText({
-        text: clean,
-        sourceLang: 'auto',
-        targetLang: 'en',
-        sessionId: sessionId,
-        senderRole: 'staff',
-        withAudio: true,
-      });
-
-      const utteranceId = `sim_staff_${Date.now()}`;
-      const payload = {
-        type: 'live_subtitle',
-        senderRole: 'staff',
-        utteranceId,
-        seq: ++staffTtsSeqRef.current,
-        originalText: clean,
-        translatedText: res.translated_text || clean,
-        needsTranslation: Boolean(res.needs_translation),
-        sourceLang: res.source_lang || 'vi',
-        targetLang: 'en',
-        audioBase64: res.audio_base64 || null,
-        timestamp: Date.now(),
-      };
-
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify(payload));
-      }
-      displaySubtitleLocally(payload);
-
-      if (payload.needsTranslation && payload.audioBase64 && playInterpreterAudioRef.current) {
-        playInterpreterAudioRef.current(payload.audioBase64, payload.translatedText, { utteranceId });
-      }
-    } catch (err) {
-      console.warn('[VideoCall Flow] Simulate staff speech error:', err);
-    } finally {
-      setIsTestTranslating(false);
-    }
-  };
-
   const displaySubtitleLocally = (payload) => {
     const transcriptItem = {
       speaker: payload.senderRole === 'staff' ? 'Staff' : 'Guest',
@@ -2521,7 +2624,6 @@ export const MessengerVideoCallModal = ({
     const targetLang = newLang || (newMode === 'auto' ? 'English' : 'Tiếng Việt');
     setActiveGuestLanguage(targetLang);
     activeGuestLanguageRef.current = targetLang;
-    setShowTranslateSettings(false);
 
     if (newMode === 'bypass') {
       setActiveSubtitle(null);
@@ -2799,85 +2901,6 @@ export const MessengerVideoCallModal = ({
                   : 'Nhấn để bật âm thanh loa'}
               </span>
             </button>
-          </div>
-        )}
-
-        {/* INTERACTIVE LIVE TRANSLATION & TTS TEST BAR */}
-        {callStatus === 'connected' && showTestPanel && (
-          <div className="absolute top-14 sm:top-16 left-3 right-3 sm:left-6 sm:right-6 z-30 bg-[#202124]/95 backdrop-blur-md border border-white/10 rounded-2xl p-3 sm:p-4 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                <Sparkles className="w-4 h-4 text-amber-400" />
-                <span>Bảng Thử Nghiệm Nhanh Phiên Dịch AI & Giọng Đọc TTS Loa Kiosk</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowTestPanel(false)}
-                className="text-[11px] text-stone-400 hover:text-stone-200 px-2 py-0.5 rounded-full hover:bg-white/10 cursor-pointer"
-              >
-                ✕ Đóng
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-2.5">
-              <button
-                type="button"
-                disabled={isTestTranslating}
-                onClick={() => handleSimulateGuestSpeech("Where is the swimming pool?")}
-                className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#3c4043] hover:bg-[#474a4d] text-stone-200 border border-white/10 text-[11px] font-medium transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-              >
-                <span>Khách: "Where is the swimming pool?"</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isTestTranslating}
-                onClick={() => handleSimulateStaffSpeech("Bể bơi nằm ở tầng 3 thưa quý khách")}
-                className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#3c4043] hover:bg-[#474a4d] text-stone-200 border border-white/10 text-[11px] font-medium transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-              >
-                <span>Staff: "Bể bơi nằm ở tầng 3 thưa quý khách"</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isTestTranslating}
-                onClick={() => handleSimulateGuestSpeech("Cho tôi hỏi nhà hàng mở cửa lúc mấy giờ?")}
-                className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#3c4043] hover:bg-[#474a4d] text-stone-200 border border-white/10 text-[11px] font-medium transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-              >
-                <span>Khách: "Nhà hàng mở cửa lúc mấy giờ?"</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={testCustomText}
-                onChange={(e) => setTestCustomText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && testCustomText.trim()) {
-                    handleSimulateGuestSpeech(testCustomText.trim());
-                  }
-                }}
-                placeholder="Nhập câu bất kỳ để test thông dịch & giọng đọc Edge Neural..."
-                className="flex-1 bg-[#141414] border border-white/15 rounded-full px-4 py-1.5 text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-amber-400"
-              />
-              <button
-                type="button"
-                disabled={!testCustomText.trim() || isTestTranslating}
-                onClick={() => handleSimulateGuestSpeech(testCustomText.trim())}
-                className="px-3.5 py-1.5 rounded-full bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center gap-1 transition-all disabled:opacity-50 cursor-pointer"
-              >
-                <span>Khách nói</span>
-              </button>
-              <button
-                type="button"
-                disabled={!testCustomText.trim() || isTestTranslating}
-                onClick={() => handleSimulateStaffSpeech(testCustomText.trim())}
-                className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 transition-all disabled:opacity-50 cursor-pointer"
-              >
-                <span>Staff nói</span>
-              </button>
-            </div>
           </div>
         )}
 

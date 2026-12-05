@@ -271,3 +271,57 @@ export function encodeWavBlobFromFloat32(chunks, sampleRate = 16000) {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
+/**
+ * Encode Float32 PCM samples (-1..1) into compact Int16 base64 for WebSocket audio fallback.
+ */
+export function encodePcm16Base64(float32Array) {
+  if (!float32Array || float32Array.length === 0) return '';
+  const bytes = new Uint8Array(float32Array.length * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < float32Array.length; i += 1) {
+    const s = Math.max(-1, Math.min(1, float32Array[i]));
+    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Decode Int16 base64 audio payload back to Float32Array (-1..1) for Web Audio playback.
+ */
+export function decodePcm16Base64(base64) {
+  if (!base64 || typeof base64 !== 'string') return new Float32Array(0);
+  const binary = atob(base64);
+  const sampleCount = Math.floor(binary.length / 2);
+  if (sampleCount === 0) return new Float32Array(0);
+  const bytes = new Uint8Array(sampleCount * 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const view = new DataView(bytes.buffer);
+  const out = new Float32Array(sampleCount);
+  for (let i = 0; i < sampleCount; i += 1) {
+    out[i] = view.getInt16(i * 2, true) / 0x8000;
+  }
+  return out;
+}
+
+/**
+ * Prevents duplicate uploads or re-uploading stale chunks from a prior call session.
+ */
+export function shouldUploadCallRecording({
+  role,
+  chunksCount = 0,
+  targetSessionId = null,
+  lastUploadedSessionId = null,
+}) {
+  if (role !== 'staff') return false;
+  if (!Number.isFinite(chunksCount) || chunksCount <= 0) return false;
+  if (!targetSessionId || targetSessionId === lastUploadedSessionId) return false;
+  return true;
+}
+

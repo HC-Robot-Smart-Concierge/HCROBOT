@@ -323,6 +323,8 @@ async def upload_call_recording(
     with open(temp_path, "wb") as f:
         f.write(file_bytes)
 
+    server_now = datetime.now(timezone.utc).replace(tzinfo=None)
+
     h_session = await session_repo.get_by_id_or_code(session_id)
     if not h_session:
         h_session = HumanSupportSession(
@@ -333,29 +335,44 @@ async def upload_call_recording(
             category="Video Call Support",
             status="Resolved",
             recording_status="saving",
+            created_at=server_now,
         )
         await session_repo.create(h_session)
     else:
         h_session.status = "Resolved"
         h_session.recording_status = "saving"
 
-    h_session.recording_duration = duration
-    h_session.call_ended_at = datetime.utcnow()
+    # Always derive authoritative call timestamps from the server PC clock (UTC)
+    # so mismatched client clocks never corrupt call logs.
+    if not h_session.call_started_at:
+        if call_started_at:
+            try:
+                parsed_dt = datetime.fromisoformat(call_started_at.replace("Z", "+00:00"))
+                if parsed_dt.tzinfo is not None:
+                    parsed_dt = parsed_dt.astimezone(timezone.utc).replace(tzinfo=None)
+                # Guard against skewed client clocks (> 2 hours off from server clock)
+                if abs((server_now - parsed_dt).total_seconds()) <= 7200:
+                    h_session.call_started_at = parsed_dt
+                else:
+                    h_session.call_started_at = server_now
+            except Exception:
+                h_session.call_started_at = server_now
+        else:
+            h_session.call_started_at = server_now
+
+    h_session.call_ended_at = server_now
+    effective_duration = duration
+    if (not effective_duration or effective_duration <= 0) and h_session.call_started_at:
+        elapsed = int((server_now - h_session.call_started_at).total_seconds())
+        if 0 < elapsed <= 7200:
+            effective_duration = elapsed
+    h_session.recording_duration = effective_duration or 0
 
     if messages:
         try:
             parsed_msgs = json.loads(messages)
             if isinstance(parsed_msgs, list):
                 h_session.messages = parsed_msgs
-        except Exception:
-            pass
-
-    if call_started_at:
-        try:
-            parsed_dt = datetime.fromisoformat(call_started_at.replace("Z", "+00:00"))
-            if parsed_dt.tzinfo is not None:
-                parsed_dt = parsed_dt.astimezone(timezone.utc).replace(tzinfo=None)
-            h_session.call_started_at = parsed_dt
         except Exception:
             pass
 
@@ -373,7 +390,7 @@ async def upload_call_recording(
         session_id=h_session.id,
         temp_file_path=temp_path,
         filename=video_file.filename or f"call_{session_id}.webm",
-        duration=duration,
+        duration=effective_duration or 0,
     )
 
     return {

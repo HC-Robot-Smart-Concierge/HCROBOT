@@ -68,11 +68,6 @@ def get_lan_peer_ips() -> List[str]:
     except Exception:
         pass
 
-    # 2. Thêm IP Tailscale của iPhone nếu có
-    for ts_ip in ["100.94.28.91"]:
-        if ts_ip not in ips and ts_ip not in host_ips:
-            ips.append(ts_ip)
-
     return ips
 
 

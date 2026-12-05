@@ -8,8 +8,12 @@ import {
   advanceExpectedSeqOnFailure,
   calculateFrameRms,
   encodeWavBlobFromFloat32,
+  encodePcm16Base64,
+  decodePcm16Base64,
+  shouldUploadCallRecording,
   normalizeLanguageCode,
 } from './videoCallTranslationHelpers';
+import { parseUtcDate } from '../../utils/timeAgo';
 
 describe('Video Call Auto-Translate & TTS Pipeline (Staff ⇄ Robot)', () => {
   const originalFetch = globalThis.fetch;
@@ -585,6 +589,56 @@ describe('Video Call Auto-Translate & TTS Pipeline (Staff ⇄ Robot)', () => {
       const viGuestConfig = resolveTranslationTarget('staff', 'auto', 'Tiếng Việt');
       expect(viGuestConfig.targetLang).toBe('vi');
       expect(viGuestConfig.isBypassMode).toBe(true);
+    });
+  });
+
+  describe('6. Audio Fallback Encoding, Single-Upload Guard & Server UTC Timestamp Parsing', () => {
+    it('round-trips PCM16 base64 audio chunks accurately for WebSocket fallback', () => {
+      const input = new Float32Array([0, 0.5, -0.5, 1.0, -1.0]);
+      const encoded = encodePcm16Base64(input);
+      expect(encoded.length).toBeGreaterThan(0);
+      const decoded = decodePcm16Base64(encoded);
+      expect(decoded.length).toBe(input.length);
+      for (let i = 0; i < input.length; i += 1) {
+        expect(Math.abs(decoded[i] - input[i])).toBeLessThan(0.001);
+      }
+      expect(encodePcm16Base64(new Float32Array(0))).toBe('');
+      expect(decodePcm16Base64('').length).toBe(0);
+    });
+
+    it('prevents duplicate recording uploads and blocks guest or empty uploads', () => {
+      expect(shouldUploadCallRecording({
+        role: 'staff',
+        chunksCount: 4,
+        targetSessionId: 'CCG-1001',
+        lastUploadedSessionId: null,
+      })).toBe(true);
+      expect(shouldUploadCallRecording({
+        role: 'staff',
+        chunksCount: 4,
+        targetSessionId: 'CCG-1001',
+        lastUploadedSessionId: 'CCG-1001',
+      })).toBe(false);
+      expect(shouldUploadCallRecording({
+        role: 'staff',
+        chunksCount: 0,
+        targetSessionId: 'CCG-1002',
+        lastUploadedSessionId: 'CCG-1001',
+      })).toBe(false);
+      expect(shouldUploadCallRecording({
+        role: 'guest',
+        chunksCount: 4,
+        targetSessionId: 'CCG-1002',
+        lastUploadedSessionId: null,
+      })).toBe(false);
+    });
+
+    it('parses naive backend UTC timestamps identically to explicit Z timestamps', () => {
+      const naive = parseUtcDate('2026-12-05T09:53:52');
+      const explicit = parseUtcDate('2026-12-05T09:53:52Z');
+      expect(naive).not.toBeNull();
+      expect(explicit).not.toBeNull();
+      expect(naive.getTime()).toBe(explicit.getTime());
     });
   });
 });

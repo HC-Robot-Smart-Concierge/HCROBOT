@@ -20,6 +20,7 @@ import {
 } from '../../../services/conciergeApi';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { parseUtcDate } from '../../../utils/timeAgo';
 import {
   FilterBar,
   FilterClearButton,
@@ -137,15 +138,15 @@ export const AdminVideoCallsTab = () => {
 
   const filteredSessions = useMemo(() => {
     const matched = sessions.filter((session) => {
-      if (startDate && session.created_at) {
-        const sDate = new Date(startDate);
-        const itemDate = new Date(session.created_at);
+      const itemDate = parseUtcDate(session.created_at);
+      if (startDate && itemDate) {
+        const [sy, sm, sd] = startDate.split('-').map(Number);
+        const sDate = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
         if (itemDate < sDate) return false;
       }
-      if (endDate && session.created_at) {
-        const eDate = new Date(endDate);
-        eDate.setHours(23, 59, 59, 999);
-        const itemDate = new Date(session.created_at);
+      if (endDate && itemDate) {
+        const [ey, em, ed] = endDate.split('-').map(Number);
+        const eDate = new Date(ey, em - 1, ed, 23, 59, 59, 999);
         if (itemDate > eDate) return false;
       }
 
@@ -165,13 +166,9 @@ export const AdminVideoCallsTab = () => {
       return true;
     });
 
-    const priorityWeight = { ready: 3, saving: 2, failed: 1, none: 0 };
     return [...matched].sort((a, b) => {
-      const pA = priorityWeight[getEffectiveRecordingStatus(a)] ?? 0;
-      const pB = priorityWeight[getEffectiveRecordingStatus(b)] ?? 0;
-      if (pA !== pB) return pB - pA;
-      const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      const tA = parseUtcDate(a.created_at)?.getTime() || 0;
+      const tB = parseUtcDate(b.created_at)?.getTime() || 0;
       return tB - tA;
     });
   }, [sessions, startDate, endDate, recordingStatusFilters, searchTerm]);
@@ -301,7 +298,8 @@ export const AdminVideoCallsTab = () => {
   const formatTimestamp = (ts) => {
     if (!ts) return '—';
     try {
-      const d = new Date(ts);
+      const d = parseUtcDate(ts);
+      if (!d) return ts;
       const locale = isEn ? 'en-US' : 'vi-VN';
       return `${d.toLocaleTimeString(locale, { hour12: false })} ${d.toLocaleDateString(locale)}`;
     } catch {

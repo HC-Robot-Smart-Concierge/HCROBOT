@@ -396,5 +396,100 @@ class TestFastPathWorkflowRagAlignment:
             scenario_service.reload_cache_sync(original_cache)
 
 
+class TestVideoCallRecordingAndServerTimestamps:
+    """Regression tests for video call UTC timestamp serialization, local date filters, and recording uploads."""
+
+    def test_session_item_serializes_naive_datetimes_with_utc_z(self):
+        from datetime import datetime
+        from app.api.v1.endpoints.operations.concierge_video_calls import HumanSupportSessionItem
+
+        item = HumanSupportSessionItem(
+            id="SUP-TEST01",
+            session_code="LIVE-TEST01",
+            room_number="Main Lobby Kiosk",
+            guest_name="Hotel Guest",
+            category="Live Call Support",
+            origin_robot_code="RC-001",
+            sentiment="Neutral",
+            wait_time_label="00m 10s",
+            status="Resolved",
+            created_at=datetime(2026, 12, 5, 9, 53, 52),
+            call_started_at=datetime(2026, 12, 5, 9, 53, 52),
+            call_ended_at=datetime(2026, 12, 5, 9, 55, 0),
+        )
+        dumped = item.model_dump(mode="json")
+        assert dumped["created_at"] == "2026-12-05T09:53:52Z"
+        assert dumped["call_started_at"] == "2026-12-05T09:53:52Z"
+        assert dumped["call_ended_at"] == "2026-12-05T09:55:00Z"
+
+    def test_date_only_filter_spans_full_server_local_day(self):
+        from app.api.v1.endpoints.operations.concierge_video_calls import _parse_iso_naive
+
+        start_dt = _parse_iso_naive("2026-12-05")
+        end_dt = _parse_iso_naive("2026-12-05", end_of_day=True)
+        assert start_dt is not None and end_dt is not None
+        diff_sec = (end_dt - start_dt).total_seconds()
+        assert 86399 <= diff_sec < 86400
+
+    @pytest.mark.asyncio
+    async def test_upload_call_recording_preserves_server_start_time_and_computes_duration(self, tmp_path, monkeypatch):
+        from datetime import datetime, timedelta, timezone
+        from io import BytesIO
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from fastapi import BackgroundTasks, UploadFile
+        from app.api.v1.endpoints.operations import concierge_recordings
+
+        monkeypatch.chdir(tmp_path)
+        server_start = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=42)
+        existing_session = SimpleNamespace(
+            id="SUP-UNIT01",
+            session_code="LIVE-UNIT01",
+            linked_request_id=None,
+            status="Active",
+            recording_status="none",
+            recording_url=None,
+            recording_public_id=None,
+            recording_duration=0,
+            thumbnail_url=None,
+            call_started_at=server_start,
+            call_ended_at=None,
+            messages=[],
+        )
+        session_repo = SimpleNamespace(
+            get_by_id_or_code=AsyncMock(return_value=existing_session),
+            create=AsyncMock(),
+            commit=AsyncMock(),
+            refresh=AsyncMock(),
+        )
+        sr_repo = SimpleNamespace(get_by_id_or_code=AsyncMock(return_value=None))
+        bg = BackgroundTasks()
+        upload = UploadFile(file=BytesIO(b"\x1a\x45\xdf\xa3" + b"0" * 2048), filename="call_SUP-UNIT01.webm")
+
+        res = await concierge_recordings.upload_call_recording(
+            session_id="SUP-UNIT01",
+            background_tasks=bg,
+            video_file=upload,
+            duration=0,
+            call_started_at="2020-01-01T00:00:00Z",
+            call_ended_at="2020-01-01T00:01:00Z",
+            messages=None,
+            session_repo=session_repo,
+            sr_repo=sr_repo,
+        )
+        assert res["recording_status"] == "saving"
+        # Must preserve authoritative server call_started_at instead of skewed client clock
+        assert existing_session.call_started_at == server_start
+        assert existing_session.recording_duration >= 40
+        assert len(bg.tasks) == 1
+
+    def test_lan_peer_ips_does_not_hardcode_personal_tailscale_ip(self, monkeypatch):
+        import subprocess
+        from app.services import video_call_manager as vcm
+
+        monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: "")
+        assert "100.94.28.91" not in vcm.get_lan_peer_ips()
+
+
 async def _async_return(value):
     return value

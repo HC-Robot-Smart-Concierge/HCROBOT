@@ -8,7 +8,7 @@ from app.core.database import Base
 
 
 class SavedPhysicalMap(Base):
-    __tablename__ = "maps"
+    __tablename__ = "physical_maps"
 
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)

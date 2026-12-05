@@ -126,7 +126,7 @@ export function isSelfBookingVoiceIntent(transcript) {
   const mentionsStaff = /\b(nho\s+(?:nhan vien|le tan|dat|goi|book)|nhan vien|le tan|concierge|staff|(?:dat|goi|book)\s+(?:xe\s+|taxi\s+)?(?:gium|dum|giup|ho)|for me)\b/.test(clean);
   if (mentionsStaff && !negatesStaff) return false;
 
-  return /\b(tu dat|tu goi|tu lien he|tu book|tu alo|goi truc tiep|(?:de|cho)\s+(?:toi|minh|anh|chi|em)\s+(?:tu\s+)?goi|cho\s+(?:toi\s+|minh\s+|anh\s+|chi\s+|em\s+)?(?:xin\s+|xem\s+)?(?:so|danh ba|bang so)|lay so|so dien thoai|so taxi|so hang|danh ba|hotline|first option|first one|first choice|call (?:it |a taxi |the taxi |them )?myself|book (?:it |a taxi )?myself|i(?:'ll| will) call|let me call|self[- ]?(?:book|booking|call)|taxi numbers?|phone numbers?|thu nhat|dau tien)\b/.test(clean)
+  return /\b(tu dat|tu dap xe|tu goi|tu lien he|tu book|tu alo|goi truc tiep|(?:de|cho)\s+(?:toi|minh|anh|chi|em)\s+(?:tu\s+)?goi|cho\s+(?:toi\s+|minh\s+|anh\s+|chi\s+|em\s+)?(?:xin\s+|xem\s+)?(?:so|danh ba|bang so)|lay so|so dien thoai|so taxi|so hang|danh ba|hotline|first option|first one|first choice|call (?:it |a taxi |the taxi |them )?myself|book (?:it |a taxi )?myself|i(?:'ll| will) call|let me call|self[- ]?(?:book|booking|call)|taxi numbers?|phone numbers?|thu nhat|dau tien)\b/.test(clean)
     || /\b(?:option|choice|method|way|number|lua chon|phuong an|cach|chon|cai|so|muc)\s+(?:so\s+|thu\s+|cach\s+|cai\s+)?(?:1|one|mot|nhat|dau|dau tien)\b(?!\s*(?:nguoi|khach|cho|vali|kien|chiec|bag|seat|passenger|person|people|pax))/.test(clean)
     || /^(?:da|vang|u|uh|ok|okay|toi|minh|anh|chi|em|cho toi|cho minh)?\s*(?:chon|lay)?\s*(?:1|one|mot)(?:\s+(?:di|nhe|nha|a|thoi|please))?$/.test(clean);
 }
@@ -156,7 +156,7 @@ export function isEditVoiceIntent(transcript) {
 export const RobotTaxiModal = ({
   isOpen, onClose, activeRoomNumber = null, initialMode = 'self_booking',
   initialRequest = '', destination = null, language = 'Tiếng Việt',
-  onSuccess, onSelfBookingOpened, speak,
+  onSuccess, onSelfBookingOpened, onModeChange, speak,
 }) => {
   const taxiPartners = useTaxiPartners(isOpen);
   const isEn = language === 'English' || language === 'EN';
@@ -176,10 +176,12 @@ export const RobotTaxiModal = ({
   const submitLockRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const onSelfBookingOpenedRef = useRef(onSelfBookingOpened);
+  const onModeChangeRef = useRef(onModeChange);
   const isOpenRef = useRef(isOpen);
   const requestVersionRef = useRef(0);
   onCloseRef.current = onClose;
   onSelfBookingOpenedRef.current = onSelfBookingOpened;
+  onModeChangeRef.current = onModeChange;
   isOpenRef.current = isOpen;
 
   const describeRequirements = (details = requirements) => {
@@ -234,6 +236,9 @@ export const RobotTaxiModal = ({
   }, [isOpen, initialMode]);
 
   useEffect(() => {
+    if (isOpen) {
+      onModeChangeRef.current?.(mode);
+    }
     if (isOpen && mode === 'self_booking') {
       onSelfBookingOpenedRef.current?.();
     }

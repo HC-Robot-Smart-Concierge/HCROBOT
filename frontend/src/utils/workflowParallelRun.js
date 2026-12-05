@@ -57,7 +57,7 @@ export function guestReturnStepId(steps, index, outcome) {
   if (step?.type === 'COMMUNICATE' && outcome?.type === OUTCOME.SKIP_FEEDBACK) {
     if (step.params?.skip_feedback_next_step_id) return step.params?.skip_feedback_return_step_id;
     const following = steps[resolveNextStepIndex(steps, index)];
-    if (following?.type === 'FEEDBACK') return undefined;
+    if (isFeedbackWorkflowStep(following)) return undefined;
   }
   return step?.params?.return_step_id;
 }

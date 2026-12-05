@@ -10,6 +10,8 @@
  * falls back to the cancel target.
  */
 
+import { isFeedbackWorkflowStep } from './workflowFeedback';
+
 export const FLOW_END = 'END';
 export const DEFAULT_CHOICE_TIMEOUT_SEC = 30;
 const AD_PLAYLIST_MODES = new Set(['ACTIVE_ADS', 'PROMO_VIDEO', 'PROMO_IMAGE']);
@@ -93,7 +95,19 @@ export function resolveNextStepIndex(steps, currentIndex, outcome) {
     const next = followLink(list, params.next_step_id, sequential);
     if (type !== OUTCOME.SKIP_FEEDBACK || step.type !== 'COMMUNICATE') return next;
     if (params.skip_feedback_next_step_id) return followLink(list, params.skip_feedback_next_step_id, sequential);
-    return list[next]?.type === 'FEEDBACK' ? -1 : next;
+    if (!isFeedbackWorkflowStep(list[next])) return next;
+    let cursor = next;
+    const visited = new Set([currentIndex]);
+    while (cursor >= 0 && !visited.has(cursor) && isFeedbackWorkflowStep(list[cursor])) {
+      visited.add(cursor);
+      cursor = followLink(list, list[cursor].params?.next_step_id, cursor + 1);
+    }
+    if (cursor < 0 || visited.has(cursor)) return -1;
+    const afterStep = list[cursor];
+    if (afterStep?.type === 'SHOW' && isGuestAdMode(afterStep.params?.screen_mode || afterStep.params?.content_id)) {
+      return -1;
+    }
+    return cursor;
   }
 
   if (type === OUTCOME.CHOSEN) {

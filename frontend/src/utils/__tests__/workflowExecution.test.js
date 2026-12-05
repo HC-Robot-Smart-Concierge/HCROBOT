@@ -275,4 +275,15 @@ it('routes explicit feedback requests and extended declining phrases cleanly ins
   expect(exitExplicit.outcome.type).toBe(OUTCOME.DONE);
   expect(exitExplicit.speech).toBe('invite');
   expect(exitExplicit.wrapUpSteps).toEqual(['fb']);
+
+  // SKIP_FEEDBACK skips SHOW(UI_RATING) and consecutive FEEDBACK steps, preserving trailing farewell/move steps.
+  const goodbye = { step_id: 'bye', type: 'GREET', params: { next_step_id: 'return' } };
+  const returnMove = { step_id: 'return', type: 'MOVE', params: { next_step_id: 'END' } };
+  const chainedShow = { step_id: 'fb-show', type: 'SHOW', params: { content_id: 'UI_RATING', next_step_id: 'fb-node' } };
+  const chainedFb = { step_id: 'fb-node', type: 'FEEDBACK', params: { next_step_id: 'bye' } };
+  const talkToShow = { step_id: 'talk', type: 'COMMUNICATE', params: { next_step_id: 'fb-show' } };
+  const standaloneSteps = [talkToShow, chainedShow, chainedFb, goodbye, returnMove];
+  expect(resolveNextStepIndex(standaloneSteps, 0, { type: OUTCOME.SKIP_FEEDBACK })).toBe(3);
+  expect(resolveNextStepIndex([talk, fbShow], 0, { type: OUTCOME.SKIP_FEEDBACK })).toBe(-1);
+  expect(guestReturnStepId([talk, fbShow], 0, { type: OUTCOME.SKIP_FEEDBACK })).toBeUndefined();
 });

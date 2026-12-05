@@ -12,6 +12,7 @@ export const CONVERSATION_ACTIVITY_LABELS = {
   GUIDANCE_PENDING: 'Đang chuẩn bị dẫn đường',
   GUIDING: 'Đang dẫn đường',
   GUIDANCE_STOPPING: 'Đang dừng dẫn đường',
+  GUIDANCE_RETURNING: 'Đang quay lại tuyến',
   VIDEO_CALL: 'Đang kết nối lễ tân',
   FEEDBACK: 'Đang mời khách đánh giá',
   FAREWELL: 'Đang chào tạm biệt',
@@ -28,6 +29,7 @@ export function currentConversationActivity({
   if (escortStatus === 'RUNNING') return 'GUIDING';
   if (escortStatus === 'PENDING') return 'GUIDANCE_PENDING';
   if (escortStatus === 'CANCELLING') return 'GUIDANCE_STOPPING';
+  if (escortStatus === 'RETURNING') return 'GUIDANCE_RETURNING';
   if (feedback) return 'FEEDBACK';
   if (closing) return 'FAREWELL';
   if (videoCall) return 'VIDEO_CALL';

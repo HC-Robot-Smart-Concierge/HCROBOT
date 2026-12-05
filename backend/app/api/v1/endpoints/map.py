@@ -10,6 +10,8 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel
 
+from app.core.config import settings
+from app.models.map import SavedPhysicalMap
 from app.repositories import MapRepository, get_map_repository
 from app.schemas.map import (
     MapMetaData,
@@ -20,6 +22,7 @@ from app.schemas.map import (
 )
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
 from app.services.hardware.rplidar_service import rplidar_service
+from app.services.physical_map_storage import MapStorageError, cached_map_files, file_matches, install_map_for_navigation
 
 from .map_escort import router as escort_router
 from .map_files import router as files_router
@@ -148,11 +151,24 @@ async def save_ros2_map(request: Ros2MapRequest):
 @router.post("/ros2/start_navigation", summary="Bật Map Server, AMCL, Nav2 và Foxglove")
 async def start_ros2_navigation(request: Ros2MapRequest, repo: MapRepository = Depends(get_map_repository)):
     try:
+        if ros2_runtime_service.normalize_map_name(request.name) != request.name:
+            raise Ros2RuntimeError("Mã bản đồ không hợp lệ cho Navigation. Hãy chọn mã map chính xác đã lưu.")
+        if settings.SUPABASE_STORAGE_KEY:
+            if row := await repo.db.get(SavedPhysicalMap, request.name):
+                maps_dir = ros2_runtime_service.maps_dir
+                if not (
+                    await asyncio.to_thread(file_matches, maps_dir / f"{row.id}.yaml", row.yaml_sha256)
+                    and await asyncio.to_thread(file_matches, maps_dir / row.layout["image_file"], row.pgm_sha256)
+                ):
+                    files = await cached_map_files(row, ros2_runtime_service.runtime_dir / "cloud-maps")
+                    await asyncio.to_thread(install_map_for_navigation, row, files, maps_dir)
         zones = await _nav2_zones_for(repo, request.name)
         kwargs = {"pi_ip": str(request.pi_ip)} if request.pi_ip is not None else {}
         return await asyncio.to_thread(ros2_runtime_service.start_navigation, request.name, zones, **kwargs)
-    except Ros2RuntimeError as exc:
+    except (Ros2RuntimeError, MapStorageError) as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Chưa ghi được bản sao bản đồ cho Nav2.") from exc
 
 
 @router.post(

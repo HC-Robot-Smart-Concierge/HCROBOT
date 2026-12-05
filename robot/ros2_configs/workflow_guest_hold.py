@@ -7,6 +7,7 @@ goal_future and finished_goal_ids. This module imports no ROS package.
 import json
 import math
 import time
+from uuid import uuid4
 
 from route_block_logic import RouteBlockDetector
 
@@ -17,10 +18,15 @@ IGNORE_DONE_SEC = 2.0
 FACE_MAX_GAP_SEC = 1.0
 # Departure delay after closing a session or losing sight without a screen renewal.
 FACE_LEAVE_SEC = 10.0
+ESCORT_ARRIVAL_SEC = 5.0
 
 
 class GuestHold(Exception):
     """A face from the Pi camera or a screen request starts a guest hold."""
+
+
+class EscortStopped(Exception):
+    """The guest stopped their own navigation goal."""
 
 
 class GuestHoldMixin:
@@ -39,6 +45,12 @@ class GuestHoldMixin:
         self.face_absent = RouteBlockDetector(confirm_sec=0.8, max_gap_sec=FACE_MAX_GAP_SEC)
         self.face_confirmed = self.face_reported = False
         self.last_control = {}
+        self.escort_cancellable = None
+
+    def check_escort_cancel(self):
+        command = self.last_control.get('guest_escort') or {}
+        if self.escort_cancellable and command.get('id') == self.escort_cancellable and command.get('cancel'):
+            raise EscortStopped()
 
     def on_person_detections(self, msg):
         if not self.face_enabled:
@@ -101,7 +113,7 @@ class GuestHoldMixin:
                     self.follow_route(steps[self.index:end])
                     return
                 except GuestHold as hold:
-                    self._pause_for_guest(str(hold))
+                    self._pause_for_guest(str(hold), steps[self.index])
                     resumed = self.route_resuming = True
         finally:
             self.route_resuming = False
@@ -119,11 +131,11 @@ class GuestHoldMixin:
             self.index += 1
             self.emit('STEP_STARTED', steps[self.index].get('title'))
 
-    def _pause_for_guest(self, cause):
+    def _pause_for_guest(self, cause, route_step=None):
         self.guest_holding = True  # before the goal stops, so a new scan cannot queue another hold
         try:
             self._abandon_goal()
-            reason = self._hold_for_guest(cause)
+            reason = self._hold_for_guest(cause, route_step)
         finally:
             self.guest_holding = False
             self.guest_cooldown_until = time.monotonic() + self.parallel.get('cooldown_sec', 30)
@@ -154,7 +166,33 @@ class GuestHoldMixin:
                 self.spin_idle()
                 self.check_control()
 
-    def _hold_for_guest(self, cause):
+    def _run_guest_escort(self, command, route_step):
+        escort_id = command['id']
+        result = 'COMPLETED'
+        self.escort_cancellable = escort_id
+        try:
+            self.check_escort_cancel()
+            self._wait_navigation_ready()
+            self._wait_action_server(self.client, '/navigate_to_pose')
+            self.emit('GUEST_ESCORT_STARTED', escort_id=escort_id)
+            self.move(command['target'])
+        except EscortStopped:
+            result = 'CANCELLED'
+            self.escort_cancellable = None
+            self._abandon_goal()
+        finally:
+            self.escort_cancellable = None
+        self.emit('GUEST_ESCORT_RETURNING', escort_id=escort_id, escort_result=result)
+        if result == 'COMPLETED':
+            self.wait(ESCORT_ARRIVAL_SEC)
+        # Re-enter via Nav2 so we never follow a straight segment from an off-route destination.
+        target = route_step['params']
+        self._wait_navigation_ready()
+        self._approach_route_entry(target, time.monotonic() + target.get('timeout_sec', 120))
+        self.emit('GUEST_ESCORT_FINISHED', escort_id=escort_id, escort_result=result)
+        return 'Đã quay lại tuyến sau khi dẫn đường'
+
+    def _hold_for_guest(self, cause, route_step=None):
         """Stand still for a guest. Cancel and lease checks still apply.
 
         While the screen renews the hold, the absence of a face cannot release it.
@@ -162,7 +200,8 @@ class GuestHoldMixin:
         """
         limit = self.parallel.get('max_hold_sec', 600)
         idle = self.parallel.get('no_interaction_sec', 20)
-        self.emit('GUEST_HOLD', cause)
+        hold_id = uuid4().hex if route_step is not None else None
+        self.emit('GUEST_HOLD', cause, escort_hold_id=hold_id)
         started = time.monotonic()
         first_deadline = time.time() + idle
         face_seen = self.last_face_at is not None and started - self.last_face_at <= FACE_MAX_GAP_SEC
@@ -171,6 +210,9 @@ class GuestHoldMixin:
             self.spin_idle()
             self.check_control()
             self.check_battery()
+            command = self.last_control.get('guest_escort')
+            if hold_id and command and command.get('hold_id') == hold_id:
+                return self._run_guest_escort(command, route_step)
             now = time.monotonic()
             elapsed = now - started
             face_seen = face_seen or (self.last_face_at is not None and self.last_face_at >= started)

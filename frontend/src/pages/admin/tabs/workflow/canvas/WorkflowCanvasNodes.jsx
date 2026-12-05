@@ -1,8 +1,8 @@
 import React from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Infinity as InfinityIcon, Play, Repeat, RotateCw, Zap } from 'lucide-react';
+import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Infinity as InfinityIcon, Navigation, Play, Repeat, RotateCw, Zap } from 'lucide-react';
 import { isChargerMove, workflowStepLabel } from '../../../../../utils/workflowExecution';
-import { WORKFLOW_DEVICE_LABELS } from '../../../../../utils/workflowLiveStatus';
+import { CONVERSATION_ACTIVITY_LABELS, WORKFLOW_DEVICE_LABELS } from '../../../../../utils/workflowLiveStatus';
 import { useLanguage } from '../../../../../context/LanguageContext';
 import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
 import { STEP_SCRATCH_THEMES } from '../workflowConstants';
@@ -26,6 +26,8 @@ function communicateActivityLabel(activity) {
     case 'GUIDING':
     case 'GUIDANCE_STOPPING':
       return 'Đang dẫn đường';
+    case 'GUIDANCE_RETURNING':
+      return CONVERSATION_ACTIVITY_LABELS[activity];
     case 'THINKING':
     case 'RESPONDING':
     case 'RECOMMENDING':
@@ -141,6 +143,27 @@ function StepNode({ data, selected }) {
   </div>;
 }
 
+function EscortNode({ data }) {
+  const { language } = useLanguage();
+  const english = language === 'English';
+  const live = {
+    GUIDANCE_PENDING: 'Preparing to guide',
+    GUIDING: 'Guiding',
+    GUIDANCE_STOPPING: 'Stopping guidance',
+    GUIDANCE_RETURNING: 'Returning to the route',
+  }[data.activity];
+  return <div className="w-48 rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-violet-950 shadow-sm">
+    <Handle type="target" position={Position.Left} isConnectable={false} style={handleStyle(GUEST_COLOR)} />
+    <div className="flex items-center gap-2 text-xs font-semibold">
+      <Navigation className="h-4 w-4" />{english ? 'Guide guest' : 'Dẫn đường'}
+    </div>
+    {live && <div role="status" className="mt-1 text-[10px]">
+      {english ? live : CONVERSATION_ACTIVITY_LABELS[data.activity]}
+    </div>}
+    <Handle type="source" position={Position.Right} isConnectable={false} style={handleStyle(GUEST_COLOR)} />
+  </div>;
+}
+
 export const NODE_TYPES = {
-  start: StartNode, end: EndNode, battery: BatteryNode, step: StepNode,
+  start: StartNode, end: EndNode, battery: BatteryNode, step: StepNode, escort: EscortNode,
 };

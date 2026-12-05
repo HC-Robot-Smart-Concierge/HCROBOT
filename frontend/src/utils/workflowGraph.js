@@ -19,6 +19,7 @@ export const END_NODE = '__end';
 export const BATTERY = '__battery';
 export const SCREEN_LANE = '__screen';
 export const GUEST_EVENT = '__guest';
+export const ESCORT = '__escort';
 export const DEFAULT_BATTERY_THRESHOLD = 20;
 const LANE_ENTRY = { [SCREEN_LANE]: 'screen_step_id', [GUEST_EVENT]: 'guest_step_id' };
 const GUEST_ONLY = new Set([...LANE_TYPES.guest].filter((type) => !LANE_TYPES.screen.has(type)));
@@ -311,7 +312,29 @@ export function workflowToGraph(workflow) {
     nodes.push({ id: BATTERY, type: 'battery', position: branch.ui_position || layout[BATTERY],
       data: { threshold: branch.threshold_percent ?? DEFAULT_BATTERY_THRESHOLD } });
   }
-  return { nodes, edges: edgesOf(wf) };
+  const edges = edgesOf(wf);
+  const conversations = nodes.filter((node) => node.data.lane === 'guest' && node.data.step.type === 'COMMUNICATE');
+  const routes = nodes.filter((node) => node.data.lane === 'robot' && node.data.step.type === 'FOLLOW_ROUTE');
+  if (conversations.length && routes.length) {
+    nodes.push({
+      id: ESCORT, type: 'escort', deletable: false,
+      position: { x: Math.max(...nodes.map((node) => node.position.x)) + COLUMN, y: conversations[0].position.y },
+      data: { conversationIds: conversations.map((node) => node.id) },
+    });
+    for (const node of conversations) {
+      edges.push({
+        id: `${node.id}:escort`, source: node.id, sourceHandle: 'ok', target: ESCORT,
+        label: 'Khách xác nhận', deletable: false, reconnectable: false, selectable: false, data: { lane: 'guest', escort: true },
+      });
+    }
+    for (const node of routes) {
+      edges.push({
+        id: `${ESCORT}:${node.id}`, source: ESCORT, target: node.id,
+        label: 'Về tuyến đang dở', deletable: false, reconnectable: false, selectable: false, data: { lane: 'guest', escort: true },
+      });
+    }
+  }
+  return { nodes, edges };
 }
 
 function writeLink(step, handle, link) {

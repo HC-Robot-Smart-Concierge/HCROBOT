@@ -138,9 +138,9 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         if msg.header.frame_id.lstrip('/') == 'map':
             self.costmap, self.costmap_at = msg, time.monotonic()
 
-    def emit(self, kind, message=None):
+    def emit(self, kind, message=None, **details):
         self.events.write(json.dumps(dict(type=kind, message=message, step_index=self.index,
-                                         round_index=self.round, at=time.time()), ensure_ascii=False) + '\n')
+                                         round_index=self.round, at=time.time(), **details), ensure_ascii=False) + '\n')
         self.events.flush()
 
     def check_control(self):
@@ -157,6 +157,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             raise RunCancelled('Admin đã dừng lượt chạy.')
         if control.get('expires_at', 0) < time.time():
             raise RuntimeError('Quá hạn tín hiệu duy trì lượt chạy (lease): backend chưa gia hạn kịp.')
+        self.check_escort_cancel()
 
     def reason(self):
         return readiness_reason(self.localization, self.loc_at, self.health, self.health_at,

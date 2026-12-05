@@ -96,6 +96,7 @@ class WorkflowRuntime:
         self.directory = self.root / 'output/runtime/workflow-runs'
         self.owner = uuid.uuid4().hex
         self.running = {}
+        self.guest_escorts = {}
         self.screen_reports = {}
         self.screen_stops = {}
         self._worker_map = None
@@ -310,6 +311,59 @@ class WorkflowRuntime:
             return latest[1].step_id
         return None
 
+    def escort_hold_id(self, run_id, map_id):
+        item = self.running.get(run_id)
+        if (item and item.get('phase') == 'GUEST_HOLD' and item.get('map_id') == map_id
+                and not item['guest']['done'] and not item.get('cancel_requested')
+                and not item.get('guest_escort') and item['process'].poll() is None):
+            return item.get('escort_hold_id')
+        return None
+
+    def start_guest_escort(self, run_id, hold_id, map_id, escort_id, target, expires_at):
+        if existing := self.guest_escorts.get(escort_id):
+            return existing['view']
+        if not hold_id or self.escort_hold_id(run_id, map_id) != hold_id:
+            raise ValueError('Robot đã rời phiên trò chuyện hoặc đang bận dẫn đường.')
+        item = self.running[run_id]
+        escort = {
+            'command': {'id': escort_id, 'hold_id': hold_id, 'target': target, 'cancel': False},
+            'view': {'id': escort_id, 'patrol_run_id': run_id, 'status': 'PENDING'},
+            'expires_at': expires_at,
+        }
+        self.guest_escorts[escort_id] = item['guest_escort'] = escort
+        return escort['view']
+
+    def guest_escort_status(self, escort_id, *, cancel=False):
+        escort = self.guest_escorts.get(escort_id)
+        if not escort:
+            return None
+        view = escort['view']
+        if cancel and view['status'] in {'PENDING', 'RUNNING', 'CANCELLING'}:
+            escort['command']['cancel'] = True
+            view['status'] = 'CANCELLING'
+            if item := self.running.get(view['patrol_run_id']):
+                self.refresh_control(item)
+        return view
+
+    def apply_escort_event(self, item, event):
+        kind = event['type']
+        if kind == 'GUEST_HOLD':
+            item['escort_hold_id'] = event.get('escort_hold_id')
+        escort = item.get('guest_escort')
+        if kind in {'GUEST_RESUME', 'EVENT_TRIGGERED', 'FAILED', 'CANCELLED', 'COMPLETED'}:
+            item.pop('escort_hold_id', None)
+            item.pop('guest_escort', None)
+            if escort and escort['view']['status'] not in TERMINAL:
+                escort['view']['status'] = 'CANCELLED' if kind == 'CANCELLED' else 'FAILED'
+        elif escort and event.get('escort_id') == escort['command']['id']:
+            view = escort['view']
+            if kind == 'GUEST_ESCORT_STARTED' and not escort['command']['cancel']:
+                view['status'] = 'RUNNING'
+            elif kind == 'GUEST_ESCORT_RETURNING':
+                view.update(status='RETURNING', escort_result=event['escort_result'])
+            elif kind == 'GUEST_ESCORT_FINISHED':
+                view['status'] = event['escort_result']
+
     def refresh_control(self, item):
         now = time.time()
         # The local heartbeat is independent of scheduler/DB latency, but it
@@ -330,6 +384,8 @@ class WorkflowRuntime:
         if item.get('parallel'):
             control.update(guest_control_fields(item['guest']))
             control['guest_screen_step_id'] = self.active_guest_step(item)
+            if escort := item.get('guest_escort'):
+                control['guest_escort'] = escort['command']
         if item.get('battery'):
             control['battery_percent'], control['battery_at'] = item['battery']
         atomic_json(item['control'], control)
@@ -449,6 +505,9 @@ class WorkflowRuntime:
     async def loop(self):
         while True:
             try:
+                now = time.time()
+                self.guest_escorts = {key: escort for key, escort in self.guest_escorts.items()
+                                      if escort['expires_at'] > now}
                 await self.tick()
             except Exception:
                 logger.exception('Workflow scheduler tick failed')
@@ -523,7 +582,8 @@ class WorkflowRuntime:
             parallel = parallel if parallel and parallel.get('enabled') else None
             self.running[run.id] = dict(process=process, control=control, events=events, offset=0, terminal=None,
                                        db_confirmed_at=time.monotonic(), cancel_requested=False,
-                                       run_id=run.id, robot_id=run.robot_id, parallel=parallel, lanes=run.payload.get('lanes'),
+                                       run_id=run.id, robot_id=run.robot_id, map_id=run.payload.get('map_id'),
+                                       parallel=parallel, lanes=run.payload.get('lanes'),
                                        guest_sources=guest_source_step_ids(run.payload.get('lanes') or {}),
                                        battery_branch=has_battery_branch(run.payload.get('config')),
                                        phase='MOVING', guest=new_guest_state())
@@ -562,6 +622,7 @@ class WorkflowRuntime:
                             run.current_step_index = event.get('step_index', run.current_step_index)
                             run.round_index = event.get('round_index', run.round_index)
                             item['phase'] = run_phase(item.get('phase'), event['type'])
+                            self.apply_escort_event(item, event)
                             if item['phase'] == 'CHARGING':
                                 item['battery_branch_triggered'] = True
                             if event['type'] == 'STEP_STARTED':
@@ -578,6 +639,7 @@ class WorkflowRuntime:
                 await self.publish_status(run, item)
         if item['process'].poll() is not None:
             event = item['terminal'] or {'type': 'FAILED', 'message': 'ROS worker dừng mà chưa xác nhận kết quả.'}
+            self.apply_escort_event(item, event)
             await self.finish(run_id, event['type'], event.get('message') if event['type'] != 'COMPLETED' else None)
             if run is not None:
                 item['phase'] = 'DONE'

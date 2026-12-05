@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = "postgres"
     DATABASE_URL: Optional[str] = None
     IS_CLOUD_DB: bool = False
+
+    SUPABASE_URL: Optional[str] = None
+    SUPABASE_STORAGE_KEY: Optional[str] = None
     
     # ChromaDB Configuration
     CHROMA_PERSIST_DIR: str = "./chroma_db"

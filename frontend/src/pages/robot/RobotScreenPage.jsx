@@ -2093,7 +2093,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
 
     if (isWorkflowGuestTalking && workflowTalkRef.current) {
-      const intent = hasActiveServiceInteraction() ? null : guestTalkEndIntent(query);
+      const intent = escortInProgress || hasActiveServiceInteraction() ? null : guestTalkEndIntent(query);
       if (intent) {
         finishWorkflowTalk(intent);
         return;
@@ -2345,8 +2345,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
 
     const canOfferEscort = isRobot && !phoneCameraTest && !shouldBlockRouteGuidance;
+    const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
     const presentEscortResponse = (guidance, voiceLanguage) => {
-      if (guidance.activity) recordConversationActivity(guidance.activity);
+      recordConversationActivity(guidance.activity || null);
       clearTimeout(fillerTimerRef.current);
       clearTimeout(processingSafetyTimerRef.current);
       isProcessingRef.current = false;
@@ -2368,7 +2369,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     try {
       if (canOfferEscort) {
         const guidance = await escort.consume(query, {
-          en: isEnQuery, hotelDestination: HOTEL_DESTINATIONS[fastDestKey], signal: chatSignal,
+          en: isEnQuery, hotelDestination: HOTEL_DESTINATIONS[fastDestKey], signal: chatSignal, patrolRunId,
         });
         if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
         if (guidance) {
@@ -2403,7 +2404,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         const lookup = groundFloorEscortLookup(query, chatRes, getLocalizedDestination(catalogKey, false));
         if (lookup) {
           const english = chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
-          const guidance = await escort.resolveWaypoint(lookup, { en: english, signal: chatSignal, fallbackToMap: true });
+          const guidance = await escort.resolveWaypoint(lookup, { en: english, signal: chatSignal, fallbackToMap: true, patrolRunId });
           if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
           if (guidance) {
             presentEscortResponse(guidance, english ? 'en-US' : 'vi-VN');
@@ -3792,8 +3793,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     <div className="w-full h-[100dvh] bg-aurora-canvas overflow-hidden font-sans select-none relative">
       {escort.active && (
         <div className="absolute right-4 top-4 z-[100] flex items-center gap-3 rounded-xl bg-stone-900 px-4 py-2 text-sm text-white shadow">
-          <span role="status">{escort.active.name}</span>
-          <button
+          <span role="status">{escort.activeStatus === 'RETURNING'
+            ? (escort.active.en ? 'Returning to patrol route' : 'Đang quay lại tuyến')
+            : escort.active.name}</span>
+          {escort.activeStatus !== 'RETURNING' && <button
             type="button"
             disabled={escort.activeStatus === 'CANCELLING'}
             className="rounded-lg bg-red-700 px-3 py-2 font-semibold disabled:opacity-60"
@@ -3802,7 +3805,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             ))}
           >
             {escort.active.en ? 'Stop guidance' : 'Dừng dẫn đường'}
-          </button>
+          </button>}
         </div>
       )}
       {/* Màn hình Trình chiếu Quảng cáo Cloudinary (Khi rảnh rỗi hoặc nhận lệnh push từ Admin) */}

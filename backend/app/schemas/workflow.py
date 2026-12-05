@@ -115,6 +115,7 @@ class WorkflowScreenReport(BaseModel):
         "LISTENING", "THINKING", "RESPONDING", "RECOMMENDING", "VERIFYING_ROOM",
         "REQUESTING", "REQUEST_SENT", "REQUEST_FAILED", "DIRECTIONS", "VIDEO_CALL",
         "FEEDBACK", "FAREWELL", "GUIDANCE_CONFIRMATION", "GUIDANCE_PENDING", "GUIDING", "GUIDANCE_STOPPING",
+        "GUIDANCE_RETURNING",
     ]] = None
     step_index: Optional[int] = Field(default=None, ge=0)
 

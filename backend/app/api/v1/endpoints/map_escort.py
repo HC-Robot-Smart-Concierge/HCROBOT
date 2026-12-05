@@ -33,6 +33,7 @@ ELEVATOR_NAME = re.compile(r"thang may(?: [a-z0-9]+)?")
 class EscortLookup(BaseModel):
     destination: str | None = Field(None, min_length=1, max_length=160)
     floor: int | None = Field(None, ge=-10, le=100)
+    patrol_run_id: str | None = Field(None, min_length=1, max_length=80)
 
 
 class EscortConfirmation(BaseModel):
@@ -130,9 +131,15 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
     snapshot = point_snapshot(point)
     if not all(math.isfinite(value) for value in snapshot[2:]):
         return {"status": "UNAVAILABLE"}
+    hold_id = None
+    if payload.patrol_run_id:
+        hold_id = workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id)
+        if not hold_id:
+            return {"status": "PATROL_UNAVAILABLE"}
     confirmation = create_access_token({
         "kind": "robot_escort", "kiosk": user.id, "map_id": map_id, "waypoint": point.id,
         "snapshot": snapshot, "run_id": f"GUIDE-{uuid.uuid4().hex}", "confirm_until": time.time() + 45,
+        "patrol_run_id": payload.patrol_run_id, "hold_id": hold_id,
     }, expires_delta=timedelta(minutes=15))
     return {"status": "CONFIRM", "name": point.name, "confirmation": confirmation}
 
@@ -142,7 +149,9 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
                        repo: MapRepository = Depends(get_map_repository)):
     claim = escort_claim(payload, user)
     run_id = claim["run_id"]
-    if run := await workflow_runtime.get_run(run_id):
+    patrol_run_id = claim.get("patrol_run_id")
+    run = workflow_runtime.guest_escort_status(run_id) if patrol_run_id else await workflow_runtime.get_run(run_id)
+    if run:
         return run
     if time.time() > claim["confirm_until"]:
         raise HTTPException(409, "Đã quá thời gian xác nhận. Quý khách vui lòng yêu cầu lại.")
@@ -160,13 +169,20 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
         await asyncio.to_thread(validate_route_wall_clearance, [point], yaml_path)
     except (ValueError, OSError, TypeError, KeyError, yaml.YAMLError, Ros2RuntimeError) as exc:
         raise HTTPException(409, "Điểm đến hiện chưa đi được trên bản đồ.") from exc
+    params = {
+        "map_id": map_id, "frame_id": "map", "target_x": point.x, "target_y": point.y,
+        "target_yaw": point.yaw or 0.0, "target_type": "WAYPOINT", "next_step_id": "END",
+    }
+    if patrol_run_id:
+        try:
+            return workflow_runtime.start_guest_escort(
+                patrol_run_id, claim.get("hold_id"), map_id, run_id, params, claim["exp"])
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
     workflow = SimpleNamespace(
         id=run_id, name=f"Dẫn đường · {point.name}", is_active=True,
         execution_config={"execution_mode": "ROBOT"},
-        steps=[{"step_id": "guide", "type": "MOVE", "title": point.name, "params": {
-            "map_id": map_id, "frame_id": "map", "target_x": point.x, "target_y": point.y,
-            "target_yaw": point.yaw or 0.0, "target_type": "WAYPOINT", "next_step_id": "END",
-        }}],
+        steps=[{"step_id": "guide", "type": "MOVE", "title": point.name, "params": params}],
     )
     try:
         return await workflow_runtime.enqueue(workflow, repo, run_id=run_id, local_only=True)
@@ -177,7 +193,8 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
 @router.post("/status")
 async def escort_status(payload: EscortConfirmation, user=Depends(kiosk_user)):
     claim = escort_claim(payload, user)
-    run = await workflow_runtime.get_run(claim["run_id"])
+    run = (workflow_runtime.guest_escort_status(claim["run_id"]) if claim.get("patrol_run_id")
+           else await workflow_runtime.get_run(claim["run_id"]))
     if not run:
         raise HTTPException(404, "Chưa có lượt dẫn đường.")
     return run
@@ -186,7 +203,8 @@ async def escort_status(payload: EscortConfirmation, user=Depends(kiosk_user)):
 @router.post("/cancel")
 async def cancel_escort(payload: EscortConfirmation, user=Depends(kiosk_user)):
     claim = escort_claim(payload, user)
-    run = await workflow_runtime.cancel(claim["run_id"])
+    run = (workflow_runtime.guest_escort_status(claim["run_id"], cancel=True) if claim.get("patrol_run_id")
+           else await workflow_runtime.cancel(claim["run_id"]))
     if not run:
         raise HTTPException(404, "Chưa có lượt dẫn đường.")
     return run

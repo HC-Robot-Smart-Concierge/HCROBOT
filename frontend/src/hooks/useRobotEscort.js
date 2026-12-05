@@ -64,7 +64,7 @@ export function groundFloorEscortLookup(text, response, destination) {
 const guidanceAnswer = (en, vi, english, listen = false, activity) => ({ message: en ? english : vi, listen, activity });
 
 function escortRunStatus(run) {
-  return run.status === 'RUNNING' && !run.events?.some((event) => event.type === 'STEP_STARTED')
+  return !run.patrol_run_id && run.status === 'RUNNING' && !run.events?.some((event) => event.type === 'STEP_STARTED')
     ? 'PENDING'
     : run.status;
 }
@@ -77,7 +77,11 @@ async function request(action, data, signal) {
     signal,
   });
   const body = await response.json();
-  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Escort request failed');
+  if (!response.ok) {
+    const error = new Error(typeof body.detail === 'string' ? body.detail : 'Escort request failed');
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 
@@ -100,22 +104,30 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
         const status = escortRunStatus(run);
         setActiveStatus(status);
         if (status !== lastStatus) {
-          lastStatus = status;
           const en = active.en;
+          const announcement = status === 'RETURNING' ? run.escort_result : status;
           const message = {
             RUNNING: en ? 'Please follow me.' : 'Mời quý khách đi theo em ạ.',
             COMPLETED: en ? `We have arrived at ${active.name}.` : `Dạ, mình đã đến ${active.name} rồi ạ.`,
             CANCELLED: en ? 'Guidance has stopped.' : 'Dạ, em đã dừng dẫn đường.',
-            FAILED: en ? 'I could not reach the destination.' : 'Dạ, em chưa thể đến điểm đó ạ.',
-          }[status];
-          if (message) statusSpeech.current(message, en);
+            FAILED: run.escort_result
+              ? (en ? 'I could not return to the patrol route.' : 'Dạ, em chưa thể quay lại tuyến tuần tra ạ.')
+              : (en ? 'I could not reach the destination.' : 'Dạ, em chưa thể đến điểm đó ạ.'),
+          }[announcement];
+          if (message && !(lastStatus === 'RETURNING' && status === run.escort_result)) {
+            statusSpeech.current(message, en);
+          }
+          lastStatus = status;
         }
         if (TERMINAL.has(run.status)) {
           setActive(null);
           return;
         }
-      } catch {
-        // Keep the stop control available while the status connection recovers.
+      } catch (error) {
+        if (!controller.signal.aborted && [401, 403, 404, 409].includes(error.status)) {
+          setActive(null);
+          return;
+        }
       }
       if (!controller.signal.aborted) timer = setTimeout(check, 1200);
     };
@@ -131,13 +143,16 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     await request('cancel', { confirmation: active.confirmation });
   };
 
-  const resolveWaypoint = async (destination, { en, signal, fallbackToMap = false }) => {
+  const resolveWaypoint = async (destination, { en, signal, fallbackToMap = false, patrolRunId }) => {
     if (!enabled || !destination) return null;
     const answer = (vi, english, listen, activity) => guidanceAnswer(en, vi, english, listen, activity);
+    if (activeStatus === 'RETURNING' && active) {
+      return answer('Dạ, em đang quay lại tuyến tuần tra ạ.', 'I am returning to my patrol route.');
+    }
     if (active) return answer('Dạ, em đang dẫn đường. Quý khách đợi xong hoặc nói “dừng dẫn đường” ạ.', 'Guidance is in progress. Please wait or say “stop guiding”.');
     let result;
     try {
-      result = await request('resolve', destination, signal);
+      result = await request('resolve', { ...destination, patrol_run_id: patrolRunId }, signal);
     } catch {
       if (fallbackToMap || signal.aborted) return null;
       return answer('Dạ, em chưa kiểm tra được bản đồ đang dùng. Quý khách thử lại ạ.',
@@ -158,12 +173,15 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
       return answer('Dạ, có nhiều điểm trùng tên. Quý khách nói rõ tên đầy đủ hoặc tầng giúp em ạ.', 'I found more than one match. Please say the full name or floor.', true);
     }
     if (fallbackToMap) return null;
+    if (result.status === 'PATROL_UNAVAILABLE') {
+      return answer('Dạ, em chưa thể rời tuyến để dẫn đường lúc này ạ.', 'I cannot leave the patrol route to guide you right now.');
+    }
     return result.status === 'UNAVAILABLE'
       ? answer('Dạ, robot chưa định vị được trên bản đồ nên hiện chưa thể dẫn đường ạ.', 'I cannot guide you until I am localized on the map.')
       : answer('Dạ, em chưa có điểm dẫn đường tới nơi đó trên bản đồ tầng này ạ.', 'There is no saved guidance waypoint for that destination on this floor.');
   };
 
-  const consume = async (text, { en, hotelDestination, signal }) => {
+  const consume = async (text, { en, hotelDestination, signal, patrolRunId }) => {
     if (!enabled) return null;
     const { words, lookup, locationQuestion } = escortIntent(text);
     const current = pending.current?.sessionId === sessionId ? pending.current : null;
@@ -171,6 +189,9 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     if (STOP.test(words) && (current || active)) {
       pending.current = null;
       if (active) {
+        if (activeStatus === 'RETURNING') {
+          return answer('Dạ, em đang quay lại tuyến tuần tra ạ.', 'I am returning to my patrol route.');
+        }
         try {
           await cancel();
         } catch {
@@ -198,7 +219,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     const destination = lookup.destination && lookup.floor == null && hotelFloor
       ? { ...lookup, floor: Number(hotelFloor) }
       : lookup;
-    return resolveWaypoint(destination, { en, signal, fallbackToMap: locationQuestion || hotelDestination?.isDifferentFloor });
+    return resolveWaypoint(destination, { en, signal, patrolRunId, fallbackToMap: locationQuestion || hotelDestination?.isDifferentFloor });
   };
 
   return { consume, resolveWaypoint, cancel, active, activeStatus };

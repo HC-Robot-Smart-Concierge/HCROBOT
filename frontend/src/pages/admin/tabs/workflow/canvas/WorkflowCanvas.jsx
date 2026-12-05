@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Background, BaseEdge, Controls, MarkerType, MiniMap, ReactFlow, applyEdgeChanges, applyNodeChanges, getSmoothStepPath } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  BATTERY, GUEST_EVENT, setBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
+  BATTERY, ESCORT, GUEST_EVENT, setBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
 } from '../../../../../utils/workflowGraph';
 import { laneIssues, parallelOf, runsForever } from '../../../../../utils/workflowLanes';
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
@@ -27,8 +27,9 @@ const EDGE_TYPES = { back: BackEdge };
 function edgeStyle(edge) {
   const color = edge.data?.error ? ERROR_COLOR : edge.data?.battery ? BATTERY_COLOR : LANE_COLORS[edge.data?.lane] || OK_COLOR;
   return {
-    ...edge, type: edge.data?.back ? 'back' : 'smoothstep', animated: Boolean(edge.data?.battery || edge.data?.lane),
-    style: { stroke: color, strokeWidth: 2 }, markerEnd: { type: MarkerType.ArrowClosed, color },
+    ...edge, type: edge.data?.back ? 'back' : 'smoothstep', animated: !edge.data?.escort && Boolean(edge.data?.battery || edge.data?.lane),
+    style: { stroke: color, strokeWidth: 2, strokeDasharray: edge.data?.escort ? '5 4' : undefined },
+    markerEnd: { type: MarkerType.ArrowClosed, color },
     labelStyle: { fontSize: 10, fill: color }, labelBgStyle: { fill: '#fff' },
   };
 }
@@ -76,7 +77,9 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     });
     const localizedEdges = edges.map((edge) => edgeStyle({
       ...edge, label: edge.sourceHandle === 'timeout' ? rc('Timeout')
-        : edge.sourceHandle === 'cancel' ? rc('Cancel') : edge.label,
+        : edge.sourceHandle === 'cancel' ? rc('Cancel')
+          : edge.data?.escort && language === 'English'
+            ? (edge.target === ESCORT ? 'Guest confirms' : 'Resume interrupted route') : edge.label,
     }));
     return { nodes: decorated, edges: localizedEdges };
   }, [workflow, routes, robotMode, guestDemo, readOnly, onChange, onSelect, rc, language]);
@@ -92,6 +95,11 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     return () => cancelAnimationFrame(frame);
   }, [graph, selectedId]);
   const liveNodes = useMemo(() => nodes.map((node) => {
+    if (node.type === 'escort') {
+      const activity = node.data.conversationIds.flatMap((id) => liveSteps?.[id] || [])
+        .find((report) => report.source === 'kiosk')?.activity;
+      return { ...node, data: { ...node.data, activity } };
+    }
     const live = liveSteps?.[node.id];
     return node.type === 'step' && live ? { ...node, data: { ...node.data, live } } : node;
   }), [nodes, liveSteps]);

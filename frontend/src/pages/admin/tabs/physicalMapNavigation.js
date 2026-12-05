@@ -68,6 +68,21 @@ export function laserPointToMap(point, pose) {
 // TURN_CLEARANCE_RADIUS_M, frontier_explorer goal_clearance_m) cho ca sai so o costmap.
 export const TURN_CLEARANCE_M = 0.25;
 export const ROUTE_WALL_CLEARANCE_M = 0.15;
+export const ENDPOINT_SCAN_MAX_AGE_MS = 1000;
+
+export function endpointScanPose(mapToOdom, odomSamples, stamp) {
+  if (!mapToOdom || !Number.isFinite(stamp) || stamp <= 0) return null;
+  let nearest = null;
+  let bestDifference = 150;
+  for (const pose of odomSamples) {
+    const difference = Math.abs(pose.stamp - stamp);
+    if (difference < bestDifference) {
+      nearest = pose;
+      bestDifference = difference;
+    }
+  }
+  return composeMapPose(mapToOdom, nearest);
+}
 
 const WAIT_MAP = 'Chờ tải bản đồ đã lưu để kiểm tra khoảng hở với tường.';
 
@@ -164,6 +179,16 @@ export function obstacleClearanceAt(costmap, x, y, radiusM) {
       const d = Math.hypot((i + 0.5) * res - lx, (j + 0.5) * res - ly);
       if (d <= radiusM && d < best) best = d;
     }
+  }
+  return best;
+}
+
+export function endpointObstacleClearance(costmap, scan, x, y, now = Date.now()) {
+  let best = obstacleClearanceAt(costmap, x, y, TURN_CLEARANCE_M);
+  if (!scan || now - scan.receivedAt >= ENDPOINT_SCAN_MAX_AGE_MS) return best;
+  for (const hit of scan.hits) {
+    const distance = Math.hypot(hit.x - x, hit.y - y);
+    if (distance < TURN_CLEARANCE_M && distance < best) best = distance;
   }
   return best;
 }

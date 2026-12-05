@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useAppDialog } from '../../../../context/AppDialogContext';
 import { BatteryLow, Layers, Settings2, Trash2, Workflow, X } from 'lucide-react';
 import { OTTO_STEP_TYPES } from './workflowConstants';
 import { WorkflowStepBlock } from './WorkflowStepBlock';
@@ -61,6 +62,7 @@ export const WorkflowBuilderModal = ({
   onWorkflowMetaChange = noop,
   guestEditor,
 }) => {
+  const askDialog = useAppDialog();
   const rc = useRobotControlText();
   const [selectedId, setSelectedId] = useState(null);
   const [panel, setPanel] = useState('steps');
@@ -107,11 +109,11 @@ export const WorkflowBuilderModal = ({
           <div className="flex items-center gap-2">
             {guestEditor && <span className="max-w-52 truncate text-xs font-semibold" title={workflow.name}>{workflow.name}</span>}
             {guestEditor?.languagePicker}
-            {!viewOnly && onSelectWorkflow && <select aria-label="Chọn workflow để cấu hình" value={workflow.id || ''} onChange={(e) => {
+            {!viewOnly && onSelectWorkflow && <select aria-label="Chọn workflow để cấu hình" value={workflow.id || ''} onChange={async (e) => {
               const id = e.target.value;
               if (id === workflow.id) return;
               const original = workflows.find((item) => item.id === workflow.id);
-              if (JSON.stringify(original) !== JSON.stringify(workflow) && !window.confirm('Chuyển workflow sẽ bỏ thay đổi chưa lưu. Tiếp tục?')) return;
+              if (JSON.stringify(original) !== JSON.stringify(workflow) && !(await askDialog('Chuyển workflow sẽ bỏ thay đổi chưa lưu. Tiếp tục?', { tone: 'warning' }))) return;
               onSelectWorkflow(id);
             }} className="bg-white/60 border border-stone-300 rounded-lg px-2 py-1.5 text-xs max-w-[240px]">
               {!workflows.some((item) => item.id === workflow.id) && <option value={workflow.id || ''}>{workflow.name || 'Workflow mới'}</option>}

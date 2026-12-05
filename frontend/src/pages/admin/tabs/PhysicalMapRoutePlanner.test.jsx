@@ -96,4 +96,14 @@ describe('Workflow route setup on a physical map', () => {
     expect(html).toContain('Tạo và lưu workflow có bước Đi theo tuyến để gán tuyến tại đây.');
     expect(html).toContain('map_a');
   });
+
+  it('disables the library, assignment and editor while route editing is locked', () => {
+    const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]}
+      draft={newMapRoute('map_a')} editingLocked onDraftChange={() => {}} />);
+    expect(html).toMatch(/<select aria-label="Workflow cần cấu hình tuyến"[^>]*\bdisabled/);
+    expect(html).toMatch(/<select aria-label="Tuyến đã lưu"[^>]*\bdisabled/);
+    expect(html).toMatch(/<button[^>]*\bdisabled[^>]*>.*?Tạo tuyến<\/button>/);
+    expect(html).toContain('<fieldset disabled=""');
+    expect(html).toContain('Dừng workflow trước khi chỉnh tuyến.');
+  });
 });

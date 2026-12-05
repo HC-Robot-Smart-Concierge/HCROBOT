@@ -116,6 +116,9 @@ echo "=== [4/6] LIDAR + ENCODER/IMU ODOM BRIDGE ==="
 # Scan khong deskew tung tia: cat xung xoay de AMCL/costmap co vong quet dung yen,
 # bo cac vong thu trong luc gyro quay nhanh (giong mapping).
 # Toc do trong phong: Nav2 toi da 0.20 m/s, bridge tran PWM 57% (~0.20 m/s).
+# Thu xoay tu dong: PWM 42, quay 0.30 s / nghi 0.55 s de LiDAR co thoi gian quet.
+# Muc da thu thanh cong: PWM 40, quay 0.25 s / nghi 0.50 s.
+# Thu 06/12: PWM 72 / 0.25 m/s / xoay PWM 45, xung 0.40/0.40 -> xe chay xong bi mat dinh vi.
 # He so PWM->m/s 0.0035 duoc giu tu cau hinh cu; day la gioi han lenh,
 # khong phai cam ket toc do do thuc te. Can do lai sau khi odom on dinh.
 HCROBOT_MODE=NAVIGATION \
@@ -123,8 +126,12 @@ HCROBOT_DIFF_MPS_PER_PCT="${HCROBOT_DIFF_MPS_PER_PCT:-0.0035}" \
 HCROBOT_DIFF_MAX_PWM="${HCROBOT_DIFF_MAX_PWM:-57}" \
 HCROBOT_NAV_MAX_LINEAR_SPEED="${HCROBOT_NAV_MAX_LINEAR_SPEED:-0.20}" \
 HCROBOT_CMD_VEL_MODE="${HCROBOT_CMD_VEL_MODE:-straight}" \
+HCROBOT_TELEOP_TURN_PWM="${HCROBOT_TELEOP_TURN_PWM:-40}" \
+HCROBOT_NAV_TURN_PWM="${HCROBOT_NAV_TURN_PWM:-42}" \
 HCROBOT_TURN_PULSE_ON_SEC="${HCROBOT_TURN_PULSE_ON_SEC:-0.25}" \
+HCROBOT_NAV_TURN_PULSE_ON_SEC="${HCROBOT_NAV_TURN_PULSE_ON_SEC:-0.30}" \
 HCROBOT_TURN_PULSE_OFF_SEC="${HCROBOT_TURN_PULSE_OFF_SEC:-0.50}" \
+HCROBOT_NAV_TURN_PULSE_OFF_SEC="${HCROBOT_NAV_TURN_PULSE_OFF_SEC:-0.55}" \
 HCROBOT_SCAN_MAX_TURN_DPS="${HCROBOT_SCAN_MAX_TURN_DPS:-15}" \
 HCROBOT_ENCODER_EXCLUDE="${HCROBOT_ENCODER_EXCLUDE-m1,m3}" \
 HCROBOT_MAP_DIR="$MAPS_DIR" \

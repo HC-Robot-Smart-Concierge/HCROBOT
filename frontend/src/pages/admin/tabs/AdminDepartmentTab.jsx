@@ -2,6 +2,7 @@ import { ToastNotification } from '../../../components/dashboard/ToastNotificati
 import { FilterBar, FilterChoices, FilterSearch } from '../../../components/common/FilterBar';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useRef } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 import {
@@ -80,6 +81,7 @@ const getLocalizedDept = (dept, isEN) => {
 };
 
 export const AdminDepartmentTab = ({ currentUser }) => {
+  const askDialog = useAppDialog();
   const { t, language } = useLanguage();
   const isEN = language === 'EN';
   const [departments, setDepartments] = useState([]);
@@ -236,7 +238,7 @@ export const AdminDepartmentTab = ({ currentUser }) => {
 
   const handleDelete = async (deptId, name) => {
     const confirmMsg = t('deptNotifyConfirmDeactivate').replace('{name}', name);
-    if (!window.confirm(confirmMsg)) return;
+    if (!(await askDialog(confirmMsg, { tone: 'warning' }))) return;
     try {
       setIsLoading(true);
       await deleteDepartment(deptId);

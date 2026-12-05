@@ -8,6 +8,7 @@ import {
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useCallback } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import {
   Bot,
   BatteryCharging,
@@ -101,6 +102,7 @@ export const AdminRobotManagementTab = ({
   initialView = 'profile',
   onSwitchSubTab,
 }) => {
+  const askDialog = useAppDialog();
   const { language } = useLanguage();
   const isEN = language === 'EN';
 
@@ -384,7 +386,7 @@ export const AdminRobotManagementTab = ({
   };
 
   const handleDeleteMaint = async (item) => {
-    if (!window.confirm(isEN ? `Delete maintenance "${item.title}"?` : `Xóa lịch bảo trì "${item.title}"?`)) return;
+    if (!(await askDialog(isEN ? `Delete maintenance "${item.title}"?` : `Xóa lịch bảo trì "${item.title}"?`, { tone: 'delete' }))) return;
     try {
       await deleteRobotMaintenance(item.id);
       showToast(isEN ? 'Maintenance schedule deleted.' : 'Đã xóa lịch bảo trì.');

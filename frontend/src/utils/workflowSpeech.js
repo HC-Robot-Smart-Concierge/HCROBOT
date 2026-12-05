@@ -1,7 +1,7 @@
 const englishLanguage = (language) => /^(english|en(?:-|$))/i.test(language || '');
 
 export const workflowSpeechLanguage = (step, language) =>
-  step?.params?.language || (englishLanguage(language) ? 'en-US' : 'vi-VN');
+  step?.params?.language || (step?.type !== 'GREET' && englishLanguage(language) ? 'en-US' : 'vi-VN');
 
 export const isGuestConversationStep = (step) => step?.type === 'GREET' || step?.type === 'COMMUNICATE';
 

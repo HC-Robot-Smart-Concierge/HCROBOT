@@ -52,10 +52,13 @@ export function WorkflowRunsPanel({ workflowId, runId } = {}) {
           <strong>{run.name} · {run.robot_id}</strong>
           <span className={run.status === 'FAILED' ? 'text-rose-700' : 'text-stone-600'}>{rc(labels[run.status] || run.status)}</span>
         </div>
-        <p className="text-stone-500">{run.id} · {vi
-          ? `${run.completed_steps} bước hoàn tất · ${run.round_index} vòng hoàn tất`
-          : `${run.completed_steps} steps completed · ${run.round_index} rounds completed`}</p>
-        {run.status === 'RUNNING' && <p>{vi ? 'Đang xử lý bước' : 'Running step'} {run.current_step_index + 1}/{run.total_steps}</p>}
+        <p className="text-stone-500">{run.id} · {run.has_looping_route
+          ? (vi ? 'Tuyến lặp vô hạn' : 'Continuous route')
+          : vi ? `${run.completed_steps} bước hoàn tất · ${run.round_index} vòng hoàn tất`
+            : `${run.completed_steps} steps completed · ${run.round_index} rounds completed`}</p>
+        {run.status === 'RUNNING' && !run.has_looping_route && <p>
+          {vi ? 'Đang xử lý bước thực thi' : 'Running execution step'} {run.current_step_index + 1}/{run.total_steps}
+        </p>}
         {run.error && <p className="text-rose-700">{vi ? run.error : run.error.replace(
           /Đường về vẫn bị chặn sau (\d+) giây\. Dọn đường rồi chạy lại\./i,
           'The return route is still blocked after $1 seconds. Clear the route and try again.',

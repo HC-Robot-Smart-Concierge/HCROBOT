@@ -2,6 +2,7 @@ import { RobotManualControls } from '../../components/admin/RobotManualControls'
 import { DEFAULT_SLAM_SPEED, clampTeleopSpeed, getSlamTeleopMotion } from '../../utils/slamTeleop';
 import { useRobotControlText } from '../../context/RobotControlLanguage';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useAppDialog } from '../../context/AppDialogContext';
 import { AdminCameraTab } from './tabs/AdminCameraTab';
 import './robot-control.css';
 import { FoxgloveWebViewer } from '../../components/admin/FoxgloveWebViewer';
@@ -98,6 +99,7 @@ const formatDuration = (minutes, rc) => {
 };
 
 export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
+  const askDialog = useAppDialog();
   const rc = useRobotControlText();
   const [activeView, setActiveView] = useState(initialView);
   const [emergencyStopVersion, setEmergencyStopVersion] = useState(0);
@@ -667,7 +669,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
   // Reset SLAM grid map (xóa sạch bản đồ trên Foxglove & SLAM Toolbox).
   const handleResetGridMap = async () => {
-    if (!window.confirm(rc("Clear the current SLAM map and return the robot to (0, 0) to start a new scan?"))) {
+    if (!(await askDialog(rc("Clear the current SLAM map and return the robot to (0, 0) to start a new scan?"), { tone: 'warning' }))) {
       return;
     }
 
@@ -791,6 +793,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
   const handleSaveMap = async (e) => {
     if (e) e.preventDefault();
+    if (isSavingMap) return;
     if (mapMode !== 'MAPPING') {
       setNavNotification(rc("Save new maps only while SLAM Toolbox is in MAPPING mode. Navigation reads saved static maps."));
       setTimeout(() => setNavNotification(''), 6500);
@@ -820,7 +823,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setSelectedMapId(savedMapId);
       setIsMapLocked(true);
       setMapMode('PAUSED');
-      setNavNotification(`${rc("Saved \"{0}\". Switching to static-map Navigation...", [trimmedName])} ${cloudNotice}`);
+      setIsSaveMapModalOpen(false);
+      setNavNotification(`${cloudNotice} ${rc('Starting Navigation with "{0}"…', [savedMapId])}`);
 
       // 2. Kết thúc mapping và tự nạp đúng map vừa lưu bằng Map Server + AMCL + Nav2.
       await startRos2Navigation(savedMapId);
@@ -831,7 +835,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       const listData = await listSavedMaps().catch(() => null);
       if (listData?.maps) setSavedMapsList(listData.maps);
       setNavNotification(`${rc("Saved and locked \"{0}\". Navigation is running.", [trimmedName])} ${cloudNotice}`);
-      setIsSaveMapModalOpen(false);
     } catch (err) {
       console.warn('Map setup failed', err);
       setNavNotification(cloudNotice
@@ -929,7 +932,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     const prompt = cloudVersion
       ? `Xóa bản đồ "${mapName}" trên Supabase và các bản lưu cục bộ hiển thị trong danh sách này?`
       : rc("Delete map file \"{0}\"?", [mapName]);
-    if (!window.confirm(prompt)) return;
+    if (!(await askDialog(prompt, { tone: 'delete' }))) return;
     setDeletingSavedMap(mapName);
     setSavedMapsAction(null);
     try {
@@ -1317,7 +1320,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   };
 
   const handleDeleteWorkflow = async (wid) => {
-    if (!window.confirm(rc("Delete workflow \"{0}\"?", [wid]))) return;
+    if (!(await askDialog(rc("Delete workflow \"{0}\"?", [wid]), { tone: 'delete' }))) return;
     try {
       await fetch(`http://${PI5_IP}:8000/api/v1/workflow/${wid}`, { method: 'DELETE'});
       await loadWorkflows();
@@ -2231,7 +2234,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <Save className="w-3.5 h-3.5"/>
                   <span>{rc(exploreNeedsReview
                     ? (isSavingMap ? 'Saving draft map...' : 'Save draft map')
-                    : (isSavingMap ? 'Saving & switching mode...' : 'Save & Start Navigation'))}</span>
+                    : (isSavingMap ? 'Saving & syncing map...' : 'Save & Start Navigation'))}</span>
                 </button>
               </div>
             </form>

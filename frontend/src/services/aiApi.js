@@ -723,6 +723,7 @@ export const quickTranslateText = async ({
   senderRole = 'guest',
   withAudio = true,
   context = [],
+  signal,
 }) => {
   if (!text || !text.trim()) {
     return {
@@ -738,6 +739,7 @@ export const quickTranslateText = async ({
   try {
     const res = await fetch(`${API_BASE_URL}/translate`, {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         text: text.trim(),
@@ -753,7 +755,7 @@ export const quickTranslateText = async ({
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err) {
-    console.warn('[AIApi] quickTranslateText fallback:', err.message);
+    if (!signal?.aborted) console.warn('[AIApi] quickTranslateText fallback:', err.message);
     return {
       original_text: text,
       translated_text: text,

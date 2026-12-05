@@ -132,8 +132,7 @@ export const StudioWorkflowPanel = ({
               )}
               {step.type === 'GREET' && (
                 <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
-                  Biểu cảm: <strong>{step.params?.face_expression || 'SMILE'}</strong> • Đèn:{' '}
-                  <strong>{step.params?.led_color || 'CYAN'}</strong>
+                  Biểu cảm: <strong>{step.params?.face_expression || 'SMILE'}</strong>
                 </div>
               )}
               {step.type === 'SHOW' && (

@@ -181,7 +181,8 @@ def test_speed_zone_sends_continuous_pwm_with_fresh_encoder_samples(direction):
 
 
 def test_autonomous_turn_shortens_corrections_after_reversal_without_restarting_mid_cycle():
-    node = SimpleNamespace(turn_pulse_on_sec=.25, turn_pulse_off_sec=.50,
+    node = SimpleNamespace(turn_pulse_on_sec=.25, nav_turn_pulse_on_sec=.25, turn_pulse_off_sec=.50,
+                           nav_turn_pulse_off_sec=.50,
                            _turn_pulse_started=None, robot_mode='NAVIGATION',
                            manual_active_until=0)
     gate = bridge_method('_gate_turn_pulse')
@@ -197,6 +198,30 @@ def test_autonomous_turn_shortens_corrections_after_reversal_without_restarting_
     assert gate(node, 'left', 2.66) == 'stop'
     assert gate(node, 'right', 4.20) == 'right'
     assert gate(node, 'right', 4.42) == 'right'
+
+
+@pytest.mark.parametrize('manual_until, stop_at, restart_at', [(0, 1.31, 1.86), (3, 1.26, 1.76)])
+def test_autonomous_turn_has_its_own_pulse_length_and_pause(manual_until, stop_at, restart_at):
+    node = SimpleNamespace(turn_pulse_on_sec=.25, turn_pulse_off_sec=.50,
+                           nav_turn_pulse_on_sec=.30, nav_turn_pulse_off_sec=.55,
+                           _turn_pulse_started=None, robot_mode='NAVIGATION',
+                           manual_active_until=manual_until)
+    gate = bridge_method('_gate_turn_pulse')
+    assert gate(node, 'left', 1.0) == 'left'
+    assert gate(node, 'left', stop_at - .02) == 'left'
+    assert gate(node, 'left', stop_at) == 'stop'
+    assert gate(node, 'left', restart_at - .02) == 'stop'
+    assert gate(node, 'left', restart_at) == 'left'
+
+
+def test_autonomous_turn_pwm_preserves_manual_speed_and_limit():
+    node = SimpleNamespace(robot_mode='NAVIGATION', manual_active_until=2,
+                           nav_turn_pwm=42, teleop_pwm_turn=40)
+    turn_pwm = bridge_method('_turn_command_pwm')
+    assert turn_pwm(node, 1) == 40
+    assert turn_pwm(node, 2) == 42
+    node.nav_turn_pwm = 75
+    assert turn_pwm(node, 2) == 50
 
 
 def test_invalid_encoder_blocks_autonomy_and_manual_takes_priority():

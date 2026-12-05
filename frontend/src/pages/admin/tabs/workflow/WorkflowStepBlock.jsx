@@ -319,16 +319,6 @@ export const WorkflowStepBlock = ({
                 <option value="WELCOME">Chào đón (Welcome)</option>
                 <option value="LISTENING">Lắng nghe (Listening)</option>
               </select>
-              <span>LED</span>
-              <select
-                value={params.led_color || 'CYAN'}
-                onChange={(e) => handleFieldChange('led_color', e.target.value)}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
-              >
-                <option value="CYAN">Xanh Cyan</option>
-                <option value="AMBER">Vàng Hổ Phách</option>
-                <option value="EMERALD">Xanh Lục</option>
-              </select>
             </>
           )}
 
@@ -436,18 +426,6 @@ export const WorkflowStepBlock = ({
                 <option value="LOW_BATTERY">Pin yếu / hết pin</option>
               </select>
 
-              {batteryScreen && <div className="basis-full space-y-2">
-                <label className="flex flex-col gap-1">
-                  Tiêu đề màn hình
-                  <input type="text" value={params.battery_title || ''} className={FLOW_INPUT_CLASS}
-                    onChange={(e) => handleFieldChange('battery_title', e.target.value)} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  Nội dung màn hình
-                  <textarea rows={3} value={params.battery_message || ''} className={FLOW_INPUT_CLASS}
-                    onChange={(e) => handleFieldChange('battery_message', e.target.value)} />
-                </label>
-              </div>}
 
               {allowGuestWait && isGuestAdMode(params.screen_mode || params.content_id) && (
                 <label className="basis-full flex items-center gap-2 text-xs font-semibold text-stone-700">

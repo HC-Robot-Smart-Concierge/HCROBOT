@@ -148,6 +148,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
   const inlineCallbacksRef = useRef({});
   const destroyedRef = useRef(false);
   const currentLanguageRef = useRef('vi-VN');
+  const autoDetectLanguageRef = useRef(false);
   const networkErrorCountRef = useRef(0);
 
   // Audio Context & Hardware Stream References
@@ -182,7 +183,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
     }
   }, []);
 
-  const commitFinalTranscript = useCallback((text) => {
+  const commitFinalTranscript = useCallback((text, detectedLanguage) => {
     const clean = (text || '').trim();
     if (!clean) return;
     if (callbacksRef.current?.isSpeaking) return;
@@ -192,7 +193,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
     clearSpeechFinalizeTimer();
     const cbFinal = inlineCallbacksRef.current?.onFinal || callbacksRef.current?.onFinal;
     if (cbFinal) {
-      cbFinal(clean);
+      cbFinal(clean, detectedLanguage);
     }
   }, [clearSpeechFinalizeTimer]);
 
@@ -315,7 +316,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
         const cbTranscript = inlineCallbacksRef.current?.onTranscriptChange || callbacksRef.current?.onTranscriptChange;
 
         if (cbTranscript) cbTranscript(clean, true);
-        commitFinalTranscript(clean);
+        commitFinalTranscript(clean, result.detected_language);
       } else {
         setError(preferredLang === 'en' ? 'I could not hear that clearly. Please try again.' : 'Chưa nghe rõ câu nói. Quý khách vui lòng thử lại.');
       }
@@ -461,7 +462,8 @@ export const useSpeechRecognition = (callbacks = {}) => {
 
             if (isHumanSpeaking) {
               consecutiveVoiceFrames++;
-              if (consecutiveVoiceFrames >= 3) {
+              const minVoiceFrames = autoDetectLanguageRef.current ? 2 : 3;
+              if (consecutiveVoiceFrames >= minVoiceFrames) {
                 hasDetectedVoiceRef.current = true;
                 if (silenceTimerRef.current) {
                   clearTimeout(silenceTimerRef.current);
@@ -519,6 +521,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
   };
 
   const startRecognition = useCallback(() => {
+    if (autoDetectLanguageRef.current) return;
     destroyedRef.current = false;
     if (!recognitionRef.current) return;
     if (liveRef.current) return;
@@ -553,6 +556,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
+        if (autoDetectLanguageRef.current) return;
         liveRef.current = true;
         resultOffsetRef.current = 0;
         latestResultsLengthRef.current = 0;
@@ -562,7 +566,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
       };
 
       recognition.onresult = (event) => {
-        if (!shouldListenRef.current) return;
+        if (!shouldListenRef.current || autoDetectLanguageRef.current) return;
         latestResultsLengthRef.current = event.results.length;
         // Chống Echo / Self-hearing cho cả Web Speech API: bỏ qua âm thanh khi Robot đang nói/chuẩn bị nói
         if (callbacksRef.current?.isSpeaking) {
@@ -621,6 +625,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
       };
 
       recognition.onerror = (event) => {
+        if (autoDetectLanguageRef.current) return;
         if (event.error === 'no-speech' || event.error === 'aborted') {
           // 'no-speech': im lặng thông thường
           // 'aborted': ngắt chủ động khi mở modal, đổi màn hình hoặc dừng nhận diện
@@ -659,7 +664,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
         liveRef.current = false;
         // Nếu WebSpeech tạm thời bị chặn cử chỉ tay (iOS/Mobile), giữ nguyên Hardware Whisper STT
         // (không loop retry startRecognition() mỗi 1.2s; sẽ tự mở khóa lại khi khách chạm màn hình)
-        if (webSpeechBlockedRef.current) {
+        if (autoDetectLanguageRef.current || webSpeechBlockedRef.current) {
           if (shouldListenRef.current && !destroyedRef.current) {
             setIsListening(true);
             setMicLive(true);
@@ -738,13 +743,16 @@ export const useSpeechRecognition = (callbacks = {}) => {
     return await startAudioAnalyser();
   }, [startAudioAnalyser]);
 
-  const startListening = async (language = 'vi-VN', inlineCallbacks = null) => {
+  const startListening = async (language = 'vi-VN', inlineCallbacks = null, { autoDetectLanguage = false } = {}) => {
     transcribeControllerRef.current?.abort();
     transcribeControllerRef.current = null;
     isTranscribingRef.current = false;
     setIsTranscribing(false);
     destroyedRef.current = false;
     webSpeechBlockedRef.current = false;
+    autoDetectLanguageRef.current = autoDetectLanguage;
+    clearRestartTimer();
+    clearSpeechFinalizeTimer();
     const listenEpoch = ++listenEpochRef.current;
     utteranceCommittedRef.current = false;
     lastCommittedTextRef.current = '';
@@ -761,10 +769,16 @@ export const useSpeechRecognition = (callbacks = {}) => {
     }
     shouldListenRef.current = true;
 
+    // Web Speech uses one fixed locale. Use the bilingual backend for this turn.
+    if (autoDetectLanguage && recognitionRef.current) {
+      liveRef.current = false;
+      try { recognitionRef.current.abort(); } catch (e) {}
+    }
+
+    setError(null);
+    setTranscript('');
     // 1. Kích hoạt Web Speech API ngay lập tức và đồng bộ để giữ User Gesture Context (đặc biệt quan trọng trên iOS Safari/PWA)
-    if (recognitionRef.current) {
-      setError(null);
-      setTranscript('');
+    if (recognitionRef.current && !autoDetectLanguage) {
       const isEn = typeof language === 'string' && (language.toLowerCase().includes('en') || language.toLowerCase() === 'english');
       const targetLang = isEn ? 'en-US' : 'vi-VN';
       const langChanged = recognitionRef.current.lang !== targetLang;
@@ -785,7 +799,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
       setIsListening(true);
       setMicLive(true);
     } else {
-      // Trường hợp trình duyệt không có Web Speech API: dùng 100% Backend STT Recorder
+      // Chế độ song ngữ hoặc trình duyệt không có Web Speech API.
       setIsListening(true);
       setMicLive(true);
     }
@@ -797,9 +811,10 @@ export const useSpeechRecognition = (callbacks = {}) => {
       mediaStreamRef.current.getAudioTracks().some((t) => t.readyState === 'live');
     if (!isStreamActive) {
       startAudioAnalyser().then((ready) => {
-        if (!ready && listenEpoch === listenEpochRef.current && !recognitionRef.current) {
+        if (!ready && listenEpoch === listenEpochRef.current && (autoDetectLanguage || !recognitionRef.current)) {
           shouldListenRef.current = false;
           setIsListening(false);
+          setMicLive(false);
         }
       }).catch(() => {});
     } else {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import { isPointInZone as containsZonePoint, isPolygonZone } from './physicalMapZones';
 import { LidarCanvas } from '../../../components/admin/LidarCanvas';
 import {
@@ -157,6 +158,7 @@ const PI5_API = `http://${PI5_IP}:8000/api/v1`;
 const PI5_WS = `ws://${PI5_IP}:8000/api/v1`;
 
 export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
+  const askDialog = useAppDialog();
   // 1. Data States
   const [workflows, setWorkflows] = useState([]);
   const [activeWf, setActiveWf] = useState(null);
@@ -606,7 +608,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
   // Delete Zone
   const handleDeleteZone = async (zoneId, zoneName) => {
-    if (!window.confirm(`Xác nhận xóa Vùng Chức Năng "${zoneName}"?`)) return;
+    if (!(await askDialog(`Xóa vùng chức năng “${zoneName}”?`, { tone: 'delete' }))) return;
     try {
       await deleteZone(zoneId);
       setKeepOutZones((prev) => prev.filter((z) => z.id !== zoneId));
@@ -799,7 +801,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
       } else if (step.type === 'GREET') {
         setSimLogs((prev) => [
           ...prev,
-          `[BƯỚC ${i + 1}: GREET] Lời chào: "${step.params?.greeting_text || 'Xin chào'}" (Biểu cảm: ${step.params?.face_expression || 'SMILE'}, LED: ${step.params?.led_color || 'CYAN'})`,
+          `[BƯỚC ${i + 1}: GREET] Lời chào: "${step.params?.greeting_text || 'Xin chào'}" (Biểu cảm: ${step.params?.face_expression || 'SMILE'})`,
         ]);
         await new Promise((resolve) => setTimeout(resolve, 2200));
       } else if (step.type === 'SPEAK') {
@@ -1443,7 +1445,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                       )}
                       {step.type === 'GREET' && (
                         <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
-                          Biểu cảm: <strong>{step.params?.face_expression || 'SMILE'}</strong> • Đèn: <strong>{step.params?.led_color || 'CYAN'}</strong>
+                          Biểu cảm: <strong>{step.params?.face_expression || 'SMILE'}</strong>
                         </div>
                       )}
                       {step.type === 'SHOW' && (

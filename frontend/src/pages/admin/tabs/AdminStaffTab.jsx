@@ -1,6 +1,7 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useRef } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 import {
@@ -31,6 +32,7 @@ const STANDARD_DEPARTMENTS = [
 ];
 
 export const AdminStaffTab = ({ currentUser }) => {
+  const askDialog = useAppDialog();
   const { t, language } = useLanguage();
   const [staffList, setStaffList] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -252,7 +254,7 @@ export const AdminStaffTab = ({ currentUser }) => {
       return;
     }
 
-    if (!window.confirm(t('staffConfirmDelete').replace('{name}', name))) return;
+    if (!(await askDialog(t('staffConfirmDelete').replace('{name}', name), { tone: 'delete' }))) return;
     try {
       setIsLoading(true);
       await deleteStaffMember(staffId);

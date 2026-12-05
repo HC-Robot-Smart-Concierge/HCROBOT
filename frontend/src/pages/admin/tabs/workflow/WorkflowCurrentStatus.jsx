@@ -85,7 +85,7 @@ export function WorkflowCurrentStatus({ current, compact = false, workflowId, on
         return <div className="flex flex-wrap items-center gap-2" key={key}>
           <span>
             {WORKFLOW_DEVICE_LABELS[key]} · <strong>{device.workflow_name || device.workflow_id}</strong> · {STATUS_LABELS[device.status]}
-            {device.step_title && ` · ${device.step_title}`}
+            {device.looping_route_active ? ' · Tuyến lặp vô hạn' : device.step_title && ` · ${device.step_title}`}
           </span>
           <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} />
         </div>;
@@ -112,8 +112,8 @@ export function WorkflowCurrentStatus({ current, compact = false, workflowId, on
               <p className="break-words font-bold text-stone-900">{device.workflow_name || device.workflow_id}</p>
               <p className="break-words text-emerald-800">
                 {STATUS_LABELS[device.status]}
-                {Number.isInteger(device.step_index) && ` · Bước ${device.step_index + 1}`}
-                {device.step_title && ` · ${device.step_title}`}
+                {!device.has_looping_route && Number.isInteger(device.step_index) && ` · Bước ${device.step_index + 1}`}
+                {device.looping_route_active ? ' · Tuyến lặp vô hạn' : device.step_title && ` · ${device.step_title}`}
               </p>
               {CONVERSATION_ACTIVITY_LABELS[device.conversation_activity] && (
                 <p className="text-stone-700">{CONVERSATION_ACTIVITY_LABELS[device.conversation_activity]}</p>

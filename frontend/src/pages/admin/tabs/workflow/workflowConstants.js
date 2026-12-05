@@ -25,7 +25,7 @@ export const OTTO_STEP_TYPES = [
     label: 'GREET (Chào hỏi & Biểu cảm)',
     desc: 'Chủ động chào khách bằng giọng nói, biểu cảm khuôn mặt mỉm cười & đèn LED',
     defaultParams: {
-      greeting_text: 'Xin chào quý khách! Welcome to our hotel.',
+      greeting_text: 'Dạ em xin chào quý khách!',
       face_expression: 'HAPPY_SMILE',
       led_color: 'CYAN',
       enable_language_picker: true,

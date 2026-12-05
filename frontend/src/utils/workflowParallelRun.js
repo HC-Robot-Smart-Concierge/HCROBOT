@@ -4,17 +4,21 @@
  */
 import { foldText, OUTCOME, resolveNextStepIndex } from './workflowFlow';
 import { isNoFurtherHelpOrThankYou } from './robotFeedbackFlow';
+import { isFeedbackWorkflowStep } from './workflowFeedback';
 
 export const RUN_STALE_MS = 25000;
 export const GUEST_PING_MS = 3000;
 const AD_MODES = new Set(['ACTIVE_ADS', 'PROMO_VIDEO', 'PROMO_IMAGE']);
 const GOODBYE = /\b(tam biet|hen gap lai|bye|goodbye|ket thuc phien)\b/;
 const DONE = new Set([
-  'khong', 'ko', 'thoi', 'xong roi', 'het roi', 'du roi', 'duoc roi', 'ket thuc',
-  'khong can', 'khong can them', 'khong can nua', 'khong can gi them', 'khong can gi nua',
+  'khong', 'ko', 'thoi', 'khong dau', 'xong roi', 'het roi', 'du roi', 'duoc roi', 'ket thuc',
+  'khong can', 'khong can them', 'khong can nua', 'khong can dau', 'khong can gi them', 'khong can gi nua',
   'khong con gi', 'khong con gi nua', 'khong can ho tro', 'khong can ho tro them', 'khong can ho tro nua',
-  'no', 'nope', 'no more', 'nothing', 'nothing else', "that's all", 'thats all', 'that is all',
-  'all good', 'done', "i'm good", 'im good', "don't need anything",
+  'khong can ho tro gi them', 'khong can ho tro gi nua',
+  'khong co gi nua', 'khong co yeu cau gi them', 'chua can gi them',
+  'no', 'nope', 'no more', 'no more help', 'no further assistance', 'nothing', 'nothing else', 'nothing more',
+  "that's all", 'thats all', 'that is all', 'all good', 'done', "i'm good", 'im good',
+  "don't need anything", 'do not need anything', "i don't need anything else", 'i do not need anything else',
 ]);
 const THANKS = new Set(['cam on', 'cam on em', 'cam on rora', 'cam on robot', 'cam on ban', 'cam on nhieu', 'thank you', 'thanks']);
 const LEADING_THANKS = /^(?:cam on(?: em| rora| nhieu)?|thank you|thanks) /;
@@ -56,7 +60,7 @@ export function guestReturnStepId(steps, index, outcome) {
   if (step?.type === 'COMMUNICATE' && outcome?.type === OUTCOME.SKIP_FEEDBACK) {
     if (step.params?.skip_feedback_next_step_id) return step.params?.skip_feedback_return_step_id;
     const following = steps[resolveNextStepIndex(steps, index)];
-    if (following?.type === 'FEEDBACK') return undefined;
+    if (isFeedbackWorkflowStep(following)) return undefined;
   }
   return step?.params?.return_step_id;
 }
@@ -94,20 +98,24 @@ export function nextLaneAction({ phase, isRunning, lane, guestStarted, doneRepor
   return canStart ? 'START_GUEST' : 'NONE';
 }
 
-export function guestTalkEndIntent(text) {
-  if (!isNoFurtherHelpOrThankYou(text) || String(text).trim().endsWith('?')) return null;
-  const heard = foldText(text).replace(/[.,!?:;]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (GOODBYE.test(heard)) return 'leave';
+export function guestTalkReply(text, awaitingFollowUp) {
+  if (String(text).trim().endsWith('?')) return null;
+  const heard = foldText(text).replace(/’/g, "'").replace(/[.,!?:;]+/g, ' ').replace(/\s+/g, ' ').trim();
   const content = heard.replace(/^(?:da|vang|ok) /, '').replace(/ (?:a|nhe)$/, '');
-  const intent = content.replace(LEADING_THANKS, '').replace(TRAILING_THANKS, '').replace(/ (?:a|nhe)$/, '');
-  return DONE.has(intent) || THANKS.has(content) ? 'done' : null;
+  const answer = content.replace(GOODBYE, '').trim()
+    .replace(LEADING_THANKS, '').replace(TRAILING_THANKS, '').replace(/ (?:a|nhe)$/, '')
+    .replace(/^(?:toi|minh|em|anh|chi) (?=khong\b)/, '');
+  const declined = DONE.has(answer);
+  if (declined && awaitingFollowUp) return 'done';
+  if (GOODBYE.test(content) && isNoFurtherHelpOrThankYou(text)) return 'leave';
+  return declined || THANKS.has(content) ? 'ask' : null;
 }
 
 export function guestTalkExit(steps, index, intent, completedRoomService) {
   const feedbackIndex = resolveNextStepIndex(steps, index);
   const forward = steps[feedbackIndex];
-  const feedback = forward?.type === 'FEEDBACK' ? forward : null;
-  const inviteFeedback = Boolean(feedback && (intent === 'done' || intent === 'leave') && completedRoomService);
+  const feedback = isFeedbackWorkflowStep(forward) ? forward : null;
+  const inviteFeedback = Boolean(feedback && completedRoomService && intent === 'done');
   const outcome = { type: inviteFeedback ? OUTCOME.DONE : OUTCOME.SKIP_FEEDBACK };
   const closing = steps[inviteFeedback
     ? resolveNextStepIndex(steps, feedbackIndex)

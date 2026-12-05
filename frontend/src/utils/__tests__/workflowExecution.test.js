@@ -3,11 +3,21 @@ import { appendStep, connect, enableParallel, END_NODE, repairLinks, START, work
 import { executionConfig, executionError, executionSummary, isChargerMove } from '../workflowExecution';
 import { canAdvanceWorkflowStep, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex, usesAiRecommendations } from '../workflowFlow';
 import { linkFields, setLink } from '../workflowLinks';
-import { guestReturnStepId, guestTalkEndIntent, guestTalkExit } from '../workflowParallelRun';
+import { guestReturnStepId, guestTalkExit, guestTalkReply } from '../workflowParallelRun';
 import { laneMembers } from '../workflowLanes';
 import { appendFollowUpQuestion } from '../robotFeedbackFlow';
+import { workflowSpeechLanguage, workflowStepSpeech } from '../workflowSpeech';
 
 describe('Workflow execution settings', () => {
+  it('defaults greetings to Vietnamese during an English session', () => {
+    const greeting = { type: 'GREET' };
+    const voice = workflowSpeechLanguage(greeting, 'English');
+    expect(voice).toBe('vi-VN');
+    expect(workflowStepSpeech(greeting, voice)).toBe('Dạ, em xin chào quý khách!');
+    expect(workflowSpeechLanguage({ ...greeting, params: { language: 'en-US' } }, 'Tiếng Việt')).toBe('en-US');
+    expect(workflowSpeechLanguage({ type: 'COMMUNICATE' }, 'English')).toBe('en-US');
+  });
+
   it('asks if the guest needs anything else once after announcing a request', () => {
     const receipt = 'Dạ em đã gửi yêu cầu. Nếu cần hỗ trợ, quý khách có thể gọi lễ tân.';
     const message = appendFollowUpQuestion(receipt);
@@ -217,17 +227,23 @@ it('labels the service condition on the feedback wire and keeps the optional ret
     expect.objectContaining({ source: 'FEEDBACK', target: 'SHOW' }),
   ]));
   const index = workflow.steps.findIndex((step) => step.type === 'COMMUNICATE');
-  for (const utterance of ['Cảm ơn em nhé', 'Dạ thôi ạ', 'Tạm biệt']) {
-    const intent = guestTalkEndIntent(utterance);
-    expect(intent).toBeTruthy();
+  for (const utterance of ['Không', 'Dạ thôi ạ', 'Không cần', 'Không đâu, cảm ơn em', 'Tôi không cần hỗ trợ gì thêm', 'No further assistance, thank you']) {
+    expect(guestTalkReply(utterance, false)).toBe('ask');
+    const intent = guestTalkReply(utterance, true);
+    expect(intent).toBe('done');
     const eligible = guestTalkExit(workflow.steps, index, intent, true);
     const infoOnly = guestTalkExit(workflow.steps, index, intent, false);
     expect(workflow.steps[resolveNextStepIndex(workflow.steps, index, eligible.outcome)].type).toBe('FEEDBACK');
     expect(workflow.steps[resolveNextStepIndex(workflow.steps, index, infoOnly.outcome)].type).toBe('SHOW');
     expect(infoOnly.speech).toBe('goodbye');
   }
+  expect(guestTalkReply('Cảm ơn em nhé', true)).toBe('ask');
+  expect(guestTalkReply('Yes, please', true)).toBeNull();
+  expect(guestTalkReply('Tạm biệt', true)).toBe('leave');
+  expect(guestTalkExit(workflow.steps, index, 'leave', true).outcome.type).toBe(OUTCOME.SKIP_FEEDBACK);
   expect(guestTalkExit(workflow.steps, index, 'idle', true).outcome.type).toBe(OUTCOME.SKIP_FEEDBACK);
-  expect(guestTalkEndIntent('Cảm ơn, cho hỏi bể bơi ở đâu?')).toBeNull();
+  expect(guestTalkExit(workflow.steps, index, 'idle', false).outcome.type).toBe(OUTCOME.SKIP_FEEDBACK);
+  expect(guestTalkReply('Cảm ơn, cho hỏi bể bơi ở đâu?', true)).toBeNull();
 
   const noReturn = setLink(workflow, 'COMMUNICATE', 'skip-feedback', '');
   const goodbye = guestTalkExit(noReturn.steps, index, 'leave', false);

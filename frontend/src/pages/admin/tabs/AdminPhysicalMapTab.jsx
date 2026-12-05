@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import {
   ROS_TOPICS,
@@ -23,14 +24,16 @@ import {
   fetchMapLayoutImage,
   fetchRos2RuntimeStatus,
   startRos2Navigation,
+  cancelWorkflowRun,
   updateRos2KeepoutMask,
   DEFAULT_PHYSICAL_MAP_ID, isDefaultPhysicalMap,
 } from '../../../services/workflowApi';
 import { buildCostmapImage, pathMsgToPoints } from './physicalMapCostmap';
 import { drawPolygonZone, drawRoomLabel } from './physicalMapZoneDrawing';
 import {
-  amclPoseIsReliable, composeMapPose, isRepeatedEndpointRequest, laserPointToMap, localizationFromManager, navigationBlockingReason,
-  obstacleClearanceAt, routeLegWallViolation, routePointWallViolation, sendNav2Endpoint, TURN_CLEARANCE_M,
+  amclPoseIsReliable, composeMapPose, endpointObstacleClearance, endpointScanPose, ENDPOINT_SCAN_MAX_AGE_MS,
+  isRepeatedEndpointRequest, laserPointToMap, localizationFromManager, navigationBlockingReason,
+  routeLegWallViolation, routePointWallViolation, sendNav2Endpoint, TURN_CLEARANCE_M,
 } from './physicalMapNavigation';
 import {
   endpointPlacementViolation,
@@ -228,10 +231,12 @@ const mapPointerPosition = (event, canvas, rotationRadians) => {
 };
 
 export const AdminPhysicalMapTab = ({ currentUser }) => {
+  const askDialog = useAppDialog();
   const { t } = useLanguage();
-  const { data: currentWorkflows } = useCurrentWorkflows({ includeRoute: true });
+  const { data: currentWorkflows, error: currentWorkflowError, refresh: refreshCurrentWorkflows } = useCurrentWorkflows({ includeRoute: true });
   const runningRobot = currentWorkflows?.robot;
   const activeRoute = runningRobot?.route;
+  const [stoppingRunId, setStoppingRunId] = useState(null);
   const canvasRef = useRef(null);
   const rosClientRef = useRef(null);
   const pi5WsRef = useRef(null);
@@ -274,9 +279,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     linearVelocity: 0.0,
     angularVelocity: 0.0,
   });
+  const [robotMoving, setRobotMoving] = useState(false);
 
   // Tia quet LiDAR thoi gian thuc
   const [scanPoints, setScanPoints] = useState([]);
+  const endpointScanRef = useRef(null);
   const [showLaserScan, setShowLaserScan] = useState(true);
   const [showLaserRays, setShowLaserRays] = useState(false);
   const [showZones, setShowZones] = useState(true);
@@ -426,7 +433,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   annotationEditing.current = Boolean(dragState || hasUnsavedEndpoints || hasUnsavedMapZones);
   const queueAnnotationWrite = async (key, write) => {
     const writes = annotationWrites.current;
-    const next = (writes.pending.get(key) || Promise.resolve()).catch(() => {}).then(write);
+    const next = (writes.pending.get(key) || Promise.resolve()).catch(() => { }).then(write);
     writes.revision += 1;
     writes.pending.set(key, next);
     try {
@@ -443,6 +450,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [mapListLoading, setMapListLoading] = useState(true);
   const [mapListError, setMapListError] = useState('');
   const [mapConfig, setMapConfig] = useState(DEFAULT_MAP_CONFIG);
+  const goalContextRef = useRef(null);
+  useEffect(() => {
+    goalContextRef.current = { connectionMode, mapConfig, nav2Runtime, zones };
+  }, [connectionMode, mapConfig, nav2Runtime, zones]);
   const [deletingMapId, setDeletingMapId] = useState(null);
   const [mapAppearances, setMapAppearances] = useState(loadMapAppearances);
   const [showOriginalMap, setShowOriginalMap] = useState(false);
@@ -487,8 +498,23 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return routeLegWallViolation(a, b, mapConfig, mapPixels);
   }, [zones, mapConfig, mapPixels]);
   const draftRoute = routeDraft?.execution_config?.route;
-  const routeWorkflowRunning = routeBinding?.mapId === mapConfig.mapId
+  const boundWorkflowRunning = routeBinding?.mapId === mapConfig.mapId
     && workflowIsRunning(currentWorkflows, routeBinding.workflowId);
+  const routeEditingLocked = Boolean(!currentWorkflows || currentWorkflowError || runningRobot
+    || isNavigating || robotMoving || boundWorkflowRunning);
+  const routeLockMessage = currentWorkflowError ? 'Chưa xác nhận được xe đã dừng.'
+    : !currentWorkflows ? 'Đang kiểm tra trạng thái xe…' : 'Dừng xe và chờ lượt chạy kết thúc để chỉnh tuyến.';
+  useEffect(() => {
+    if (!routeEditingLocked || !isPickingRoute) return;
+    setIsPickingRoute(false);
+    setRouteInsertBefore(null);
+    setSelectedRoutePointId(null);
+    if (dragState?.type === 'ROUTE_POINT') {
+      isDraggingRef.current = false;
+      clickStartRef.current = null;
+      setDragState(null);
+    }
+  }, [routeEditingLocked, isPickingRoute, dragState]);
   const selectedRoutePointIndex = draftRoute?.map_id === mapConfig.mapId
     ? draftRoute.points.findIndex((point) => point.id === selectedRoutePointId) : -1;
   const invalidRoutePoints = useMemo(() => {
@@ -613,12 +639,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setHasUnsavedZones(false);
   };
 
-  const handleSelectMap = (mapId) => {
+  const handleSelectMap = async (mapId) => {
     followRunningMapOnOpen.current = false;
     if (mapId === mapConfig.mapId) return;
     if (
       (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft) &&
-      !window.confirm('Điểm mốc / vùng của map hiện tại chưa lưu. Vẫn chuyển map và bỏ thay đổi?')
+      !(await askDialog('Điểm mốc / vùng của map hiện tại chưa lưu. Vẫn chuyển map và bỏ thay đổi?', { tone: 'warning' }))
     ) {
       return;
     }
@@ -642,8 +668,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const viewingMap = mapId === mapConfig.mapId;
     const unsaved = viewingMap && (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft);
     const warning = unsaved ? '\n\nCác thay đổi chưa lưu trên bản đồ này sẽ bị bỏ.' : '';
-    const scope = version ? 'trên máy này và trên Supabase' : 'trên máy này';
-    if (!window.confirm(`Xóa bản đồ "${name}" ${scope}?${warning}`)) return;
+    const scope = version;
+    if (!(await askDialog(`Xóa bản đồ "${name}" ?${warning}`, { tone: 'delete', title: 'Xóa bản đồ', actionLabel: 'Xóa bản đồ' }))) return;
 
     setDeletingMapId(mapId);
     try {
@@ -814,6 +840,13 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     let active = true;
     let mapToOdom = null;
     let odom = null;
+    let odomSamples = [];
+    let scanTimer;
+    const clearScan = () => {
+      clearTimeout(scanTimer);
+      endpointScanRef.current = null;
+      setScanPoints([]);
+    };
     const client = new RosbridgeClient(ROSBRIDGE_DEFAULT_URL, {
       onOpen: () => {
         if (!active) return;
@@ -823,6 +856,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       onClose: () => {
         if (!active) return;
         mapToOdom = odom = null;
+        odomSamples = [];
+        clearScan();
         setNavPath([]);
         setIsNavigating(false);
         setIsRosConnected(false);
@@ -844,9 +879,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     // map -> odom do SLAM Toolbox (che do quet map) hoac AMCL (Navigation) phat,
     // nen cach nay chay ca khi quet map, luc chua co /amcl_pose.
     navigationRef.current = { poseAt: 0, costmapAt: 0, costmap: null, healthAt: 0, health: null };
+    clearScan();
     localizationRef.current = { mapId: null, requestedAt: 0, confirmed: false };
     setLocalizationReady(false);
     const stripSlash = (frame) => String(frame || '').replace(/^\//, '');
+    const stampMs = (stamp) => Number(stamp?.sec || 0) * 1000 + Number(stamp?.nanosec || 0) / 1e6;
     const updateMapPose = () => {
       const now = Date.now();
       if (!mapToOdom || !odom || now - mapToOdom.receivedAt > 2000 || now - odom.receivedAt > 1000) return;
@@ -883,12 +920,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         if (!pos || stripSlash(msg?.header?.frame_id) !== 'odom') return;
         // Toc do do bang encoder, lam muot (EMA) cho dong ho toc do khoi nhay so
         const rawSpeed = msg?.twist?.twist?.linear?.x || 0;
+        const angularVelocity = msg?.twist?.twist?.angular?.z || 0;
+        setRobotMoving(Math.abs(rawSpeed) > 0.015 || Math.abs(angularVelocity) > 0.05);
         speedEmaRef.current = 0.7 * speedEmaRef.current + 0.3 * rawSpeed;
         odom = {
           x: pos.x, y: pos.y, yaw: quaternionToYaw(ori?.z ?? 0, ori?.w ?? 1),
           receivedAt: Date.now(),
-          linearVelocity: speedEmaRef.current, angularVelocity: msg?.twist?.twist?.angular?.z || 0
+          stamp: stampMs(msg.header?.stamp),
+          linearVelocity: speedEmaRef.current, angularVelocity
         };
+        odomSamples.push(odom);
+        if (odomSamples.length > 30) odomSamples.shift();
         updateMapPose();
       },
       { throttleRate: 50 }
@@ -967,8 +1009,28 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       ROS_TOPICS.SCAN,
       ROS_MSG_TYPES.LASER_SCAN,
       (msg) => {
+        if (!active) return;
         const pts = parseLaserScan(msg);
+        const now = Date.now();
+        const runtime = goalContextRef.current?.nav2Runtime;
+        const request = localizationRef.current;
+        const loc = localizationFromManager(locManagerRef.current.msg, locManagerRef.current.at, now);
+        const localized = loc.fresh
+          ? loc.localized && locManagerRef.current.at >= request.requestedAt
+          : request.confirmed && request.mapId === mapConfig.mapId;
+        const frame = stripSlash(msg?.header?.frame_id);
+        const scanPose = runtime?.mode === 'NAVIGATION' && runtime.activeMap === mapConfig.mapId
+          && (connectionMode !== 'pi5' || localized) && (frame === 'laser_frame' || frame === 'laser')
+          && mapToOdom && now - mapToOdom.receivedAt <= 2000 && mapToOdom.receivedAt >= request.requestedAt
+          && odom && now - odom.receivedAt <= 1000
+          ? endpointScanPose(mapToOdom, odomSamples, stampMs(msg.header?.stamp)) : null;
+        // Freeze the returns in map coordinates so later odometry cannot move an old obstacle.
+        endpointScanRef.current = scanPose && pts.length ? {
+          receivedAt: now, pose: scanPose, hits: pts.map((point) => laserPointToMap(point, scanPose)).filter(Boolean),
+        } : null;
         setScanPoints(pts);
+        clearTimeout(scanTimer);
+        scanTimer = setTimeout(clearScan, ENDPOINT_SCAN_MAX_AGE_MS);
       },
       { throttleRate: 80 }
     );
@@ -1044,6 +1106,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
     return () => {
       active = false;
+      clearTimeout(scanTimer);
       client.disconnect();
       setIsRosConnected(false);
       rosClientRef.current = null;
@@ -1075,12 +1138,13 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     if (isStartingNav2) return;
     if (
       ['MAPPING', 'EXPLORING'].includes(nav2Runtime.mode) &&
-      !window.confirm('Đang quét map. Bật Navigation sẽ dừng phiên quét (map chưa lưu sẽ mất). Tiếp tục?')
+      !(await askDialog('Đang quét map. Bật Navigation sẽ dừng phiên quét (map chưa lưu sẽ mất). Tiếp tục?', { tone: 'warning' }))
     ) {
       return;
     }
     setIsStartingNav2(true);
     localizationRef.current = { mapId: null, requestedAt: 0, confirmed: false };
+    endpointScanRef.current = null;
     setLocalizationReady(false);
     navigationRef.current.poseAt = 0;
     navigationRef.current.costmapAt = 0;
@@ -1118,7 +1182,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Vi pham luat vung cam dung/cam vao <-> endpoint: hop thoai (de admin khong bo lo) + dong trang thai
   const rejectZoneRule = (message) => {
     setNavStatus(`⛔ ${message}`);
-    window.alert(message);
+    void askDialog(message, { tone: 'notice' });
   };
 
   const handleAddEndpoint = (type = 'PARK', customCoords = null, name = null) => {
@@ -1162,7 +1226,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setSelectedZone(null);
   };
 
-  const handleNavigateToEndpoint = (ep) => {
+  const handleNavigateToEndpoint = async (ep) => {
     if (!ep) return;
     const request = { id: ep.id, time: performance.now() };
     if (isRepeatedEndpointRequest(endpointRequestRef.current, request)) return;
@@ -1175,7 +1239,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       setNavStatus(`Tọa độ của endpoint “${ep.name}” không hợp lệ.`);
       return;
     }
-    if (!handleSendGoal(x, y, yaw)) return;
+    if (!(await handleSendGoal(x, y, yaw))) return;
     setNavigatingEndpointId(ep.id);
     setNavStatus(`Đang điều hướng tới “${ep.name}” (${x.toFixed(2)}, ${y.toFixed(2)})…`);
   };
@@ -1830,20 +1894,25 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const { x: rpx, y: rpy } = worldToCanvas(robotPose.x, robotPose.y, width, height);
     const effectiveYaw = robotPose.yaw + (invertHeading ? Math.PI : 0);
 
+    const liveEndpointScan = navigationMapReady && (connectionMode !== 'pi5' || isLocalized) ? endpointScanRef.current : null;
+    const now = Date.now();
+    const mappedScan = liveEndpointScan && now - liveEndpointScan.receivedAt < ENDPOINT_SCAN_MAX_AGE_MS ? liveEndpointScan : null;
     if (showLaserScan && navigationRef.current.poseAt && scanPoints.length > 0) {
       const rayStroke = 'rgba(34, 211, 238, 0.12)';
       const dotFill = 'rgba(34, 211, 238, 0.72)';
       const dotRadius = mapSchematic ? 1.4 : 1.6;
       ctx.save();
       ctx.lineWidth = 1;
-      for (const pt of scanPoints) {
-        const hit = laserPointToMap(pt, { ...robotPose, yaw: effectiveYaw });
+      const alignedScan = invertHeading ? null : mappedScan;
+      const rayOrigin = alignedScan ? worldToCanvas(alignedScan.pose.x, alignedScan.pose.y, width, height) : { x: rpx, y: rpy };
+      const hits = alignedScan?.hits ?? scanPoints.map((pt) => laserPointToMap(pt, { ...robotPose, yaw: effectiveYaw }));
+      for (const hit of hits) {
         if (!hit) continue;
         const { x: lpx, y: lpy } = worldToCanvas(hit.x, hit.y, width, height);
 
         if (showLaserRays) {
           ctx.beginPath();
-          ctx.moveTo(rpx, rpy);
+          ctx.moveTo(rayOrigin.x, rayOrigin.y);
           ctx.lineTo(lpx, lpy);
           ctx.strokeStyle = rayStroke;
           ctx.stroke();
@@ -1871,7 +1940,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         const epColor = (mapSchematic && SCHEMATIC_ANNOTATIONS[tmpl.type]?.color) || tmpl.color || ep.color || '#3B82F6';
 
         // Endpoint sat vat can (< 25 cm): ve vong quay dau mau vang => xe toi do khong xoay duoc
-        const epClearance = obstacleClearanceAt(navigationRef.current.costmap, ep.x, ep.y, TURN_CLEARANCE_M);
+        const epClearance = endpointObstacleClearance(navigationRef.current.costmap, mappedScan, ep.x, ep.y, now);
         if (epClearance < TURN_CLEARANCE_M) {
           const edge = worldToCanvas(ep.x + TURN_CLEARANCE_M, ep.y, width, height);
           ctx.save();
@@ -2008,8 +2077,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
 
     const route = routeDraft?.execution_config?.route;
-    const routeOnMap = route?.map_id === mapConfig.mapId ? route : null;
-    const routePreview = isPickingRoute && dragState?.type === 'ROUTE_POINT' ? dragState.preview : null;
+    const routeOnMap = !routeEditingLocked && route?.map_id === mapConfig.mapId ? route : null;
+    const routePreview = !routeEditingLocked && isPickingRoute && dragState?.type === 'ROUTE_POINT' ? dragState.preview : null;
     const routePoints = routePreview || routeOnMap?.points || [];
     const routeCanvasPoints = routePoints.map((p) => worldToCanvas(p.x, p.y, width, height));
     if (mapSchematic) drawSchematicRoute(ctx, routeCanvasPoints);
@@ -2218,6 +2287,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     connectionMode,
     robotPose,
     scanPoints,
+    navigationMapReady,
+    isLocalized,
     showLaserScan,
     showLaserRays,
     showZones,
@@ -2244,6 +2315,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     invalidRoutePoints,
     invalidRouteLegs,
     activeRouteOnMap,
+    routeEditingLocked,
     canvasSize,
     viewConfig,
   ]);
@@ -2270,12 +2342,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // ==========================================
   const updateRoutePoints = (previousPoints, points) => setRouteDraft((previous) => {
     const route = previous?.execution_config?.route;
-    if (routeWorkflowRunning || route?.points !== previousPoints) return previous;
+    if (routeEditingLocked || route?.points !== previousPoints) return previous;
     return { ...previous, execution_config: { ...previous.execution_config, route: { ...route, points } } };
   });
 
   const handleDeleteRoutePoint = (pointId) => {
-    if (routeWorkflowRunning || draftRoute?.map_id !== mapConfig.mapId || dragState?.type === 'ROUTE_POINT') return;
+    if (routeEditingLocked || draftRoute?.map_id !== mapConfig.mapId || dragState?.type === 'ROUTE_POINT') return;
     const points = removeRoutePoint(draftRoute.points, pointId);
     if (points === draftRoute.points) return;
     updateRoutePoints(draftRoute.points, points);
@@ -2353,8 +2425,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
 
     if (isPickingRoute && draftRoute?.map_id === mapConfig.mapId) {
-      if (routeWorkflowRunning) {
-        setNavStatus('Dừng workflow trước khi chỉnh tuyến.');
+      if (routeEditingLocked) {
+        setNavStatus(routeLockMessage);
         return;
       }
       const original = draftRoute.points;
@@ -2835,7 +2907,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
 
     if (clickCandidate?.type !== 'ENDPOINT' || clickCandidate.hasMoved || !event || event.button !== 0
-        || Math.hypot(event.clientX - clickCandidate.clientX, event.clientY - clickCandidate.clientY) > 6) return;
+      || Math.hypot(event.clientX - clickCandidate.clientX, event.clientY - clickCandidate.clientY) > 6) return;
 
     const ep = endpoints.find((point) => point.id === clickCandidate.ep.id);
     if (ep) handleNavigateToEndpoint(ep);
@@ -2890,6 +2962,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       }
       rosClientRef.current.publish('/robot/nav_cancel', 'std_msgs/Empty', {});
       localizationRef.current = { mapId: mapConfig.mapId, requestedAt: Date.now(), confirmed: false };
+      endpointScanRef.current = null;
       setLocalizationReady(false);
       const sent = rosClientRef.current.publish(
         ROS_TOPICS.INITIAL_POSE,
@@ -2934,39 +3007,48 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Every endpoint uses map-frame localization and Nav2's live obstacle costmap.
   // Tra ve true neu da gui goal toi Nav2.
-  const handleSendGoal = (gx, gy, gyaw = 0.0) => {
-    try {
+  const handleSendGoal = async (gx, gy, gyaw = 0.0) => {
+    const target = { x: gx, y: gy, yaw: gyaw };
+    const getNavState = () => {
+      const current = goalContextRef.current;
+      if (current.mapConfig.mapId !== mapConfig.mapId || current.connectionMode !== connectionMode) {
+        throw new Error('Bản đồ hoặc kết nối đã thay đổi. Hãy chọn lại endpoint.');
+      }
       // KEEP_OUT: Nav2 da coi la vat can (mask), nhung bao ro ten vung. NO_STOP: chi duoc di
       // ngang qua => khong nhan dich ben trong (Nav2 khong co khai niem "cam dung").
-      const zoneReason = endpointZoneViolation({ x: gx, y: gy }, zones);
+      const zoneReason = endpointZoneViolation(target, current.zones);
       if (zoneReason) throw new Error(zoneReason);
       const loc = localizationFromManager(locManagerRef.current.msg, locManagerRef.current.at);
-      const navState = {
-        runtime: nav2Runtime, mapId: mapConfig.mapId, physical: connectionMode === 'pi5',
+      return {
+        runtime: current.nav2Runtime, mapId: mapConfig.mapId, physical: connectionMode === 'pi5',
         localized: loc.fresh
           ? loc.localized
           : localizationRef.current.confirmed && localizationRef.current.mapId === mapConfig.mapId,
         localizationReason: loc.fresh ? loc.reason : undefined,
         ...navigationRef.current,
       };
+    };
+    try {
+      let navState = getNavState();
       // Bao loi Nav2/dinh vi truoc, roi moi hoi ve cho quay dau (khong hoi xong lai bao loi khac).
       const blocking = navigationBlockingReason({ ...navState, connected: !!rosClientRef.current?.isConnected });
       if (blocking) throw new Error(blocking);
       // Endpoint sat tuong: toi noi xe khong quay dau duoc (Pi chan xoay khi hong < 13 cm) => ket
       // khi di endpoint tiep theo (log 08/11). Hoi truoc; endpoint Dock/tram sac sat tuong van di duoc.
-      const clearance = obstacleClearanceAt(navigationRef.current.costmap, gx, gy, TURN_CLEARANCE_M);
+      const clearance = endpointObstacleClearance(navigationRef.current.costmap, endpointScanRef.current, gx, gy);
       if (clearance < TURN_CLEARANCE_M) {
         const cm = Math.round(clearance * 100);
-        const go = window.confirm(
+        const go = await askDialog(
           `Endpoint chỉ cách tường/vật cản khoảng ${cm} cm (cần ≥ ${Math.round(TURN_CLEARANCE_M * 100)} cm để quay đầu).\n\n`
-          + 'Xe vẫn tới được, nhưng tới nơi có thể KHÔNG quay đầu được vì Pi chặn xoay khi hông sát vật '
-          + '=> dễ kẹt khi đi endpoint tiếp theo.\n\nVẫn đi tới endpoint này?'
+          + 'Vật cản có thể chắn đường hoặc khiến xe khó quay đầu tại điểm đến.\n\nVẫn gửi lệnh tới endpoint này?',
+          { tone: 'warning', title: 'Điểm đến sát vật cản', actionLabel: 'Vẫn đi tới' },
         );
         if (!go) {
           throw new Error(`Đã huỷ: endpoint quá sát vật cản (${cm} cm). Dời endpoint ra cách tường ≥ 25 cm (vòng tròn vàng trên map).`);
         }
+        navState = getNavState();
       }
-      sendNav2Endpoint(rosClientRef.current, navState, { x: gx, y: gy, yaw: gyaw }, mapConfig,
+      sendNav2Endpoint(rosClientRef.current, navState, target, goalContextRef.current.mapConfig,
         navigationRef.current.costmap);
       lastGoalSentAtRef.current = Date.now();
       setSelectedGoal({ x: gx, y: gy });
@@ -3056,6 +3138,19 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setNavigatingEndpointId(null);
     setNavPath([]);
     setNavStatus('Đã dừng khẩn cấp (STOP)');
+  };
+
+  const handleStopWorkflowRun = async () => {
+    const runId = runningRobot?.run_id;
+    if (!runId || stoppingRunId === runId || runningRobot.status === 'CANCELLING') return;
+    setStoppingRunId(runId);
+    try {
+      await cancelWorkflowRun(runId);
+      refreshCurrentWorkflows();
+    } catch (err) {
+      setStoppingRunId(null);
+      setNavStatus(err.message || 'Chưa dừng được workflow.');
+    }
   };
 
   // Keyboard controls WASD
@@ -3283,27 +3378,38 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </div>
           </div>
 
-          {/* Dong ho toc do (encoder) + huy hieu vung giam toc - de demo thay xe cham lai */}
-          {isRosConnected && (
-            <div
-              className={`absolute top-3 right-3 z-20 px-3 py-2 rounded-xl border shadow-lg text-right backdrop-blur-md transition-colors duration-300 ${speedStatus.active
-                ? 'bg-amber-50/95 border-amber-400 text-amber-950'
-                : 'bg-[#F2EFE9]/95 border-[#BFBFBD] text-[#262626]'
-                }`}
-              style={{ minWidth: 150 }}
-            >
-              <div className="text-[10px] uppercase tracking-wide text-[#6B6862]">Tốc độ xe</div>
-              <div className="font-mono font-bold text-2xl leading-tight">
-                {Math.abs(robotPose.linearVelocity || 0).toFixed(2)}
-                <span className="text-xs font-semibold ml-1 text-[#6B6862]">m/s</span>
-              </div>
-              {speedStatus.active ? (
-                <div className="mt-1 text-[11px] font-bold text-amber-700 animate-pulse">{speedStatus.label}</div>
-              ) : (
-                <div className="mt-1 text-[10px] text-[#6B6862]">{speedStatus.zone ? 'Xe chưa nhận mức giới hạn' : 'Ngoài vùng giảm tốc'}</div>
+          {(isRosConnected || isNavigating) && (
+            <div className="pointer-events-none absolute right-3 top-3 z-30 flex max-w-[calc(100%-4rem)] flex-col items-end gap-2">
+              {isRosConnected && (
+                <div className={`pointer-events-auto min-w-[150px] max-w-full rounded-xl border px-3 py-2 text-right shadow-lg backdrop-blur-md transition-colors duration-300 ${speedStatus.active
+                  ? 'bg-amber-50/95 border-amber-400 text-amber-950'
+                  : 'bg-[#F2EFE9]/95 border-[#BFBFBD] text-[#262626]'
+                  }`}>
+                  <div className="text-[10px] uppercase tracking-wide text-[#6B6862]">Tốc độ xe</div>
+                  <div className="font-mono font-bold text-2xl leading-tight">
+                    {Math.abs(robotPose.linearVelocity || 0).toFixed(2)}
+                    <span className="text-xs font-semibold ml-1 text-[#6B6862]">m/s</span>
+                  </div>
+                  {speedStatus.active ? (
+                    <div className="mt-1 text-[11px] font-bold text-amber-700 animate-pulse">{speedStatus.label}</div>
+                  ) : (
+                    <div className="mt-1 text-[10px] text-[#6B6862]">{speedStatus.zone ? 'Xe chưa nhận mức giới hạn' : 'Ngoài vùng giảm tốc'}</div>
+                  )}
+                  {speedStatus.warning && (
+                    <div className="mt-1 max-w-[260px] text-[10px] leading-snug text-left text-rose-700">{speedStatus.warning}</div>
+                  )}
+                </div>
               )}
-              {speedStatus.warning && (
-                <div className="mt-1 max-w-[260px] text-[10px] leading-snug text-left text-rose-700">{speedStatus.warning}</div>
+              {isNavigating && (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-xl border border-rose-400 bg-rose-600 px-4 py-2 text-sm font-extrabold text-white shadow-2xl hover:bg-rose-500"
+                  title="Dừng robot ngay (Space)"
+                >
+                  <Square className="h-4 w-4 fill-current" />
+                  <span>DỪNG</span>
+                </button>
               )}
             </div>
           )}
@@ -3331,24 +3437,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               >
                 ✕
               </button>
-            </div>
-          )}
-
-          {zoneDrawType && (
-            <div className="absolute top-16 left-1/2 -translate-x-1/2 z-10 px-3 py-2 rounded-lg bg-amber-950/95 border border-amber-700 text-[11px] font-semibold text-amber-200 shadow-xl max-w-[90%]">
-              {zoneDrawType === ROOM_ZONE.type && <p className="mb-2 truncate text-indigo-200">{newRoomName.trim()}</p>}
-              <div className="mb-2">{renderZoneShapePicker({ keepDrawing: true })}</div>
-              {zoneDrawShape === 'polygon' ? (
-                <>
-                  <p>Vẽ {drawingZoneLabel} bằng cách chấm từng đỉnh quanh vùng. Bấm đỉnh đầu hoặc Hoàn tất để đóng hình.</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span>{zoneDraft?.vertices?.length || 0}/64 đỉnh</span>
-                    <button type="button" disabled={(zoneDraft?.vertices?.length || 0) < 3} onClick={finishPolygon} className="rounded bg-emerald-700 px-2 py-1 text-white disabled:opacity-40 cursor-pointer">Hoàn tất</button>
-                    <button type="button" disabled={!zoneDraft?.vertices?.length} onClick={() => setZoneDraft((draft) => draft && { ...draft, vertices: draft.vertices.slice(0, -1) })} className="rounded bg-slate-700 px-2 py-1 text-white disabled:opacity-40 cursor-pointer">Bỏ đỉnh cuối</button>
-                    <button type="button" onClick={() => { setZoneDraft(null); setZoneDrawType(null); }} className="rounded border border-amber-700 px-2 py-1 cursor-pointer">Hủy (Esc)</button>
-                  </div>
-                </>
-              ) : <p>Vẽ {drawingZoneLabel} bằng cách kéo từ một góc đến góc đối diện. Nhấn Esc để hủy.</p>}
             </div>
           )}
 
@@ -3503,19 +3591,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </div>
           )}
 
-          {/* NUT DUNG NOI: luon hien khi robot dang tu hanh toi dich */}
-          {isNavigating && (
-            <button
-              type="button"
-              onClick={handleStop}
-              className="absolute top-5 right-5 z-30 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm flex items-center gap-2 shadow-2xl border border-rose-400 cursor-pointer"
-              title="Dừng robot ngay (Space)"
-            >
-              <Square className="w-4 h-4 fill-current" />
-              <span>DỪNG</span>
-            </button>
-          )}
-
           {/* FLOATING ACTION BAR: CHINH SUA ENDPOINT */}
           {selectedEndpoint && (
             <div className="hc-cream-popup absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center flex-nowrap whitespace-nowrap gap-2 px-3.5 py-2 rounded-xl border shadow-2xl backdrop-blur-md bg-[#F2EFE9]/95 border-[#BFBFBD] text-xs text-[#262626] max-w-[95%] overflow-x-auto">
@@ -3636,6 +3711,43 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </div>
           )}
 
+          {zoneDrawType && (
+            <section aria-label="Công cụ vẽ vùng" className="mt-2 w-full shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {renderZoneShapePicker({ keepDrawing: true })}
+                {zoneDrawShape === 'polygon' && (
+                  <>
+                    <span className="font-semibold tabular-nums">{zoneDraft?.vertices?.length || 0}/{MAX_ZONE_VERTICES} đỉnh</span>
+                    <button type="button" disabled={(zoneDraft?.vertices?.length || 0) < 3} onClick={finishPolygon} className="rounded bg-emerald-700 px-2 py-1 font-semibold text-white disabled:opacity-40 cursor-pointer">Hoàn tất</button>
+                    <button type="button" disabled={!zoneDraft?.vertices?.length} onClick={() => setZoneDraft((draft) => draft && { ...draft, vertices: draft.vertices.slice(0, -1) })} className="rounded border border-amber-300 bg-white px-2 py-1 font-semibold disabled:opacity-40 cursor-pointer">Bỏ đỉnh cuối</button>
+                  </>
+                )}
+                <button type="button" onClick={() => { setZoneDraft(null); setZoneDrawType(null); }} className="rounded border border-amber-300 bg-white px-2 py-1 font-semibold cursor-pointer">Hủy (Esc)</button>
+              </div>
+              <p className="mt-1 break-words leading-snug">
+                <strong>{zoneDrawType === ROOM_ZONE.type ? (newRoomName.trim() || drawingZoneLabel) : drawingZoneLabel}</strong>
+                {' · '}{zoneDrawShape === 'polygon' ? 'Chấm từng đỉnh. Bấm đỉnh đầu hoặc Hoàn tất để đóng hình.' : 'Kéo từ một góc đến góc đối diện.'}
+              </p>
+            </section>
+          )}
+
+          {runningRobot && (
+            <section aria-label="Workflow xe thật hiện tại" className="mt-2 flex w-full shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
+              <div className="min-w-0 break-words">
+                <p><strong>{runningRobot.workflow_name || runningRobot.workflow_id}</strong>
+                  {' · '}{runningRobot.status === 'CANCELLING' || stoppingRunId === runningRobot.run_id ? 'Đang dừng' : runningRobot.status === 'PENDING' ? 'Chờ chạy' : 'Đang chạy'}</p>
+                {activeRoute ? <p className="mt-0.5">Tuyến {activeRoute.name || runningRobot.step_title?.split(' · vòng ')[0] || 'đang chạy'}
+                  {activeRoute.map_id !== mapConfig.mapId && ` · Bản đồ ${activeRoute.map_id}`}
+                </p> : runningRobot.step_title && <p className="mt-0.5">{runningRobot.step_title}</p>}
+              </div>
+              <button type="button" onClick={handleStopWorkflowRun}
+                disabled={runningRobot.status === 'CANCELLING' || stoppingRunId === runningRobot.run_id}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50">
+                <Square className="h-3 w-3 fill-current" />Dừng workflow
+              </button>
+            </section>
+          )}
+
           <div className="mt-2 flex w-full flex-wrap items-center gap-2">
             <p role="status" aria-live="polite" className={`min-w-[12rem] flex-1 text-[11px] ${mapSchematic ? 'text-[#262626]' : 'text-slate-300'}`}>
               {navStatus}
@@ -3651,12 +3763,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               </button>
             )}
             {annotationError && <span role="status" className="text-[11px] font-semibold text-amber-600">{annotationError}</span>}
-            {activeRouteOnMap && (
-              <span className="shrink-0 rounded border border-emerald-800 bg-emerald-950 px-2 py-1 text-[11px] font-semibold text-emerald-300"
-                title={runningRobot?.workflow_name}>
-                {runningRobot?.status === 'CANCELLING' ? 'Tuyến đang dừng' : 'Tuyến đang chạy'}
-              </span>
-            )}
             {isNavigating && (
               <button
                 type="button"
@@ -3748,7 +3854,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               )}
               {sectionKey === 'ROUTES' && <PhysicalMapRoutePlanner
                 unsavedEndpoints={hasUnsavedEndpoints}
-                workflowRunning={routeWorkflowRunning}
+                editingLocked={routeEditingLocked}
+                lockMessage={routeLockMessage}
+                onRunStarted={refreshCurrentWorkflows}
                 key={mapConfig.mapId}
                 mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
                 onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
@@ -3758,6 +3866,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
                 onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
                 onPickPoints={(insertBefore = null) => {
+                  if (routeEditingLocked) return;
                   setRouteInsertBefore(insertBefore);
                   setSelectedRoutePointId(null);
                   setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);

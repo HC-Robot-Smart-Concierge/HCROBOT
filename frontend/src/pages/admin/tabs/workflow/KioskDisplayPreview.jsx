@@ -44,10 +44,16 @@ export const KioskDisplayPreview = ({
   onSubmitFeedback = null,
   onSkipFeedback = null,
   language = 'Tiếng Việt',
+  onSelectLanguage = null,
 }) => {
   const [previewRating, setPreviewRating] = useState(5);
   const [hasPreviewRated, setHasPreviewRated] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState('vi');
+  const [previewLanguage, setPreviewLanguage] = useState('vi');
+  const selectedLanguage = onSelectLanguage ? (language === 'English' ? 'en' : 'vi') : previewLanguage;
+  const selectLanguage = (code) => {
+    if (onSelectLanguage) onSelectLanguage(code === 'en' ? 'English' : 'Tiếng Việt');
+    else setPreviewLanguage(code);
+  };
 
   useEffect(() => {
     setHasPreviewRated(false);
@@ -76,8 +82,6 @@ export const KioskDisplayPreview = ({
       {params.media_url && (params.media_type === 'VIDEO'
         ? <video className="max-h-[38dvh] max-w-full rounded-xl object-contain" src={params.media_url} autoPlay muted loop playsInline />
         : <img className="max-h-[38dvh] max-w-full rounded-xl object-contain" src={params.media_url} alt="" />)}
-      {params.battery_title && <h2 className="text-xl font-bold sm:text-3xl">{params.battery_title}</h2>}
-      {params.battery_message && <p role="status" className="max-w-2xl whitespace-pre-wrap text-base sm:text-xl">{params.battery_message}</p>}
     </section>;
   }
 
@@ -285,7 +289,7 @@ export const KioskDisplayPreview = ({
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedLanguage('vi')}
+                  onClick={() => selectLanguage('vi')}
                   className={`p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all shadow-sm ${
                     selectedLanguage === 'vi'
                       ? 'bg-gradient-to-b from-amber-50 to-orange-50/60 border-amber-500 shadow-md shadow-amber-200/50 scale-[1.02]'
@@ -308,7 +312,7 @@ export const KioskDisplayPreview = ({
 
                 <button
                   type="button"
-                  onClick={() => setSelectedLanguage('en')}
+                  onClick={() => selectLanguage('en')}
                   className={`p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all shadow-sm ${
                     selectedLanguage === 'en'
                       ? 'bg-gradient-to-b from-amber-50 to-orange-50/60 border-amber-500 shadow-md shadow-amber-200/50 scale-[1.02]'

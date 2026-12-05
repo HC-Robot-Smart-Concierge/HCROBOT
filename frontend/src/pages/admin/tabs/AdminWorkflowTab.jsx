@@ -1,6 +1,7 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useMemo } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import {
   Play,
   Send,
@@ -56,6 +57,7 @@ const triggerLabels = {
 };
 
 export const AdminWorkflowTab = () => {
+  const askDialog = useAppDialog();
   const rc = useRobotControlText();
   const { language } = useLanguage();
   const [guestCopies, setGuestCopies] = useState(null);
@@ -117,7 +119,7 @@ export const AdminWorkflowTab = () => {
 
   const handleSaveWorkflow = async () => {
     setSaveError('');
-    if (workflowIsRunning(currentWorkflows.data, editingWorkflow?.id)) return;
+    if (isSaving || workflowIsRunning(currentWorkflows.data, editingWorkflow?.id)) return;
     // Canvas links are explicit so steps reached only by a branch never fall through.
     const toSave = repairLinks(editingWorkflow);
     // A toast would be hidden behind the editor, so the reason is shown inside it.
@@ -136,7 +138,14 @@ export const AdminWorkflowTab = () => {
     }
     try {
       setIsSaving(true);
-      await saveWorkflow(pendingStart ? { ...toSave, is_active: false } : toSave);
+      const saved = await saveWorkflow(pendingStart ? { ...toSave, is_active: false } : toSave);
+      const isRoute = Boolean(saved.execution_config?.route);
+      const updateSaved = (list, include) => {
+        const remaining = list.filter((item) => item.id !== saved.id);
+        return include ? [...remaining, saved].sort((a, b) => a.id.localeCompare(b.id)) : remaining;
+      };
+      setWorkflows((list) => updateSaved(list, !isRoute && !isLegacyWorkflowTemplate(saved)));
+      setRoutes((list) => updateSaved(list, isRoute && saved.is_active));
       showNotification(pendingStart
         ? `Đã lưu bản nháp "${editingWorkflow.name}". Nối node Bắt đầu trước khi chạy.`
         : pendingRoutes.length
@@ -144,7 +153,6 @@ export const AdminWorkflowTab = () => {
           : `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`);
       setIsEditorOpen(false);
       setEditingWorkflow(null);
-      loadData();
     } catch (err) {
       refuse('Lỗi khi lưu: ' + err.message);
     } finally {
@@ -154,7 +162,7 @@ export const AdminWorkflowTab = () => {
 
   const handleDeleteWorkflow = async (id, name) => {
     if (workflowIsRunning(currentWorkflows.data, id)) return;
-    if (!window.confirm(`Xác nhận xóa kịch bản "${name}"?`)) return;
+    if (!(await askDialog(`Xóa kịch bản “${name}”?`, { tone: 'delete' }))) return;
     try {
       setIsLoading(true);
       await deleteWorkflow(id);

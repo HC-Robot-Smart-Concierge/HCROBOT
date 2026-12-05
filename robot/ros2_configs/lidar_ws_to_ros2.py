@@ -267,6 +267,7 @@ class LidarWsToRos2Bridge(Node):
         default_turn_pwm = "38" if self.robot_mode == "MAPPING" else "40"
         self.teleop_pwm_forward = int(os.getenv("HCROBOT_TELEOP_PWM", default_forward_pwm))
         self.teleop_pwm_turn = int(os.getenv("HCROBOT_TELEOP_TURN_PWM", default_turn_pwm))
+        self.nav_turn_pwm = int(os.getenv("HCROBOT_NAV_TURN_PWM", str(self.teleop_pwm_turn)))
 
         # Chống méo scan khi xoay (chỉ bật mặc định ở MAPPING):
         # - Xoay tại chỗ được cắt thành xung quay/dừng: PWM 38% cần để thắng ma
@@ -276,7 +277,9 @@ class LidarWsToRos2Bridge(Node):
         # Đặt các giá trị = 0 để tắt.
         is_mapping = self.robot_mode == "MAPPING"
         self.turn_pulse_on_sec = float(os.getenv("HCROBOT_TURN_PULSE_ON_SEC", "0.20" if is_mapping else "0"))
+        self.nav_turn_pulse_on_sec = float(os.getenv("HCROBOT_NAV_TURN_PULSE_ON_SEC", str(self.turn_pulse_on_sec)))
         self.turn_pulse_off_sec = float(os.getenv("HCROBOT_TURN_PULSE_OFF_SEC", "0.50" if is_mapping else "0"))
+        self.nav_turn_pulse_off_sec = float(os.getenv("HCROBOT_NAV_TURN_PULSE_OFF_SEC", str(self.turn_pulse_off_sec)))
         self.scan_max_turn_dps = float(os.getenv("HCROBOT_SCAN_MAX_TURN_DPS", "15" if is_mapping else "0"))
         self.scan_extra_latency_sec = float(os.getenv("HCROBOT_SCAN_EXTRA_LATENCY_SEC", "0.0"))
         self.desired_motion = "stop"
@@ -1068,8 +1071,7 @@ class LidarWsToRos2Bridge(Node):
                 self._send_udp_to_pi5(f"drive:{left}:{right}")
                 return
             if kind in ("left", "right"):
-                # Xoay tai cho dung lenh roi rac nhu lai tay (PWM xoay da kiem chung + cat xung).
-                self._send_udp_speed(max(20, min(50, self.teleop_pwm_turn)))
+                self._send_udp_speed(self._turn_command_pwm(now))
             self.desired_motion = kind
             self._send_udp_to_pi5(self._gate_turn_pulse(kind, self.last_cmd_time))
             return
@@ -1101,7 +1103,7 @@ class LidarWsToRos2Bridge(Node):
             motion = "stop"
 
         if motion != "stop":
-            pwm = self.teleop_pwm_turn if motion in ("left", "right") else self.teleop_pwm_forward
+            pwm = self._turn_command_pwm(now) if motion in ("left", "right") else self.teleop_pwm_forward
             pwm = max(20, min(50, pwm))
             if motion not in ('left', 'right'):
                 pwm, _ = self._limit_zone_pwm(pwm, pwm, self.straight_cfg)
@@ -1113,11 +1115,15 @@ class LidarWsToRos2Bridge(Node):
         self.desired_motion = motion
         self._send_udp_to_pi5(self._gate_turn_pulse(motion, self.last_cmd_time))
 
+    def _turn_command_pwm(self, now: float) -> int:
+        autonomous = self.robot_mode == 'NAVIGATION' and now >= self.manual_active_until
+        return max(20, min(50, self.nav_turn_pwm if autonomous else self.teleop_pwm_turn))
+
     def _gate_turn_pulse(self, motion: str, now: float) -> str:
         """Giữ nhịp xoay lớn và giảm độ dài xung khi Nav2 đảo chiều để chỉnh hướng."""
-        on_sec = self.turn_pulse_on_sec
-        off_sec = self.turn_pulse_off_sec
         autonomous = self.robot_mode == 'NAVIGATION' and now >= self.manual_active_until
+        on_sec = self.nav_turn_pulse_on_sec if autonomous else self.turn_pulse_on_sec
+        off_sec = self.nav_turn_pulse_off_sec if autonomous else self.turn_pulse_off_sec
         if on_sec <= 0.0 or off_sec <= 0.0 or motion not in ('left', 'right'):
             if not autonomous or motion != 'stop':
                 self._turn_pulse_started = None

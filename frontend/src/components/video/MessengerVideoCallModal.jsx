@@ -1198,13 +1198,17 @@ export const MessengerVideoCallModal = ({
               let finalNeedsTranslation = Boolean(data.needsTranslation);
               let finalSourceLang = data.sourceLang;
               let finalTargetLang = data.targetLang;
+              const callEpoch = callEpochRef.current;
 
               // Nếu khách đang bật EN ('auto') nhưng staff chưa kịp sync nên gửi câu Tiếng Việt chưa dịch -> tự dịch ngay cho khách & nhắc staff sync
               if (
                 role === 'guest' &&
                 translateModeRef.current === 'auto' &&
+                normalizeLanguageCode(activeGuestLanguageRef.current) === 'en' &&
                 data.senderRole === 'staff' &&
                 !finalNeedsTranslation &&
+                normalizeLanguageCode(data.sourceLang) !== 'en' &&
+                normalizeLanguageCode(data.targetLang) !== 'en' &&
                 data.originalText
               ) {
                 if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -1212,13 +1216,13 @@ export const MessengerVideoCallModal = ({
                     type: 'translate_mode_sync',
                     mode: 'auto',
                     guestLang: 'English',
-                    manualLocked: true,
+                    manualLocked: isManualLockedRef.current,
                   }));
                 }
                 try {
                   const fallbackTrans = await quickTranslateText({
                     text: data.originalText,
-                    sourceLang: 'vi',
+                    sourceLang: 'auto',
                     targetLang: 'en',
                     sessionId,
                     senderRole: 'staff',
@@ -1235,12 +1239,7 @@ export const MessengerVideoCallModal = ({
                     finalTargetLang = 'en';
                   }
                 } catch {}
-              }
-
-              // Nếu câu đã dịch hoặc đang ở chế độ dịch -> tự bật song ngữ để hiển thị phụ đề rõ ràng
-              if (finalNeedsTranslation && translateModeRef.current === 'bypass') {
-                setTranslateMode('auto');
-                translateModeRef.current = 'auto';
+                if (callEpochRef.current !== callEpoch || isEndingRef.current) return;
               }
 
               const normalizedPayload = {
@@ -1397,9 +1396,11 @@ export const MessengerVideoCallModal = ({
       setPeerInterim(null);
       setCallTranscripts([]);
       callTranscriptsRef.current = [];
-      const defaultMode = isInitialGuestVi ? 'bypass' : 'auto';
-      setTranslateMode(defaultMode);
-      translateModeRef.current = defaultMode;
+      isManualLockedRef.current = false;
+      inputLangModeRef.current = 'auto';
+      setInputLangMode('auto');
+      setTranslateMode(initialTranslateMode);
+      translateModeRef.current = initialTranslateMode;
       setActiveGuestLanguage(isInitialGuestVi ? 'Tiếng Việt' : 'English');
       activeGuestLanguageRef.current = isInitialGuestVi ? 'Tiếng Việt' : 'English';
       if (setupWebRTCRef.current) {
@@ -2249,23 +2250,26 @@ export const MessengerVideoCallModal = ({
   // Tách biệt hoàn toàn Ngôn ngữ câu nói (sourceLang) và Ngôn ngữ đích của phía nhận (targetLang)
   const handleProcessSpokenText = useCallback(async (spokenText, meta = {}) => {
     if (!spokenText || !spokenText.trim()) return;
+    const callEpoch = callEpochRef.current;
 
     try {
       const curMode = translateModeRef.current;
       const cleanText = spokenText.trim();
       const targetConfig = resolveTranslationTarget(role, curMode, activeGuestLanguageRef.current);
-      const { peerRole, targetLang, ttsLangCode, ttsVoice, isBypassMode } = targetConfig;
+      const { isBypassMode } = targetConfig;
 
       // 1. CHẾ ĐỘ THUẦN VIỆT (BYPASS): Không dịch nếu cả 2 nói Tiếng Việt;
       // nhưng hễ phát hiện câu nói Tiếng Anh -> tự động bật dịch Việt ⇄ Anh ngay câu đó
       const hasVietnameseDiacritics = /[àáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ]/i.test(cleanText);
-      const detectedEnFromMeta = normalizeLanguageCode(meta.detectedLang) === 'en';
+      const inputLanguage = normalizeLanguageCode(inputLangModeRef.current) || normalizeLanguageCode(meta.detectedLang);
       const looksLikeEnglishSentence =
         !hasVietnameseDiacritics &&
-        (detectedEnFromMeta ||
-          /\b(hello|hi|hey|please|thank|thanks|help|room|water|towel|food|menu|order|check|where|what|when|how|can|could|would|need|want|need|sorry|excuse|morning|evening|night|hotel|reception|staff|pool|spa|gym|bar|coffee|breakfast|wifi|password|taxi|airport|luggage|broken|clean)\b/i.test(cleanText));
+        (inputLanguage === 'en' || (!inputLanguage &&
+          /\b(hello|hi|hey|please|thank|thanks|where|what|when|how|could|would|sorry)\b/i.test(cleanText)));
 
-      if (isBypassMode && looksLikeEnglishSentence && !isManualLockedRef.current) {
+      const translateInBypass = isBypassMode && looksLikeEnglishSentence && !isManualLockedRef.current;
+      const switchGuestToEnglish = translateInBypass && role === 'guest';
+      if (switchGuestToEnglish) {
         setTranslateMode('auto');
         translateModeRef.current = 'auto';
         setActiveGuestLanguage('English');
@@ -2274,10 +2278,11 @@ export const MessengerVideoCallModal = ({
           wsRef.current.send(JSON.stringify({
             type: 'translate_mode_sync',
             mode: 'auto',
+            guestLang: 'English',
             manualLocked: false,
           }));
         }
-      } else if (isBypassMode) {
+      } else if (isBypassMode && !translateInBypass) {
         const payload = {
           type: 'live_subtitle',
           senderRole: role,
@@ -2297,16 +2302,14 @@ export const MessengerVideoCallModal = ({
         return;
       }
 
-      const activeTargetConfig = isBypassMode
+      const activeTargetConfig = switchGuestToEnglish
         ? resolveTranslationTarget(role, 'auto', 'English')
         : targetConfig;
       const effectivePeerRole = activeTargetConfig.peerRole;
       const effectiveTargetLang = activeTargetConfig.targetLang;
 
       // 2. XÁC ĐỊNH NGÔN NGỮ NGUỒN CỦA CÂU NÓI (CHUẨN HÓA DUY NHẤT 'vi' HOẶC 'en')
-      const normalizedMetaLang = normalizeLanguageCode(meta.detectedLang);
-      const normalizedInputMode = normalizeLanguageCode(inputLangModeRef.current);
-      const hintLang = normalizedMetaLang || normalizedInputMode || 'auto';
+      const hintLang = hasVietnameseDiacritics ? 'vi' : inputLanguage || 'auto';
 
       const utteranceId = `utt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const seqRef = role === 'staff' ? staffTtsSeqRef : guestTtsSeqRef;
@@ -2342,6 +2345,7 @@ export const MessengerVideoCallModal = ({
         withAudio: false,
         context: recentContext,
       });
+      if (callEpochRef.current !== callEpoch || isEndingRef.current) return;
 
       const normalizedResSource = normalizeLanguageCode(res.source_lang);
       const resolvedSourceLang = normalizedResSource || (hintLang !== 'auto' ? hintLang : (role === 'staff' ? 'vi' : 'en'));
@@ -2369,7 +2373,7 @@ export const MessengerVideoCallModal = ({
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify(payload));
         console.log(
-          `[VideoCall Flow] [${role} -> ${peerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=SUBTITLE_SENT needsTrans=${needsTranslation}`
+          `[VideoCall Flow] [${role} -> ${effectivePeerRole}] utteranceId=${utteranceId} seq=${currentSeq} step=SUBTITLE_SENT needsTrans=${needsTranslation}`
         );
       }
       displaySubtitleLocally(payload);

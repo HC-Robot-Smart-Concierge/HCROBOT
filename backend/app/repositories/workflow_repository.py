@@ -54,6 +54,12 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
         )
         return (await self.db.scalars(stmt)).all()
 
+    async def has_active_robot_run(self) -> bool:
+        stmt = select(WorkflowRun.id).where(
+            WorkflowRun.active_robot_id.is_not(None), WorkflowRun.status.in_(ACTIVE_RUN_STATUSES),
+        ).limit(1)
+        return await self.db.scalar(stmt) is not None
+
     async def list_guest_scenario_copies(self) -> dict:
         result = await self.db.execute(select(RobotWorkflow.id, RobotWorkflow.execution_config).where(
             RobotWorkflow.trigger_type == GUEST_SCENARIO_TRIGGER))

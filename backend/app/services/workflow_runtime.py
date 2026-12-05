@@ -61,6 +61,10 @@ def due_slot(workflow, now):
     return None
 
 
+def has_looping_route(steps):
+    return any((step.get('params') or {}).get('route_forever') is True for step in steps)
+
+
 def run_view(run):
     view = {key: getattr(run, key) for key in (
         "id", "workflow_id", "name", "robot_id", "status", "current_step_index",
@@ -69,6 +73,7 @@ def run_view(run):
     )}
     if view['status'] == LOCAL_PENDING:
         view['status'] = 'PENDING'
+    view['has_looping_route'] = has_looping_route((run.payload or {}).get('steps') or [])
     return view
 
 
@@ -224,11 +229,15 @@ class WorkflowRuntime:
             pending = run.status in ('PENDING', LOCAL_PENDING)
             index = None if pending else run.current_step_index
             step = steps[index] if index is not None and 0 <= index < len(steps) else {}
+            params = step.get('params') or {}
             robot = {
                 'run_id': run.id, 'workflow_id': run.workflow_id, 'workflow_name': run.name,
+                'map_id': run.payload.get('map_id'),
                 'status': 'PENDING' if pending else run.status,
                 'step_index': index, 'step_title': step.get('title'),
-                'step_id': (step.get('params') or {}).get('source_route_step_id') or step.get('step_id'),
+                'step_id': params.get('source_route_step_id') or step.get('step_id'),
+                'has_looping_route': has_looping_route(steps),
+                'looping_route_active': params.get('route_forever') is True,
             }
             if include_route:
                 robot['route'] = current_route_snapshot(steps, index, run.payload.get('map_id'))

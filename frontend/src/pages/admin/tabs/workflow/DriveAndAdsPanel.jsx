@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAppDialog } from '../../../../context/AppDialogContext';
 import { Settings2 } from 'lucide-react';
 import { disableParallel, enableParallel, eventBranch, setBatteryBranch, setBatteryThreshold, setGuestBranch } from '../../../../utils/workflowGraph';
 import { endlessRouteError, parallelError, parallelOf, runsForever } from '../../../../utils/workflowLanes';
@@ -15,25 +16,26 @@ function Switch({ label, hint, checked, disabled, onChange }) {
 
 /** Every way a workflow can run, set from one always-visible place. */
 export function DriveAndAdsPanel({ workflow, onWorkflowChange, onSelect = () => {} }) {
+  const askDialog = useAppDialog();
   const steps = workflow.steps || [];
   const parallel = parallelOf(workflow);
   const config = executionConfig(workflow.execution_config);
   const routeSteps = steps.filter((step) => step.type === 'FOLLOW_ROUTE');
   if (config.execution_mode !== 'ROBOT') return null;
 
-  const toggleAds = (on) => {
-    if (!on && !window.confirm('Tắt quảng cáo sẽ xóa các bước của Làn Màn hình và Nhánh gặp khách. Tiếp tục?')) return;
+  const toggleAds = async (on) => {
+    if (!on && !(await askDialog('Tắt quảng cáo sẽ xóa các bước của Làn Màn hình và Nhánh gặp khách. Tiếp tục?', { tone: 'warning' }))) return;
     onWorkflowChange(on ? enableParallel(workflow, createStep, { guest: false }) : disableParallel(workflow));
     onSelect(null);
   };
-  const toggleGuest = (on) => {
-    if (!on && !window.confirm('Tắt nói chuyện sẽ xóa các bước của Nhánh gặp khách. Tiếp tục?')) return;
+  const toggleGuest = async (on) => {
+    if (!on && !(await askDialog('Tắt nói chuyện sẽ xóa các bước của Nhánh gặp khách. Tiếp tục?', { tone: 'warning' }))) return;
     onWorkflowChange(setGuestBranch(workflow, on, createStep));
     onSelect(null);
   };
   const battery = eventBranch(workflow, 'LOW_BATTERY');
-  const toggleBattery = (on) => {
-    if (!on && !window.confirm('Tắt sẽ xóa các bước của Nhánh pin yếu. Tiếp tục?')) return;
+  const toggleBattery = async (on) => {
+    if (!on && !(await askDialog('Tắt sẽ xóa các bước của Nhánh pin yếu. Tiếp tục?', { tone: 'warning' }))) return;
     onWorkflowChange(setBatteryBranch(workflow, on, createChargerStep()));
     onSelect(null);
   };

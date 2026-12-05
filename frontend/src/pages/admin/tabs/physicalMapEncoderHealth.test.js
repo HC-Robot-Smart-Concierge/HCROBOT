@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { isRepeatedEndpointRequest, navigationBlockingReason } from './physicalMapNavigation';
+import { parseLaserScan } from '../../../services/rosbridgeService';
+import { endpointObstacleClearance, endpointScanPose, laserPointToMap, isRepeatedEndpointRequest, navigationBlockingReason } from './physicalMapNavigation';
 
 describe('Physical robot encoder gate', () => {
   const state = {
@@ -28,5 +29,34 @@ describe('Endpoint click navigation', () => {
     expect(isRepeatedEndpointRequest(first, second)).toBe(true);
     expect(isRepeatedEndpointRequest(first, { ...second, id: 'dock' })).toBe(false);
     expect(isRepeatedEndpointRequest(first, { ...second, time: 700 })).toBe(false);
+  });
+});
+
+const mapToOdom = { x: 2, y: 3, yaw: Math.PI / 2 };
+const samples = [
+  { x: 1, y: 0, yaw: 0, stamp: 2000 },
+  { x: 1.2, y: 0, yaw: 0, stamp: 2220 },
+];
+
+describe('endpoint clearance from LiDAR and the costmap', () => {
+  it('warns about a valid return before it appears in the costmap', () => {
+    const pose = endpointScanPose(mapToOdom, samples, 2020);
+    const points = parseLaserScan({ ranges: [0.8, null, Infinity], range_min: 0.15, range_max: 12 });
+    const hits = points.map((point) => laserPointToMap(point, pose));
+    expect(hits).toHaveLength(1);
+    expect(endpointObstacleClearance(null, { hits, receivedAt: 5000 }, 2, 4.98, 5050)).toBeCloseTo(0.18);
+    expect(endpointObstacleClearance(null, { hits, receivedAt: 5000 }, 2, 5.10, 5050)).toBe(Infinity);
+  });
+
+  it('rejects scans without matching odometry and ignores expired scan hits', () => {
+    expect(endpointScanPose(mapToOdom, samples, 2600)).toBeNull();
+    expect(endpointScanPose(mapToOdom, samples, 0)).toBeNull();
+    const costmap = {
+      info: { width: 1, height: 1, resolution: 0.4, origin: { position: { x: 0, y: 0 } } },
+      data: [100],
+    };
+    const scan = { hits: [{ x: 0.02, y: 0.2 }], receivedAt: 5000 };
+    expect(endpointObstacleClearance(costmap, scan, 0, 0.2, 5050)).toBeCloseTo(0.02);
+    expect(endpointObstacleClearance(costmap, scan, 0, 0.2, 6000)).toBeCloseTo(0.2);
   });
 });

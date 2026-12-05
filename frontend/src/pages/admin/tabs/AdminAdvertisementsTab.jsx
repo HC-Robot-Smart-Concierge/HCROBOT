@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import { RefreshButton } from '../../../components/common/RefreshButton';
 import {
   UploadCloud,
@@ -158,6 +159,8 @@ const FacilityBilingualFields = ({
 );
 
 export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => {
+  const askDialog = useAppDialog();
+  const showAlert = (message) => { void askDialog(message, { tone: 'notice' }); };
   const { t, language } = useLanguage();
   const [ads, setAds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -299,11 +302,11 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
     if (!uploadFile) {
-      alert(t('adsDropzonePrompt'));
+      showAlert(t('adsDropzonePrompt'));
       return;
     }
     if (!formTitle.trim()) {
-      alert(t('adsLabelTitle'));
+      showAlert(t('adsLabelTitle'));
       return;
     }
 
@@ -331,7 +334,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
       resetUploadForm();
       onNotify(t('adsNotifyUploadSuccess').replace('{title}', created.title));
     } catch (err) {
-      alert(err.message || t('adsNotifyUploadError').replace('{msg}', err.message));
+      showAlert(err.message || t('adsNotifyUploadError').replace('{msg}', err.message));
     } finally {
       setIsUploading(false);
     }
@@ -340,11 +343,11 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const handleCreateByUrlSubmit = async (e) => {
     e.preventDefault();
     if (!formMediaUrl.trim()) {
-      alert(t('adsLabelMediaUrl'));
+      showAlert(t('adsLabelMediaUrl'));
       return;
     }
     if (!formTitle.trim()) {
-      alert(t('adsLabelTitle'));
+      showAlert(t('adsLabelTitle'));
       return;
     }
 
@@ -374,7 +377,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
       resetUploadForm();
       onNotify(t('adsNotifyUploadSuccess').replace('{title}', created.title));
     } catch (err) {
-      alert(err.message || t('adsNotifyUploadError').replace('{msg}', err.message));
+      showAlert(err.message || t('adsNotifyUploadError').replace('{msg}', err.message));
     } finally {
       setIsUploading(false);
     }
@@ -390,13 +393,13 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
           .replace('{status}', updated.is_active ? t('adsNotifyActiveText') : t('adsNotifyInactiveText'))
       );
     } catch (err) {
-      alert(err.message || t('adsNotifyUpdateError').replace('{msg}', err.message));
+      showAlert(err.message || t('adsNotifyUpdateError').replace('{msg}', err.message));
     }
   };
 
   const handleDelete = async (ad) => {
     const confirmMsg = t('adsNotifyConfirmDelete').replace('{title}', ad.title);
-    if (!window.confirm(confirmMsg)) {
+    if (!(await askDialog(confirmMsg, { tone: 'delete' }))) {
       return;
     }
     try {
@@ -404,7 +407,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
       setAds((prev) => prev.filter((item) => item.id !== ad.id));
       onNotify(t('adsNotifyDeleted').replace('{title}', ad.title));
     } catch (err) {
-      alert(err.message || t('adsNotifyDeleteError').replace('{msg}', err.message));
+      showAlert(err.message || t('adsNotifyDeleteError').replace('{msg}', err.message));
     }
   };
 
@@ -414,7 +417,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
       await pushAdvertisementToRobot(ad.id);
       onNotify(t('adsNotifyPushSuccess').replace('{title}', ad.title));
     } catch (err) {
-      alert(err.message || t('adsNotifyPushError').replace('{msg}', err.message));
+      showAlert(err.message || t('adsNotifyPushError').replace('{msg}', err.message));
     } finally {
       setPushingAdId(null);
     }
@@ -450,7 +453,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
       setEditingAd(null);
       onNotify(t('adsNotifyUpdateSuccess').replace('{title}', updated.title));
     } catch (err) {
-      alert(err.message || t('adsNotifyUpdateError').replace('{msg}', err.message));
+      showAlert(err.message || t('adsNotifyUpdateError').replace('{msg}', err.message));
     } finally {
       setIsSavingEdit(false);
     }

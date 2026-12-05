@@ -16,7 +16,15 @@ def has_map_bindings(steps):
                for step in steps if step.get("type") == "FOLLOW_ROUTE")
 
 
-async def route_binding(params, map_id, repo):
+async def _route_template(repo, route_id, cache):
+    if cache is None:
+        return await repo.get_by_id(route_id)
+    if route_id not in cache:
+        cache[route_id] = await repo.get_by_id(route_id)
+    return cache[route_id]
+
+
+async def route_binding(params, map_id, repo, *, route_cache=None):
     if map_id in (params.get("route_bindings") or {}):
         return params["route_bindings"][map_id]
     if not map_id or (not params.get("route_id") and not params.get("route_bindings")):
@@ -25,13 +33,13 @@ async def route_binding(params, map_id, repo):
         return {}
     legacy_map = params.get("map_id")
     if not legacy_map:
-        template = await repo.get_by_id(params["route_id"])
+        template = await _route_template(repo, params["route_id"], route_cache)
         if template:
             legacy_map = ((template.execution_config or {}).get("route") or {}).get("map_id")
     return params if legacy_map == map_id else {}
 
 
-async def configured_route_maps(steps, repo):
+async def configured_route_maps(steps, repo, *, route_cache=None):
     maps = set()
     for step in steps:
         if step.get("type") != "FOLLOW_ROUTE":
@@ -39,7 +47,7 @@ async def configured_route_maps(steps, repo):
         params = step.get("params") or {}
         maps.update(params.get("route_bindings") or {})
         if params.get("route_id"):
-            template = await repo.get_by_id(params["route_id"])
+            template = await _route_template(repo, params["route_id"], route_cache)
             route = ((template.execution_config or {}).get("route") or {}) if template else {}
             if route.get("map_id"):
                 maps.add(route["map_id"])
@@ -78,7 +86,11 @@ def current_route_snapshot(steps, index, map_id):
         if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
             return None
         points.append({'x': x, 'y': y})
-    return {'map_id': map_id, 'points': points, 'point_index': index - start}
+    first = steps[start]
+    params = first.get('params') or {}
+    name = params.get('source_route_name') or (first.get('title') or '').partition(' · vòng ')[0]
+    return {'map_id': map_id, 'name': name or params.get('source_route_id'),
+            'points': points, 'point_index': index - start}
 
 
 # An endless route is sent as a batch of laps that the robot repeats until it is stopped.
@@ -94,15 +106,15 @@ def _check_forever_is_last(steps, index):
     raise ValueError("Tuyến lặp vô hạn phải là bước cuối của Làn Xe, vì các bước sau nó không bao giờ chạy tới")
 
 
-async def resolve_route_steps(steps, repo, *, map_id=None, allow_pending=False):
+async def resolve_route_steps(steps, repo, *, map_id=None, allow_pending=False, route_cache=None):
     result = []
-    cache = {}
+    cache = {} if route_cache is None else route_cache
     for position, step in enumerate(steps):
         if step.get("type") != "FOLLOW_ROUTE":
             result.append(deepcopy(step))
             continue
         params = step.get("params") or {}
-        binding = await route_binding(params, map_id, repo)
+        binding = await route_binding(params, map_id, repo, route_cache=cache)
         route_id = binding.get("route_id")
         forever = binding.get("repeat_forever") is True
         count = 1 if forever else binding.get("repeat_count", 1)
@@ -113,9 +125,7 @@ async def resolve_route_steps(steps, repo, *, map_id=None, allow_pending=False):
             raise ValueError(f'Chưa gán tuyến cho bước “{step.get("title") or "Đi theo tuyến"}”{where}. Mở Physical Map để cấu hình.')
         if type(count) is not int or not 1 <= count <= 100:
             raise ValueError("Số vòng của bước Đi theo tuyến phải từ 1 đến 100")
-        if route_id not in cache:
-            cache[route_id] = await repo.get_by_id(route_id)
-        template = cache[route_id]
+        template = await _route_template(repo, route_id, cache)
         if not template or not template.is_active or not (template.execution_config or {}).get("route"):
             raise ValueError(f"Tuyến {route_id} không còn khả dụng; chọn lại tuyến")
         route = WorkflowRoute.model_validate(template.execution_config["route"])
@@ -134,6 +144,7 @@ async def resolve_route_steps(steps, repo, *, map_id=None, allow_pending=False):
                     "type": "MOVE", "title": f"{template.name} · vòng {round_index + 1} · {point.name}",
                     "params": {
                         "source_route_id": route_id, "source_route_step_id": step["step_id"],
+                        "source_route_name": template.name,
                         "map_id": route.map_id, "frame_id": "map",
                         "target_waypoint_id": point.endpoint_id, "target_value": point.endpoint_id or point.id,
                         "waypoint_name": point.name, "target_x": point.x, "target_y": point.y,

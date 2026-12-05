@@ -11,7 +11,13 @@ import pytest
 
 CONFIG = Path(__file__).resolve().parents[1] / 'ros2_configs'
 sys.path.insert(0, str(CONFIG))
-from workflow_navigation_logic import goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end
+from workflow_battery import BatteryBranchMixin, LowBattery, battery_presentation_duration, nearest_charger
+from workflow_guest_hold import GuestHoldMixin
+from workflow_obstacle_detour import ObstacleDetourMixin
+from workflow_navigation_logic import (
+    ReadinessDebouncer, readiness_reason, goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end,
+    WAITABLE_PATH_HEALTH_REASONS,
+)
 
 
 class Future:
@@ -31,7 +37,15 @@ def worker(tmp_path):
     def spin(*args, **kwargs): clock.value += .1
     def goal():
         return NS(pose=NS(header=NS(), pose=NS(position=NS(), orientation=NS())))
-    env = {'Node': object, 'time': NS(monotonic=lambda: clock.value, time=lambda: clock.value),
+    env = {'Node': object, 'GuestHoldMixin': GuestHoldMixin, 'ObstacleDetourMixin': ObstacleDetourMixin,
+           'BatteryBranchMixin': BatteryBranchMixin, 'LowBattery': LowBattery,
+           'nearest_charger': nearest_charger, 'battery_presentation_duration': battery_presentation_duration,
+           'ReadinessDebouncer': ReadinessDebouncer, 'readiness_reason': readiness_reason,
+           'WAITABLE_PATH_HEALTH_REASONS': WAITABLE_PATH_HEALTH_REASONS,
+           'ROUTE_MODE': 'planner', 'ROUTE_ENTRY_TOLERANCE_M': 0.25, 'ROUTE_ENTRY_SETTLE_SECONDS': 1.5,
+           'DRAWN_ROUTE_CONTROLLER': 'FollowDrawnPath', 'INVALID_CONTROLLER': 101, 'NO_VALID_CONTROL': 102,
+           'FAILED_TO_MAKE_PROGRESS': 103, 'MAX_ABORTS_WITHOUT_PROGRESS': 3, 'ROUTE_RESUMED_DISTANCE_M': 0.06,
+           'time': NS(monotonic=lambda: clock.value, time=lambda: clock.value),
            'rclpy': NS(spin_once=spin), 'json': json, 'math': math, 'Empty': object,
            'NavigateToPose': NS(Goal=goal), 'NavigateThroughPoses': NS(Goal=lambda: NS(poses=[])),
            'PoseStamped': lambda: goal().pose, 'Path': Path, '__file__': str(CONFIG / 'workflow_executor.py'),
@@ -40,11 +54,13 @@ def worker(tmp_path):
            'goal_cell_allowed': goal_cell_allowed}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), 'executor', 'exec'), env)
     worker = env['Executor']()
+    worker.setup_guest_hold({'config': {}})
+    worker.setup_battery_branch({'config': {}})
     worker.control = tmp_path / 'control.json'
     worker.control.write_text(json.dumps({'cancel': False, 'expires_at': 200}))
     worker.interrupted = False
     worker.round = worker.index = 0
-    worker.statuses, worker.finished_goal_ids = [], set()
+    worker.statuses, worker.statuses_by_action, worker.finished_goal_ids = [], {}, set()
     worker.active_goals = 0
     worker.goal = worker.goal_future = None
     worker.emit = Mock()

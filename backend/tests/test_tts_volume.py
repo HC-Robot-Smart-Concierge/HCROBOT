@@ -180,7 +180,7 @@ async def test_edge_tts_attempt_timeout_bounds_stalled_stream():
 
     assert b64 is None
     assert err_code == "TTS_TIMEOUT"
-    assert "attempt 2 timed out" in err_detail
+    assert "attempt 3 timed out" in err_detail
 
 
 @pytest.mark.asyncio

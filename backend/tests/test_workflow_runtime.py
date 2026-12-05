@@ -567,6 +567,7 @@ async def test_api_reports_pending_instead_of_completed_and_exposes_cancel(runti
 async def test_disabling_screen_workflow_waits_for_screen_to_confirm_stop(runtime, monkeypatch):
     from fastapi import FastAPI
     from httpx import AsyncClient, ASGITransport
+    from app.api.v1.endpoints.auth import require_admin
     from app.api.v1.endpoints.workflows import router, get_workflow_repository
     import app.services.workflow_runtime as module
 
@@ -575,6 +576,7 @@ async def test_disabling_screen_workflow_waits_for_screen_to_confirm_stop(runtim
         app = FastAPI()
         app.include_router(router, prefix='/workflows')
         app.dependency_overrides[get_workflow_repository] = lambda: WorkflowRepository(db)
+        app.dependency_overrides[require_admin] = lambda: {'role': 'ADMIN'}
         report = {'screen_id': 'kiosk', 'source': 'kiosk', 'workflow_id': 'patrol'}
         async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
             status_url = '/workflows/runs/screen-status'

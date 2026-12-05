@@ -13,6 +13,9 @@ import time
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Optional
+from urllib.parse import urlencode
+
+from app.core.config import settings
 
 from .ros2_map_utils import (
     KEEPOUT_NEAR_M,
@@ -95,13 +98,17 @@ class Ros2RuntimeService:
         if not script_path.is_file():
             raise Ros2RuntimeError(f"Không tìm thấy script ROS 2: {script_path}")
         # Biến môi trường Windows không tự sang WSL: truyền qua `env K=V bash script`.
-        env_prefix = ["env", *(f"{k}={v}" for k, v in env.items())] if env else []
+        launch_env = {
+            **(env or {}),
+            "ROSBRIDGE_PORT": settings.ROSBRIDGE_PORT,
+            "FOXGLOVE_PORT": settings.FOXGLOVE_PORT,
+        }
         return [
             "wsl.exe",
             "-d",
             self.distro,
             "--",
-            *env_prefix,
+            "env", *(f"{key}={value}" for key, value in launch_env.items()),
             "bash",
             self._to_wsl_path(script_path),
             *args,
@@ -489,8 +496,9 @@ class Ros2RuntimeService:
             return "OFFLINE"
 
     def get_status(self, *, refresh_map: bool = False) -> dict:
-        rosbridge_online = self._port_open(9090)
-        foxglove_online = self._port_open(8765)
+        rosbridge_online = self._port_open(settings.ROSBRIDGE_PORT)
+        foxglove_online = self._port_open(settings.FOXGLOVE_PORT)
+        foxglove_ws_url = f"ws://127.0.0.1:{settings.FOXGLOVE_PORT}"
         mode = self._detect_mode() if rosbridge_online else "OFFLINE"
         if mode != "OFFLINE":
             self._last_mode = mode
@@ -513,12 +521,11 @@ class Ros2RuntimeService:
             "active_map": active_map,
             "rosbridge_online": rosbridge_online,
             "foxglove_online": foxglove_online,
-            "rosbridge_url": "ws://127.0.0.1:9090",
-            "foxglove_ws_url": "ws://127.0.0.1:8765",
-            "foxglove_web_url": (
-                "https://app.foxglove.dev/~/view?ds=foxglove-websocket&"
-                "ds.url=ws%3A%2F%2F127.0.0.1%3A8765"
-            ),
+            "rosbridge_url": f"ws://127.0.0.1:{settings.ROSBRIDGE_PORT}",
+            "foxglove_ws_url": foxglove_ws_url,
+            "foxglove_web_url": "https://app.foxglove.dev/~/view?" + urlencode({
+                "ds": "foxglove-websocket", "ds.url": foxglove_ws_url,
+            }),
         }
 
 

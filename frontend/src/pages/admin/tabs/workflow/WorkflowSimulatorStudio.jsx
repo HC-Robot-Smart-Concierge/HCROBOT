@@ -51,6 +51,7 @@ import {
   quaternionToYaw,
   createZoneSyncMsg,
   createWaypointSyncMsg,
+  getRosbridgeUrl,
 } from '../../../../services/rosbridgeService';
 import {
   fetchWorkflows,
@@ -1278,7 +1279,7 @@ export const WorkflowSimulatorStudio = ({
       isRosConnectedRef.current = false;
       setIsRosConnected(false);
     };
-    const rosUrl = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.0.1:9090';
+    const rosUrl = getRosbridgeUrl();
     const client = new RosbridgeClient(rosUrl, {
       autoReconnect: true,
       onClose: resetTelemetry,

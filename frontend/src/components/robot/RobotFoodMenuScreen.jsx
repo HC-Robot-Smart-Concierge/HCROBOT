@@ -44,7 +44,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Giòn rụm',
     prep_time: 10,
     description: 'Trái sake thái lát chiên vàng giòn rụm, bùi béo tự nhiên, chấm tương ớt hoặc sốt mayonnaise.',
-    image_url: 'https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Vegetable_Tempura_-_Siam_Siam_2024-07-31.jpg/500px-Vegetable_Tempura_-_Siam_Siam_2024-07-31.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'APP-02',
@@ -55,7 +55,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Phổ biến',
     prep_time: 8,
     description: 'Khoai tây cọng chiên vàng giòn thơm phức, rắc chút muối tiêu nhẹ bùi ngậy.',
-    image_url: 'https://images.unsplash.com/photo-1576107232684-1279f3908594?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: 'APP-03',
@@ -66,7 +66,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Đặc sản',
     prep_time: 12,
     description: 'Chả ram giòn rụm cuộn tôm đất tươi và thịt băm đậm đà, ăn kèm rau sống và nước mắm chua ngọt.',
-    image_url: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/DFC_2191_vietnamese_spring_rolls_on_a_cooling_rack_%2854849339806%29.jpg/500px-DFC_2191_vietnamese_spring_rolls_on_a_cooling_rack_%2854849339806%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'APP-04',
@@ -77,7 +77,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Bán chạy',
     prep_time: 12,
     description: 'Vỏ rế giòn tan bọc nhân tôm mực hải sản tươi ngon quyện sốt béo thơm lừng.',
-    image_url: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Vietnamese_fried_spring_rolls_in_Ho_Chi_Minh_City%2C_Vietnam.jpg/500px-Vietnamese_fried_spring_rolls_in_Ho_Chi_Minh_City%2C_Vietnam.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'APP-05',
@@ -88,7 +88,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Thanh đạm',
     prep_time: 10,
     description: 'Đậu hũ non chiên giòn rắc chà bông hoặc mỡ hành, lớp vỏ giòn rụm nhân mềm mịn béo ngậy.',
-    image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Agedashi_tofu%2C_fried_tofu_with_broth.jpg/500px-Agedashi_tofu%2C_fried_tofu_with_broth.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
 
   // 2. Súp & Cháo (Menu 2)
@@ -101,7 +101,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Bổ dưỡng',
     prep_time: 10,
     description: 'Nước súp thanh ngọt hầm từ tôm sú, mực tươi, trứng cút và nấm tuyết sánh mịn.',
-    image_url: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Seafood_chowder_with_pieces_of_fish.JPG/500px-Seafood_chowder_with_pieces_of_fish.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SOUP-02',
@@ -123,7 +123,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Đặc sắc',
     prep_time: 10,
     description: 'Bắp ngọt Mỹ nấu cùng thịt tôm tươi cắt hạt lựu và kem sữa sánh mịn ấm bụng.',
-    image_url: 'https://images.unsplash.com/photo-1604908177453-7462950a6a3b?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Vegan_Garden_Corn_Chowder_with_Chives_%28cropped%29.jpg/500px-Vegan_Garden_Corn_Chowder_with_Chives_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SOUP-04',
@@ -134,7 +134,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Yêu thích',
     prep_time: 10,
     description: 'Súp trứng sánh vàng kết hợp bắp ngọt và thanh cua Nhật xé sợi thơm ngon dễ ăn.',
-    image_url: 'https://images.unsplash.com/photo-1541832676-9b763b0239ab?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/She-Crab_Soup.jpg/500px-She-Crab_Soup.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'PORR-01',
@@ -145,7 +145,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Nóng hổi',
     prep_time: 15,
     description: 'Cháo trắng ninh nhừ sánh đặc nấu cùng tôm, mực, nghêu và hành ngò tiêu cay nồng.',
-    image_url: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Cantonese_seafood_congee_at_home.jpg/500px-Cantonese_seafood_congee_at_home.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'PORR-02',
@@ -156,7 +156,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Dinh dưỡng',
     prep_time: 12,
     description: 'Thịt bò tươi bằm nhuyễn xào thơm gừng tỏi nấu cùng gạo rang nở bung thơm bùi ấm bụng.',
-    image_url: 'https://images.unsplash.com/photo-1594998893017-36147cbcae05?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Chicken_congee_at_Psar_Chaa_Market_in_Siem_Reap%2C_Cambodia.jpg/500px-Chicken_congee_at_Psar_Chaa_Market_in_Siem_Reap%2C_Cambodia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
 
   // 3. Salad & Gỏi (Menu 2)
@@ -180,7 +180,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Đậm đà',
     prep_time: 12,
     description: 'Bắp bò tái chanh trộn khế chua, chuối chát, hành tây và mè rang thơm phức kích thích vị giác.',
-    image_url: 'https://images.unsplash.com/photo-1505253758473-96b3015f21c9?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Steak_salad_-_Massachusetts.jpg/500px-Steak_salad_-_Massachusetts.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SALAD-03',
@@ -213,7 +213,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Tươi mát',
     prep_time: 8,
     description: 'Trứng gà luộc lòng đào xếp trên nền xà lách xanh mướt, dưa leo và sốt mayonnaise thơm lừng.',
-    image_url: 'https://images.unsplash.com/photo-1522184216316-3c25379f9760?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/Power_protein_salad_bowl.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled',
   },
   {
     id: 'SALAD-06',
@@ -224,7 +224,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Chuẩn Âu',
     prep_time: 10,
     description: 'Cà chua bi tươi mọng kết hợp phô mai Mozzarella mềm béo, lá húng tây và dầu ô-liu nguyên chất.',
-    image_url: 'https://images.unsplash.com/photo-1592417817098-8f3d69109853?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Mozzarella_and_cheese_salad_in_the_savour_cafe.jpg/500px-Mozzarella_and_cheese_salad_in_the_savour_cafe.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
 
   // 4. Món chính (Menu 2)
@@ -327,7 +327,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Thơm lừng',
     prep_time: 12,
     description: 'Tôm đất vỏ mỏng ngọt thịt đảo giòn rụm cùng tỏi phi vàng thơm nức mũi.',
-    image_url: 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Prawns_in_garlic_butter_-_Taupo%2C_New_Zealand.jpg/500px-Prawns_in_garlic_butter_-_Taupo%2C_New_Zealand.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SEA-04',
@@ -338,7 +338,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Đậm đà',
     prep_time: 15,
     description: 'Mực ống tươi câu trong ngày nướng sa tế cay hoặc hấp hành gừng giòn sần sật.',
-    image_url: 'https://images.unsplash.com/photo-1604909052743-94e838986d24?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Grilled_calamari%2C_Jax_Inn%2C_Northern_Blvd.jpg/500px-Grilled_calamari%2C_Jax_Inn%2C_Northern_Blvd.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SEA-05',
@@ -349,7 +349,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Tuyệt hảo',
     prep_time: 15,
     description: 'Mực lá dày cơm nướng muối ớt xanh hoặc hấp cuốn bánh tráng rau rừng.',
-    image_url: 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Seafood_in_Spain_-_Gran_Canaria_grilled_fish_and_seafood_plate.jpg/500px-Seafood_in_Spain_-_Gran_Canaria_grilled_fish_and_seafood_plate.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SEA-06',
@@ -360,7 +360,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Đặc sản biển',
     prep_time: 12,
     description: 'Mực cơm chiên mắm hoặc xào dưa chua, thịt mềm ngọt đầy ắp trứng béo bùi.',
-    image_url: 'https://images.unsplash.com/photo-1541544741938-0af808871cc0?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Fried_squid_rings_calamari_served_with_lemon_wedges_and_dipping_sauce.jpg/500px-Fried_squid_rings_calamari_served_with_lemon_wedges_and_dipping_sauce.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SEA-07',
@@ -384,7 +384,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Bolognese',
     prep_time: 15,
     description: 'Sợi mì Ý dai ngon ngập tràn sốt Bolognese thịt bò bằm hầm cà chua và phô mai Parmesan.',
-    image_url: 'https://images.unsplash.com/photo-1621996346565-e3d5d6281724?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Liat_Portal_for_Foodie_Disorder_-_Spaghetti_Bolognese_with_peas_and_broccoli.jpg/500px-Liat_Portal_for_Foodie_Disorder_-_Spaghetti_Bolognese_with_peas_and_broccoli.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'NOODLE-02',
@@ -395,7 +395,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Hải sản',
     prep_time: 15,
     description: 'Mì Ý kết hợp tôm sú, mực tươi sốt kem tỏi thơm lừng hoặc sốt cà chua thảo mộc.',
-    image_url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Liat_Portal_for_Foodie_Disorder_-_Seafood_pasta_with_calamari_and_shrimp_in_tomato_cream_sauce.jpg/500px-Liat_Portal_for_Foodie_Disorder_-_Seafood_pasta_with_calamari_and_shrimp_in_tomato_cream_sauce.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'NOODLE-03',
@@ -417,7 +417,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Quen thuộc',
     prep_time: 12,
     description: 'Bò bắp hoa mềm ngọt xào lửa lớn cùng mì trứng, giá đỗ, cần tây và ớt sừng thơm phức.',
-    image_url: 'https://images.unsplash.com/photo-1617093727343-374698b1b08d?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: 'RICE-01',
@@ -450,7 +450,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Đặc sản',
     prep_time: 12,
     description: 'Cơm chiên khô giòn rụm hòa quyện vị mặn mòi đặc trưng của cá thu mặn và hành phi thơm lừng.',
-    image_url: 'https://images.unsplash.com/photo-1596797038530-2c107229654b?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Fried_rice_with_chicken_and_egg.jpg/500px-Fried_rice_with_chicken_and_egg.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
 
   // 7. Lẩu (Menu 2 - Thay thế Lẩu 2 & 4 ngăn)
@@ -463,7 +463,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Bán chạy',
     prep_time: 15,
     description: 'Nước lẩu Tomyum chua thanh sả chanh, cay nồng lá chúc, kèm tôm mực và rau nấm tươi.',
-    image_url: 'https://images.unsplash.com/photo-1563245372-f21724e3856d?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Tom_Yum_with_Clear_Soup.jpg/500px-Tom_Yum_with_Clear_Soup.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'HOTPOT-02',
@@ -474,7 +474,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Hải sản tươi',
     prep_time: 15,
     description: 'Nước dùng ngọt thanh từ xương hầm, đĩa hải sản ngập tràn tôm sú, mực lá, cá bớp, nghêu.',
-    image_url: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Hot_pot_2.jpg/500px-Hot_pot_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'HOTPOT-03',
@@ -485,7 +485,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Dân dã',
     prep_time: 15,
     description: 'Thịt gà ta săn chắc nấu cùng lá giang chua dịu thanh nhiệt, ớt xiêm xanh cay thơm.',
-    image_url: 'https://images.unsplash.com/photo-1576777647209-e8733d028b12?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Chicken_Soup_with_Carrot_and_Fresh_Coriander.jpg/500px-Chicken_Soup_with_Carrot_and_Fresh_Coriander.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'HOTPOT-04',
@@ -496,7 +496,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Độc đáo',
     prep_time: 18,
     description: 'Gà thả vườn kết hợp các loại nấm quý, nước dùng rượu vang trắng và bơ tỏi thơm lừng kiểu Pháp.',
-    image_url: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Wonton_chicken_with_pak_choi_and_mushrooms_tofu_soup_at_home.jpg/500px-Wonton_chicken_with_pak_choi_and_mushrooms_tofu_soup_at_home.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'HOTPOT-05',
@@ -507,7 +507,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Thượng hạng',
     prep_time: 18,
     description: 'Cá mú tươi sống béo ngọt, nước dùng me chua cay, bạc hà, cà chua, đậu bắp tươi ngon.',
-    image_url: 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Canh_chua_%C4%90%C3%B4ng_H%C3%A0.jpg/500px-Canh_chua_%C4%90%C3%B4ng_H%C3%A0.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'HOTPOT-06',
@@ -518,7 +518,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Bổ dưỡng',
     prep_time: 15,
     description: 'Bắp bò Mỹ và gân bò mềm giòn, hầm cùng nấm đông cô, nấm đùi gà ngọt thanh tự nhiên.',
-    image_url: 'https://images.unsplash.com/photo-1594998893017-36147cbcae05?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Shabu_Shabu_photo_Don_Ramey_Logan.jpg/500px-Shabu_Shabu_photo_Don_Ramey_Logan.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
 
   // 8. Rau & Món thêm (Menu 2)
@@ -531,7 +531,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Thanh đạm',
     prep_time: 8,
     description: 'Bông cải xanh, bắp non, cà rốt, su su luộc giòn ngọt chấm kho quẹt đậm đà.',
-    image_url: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Steamed_broccoli_and_red_cabbage_-_Col_roja_y_br%C3%A9col_al_vapor_%284817782946%29.jpg/500px-Steamed_broccoli_and_red_cabbage_-_Col_roja_y_br%C3%A9col_al_vapor_%284817782946%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SIDE-02',
@@ -542,7 +542,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Xào tỏi',
     prep_time: 8,
     description: 'Rau muống hoặc cải thìa non xào tỏi hoa lửa lớn xanh mướt giòn sần sật.',
-    image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Stir_Fried_Morning_Glory_with_Salted_Bean_Curd_Sauce_in_Chilli_-_Good_Friends_2023-09-06.jpg/500px-Stir_Fried_Morning_Glory_with_Salted_Bean_Curd_Sauce_in_Chilli_-_Good_Friends_2023-09-06.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SIDE-03',
@@ -553,7 +553,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Ăn kèm',
     prep_time: 5,
     description: 'Nấm kim châm, nấm đùi gà, nấm linh chi tươi mát nhúng lẩu hoặc ăn kèm.',
-    image_url: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Baby_bella_mushrooms_being_saut%C3%A9ed.jpg/500px-Baby_bella_mushrooms_being_saut%C3%A9ed.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'SIDE-04',
@@ -610,7 +610,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Ngọt ngào',
     prep_time: 5,
     description: 'Chè hạt sen nhãn nhục thanh mát hoặc bánh flan caramel mềm mịn béo ngậy.',
-    image_url: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Desserts_from_Sunshine_Seasons_-_Strawberry_Shortcake%2C_Chocolate_Mousse_Cake_and_Key_Lime_Pie.jpg/500px-Desserts_from_Sunshine_Seasons_-_Strawberry_Shortcake%2C_Chocolate_Mousse_Cake_and_Key_Lime_Pie.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'DESSERT-03',
@@ -645,7 +645,7 @@ export const INITIAL_FOOD_ITEMS = [
     badge: 'Tinh khiết',
     prep_time: 2,
     description: 'Nước khoáng thiên nhiên ướp lạnh sảng khoái mát lành.',
-    image_url: 'https://images.unsplash.com/photo-1548839140-29a749e1bc4e?w=500&auto=format&fit=crop&q=80',
+    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Acqua_Panna_mineral_water_in_a_glass_bottle_-_20140408.jpg/500px-Acqua_Panna_mineral_water_in_a_glass_bottle_-_20140408.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
   },
   {
     id: 'DRINK-02',

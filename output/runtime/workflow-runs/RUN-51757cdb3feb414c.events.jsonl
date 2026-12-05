@@ -1,0 +1,11 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796462618.1196225}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796462618.1558404}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796462618.1573036}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796462620.1530926}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796462636.2205675}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796462636.2214165}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796462669.4943824}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796462669.4960573}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 2, "round_index": 0, "at": 1796462687.1651607}
+{"type": "ROUND_COMPLETED", "message": null, "step_index": 6, "round_index": 1, "at": 1796462687.1657557}
+{"type": "COMPLETED", "message": null, "step_index": 6, "round_index": 1, "at": 1796462687.1666548}

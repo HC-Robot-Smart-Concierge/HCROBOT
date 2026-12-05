@@ -20,6 +20,7 @@ from app.services.workflow_guest_hold import (
     apply_guest_report, clear_guest_hold, guest_control_fields, guest_source_step_ids, new_guest_state, run_phase,
     status_payload,
 )
+from app.services.workflow_lanes import BATTERY_PRESENTATION_TYPES
 from app.services.workflow_plan import physical_plan
 from app.services.workflow_routes import current_route_snapshot, has_map_bindings, unconfigured_route_steps
 from app.services.workflow_schedule import ZONE_OFFSETS
@@ -388,7 +389,19 @@ class WorkflowRuntime:
                 control['guest_escort'] = escort['command']
         if item.get('battery'):
             control['battery_percent'], control['battery_at'] = item['battery']
+        if item.get('battery_speech_done'):
+            control['battery_speech_done'] = item['battery_speech_done']
         atomic_json(item['control'], control)
+
+    def report_battery_speech_done(self, run_id, presentation_id):
+        item = self.running.get(run_id)
+        if (not item or item.get('phase') != 'CHARGING' or item.get('cancel_requested')
+                or item['process'].poll() is not None):
+            return False
+        if (item.get('battery_presentation') or {}).get('id') != presentation_id:
+            return False
+        item['battery_speech_done'] = presentation_id
+        return True
 
     def report_guest(self, robot_id, state, idle_ms, *, run_id=None, source='SCREEN', step_id=None):
         """Robot screen: REQUEST stops the vehicle, ENGAGED renews the hold, DONE releases it."""
@@ -416,10 +429,12 @@ class WorkflowRuntime:
         if not item.get('parallel') and not item.get('battery_branch'):
             return
         now = time.monotonic()
-        if not force and item.get('phase_sent') == item.get('phase') \
+        presentation = item.get('battery_presentation') or {}
+        status_key = (item.get('phase'), presentation.get('version'))
+        if not force and item.get('status_key_sent') == status_key \
                 and now - item.get('status_sent_at', -STATUS_REFRESH_SECONDS) < STATUS_REFRESH_SECONDS:
             return
-        item['phase_sent'], item['status_sent_at'] = item.get('phase'), now
+        item['status_key_sent'], item['status_sent_at'] = status_key, now
         try:
             from app.services.notification_manager import notification_manager
             await asyncio.wait_for(
@@ -586,6 +601,7 @@ class WorkflowRuntime:
                                        parallel=parallel, lanes=run.payload.get('lanes'),
                                        guest_sources=guest_source_step_ids(run.payload.get('lanes') or {}),
                                        battery_branch=has_battery_branch(run.payload.get('config')),
+                                       battery_custom=any(s['type'] in BATTERY_PRESENTATION_TYPES for s in run.payload['steps']),
                                        phase='MOVING', guest=new_guest_state())
         except OSError as exc:
             await self.finish(run.id, 'FAILED', str(exc))
@@ -627,6 +643,17 @@ class WorkflowRuntime:
                                 item['battery_branch_triggered'] = True
                             if event['type'] == 'STEP_STARTED':
                                 item['step_title'] = event.get('message')
+                                if item['phase'] == 'CHARGING' and item.get('battery_custom'):
+                                    step = run.payload['steps'][event['step_index']]
+                                    if step['type'] in BATTERY_PRESENTATION_TYPES:
+                                        presentation = {**(item.get('battery_presentation') or {}),
+                                                        'step': step, 'version': item['offset'],
+                                                        'id': event.get('battery_presentation_id')}
+                                        if 'battery_show_index' in event:
+                                            presentation['show'] = run.payload['steps'][event['battery_show_index']]
+                                        elif step['type'] == 'SHOW':
+                                            presentation['show'] = step
+                                        item['battery_presentation'] = presentation
                             if event['type'] == 'GUEST_RESUME' and item.get('guest'):
                                 clear_guest_hold(item['guest'])
                                 if item.get('parallel'):

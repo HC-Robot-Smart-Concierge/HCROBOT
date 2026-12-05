@@ -14,6 +14,7 @@ source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/bridge_ports.sh"
 EXPLORE="${EXPLORE:-0}"
 if [ "$EXPLORE" = "1" ]; then
   # Tu quet xe that di theo DOAN THANG: xoay tai cho (38%, cat xung nhu lai tay) roi
@@ -38,6 +39,7 @@ pkill -f "frontier_explorer.py" 2>/dev/null || true
 # Gac cong dinh vi cua che do Navigation con sot se HUY moi goal cua bo tu quet => tat.
 pkill -INT -f "[l]ocalization_manager.py" 2>/dev/null || true
 pkill -f "[n]avigation_launch.py" 2>/dev/null || true
+pkill -f "_ros2_daemon" 2>/dev/null || true
 fuser -k 9090/tcp 2>/dev/null || true
 fuser -k 8765/tcp 2>/dev/null || true
 sleep 1
@@ -48,14 +50,14 @@ ros2 run robot_state_publisher robot_state_publisher "$URDF_PATH" &
 RSP_PID=$!
 sleep 1
 
-echo "=== [2/5] KHOI DONG ROSBRIDGE WEBSOCKET SERVER (Port 9090) ==="
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml &
+echo "=== [2/5] KHOI DONG ROSBRIDGE WEBSOCKET SERVER (Port $ROSBRIDGE_PORT) ==="
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:="$ROSBRIDGE_PORT" &
 BRIDGE_PID=$!
 sleep 2
 
-echo "=== [3/5] KHOI DONG FOXGLOVE BRIDGE (Port 8765) ==="
+echo "=== [3/5] KHOI DONG FOXGLOVE BRIDGE (Port $FOXGLOVE_PORT) ==="
 ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
-  port:=8765 address:=0.0.0.0 use_sim_time:=False &
+  port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False &
 FOXGLOVE_PID=$!
 sleep 2
 
@@ -83,23 +85,9 @@ ros2 launch slam_toolbox online_async_launch.py autostart:=False use_sim_time:=F
 SLAM_PID=$!
 
 SLAM_READY=0
-for _ in $(seq 1 20); do
-  SLAM_STATE="$(timeout 5 ros2 lifecycle get /slam_toolbox 2>/dev/null || true)"
-  case "$SLAM_STATE" in
-    *"unconfigured [1]"*)
-      timeout 10 ros2 lifecycle set /slam_toolbox configure || true
-      ;;
-    *"inactive [2]"*)
-      timeout 10 ros2 lifecycle set /slam_toolbox activate || true
-      ;;
-    *"active [3]"*)
-      SLAM_READY=1
-      break
-      ;;
-  esac
-  echo "   ...cho SLAM active: ${SLAM_STATE:-node chua san sang}"
-  sleep 1
-done
+if python3 "$SCRIPT_DIR/slam_lifecycle_ready.py" /slam_toolbox 25; then
+  SLAM_READY=1
+fi
 if [ "$SLAM_READY" != "1" ]; then
   echo "!!! SLAM chua active -> khong bat tu hanh. Xem log /slam_toolbox."
 fi
@@ -114,7 +102,7 @@ if [ "$EXPLORE" = "1" ] && [ "$SLAM_READY" = "1" ]; then
     # --full-length: ros2 topic echo MAC DINH CAT chuoi o 128 ky tu. JSON suc khoe dai ~550 ky tu
     # nen "lidar_live" nam o phan bi cat => truoc day script khong bao gio thay LiDAR san sang
     # va xe khong bao gio tu chay (09/11). Phan tich JSON thay vi grep chuoi.
-    HEALTH="$(timeout 4 ros2 topic echo --once --full-length /robot/sensor_health std_msgs/msg/String 2>/dev/null || true)"
+    HEALTH="$(timeout 4 ros2 topic echo --no-daemon --once --full-length /robot/sensor_health std_msgs/msg/String 2>/dev/null || true)"
     # Fast DDS in loi ("RTPS_TRANSPORT_SHM Error ... open_and_lock_file failed", co ma mau ANSI)
     # ra STDOUT, truoc dong "data:" => YAML ca khoi hong, ca 30 lan deu WAIT va xe KHONG BAO GIO
     # tu chay du Pi/LiDAR/encoder deu OK (19/11). Chi phan tich tu dong "data:" tro di.
@@ -148,7 +136,7 @@ print(("READY " if ok else "WAIT ") + (", ".join(reasons) or "-"))
     # Sensor health alone does not guarantee that SLAM has published a map.
     # Starting Nav2 too early makes planner_server activation time out forever.
     echo ">> Cho ban do dau tien tu SLAM..."
-    if ! timeout 30 ros2 topic echo --once /map nav_msgs/msg/OccupancyGrid \
+    if ! timeout 30 ros2 topic echo --no-daemon --once /map nav_msgs/msg/OccupancyGrid \
         --field info --qos-durability transient_local >/dev/null; then
       echo "!!! Khong nhan /map tu SLAM -> KHONG cho xe tu chay. Kiem tra SLAM/TF."
       READY=0
@@ -181,8 +169,8 @@ echo "   - Robot Model: Load URDF tu robot/description/robot.urdf"
 echo "   - Topic /scan dang nhan tia tu Pi 5 qua Tailscale"
 echo "   - SLAM Toolbox dang dung Occupancy Grid Map tren /map"
 echo "   - MODE=MAPPING: chi dung de tao map mot lan"
-echo "   - Rosbridge WebSocket mo tai ws://127.0.0.1:9090 cho Web Admin"
-echo "   - Foxglove WebSocket mo tai ws://127.0.0.1:8765 cho map realtime"
+echo "   - Rosbridge WebSocket mo tai ws://127.0.0.1:$ROSBRIDGE_PORT cho Web Admin"
+echo "   - Foxglove WebSocket mo tai ws://127.0.0.1:$FOXGLOVE_PORT cho map realtime"
 echo "=========================================================="
 
 if [ -n "$EXPLORE_PID" ]; then

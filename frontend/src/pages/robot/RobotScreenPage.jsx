@@ -22,7 +22,7 @@ import {
 } from '../../components/robot/RobotTaxiModal';
 import { assistanceReplyIntent, blocksVoiceWayfinding, canOpenVoiceVideoCall, hasFoodMenuIntent, isTaxiAction } from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
-import { workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
+import { workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { WorkflowGuestRequestPanel } from '../admin/tabs/workflow/WorkflowGuestRequestPanel';
 import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { isFeedbackWorkflowStep } from '../../utils/workflowFeedback';
@@ -33,7 +33,7 @@ import { usePiGuestFace } from '../../hooks/usePiGuestFace';
 import { RUN_STALE_MS, adPlaylist, guestTalkEndIntent, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
 import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview';
-import { fetchWorkflows } from '../../services/workflowApi';
+import { fetchWorkflows, reportBatterySpeechDone } from '../../services/workflowApi';
 import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
 import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
@@ -386,10 +386,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   const [batteryBranchRun, setBatteryBranchRun] = useState(null);
   const [spokenBatteryRunId, setSpokenBatteryRunId] = useState(null);
+  const [finishedBatteryMedia, setFinishedBatteryMedia] = useState(null);
   const batteryStatusTimerRef = useRef(null);
   const batteryNoticeRunId = batteryBranchRun?.triggered ? batteryBranchRun.id : null;
+  const customBatteryScreen = Boolean(batteryBranchRun?.custom);
+  const batteryPresentation = batteryBranchRun?.presentation;
+  const batteryMediaKey = batteryNoticeRunId && batteryPresentation?.version != null
+    ? `${batteryNoticeRunId}:${batteryPresentation.version}` : null;
   const batteryScreenActive = Boolean(batteryNoticeRunId
-    && (batteryBranchRun.active || spokenBatteryRunId !== batteryNoticeRunId));
+    && (batteryBranchRun.active || (customBatteryScreen
+      ? batteryMediaKey && finishedBatteryMedia !== batteryMediaKey
+      : spokenBatteryRunId !== batteryNoticeRunId)));
   const batteryScreenRef = useRef(false);
   batteryScreenRef.current = batteryScreenActive;
 
@@ -442,9 +449,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       const id = payload.run_id;
       const triggered = payload.battery_branch_triggered === true;
       const active = payload.status === 'RUNNING' && payload.phase !== 'DONE';
+      const custom = payload.battery_custom === true;
+      const presentation = payload.battery_presentation;
       setBatteryBranchRun((current) => current?.id === id
         && current.active === active && current.triggered === triggered
-        ? current : { id, active, triggered });
+        && current.custom === custom && current.presentation?.version === presentation?.version
+        ? current : { id, active, triggered, custom, presentation });
       clearTimeout(batteryStatusTimerRef.current);
       if (active) {
         batteryStatusTimerRef.current = setTimeout(() => {
@@ -3624,6 +3634,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setVideoCallSessionId(null);
     setVideoCallTicketCode(null);
 
+    if (customBatteryScreen) return undefined;
+
     const english = languageRef.current === 'English';
     const startedAt = Date.now();
     let speechDone = false;
@@ -3644,16 +3656,57 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
     // The notice is tied to the run ID, including when the terminal status arrives first.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batteryNoticeRunId]);
+  }, [batteryNoticeRunId, customBatteryScreen]);
+
+  useEffect(() => {
+    if (!customBatteryScreen || !batteryMediaKey) return undefined;
+    const step = batteryPresentation.step;
+    const voiceLanguage = workflowSpeechLanguage(step, languageRef.current);
+    const speech = workflowStepSpeech(step, voiceLanguage);
+    const finish = () => {
+      setFinishedBatteryMedia(batteryMediaKey);
+      if (batteryPresentation.id) {
+        reportBatterySpeechDone(batteryNoticeRunId, batteryPresentation.id).catch(() => {});
+      }
+    };
+    if (typeof speech !== 'string' || !speech.trim()) {
+      finish();
+      return undefined;
+    }
+    let cancelled = false;
+    let finished = false;
+    const complete = () => {
+      if (cancelled || finished) return;
+      finished = true;
+      clearTimeout(timer);
+      finish();
+    };
+    const timer = setTimeout(() => {
+      cancelSpeech();
+      complete();
+    }, 60000);
+    speakMessage(speech, voiceLanguage, complete, null, null, parseFloat(step.params?.voice_speed) || 1).catch(complete);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (!finished) cancelSpeech();
+    };
+    // The backend gives each presentation step occurrence its own key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batteryMediaKey, customBatteryScreen]);
 
   if (batteryScreenActive) {
     const english = language === 'English';
+    const show = customBatteryScreen ? batteryPresentation?.show : null;
+    const expression = customBatteryScreen ? workflowFaceMode(batteryPresentation?.step) : 'sad';
     return (
-      <main className="flex h-[100dvh] w-full flex-col items-center justify-center gap-2 overflow-hidden bg-aurora-canvas px-6 text-center font-sans text-stone-800">
-        <RobotFace mode="sad" size={isPhoneLayout ? 'mobile' : null} isSpeakingActive={isSpeaking} className="max-h-[70dvh]" />
-        <p role="status" className="max-w-2xl text-lg font-medium sm:text-2xl">
+      <main className="flex h-[100dvh] w-full flex-col items-center justify-center gap-2 overflow-auto bg-aurora-canvas px-6 py-3 text-center font-sans text-stone-800">
+        <RobotFace mode={expression || 'welcome'} size={isPhoneLayout ? 'mobile' : null} isSpeakingActive={isSpeaking}
+          className={show ? 'max-h-[34dvh]' : 'max-h-[70dvh]'} />
+        {show && <KioskDisplayPreview activeStep={show} language={language} />}
+        {!customBatteryScreen && <p role="status" className="max-w-2xl text-lg font-medium sm:text-2xl">
           {english ? LOW_BATTERY_BRANCH_NOTICE.en : LOW_BATTERY_BRANCH_NOTICE.vi}
-        </p>
+        </p>}
       </main>
     );
   }
@@ -3842,7 +3895,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }
 
   // Determine Robot Face mode (supports happy/smile emotion during workflows)
-  const robotFaceMode = isWorkflowRunning && (activeStep?.params?.emotion === 'happy' || activeStep?.params?.emotion === 'smile')
+  const configuredFaceMode = isWorkflowRunning ? workflowFaceMode(activeStep) : null;
+  const robotFaceMode = configuredFaceMode || (isWorkflowRunning && (activeStep?.params?.emotion === 'happy' || activeStep?.params?.emotion === 'smile')
     ? 'happy'
     : isSpeaking
       ? 'speaking'
@@ -3856,7 +3910,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               ? 'listening'
               : currentState === 'RT-04'
                 ? 'processing'
-                : 'welcome';
+                : 'welcome');
 
   return (
     <div className="w-full h-[100dvh] bg-aurora-canvas overflow-hidden font-sans select-none relative">
@@ -4000,7 +4054,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       <MobileRobotScreen
         activeRoomNumber={authenticatedRoom}
         guestEmotion={guestEmotion}
-        eyeExpression={activeEyeExpression}
+        faceMode={configuredFaceMode}
+        eyeExpression={configuredFaceMode ? null : activeEyeExpression}
         aiResponseText={aiResponseText}
         currentState={currentState}
         hasSpeechSupport={hasSupport}
@@ -4889,7 +4944,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               >
                 <RobotFace
                   mode={robotFaceMode}
-                  eyeExpression={activeEyeExpression}
+                  eyeExpression={configuredFaceMode ? null : activeEyeExpression}
                   isSpeakingActive={isSpeaking}
                 />
               </div>

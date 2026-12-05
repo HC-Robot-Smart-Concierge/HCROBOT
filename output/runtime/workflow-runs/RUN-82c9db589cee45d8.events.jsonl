@@ -1,0 +1,7 @@
+{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 0, "round_index": 0, "at": 1796460081.2608051}
+{"type": "STEP_STARTED", "message": "SPEAK (Phát lời) + SHOW (Hiển thị nội dung màn hình)", "step_index": 10, "round_index": 0, "at": 1796460082.3169785, "battery_show_index": 12, "battery_presentation_id": "c5e1cba371ba4b96a0e379d565cd3706"}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 10, "round_index": 0, "at": 1796460097.824203}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 12, "round_index": 0, "at": 1796460097.8254457}
+{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 11, "round_index": 0, "at": 1796460097.8465924}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 11, "round_index": 0, "at": 1796460134.2873914}
+{"type": "COMPLETED", "message": "Dừng tuyến do pin yếu (15%).", "step_index": 13, "round_index": 0, "at": 1796460134.2889404}

@@ -23,7 +23,7 @@ from nav_msgs.msg import OccupancyGrid, Path as RosPath
 from std_msgs.msg import Empty, String
 from tf2_ros import Buffer, TransformListener
 from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, tracking_window_end
-from workflow_battery import BatteryBranchMixin, LowBattery, nearest_charger
+from workflow_battery import BatteryBranchMixin, LowBattery, battery_presentation_duration, nearest_charger
 from workflow_guest_hold import GuestHoldMixin
 from workflow_obstacle_detour import ObstacleDetourMixin
 from workflow_navigation_logic import (
@@ -723,6 +723,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                     self.run_guarded(lambda: self.move(nearest_charger(step['params'], self._route_robot_xy)))
             elif step['type'] == 'WAIT':
                 self.run_guarded(lambda: self.wait(step['params'].get('duration_sec', 5)))
+            elif self.in_battery_branch and step['type'] in {'SHOW', 'SPEAK'}:
+                self.wait(battery_presentation_duration(step))
             else:
                 raise RuntimeError(f"Loại bước chưa được hỗ trợ: {step['type']}")
             self.emit('STEP_COMPLETED')

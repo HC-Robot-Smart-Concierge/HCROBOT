@@ -168,6 +168,10 @@ export function obstacleClearanceAt(costmap, x, y, radiusM) {
   return best;
 }
 
+export function isRepeatedEndpointRequest(previous, current) {
+  return previous?.id === current.id && current.time - previous.time <= 500;
+}
+
 export function navigationBlockingReason({ connected, runtime, mapId, physical, localized, localizationReason,
   poseAt = 0, costmapAt = 0, health, healthAt = 0, now = Date.now() }) {
   if (!connected) return 'Chưa kết nối Nav2 trên laptop. Bấm “Bật Nav2 với map này”.';

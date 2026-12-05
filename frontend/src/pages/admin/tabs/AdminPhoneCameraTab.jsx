@@ -13,6 +13,7 @@ import {
   buildWebRTCOfferPayload,
   resolveFeedBadgeText,
   estimateFacialDemographics,
+  shouldPreferMjpegFromHealth,
 } from './adminCameraHelpers';
 
 // Cac chi so diem moc then chot nhat tao nen bieu cam (Sieu toi gian: 2 khoe mieng, 2 dau long may, dinh va day moi)
@@ -214,6 +215,22 @@ export const AdminPhoneCameraTab = () => {
     setConnectionStatus('connecting');
 
     try {
+      try {
+        const healthRes = await fetch(
+          `/api/v1/operations/robot/camera/health?target_ip=${encodeURIComponent(controlIp)}&port=${encodeURIComponent(pi5Port)}`,
+          { signal: AbortSignal.timeout(4000) }
+        );
+        if (healthRes.ok) {
+          const healthData = await healthRes.json().catch(() => null);
+          if (shouldPreferMjpegFromHealth(healthData)) {
+            fallbackToMjpeg();
+            return;
+          }
+        }
+      } catch {
+        // Proceed with WebRTC offer attempt if health check is unavailable.
+      }
+
       const pc = new RTCPeerConnection({
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },

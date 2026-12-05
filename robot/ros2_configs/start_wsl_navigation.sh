@@ -5,6 +5,7 @@ source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/bridge_ports.sh"
 MAPS_DIR="$(cd "$SCRIPT_DIR/../maps" && pwd)"
 MAP_INPUT="${1:-MAP_MAIN}"
 
@@ -85,8 +86,6 @@ pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
 pkill -f "costmap_filter_info_server" 2>/dev/null || true
 pkill -f "lifecycle_manager_costmap_filters" 2>/dev/null || true
-fuser -k 9090/tcp 2>/dev/null || true
-fuser -k 8765/tcp 2>/dev/null || true
 sleep 1
 
 echo "=== NAP VUNG CAM VA VUNG GIAM TOC ==="
@@ -100,14 +99,14 @@ ros2 run robot_state_publisher robot_state_publisher "$URDF_PATH" &
 RSP_PID=$!
 sleep 1
 
-echo "=== [2/6] ROSBRIDGE :9090 ==="
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml &
+echo "=== [2/6] ROSBRIDGE :$ROSBRIDGE_PORT ==="
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:="$ROSBRIDGE_PORT" &
 BRIDGE_PID=$!
 sleep 2
 
-echo "=== [3/6] FOXGLOVE BRIDGE :8765 ==="
+echo "=== [3/6] FOXGLOVE BRIDGE :$FOXGLOVE_PORT ==="
 ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
-  port:=8765 address:=0.0.0.0 use_sim_time:=False &
+  port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False &
 FOXGLOVE_PID=$!
 sleep 2
 
@@ -155,7 +154,7 @@ echo " /amcl_pose : robot localization"
 echo " /localization/state : UNLOCALIZED/LOCALIZING/LOCALIZED/LOST - chi LOCALIZED moi nhan goal"
 echo " /scan      : AMCL + obstacle layers + Foxglove"
 echo " /cmd_vel   : Nav2 -> Pi 5 motor bridge"
-echo " Foxglove   : ws://127.0.0.1:8765"
+echo " Foxglove   : ws://127.0.0.1:$FOXGLOVE_PORT"
 echo " Slam Toolbox KHONG chay trong mode nay."
 
 wait $RSP_PID $BRIDGE_PID $FOXGLOVE_PID $LIDAR_PID $NAV2_PID

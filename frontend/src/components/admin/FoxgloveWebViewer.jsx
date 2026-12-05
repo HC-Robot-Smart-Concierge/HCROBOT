@@ -1,6 +1,7 @@
 import { useRobotControlText } from '../../context/RobotControlLanguage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchRos2RuntimeStatus } from '../../services/workflowApi';
+import { FOXGLOVE_PORT } from '../../services/rosbridgeService';
 import {
   Download,
   ExternalLink,
@@ -9,7 +10,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
-export const buildFoxgloveWsUrl = (host = '127.0.0.1', port = 8765) =>
+export const buildFoxgloveWsUrl = (host = '127.0.0.1', port = FOXGLOVE_PORT) =>
   `ws://${host}:${port}`;
 
 export const buildFoxgloveWebUrl = (websocketUrl) => {
@@ -32,7 +33,7 @@ export const buildFoxgloveDesktopUrl = (websocketUrl) => {
 
 export const FoxgloveWebViewer = ({
   host = '127.0.0.1',
-  port = 8765,
+  port = FOXGLOVE_PORT,
   onStartMapping,
   onStartNavigation,
   isRuntimeBusy = false,
@@ -80,10 +81,10 @@ export const FoxgloveWebViewer = ({
             }
           >
             {isBridgeReachable
-              ? 'BRIDGE ONLINE (:8765)'
+              ? `BRIDGE ONLINE (:${port})`
               : isChecking
               ? rc('CHECKING...')
-              : 'BRIDGE OFFLINE (:8765)'}
+              : `BRIDGE OFFLINE (:${port})`}
           </span>
         </div>
 

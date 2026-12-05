@@ -34,7 +34,7 @@ function BatteryBranchPanel({ workflow, onWorkflowChange, onSelect }) {
         onBlur={(e) => onWorkflowChange(setBatteryThreshold(workflow, e.target.value))}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5" /></label>
-    <p className="text-amber-800">Nối dây từ node ⚡ tới node <b>Về trạm sạc gần nhất</b> (Thêm node → Xe thật).</p>
+    <p className="text-amber-800">Kéo hai dây từ node ⚡ tới <b>SPEAK</b> và <b>SHOW</b>. Nối hai bước đó tới cùng node <b>Về trạm sạc gần nhất</b> để xe đi sau khi cả hai hoàn tất.</p>
     <p className="text-amber-800">Map cần có điểm Trạm sạc. Không đọc được pin từ Pi thì nhánh không kích hoạt.</p>
     <button type="button" onClick={() => { onWorkflowChange(removeBatteryBranch(workflow)); onSelect(null); }}
       className="flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 font-bold text-rose-800 hover:bg-rose-50">

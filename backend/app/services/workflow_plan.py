@@ -1,7 +1,9 @@
 """Validate a physical execution snapshot before reserving a robot."""
 import math
 from app.schemas.workflow import WorkflowExecutionConfig
-from app.services.workflow_lanes import battery_lane, check_battery_lane, split_lanes
+from app.services.workflow_lanes import (
+    BATTERY_PRESENTATION_TYPES, battery_lane, check_battery_join, check_battery_lane, split_lanes,
+)
 from app.services.workflow_routes import resolve_route_steps
 
 
@@ -67,6 +69,8 @@ async def physical_plan(workflow, repo, *, for_save: bool = False, map_id=None):
         raise ValueError("Workflow đang tắt.")
     lanes = None
     source = workflow.steps or []
+    if not for_save:
+        check_battery_join(source, config.event_branches)
     if config.parallel and config.parallel.enabled:
         # Only the vehicle lane reaches the ROS worker; the other two run on the robot screen.
         lanes = split_lanes(source, config.parallel, strict=not for_save, branches=config.event_branches)
@@ -88,10 +92,13 @@ async def physical_plan(workflow, repo, *, for_save: bool = False, map_id=None):
     maps = set()
     for step in steps:
         kind, p = step.get("type"), step.get("params") or {}
-        if kind not in {"MOVE", "WAIT"}:
+        presentation = kind in BATTERY_PRESENTATION_TYPES and step.get("step_id") in battery
+        if kind not in {"MOVE", "WAIT"} and not presentation:
             raise ValueError(f"Chế độ xe thật hiện hỗ trợ MOVE, FOLLOW_ROUTE và WAIT; chưa hỗ trợ {kind}.")
         if p.get("next_step_id") not in (None, "", "END", *ids):
             raise ValueError("Bước tiếp theo không tồn tại.")
+        if presentation:
+            continue
         if kind == "MOVE" and not (for_save and is_charger_move(step)):
             if not isinstance(p.get("map_id"), str) or not p["map_id"].strip():
                 raise ValueError("Bước MOVE cần map_id. Hãy chọn tuyến từ Physical Map.")

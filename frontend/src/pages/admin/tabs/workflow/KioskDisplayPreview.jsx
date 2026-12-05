@@ -71,6 +71,15 @@ export const KioskDisplayPreview = ({
   const screenType = params.screen_type || '';
   const screenMode = params.screen_mode || '';
   const isFeedbackScreen = isFeedbackWorkflowStep(activeStep);
+  if (activeStep.type === 'SHOW' && (screenMode || contentId || screenType) === 'LOW_BATTERY') {
+    return <section className="flex flex-col items-center gap-3 text-center text-stone-800">
+      {params.media_url && (params.media_type === 'VIDEO'
+        ? <video className="max-h-[38dvh] max-w-full rounded-xl object-contain" src={params.media_url} autoPlay muted loop playsInline />
+        : <img className="max-h-[38dvh] max-w-full rounded-xl object-contain" src={params.media_url} alt="" />)}
+      {params.battery_title && <h2 className="text-xl font-bold sm:text-3xl">{params.battery_title}</h2>}
+      {params.battery_message && <p role="status" className="max-w-2xl whitespace-pre-wrap text-base sm:text-xl">{params.battery_message}</p>}
+    </section>;
+  }
 
   const liveFeedback = feedbackState && feedbackState.stepRun === stepRun ? feedbackState : null;
   const activeRating = preview ? previewRating : (liveFeedback?.rating ?? 5);

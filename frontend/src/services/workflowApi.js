@@ -180,6 +180,16 @@ export async function fetchWorkflowRuns(signal) {
   return res.json();
 }
 
+export async function reportBatterySpeechDone(runId, presentationId) {
+  const response = await fetch(`${API_BASE}/workflows/runs/${encodeURIComponent(runId)}/battery-speech-done`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ presentation_id: presentationId }),
+  });
+  if (!response.ok) throw await errorFromResponse(response, 'Chưa gửi được xác nhận phát lời thoại.');
+  return response.json();
+}
+
 export async function fetchCurrentWorkflows(signal, { includeRoute = false } = {}) {
   const query = includeRoute ? '?include_route=true' : '';
   const res = await fetch(`${API_BASE}/workflows/runs/current${query}`, { signal, cache: 'no-store' });
@@ -250,9 +260,12 @@ export async function fetchZones(mapId = null, signal) {
 /**
  * Danh sách map SLAM (.yaml + .pgm) kèm kích thước, độ phân giải và gốc tọa độ
  */
-export async function listMapLayouts() {
-  const res = await fetch(`${API_BASE}/map/layouts`);
-  if (!res.ok) throw new Error('Không thể tải danh sách bản đồ');
+export async function listMapLayouts(signal) {
+  const res = await fetch(`${API_BASE}/map/layouts`, { headers: getAuthHeaders(), signal, cache: 'no-store' });
+  if (res.status === 401 || res.status === 403) {
+    throw new Error('Phiên đăng nhập không có quyền xem bản đồ. Đăng nhập lại bằng tài khoản quản trị.');
+  }
+  if (!res.ok) throw new Error(`Backend trả lỗi ${res.status} khi tải danh sách bản đồ.`);
   const data = await res.json();
   return data.maps || [];
 }
@@ -305,7 +318,7 @@ export function decodePgmToCanvas(buffer) {
  * Tải ảnh map SLAM và trả về canvas sẵn sàng cho drawImage
  */
 export async function fetchMapLayoutImage(mapId) {
-  const res = await fetch(`${API_BASE}/map/layouts/${encodeURIComponent(mapId)}/image`);
+  const res = await fetch(`${API_BASE}/map/layouts/${encodeURIComponent(mapId)}/image`, { headers: getAuthHeaders() });
   if (!res.ok) throw new Error(`Không tải được ảnh bản đồ "${mapId}"`);
   return decodePgmToCanvas(await res.arrayBuffer());
 }
@@ -418,13 +431,18 @@ export async function listSavedMaps() {
   return res.json();
 }
 
-export async function deleteSavedMapFile(mapId) {
-  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}`, {
+export async function deleteSavedMapFile(mapId, cloudVersion) {
+  const query = cloudVersion ? `?${new URLSearchParams({ include_cloud: 'true', cloud_version: cloudVersion })}` : '';
+  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}${query}`, {
     method: 'DELETE',
     headers: getAuthHeaders(),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không thể xóa bản đồ');
-  return res.json();
+  const result = await res.json();
+  if (cloudVersion && typeof result.cloud_deleted !== 'boolean') {
+    throw new Error('Backend chưa xác nhận xóa trên Supabase. Kiểm tra phiên bản backend.');
+  }
+  return result;
 }
 
 async function parseRos2RuntimeResponse(res, fallbackMessage) {
@@ -438,8 +456,8 @@ async function parseRos2RuntimeResponse(res, fallbackMessage) {
   return data;
 }
 
-export async function fetchRos2RuntimeStatus() {
-  const res = await fetch(`${API_BASE}/map/ros2/runtime`, { headers: getAuthHeaders() });
+export async function fetchRos2RuntimeStatus(signal) {
+  const res = await fetch(`${API_BASE}/map/ros2/runtime`, { headers: getAuthHeaders(), signal });
   return parseRos2RuntimeResponse(res, 'Không đọc được trạng thái ROS 2/WSL2');
 }
 
@@ -451,21 +469,22 @@ export async function startRos2Mapping() {
   return parseRos2RuntimeResponse(res, 'Không khởi động được chế độ quét map');
 }
 
-export async function saveRos2Map(mapName) {
+export async function saveRos2Map(mapName, publish = true) {
   const res = await fetch(`${API_BASE}/map/ros2/save`, {
     method: 'POST',
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ name: mapName }),
+    body: JSON.stringify({ name: mapName, publish }),
   });
   return parseRos2RuntimeResponse(res, 'Không lưu được bản đồ ROS 2');
 }
 
 // Xe THAT tu di quet map: backend chay start_wsl_slam.sh EXPLORE=1 (SLAM + Nav2 + frontier).
-export async function startRos2Explore(mapName, autoSave = true) {
+export async function startRos2Explore(mapName, autoSave = true, signal) {
   const res = await fetch(`${API_BASE}/map/ros2/start_explore`, {
     method: 'POST',
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ name: mapName || 'auto_explored_map', auto_save: autoSave }),
+    signal,
   });
   return parseRos2RuntimeResponse(res, 'Không khởi động được chế độ tự quét map');
 }

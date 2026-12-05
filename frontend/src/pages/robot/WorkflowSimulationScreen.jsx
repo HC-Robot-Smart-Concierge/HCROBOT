@@ -8,7 +8,7 @@ import { useWorkflowPreviewRecommendations } from '../../hooks/useWorkflowPrevie
 import { createSimulationSessionId, fetchSimulationScreen } from '../../services/workflowSimulationApi';
 import { adPlaylist } from '../../utils/workflowParallelRun';
 import { usesAdPlaylist } from '../../utils/workflowFlow';
-import { recommendationSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
+import { recommendationSpeech, workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview';
 
 function RecommendationScreen({ step, english, items }) {
@@ -156,7 +156,7 @@ export default function WorkflowSimulationScreen() {
         <RecommendationScreen key={frame.cue} step={step} english={english} items={suggestions.items} />
       ) : !step || showingSpeech ? (
         <div className="grid max-w-xl justify-items-center gap-4 text-center">
-          <RobotFace mode={showingSpeech ? 'welcome' : 'sleeping'} size="mobile" />
+          <RobotFace mode={workflowFaceMode(step) || (showingSpeech ? 'welcome' : 'sleeping')} size="mobile" />
           {showingSpeech && voiceText && <p className="text-lg font-semibold">{voiceText}</p>}
           {!step && <p role="status" className="text-sm text-stone-600">
             {unavailable ? errorText : frame

@@ -279,6 +279,15 @@ async def exchange_camera_webrtc_offer(payload: WebRTCOfferRequest):
         )
 
 
+def _pi5_proxy_timeout(method: str, path: str) -> httpx.Timeout:
+    """Return bounded timeout for Pi 5 HTTP proxy calls."""
+    if method == "GET":
+        return httpx.Timeout(8.0)
+    if path.strip("/") == "map/connect_lidar":
+        return httpx.Timeout(30.0, connect=8.0)
+    return httpx.Timeout(20.0, connect=4.0)
+
+
 @router.api_route(
     "/robot/pi5/{path:path}",
     methods=["GET", "POST", "PUT", "DELETE"],
@@ -294,7 +303,7 @@ async def proxy_pi5_hardware_api(request: Request, path: str):
     body = await request.body() if request.method in ["POST", "PUT", "PATCH"] else None
 
     # Commands such as map/connect_lidar wait for a full scan on the Pi.
-    timeout = httpx.Timeout(8.0) if request.method == "GET" else httpx.Timeout(20.0, connect=4.0)
+    timeout = _pi5_proxy_timeout(request.method, path)
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.request(

@@ -4,6 +4,7 @@ set -e
 source /opt/ros/jazzy/setup.bash 2>/dev/null || true
 export ROS_DOMAIN_ID=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/bridge_ports.sh"
 WS_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 MODE="${1:-navigation}"
 MAP_NAME="${2:-MAP_MAIN}"
@@ -54,7 +55,6 @@ else
       waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
     pkill -f "[l]idar_ws_to_ros2.py" 2>/dev/null || true
     pkill -f "[s]tatic_transform_publisher" 2>/dev/null || true
-    fuser -k 9090/tcp 2>/dev/null || true
     sleep 1
 
     if [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; then

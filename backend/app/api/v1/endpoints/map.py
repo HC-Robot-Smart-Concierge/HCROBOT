@@ -4,11 +4,13 @@ import asyncio
 import json
 import logging
 from ipaddress import IPv4Address
+from pathlib import Path
 from typing import List, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.endpoints.auth import require_admin
 from app.core.config import settings
@@ -23,10 +25,13 @@ from app.schemas.map import (
 )
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
 from app.services.hardware.rplidar_service import rplidar_service
-from app.services.physical_map_storage import MapStorageError, cached_map_files, file_matches, install_map_for_navigation
+from app.services.physical_map_storage import (
+    MapStorageError, cached_map_files, ensure_bucket, file_matches, install_map_for_navigation,
+    map_write_lock, publish_map, storage_client,
+)
 
 from .map_escort import router as escort_router
-from .map_files import router as files_router
+from .map_files import _read_map_layout, router as files_router
 from .map_waypoints import _waypoint_out, _zone_out, is_point_in_zone, router as waypoints_router
 from .map_world_sync import ensure_default_zones
 
@@ -42,6 +47,11 @@ current_robot_pose = Pose2D(x=0.0, y=0.0, yaw=0.0)
 class Ros2MapRequest(BaseModel):
     name: str
     pi_ip: Optional[IPv4Address] = None
+
+
+class Ros2MapSaveRequest(BaseModel):
+    name: str
+    publish: bool = True
 
 
 class Ros2ExploreRequest(BaseModel):
@@ -142,11 +152,34 @@ async def stop_ros2_explore():
 
 
 @router.post("/ros2/save", summary="Lưu Occupancy Grid ROS 2 hiện tại thành YAML/PGM", dependencies=[Depends(require_admin)])
-async def save_ros2_map(request: Ros2MapRequest):
-    try:
-        return await asyncio.to_thread(ros2_runtime_service.save_map, request.name)
-    except Ros2RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+async def save_ros2_map(request: Ros2MapSaveRequest):
+    async with map_write_lock:
+        try:
+            saved = await asyncio.to_thread(ros2_runtime_service.save_map, request.name)
+        except Ros2RuntimeError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+        if not request.publish:
+            return {**saved, "cloud_status": "DRAFT"}
+        if not settings.SUPABASE_STORAGE_KEY:
+            return {**saved, "cloud_status": "NOT_CONFIGURED", "cloud_message": "Chưa cấu hình khóa Supabase Storage."}
+
+        yaml_path = Path(saved["yaml_path"])
+        try:
+            layout = await asyncio.to_thread(_read_map_layout, str(yaml_path))
+            if not layout:
+                raise MapStorageError("Không đọc được thông số YAML/PGM của bản đồ vừa lưu.")
+            async with storage_client() as client:
+                await ensure_bucket(client)
+                version = await publish_map(client, yaml_path, layout)
+        except MapStorageError as exc:
+            logger.warning("Cloud map %s was not published: %s", saved["map_name"], exc)
+            return {**saved, "cloud_status": "FAILED", "cloud_message": str(exc)}
+        except (OSError, SQLAlchemyError) as exc:
+            logger.warning("Cloud map %s was not published (%s)", saved["map_name"], type(exc).__name__)
+            return {**saved, "cloud_status": "FAILED", "cloud_message": "Không ghi được bản đồ lên Supabase."}
+
+        return {**saved, "cloud_status": "SYNCED", "cloud_version": version}
 
 
 @router.post("/ros2/start_navigation", summary="Bật Map Server, AMCL, Nav2 và Foxglove", dependencies=[Depends(require_admin)])

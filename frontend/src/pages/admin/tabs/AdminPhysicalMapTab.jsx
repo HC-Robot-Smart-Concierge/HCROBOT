@@ -9,6 +9,7 @@ import {
   createInitialPoseMsg,
   createWaypointSyncMsg,
   createZoneSyncMsg,
+  getRosbridgeUrl,
 } from '../../../services/rosbridgeService';
 import {
   fetchWaypoints,
@@ -28,7 +29,7 @@ import {
 import { buildCostmapImage, pathMsgToPoints } from './physicalMapCostmap';
 import { drawPolygonZone, drawRoomLabel } from './physicalMapZoneDrawing';
 import {
-  amclPoseIsReliable, composeMapPose, laserPointToMap, localizationFromManager, navigationBlockingReason,
+  amclPoseIsReliable, composeMapPose, isRepeatedEndpointRequest, laserPointToMap, localizationFromManager, navigationBlockingReason,
   obstacleClearanceAt, routeLegWallViolation, routePointWallViolation, sendNav2Endpoint, TURN_CLEARANCE_M,
 } from './physicalMapNavigation';
 import {
@@ -113,7 +114,7 @@ const PANEL_ICONS = {
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
 const PI5_API = `http://${PI5_IP}:8000/api/v1`;
 const PI5_WS = `ws://${PI5_IP}:8000/api/v1/map/ws`;
-const ROSBRIDGE_DEFAULT_URL = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.0.1:9090';
+const ROSBRIDGE_DEFAULT_URL = getRosbridgeUrl();
 
 const DEFAULT_MAP_CONFIG = {
   mapId: DEFAULT_PHYSICAL_MAP_ID,
@@ -321,6 +322,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [navigatingEndpointId, setNavigatingEndpointId] = useState(null);
   const [hoveredEndpointId, setHoveredEndpointId] = useState(null);
   const clickStartRef = useRef(null);
+  const endpointRequestRef = useRef(null);
 
   // Che do chon va sua Endpoint / Zone
   const [selectedEndpoint, setSelectedEndpoint] = useState(null);
@@ -437,6 +439,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Ban do dang chon (thong so tu .yaml) va anh map (.pgm giai ma thanh canvas)
   const [mapLayouts, setMapLayouts] = useState([]);
+  const [mapListReload, setMapListReload] = useState(0);
+  const [mapListLoading, setMapListLoading] = useState(true);
+  const [mapListError, setMapListError] = useState('');
   const [mapConfig, setMapConfig] = useState(DEFAULT_MAP_CONFIG);
   const [deletingMapId, setDeletingMapId] = useState(null);
   const [mapAppearances, setMapAppearances] = useState(loadMapAppearances);
@@ -464,6 +469,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setZoneEdgeHover(null);
     zoneEditRef.current = null;
     clickStartRef.current = null;
+    endpointRequestRef.current = null;
   }, [mapConfig.mapId]);
   const [loadedMapImage, setLoadedMapImage] = useState(null);
   const mapImage = loadedMapImage?.mapId === mapConfig.mapId ? loadedMapImage.image : null;
@@ -546,27 +552,36 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const navigationMapReady = isRosConnected && nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId;
   const managerLoc = localizationFromManager(locManager.msg, locManager.at);
   const isLocalized = managerLoc.fresh ? managerLoc.localized : localizationReady;
+  const showInitialPoseAction = navigationMapReady && connectionMode === 'pi5'
+    && (isPoseSetMode || (!isLocalized && managerLoc.tone !== 'busy'));
   const speedStatus = speedZoneStatus(robotPose, zones, healthState);
   const dockEndpoint = endpoints.find((ep) => ep.id === 'dock' || ['CHARGER', 'dock'].includes(ep.type));
 
-  // Danh sach map SLAM da luu (robot/maps/*.yaml) cho o chon map
   useEffect(() => {
-    let isMounted = true;
-    listMapLayouts()
+    const controller = new AbortController();
+    setMapListLoading(true);
+    setMapListError('');
+    listMapLayouts(controller.signal)
       .then((layouts) => {
-        if (!isMounted) return;
+        if (controller.signal.aborted) return;
         setMapLayouts(layouts);
         const storedId = localStorage.getItem(SELECTED_MAP_STORAGE_KEY);
-        const selected = layouts.find((m) => m.map_id === storedId)
-          || layouts.find((m) => isDefaultPhysicalMap(m.map_id))
-          || layouts[0];
-        if (selected) setMapConfig(layoutToMapConfig(selected));
+        setMapConfig((current) => {
+          const selectedId = mapListReload ? current.mapId : storedId;
+          const selected = layouts.find((m) => m.map_id === selectedId)
+            || layouts.find((m) => isDefaultPhysicalMap(m.map_id))
+            || layouts[0];
+          return selected ? layoutToMapConfig(selected) : current;
+        });
       })
-      .catch((err) => console.warn('[AdminPhysicalMapTab] Failed to list map layouts:', err));
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+      .catch((err) => {
+        if (!controller.signal.aborted) setMapListError(err.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMapListLoading(false);
+      });
+    return () => controller.abort();
+  }, [mapListReload]);
 
   useEffect(() => {
     if (!followRunningMapOnOpen.current || !activeRoute?.map_id) return;
@@ -622,16 +637,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return '';
   };
 
-  const handleDeleteMap = async ({ map_id: mapId, name }) => {
+  const handleDeleteMap = async ({ map_id: mapId, name, version }) => {
     if (deletingMapId || mapDeleteBlockedReason(mapId)) return;
     const viewingMap = mapId === mapConfig.mapId;
     const unsaved = viewingMap && (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft);
     const warning = unsaved ? '\n\nCác thay đổi chưa lưu trên bản đồ này sẽ bị bỏ.' : '';
-    if (!window.confirm(`Xóa bản đồ "${name}" khỏi danh sách đã lưu?${warning}`)) return;
+    const scope = version ? 'trên máy này và trên Supabase' : 'trên máy này';
+    if (!window.confirm(`Xóa bản đồ "${name}" ${scope}?${warning}`)) return;
 
     setDeletingMapId(mapId);
     try {
-      await deleteSavedMapFile(mapId);
+      await deleteSavedMapFile(mapId, version);
       const remaining = mapLayouts.filter((layout) => layout.map_id !== mapId);
       setMapLayouts(remaining);
       if (viewingMap) {
@@ -640,7 +656,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           || remaining[0];
         applyMapSelection(fallback ? layoutToMapConfig(fallback) : DEFAULT_MAP_CONFIG);
       }
-      setNavStatus(`Đã xóa bản đồ "${name}"`);
+      setNavStatus(`Đã xóa bản đồ "${name}" ${scope}.`);
     } catch (error) {
       setNavStatus(error.message);
     } finally {
@@ -1141,14 +1157,27 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return newEp;
   };
 
-  const handleNavigateToEndpoint = (ep) => {
-    if (!ep) return;
+  const selectMapEndpoint = (ep) => {
     setSelectedEndpoint(ep);
     setSelectedZone(null);
+  };
+
+  const handleNavigateToEndpoint = (ep) => {
+    if (!ep) return;
+    const request = { id: ep.id, time: performance.now() };
+    if (isRepeatedEndpointRequest(endpointRequestRef.current, request)) return;
+    endpointRequestRef.current = request;
+    selectMapEndpoint(ep);
+    const x = Number(ep.x);
+    const y = Number(ep.y);
+    const yaw = Number(ep.yaw ?? 0);
+    if (ep.x == null || ep.y == null || ![x, y, yaw].every(Number.isFinite)) {
+      setNavStatus(`Tọa độ của endpoint “${ep.name}” không hợp lệ.`);
+      return;
+    }
+    if (!handleSendGoal(x, y, yaw)) return;
     setNavigatingEndpointId(ep.id);
-    // Bi tu choi (vung cam, chua dinh vi...) thi giu nguyen thong bao loi cua handleSendGoal.
-    if (!handleSendGoal(Number(ep.x) || 0.0, Number(ep.y) || 0.0, Number(ep.yaw) || 0.0)) return;
-    setNavStatus(`Bấm chọn '${ep.name}' → Đang điều hướng robot tới (${Number(ep.x).toFixed(2)}, ${Number(ep.y).toFixed(2)})...`);
+    setNavStatus(`Đang điều hướng tới “${ep.name}” (${x.toFixed(2)}, ${y.toFixed(2)})…`);
   };
 
   const handleUpdateSelectedEndpoint = (field, value) => {
@@ -2487,8 +2516,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         const { x: epx, y: epy } = worldToCanvas(ep.x, ep.y, canvas.width, canvas.height);
         const dist = Math.hypot(canvasX - epx, canvasY - epy);
         if (dist <= 18) {
-          setSelectedEndpoint(ep);
-          setSelectedZone(null);
+          selectMapEndpoint(ep);
           setMapItemsTab('WAYPOINTS');
           openPanelSection('MAP_ITEMS');
           clickStartRef.current = {
@@ -2496,6 +2524,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             ep,
             startX: canvasX,
             startY: canvasY,
+            clientX: e.clientX,
+            clientY: e.clientY,
             hasMoved: false,
           };
           setDragState({
@@ -2614,11 +2644,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
     if (!dragState) return;
 
-    if (clickStartRef.current) {
-      const moved = Math.hypot(canvasX - clickStartRef.current.startX, canvasY - clickStartRef.current.startY);
-      if (moved > 6) {
-        clickStartRef.current.hasMoved = true;
-      }
+    const gesture = clickStartRef.current;
+    if (gesture) {
+      const distance = gesture.type === 'ENDPOINT'
+        ? Math.hypot(e.clientX - gesture.clientX, e.clientY - gesture.clientY)
+        : Math.hypot(canvasX - gesture.startX, canvasY - gesture.startY);
+      if (distance > 6) gesture.hasMoved = true;
     }
 
     if (dragState.type === 'ROUTE_POINT') {
@@ -2638,13 +2669,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         setMapView((v) => panView(v, dx, dy, canvas.width, canvas.height, viewGeometry));
       }
       return;
-    }
-
-    if (clickStartRef.current) {
-      const moved = Math.hypot(canvasX - clickStartRef.current.startX, canvasY - clickStartRef.current.startY);
-      if (moved > 6) {
-        clickStartRef.current.hasMoved = true;
-      }
     }
 
     if (dragState.type === 'POSE') {
@@ -2694,6 +2718,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const dyMeters = -(canvasY - dragState.mouseStartY) / scale;
 
     if (dragState.type === 'ENDPOINT') {
+      if (!clickStartRef.current?.hasMoved) return;
       const newX = Number((dragState.initX + dxMeters).toFixed(2));
       const newY = Number((dragState.initY + dyMeters).toFixed(2));
       const updated = { ...selectedEndpoint, x: newX, y: newY };
@@ -2809,10 +2834,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       return;
     }
 
-    // Neu nguoi dung click vao Endpoint (khong phai keo di xa > 6px) -> Robot di chuyen toi endpoint do!
-    if (clickCandidate?.type === 'ENDPOINT' && !clickCandidate.hasMoved) {
-      handleNavigateToEndpoint(clickCandidate.ep);
-    }
+    if (clickCandidate?.type !== 'ENDPOINT' || clickCandidate.hasMoved || !event || event.button !== 0
+        || Math.hypot(event.clientX - clickCandidate.clientX, event.clientY - clickCandidate.clientY) > 6) return;
+
+    const ep = endpoints.find((point) => point.id === clickCandidate.ep.id);
+    if (ep) handleNavigateToEndpoint(ep);
   };
 
   const handleCanvasPointerCancel = () => {
@@ -2834,6 +2860,24 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // ==========================================
   // DAT VI TRI BAN DAU (INITIAL POSE) TREN BAN DO DA QUET
   // ==========================================
+  const toggleInitialPoseMode = () => {
+    if (!navigationMapReady || isSettingPose) return;
+    setIsPoseSetMode(!isPoseSetMode);
+    setPoseDraft(null);
+    if (isPoseSetMode) {
+      setNavStatus('Đã hủy đặt vị trí ban đầu.');
+      return;
+    }
+    setSelectedEndpoint(null);
+    setSelectedZone(null);
+    setIsAddEndpointMode(false);
+    setIsPickingRoute(false);
+    setRouteInsertBefore(null);
+    setZoneDrawType(null);
+    setZoneDraft(null);
+    setNavStatus('Nhấn tại vị trí robot đang đứng, kéo theo hướng đầu robot rồi thả chuột.');
+  };
+
   const handleApplyInitialPose = async (px, py, pyawRad) => {
     setIsSettingPose(true);
     setPoseDraft({ x: px, y: py, yaw: pyawRad });
@@ -3132,7 +3176,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               tabIndex={0}
               aria-label={isPickingRoute
                 ? 'Bản đồ tuyến: bấm cạnh để chèn, kéo điểm để dời, nhấn Delete để xóa điểm đã chọn'
-                : 'Bản đồ: bấm cạnh đa giác để thêm đỉnh, kéo đỉnh để sửa, nhấn Delete để xóa đỉnh đã chọn'}
+                : 'Bản đồ: bấm điểm mốc để điều hướng, kéo điểm mốc để chỉnh vị trí'}
               ref={canvasRef}
               width={canvasSize.width}
               height={canvasSize.height}
@@ -3592,10 +3636,20 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </div>
           )}
 
-          <div className="mt-2 flex w-full items-center gap-2">
-            <p role="status" aria-live="polite" className={`min-w-0 flex-1 truncate text-[11px] ${mapSchematic ? 'text-[#262626]' : 'text-slate-300'}`} title={navStatus}>
+          <div className="mt-2 flex w-full flex-wrap items-center gap-2">
+            <p role="status" aria-live="polite" className={`min-w-[12rem] flex-1 text-[11px] ${mapSchematic ? 'text-[#262626]' : 'text-slate-300'}`}>
               {navStatus}
             </p>
+            {showInitialPoseAction && (
+              <button
+                type="button"
+                onClick={toggleInitialPoseMode}
+                disabled={isSettingPose}
+                className="shrink-0 rounded border border-amber-500/50 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+              >
+                {isPoseSetMode ? 'Hủy đặt vị trí' : 'Đặt vị trí trên map'}
+              </button>
+            )}
             {annotationError && <span role="status" className="text-[11px] font-semibold text-amber-600">{annotationError}</span>}
             {activeRouteOnMap && (
               <span className="shrink-0 rounded border border-emerald-800 bg-emerald-950 px-2 py-1 text-[11px] font-semibold text-emerald-300"
@@ -3775,6 +3829,16 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                         ))}
                       </select>
                     </label>
+                    <button
+                      type="button"
+                      onClick={() => setMapListReload((value) => value + 1)}
+                      disabled={mapListLoading}
+                      className="flex items-center gap-1.5 text-[11px] font-semibold text-[#262626] hover:underline disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${mapListLoading ? 'animate-spin' : ''}`} />
+                      {mapListLoading ? 'Đang tải bản đồ…' : 'Làm mới danh sách bản đồ'}
+                    </button>
+                    {mapListError && <p role="alert" className="text-[11px] text-rose-800">{mapListError}</p>}
 
                     <details className="rounded-lg border border-[#BFBFBD] bg-white text-xs text-[#262626]">
                       <summary className="cursor-pointer px-2.5 py-1.5 text-[11px] font-semibold text-[#262626]">Quản lý bản đồ</summary>
@@ -3885,13 +3949,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       <button
                         type="button"
                         onClick={() => {
-                          setIsPoseSetMode((prev) => !prev);
-                          setPoseDraft(null);
-                          setSelectedEndpoint(null);
-                          setSelectedZone(null);
-                          setIsAddEndpointMode(false);
-                          setZoneDrawType(null);
-                          setZoneDraft(null);
+                          toggleInitialPoseMode();
                           closePopup();
                         }}
                         disabled={isSettingPose || !navigationMapReady}

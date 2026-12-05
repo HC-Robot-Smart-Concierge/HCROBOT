@@ -26,8 +26,14 @@ import {
   parseOccupancyGrid,
   parseLaserScan,
   quaternionToYaw,
+  getRosbridgeUrl,
 } from '../../services/rosbridgeService';
 import { defaultMapName, describeExploreResult, isExploreCoverageVerified, piRequestErrorMessage } from './exploreResult';
+import {
+  ensurePiLidarReady,
+  pauseRosbridgeReconnect,
+  resumeRosbridgeReconnect,
+} from './lidarConnectionHelpers';
 import {
   Activity,
   BatteryCharging,
@@ -66,7 +72,7 @@ const PI5_API =
 // Tu quet xe that: tu luc bam den khi frontier_explorer chay mat ~20-30 s
 // (kiem tra Pi/LiDAR/encoder + bat Nav2 + dem nguoc 10 s an toan).
 const EXPLORE_START_GRACE_MS = 60000;
-const ROSBRIDGE_DEFAULT_URL = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://127.0.0.1:9090';
+const ROSBRIDGE_DEFAULT_URL = getRosbridgeUrl();
 
 // Trạng thái nguồn Pi 5 do robot/scripts/pi_power_monitor.py phân loại.
 const PI_POWER_BADGES = {
@@ -371,6 +377,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   };
 
   const handleSelectMap = async (mapId) => {
+    if (savedMapsList.find((map) => map.map_id === mapId)?.source === 'CLOUD') {
+      await handleStartNavigationFromWeb(mapId);
+      return;
+    }
     try {
       setSelectedMapId(mapId);
       setNavNotification(rc("Loading map: {0}...", [mapId]));
@@ -386,9 +396,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     }
   };
 
-  // ROS 2 Rosbridge Connection (port 9090)
+  // ROS 2 Rosbridge connection
   useEffect(() => {
     setIsWsConnected(false);
+    let waitingNoticeTimer = null;
+    const waitingNotice = rc("[ROS 2] Rosbridge connected ({0}); waiting for live LiDAR data...", [rosbridgeUrl]);
 
     const client = new RosbridgeClient(rosbridgeUrl, {
       autoReconnect: true,
@@ -407,7 +419,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           status: 'ROS2_CONNECTED',
           source: 'ROS2_SLAM_NAV2',
         }));
-        setNavNotification(rc("[ROS 2] Rosbridge connected ({0}); waiting for live LiDAR data...", [rosbridgeUrl]));
+        setNavNotification(waitingNotice);
+        if (waitingNoticeTimer) clearTimeout(waitingNoticeTimer);
+        waitingNoticeTimer = setTimeout(() => {
+          setNavNotification((prev) => (prev === waitingNotice ? '' : prev));
+        }, 5000);
       },
       onClose: () => {
         setIsWsConnected(false);
@@ -434,6 +450,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     const unsubScan = client.subscribe(ROS_TOPICS.SCAN, ROS_MSG_TYPES.LASER_SCAN, (msg) => {
       const points = parseLaserScan(msg);
       setScanPoints(points);
+      if (points.length > 0) {
+        setNavNotification((prev) => (prev === waitingNotice ? '' : prev));
+      }
     });
 
     // 3. Subscribe Odometry (/odom)
@@ -537,6 +556,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     });
 
     return () => {
+      if (waitingNoticeTimer) clearTimeout(waitingNoticeTimer);
       unsubMap();
       unsubScan();
       unsubOdom();
@@ -562,9 +582,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   };
 
   const waitForRos2Runtime = useCallback(async (expectedMode) => {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
       try {
-        const statusData = await fetchRos2RuntimeStatus();
+        const remaining = Math.max(1, deadline - Date.now());
+        const statusData = await fetchRos2RuntimeStatus(AbortSignal.timeout(Math.min(6000, remaining)));
         const modeOk = Array.isArray(expectedMode)
           ? expectedMode.includes(statusData?.mode)
           : statusData?.mode === expectedMode;
@@ -574,7 +596,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       } catch {
         // WSL2/ROS 2 đang khởi động; tiếp tục chờ.
       }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(1500, deadline - Date.now()))));
     }
     throw new Error(rc("ROS 2/Foxglove startup timed out. Check the backend logs."));
   }, []);
@@ -588,13 +610,14 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setScanPoints([]);
       setSensorHealth(null);
       setHasLiveRosMap(false);
-      // Yêu cầu Pi mở lại motor/luồng đọc RPLiDAR. ROS bridge sau đó vẫn tự
-      // kiểm tra dữ liệu thực; phản hồi SUCCESS ở đây không được xem là đủ.
-      const lidarResponse = await fetch(`${PI5_API}/map/connect_lidar`, { method: 'POST' });
-      const lidarResult = await lidarResponse.json().catch(() => null);
-      if (!lidarResponse.ok || lidarResult?.status !== 'SUCCESS') {
-        throw new Error(lidarResult?.message || lidarResult?.detail || rc("Pi opened the port but RPLiDAR is not producing scan data."));
-      }
+      // Yêu cầu Pi mở lại motor/luồng đọc RPLiDAR nếu chưa live. ROS bridge sau đó
+      // vẫn tự kiểm tra dữ liệu thực; phản hồi SUCCESS ở đây không được xem là đủ.
+      await ensurePiLidarReady({
+        piApiBase: PI5_API,
+        piIp: PI5_IP,
+        fallbackMessage: rc("Pi opened the port but RPLiDAR is not producing scan data."),
+      });
+      pauseRosbridgeReconnect(rosClientRef.current);
       await startRos2Mapping();
       await waitForRos2Runtime('MAPPING');
       exploreResultRef.current = null;
@@ -602,11 +625,14 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setExploreNeedsReview(false);
       setMapMode('MAPPING');
       setIsMapLocked(false);
-      rosClientRef.current?.connect();
+      resumeRosbridgeReconnect(rosClientRef.current);
       setNavNotification(rc("MAPPING is active. Save only when both LiDAR LIVE and ODOM MOVING are green."));
     } catch (err) {
       setNavNotification(rc("Could not start mapping: {0}", [err.message]));
     } finally {
+      if (rosClientRef.current && !rosClientRef.current.autoReconnect) {
+        resumeRosbridgeReconnect(rosClientRef.current);
+      }
       setIsRos2RuntimeBusy(false);
       setTimeout(() => setNavNotification(''), 7000);
     }
@@ -620,16 +646,20 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     setIsRos2RuntimeBusy(true);
     setNavNotification(rc("Loading static map \"{0}\" and starting AMCL + Nav2...", [mapName]));
     try {
+      pauseRosbridgeReconnect(rosClientRef.current);
       await startRos2Navigation(mapName);
       await waitForRos2Runtime('NAVIGATION');
       setSelectedMapId(mapName);
       setMapMode('NAVIGATION');
       setIsMapLocked(true);
-      rosClientRef.current?.connect();
+      resumeRosbridgeReconnect(rosClientRef.current);
       setNavNotification(rc("NAVIGATION is ready with static map \"{0}\".", [mapName]));
     } catch (err) {
       setNavNotification(rc("Could not start Navigation: {0}", [err.message]));
     } finally {
+      if (rosClientRef.current && !rosClientRef.current.autoReconnect) {
+        resumeRosbridgeReconnect(rosClientRef.current);
+      }
       setIsRos2RuntimeBusy(false);
       setTimeout(() => setNavNotification(''), 7000);
     }
@@ -698,7 +728,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             : rc("Map unlocked. Scanning and map updates resumed.")
         );
       } else {
-        setNavNotification(rc("Not connected to Rosbridge 9090!"));
+        setNavNotification(rc('Not connected to Rosbridge ({0})!', [rosbridgeUrl]));
       }
     } catch (err) {
       setNavNotification(rc("Could not lock/unlock map: {0}", [err.message]));
@@ -771,10 +801,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     const saveDraftOnly = exploreNeedsReview;
     setIsSavingMap(true);
     setNavNotification(rc('Saving map "{0}"…', [trimmedName]));
+    let cloudNotice = '';
 
     try {
-      // 1. Backend laptop gọi map_saver_cli và chỉ trả SUCCESS khi YAML/PGM đã tồn tại.
-      const { map_name: savedMapId = trimmedName } = await saveRos2Map(trimmedName);
+      const saved = await saveRos2Map(trimmedName, !saveDraftOnly);
+      const savedMapId = saved.map_name || trimmedName;
 
       if (saveDraftOnly) {
         setNavNotification(rc('Saved draft "{0}". Live mapping is still running.', [trimmedName]));
@@ -783,10 +814,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         return;
       }
 
+      cloudNotice = saved.cloud_status === 'SYNCED'
+        ? `Đã đồng bộ lên Supabase (v${saved.cloud_version}).`
+        : `Đã lưu trên máy. ${saved.cloud_message || 'Chưa xác nhận đồng bộ Supabase.'}`;
       setSelectedMapId(savedMapId);
       setIsMapLocked(true);
       setMapMode('PAUSED');
-      setNavNotification(rc("Saved \"{0}\". Switching to static-map Navigation...", [trimmedName]));
+      setNavNotification(`${rc("Saved \"{0}\". Switching to static-map Navigation...", [trimmedName])} ${cloudNotice}`);
 
       // 2. Kết thúc mapping và tự nạp đúng map vừa lưu bằng Map Server + AMCL + Nav2.
       await startRos2Navigation(savedMapId);
@@ -796,11 +830,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
       const listData = await listSavedMaps().catch(() => null);
       if (listData?.maps) setSavedMapsList(listData.maps);
-      setNavNotification(rc("Saved and locked \"{0}\". Navigation is running.", [trimmedName]));
+      setNavNotification(`${rc("Saved and locked \"{0}\". Navigation is running.", [trimmedName])} ${cloudNotice}`);
       setIsSaveMapModalOpen(false);
     } catch (err) {
       console.warn('Map setup failed', err);
-      setNavNotification(rc('Could not finish setting up the map.'));
+      setNavNotification(cloudNotice
+        ? `${cloudNotice} Chưa chuyển được sang Navigation.`
+        : (err.message || rc('Could not finish setting up the map.')));
     } finally {
       setIsSavingMap(false);
       setTimeout(() => setNavNotification(''), 8000);
@@ -823,12 +859,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       }
 
       // 2. Tải danh sách bản đồ lưu trên máy tính (backend robot/maps & static/maps)
-      const localRes = await fetch('/api/v1/map/list_saved_maps').catch(() => null);
-      let localMaps = [];
-      if (localRes && localRes.ok) {
-        const data = await localRes.json();
-        localMaps = data.maps || [];
-      }
+      const data = await listSavedMaps().catch(() => null);
+      const localMaps = data?.maps || [];
 
       // Hợp nhất danh sách bản đồ
       const mergedMap = new Map();
@@ -837,8 +869,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       });
       localMaps.forEach((m) => {
         const existing = mergedMap.get(m.name);
+        const isCloud = m.source === 'CLOUD';
         if (existing) {
-          mergedMap.set(m.name, { ...existing, has_local_file: true, local_map_id: m.map_id });
+          mergedMap.set(m.name, { ...existing, has_local_file: !isCloud, local_map_id: m.map_id, cloud_version: m.cloud_version });
         } else {
           mergedMap.set(m.name, {
             name: m.name,
@@ -847,10 +880,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             height: m.height,
             resolution: m.resolution,
             has_ros2_yaml: true,
-            has_local_file: true,
+            has_local_file: !isCloud,
+            cloud_version: m.cloud_version,
             local_map_id: m.map_id,
             created_at: m.created_at,
-            source: 'LOCAL_DISK',
+            source: isCloud ? 'CLOUD' : 'LOCAL_DISK',
+            map_id: m.map_id,
           });
         }
       });
@@ -861,7 +896,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     }
   };
 
-  const handleLoadSavedMap = async (mapName) => {
+  const handleLoadSavedMap = async (mapItem) => {
+    const mapName = mapItem.name;
+    if (mapItem.source === 'CLOUD') {
+      await handleStartNavigationFromWeb(mapItem.map_id);
+      return;
+    }
     setNavNotification(rc("Loading map \"{0}\"...", [mapName]));
     try {
       const res = await fetch(`${PI5_API}/map/load`, {
@@ -885,11 +925,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const handleDeleteSavedMap = async (mapItem) => {
     const mapName = mapItem.name;
     if (deletingSavedMap || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapName)) return;
-    if (!window.confirm(rc("Delete map file \"{0}\"?", [mapName]))) return;
+    const cloudVersion = mapItem.cloud_version;
+    const prompt = cloudVersion
+      ? `Xóa bản đồ "${mapName}" trên Supabase và các bản lưu cục bộ hiển thị trong danh sách này?`
+      : rc("Delete map file \"{0}\"?", [mapName]);
+    if (!window.confirm(prompt)) return;
     setDeletingSavedMap(mapName);
     setSavedMapsAction(null);
     try {
-      if (mapItem.has_local_file) await deleteSavedMapFile(mapItem.local_map_id || mapName);
+      if (mapItem.has_local_file || cloudVersion) await deleteSavedMapFile(mapItem.local_map_id || mapName, cloudVersion);
       if (mapItem.source === 'PI5') {
         const res = await fetch(`${PI5_API}/map/saved/${encodeURIComponent(mapName)}`, { method: 'DELETE' });
         const data = await res.json().catch(() => null);
@@ -898,7 +942,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         }
       }
       setSavedMapsList((prev) => prev.filter((m) => m.name !== mapName));
-      setSavedMapsAction({ text: rc("Deleted map file \"{0}\"", [mapName]), error: false });
+      setSavedMapsAction({ text: cloudVersion ? `Đã xóa bản đồ "${mapName}" trên Supabase.` : rc("Deleted map file \"{0}\"", [mapName]), error: false });
     } catch (err) {
       setSavedMapsAction({ text: rc("Could not delete: {0}", [err.message]), error: true });
     } finally {
@@ -1128,22 +1172,23 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       // Tat bo tu quet cu tren Pi neu dang chay (bo qua loi neu Pi khong co).
       await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST', signal: AbortSignal.timeout(4000) })
         .catch(() => null);
-      const lidarResponse = await fetch(`${PI5_API}/map/connect_lidar`, {
-        // connect_lidar reconnects serial then waits for a full scan; through
-        // the backend proxy it was measured at ~14 s, so 15 s was too tight.
-        method: 'POST', signal: AbortSignal.timeout(25000),
-      }).catch((err) => {
-        throw new Error(piRequestErrorMessage(err, PI5_IP));
+      await ensurePiLidarReady({
+        piApiBase: PI5_API,
+        piIp: PI5_IP,
+        fallbackMessage: 'Pi đã mở cổng nhưng RPLiDAR không phát dữ liệu scan.',
       });
-      const lidarResult = await lidarResponse.json().catch(() => null);
-      if (!lidarResponse.ok || lidarResult?.status !== 'SUCCESS') {
-        throw new Error(lidarResult?.message || lidarResult?.detail || 'Pi đã mở cổng nhưng RPLiDAR không phát dữ liệu scan.');
-      }
       setGridData(new Array(200 * 200).fill(-1));
       setScanPoints([]);
       setHasLiveRosMap(false);
       // The Web offers to save after it receives a verified result.
-      const result = await startRos2Explore('auto_explored_map', false);
+      setNavNotification('Đã nhận dữ liệu LiDAR. Đang yêu cầu backend khởi động ROS 2 trong Ubuntu WSL…');
+      pauseRosbridgeReconnect(rosClientRef.current);
+      const result = await startRos2Explore('auto_explored_map', false, AbortSignal.timeout(15000)).catch((err) => {
+        if (err.name === 'TimeoutError') {
+          throw new Error('Backend chưa phản hồi yêu cầu tự quét sau 15 giây. Kiểm tra trạng thái ROS 2 trước khi thử lại.');
+        }
+        throw err;
+      });
       exploreResultRef.current = null;
       setExploreResult(null);
       setExploreNeedsReview(false);
@@ -1152,10 +1197,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       exploreStartedAtRef.current = Date.now();
       exploreSeenRef.current = false;
       setIsExploring(true);
+      setNavNotification('Đang chờ ROS 2 kết nối. Robot sẽ kiểm tra cảm biến trước khi tự chạy…');
       await waitForRos2Runtime(['MAPPING', 'EXPLORING']);
       setMapMode('MAPPING');
       setIsMapLocked(false);
-      rosClientRef.current?.connect();
+      resumeRosbridgeReconnect(rosClientRef.current);
       setNavNotification(
         result?.message
           || rc("The robot will DRIVE ITSELF after the sensor check and a 10-second countdown. Stand clear; press Stop Exploration / E-STOP to stop.")
@@ -1168,6 +1214,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       // Loi hien bang do, giu toi khi nguoi dung tat (toast thuong tu mat sau 10 s - de bo lo)
       setExploreError(rc("Could not enable autonomous scanning: {0}", [err.message]));
     } finally {
+      if (rosClientRef.current && !rosClientRef.current.autoReconnect) {
+        resumeRosbridgeReconnect(rosClientRef.current);
+      }
       setIsRos2RuntimeBusy(false);
       if (!failed) setTimeout(() => setNavNotification(''), 10000);
     }
@@ -1632,7 +1681,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               >
                 <span className="font-bold">{rc('Reconnect')}</span>
                 <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
-                  {rc('Reconnect to Rosbridge 9090')}
+                  {rc('Reconnect to Rosbridge')}
                 </span>
               </button>
             </div>
@@ -2248,7 +2297,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         <span> {rc("Download")} </span>
                       </button>
                       <button
-                        onClick={() => handleLoadSavedMap(mapItem.name)}
+                        onClick={() => handleLoadSavedMap(mapItem)}
                         className="px-2.5 py-1 text-[11px] font-bold rounded-lg border bg-white hover:bg-stone-100 text-stone-800 cursor-pointer shadow-xs"
                         style={{ borderColor: '#BFBFBD'}}
                         title={rc("Load this map into SLAM")}

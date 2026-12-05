@@ -14,6 +14,7 @@ source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/bridge_ports.sh"
 MAPS_DIR="$(cd "$SCRIPT_DIR/../maps" && pwd)"
 MAP_INPUT="${1:-phong_test}"
 ROBOT_X="${2:-0.0}"; ROBOT_Y="${3:-0.0}"; ROBOT_YAW="${4:-0.0}"
@@ -46,7 +47,6 @@ pkill -f "[r]os2 launch foxglove_bridge" 2>/dev/null || true
 pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
 pkill -f "costmap_filter_info_server" 2>/dev/null || true
 pkill -f "static_transform_publisher" 2>/dev/null || true
-fuser -k 9090/tcp 8765/tcp 2>/dev/null || true
 sleep 1
 
 echo "=== [1/4] TF GIA: map -> odom -> base_link ($ROBOT_X, $ROBOT_Y, yaw $ROBOT_YAW) ==="
@@ -56,10 +56,10 @@ ros2 run tf2_ros static_transform_publisher --x "$ROBOT_X" --y "$ROBOT_Y" --yaw 
   --frame-id odom --child-frame-id base_link >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 
-echo "=== [2/4] FOXGLOVE :8765 + ROSBRIDGE :9090 ==="
-ros2 launch foxglove_bridge foxglove_bridge_launch.xml port:=8765 address:=0.0.0.0 use_sim_time:=False &
+echo "=== [2/4] FOXGLOVE :$FOXGLOVE_PORT + ROSBRIDGE :$ROSBRIDGE_PORT ==="
+ros2 launch foxglove_bridge foxglove_bridge_launch.xml port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False &
 PIDS="$PIDS $!"
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml &
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:="$ROSBRIDGE_PORT" &
 PIDS="$PIDS $!"
 sleep 2
 
@@ -75,7 +75,7 @@ PIDS="$PIDS $!"
 
 echo "=========================================================="
 echo " Map      : $MAP_YAML"
-echo " Foxglove : ws://127.0.0.1:8765  (3D panel, Fixed frame = map)"
+echo " Foxglove : ws://127.0.0.1:$FOXGLOVE_PORT  (3D panel, Fixed frame = map)"
 echo "   /map  /global_costmap/costmap  /local_costmap/costmap  /plan"
 echo "   /keepout_filter_mask  /speed_filter_mask  /speed_limit  /global_costmap/published_footprint"
 echo " Thu lap duong: publish /goal_pose (Foxglove 'Publish pose')"

@@ -5,7 +5,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 
-from app.api.v1.endpoints.auth import require_admin
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.models.workflow import RobotWorkflow
 from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
 from app.repositories.workflow_repository import GUEST_SCENARIO_TRIGGER
@@ -18,6 +18,7 @@ from app.schemas.workflow import (
     WorkflowSchedulePreviewRequest,
     WorkflowExecutionConfig,
     WorkflowBatterySimulation,
+    WorkflowBatterySpeechReport,
     WorkflowGuestReport,
     WorkflowScreenReport,
     WorkflowRouteBindingRequest,
@@ -377,6 +378,15 @@ async def report_run_guest(payload: WorkflowGuestReport):
     from app.services.workflow_runtime import workflow_runtime
     return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms,
                                          run_id=payload.run_id, source=payload.source, step_id=payload.step_id)
+
+
+@router.post("/runs/{run_id}/battery-speech-done", summary="Màn hình robot báo hoàn thành lời thoại pin yếu")
+async def report_battery_speech_done(run_id: str, payload: WorkflowBatterySpeechReport,
+                                     user=Depends(get_current_user)):
+    if user.default_dashboard != "robot_display":
+        raise HTTPException(403, "Chỉ màn hình robot được báo hoàn thành lời thoại.")
+    from app.services.workflow_runtime import workflow_runtime
+    return {"accepted": workflow_runtime.report_battery_speech_done(run_id, payload.presentation_id)}
 
 
 async def battery_simulation_state():

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { navigationBlockingReason } from './physicalMapNavigation';
+import { isRepeatedEndpointRequest, navigationBlockingReason } from './physicalMapNavigation';
 
 describe('Physical robot encoder gate', () => {
   const state = {
@@ -13,5 +13,20 @@ describe('Physical robot encoder gate', () => {
   it('accepts clean encoder data and preserves compatibility with older telemetry', () => {
     expect(navigationBlockingReason(state)).toBeNull();
     expect(navigationBlockingReason({ ...state, health: { ...state.health, encoder_valid: true } })).toBeNull();
+  });
+  it('requires an initial pose even with healthy encoder data', () => {
+    expect(navigationBlockingReason({ ...state, localized: false })).toContain('đặt vị trí ban đầu');
+  });
+});
+
+describe('Endpoint click navigation', () => {
+  const first = { id: 'desk', time: 100 };
+  const second = { ...first, time: 350 };
+
+  it('allows one click and ignores a quick repeat on the same endpoint', () => {
+    expect(isRepeatedEndpointRequest(null, first)).toBe(false);
+    expect(isRepeatedEndpointRequest(first, second)).toBe(true);
+    expect(isRepeatedEndpointRequest(first, { ...second, id: 'dock' })).toBe(false);
+    expect(isRepeatedEndpointRequest(first, { ...second, time: 700 })).toBe(false);
   });
 });

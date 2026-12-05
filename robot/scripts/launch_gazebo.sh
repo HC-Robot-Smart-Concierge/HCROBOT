@@ -6,6 +6,7 @@ export ROS_DOMAIN_ID=0
 export PATH="/usr/bin:/bin:/usr/local/bin:/opt/ros/jazzy/opt/gz_tools_vendor/bin:$PATH"
 export GZ_CONFIG_PATH="/opt/ros/jazzy/opt/gz_sim_vendor/share/gz:/opt/ros/jazzy/opt/gz_gui_vendor/share/gz:/opt/ros/jazzy/opt/gz_msgs_vendor/share/gz:/opt/ros/jazzy/opt/gz_transport_vendor/share/gz:/opt/ros/jazzy/opt/gz_plugin_vendor/share/gz:/opt/ros/jazzy/opt/sdformat_vendor/share/gz:/opt/ros/jazzy/opt/gz_fuel_tools_vendor/share/gz:${GZ_CONFIG_PATH:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../ros2_configs/bridge_ports.sh"
 ROBOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 export GZ_SIM_RESOURCE_PATH="$ROBOT_DIR/models:$HOME/.gazebo/models:$HOME/.gz/models:${GZ_SIM_RESOURCE_PATH:-}"
@@ -44,8 +45,8 @@ ros2 run ros_gz_bridge parameter_bridge \
 BRIDGE_PID=$!
 sleep 2
 
-echo " [4/4] Khoi dong Rosbridge WebSocket Server (Port 9090 cho Web)..."
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml &
+echo " [4/4] Khoi dong Rosbridge WebSocket Server (Port $ROSBRIDGE_PORT cho Web)..."
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml port:="$ROSBRIDGE_PORT" &
 WS_PID=$!
 sleep 2
 

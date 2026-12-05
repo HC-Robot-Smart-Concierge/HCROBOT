@@ -13,6 +13,9 @@ import time
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Optional
+from urllib.parse import urlencode
+
+from app.core.config import settings
 
 from .ros2_map_utils import (
     KEEPOUT_NEAR_M,
@@ -95,21 +98,40 @@ class Ros2RuntimeService:
         if not script_path.is_file():
             raise Ros2RuntimeError(f"Không tìm thấy script ROS 2: {script_path}")
         # Biến môi trường Windows không tự sang WSL: truyền qua `env K=V bash script`.
-        env_prefix = ["env", *(f"{k}={v}" for k, v in env.items())] if env else []
+        launch_env = {
+            **(env or {}),
+            "ROSBRIDGE_PORT": settings.ROSBRIDGE_PORT,
+            "FOXGLOVE_PORT": settings.FOXGLOVE_PORT,
+        }
         return [
             "wsl.exe",
             "-d",
             self.distro,
             "--",
-            *env_prefix,
+            "env", *(f"{key}={value}" for key, value in launch_env.items()),
             "bash",
             self._to_wsl_path(script_path),
             *args,
         ]
 
-    def _spawn(self, script_name: str, *args: str, log_prefix: str, env: Optional[dict] = None) -> int:
+    @staticmethod
+    def _startup_log_tail(path: Path) -> str:
+        try:
+            with path.open("rb") as log:
+                size = log.seek(0, os.SEEK_END)
+                log.seek(max(0, size - 4096))
+                data = log.read()
+        except OSError:
+            return ""
+        encoding = "utf-16-le" if b"\0" in data else "utf-8-sig"
+        return data.decode(encoding, errors="replace").strip("\ufeff\r\n \t")[-800:]
+
+    def _spawn(
+        self, script_name: str, *args: str, log_prefix: str,
+        env: Optional[dict] = None, startup_check_sec: float = 0,
+    ) -> int:
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         stdout_path = self.runtime_dir / f"{log_prefix}-{timestamp}.out.log"
         stderr_path = self.runtime_dir / f"{log_prefix}-{timestamp}.err.log"
         command = self._wsl_command(script_name, *args, env=env)
@@ -119,7 +141,7 @@ class Ros2RuntimeService:
             stdout_handle = open(stdout_path, "a", encoding="utf-8")
             stderr_handle = open(stderr_path, "a", encoding="utf-8")
             try:
-                self._launcher = subprocess.Popen(
+                launcher = subprocess.Popen(
                     command,
                     cwd=str(self.project_root),
                     stdin=subprocess.DEVNULL,
@@ -133,7 +155,25 @@ class Ros2RuntimeService:
                 stdout_handle.close()
                 stderr_handle.close()
 
-        return int(self._launcher.pid)
+            if startup_check_sec:
+                try:
+                    exit_code = launcher.wait(timeout=startup_check_sec)
+                except subprocess.TimeoutExpired:
+                    pass
+                else:
+                    details = "\n".join(filter(None, (
+                        self._startup_log_tail(stderr_path), self._startup_log_tail(stdout_path),
+                    )))
+                    if "E_ACCESSDENIED" in details:
+                        raise Ros2RuntimeError(
+                            "Windows từ chối mở Ubuntu WSL (E_ACCESSDENIED). "
+                            "Hãy chạy backend từ phiên Windows đã cài Ubuntu-24.04 rồi thử lại."
+                        )
+                    suffix = f" {details}" if details else ""
+                    raise Ros2RuntimeError(f"Tiến trình quét map đã thoát khi khởi động (mã {exit_code}).{suffix}")
+            self._launcher = launcher
+
+        return int(launcher.pid)
 
     def start_mapping(self) -> dict:
         pid = self._spawn("start_wsl_slam.sh", log_prefix="foxglove-mapping-web")
@@ -167,7 +207,7 @@ class Ros2RuntimeService:
         env = {"EXPLORE": "1", "EXPLORE_SAVE": safe_name}
         if os.getenv("PI5_IP"):
             env["PI5_IP"] = os.environ["PI5_IP"]
-        pid = self._spawn("start_wsl_slam.sh", log_prefix="explore-web", env=env)
+        pid = self._spawn("start_wsl_slam.sh", log_prefix="explore-web", env=env, startup_check_sec=1.5)
         if self._launcher is not None:
             self._explore_launch = (self._launcher, time.monotonic())
         self._last_mode = "EXPLORING"
@@ -354,7 +394,7 @@ class Ros2RuntimeService:
         try:
             result = subprocess.run(
                 ["wsl.exe", "-d", self.distro, "--", "bash", "-lc",
-                 "source /opt/ros/jazzy/setup.bash; timeout 6 ros2 param get /map_server yaml_filename"],
+                 "source /opt/ros/jazzy/setup.bash; timeout 6 ros2 param get --no-daemon /map_server yaml_filename"],
                 capture_output=True, text=True, timeout=8, creationflags=self._creation_flags,
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -456,8 +496,9 @@ class Ros2RuntimeService:
             return "OFFLINE"
 
     def get_status(self, *, refresh_map: bool = False) -> dict:
-        rosbridge_online = self._port_open(9090)
-        foxglove_online = self._port_open(8765)
+        rosbridge_online = self._port_open(settings.ROSBRIDGE_PORT)
+        foxglove_online = self._port_open(settings.FOXGLOVE_PORT)
+        foxglove_ws_url = f"ws://127.0.0.1:{settings.FOXGLOVE_PORT}"
         mode = self._detect_mode() if rosbridge_online else "OFFLINE"
         if mode != "OFFLINE":
             self._last_mode = mode
@@ -480,12 +521,11 @@ class Ros2RuntimeService:
             "active_map": active_map,
             "rosbridge_online": rosbridge_online,
             "foxglove_online": foxglove_online,
-            "rosbridge_url": "ws://127.0.0.1:9090",
-            "foxglove_ws_url": "ws://127.0.0.1:8765",
-            "foxglove_web_url": (
-                "https://app.foxglove.dev/~/view?ds=foxglove-websocket&"
-                "ds.url=ws%3A%2F%2F127.0.0.1%3A8765"
-            ),
+            "rosbridge_url": f"ws://127.0.0.1:{settings.ROSBRIDGE_PORT}",
+            "foxglove_ws_url": foxglove_ws_url,
+            "foxglove_web_url": "https://app.foxglove.dev/~/view?" + urlencode({
+                "ds": "foxglove-websocket", "ds.url": foxglove_ws_url,
+            }),
         }
 
 

@@ -74,6 +74,7 @@ class WorkflowEventBranch(BaseModel):
     event: Literal["LOW_BATTERY"]
     threshold_percent: int = Field(default=20, ge=5, le=90, strict=True)
     next_step_id: str = Field(min_length=1)
+    parallel_step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)
     ui_position: Optional[Dict[str, float]] = None
 
 
@@ -100,6 +101,10 @@ class WorkflowGuestReport(BaseModel):
 
 class WorkflowBatterySimulation(BaseModel):
     percent: Optional[float] = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
+class WorkflowBatterySpeechReport(BaseModel):
+    presentation_id: str = Field(min_length=1, max_length=50)
 
 
 class WorkflowScreenReport(BaseModel):

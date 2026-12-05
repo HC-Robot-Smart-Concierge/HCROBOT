@@ -537,6 +537,7 @@ async def test_bad_physical_steps_are_rejected(patch):
 async def test_api_reports_pending_instead_of_completed_and_exposes_cancel(runtime, monkeypatch):
     from fastapi import FastAPI
     from httpx import AsyncClient, ASGITransport
+    from app.api.v1.endpoints.auth import require_admin
     from app.api.v1.endpoints.workflows import router, get_workflow_repository
     import app.services.workflow_runtime as module
     monkeypatch.setattr(module, 'workflow_runtime', runtime)
@@ -544,6 +545,7 @@ async def test_api_reports_pending_instead_of_completed_and_exposes_cancel(runti
         app = FastAPI()
         app.include_router(router, prefix='/workflows')
         app.dependency_overrides[get_workflow_repository] = lambda: WorkflowRepository(db)
+        app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id='admin-1', default_dashboard='admin_portal')
         async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
             response = await client.post('/workflows/patrol/execute', json={})
             assert response.status_code == 200, response.text
@@ -592,6 +594,7 @@ async def test_disabling_screen_workflow_waits_for_screen_to_confirm_stop(runtim
 async def test_screen_dispatch_is_not_written_as_successful_physical_job(runtime, monkeypatch):
     from fastapi import FastAPI
     from httpx import AsyncClient, ASGITransport
+    from app.api.v1.endpoints.auth import require_admin
     from app.api.v1.endpoints.workflows import router, get_workflow_repository, notification_manager
     monkeypatch.setattr(notification_manager, 'broadcast_to_department', AsyncMock())
     async with runtime.sessions() as db:
@@ -601,6 +604,7 @@ async def test_screen_dispatch_is_not_written_as_successful_physical_job(runtime
         app = FastAPI()
         app.include_router(router, prefix='/workflows')
         app.dependency_overrides[get_workflow_repository] = lambda: WorkflowRepository(db)
+        app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id='admin-1', default_dashboard='admin_portal')
         async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
             response = await client.post('/workflows/patrol/execute', json={})
             assert response.json()['status'] == 'DISPATCHED'

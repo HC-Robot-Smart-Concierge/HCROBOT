@@ -83,12 +83,14 @@ async def sync_rooms_with_rag(db: AsyncSession) -> Dict[str, Any]:
         hotel = Hotel(
             id="HTL-MAIN",
             name="Aurora Grand Hotel",
-            address="123 Vo Nguyen Giap, Da Nang",
+            address="5 Trường Sa, phường Ngũ Hành Sơn, Đà Nẵng, Việt Nam",
             phone="02363999999",
             email="contact@aurorahotel.com",
         )
         db.add(hotel)
         await db.flush()
+    elif hotel.id == "HTL-MAIN" and hotel.address == "123 Vo Nguyen Giap, Da Nang":
+        hotel.address = "5 Trường Sa, phường Ngũ Hành Sơn, Đà Nẵng, Việt Nam"
 
     hotel_id = hotel.id
 

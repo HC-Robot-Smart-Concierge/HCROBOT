@@ -7,7 +7,6 @@ import {
   AlertCircle,
   Phone,
   UserCheck,
-  Mic,
   Send,
   Users,
   Building,
@@ -78,14 +77,14 @@ export function startAutoCloseTimer({ durationSeconds, onTick, onExpire }) {
 
 export function getTaxiSelfBookingAnnouncement(isEn = false) {
   return isEn
-    ? 'Here is the directory of trusted taxi hotlines in Da Nang. This screen will turn off automatically after 45 seconds or when you say thank you.'
-    : 'Dạ, đây là danh bạ số điện thoại các hãng taxi uy tín tại Đà Nẵng. Màn hình sẽ tự tắt sau 45 giây hoặc khi quý khách nói cảm ơn ạ.';
+    ? 'Here is the directory of trusted taxi hotlines in Da Nang. This screen will turn off automatically after 45 seconds.'
+    : 'Dạ, đây là danh bạ số điện thoại các hãng taxi uy tín tại Đà Nẵng. Màn hình sẽ tự tắt sau 45 giây ạ.';
 }
 
 export function getTaxiSelfBookingNotice(isEn = false) {
   return isEn
-    ? 'Auto-closes in 45 seconds or when you say "Thank you".'
-    : 'Màn hình tự tắt sau 45 giây hoặc khi quý khách nói "Cảm ơn".';
+    ? 'Auto-closes in 45 seconds.'
+    : 'Màn hình tự tắt sau 45 giây.';
 }
 
 export function getTaxiCloseFollowUpMessage({ justBooked = false, closeReason = 'manual', isEn = false } = {}) {
@@ -99,19 +98,23 @@ export function getTaxiCloseFollowUpMessage({ justBooked = false, closeReason = 
   }
   if (closeReason === 'voice_dismiss') {
     return isEn
-      ? 'You are welcome! How may I assist you further?'
-      : 'Dạ vâng, em có thể hỗ trợ gì thêm cho quý khách ạ?';
+      ? 'You are welcome! Would you like any further assistance?'
+      : 'Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?';
   }
   if (closeReason === 'auto') {
     return isEn
-      ? 'How may I assist you further?'
-      : 'Dạ vâng, em có thể hỗ trợ gì thêm cho quý khách ạ?';
+      ? 'Would you like any further assistance?'
+      : 'Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?';
   }
   return null;
 }
 
 export function isDismissVoiceIntent(transcript) {
   return /cảm ơn|cám ơn|cam on|thank you|thanks|không cần(?: gì| nữa)?|khong can(?: gi| nua)?|không còn(?: gì)?(?: cần)? hỗ trợ|nothing else|no thanks|tắt|tat|đóng|dong|xong rồi|xong roi|được rồi|duoc roi|ok rồi|thôi|thoát|quay lại|close|dismiss/i.test(String(transcript || '').normalize('NFC'));
+}
+
+export function isExplicitEndConversationIntent(transcript) {
+  return /(không còn(?: gì)?(?: cần)? hỗ trợ|khong con(?: gi)?(?: can)? ho tro|không còn gì(?: nữa)?|khong con gi(?: nua)?|không cần hỗ trợ|khong can ho tro|không cần gì(?: thêm| nữa)?|khong can gi(?: them| nua)?|không cần nữa|khong can nua|không có yêu cầu gì thêm|không có gì nữa|tạm biệt|tam biet|hẹn gặp lại|kết thúc phiên|no more help|no further assistance|nothing else|nothing more|do not need anything|don't need anything|\bbye\b|\bgoodbye\b)/i.test(String(transcript || '').normalize('NFC'));
 }
 
 export function isSelfBookingVoiceIntent(transcript) {
@@ -152,8 +155,8 @@ export function isEditVoiceIntent(transcript) {
 
 export const RobotTaxiModal = ({
   isOpen, onClose, activeRoomNumber = null, initialMode = 'self_booking',
-  initialRequest = '', language = 'Tiếng Việt', lastVoiceTranscript = '',
-  onSuccess, speak, onStartTalk, onStopListening, isListening = false, isRobotSpeaking = false, liveTranscript = '',
+  initialRequest = '', destination = null, language = 'Tiếng Việt',
+  onSuccess, onSelfBookingOpened, speak,
 }) => {
   const taxiPartners = useTaxiPartners(isOpen);
   const isEn = language === 'English' || language === 'EN';
@@ -171,11 +174,12 @@ export const RobotTaxiModal = ({
   const [confirmedTicket, setConfirmedTicket] = useState(null);
   const [countdown, setCountdown] = useState(AUTO_CLOSE_SECONDS);
   const submitLockRef = useRef(false);
-  const lastProcessedTranscriptRef = useRef('');
   const onCloseRef = useRef(onClose);
+  const onSelfBookingOpenedRef = useRef(onSelfBookingOpened);
   const isOpenRef = useRef(isOpen);
   const requestVersionRef = useRef(0);
   onCloseRef.current = onClose;
+  onSelfBookingOpenedRef.current = onSelfBookingOpened;
   isOpenRef.current = isOpen;
 
   const describeRequirements = (details = requirements) => {
@@ -190,22 +194,17 @@ export const RobotTaxiModal = ({
   };
 
   const askRequirements = () => t(
-    'Quý khách cần đặt xe cho bao nhiêu người hoặc cần xe mấy chỗ ạ?',
-    'How many passengers will be travelling, or how many seats would you like?'
+    'Vui lòng chọn loại xe hoặc nhập số khách trên màn hình.',
+    'Please select a vehicle type or enter your passenger count on the screen.'
   );
   const askConfirm = (details = requirements) => t(
-    `Dạ em ghi nhận đặt xe (${describeRequirements(details)}). Nếu có ghi chú thêm, quý khách vui lòng gõ trên màn hình, hoặc nói Gửi yêu cầu để hoàn tất ạ.`,
-    `Got it (${describeRequirements(details)}). You can type an optional note on the screen, or say Send request to finish.`
+    `Đã ghi nhận đặt xe${destination ? ` đến ${destination}` : ''} (${describeRequirements(details)}). Quý khách có thể nhập ghi chú thêm rồi bấm Gửi yêu cầu để hoàn tất.`,
+    `Taxi request ready${destination ? ` to ${destination}` : ''} (${describeRequirements(details)}). You can add an optional note and tap Send request to finish.`
   );
-  const say = (message, listen = true) => {
+  const say = (message) => {
     setVoiceGuidance(message);
-    const version = requestVersionRef.current;
     if (typeof speak === 'function') {
-      speak(message, langCode, () => {
-        if (listen && isOpenRef.current && version === requestVersionRef.current && !submitLockRef.current) {
-          onStartTalk?.({ silent: true });
-        }
-      });
+      speak(message, langCode);
     }
   };
   const beginAssistance = (request = initialRequest) => {
@@ -223,7 +222,6 @@ export const RobotTaxiModal = ({
 
   useEffect(() => {
     requestVersionRef.current += 1;
-    lastProcessedTranscriptRef.current = '';
     if (!isOpen) return;
     submitLockRef.current = false;
     setIsSubmitting(false);
@@ -234,6 +232,12 @@ export const RobotTaxiModal = ({
     setMode(initialMode);
     if (initialMode === 'concierge_booking') beginAssistance();
   }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    if (isOpen && mode === 'self_booking') {
+      onSelfBookingOpenedRef.current?.();
+    }
+  }, [isOpen, mode]);
 
   useEffect(() => {
     if (!isOpen || !['self_booking', 'concierge_confirmed'].includes(mode)) return;
@@ -258,6 +262,7 @@ export const RobotTaxiModal = ({
       const result = await createTaxiRequest(buildTaxiBookingPayload({
         activeRoomNumber,
         ...details,
+        destination,
         note: String(noteText || '').trim(),
       }));
       if (!result?.ticket_code && !result?.id) throw new Error('Missing request ID');
@@ -268,7 +273,7 @@ export const RobotTaxiModal = ({
       say(t(
         'Em đã gửi yêu cầu cho nhân viên đặt xe giúp. Nhân viên sẽ liên hệ theo thông tin phòng của quý khách ạ.',
         'Your request has been sent to our staff to arrange a taxi. They can contact you using your room details.'
-      ), false);
+      ));
     } catch {
       if (isOpenRef.current && version === requestVersionRef.current) {
         setErrorMsg(t('Chưa gửi được yêu cầu. Quý khách vui lòng thử lại.', 'Could not send your request. Please try again.'));
@@ -285,8 +290,9 @@ export const RobotTaxiModal = ({
     const reply = String(rawReply || '').trim();
     if (!reply || submitLockRef.current) return;
     if (mode === 'self_booking' || mode === 'concierge_confirmed') {
-      const conversationEnded = isNoFurtherHelpOrThankYou(reply);
-      if (conversationEnded || isDismissVoiceIntent(reply)) onClose?.('voice_dismiss', conversationEnded);
+      const explicitEnd = isExplicitEndConversationIntent(reply);
+      const isDismiss = isDismissVoiceIntent(reply) || isNoFurtherHelpOrThankYou(reply);
+      if (explicitEnd || isDismiss) onClose?.('voice_dismiss', explicitEnd);
       return;
     }
     if (mode === 'options') {
@@ -344,17 +350,10 @@ export const RobotTaxiModal = ({
       return;
     }
     say(t(
-      'Để tránh ghi sai, phần ghi chú quý khách vui lòng gõ trên màn hình, hoặc nói Gửi yêu cầu để hoàn tất ạ.',
-      'To avoid transcription errors, please type any note on the screen, or say Send request to finish.'
+      'Vui lòng nhập số khách hoặc chọn loại xe trên màn hình rồi bấm Gửi yêu cầu để hoàn tất.',
+      'Please enter passenger count or select a vehicle on the screen, then tap Send request to finish.'
     ));
   };
-
-  useEffect(() => {
-    if (!isOpen || !lastVoiceTranscript) { lastProcessedTranscriptRef.current = ''; return; }
-    if (lastProcessedTranscriptRef.current === lastVoiceTranscript) return;
-    lastProcessedTranscriptRef.current = lastVoiceTranscript;
-    processReply(lastVoiceTranscript);
-  }, [isOpen, lastVoiceTranscript, mode, stage, requirements, typedNote, isSubmitting]);
 
   if (!isOpen) return null;
 
@@ -523,18 +522,22 @@ export const RobotTaxiModal = ({
           {/* 2. BẢNG NHỜ NHÂN VIÊN ĐẶT XE GIÚP */}
           {mode === 'concierge_booking' && (
             <div className="space-y-3.5">
-              {/* Lời nhắc hướng dẫn trực tiếp của Robot */}
-              <div
-                aria-live="polite"
-                className="flex items-start gap-2.5 p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs"
-              >
-                <div className="w-7 h-7 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 flex items-center justify-center shrink-0 mt-0.5">
-                  <Mic className="w-3.5 h-3.5" />
-                </div>
-                <p className="text-xs sm:text-[13px] font-medium text-stone-800 leading-relaxed">
-                  {isSubmitting ? t('Đang gửi yêu cầu...', 'Sending your request...') : voiceGuidance}
+              {destination && (
+                <p className="text-xs text-stone-600">
+                  {t('Điểm đến', 'Destination')} <strong className="text-stone-900">{destination}</strong>
                 </p>
-              </div>
+              )}
+              {/* Hướng dẫn ngắn gọn cho bước chọn tay */}
+              {voiceGuidance && (
+                <div
+                  aria-live="polite"
+                  className="p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs"
+                >
+                  <p className="text-xs sm:text-[13px] font-medium text-stone-800 leading-relaxed">
+                    {isSubmitting ? t('Đang gửi yêu cầu...', 'Sending your request...') : voiceGuidance}
+                  </p>
+                </div>
+              )}
 
               {stage === 'requirements' && (
                 <div className="space-y-3">
@@ -579,7 +582,6 @@ export const RobotTaxiModal = ({
                         aria-label={t('Số khách hoặc loại xe', 'Passengers or car size')}
                         value={typedRequirements}
                         onChange={(e) => setTypedRequirements(e.target.value)}
-                        onFocus={() => onStopListening?.()}
                         maxLength={200}
                         disabled={isSubmitting}
                         placeholder={t('Ví dụ: 5 người hoặc xe 7 chỗ', 'e.g. 5 passengers or 7-seater')}
@@ -648,7 +650,6 @@ export const RobotTaxiModal = ({
                       maxLength={1000}
                       value={typedNote}
                       disabled={isSubmitting}
-                      onFocus={() => onStopListening?.()}
                       onChange={(e) => setTypedNote(e.target.value)}
                       placeholder={t('Ví dụ: Có 2 vali lớn, cần xe lúc 7 giờ sáng...', 'e.g. 2 large suitcases, needed at 7:00 AM...')}
                       className="w-full rounded-2xl p-3 bg-white border border-[#E3DFD5] focus:border-stone-500 outline-none text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 shadow-2xs"
@@ -717,51 +718,21 @@ export const RobotTaxiModal = ({
         )}
 
         {/* Footer cho Nhờ Nhân Viên Đặt Xe */}
-        {mode === 'concierge_booking' && (
-          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E3DFD5] flex flex-wrap items-center justify-between gap-2 shrink-0">
-            {/* Bấm tay = lệnh chủ động: ngắt lời robot (nếu đang nói) và mở lại micro trong cử chỉ chạm (yêu cầu của iOS Safari). */}
+        {mode === 'concierge_booking' && stage === 'confirm' && (
+          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E3DFD5] flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={() => onStartTalk?.()}
-              aria-pressed={isListening}
-              className={`flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold border transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
-                isListening
-                  ? 'bg-[#1A1917] text-white border-[#1A1917]'
-                  : 'bg-stone-100 hover:bg-stone-200 text-stone-800 border-[#E3DFD5]'
-              }`}
+              onClick={() => void submitRequest(requirements, typedNote)}
+              className="flex items-center gap-1.5 rounded-2xl px-5 py-2.5 bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold shadow-md disabled:bg-stone-300 cursor-pointer active:scale-95 transition-all shrink-0"
             >
-              <Mic className={`w-3.5 h-3.5 shrink-0 ${isListening ? 'animate-pulse text-white' : 'text-stone-700'}`} />
-              <span>
-                {isListening
-                  ? t('Đang nghe... (chạm để nghe lại)', 'Listening... (tap to restart)')
-                  : isRobotSpeaking
-                    ? t('Chạm để nói ngay', 'Tap to speak now')
-                    : t('Nói với robot', 'Speak to robot')}
-              </span>
+              {isSubmitting ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Send className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{t('Gửi yêu cầu', 'Send request')}</span>
             </button>
-
-            {isListening && liveTranscript && (
-              <span className="flex-1 min-w-0 truncate text-xs italic text-stone-600 px-1">
-                “{liveTranscript}”
-              </span>
-            )}
-
-            {stage === 'confirm' && (
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => void submitRequest(requirements, typedNote)}
-                className="flex items-center gap-1.5 rounded-2xl px-5 py-2.5 bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold shadow-md disabled:bg-stone-300 cursor-pointer active:scale-95 transition-all shrink-0"
-              >
-                {isSubmitting ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-                ) : (
-                  <Send className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span>{t('Gửi yêu cầu', 'Send request')}</span>
-              </button>
-            )}
           </footer>
         )}
       </section>

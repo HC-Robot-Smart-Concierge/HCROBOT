@@ -3,6 +3,8 @@
  * Kết nối tới Backend FastAPI: /api/v1/ai/scenarios.
  */
 
+import { getAuthHeaders } from './authApi';
+
 const SCENARIOS_BASE_URL = '/api/v1/ai/scenarios';
 
 /**
@@ -16,7 +18,7 @@ export const fetchScenarios = async ({ category = '', isActive = null, search = 
     if (search) params.append('search', search);
 
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${SCENARIOS_BASE_URL}${qs}`);
+    const res = await fetch(`${SCENARIOS_BASE_URL}${qs}`, { headers: getAuthHeaders() });
     if (!res.ok) {
       throw new Error(`HTTP error! status: ${res.status}`);
     }
@@ -31,7 +33,7 @@ export const fetchScenarios = async ({ category = '', isActive = null, search = 
  */
 export const fetchScenarioById = async (id) => {
   try {
-    const res = await fetch(`${SCENARIOS_BASE_URL}/${id}`);
+    const res = await fetch(`${SCENARIOS_BASE_URL}/${id}`, { headers: getAuthHeaders() });
     if (!res.ok) {
       throw new Error(`HTTP error! status: ${res.status}`);
     }
@@ -48,9 +50,9 @@ export const createScenario = async (scenarioData) => {
   try {
     const res = await fetch(SCENARIOS_BASE_URL, {
       method: 'POST',
-      headers: {
+      headers: getAuthHeaders({
         'Content-Type': 'application/json',
-      },
+      }),
       body: JSON.stringify(scenarioData),
     });
     if (!res.ok) {
@@ -70,9 +72,9 @@ export const updateScenario = async (id, updateData) => {
   try {
     const res = await fetch(`${SCENARIOS_BASE_URL}/${id}`, {
       method: 'PUT',
-      headers: {
+      headers: getAuthHeaders({
         'Content-Type': 'application/json',
-      },
+      }),
       body: JSON.stringify(updateData),
     });
     if (!res.ok) {
@@ -92,6 +94,7 @@ export const deleteScenario = async (id) => {
   try {
     const res = await fetch(`${SCENARIOS_BASE_URL}/${id}`, {
       method: 'DELETE',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
@@ -110,6 +113,7 @@ export const reloadScenariosCache = async () => {
   try {
     const res = await fetch(`${SCENARIOS_BASE_URL}/reload-cache`, {
       method: 'POST',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) {
       throw new Error(`HTTP error! status: ${res.status}`);
@@ -127,6 +131,7 @@ export const generateScenarioAudio = async (id) => {
   try {
     const res = await fetch(`${SCENARIOS_BASE_URL}/${id}/generate-audio`, {
       method: 'POST',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
@@ -145,6 +150,7 @@ export const generateAllScenariosAudio = async (onlyFastPath = true) => {
   try {
     const res = await fetch(`${SCENARIOS_BASE_URL}/generate-all-audio?only_fast_path=${onlyFastPath}`, {
       method: 'POST',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
@@ -161,7 +167,7 @@ export const generateAllScenariosAudio = async (onlyFastPath = true) => {
  */
 export const fetchScenarioAudioStatus = async (id) => {
   try {
-    const res = await fetch(`${SCENARIOS_BASE_URL}/${id}/audio-status`);
+    const res = await fetch(`${SCENARIOS_BASE_URL}/${id}/audio-status`, { headers: getAuthHeaders() });
     if (!res.ok) {
       throw new Error(`HTTP error! status: ${res.status}`);
     }

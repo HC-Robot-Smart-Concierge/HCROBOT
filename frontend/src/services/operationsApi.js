@@ -906,16 +906,13 @@ export const fetchAdminConversationDetail = async (sessionId) => {
             /**
              * Xác thực mã PIN đã cấp khi nhận phòng tại Robot Kiosk
              */
-            export const verifyRoomPin = async (roomNumber, pin = null, action = null, items = null, note = null, tagCode = null, skipTicketCreation = false, sessionId = null) => {
+            export const verifyRoomPin = async (roomNumber, pin = null, action = null, items = null, note = null, skipTicketCreation = false, sessionId = null) => {
               const response = await fetch(`${BASE_URL}/rooms/verify-pin`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   room_number: String(roomNumber),
                   pin: pin ? String(pin) : null,
-                  tag_code: tagCode ? String(tagCode) : null,
-                  tagCode: tagCode ? String(tagCode) : null,
-                  nfc_card_uid: tagCode ? String(tagCode) : null,
                   action,
                   items,
                   note,
@@ -935,35 +932,6 @@ export const fetchAdminConversationDetail = async (sessionId) => {
                 err.destination_key = err.data?.destination_key || (err.not_checked_in ? 'front_desk' : null);
                 err.room_number = err.data?.room_number || roomNumber;
                 throw err;
-              }
-
-              return readVerifiedRoomResponse(response);
-            };
-
-            /**
-             * Xác thực bằng thẻ từ NFC / NDEF tagCode tại Robot Kiosk (Hỗ trợ quẹt tự động không cần nhập số phòng)
-             */
-            export const verifyRoomNfc = async (tagCode, roomNumber = null, action = null, items = null, note = null, skipTicketCreation = false, sessionId = null) => {
-              const response = await fetch(`${BASE_URL}/rooms/verify-nfc`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  tag_code: String(tagCode),
-                  tagCode: String(tagCode),
-                  nfc_card_uid: String(tagCode),
-                  room_number: roomNumber ? String(roomNumber) : null,
-                  action,
-                  items,
-                  note,
-                  skip_ticket_creation: Boolean(skipTicketCreation),
-                  create_ticket: !skipTicketCreation,
-                  session_id: sessionId ? String(sessionId) : null,
-                }),
-              });
-
-              if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.detail || 'Thẻ NFC hoặc tagCode không hợp lệ hoặc phòng chưa check-in.');
               }
 
               return readVerifiedRoomResponse(response);

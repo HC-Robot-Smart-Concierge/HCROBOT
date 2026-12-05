@@ -79,12 +79,14 @@ export function taxiAssistanceReplyKind(text) {
   return 'details';
 }
 
-export function buildTaxiBookingPayload({ activeRoomNumber, vehicleType = null, partySize = null, note = '' }) {
+export function buildTaxiBookingPayload({ activeRoomNumber, vehicleType = null, partySize = null, note = '', destination = null }) {
+  const destinationName = destination?.trim();
   return {
     booking_mode: 'assistance',
     room_number: String(activeRoomNumber || '').trim(),
     party_size: partySize || null,
     vehicle_type: vehicleType || null,
     description: note.trim() || null,
+    ...(destinationName ? { destination: destinationName } : {}),
   };
 }

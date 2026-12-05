@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.models import Room, RoomServiceOrder, SupportRequest
 from app.repositories import SupportRequestRepository, get_support_request_repository
@@ -37,6 +38,7 @@ router.include_router(rooms_router)
     tags=TAG_REC,
     summary="Dashboard Lễ tân: Danh sách yêu cầu đặt phòng và hỗ trợ tiền sảnh",
     responses={200: {"description": "Lấy thông tin yêu cầu của khách tại quầy lễ tân thành công."}},
+    dependencies=[Depends(get_current_user)],
 )
 async def get_reception_dashboard(
     repo: SupportRequestRepository = Depends(get_support_request_repository),
@@ -172,6 +174,7 @@ async def get_reception_request(
     response_model=List[ServiceBillResponse],
     tags=TAG_REC,
     summary="Danh sách hóa đơn (bill) dịch vụ phòng & gọi món đã giao hoàn thành chuyển về Lễ tân",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_reception_service_bills(
     service_type: Optional[str] = Query("all", description="Lọc theo loại: all, food, service"),

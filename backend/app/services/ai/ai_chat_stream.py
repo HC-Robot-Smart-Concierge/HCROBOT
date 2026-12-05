@@ -20,6 +20,7 @@ from app.services.ai.ai_ticket_service import (
 )
 from app.services.ai.concierge_graph import intent_router_node, retrieval_node, service_fsm_node
 from app.services.ai.concierge_router_nodes import ensure_followup_question
+from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.session_manager import (
     extract_room_number,
@@ -28,6 +29,7 @@ from app.services.ai.session_manager import (
 )
 from app.services.ai.tts_service import tts_service
 from app.services.ai.speech_language import select_turn_language
+from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.bell_request_service import bell_request_message
 from app.services.maintenance_request_service import (
     duplicate_maintenance_message,
@@ -135,21 +137,43 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
     """
     try:
         sid = request.session_id or "default_session"
-        async with AsyncSessionLocal() as db:
-            await session_manager.validate_room_session(db, sid)
-        extracted_from_prompt = extract_room_number(request.prompt)
-        if request.room_number:
-            session_manager.set_room_number(sid, request.room_number)
-        elif extracted_from_prompt:
-            session_manager.set_room_number(sid, extracted_from_prompt)
-        current_room = session_manager.get_room_number(sid)
-        history = session_manager.get_history(sid)
         turn_name, turn_code = select_turn_language(request.prompt, request.language, request.preferred_language or session_manager.get_language(sid))
         request = request.model_copy(update={"language": turn_name})
-        session_manager.set_language(sid, turn_name)
 
         # 0. Instant ACK (< 5ms)
         yield f"data: {json.dumps({'event': 'ack', 'status': 'connected'}, ensure_ascii=False)}\n\n"
+
+        information = screen_guest_turn(request.prompt, sid, turn_name, turn_code)
+        if information is None:
+            session_manager.set_language(sid, turn_name)
+            information = await guest_information_reply(request, sid, turn_name, turn_code)
+        if information:
+            yield f"data: {json.dumps({'event': 'token', 'token': information.response}, ensure_ascii=False)}\n\n"
+            result = information.model_dump(mode="json", exclude_none=True)
+            result.update(event="done", full_text=information.response)
+            yield f"data: {json.dumps(result, ensure_ascii=False)}\n\n"
+            return
+        extracted_from_prompt = extract_room_number(request.prompt)
+        history = session_manager.get_history(sid)
+        async with AsyncSessionLocal() as db:
+            verified_room = await session_manager.validate_room_session(db, sid)
+        session_manager.clear_unverified_room(sid)
+        pending_intent_cur = session_manager.get_pending_intent(sid)
+        pending_wakeup_room = (
+            pending_intent_cur.get("room_number")
+            if (pending_intent_cur and pending_intent_cur.get("waiting_for_wakeup_time"))
+            else None
+        )
+        if extracted_from_prompt and is_valid_hotel_room(extracted_from_prompt):
+            current_room = extracted_from_prompt
+        elif request.room_number and is_valid_hotel_room(request.room_number):
+            current_room = str(request.room_number).strip()
+        elif verified_room and is_valid_hotel_room(verified_room):
+            current_room = verified_room
+        elif pending_wakeup_room and is_valid_hotel_room(pending_wakeup_room):
+            current_room = pending_wakeup_room
+        else:
+            current_room = None
 
         # 1. KIỂM TRA HARNESS: MEGA FAST-PATH (< 1ms)
         # Bỏ qua Fast-Path tĩnh nếu câu hỏi mang tính yêu cầu dịch vụ / đồ dùng buồng phòng
@@ -164,6 +188,15 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             "báo thức", "bao thuc", "gọi dậy", "goi day", "wake up", "wake-up", "wakeup",
         ])
         fast_hit = None if is_action_svc else ollama_service.check_fast_path_full(request.prompt, request.language)
+        if fast_hit and current_room and not session_manager.is_room_authenticated(sid, current_room):
+            fast_act_check = fast_hit[3] if len(fast_hit) > 3 else None
+            fast_payload_check = fast_hit[4] if len(fast_hit) > 4 else None
+            fast_menu_check = fast_payload_check.get("trigger_menu") if isinstance(fast_payload_check, dict) else None
+            if (
+                fast_act_check in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
+                or fast_menu_check in ("food_menu", "room_service", "maintenance", "bellman")
+            ):
+                fast_hit = None
         if fast_hit:
             reply, _lang_name, lang_code, act_type, act_payload = fast_hit
             reply = ensure_followup_question(
@@ -174,6 +207,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 trigger_video_call=act_type in ("trigger_video_call", "call_reception"),
             )
             dest_key = act_payload.get("destination_key") if isinstance(act_payload, dict) else None
+            eye_expr = act_payload.get("eye_expression") if isinstance(act_payload, dict) else None
             if not dest_key and act_type != "none":
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
             logger.info(f"[AIChatStream Fast-Path] Trả lời tức thì <1ms cho: '{request.prompt[:30]}' (dest: {dest_key})")
@@ -210,9 +244,10 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "event": "done",
                 "full_text": reply,
                 "lang_code": lang_code,
-                "room_number": current_room,
+                "room_number": verified_room if is_valid_hotel_room(verified_room) else None,
                 "action": act_type or "fast_path",
                 "destination_key": dest_key,
+                "eye_expression": eye_expr,
                 "suggested_prompts": suggested,
                 "audio_base64": audio_b64,
                 "mime_type": mime_type or "audio/mp3",
@@ -232,7 +267,6 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
         if category == "service":
             effective_room = router_state.get("room_number") or current_room
             if effective_room and is_valid_hotel_room(effective_room):
-                session_manager.set_room_number(sid, effective_room)
                 current_room = effective_room
 
             fsm_state = await service_fsm_node({
@@ -303,8 +337,13 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             session_manager.add_turn(sid, "user", request.prompt, language=final_lang_code)
             session_manager.add_turn(sid, "assistant", fsm_reply, language=final_lang_code, intent_action=fsm_action)
 
+            session_manager.clear_unverified_room(sid)
+            verified_room = session_manager.get_authenticated_room(sid)
             response_room = fsm_state.get("room_number")
-            valid_response_room = response_room if is_valid_hotel_room(response_room) else (current_room if is_valid_hotel_room(current_room) else None)
+            valid_response_room = (
+                response_room if is_valid_hotel_room(response_room)
+                else (verified_room if is_valid_hotel_room(verified_room) else None)
+            )
             done_payload = {
                 "event": "done",
                 "full_text": fsm_reply,
@@ -318,6 +357,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "missing_room_number": missing_room,
                 "waiting_for_wakeup_time": waiting_wakeup_time,
                 "action": fsm_action,
+                "destination_key": fsm_state.get("destination_key"),
                 "trigger_menu": fsm_state.get("trigger_menu"),
                 "trigger_video_call": is_call,
             }

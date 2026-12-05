@@ -7,6 +7,7 @@ import yaml
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.api.v1.endpoints.auth import require_admin
 from app.repositories import MapRepository, WorkflowRepository, get_map_repository
 from app.repositories.map_repository import LEGACY_MAP_ALIASES, LEGACY_MAP_ID, room_waypoint_id
 from app.schemas.map import Waypoint, ZoneSchema
@@ -160,18 +161,18 @@ async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository)
         conflict = await _zone_endpoint_conflict(zone, repo)
         if conflict:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=conflict)
-    if zone_type == 'KEEP_OUT':
-        if stored_map in LEGACY_MAP_ALIASES:
-            stored_map = LEGACY_MAP_ID
-        if not (existing and stored_map == map_id and (existing.type or 'KEEP_OUT') == 'KEEP_OUT'
-                and zone_points(existing) == zone_points(zone)):
-            for workflow in await WorkflowRepository(repo.db).list_routes_for_map(map_id):
-                route = WorkflowRoute.model_validate(workflow.execution_config['route'])
-                overlap = route_keepout_overlap(route.points, zone)
-                if overlap:
-                    raise HTTPException(status_code=409, detail=(
-                        f'Vùng cấm “{zone.name}” chạm {overlap} của tuyến “{workflow.name}”. '
-                        'Hãy chỉnh vị trí vùng hoặc sửa tuyến trước.'))
+        if zone_type == 'KEEP_OUT':
+            if stored_map in LEGACY_MAP_ALIASES:
+                stored_map = LEGACY_MAP_ID
+            if not (existing and stored_map == map_id and (existing.type or 'KEEP_OUT') == 'KEEP_OUT'
+                    and zone_points(existing) == zone_points(zone)):
+                for workflow in await WorkflowRepository(repo.db).list_routes_for_map(map_id):
+                    route = WorkflowRoute.model_validate(workflow.execution_config['route'])
+                    overlap = route_keepout_overlap(route.points, zone)
+                    if overlap:
+                        raise HTTPException(status_code=409, detail=(
+                            f'Vùng cấm “{zone.name}” chạm {overlap} của tuyến “{workflow.name}”. '
+                            'Hãy chỉnh vị trí vùng hoặc sửa tuyến trước.'))
 
     waypoint = waypoint_message = None
     if zone.type == "ROOM":
@@ -213,13 +214,13 @@ async def get_waypoints(map_id: Optional[str] = None, repo: MapRepository = Depe
     return [_waypoint_out(w) for w in wps]
 
 
-@router.post("/waypoints", response_model=Waypoint, summary="Tạo mới hoặc cập nhật tọa độ Waypoint / Endpoint")
+@router.post("/waypoints", response_model=Waypoint, summary="Tạo mới hoặc cập nhật tọa độ Waypoint / Endpoint", dependencies=[Depends(require_admin)])
 async def save_waypoint(wp: Waypoint, repo: MapRepository = Depends(get_map_repository)):
     existing = await repo.get_waypoint_by_id(wp.id)
     return await _save_waypoint(wp.id, wp, wp.map_id or (existing.map_id if existing else None), repo)
 
 
-@router.put("/waypoints/{waypoint_id}", response_model=Waypoint, summary="Chỉnh sửa Endpoint đã có")
+@router.put("/waypoints/{waypoint_id}", response_model=Waypoint, summary="Chỉnh sửa Endpoint đã có", dependencies=[Depends(require_admin)])
 async def update_waypoint(waypoint_id: str, wp: Waypoint, repo: MapRepository = Depends(get_map_repository)):
     existing = await repo.get_waypoint_by_id(waypoint_id)
     if not existing:
@@ -227,7 +228,7 @@ async def update_waypoint(waypoint_id: str, wp: Waypoint, repo: MapRepository = 
     return await _save_waypoint(waypoint_id, wp, wp.map_id or existing.map_id, repo)
 
 
-@router.delete("/waypoints/{waypoint_id}", summary="Xóa điểm Waypoint / Endpoint")
+@router.delete("/waypoints/{waypoint_id}", summary="Xóa điểm Waypoint / Endpoint", dependencies=[Depends(require_admin)])
 async def delete_waypoint(waypoint_id: str, repo: MapRepository = Depends(get_map_repository)):
     deleted = await repo.delete_waypoint(waypoint_id)
     if not deleted:
@@ -247,12 +248,12 @@ async def get_zones(map_id: Optional[str] = None, repo: MapRepository = Depends(
     return [_zone_out(z) for z in zones]
 
 
-@router.post("/zones", response_model=SavedZone, summary="Tạo mới hoặc cập nhật Vùng Chức Năng (Zone)")
+@router.post("/zones", response_model=SavedZone, summary="Tạo mới hoặc cập nhật Vùng Chức Năng (Zone)", dependencies=[Depends(require_admin)])
 async def save_zone(zone: ZoneSchema, repo: MapRepository = Depends(get_map_repository)):
     return await _save_zone_record(zone.id, zone, repo)
 
 
-@router.put("/zones/{zone_id}", response_model=SavedZone, summary="Cập nhật Vùng Chức Năng theo ID")
+@router.put("/zones/{zone_id}", response_model=SavedZone, summary="Cập nhật Vùng Chức Năng theo ID", dependencies=[Depends(require_admin)])
 async def update_zone(zone_id: str, zone: ZoneSchema, repo: MapRepository = Depends(get_map_repository)):
     existing = await repo.get_zone_by_id(zone_id)
     if not existing:
@@ -260,7 +261,7 @@ async def update_zone(zone_id: str, zone: ZoneSchema, repo: MapRepository = Depe
     return await _save_zone_record(zone_id, zone, repo)
 
 
-@router.delete("/zones/{zone_id}", summary="Xóa Vùng Chức Năng")
+@router.delete("/zones/{zone_id}", summary="Xóa Vùng Chức Năng", dependencies=[Depends(require_admin)])
 async def delete_zone(zone_id: str, repo: MapRepository = Depends(get_map_repository)):
     zone = await repo.get_zone_by_id(zone_id)
     if zone and zone.type == "ROOM" and zone.map_id:

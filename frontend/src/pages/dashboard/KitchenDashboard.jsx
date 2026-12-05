@@ -1,13 +1,10 @@
 import { isOpenStaffRequest, StaffRequestQueue, StaffRequestTab } from '../../components/dashboard/StaffRequestQueue';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-
   Flame,
   CheckCircle2,
-  AlertTriangle,
   Sparkles,
   Timer,
-  SlidersHorizontal,
   Phone,
   PhoneCall,
   User,
@@ -57,11 +54,6 @@ const normalizeFleet = (unit) => ({
   battery: unit.battery_level ?? unit.battery ?? 92,
 });
 
-const normalizeStock = (item) => ({
-  ...item,
-  count: item.count_label || item.count,
-});
-
 const matchesOrder = (order, orderId) => order.id === orderId || order.rawId === orderId;
 
 export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
@@ -72,30 +64,10 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
     ...INITIAL_ROOM_SERVICE_DATA,
     orders: [],
     deliveryFleet: INITIAL_ROOM_SERVICE_DATA.deliveryFleet.map(normalizeFleet),
-    lowStockAlerts: [
-      { id: 's1', name: 'Wagyu A5 beef', count: '2 portions left', level: 'danger' },
-      { id: 's2', name: 'Norwegian salmon fillet', count: '3 portions left', level: 'danger' },
-      { id: 's3', name: 'Black truffle oil', count: '1 bottle left', level: 'warning' },
-      { id: 's4', name: 'Organic eggs', count: '12 eggs left', level: 'warning' },
-      { id: 's5', name: 'Anchor Culinary cream', count: '2 cartons left', level: 'warning' },
-    ],
   });
 
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  // Phân trang (Pagination) tương tự như bên RequestsPage (10 requests/vé mỗi trang)
-
-  // Tự động trở về trang 1 khi thay đổi bộ lọc hoặc tìm kiếm
-
-  // Tình trạng mở bán nhanh các món bếp
-  const [quickDishes, setQuickDishes] = useState([
-    { id: 'd1', name: 'Wagyu steak with pepper sauce', category: 'Món chính', available: true },
-    { id: 'd2', name: 'Pan-seared salmon with lemon butter', category: 'Món chính', available: true },
-    { id: 'd3', name: 'Spicy lobster pasta', category: 'Món chính', available: true },
-    { id: 'd4', name: 'Truffle mushroom soup', category: 'Khai vị', available: false },
-    { id: 'd5', name: 'Chicken Caesar salad', category: 'Khai vị', available: true },
-  ]);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -274,17 +246,6 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
       onNotify(st("The kitchen declined order #{0}: {1}", targetOrder.id, reason));
     } catch (err) {
       onNotify(st("Could not decline order #{0}: {1}", targetOrder.id, err?.message || 'Lỗi mạng'));
-    }
-  };
-
-  // Toggle nhanh tình trạng món ăn của bếp
-  const toggleDishAvailability = (dishId) => {
-    setQuickDishes((prev) =>
-      prev.map((d) => (d.id === dishId ? { ...d, available: !d.available } : d))
-    );
-    const dish = quickDishes.find((d) => d.id === dishId);
-    if (dish) {
-      onNotify(st("Updated availability for {0}: {1}", st(dish.name), st(!dish.available ? 'Available' : 'Unavailable')));
     }
   };
 
@@ -512,8 +473,8 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
             <h1>{language === 'EN' ? 'Kitchen Operations' : 'Bộ Phận Bếp & Chế Biến Ẩm Thực'}</h1>
             <p>
               {language === 'EN'
-                ? 'Receive real-time order tickets, manage prep queue and track kitchen stock.'
-                : 'Tiếp nhận đơn món, quản lý hàng đợi chế biến và theo dõi tồn kho bếp.'}
+                ? 'Receive real-time order tickets and manage the prep queue.'
+                : 'Tiếp nhận đơn món và quản lý hàng đợi chế biến.'}
             </p>
           </div>
         </StaffPageHeader>
@@ -527,71 +488,6 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
           onRefresh={() => loadData()}
           onViewAll={onViewAll}
         />
-
-        <aside className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <section className="rounded-xl bg-white p-4 border border-[#BFBFBD]">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#403D39] flex items-center gap-1.5">
-                <span>{st("Kitchen stock alerts")}</span>
-              </h3>
-              <span className="text-[10px] text-[#777] font-semibold">{st("5 items to check")}</span>
-            </div>
-
-            <div className="mt-3 space-y-2">
-              {data.lowStockAlerts.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between text-[11px] py-1.5 border-b border-[#EFECE6] last:border-0"
-                >
-                  <span className="font-medium text-[#333]">{st(item.name)}</span>
-                  <span
-                    className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
-                      item.level === 'danger'
-                        ? 'bg-red-50 text-red-700 border border-red-200'
-                        : 'bg-amber-50 text-amber-800 border border-amber-200'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="rounded-xl bg-white p-4 border border-[#BFBFBD]">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#403D39] flex items-center gap-1.5">
-                <span>{st("Dish availability")}</span>
-              </h3>
-              <span className="text-[10px] text-[#777] font-semibold">{st("Head chef")}</span>
-            </div>
-
-            <div className="space-y-2">
-              {quickDishes.map((dish) => (
-                <div
-                  key={dish.id}
-                  className="flex items-center justify-between p-2.5 rounded-lg bg-[#FAF9F6] border border-[#EFECE6] text-[11px]"
-                >
-                  <div className="min-w-0 pr-2">
-                    <p className="font-bold text-[#2B2927] leading-tight truncate">{st(dish.name)}</p>
-                    <p className="text-[10px] text-[#777] mt-0.5">{st(dish.category === 'Khai vị' ? 'Starter' : dish.category === 'Món chính' ? 'Main course' : dish.category)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleDishAvailability(dish.id)}
-                    className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
-                      dish.available
-                        ? 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                        : 'bg-[#E3E0DC] text-[#555] hover:bg-[#D5D1CC]'
-                    }`}
-                  >
-                    {dish.available ? st("Available") : st("Unavailable")}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-        </aside>
       </div>
 
       <RejectReasonModal

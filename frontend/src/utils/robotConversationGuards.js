@@ -1,5 +1,12 @@
 export const isTaxiAction = (action) => ['taxi', 'book_taxi', 'taxi_booking'].includes(action);
 
+export function hasFoodMenuIntent(text) {
+  const words = String(text || '').toLowerCase().normalize('NFD')
+    .replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ');
+  if (/\b(?:an cap|an trom)\b/.test(words)) return false;
+  return /\b(?:dat mon|goi mon|chon mon|thuc don|menu|do an|mon an|muon an|muon uong|dat do an|food|meal|dish|pizza|com|pho)\b/.test(words);
+}
+
 const SERVICE_ACTIONS = new Set([
   'room_service', 'housekeeping', 'laundry', 'maintenance', 'bellman',
   'open_maintenance_menu', 'open_bellman_menu', 'open_food_menu', 'open_room_service_menu',
@@ -9,7 +16,7 @@ const SERVICE_MENUS = new Set(['maintenance', 'bellman', 'food_menu', 'room_serv
 
 export function blocksVoiceWayfinding(response) {
   const pendingAction = response.pending_service_action;
-  return SERVICE_ACTIONS.has(response.action) || isTaxiAction(response.action)
+  return response.action === 'guest_input_blocked' || SERVICE_ACTIONS.has(response.action) || isTaxiAction(response.action)
     || SERVICE_MENUS.has(response.trigger_menu) || Boolean(response.require_room_pin)
     || Boolean(pendingAction && pendingAction !== 'show_map');
 }

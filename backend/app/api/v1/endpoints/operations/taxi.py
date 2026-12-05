@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
+from app.api.v1.endpoints.auth import get_current_user
 from app.core.database import get_db
 from app.models import Staff, SupportRequest, Room
 from app.schemas.operations import (
@@ -95,6 +96,7 @@ def _format_taxi_request(req: SupportRequest) -> TaxiRequestResponse:
     responses={
         200: {"description": "Lấy thông tin Dashboard điều phối xe taxi thành công."}
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_taxi_dashboard(
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
@@ -195,27 +197,29 @@ async def create_taxi_request(
     Tự động gắn mã dịch vụ `ST-TAXI` và phòng ban `DEP-TAXI` vào bảng `support_requests`.
     """
     assistance = req_in.booking_mode == "assistance"
+    destination = (req_in.destination or "").strip() or None
     resolved_room = req_in.room_number
-    if not resolved_room and (req_in.pickup_location or "").strip().isdigit():
-        resolved_room = req_in.pickup_location.strip()
+    pickup_loc = (req_in.pickup_location or "").strip()
+    if not resolved_room and pickup_loc.isdigit():
+        resolved_room = pickup_loc
     room = None
     if resolved_room:
         room = (await db.execute(select(Room).where(Room.room_number == resolved_room))).scalar_one_or_none()
-    if assistance and (room is None or (room.status or "").upper() != "OCCUPIED"):
-        raise HTTPException(status_code=400, detail="Room must be checked in before requesting taxi assistance")
+    if (assistance or resolved_room) and (room is None or (room.status or "").upper() != "OCCUPIED"):
+        raise HTTPException(status_code=400, detail="Room must be checked in before requesting taxi service")
     ticket_code = f"TX-{random.randint(10000, 99999)}"
     title = (f"Nhờ đặt xe: Phòng {resolved_room}" if assistance else
-             f"Taxi: {resolved_room or req_in.pickup_location or 'Guest'} -> {req_in.destination}")
+             f"Taxi: {resolved_room or req_in.pickup_location or 'Guest'} -> {destination}")
     description = (req_in.description or "").strip()
+    trip_details = [f"Điểm đến: {destination}"] if destination else []
     if not assistance:
-        trip_details = [f"Điểm đến: {req_in.destination}"]
         if req_in.pickup_time:
             trip_details.append(f"Thời gian đón: {req_in.pickup_time}")
         if req_in.party_size:
             trip_details.append(f"Số lượng khách: {req_in.party_size}")
         if req_in.vehicle_type:
             trip_details.append(f"Loại xe: {req_in.vehicle_type}")
-        description = " | ".join(trip_details + ([description] if description else []))
+    description = " | ".join(trip_details + ([description] if description else []))
     guest_name = (room.current_guest_name if room else None) or req_in.guest_name
 
     dep_id, svc_id = await sr_repo.ensure_taxi_catalog()
@@ -235,7 +239,7 @@ async def create_taxi_request(
             "request_type": "taxi",
             "booking_mode": req_in.booking_mode,
             "pickup_location": None if assistance else req_in.pickup_location,
-            "destination": None if assistance else req_in.destination,
+            "destination": destination,
             "pickup_time": None if assistance else req_in.pickup_time,
             "party_size": req_in.party_size,
             "vehicle_type": req_in.vehicle_type,
@@ -264,6 +268,7 @@ async def create_taxi_request(
     responses={
         200: {"description": "Lấy danh sách yêu cầu gọi xe thành công."}
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def list_taxi_requests(
     search: Optional[str] = Query(None, description="Tìm kiếm theo số phòng, mã vé, điểm đón, điểm đến hoặc tên khách"),
@@ -303,6 +308,7 @@ async def list_taxi_requests(
         200: {"description": "Lấy chi tiết yêu cầu đặt xe thành công."},
         404: {"description": "Không tìm thấy yêu cầu đặt xe Taxi."},
     },
+    dependencies=[Depends(get_current_user)],
 )
 async def get_taxi_request(
     request_id: str,
@@ -323,12 +329,14 @@ async def get_taxi_request(
     response_model=TaxiRequestResponse,
     tags=TAG_TAXI,
     summary="Cập nhật trạng thái yêu cầu gọi xe taxi (Concierge tiếp nhận và gọi)",
+    dependencies=[Depends(get_current_user)],
 )
 @router.patch(
     "/taxi/requests/{request_id}/status",
     response_model=TaxiRequestResponse,
     tags=TAG_TAXI,
     include_in_schema=False,
+    dependencies=[Depends(get_current_user)],
 )
 async def update_taxi_request_status(
     request_id: str,
@@ -392,7 +400,7 @@ async def update_taxi_request_status(
         req.assigned_staff_name = (update_in.assigned_driver or "").strip() or None
         req.extra_data = extra
 
-    req.updated_at = datetime.utcnow()
+    req.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await sr_repo.commit()
     await sr_repo.refresh(req)
     return _format_taxi_request(req)

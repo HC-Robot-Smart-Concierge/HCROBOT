@@ -7,9 +7,11 @@ from urllib.parse import urljoin
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
+from app.api.v1.endpoints.auth import require_admin
 
 from app.core.config import settings
 from app.interceptors import RouteInterceptor, audit_action, measure_performance
@@ -106,7 +108,7 @@ async def sync_guest_perception(payload: GuestPerceptionSync):
     return {"status": "ok", "synced": event_data}
 
 
-@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (UDP Remote)")
+@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (UDP Remote)", dependencies=[Depends(require_admin)])
 @audit_action(action="ROBOT_MOVE", resource_type="ROBOT", default_actor_id="operator")
 @measure_performance(action_name="control_robot_movement", slow_threshold_ms=300.0)
 async def control_robot_movement(cmd: RobotMoveCommand):
@@ -282,6 +284,7 @@ async def exchange_camera_webrtc_offer(payload: WebRTCOfferRequest):
     methods=["GET", "POST", "PUT", "DELETE"],
     tags=TAG_OPS,
     summary="Reverse Proxy các request điều khiển phần cứng Pi 5 (tránh Mixed Content trên HTTPS)",
+    dependencies=[Depends(require_admin)],
 )
 async def proxy_pi5_hardware_api(request: Request, path: str):
     target_url = f"http://100.93.152.7:8000/api/v1/{path}"

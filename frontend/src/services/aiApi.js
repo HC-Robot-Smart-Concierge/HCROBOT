@@ -3,7 +3,30 @@
  * Hỗ trợ cả 2 chế độ: Legacy (HTTP REST) và Streaming (WebSocket).
  */
 
+import { getAuthHeaders } from './authApi';
+
 const API_BASE_URL = '/api/v1/ai';
+
+export async function checkGuestInput(prompt, sessionId, preferredLanguage, signal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timeout = setTimeout(abort, 3000);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  try {
+    const response = await fetch(`${API_BASE_URL}/input-check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, session_id: sessionId, preferred_language: preferredLanguage }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('Could not check the guest command');
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
+  }
+}
 
 export async function fetchServiceRecommendations({ language, ageGroup, gender, signal }) {
   const response = await fetch(`${API_BASE_URL}/service-recommendations`, {
@@ -418,7 +441,7 @@ export const synthesizeSpeech = async (text, optionsOrProvider = 'edge', voice =
  */
 export const fetchChatSessions = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/sessions`);
+    const response = await fetch(`${API_BASE_URL}/sessions`, { headers: getAuthHeaders() });
     if (!response.ok) throw new Error(`HTTP error ${response.status}`);
     return await response.json();
   } catch (error) {
@@ -432,7 +455,9 @@ export const fetchChatSessions = async () => {
  */
 export const fetchSessionMessages = async (sessionId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/sessions/${encodeURIComponent(sessionId)}/messages`);
+    const response = await fetch(`${API_BASE_URL}/sessions/${encodeURIComponent(sessionId)}/messages`, {
+      headers: getAuthHeaders(),
+    });
     if (!response.ok) throw new Error(`HTTP error ${response.status}`);
     return await response.json();
   } catch (error) {
@@ -493,7 +518,7 @@ export const fetchFeedbacks = async (category = null, limit = 50) => {
     if (category) params.append('category', category);
     if (limit) params.append('limit', limit);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const response = await fetch(`${API_BASE_URL}/feedback${qs}`);
+    const response = await fetch(`${API_BASE_URL}/feedback${qs}`, { headers: getAuthHeaders() });
     if (!response.ok) throw new Error(`HTTP error ${response.status}`);
     return await response.json();
   } catch (error) {
@@ -592,7 +617,7 @@ export const updateVoiceSettings = async ({ speech_rate }) => {
   try {
     const res = await fetch(`${API_BASE_URL}/voice-settings`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ speech_rate, vi_voice, en_voice }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -658,7 +683,7 @@ export const updatePersonaSettings = async (data) => {
   try {
     const res = await fetch(`${API_BASE_URL}/persona-settings`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -676,7 +701,7 @@ export const resetPersonaSettings = async () => {
   try {
     const res = await fetch(`${API_BASE_URL}/persona-settings/reset`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();

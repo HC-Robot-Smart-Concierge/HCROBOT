@@ -26,7 +26,7 @@ from app.repositories import (
     RoomServiceRepository,
     get_room_service_repository,
 )
-from app.api.v1.endpoints.auth import require_admin
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from .room_service_helpers import execute_create_room_service_order, fetch_room_orders_history_data
 from .shared import TAG_ROOM_SERVICE, TAG_FB
 
@@ -42,6 +42,7 @@ with _CATALOG_DATA_PATH.open("r", encoding="utf-8") as _f:
     response_model=RoomServiceDashboardResponse,
     tags=TAG_FB,
     summary="Xem Dashboard Phục vụ phòng (Room Service)",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_room_service_dashboard(
     is_service_request: Optional[bool] = Query(None, description="Lọc dịch vụ phòng (True) hoặc món ăn bếp (False)"),
@@ -144,12 +145,14 @@ async def get_room_orders_history(
     response_model=RoomServiceOrderResponse,
     tags=TAG_FB,
     summary="Chi tiết một đơn hàng Room Service",
+    dependencies=[Depends(get_current_user)],
 )
 @router.get(
     "/room-service/requests/{order_id}",
     response_model=RoomServiceOrderResponse,
     tags=TAG_FB,
     include_in_schema=False,
+    dependencies=[Depends(get_current_user)],
 )
 async def get_room_service_order(
     order_id: str,
@@ -171,6 +174,7 @@ async def get_room_service_order(
     response_model=List[OrderItemResponse],
     tags=TAG_FB,
     summary="Danh sách món ăn của một đơn hàng Room Service (ORDER_ITEM)",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_order_items(
     order_id: str,
@@ -204,6 +208,7 @@ async def get_order_items(
     response_model=List[OrderItemResponse],
     tags=TAG_FB,
     summary="Tra cứu toàn bộ danh sách các món ăn đã gọi (ORDER_ITEM)",
+    dependencies=[Depends(get_current_user)],
 )
 async def list_all_order_items(
     order_id: Optional[str] = Query(None, description="Lọc theo ID đơn hàng"),
@@ -224,6 +229,7 @@ async def list_all_order_items(
     "/room-service/orders/clear-all",
     tags=TAG_FB,
     summary="Xóa sạch toàn bộ đơn món ăn của bộ phận bếp / Room Service",
+    dependencies=[Depends(require_admin)],
 )
 async def clear_all_room_service_orders(
     db: AsyncSession = Depends(get_db),

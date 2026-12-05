@@ -1,6 +1,6 @@
 import os
 import sys
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool
@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 from app.core.config import settings
 
 
-def connection_pool_limits(database_url):
+def connection_pool_limits(database_url: str) -> dict[str, int]:
     url = make_url(database_url)
     # Supavisor session mode keeps one server-side client for every pooled
     # connection, including idle ones. Leave room for other backend sessions.
@@ -17,13 +17,13 @@ def connection_pool_limits(database_url):
         return {"pool_size": 3, "max_overflow": 2}
     return {"pool_size": 10, "max_overflow": 10}
 
-connect_args = {}
+connect_args: dict[str, Any] = {}
 # Supabase Pooler (Transaction Mode port 6543 / PgBouncer) requires statement_cache_size=0 for asyncpg
-if "6543" in str(settings.async_database_url) or "pooler.supabase.com" in str(settings.async_database_url):
+if "6543" in settings.async_database_url or "pooler.supabase.com" in settings.async_database_url:
     connect_args["statement_cache_size"] = 0
 
 # In tests or CI, use NullPool so connections aren't tied to closed event loops
-engine_kwargs = {
+engine_kwargs: dict[str, Any] = {
     "echo": False,
     "future": True,
     "connect_args": connect_args,
@@ -65,6 +65,45 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
 
 
+async def _existing_schema(conn) -> tuple[set[str], dict[str, set[str]]]:
+    """Return existing table names and {table_name: {col_names}} in one read-only pass."""
+    from sqlalchemy import inspect, text
+
+    if conn.dialect.name == "postgresql":
+        rows = (await conn.execute(text(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema()"
+        ))).fetchall()
+        cols: dict[str, set[str]] = {}
+        for table_name, col_name in rows:
+            cols.setdefault(table_name, set()).add(col_name)
+        return set(cols.keys()), cols
+
+    def _inspect_sqlite(connection):
+        insp = inspect(connection)
+        tables = set(insp.get_table_names())
+        return tables, {t: {c["name"] for c in insp.get_columns(t)} for t in tables}
+
+    return await conn.run_sync(_inspect_sqlite)
+
+
+async def _ensure_column(
+    conn,
+    existing_cols: dict[str, set[str]],
+    table: str,
+    column: str,
+    ddl_type: str,
+) -> None:
+    """Execute ALTER TABLE only when the column is genuinely absent."""
+    from sqlalchemy import text
+
+    cols = existing_cols.get(table)
+    if cols is None or column in cols:
+        return
+    await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+    cols.add(column)
+
+
 async def init_db() -> None:
     """Create missing database tables and apply backward-compatible schema patches."""
     from sqlalchemy import select, text
@@ -75,7 +114,11 @@ async def init_db() -> None:
     from app.models.maintenance import MaintenanceCatalogItem
     from app.models.room_service import RoomServiceCatalogItem
     from app.services.guest_service_options import seed_guest_service_options
+
     async with engine.begin() as conn:
+        if conn.dialect.name == "postgresql":
+            # Prevent startup DDL from hanging indefinitely when another pooled session is idle in transaction.
+            await conn.execute(text("SET LOCAL lock_timeout = '3s'"))
         await conn.run_sync(Base.metadata.create_all)
         await seed_guest_service_options(conn)
         insert = postgres_insert if conn.dialect.name == "postgresql" else sqlite_insert
@@ -85,49 +128,46 @@ async def init_db() -> None:
         ):
             if not await conn.scalar(select(model.id).limit(1)):
                 await conn.execute(insert(model).values(entries).on_conflict_do_nothing(index_elements=["id"]))
+
+        existing_tables, existing_cols = await _existing_schema(conn)
+
         # Workflow schedule settings are metadata, separate from executable steps.
-        from sqlalchemy import inspect
-        workflow_columns = await conn.run_sync(lambda connection: inspect(connection).get_columns("robot_workflows"))
-        if not any(column["name"] == "execution_config" for column in workflow_columns):
-            await conn.execute(text("ALTER TABLE robot_workflows ADD COLUMN execution_config JSON NOT NULL DEFAULT '{}'"))
+        await _ensure_column(conn, existing_cols, "robot_workflows", "execution_config", "JSON NOT NULL DEFAULT '{}'")
+
         # Existing installations must retain the orientation when editing zones.
         # Keep this additive patch independent of the legacy optional patches below.
-        if conn.dialect.name == "postgresql":
-            await conn.execute(text("ALTER TABLE zones ADD COLUMN IF NOT EXISTS yaw DOUBLE PRECISION NOT NULL DEFAULT 0"))
-            await conn.execute(text("ALTER TABLE zones ADD COLUMN IF NOT EXISTS vertices JSON"))
-            await conn.execute(text(
-                "ALTER TABLE IF EXISTS advertisement_playback_settings "
-                "ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0"
-            ))
-        else:
-            from sqlalchemy import inspect
-            columns = await conn.run_sync(lambda connection: inspect(connection).get_columns("zones"))
-            if not any(column["name"] == "yaw" for column in columns):
-                await conn.execute(text("ALTER TABLE zones ADD COLUMN yaw FLOAT NOT NULL DEFAULT 0"))
-            if not any(column["name"] == "vertices" for column in columns):
-                await conn.execute(text("ALTER TABLE zones ADD COLUMN vertices JSON"))
+        float_type = "DOUBLE PRECISION" if conn.dialect.name == "postgresql" else "FLOAT"
+        await _ensure_column(conn, existing_cols, "zones", "yaw", f"{float_type} NOT NULL DEFAULT 0")
+        await _ensure_column(conn, existing_cols, "zones", "vertices", "JSON")
+        await _ensure_column(conn, existing_cols, "advertisement_playback_settings", "revision", "INTEGER NOT NULL DEFAULT 0")
+
+        legacy_patches = (
+            ("human_support_sessions", "chat_session_id", "VARCHAR(64)"),
+            ("advertisements", "title_en", "VARCHAR(200)"),
+            ("advertisements", "description_en", "TEXT"),
+            ("advertisements", "facility_key", "VARCHAR(80)"),
+            ("advertisements", "target_gender", "VARCHAR(20) DEFAULT 'ALL'"),
+            ("advertisements", "target_age_group", "VARCHAR(30) DEFAULT 'ALL'"),
+            ("advertisements", "auto_play", "BOOLEAN DEFAULT FALSE"),
+            ("human_support_sessions", "account_id", "VARCHAR(50)"),
+            ("human_support_sessions", "recording_url", "TEXT"),
+            ("human_support_sessions", "recording_public_id", "VARCHAR(150)"),
+            ("human_support_sessions", "recording_duration", "INTEGER"),
+            ("human_support_sessions", "recording_status", "VARCHAR(30) DEFAULT 'ready'"),
+            ("human_support_sessions", "thumbnail_url", "TEXT"),
+            ("human_support_sessions", "call_started_at", "TIMESTAMP"),
+            ("human_support_sessions", "call_ended_at", "TIMESTAMP"),
+            ("support_requests", "priority", "VARCHAR(20) DEFAULT 'NORMAL'"),
+            ("robots", "serial_number", "VARCHAR(80)"),
+            ("robots", "firmware_version", "VARCHAR(50)"),
+            ("robots", "notes", "TEXT"),
+        )
         try:
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS chat_session_id VARCHAR(64);"))
-            await conn.execute(text("ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS title_en VARCHAR(200);"))
-            await conn.execute(text("ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS description_en TEXT;"))
-            await conn.execute(text("ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS facility_key VARCHAR(80);"))
-            await conn.execute(text("ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS target_gender VARCHAR(20) DEFAULT 'ALL';"))
-            await conn.execute(text("ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS target_age_group VARCHAR(30) DEFAULT 'ALL';"))
-            await conn.execute(text("ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS auto_play BOOLEAN DEFAULT FALSE;"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS account_id VARCHAR(50);"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_url TEXT;"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_public_id VARCHAR(150);"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_duration INTEGER;"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS recording_status VARCHAR(30) DEFAULT 'ready';"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS call_started_at TIMESTAMP;"))
-            await conn.execute(text("ALTER TABLE human_support_sessions ADD COLUMN IF NOT EXISTS call_ended_at TIMESTAMP;"))
-            await conn.execute(text("ALTER TABLE support_requests ADD COLUMN IF NOT EXISTS priority VARCHAR(20) DEFAULT 'NORMAL';"))
-            await conn.execute(text("ALTER TABLE robots ADD COLUMN IF NOT EXISTS serial_number VARCHAR(80);"))
-            await conn.execute(text("ALTER TABLE robots ADD COLUMN IF NOT EXISTS firmware_version VARCHAR(50);"))
-            await conn.execute(text("ALTER TABLE robots ADD COLUMN IF NOT EXISTS notes TEXT;"))
+            for table, column, ddl_type in legacy_patches:
+                await _ensure_column(conn, existing_cols, table, column, ddl_type)
             # Xóa bảng maps theo yêu cầu không lưu bản đồ vào CSDL
-            await conn.execute(text("DROP TABLE IF EXISTS maps CASCADE;"))
+            if "maps" in existing_tables:
+                await conn.execute(text("DROP TABLE IF EXISTS maps CASCADE;"))
         except Exception:
             pass
 

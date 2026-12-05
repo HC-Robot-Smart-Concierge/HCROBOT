@@ -6,7 +6,7 @@ from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
-from app.api.v1.endpoints.auth import require_admin
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.core.security import hash_password
 from app.models import Staff
 from app.repositories import StaffRepository, get_staff_repository
@@ -67,8 +67,9 @@ async def _resolve_department_assignment(
     tags=TAG_STAFF,
     summary="Xem tất cả tài khoản",
     responses={200: {"description": "Lấy danh sách tài khoản thành công."}},
+    dependencies=[Depends(get_current_user)],
 )
-@router.get("/staff", response_model=List[StaffResponse], include_in_schema=False)
+@router.get("/staff", response_model=List[StaffResponse], include_in_schema=False, dependencies=[Depends(get_current_user)])
 async def list_staff(
     department_id: Optional[str] = Query(
         None,
@@ -214,8 +215,9 @@ async def create_staff(
         200: {"description": "Thông tin chi tiết hồ sơ tài khoản."},
         404: {"description": "Không tìm thấy tài khoản với ID được cung cấp."},
     },
+    dependencies=[Depends(get_current_user)],
 )
-@router.get("/staff/{account_id}", response_model=StaffResponse, include_in_schema=False)
+@router.get("/staff/{account_id}", response_model=StaffResponse, include_in_schema=False, dependencies=[Depends(get_current_user)])
 async def get_staff_detail(
     account_id: str = Path(
         ...,

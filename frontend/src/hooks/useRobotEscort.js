@@ -222,5 +222,6 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     return resolveWaypoint(destination, { en, signal, patrolRunId, fallbackToMap: locationQuestion || hotelDestination?.isDifferentFloor });
   };
 
-  return { consume, resolveWaypoint, cancel, active, activeStatus };
+  const discardPending = () => { pending.current = null; };
+  return { consume, resolveWaypoint, cancel, discardPending, active, activeStatus };
 }

@@ -10,11 +10,13 @@ from app.services.ai.constants import (
     ORDER_OR_SERVICE_EXCLUSION_REGEX,
     STATUS_QUERY_REGEX,
 )
+from app.services.ai.scenario_seed_data import GUEST_INFORMATION_SCENARIO_IDS
 from app.services.ai.session_manager import (
     extract_room_number,
     format_invalid_room_reply,
     is_valid_hotel_room,
 )
+from app.services.maintenance_request_service import normalize_text
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,7 @@ _TIME_GREETING_RE = re.compile(
     r"^(xin chào|chào bạn|chào em|hello|hi|good morning|good afternoon|good evening)[\?\.\!\s]*$",
     re.IGNORECASE,
 )
+_AMBIGUOUS_FOOD_TRIGGERS = {"ăn", "an", "uống", "uong"}
 
 _NON_BEDROOM_FACILITIES = [
     "gym", "karaoke", "họp", "hop", "xông hơi", "xong hoi", "spa", "bếp", "bep",
@@ -120,8 +123,14 @@ def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
 def _scenario_matches_prompt(scn: Dict[str, Any], normalized: str, prompt_lower: str) -> bool:
     keywords = scn.get("match_keywords") or []
     match_type = scn.get("match_type", "keyword")
+    payload = scn.get("action_payload")
+    if scn.get("action_type") == "open_food_menu" or (isinstance(payload, dict) and payload.get("trigger_menu") == "food_menu"):
+        keywords = [keyword for keyword in keywords if keyword.lower().strip() not in _AMBIGUOUS_FOOD_TRIGGERS]
 
     if match_type == "exact":
+        if scn.get("id") in GUEST_INFORMATION_SCENARIO_IDS:
+            prompt = normalize_text(prompt_lower)
+            return any(prompt == normalize_text(kw) for kw in keywords)
         return any(
             normalized == kw.lower().strip() or prompt_lower == kw.lower().strip()
             for kw in keywords
@@ -166,6 +175,8 @@ def _build_matched_response(
     is_en: bool,
     lang_name: str,
     lang_code: str,
+    *,
+    append_followup: bool,
 ) -> Tuple[str, str, str, str, Optional[Dict[str, Any]]]:
     action_type = str(scn.get("action_type") or "none")
     raw_payload = scn.get("action_payload")
@@ -202,7 +213,8 @@ def _build_matched_response(
             )
 
     logger.info(f"[ScenarioService FastPath Hit] Matched scenario '{scn.get('id')}' - '{scn.get('title')}' in <1ms")
-    resp_text = _append_continuation_hook(resp_text, scn, action_type, is_en)
+    if append_followup:
+        resp_text = _append_continuation_hook(resp_text, scn, action_type, is_en)
     return resp_text, lang_name, lang_code, action_type, action_payload
 
 
@@ -230,11 +242,11 @@ def _match_time_greeting(
             if is_en
             else "Dạ em chào buổi tối quý khách! Chúc quý khách một buổi tối thư thái tại khách sạn Aurora. Quý khách cần em hỗ trợ gì ạ?"
         )
-    return reply, lang_name, lang_code, "none", None
+    return reply, lang_name, lang_code, "none", {"eye_expression": "happy"}
 
 
 def match_fast_path_scenarios(
-    scenarios: List[Dict[str, Any]], prompt: str, lang_code: str = "vi-VN"
+    scenarios: List[Dict[str, Any]], prompt: str, lang_code: str = "vi-VN", *, append_followup: bool = True,
 ) -> Optional[Tuple[str, str, str, str, Optional[Dict[str, Any]]]]:
     """Match user speech against cached fast-path scenarios in priority order."""
     if not prompt or not prompt.strip():
@@ -259,7 +271,9 @@ def match_fast_path_scenarios(
         if _should_bypass_scenario(scn, normalized):
             continue
         if _scenario_matches_prompt(scn, normalized, prompt_lower):
-            return _build_matched_response(scn, room_candidate, is_en, lang_name, lang_code)
+            return _build_matched_response(
+                scn, room_candidate, is_en, lang_name, lang_code, append_followup=append_followup,
+            )
 
     return _match_time_greeting(normalized, is_en, lang_name, lang_code)
 

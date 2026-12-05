@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import hashlib
 import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -14,10 +15,19 @@ from app.services.ai.scenario_matcher import (
     format_hotel_facts_prompt,
     match_fast_path_scenarios,
 )
-from app.services.ai.scenario_seed_data import DEFAULT_SEED_SCENARIOS
+from app.services.ai.scenario_seed_data import DEFAULT_SEED_SCENARIOS, GUEST_INFORMATION_SCENARIO_IDS
 from app.services.cache.knowledge_revision import invalidate_knowledge_answers
 
 logger = logging.getLogger(__name__)
+
+# Fingerprints of the original built-in rules joined by a comma. Joining the
+# fragments written by the old editor yields the same string.
+_LEGACY_GUEST_TRIGGER_DIGESTS = {
+    "scn-room-service-overview": "9d312c332ad57a67f69f437eeb7af1be9b9d53b9b255cdae1757319966331a38",
+    "scn-aurora-address": "5ad58dc3cac210244798144cdab33cbdbfea69c37142e1e33f7056d878ce1ce5",
+    "scn-beach-nonnuoc": "c602844fae60924b79686654167c7d4fc3acc8e184d9becf6c6afdc13bedfe22",
+    "scn-beach-mykhe": "f7908fcef22d929dee103d1c1e38e101446e1608ce98ad641e24d4d0570c33c9",
+}
 
 
 def _scenario_to_cache_dict(record: DialogueScenario, include_flags: bool = True) -> Dict[str, Any]:
@@ -70,6 +80,8 @@ def _sync_system_record(existing: DialogueScenario, seed: Dict[str, Any]) -> boo
     if not getattr(existing, "is_system", False):
         existing.is_system = True
         changed = True
+    if seed["id"] in GUEST_INFORMATION_SCENARIO_IDS:
+        changed = _repair_guest_information_triggers(existing, seed) or changed
     if getattr(existing, "is_custom_edited", False):
         return changed
 
@@ -89,6 +101,35 @@ def _sync_system_record(existing: DialogueScenario, seed: Dict[str, Any]) -> boo
     if set(existing.match_keywords or []) != set(seed_kws):
         existing.match_keywords = seed.get("match_keywords", [])
         changed = True
+    return changed
+
+
+def _repair_guest_information_triggers(existing: DialogueScenario, seed: Dict[str, Any]) -> bool:
+    """Replace the old built-in rules while retaining administrator edits."""
+    rules = existing.match_keywords or []
+    digest = hashlib.sha256(",".join(rules).encode("utf-8")).hexdigest()
+    legacy_rules = digest == _LEGACY_GUEST_TRIGGER_DIGESTS[seed["id"]]
+    changed = False
+    if legacy_rules or not existing.is_custom_edited:
+        if existing.match_type != seed["match_type"]:
+            existing.match_type = seed["match_type"]
+            changed = True
+        if legacy_rules:
+            existing.match_keywords = seed["match_keywords"]
+            changed = True
+    if not legacy_rules:
+        return changed
+
+    # The old form also dropped action data it could not edit, including the taxi offer.
+    if existing.action_type == seed["action_type"]:
+        payload = existing.action_payload
+        taxi_offer = seed["action_payload"].get("taxi_offer_destination")
+        if payload is None:
+            existing.action_payload = seed["action_payload"]
+            changed = True
+        elif taxi_offer and isinstance(payload, dict) and "taxi_offer_destination" not in payload:
+            existing.action_payload = {**payload, "taxi_offer_destination": taxi_offer}
+            changed = True
     return changed
 
 
@@ -166,13 +207,14 @@ class ScenarioService:
             logger.warning(f"[ScenarioService Warning] Khong the doc kich ban tu DB: {e}. Su dung seed cache.")
 
     def match_fast_path(
-        self, prompt: str, lang_code: str = "vi-VN"
+        self, prompt: str, lang_code: str = "vi-VN", *, scenario_ids: Optional[frozenset[str]] = None,
     ) -> Optional[Tuple[str, str, str, str, Optional[Dict[str, Any]]]]:
         """
         Doi soat nhanh (<1ms) cau hoi cua khach voi danh sach kich ban trong In-Memory RAM.
         Tra ve: (response_text, lang_name, lang_code, action_type, action_payload) neu khop.
         """
-        return match_fast_path_scenarios(self._cache, prompt, lang_code)
+        scenarios = self._cache if scenario_ids is None else [scenario for scenario in self._cache if scenario["id"] in scenario_ids]
+        return match_fast_path_scenarios(scenarios, prompt, lang_code, append_followup=scenario_ids is None)
 
     def get_hotel_facts_prompt(self, lang_code: str = "vi-VN") -> str:
         """
@@ -371,6 +413,8 @@ class ScenarioService:
         self,
         db: AsyncSession,
         only_fast_path: bool = True,
+        *,
+        scenario_ids: Optional[frozenset[str]] = None,
     ) -> Dict[str, Any]:
         """
         Duyệt qua tất cả kịch bản (mặc định Fast-Path) và sinh sẵn file MP3 vào folder backend/static/audio_cache.
@@ -378,6 +422,8 @@ class ScenarioService:
         stmt = select(DialogueScenario).where(DialogueScenario.is_active == True)
         if only_fast_path:
             stmt = stmt.where(DialogueScenario.is_fast_path == True)
+        if scenario_ids is not None:
+            stmt = stmt.where(DialogueScenario.id.in_(scenario_ids))
         result = await db.execute(stmt)
         items = list(result.scalars().all())
 

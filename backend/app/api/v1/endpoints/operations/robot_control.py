@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.interceptors import RouteInterceptor, audit_action
 from app.repositories import RobotRepository, get_robot_repository
 from app.repositories.robot_repository import DEFAULT_ROBOT_ID
@@ -82,6 +83,7 @@ async def _get_or_ensure_robot(
     response_model=List[Dict[str, Any]],
     tags=TAG_OPS,
     summary="Danh sách trạng thái đội Robot HCRobot",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_robot_fleet(repo: RobotRepository = Depends(get_robot_repository)):
     """Trả về hồ sơ & trạng thái hiện tại của Robot RC-001 từ cơ sở dữ liệu."""
@@ -115,6 +117,7 @@ async def get_robot_fleet(repo: RobotRepository = Depends(get_robot_repository))
     response_model=RobotProfileResponse,
     tags=TAG_OPS,
     summary="Lấy hồ sơ và trạng thái vận hành của Robot RC-001",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_robot_profile(
     robot_id: str = Query(DEFAULT_ROBOT_ID, description="Mã hoặc ID robot (mặc định RC-001)"),
@@ -133,6 +136,7 @@ async def get_robot_profile(
     response_model=RobotProfileResponse,
     tags=TAG_OPS,
     summary="Cập nhật hồ sơ & trạng thái vận hành của Robot RC-001",
+    dependencies=[Depends(require_admin)],
 )
 @audit_action(action="UPDATE", resource_type="ROBOT_PROFILE", default_actor_id="admin")
 async def update_robot_profile(
@@ -204,6 +208,7 @@ async def update_robot_profile(
     response_model=RobotJobHistoryListResponse,
     tags=TAG_OPS,
     summary="Lịch sử thực thi Job của Robot RC-001",
+    dependencies=[Depends(get_current_user)],
 )
 async def list_robot_jobs(
     robot_id: str = Query(DEFAULT_ROBOT_ID, description="Mã robot (mặc định RC-001)"),
@@ -239,6 +244,7 @@ async def list_robot_jobs(
     status_code=status.HTTP_201_CREATED,
     tags=TAG_OPS,
     summary="Ghi nhận một lượt chạy Job thực tế của Robot",
+    dependencies=[Depends(require_admin)],
 )
 async def create_robot_job(
     payload: RobotJobCreate,
@@ -275,6 +281,7 @@ async def create_robot_job(
     response_model=RobotJobDetailResponse,
     tags=TAG_OPS,
     summary="Chi tiết các bước và sự kiện của một Job Robot",
+    dependencies=[Depends(get_current_user)],
 )
 async def get_robot_job_detail(
     job_id: str,
@@ -291,6 +298,7 @@ async def get_robot_job_detail(
     response_model=RobotMaintenanceListResponse,
     tags=TAG_OPS,
     summary="Danh sách lịch bảo trì định kỳ của Robot RC-001",
+    dependencies=[Depends(get_current_user)],
 )
 async def list_robot_maintenance(
     robot_id: str = Query(DEFAULT_ROBOT_ID, description="Mã robot (mặc định RC-001)"),
@@ -323,6 +331,7 @@ async def list_robot_maintenance(
     status_code=status.HTTP_201_CREATED,
     tags=TAG_OPS,
     summary="Tạo mới lịch bảo trì cho Robot RC-001",
+    dependencies=[Depends(require_admin)],
 )
 @audit_action(action="CREATE", resource_type="ROBOT_MAINTENANCE", default_actor_id="admin")
 async def create_robot_maintenance(
@@ -349,12 +358,14 @@ async def create_robot_maintenance(
     response_model=RobotMaintenanceScheduleResponse,
     tags=TAG_OPS,
     summary="Cập nhật lịch bảo trì Robot",
+    dependencies=[Depends(require_admin)],
 )
 @router.patch(
     "/robot/maintenance/{schedule_id}",
     response_model=RobotMaintenanceScheduleResponse,
     tags=TAG_OPS,
     include_in_schema=False,
+    dependencies=[Depends(require_admin)],
 )
 @audit_action(action="UPDATE", resource_type="ROBOT_MAINTENANCE", default_actor_id="admin")
 async def update_robot_maintenance(
@@ -379,6 +390,7 @@ async def update_robot_maintenance(
     "/robot/maintenance/{schedule_id}",
     tags=TAG_OPS,
     summary="Xóa lịch bảo trì Robot",
+    dependencies=[Depends(require_admin)],
 )
 @audit_action(action="DELETE", resource_type="ROBOT_MAINTENANCE", default_actor_id="admin")
 async def delete_robot_maintenance(

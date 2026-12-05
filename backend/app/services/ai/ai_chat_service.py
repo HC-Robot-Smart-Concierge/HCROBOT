@@ -20,7 +20,9 @@ from app.services.ai.ai_ticket_service import (
 )
 from app.services.ai.concierge_graph import concierge_graph
 from app.services.ai.concierge_router_nodes import ensure_followup_question
+from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
+from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.ai.session_manager import (
     extract_room_number,
     is_valid_hotel_room,
@@ -55,24 +57,42 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     6. Nhận diện điểm đến POI cho bản đồ tương tác.
     """
     sid = request.session_id or "default_session"
-    knowledge_revision = get_knowledge_revision()
-    await session_manager.validate_room_session(db, sid)
 
-    # Cập nhật số phòng nếu truyền trực tiếp hoặc bóc tách từ câu nói
-    extracted_from_prompt = extract_room_number(request.prompt)
-    if request.room_number and is_valid_hotel_room(request.room_number):
-        session_manager.set_room_number(sid, request.room_number)
-    elif extracted_from_prompt and is_valid_hotel_room(extracted_from_prompt):
-        session_manager.set_room_number(sid, extracted_from_prompt)
-
-    current_room = session_manager.get_room_number(sid)
-    history = session_manager.get_history(sid)
     cur_lang_name, cur_lang_code = select_turn_language(
         request.prompt, request.language,
         request.preferred_language or session_manager.get_language(sid),
     )
+    blocked = screen_guest_turn(request.prompt, sid, cur_lang_name, cur_lang_code)
+    if blocked:
+        return blocked
+
+    # Room mentions are transient until PIN verification.
+    extracted_from_prompt = extract_room_number(request.prompt)
+    history = session_manager.get_history(sid)
     request = request.model_copy(update={"language": cur_lang_name})
     session_manager.set_language(sid, cur_lang_name)
+    information = await guest_information_reply(request, sid, cur_lang_name, cur_lang_code)
+    if information:
+        return information
+    verified_room = await session_manager.validate_room_session(db, sid)
+    session_manager.clear_unverified_room(sid)
+    pending_intent_cur = session_manager.get_pending_intent(sid)
+    pending_wakeup_room = (
+        pending_intent_cur.get("room_number")
+        if (pending_intent_cur and pending_intent_cur.get("waiting_for_wakeup_time"))
+        else None
+    )
+    if extracted_from_prompt and is_valid_hotel_room(extracted_from_prompt):
+        current_room = extracted_from_prompt
+    elif request.room_number and is_valid_hotel_room(request.room_number):
+        current_room = str(request.room_number).strip()
+    elif verified_room and is_valid_hotel_room(verified_room):
+        current_room = verified_room
+    elif pending_wakeup_room and is_valid_hotel_room(pending_wakeup_room):
+        current_room = pending_wakeup_room
+    else:
+        current_room = None
+    knowledge_revision = get_knowledge_revision()
 
     # 0. REDIS CLOUD FAST AI CACHE CHECK (< 5ms)
     # Bỏ qua Redis Cache nếu:
@@ -109,17 +129,22 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         if dest_key == "infinity_pool":
             dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid) or dest_key
 
-        # Đảm bảo không bị mất destination_key nếu cache cũ lưu None
-        if not dest_key:
+        # Đảm bảo không bị mất destination_key hoặc eye_expression nếu cache cũ lưu None
+        sc_match = None
+        if not dest_key or not cached_ai.get("eye_expression"):
             from app.services.ai.scenario_service import scenario_service
             sc_match = scenario_service.match_fast_path(request.prompt, lang_code=lang_code)
-            if sc_match and len(sc_match) >= 5:
+            if not dest_key and sc_match and len(sc_match) >= 5:
                 if sc_match[3] == "none":
                     dest_key = None
                 elif isinstance(sc_match[4], dict):
                     dest_key = sc_match[4].get("destination_key")
             if not dest_key and (not sc_match or sc_match[3] != "none"):
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
+
+        cached_eye_expr = cached_ai.get("eye_expression")
+        if not cached_eye_expr and sc_match and len(sc_match) >= 5 and isinstance(sc_match[4], dict):
+            cached_eye_expr = sc_match[4].get("eye_expression")
 
         session_manager.add_turn(sid, "user", request.prompt, language=lang_code)
         session_manager.add_turn(sid, "assistant", reply, language=lang_code, intent_action=act)
@@ -146,8 +171,9 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             lang_code=lang_code,
             action=act,
             session_id=sid,
-            current_room_number=(current_room if is_valid_hotel_room(current_room) else None),
+            current_room_number=(verified_room if is_valid_hotel_room(verified_room) else None),
             destination_key=dest_key,
+            eye_expression=cached_eye_expr,
             trigger_video_call=False,
             ticket_created=False,
             advertisement=(cached_ai.get("advertisement") if cached_ai else None),
@@ -172,6 +198,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "is_room_authenticated": bool(current_room and session_manager.is_room_authenticated(sid, current_room)),
         "chat_history": history,
         "destination_key": None,
+        "eye_expression": None,
         "trigger_video_call": False,
     }
     graph_config: RunnableConfig = {"configurable": {"thread_id": sid}}
@@ -199,7 +226,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             lang_code=cur_lang_code,
             action="conversation",
             session_id=sid,
-            current_room_number=(current_room if is_valid_hotel_room(current_room) else None),
+            current_room_number=(verified_room if is_valid_hotel_room(verified_room) else None),
             destination_key=None,
             trigger_video_call=False,
             ticket_created=False,
@@ -235,11 +262,16 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     if act == "switch_language":
         session_manager.set_language(sid, detected_lang)
 
-    # Cập nhật số phòng mới nhất từ kết quả Graph hoặc Session Manager
-    updated_room = graph_result.get("room_number") or session_manager.get_room_number(sid)
-    if updated_room and is_valid_hotel_room(updated_room):
-        session_manager.set_room_number(sid, updated_room)
-        current_room = updated_room
+    # Không lưu số phòng chưa xác thực PIN sang các lượt sau; chỉ giữ số phòng đã xác thực trong phiên
+    session_manager.clear_unverified_room(sid)
+    verified_room = session_manager.get_authenticated_room(sid)
+    graph_room = graph_result.get("room_number")
+    if graph_room and is_valid_hotel_room(graph_room):
+        current_room = graph_room
+    elif "room_number" in graph_result and graph_room is None:
+        current_room = None
+    else:
+        current_room = verified_room
 
     # Xử lý Intent phân loại tác vụ dịch vụ / cuộc gọi
     act = graph_result.get("action")
@@ -247,7 +279,17 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     is_video_call = bool(graph_result.get("trigger_video_call") or act == "concierge")
     missing_room = bool(graph_result.get("missing_room_number", False))
     require_pin = bool(graph_result.get("require_room_pin", False))
-    target_room = graph_result.get("target_room_number") or current_room
+    raw_target_room = graph_result.get("target_room_number")
+    if raw_target_room and is_valid_hotel_room(raw_target_room):
+        target_room = str(raw_target_room).strip()
+    elif require_pin and current_room and is_valid_hotel_room(current_room):
+        target_room = current_room
+    elif "target_room_number" in graph_result and raw_target_room is None:
+        target_room = None
+    elif verified_room and is_valid_hotel_room(verified_room):
+        target_room = verified_room
+    else:
+        target_room = None
     pending_act = graph_result.get("pending_service_action") or (act if require_pin or missing_room else None)
     pending_items = graph_result.get("pending_service_items") or items
     status_q_type = graph_result.get("status_query_type")
@@ -301,7 +343,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     fast_action = graph_result.get("action")
     if fast_hit_matched and fast_action == "none":
         destination_key = None
-    elif act == "query_order_status":
+    elif (
+        act == "query_order_status"
+        or graph_result.get("trigger_menu")
+        or act in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
+    ):
         destination_key = None
     else:
         destination_key = graph_result.get("destination_key") or _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
@@ -316,7 +362,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     suggested = get_dynamic_suggested_prompts(
         prompt=request.prompt,
         reply=reply,
-        action=act,
+        action=act or "conversation",
         destination_key=destination_key,
         lang_code=lang_code,
         age_group=request.age_group,
@@ -344,6 +390,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
                     "lang_code": lang_code,
                     "action": act,
                     "destination_key": destination_key,
+                    "eye_expression": eye_expression,
                     "trigger_video_call": is_video_call,
                     "advertisement": graph_result.get("advertisement"),
                 },
@@ -362,7 +409,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         lang_code=lang_code,
         action=act,
         session_id=sid,
-        current_room_number=(current_room if is_valid_hotel_room(current_room) else None),
+        current_room_number=(verified_room if is_valid_hotel_room(verified_room) else None),
         missing_room_number=missing_room,
         trigger_video_call=is_video_call,
         support_session_id=support_session_id,

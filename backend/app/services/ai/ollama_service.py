@@ -53,7 +53,7 @@ class OllamaService:
     async def _call_groq(self, messages: List[Dict[str, str]], json_mode: bool = False, max_tokens: int = 150) -> Optional[str]:
         return await call_groq_chat(
             messages,
-            api_key=settings.GROQ_API_KEY or "",
+            api_key=settings.groq_api_keys,
             model=settings.GROQ_MODEL,
             json_mode=json_mode,
             max_tokens=max_tokens,
@@ -63,7 +63,7 @@ class OllamaService:
     async def _call_groq_stream(self, messages: List[Dict[str, str]], max_tokens: int = 150):
         async for token in stream_groq_chat(
             messages,
-            api_key=settings.GROQ_API_KEY or "",
+            api_key=settings.groq_api_keys,
             model=settings.GROQ_MODEL,
             max_tokens=max_tokens,
             log_prefix="[Groq Stream]",
@@ -168,7 +168,7 @@ class OllamaService:
         )
         provider = (getattr(settings, "LLM_PROVIDER", "") or getattr(settings, "AI_PROVIDER", "") or "groq").lower()
 
-        if provider not in ["gemini", "ollama"] and bool(settings.GROQ_API_KEY):
+        if provider not in ["gemini", "ollama"] and settings.is_groq_active:
             has_yielded_groq = False
             try:
                 logger.info(f"[AI Stream Tier 1] Đang gọi Groq Cloud Stream (model: {settings.GROQ_MODEL})...")
@@ -266,7 +266,7 @@ class OllamaService:
         )
         provider = (getattr(settings, "LLM_PROVIDER", "") or getattr(settings, "AI_PROVIDER", "") or "groq").lower()
 
-        if provider not in ["gemini", "ollama"] and bool(settings.GROQ_API_KEY):
+        if provider not in ["gemini", "ollama"] and settings.is_groq_active:
             try:
                 logger.info(f"[AI Tier 1] Gửi Groq Cloud (model: {settings.GROQ_MODEL})...")
                 groq_reply = await self._call_groq(messages, json_mode=False, max_tokens=80)
@@ -366,7 +366,7 @@ class OllamaService:
         ]
         provider = (getattr(settings, "LLM_PROVIDER", "") or getattr(settings, "AI_PROVIDER", "") or "groq").lower()
 
-        if provider not in ["gemini", "ollama"] and bool(settings.GROQ_API_KEY):
+        if provider not in ["gemini", "ollama"] and settings.is_groq_active:
             try:
                 groq_content = await self._call_groq(intent_messages, json_mode=True, max_tokens=60)
                 if groq_content:

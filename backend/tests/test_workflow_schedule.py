@@ -93,8 +93,10 @@ def test_map_specific_move_is_not_retargeted_to_stock_lobby():
 
 @pytest.mark.asyncio
 async def test_workflow_api_save_read_update_and_preview_without_dispatch():
+    from types import SimpleNamespace
     from fastapi import FastAPI
     from httpx import AsyncClient, ASGITransport
+    from app.api.v1.endpoints.auth import require_admin
     from app.api.v1.endpoints.workflows import router, get_workflow_repository
 
     class MemoryRepository:
@@ -122,6 +124,7 @@ async def test_workflow_api_save_read_update_and_preview_without_dispatch():
     app = FastAPI()
     app.include_router(router, prefix="/workflows")
     app.dependency_overrides[get_workflow_repository] = lambda: repo
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id="admin-1", default_dashboard="admin_portal")
     payload = {"id": "patrol", "name": "Patrol", "trigger_type": "SCHEDULE", "steps": [
         {"step_id": "a", "type": "MOVE", "title": "A"}],
         "execution_config": {"repeat_count": 3, "schedules": [{"time": "08:00", "days": [0, 4]}]}}

@@ -387,6 +387,13 @@ class SessionMemoryManager:
 
         return False
 
+    def get_authenticated_room(self, session_id: str = "default_session") -> Optional[str]:
+        """Trả về số phòng đã xác thực PIN thành công trong phiên (hoặc None)."""
+        session = self._sessions.get(session_id)
+        if not session:
+            return None
+        return session.get("authenticated_room")
+
     def is_room_authenticated(self, session_id: str = "default_session", room_number: Optional[str] = None) -> bool:
         """Kiểm tra xem phòng đã được xác thực PIN trong session hay chưa."""
         session = self.get_session(session_id)
@@ -423,6 +430,12 @@ class SessionMemoryManager:
         if session and session["room_number"] == room_number and session["authenticated_room"] != room_number:
             session["room_number"] = session["authenticated_room"]
             session["pending_intent"] = None
+
+    def clear_unverified_room(self, session_id: str = "default_session"):
+        """Đảm bảo số phòng chưa xác thực PIN không bị lưu dính sang các lượt hội thoại sau."""
+        session = self._sessions.get(session_id)
+        if session and session.get("room_number") != session.get("authenticated_room"):
+            session["room_number"] = session.get("authenticated_room")
 
     async def validate_room_session(self, db, session_id: str, *, lock: bool = False) -> Optional[str]:
         """Confirm that the session still belongs to the same occupied room stay."""

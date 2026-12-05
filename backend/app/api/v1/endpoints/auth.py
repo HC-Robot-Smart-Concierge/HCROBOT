@@ -237,20 +237,11 @@ async def require_admin(user=Depends(get_current_user)):
 )
 async def change_password(
     req: ChangePasswordRequest,
-    authorization: str = Header(None),
+    user=Depends(get_current_user),
     repo: StaffRepository = Depends(get_staff_repository),
 ):
-    """Changes staff user password and updates password_hash in database."""
-    staff = None
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.split(" ")[1]
-        payload = decode_access_token(token)
-        if payload and "sub" in payload:
-            staff = await repo.get_by_id(payload["sub"])
-
-    if not staff and req.username:
-        staff = await repo.get_by_username(req.username.strip().lower())
-
+    """Changes authenticated staff user password and updates password_hash in database."""
+    staff = await repo.get_by_id(user.id)
     if not staff:
         raise HTTPException(status_code=404, detail="Staff account not found")
 

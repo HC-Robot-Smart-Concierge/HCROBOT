@@ -33,9 +33,9 @@ async def query_room_order_status_db(room_num: str, is_en: bool = False, is_reje
 
             if room.status != "OCCUPIED":
                 msg = (
-                    f"Room {room.room_number} is currently not checked in. Please visit the Front Desk reception to complete check-in before ordering services."
+                    f"Room {room.room_number} is currently not checked in. Please visit the Front Desk reception to complete check-in before using room services."
                     if is_en else
-                    f"Dạ phòng {room.room_number} hiện chưa làm thủ tục nhận phòng. Quý khách vui lòng qua quầy Lễ tân để check-in rồi mới được đặt món nhé ạ."
+                    f"Dạ phòng {room.room_number} hiện chưa làm thủ tục nhận phòng. Quý khách vui lòng qua quầy Lễ tân để check-in trước khi sử dụng dịch vụ nhé ạ."
                 )
                 return {
                     "exists": True,

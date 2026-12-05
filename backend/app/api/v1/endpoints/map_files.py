@@ -14,6 +14,7 @@ import yaml
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
+from sqlalchemy.exc import ProgrammingError
 
 from app.api.v1.endpoints.auth import require_admin
 from app.core.config import settings
@@ -47,6 +48,26 @@ def get_static_maps_dir() -> str:
         os.path.abspath(os.path.join(os.getcwd(), "static", "maps")),
     ]
     return next((c for c in candidates if os.path.exists(c)), candidates[0])
+
+
+async def _cloud_layouts(repo: MapRepository) -> list[dict]:
+    try:
+        rows = await repo.db.scalars(select(SavedPhysicalMap).order_by(SavedPhysicalMap.id))
+    except ProgrammingError as exc:
+        if getattr(exc.orig, "sqlstate", None) != "42P01":
+            raise
+        # Older databases can still serve local maps before the map migration.
+        return []
+    return [{**row.layout, "map_id": row.id, "name": row.name, "version": row.version} for row in rows]
+
+
+async def _cloud_map(repo: MapRepository, map_id: str) -> SavedPhysicalMap | None:
+    try:
+        return await repo.db.get(SavedPhysicalMap, map_id)
+    except ProgrammingError as exc:
+        if getattr(exc.orig, "sqlstate", None) != "42P01":
+            raise
+        return None
 
 
 def generate_pgm_bytes(width: int, height: int, grid_data: Optional[List[int]] = None) -> bytes:
@@ -105,16 +126,19 @@ def _synthesize_slam_map_files(safe_name: str, yaml_path: str, pgm_path: str, js
         json.dump(json_data, f)
 
 
-def _build_slam_zip_bytes(safe_name: str, yaml_path: str, pgm_path: str, json_path: str) -> bytes:
+def _build_slam_zip_bytes(
+    safe_name: str, yaml_path: str, pgm_path: str, json_path: str | None, image_name: str | None = None,
+) -> bytes:
     """Package available SLAM map artifacts and a README into a ZIP archive."""
     zip_buffer = io.BytesIO()
+    image_name = image_name or f"{safe_name}.pgm"
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for path, arcname in [
             (yaml_path, f"{safe_name}.yaml"),
-            (pgm_path, f"{safe_name}.pgm"),
+            (pgm_path, image_name),
             (json_path, f"{safe_name}.json"),
         ]:
-            if os.path.exists(path):
+            if path and os.path.exists(path):
                 zf.write(path, arcname=arcname)
 
         readme_content = (
@@ -123,8 +147,9 @@ def _build_slam_zip_bytes(safe_name: str, yaml_path: str, pgm_path: str, json_pa
             f"Created At: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n"
             "Contents:\n"
             f"- {safe_name}.yaml : ROS 2 Nav2 Map Server metadata configuration\n"
-            f"- {safe_name}.pgm  : 2D Occupancy Grid Graymap image (100: Obstacle, 0: Free, -1: Unknown)\n"
-            f"- {safe_name}.json : Web Canvas / Pi 5 compatible JSON grid format\n\n"
+            f"- {image_name} : ROS 2 occupancy grid image\n"
+            + (f"- {safe_name}.json : Web Canvas / Pi 5 compatible JSON grid format\n" if json_path and os.path.exists(json_path) else "")
+            + "\n"
             "Usage in ROS 2 Nav2:\n"
             f"ros2 run nav2_map_server map_server --ros-args -p yaml_filename:={safe_name}.yaml\n"
         )
@@ -150,7 +175,7 @@ async def save_current_map(
 
 
 @router.get("/download/{map_name}", summary="Tải file bản đồ về máy tính cá nhân (ZIP hoặc từng file .yaml/.pgm/.json)", dependencies=[Depends(require_admin)])
-async def download_map_file(map_name: str, format: str = "zip"):
+async def download_map_file(map_name: str, format: str = "zip", repo: MapRepository = Depends(get_map_repository)):
     """
     Tải gói bản đồ SLAM trực tiếp về thư mục Downloads của người dùng (chỉ lưu trên máy tính admin, không lưu CSDL).
     Hỗ trợ format: 'zip' (trọn gói .yaml + .pgm + .json), 'yaml', 'pgm', 'json'.
@@ -167,6 +192,24 @@ async def download_map_file(map_name: str, format: str = "zip"):
     json_path = os.path.join(robot_maps_dir, f"{safe_name}.json")
     if not os.path.exists(json_path):
         json_path = os.path.join(static_maps_dir, f"{safe_name}.json")
+
+    if safe_name == map_name and not os.path.isfile(yaml_path):
+        if row := await _cloud_map(repo, safe_name):
+            try:
+                cached_yaml, cached_pgm = await cached_map_files(row, ros2_runtime_service.runtime_dir / "cloud-maps")
+            except (MapStorageError, OSError) as exc:
+                raise HTTPException(status_code=503, detail="Chưa tải được file bản đồ từ Supabase Storage.") from exc
+            if format == "yaml":
+                return FileResponse(cached_yaml, filename=f"{safe_name}.yaml", media_type="text/yaml")
+            if format == "pgm":
+                return FileResponse(cached_pgm, filename=cached_pgm.name, media_type="image/x-portable-graymap")
+            if format == "json":
+                raise HTTPException(status_code=404, detail="Bản đồ trên Supabase có file YAML và PGM.")
+            return Response(
+                content=_build_slam_zip_bytes(safe_name, str(cached_yaml), str(cached_pgm), None, cached_pgm.name),
+                media_type="application/zip",
+                headers={"Content-Disposition": f'attachment; filename="{safe_name}_slam_map.zip"'},
+            )
 
     # Đợi tối đa 0.8s nếu file vừa mới được lưu bởi SLAM Toolbox
     for _ in range(8):
@@ -206,9 +249,8 @@ async def load_saved_map(map_id: str = "phong_lam_viec", lock: bool = True):
     }
 
 
-@router.get("/list_saved_maps", summary="Lấy danh sách các bản đồ đã lưu trên máy tính (robot/maps và static/maps)", dependencies=[Depends(require_admin)])
-async def list_saved_maps():
-    """Trả về danh sách tất cả các bản đồ có sẵn trên đĩa máy tính (robot/maps và static/maps)."""
+@router.get("/list_saved_maps", summary="Lấy danh sách bản đồ đã lưu trên máy và Supabase", dependencies=[Depends(require_admin)])
+async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
     maps = []
     seen = set()
     for folder in dict.fromkeys((get_robot_maps_dir(), get_static_maps_dir())):
@@ -257,6 +299,11 @@ async def list_saved_maps():
             except Exception:
                 maps.append({"map_id": mid, "name": mid, "floor": "Sảnh Tầng 1"})
 
+    local_ids = {item["map_id"].casefold() for item in maps}
+    maps.extend(
+        {**item, "source": "CLOUD", "created_at": item.get("updated_at")}
+        for item in await _cloud_layouts(repo) if item["map_id"].casefold() not in local_ids
+    )
     return {
         "status": "SUCCESS",
         "maps": maps,
@@ -303,7 +350,7 @@ def _read_map_layout(yaml_path: str) -> Optional[dict]:
     }
 
 
-@router.get("/layouts", summary="Danh sách map SLAM (.yaml + .pgm) để chọn trên Bản Đồ Vật Lý")
+@router.get("/layouts", summary="Danh sách map SLAM (.yaml + .pgm) để chọn trên Bản Đồ Vật Lý", dependencies=[Depends(require_admin)])
 async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
     maps_dir = get_robot_maps_dir()
     layouts = []
@@ -314,25 +361,28 @@ async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
                 info = await asyncio.to_thread(_read_map_layout, os.path.join(maps_dir, f))
                 if info:
                     layouts.append(info)
-    if settings.SUPABASE_STORAGE_KEY:
-        rows = await repo.db.scalars(select(SavedPhysicalMap).order_by(SavedPhysicalMap.id))
-        cloud = [{**row.layout, "map_id": row.id, "name": row.name, "version": row.version} for row in rows]
-        published_ids = {entry["map_id"].casefold() for entry in cloud}
-        layouts = [entry for entry in layouts if entry["map_id"].casefold() not in published_ids] + cloud
+    cloud = await _cloud_layouts(repo)
+    if not settings.SUPABASE_STORAGE_KEY:
+        local_ids = {entry["map_id"].casefold() for entry in layouts}
+        cloud = [entry for entry in cloud if entry["map_id"].casefold() not in local_ids]
+    published_ids = {entry["map_id"].casefold() for entry in cloud}
+    layouts = [entry for entry in layouts if entry["map_id"].casefold() not in published_ids] + cloud
     return {"status": "SUCCESS", "maps": layouts}
 
 
-@router.get("/layouts/{map_name}/image", summary="Ảnh PGM của map SLAM (hàng 0 là đỉnh ảnh)")
+@router.get("/layouts/{map_name}/image", summary="Ảnh PGM của map SLAM (hàng 0 là đỉnh ảnh)", dependencies=[Depends(require_admin)])
 async def get_map_layout_image(map_name: str, repo: MapRepository = Depends(get_map_repository)):
     safe_name = _sanitize_map_name(map_name)
-    if settings.SUPABASE_STORAGE_KEY and safe_name == map_name:
-        if row := await repo.db.get(SavedPhysicalMap, map_name):
+    yaml_path = os.path.join(get_robot_maps_dir(), f"{safe_name}.yaml")
+    if safe_name == map_name and (settings.SUPABASE_STORAGE_KEY or not os.path.isfile(yaml_path)):
+        if row := await _cloud_map(repo, map_name):
+            if not settings.SUPABASE_STORAGE_KEY:
+                raise HTTPException(status_code=503, detail="Backend chưa cấu hình SUPABASE_STORAGE_KEY để đọc ảnh bản đồ.")
             try:
                 _, image = await cached_map_files(row, ros2_runtime_service.runtime_dir / "cloud-maps")
             except (MapStorageError, OSError) as exc:
                 raise HTTPException(status_code=503, detail="Chưa đọc được ảnh bản đồ đã lưu trên cloud.") from exc
             return FileResponse(path=image, media_type="image/x-portable-graymap")
-    yaml_path = os.path.join(get_robot_maps_dir(), f"{safe_name}.yaml")
     info = await asyncio.to_thread(_read_map_layout, yaml_path) if safe_name and os.path.isfile(yaml_path) else None
     if not info:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy map '{map_name}'")

@@ -1,6 +1,7 @@
 """Private Storage for published SLAM maps and a verified local copy for Nav2."""
 
 import asyncio
+from datetime import datetime, timezone
 from hashlib import sha256
 from os import link
 from pathlib import Path
@@ -9,9 +10,12 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import quote, urlsplit
 
 import httpx
+import yaml
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from app.core.config import settings
+from app.core.database import AsyncSessionLocal
 from app.models.map import SavedPhysicalMap
 
 BUCKET = "robot-maps"
@@ -54,6 +58,63 @@ async def storage_request(client, method, path, **kwargs):
 
 def object_path(prefix: str, extension: str) -> str:
     return f"object/{BUCKET}/{quote(prefix, safe='/')}map.{extension}"
+
+
+async def ensure_bucket(client: httpx.AsyncClient) -> None:
+    response = await storage_request(client, "GET", "bucket")
+    bucket = next((entry for entry in response.json() if entry["id"] == BUCKET), None)
+    if bucket is None:
+        await storage_request(client, "POST", "bucket", json={"id": BUCKET, "name": BUCKET, "public": False})
+        response = await storage_request(client, "GET", f"bucket/{BUCKET}")
+        bucket = response.json()
+    if bucket.get("public") is not False:
+        raise MapStorageError(f"Bucket {BUCKET} phải là bucket riêng tư.")
+
+
+def _read_publish_files(yaml_path: Path, image: str) -> tuple[bytes, bytes]:
+    pgm_path = yaml_path.with_name(image)
+    if pgm_path.suffix.lower() != ".pgm" or pgm_path.resolve().parent != yaml_path.parent.resolve():
+        raise MapStorageError(f"Ảnh PGM của {yaml_path.stem} phải nằm cạnh YAML.")
+    pgm, yaml_data = pgm_path.read_bytes(), yaml_path.read_bytes()
+    if (yaml.safe_load(yaml_data) or {}).get("image") != image:
+        raise MapStorageError(f"YAML của {yaml_path.stem} phải tham chiếu tên file PGM cùng thư mục.")
+    return pgm, yaml_data
+
+
+async def publish_map(client: httpx.AsyncClient, yaml_path: Path, layout: dict) -> int:
+    pgm, yaml_data = await asyncio.to_thread(_read_publish_files, yaml_path, layout["image_file"])
+    yaml_digest, pgm_digest = sha256(yaml_data).hexdigest(), sha256(pgm).hexdigest()
+    local_id = yaml_path.stem
+    storage_id = local_id if local_id.isascii() else f"unicode-{local_id.encode().hex()}"
+    async with AsyncSessionLocal.begin() as session:
+        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"physical_map:{local_id}"})
+        saved = await session.get(SavedPhysicalMap, local_id)
+        unchanged = saved and (saved.yaml_sha256, saved.pgm_sha256) == (yaml_digest, pgm_digest)
+        version = saved.version if unchanged else (saved.version + 1 if saved else 1)
+        digest = sha256((yaml_digest + pgm_digest).encode()).hexdigest()
+        prefix = saved.storage_path if unchanged else f"{storage_id}/v{version}-{digest[:16]}/"
+        for extension, data in (("pgm", pgm), ("yaml", yaml_data)):
+            path = object_path(prefix, extension)
+            if not unchanged:
+                await storage_request(
+                    client, "POST", path, content=data,
+                    headers={"Content-Type": "application/octet-stream", "x-upsert": "true"},
+                )
+            response = await storage_request(client, "GET", path)
+            if response.content != data:
+                raise MapStorageError(f"Nội dung lưu trên Storage không khớp: {local_id}.{extension}.")
+        if not unchanged:
+            if saved is None:
+                saved = SavedPhysicalMap(id=local_id)
+                session.add(saved)
+            saved.name = layout["name"]
+            saved.version = version
+            saved.storage_path = prefix
+            saved.yaml_sha256 = yaml_digest
+            saved.pgm_sha256 = pgm_digest
+            saved.layout = layout
+            saved.updated_at = datetime.now(timezone.utc)
+        return version
 
 
 def cache_file(path: Path, data: bytes, *, replace: bool = True) -> None:

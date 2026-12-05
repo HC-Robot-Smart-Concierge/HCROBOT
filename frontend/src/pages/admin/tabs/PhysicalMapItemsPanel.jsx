@@ -173,6 +173,7 @@ export function PhysicalMapItemsPanel({
                 <div
                   key={ep.id}
                   onClick={() => onNavigateToEndpoint(ep)}
+                  title="Bấm để điều hướng tới điểm mốc"
                   className={`flex items-center justify-between gap-2 rounded-xl border p-2 transition-colors cursor-pointer ${
                     isNavTarget
                       ? 'border-[#355280] bg-[#EAEFF8]'

@@ -371,6 +371,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   };
 
   const handleSelectMap = async (mapId) => {
+    if (savedMapsList.find((map) => map.map_id === mapId)?.source === 'CLOUD') {
+      await handleStartNavigationFromWeb(mapId);
+      return;
+    }
     try {
       setSelectedMapId(mapId);
       setNavNotification(rc("Loading map: {0}...", [mapId]));
@@ -562,9 +566,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   };
 
   const waitForRos2Runtime = useCallback(async (expectedMode) => {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
       try {
-        const statusData = await fetchRos2RuntimeStatus();
+        const remaining = Math.max(1, deadline - Date.now());
+        const statusData = await fetchRos2RuntimeStatus(AbortSignal.timeout(Math.min(6000, remaining)));
         const modeOk = Array.isArray(expectedMode)
           ? expectedMode.includes(statusData?.mode)
           : statusData?.mode === expectedMode;
@@ -574,7 +580,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       } catch {
         // WSL2/ROS 2 đang khởi động; tiếp tục chờ.
       }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(1500, deadline - Date.now()))));
     }
     throw new Error(rc("ROS 2/Foxglove startup timed out. Check the backend logs."));
   }, []);
@@ -771,10 +777,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     const saveDraftOnly = exploreNeedsReview;
     setIsSavingMap(true);
     setNavNotification(rc('Saving map "{0}"…', [trimmedName]));
+    let cloudNotice = '';
 
     try {
-      // 1. Backend laptop gọi map_saver_cli và chỉ trả SUCCESS khi YAML/PGM đã tồn tại.
-      const { map_name: savedMapId = trimmedName } = await saveRos2Map(trimmedName);
+      const saved = await saveRos2Map(trimmedName, !saveDraftOnly);
+      const savedMapId = saved.map_name || trimmedName;
 
       if (saveDraftOnly) {
         setNavNotification(rc('Saved draft "{0}". Live mapping is still running.', [trimmedName]));
@@ -783,10 +790,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         return;
       }
 
+      cloudNotice = saved.cloud_status === 'SYNCED'
+        ? `Đã đồng bộ lên Supabase (v${saved.cloud_version}).`
+        : `Đã lưu trên máy. ${saved.cloud_message || 'Chưa xác nhận đồng bộ Supabase.'}`;
       setSelectedMapId(savedMapId);
       setIsMapLocked(true);
       setMapMode('PAUSED');
-      setNavNotification(rc("Saved \"{0}\". Switching to static-map Navigation...", [trimmedName]));
+      setNavNotification(`${rc("Saved \"{0}\". Switching to static-map Navigation...", [trimmedName])} ${cloudNotice}`);
 
       // 2. Kết thúc mapping và tự nạp đúng map vừa lưu bằng Map Server + AMCL + Nav2.
       await startRos2Navigation(savedMapId);
@@ -796,11 +806,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
       const listData = await listSavedMaps().catch(() => null);
       if (listData?.maps) setSavedMapsList(listData.maps);
-      setNavNotification(rc("Saved and locked \"{0}\". Navigation is running.", [trimmedName]));
+      setNavNotification(`${rc("Saved and locked \"{0}\". Navigation is running.", [trimmedName])} ${cloudNotice}`);
       setIsSaveMapModalOpen(false);
     } catch (err) {
       console.warn('Map setup failed', err);
-      setNavNotification(rc('Could not finish setting up the map.'));
+      setNavNotification(cloudNotice
+        ? `${cloudNotice} Chưa chuyển được sang Navigation.`
+        : (err.message || rc('Could not finish setting up the map.')));
     } finally {
       setIsSavingMap(false);
       setTimeout(() => setNavNotification(''), 8000);
@@ -823,12 +835,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       }
 
       // 2. Tải danh sách bản đồ lưu trên máy tính (backend robot/maps & static/maps)
-      const localRes = await fetch('/api/v1/map/list_saved_maps').catch(() => null);
-      let localMaps = [];
-      if (localRes && localRes.ok) {
-        const data = await localRes.json();
-        localMaps = data.maps || [];
-      }
+      const data = await listSavedMaps().catch(() => null);
+      const localMaps = data?.maps || [];
 
       // Hợp nhất danh sách bản đồ
       const mergedMap = new Map();
@@ -837,8 +845,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       });
       localMaps.forEach((m) => {
         const existing = mergedMap.get(m.name);
+        const isCloud = m.source === 'CLOUD';
         if (existing) {
-          mergedMap.set(m.name, { ...existing, has_local_file: true, local_map_id: m.map_id });
+          if (!isCloud) mergedMap.set(m.name, { ...existing, has_local_file: true, local_map_id: m.map_id });
         } else {
           mergedMap.set(m.name, {
             name: m.name,
@@ -847,10 +856,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             height: m.height,
             resolution: m.resolution,
             has_ros2_yaml: true,
-            has_local_file: true,
+            has_local_file: !isCloud,
             local_map_id: m.map_id,
             created_at: m.created_at,
-            source: 'LOCAL_DISK',
+            source: isCloud ? 'CLOUD' : 'LOCAL_DISK',
+            map_id: m.map_id,
           });
         }
       });
@@ -861,7 +871,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     }
   };
 
-  const handleLoadSavedMap = async (mapName) => {
+  const handleLoadSavedMap = async (mapItem) => {
+    const mapName = mapItem.name;
+    if (mapItem.source === 'CLOUD') {
+      await handleStartNavigationFromWeb(mapItem.map_id);
+      return;
+    }
     setNavNotification(rc("Loading map \"{0}\"...", [mapName]));
     try {
       const res = await fetch(`${PI5_API}/map/load`, {
@@ -1143,7 +1158,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setScanPoints([]);
       setHasLiveRosMap(false);
       // The Web offers to save after it receives a verified result.
-      const result = await startRos2Explore('auto_explored_map', false);
+      setNavNotification('Đã nhận dữ liệu LiDAR. Đang yêu cầu backend khởi động ROS 2 trong Ubuntu WSL…');
+      const result = await startRos2Explore('auto_explored_map', false, AbortSignal.timeout(15000)).catch((err) => {
+        if (err.name === 'TimeoutError') {
+          throw new Error('Backend chưa phản hồi yêu cầu tự quét sau 15 giây. Kiểm tra trạng thái ROS 2 trước khi thử lại.');
+        }
+        throw err;
+      });
       exploreResultRef.current = null;
       setExploreResult(null);
       setExploreNeedsReview(false);
@@ -1152,6 +1173,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       exploreStartedAtRef.current = Date.now();
       exploreSeenRef.current = false;
       setIsExploring(true);
+      setNavNotification('Đang chờ ROS 2 kết nối. Robot sẽ kiểm tra cảm biến trước khi tự chạy…');
       await waitForRos2Runtime(['MAPPING', 'EXPLORING']);
       setMapMode('MAPPING');
       setIsMapLocked(false);
@@ -2248,14 +2270,14 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         <span> {rc("Download")} </span>
                       </button>
                       <button
-                        onClick={() => handleLoadSavedMap(mapItem.name)}
+                        onClick={() => handleLoadSavedMap(mapItem)}
                         className="px-2.5 py-1 text-[11px] font-bold rounded-lg border bg-white hover:bg-stone-100 text-stone-800 cursor-pointer shadow-xs"
                         style={{ borderColor: '#BFBFBD'}}
                         title={rc("Load this map into SLAM")}
                       > {rc("Load Map")} </button>
                       <button
                         type="button"
-                        disabled={Boolean(deletingSavedMap) || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapItem.name)}
+                        disabled={mapItem.source === 'CLOUD' || Boolean(deletingSavedMap) || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapItem.name)}
                         onClick={() => handleDeleteSavedMap(mapItem)}
                         className="flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                         title={mapItem.pi_in_use ? rc('Map in use') : rc('Delete this map')}

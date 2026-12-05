@@ -8,13 +8,13 @@ import os
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
 import yaml
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
 from app.api.v1.endpoints.auth import require_admin
 from app.core.config import settings
@@ -22,7 +22,9 @@ from app.models.map import SavedPhysicalMap
 from app.repositories import MapRepository, get_map_repository
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeService, ros2_runtime_service
 from app.services.hardware.rplidar_service import MAPS_DIR, rplidar_service
-from app.services.physical_map_storage import MapStorageError, cached_map_files
+from app.services.physical_map_storage import (
+    MapStorageError, MapVersionConflict, cached_map_files, delete_published_map, map_write_lock,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -299,10 +301,14 @@ async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
             except Exception:
                 maps.append({"map_id": mid, "name": mid, "floor": "Sảnh Tầng 1"})
 
+    cloud_maps = {item["map_id"]: item for item in await _cloud_layouts(repo)}
     local_ids = {item["map_id"].casefold() for item in maps}
+    for item in maps:
+        if cloud := cloud_maps.pop(item["map_id"], None):
+            item["cloud_version"] = cloud["version"]
     maps.extend(
-        {**item, "source": "CLOUD", "created_at": item.get("updated_at")}
-        for item in await _cloud_layouts(repo) if item["map_id"].casefold() not in local_ids
+        {**item, "source": "CLOUD", "cloud_version": item["version"], "created_at": item.get("updated_at")}
+        for item in cloud_maps.values() if item["map_id"].casefold() not in local_ids
     )
     return {
         "status": "SUCCESS",
@@ -362,11 +368,16 @@ async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
                 if info:
                     layouts.append(info)
     cloud = await _cloud_layouts(repo)
-    if not settings.SUPABASE_STORAGE_KEY:
+    published = {entry["map_id"]: entry for entry in cloud}
+    if settings.SUPABASE_STORAGE_KEY:
+        cloud_ids = {entry["map_id"].casefold() for entry in cloud}
+        layouts = [entry for entry in layouts if entry["map_id"].casefold() not in cloud_ids] + cloud
+    else:
+        for entry in layouts:
+            if row := published.pop(entry["map_id"], None):
+                entry["version"] = row["version"]
         local_ids = {entry["map_id"].casefold() for entry in layouts}
-        cloud = [entry for entry in cloud if entry["map_id"].casefold() not in local_ids]
-    published_ids = {entry["map_id"].casefold() for entry in cloud}
-    layouts = [entry for entry in layouts if entry["map_id"].casefold() not in published_ids] + cloud
+        layouts.extend(entry for entry in published.values() if entry["map_id"].casefold() not in local_ids)
     return {"status": "SUCCESS", "maps": layouts}
 
 
@@ -406,9 +417,15 @@ def _image_used_by_another_map(path: Path, map_name: str) -> bool:
     return False
 
 
-@router.delete("/saved/{map_name}", summary="Xóa file bản đồ trên máy tính", dependencies=[Depends(require_admin)])
-async def delete_saved_map(map_name: str):
-    """Xóa file bản đồ trên máy tính (robot/maps và static/maps)."""
+@router.delete("/saved/{map_name}", summary="Xóa bản đồ trên máy và tùy chọn xóa bản đã đồng bộ trên Supabase", dependencies=[Depends(require_admin)])
+async def delete_saved_map(
+    map_name: str, include_cloud: bool = False, cloud_version: Annotated[int | None, Query(ge=1)] = None,
+):
+    async with map_write_lock:
+        return await _delete_saved_map(map_name, include_cloud, cloud_version)
+
+
+async def _delete_saved_map(map_name: str, include_cloud: bool, cloud_version: int | None):
     safe_name = _sanitize_map_name(map_name)
     if not safe_name or safe_name != map_name or safe_name.startswith("pending_"):
         raise HTTPException(status_code=400, detail="Tên bản đồ không hợp lệ")
@@ -426,6 +443,18 @@ async def delete_saved_map(map_name: str):
         raise HTTPException(status_code=409, detail="Bản đồ đang được sử dụng. Hãy chuyển sang bản đồ khác trước khi xóa.")
     if runtime["mode"] == "NAVIGATION" and not active_map:
         raise HTTPException(status_code=409, detail="Chưa xác định được bản đồ Nav2 đang sử dụng. Vui lòng thử lại.")
+
+    cloud_deleted = False
+    if include_cloud:
+        try:
+            cloud_deleted = await delete_published_map(safe_name, cloud_version)
+        except MapVersionConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except MapStorageError as exc:
+            raise HTTPException(status_code=502, detail=f"Chưa xóa được bản đồ trên Supabase. {exc}") from exc
+        except SQLAlchemyError as exc:
+            logger.warning("Cloud map %s could not be deleted (%s)", safe_name, type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Chưa xác nhận được trạng thái xóa trên Supabase. Hãy thử lại.") from exc
 
     robot_maps = Path(get_robot_maps_dir())
     folders = {robot_maps, Path(get_static_maps_dir()), Path(MAPS_DIR), robot_maps / "keepout", robot_maps / "speed"}
@@ -446,5 +475,15 @@ async def delete_saved_map(map_name: str):
             continue
         except OSError as exc:
             logger.exception("Không thể xóa file bản đồ %s", path)
-            raise HTTPException(status_code=500, detail=f"Không thể xóa hết file của bản đồ '{safe_name}'.") from exc
-    return {"status": "SUCCESS", "message": f"Đã xóa file bản đồ '{safe_name}'", "deleted": deleted}
+            message = f"Không thể xóa hết file trên máy của bản đồ '{safe_name}'."
+            if cloud_deleted:
+                message = f"Đã xóa trên Supabase. {message}"
+            raise HTTPException(status_code=500, detail=message) from exc
+    location = " trên Supabase" if cloud_deleted else ""
+    return {
+        "status": "SUCCESS",
+        "message": f"Đã xóa bản đồ '{safe_name}'{location}",
+        "deleted": deleted or cloud_deleted,
+        "local_deleted": deleted,
+        "cloud_deleted": cloud_deleted,
+    }

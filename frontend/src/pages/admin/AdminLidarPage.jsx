@@ -847,7 +847,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         const existing = mergedMap.get(m.name);
         const isCloud = m.source === 'CLOUD';
         if (existing) {
-          if (!isCloud) mergedMap.set(m.name, { ...existing, has_local_file: true, local_map_id: m.map_id });
+          mergedMap.set(m.name, { ...existing, has_local_file: !isCloud, local_map_id: m.map_id, cloud_version: m.cloud_version });
         } else {
           mergedMap.set(m.name, {
             name: m.name,
@@ -857,6 +857,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             resolution: m.resolution,
             has_ros2_yaml: true,
             has_local_file: !isCloud,
+            cloud_version: m.cloud_version,
             local_map_id: m.map_id,
             created_at: m.created_at,
             source: isCloud ? 'CLOUD' : 'LOCAL_DISK',
@@ -900,11 +901,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const handleDeleteSavedMap = async (mapItem) => {
     const mapName = mapItem.name;
     if (deletingSavedMap || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapName)) return;
-    if (!window.confirm(rc("Delete map file \"{0}\"?", [mapName]))) return;
+    const cloudVersion = mapItem.cloud_version;
+    const prompt = cloudVersion
+      ? `Xóa bản đồ "${mapName}" trên Supabase và các bản lưu cục bộ hiển thị trong danh sách này?`
+      : rc("Delete map file \"{0}\"?", [mapName]);
+    if (!window.confirm(prompt)) return;
     setDeletingSavedMap(mapName);
     setSavedMapsAction(null);
     try {
-      if (mapItem.has_local_file) await deleteSavedMapFile(mapItem.local_map_id || mapName);
+      if (mapItem.has_local_file || cloudVersion) await deleteSavedMapFile(mapItem.local_map_id || mapName, cloudVersion);
       if (mapItem.source === 'PI5') {
         const res = await fetch(`${PI5_API}/map/saved/${encodeURIComponent(mapName)}`, { method: 'DELETE' });
         const data = await res.json().catch(() => null);
@@ -913,7 +918,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         }
       }
       setSavedMapsList((prev) => prev.filter((m) => m.name !== mapName));
-      setSavedMapsAction({ text: rc("Deleted map file \"{0}\"", [mapName]), error: false });
+      setSavedMapsAction({ text: cloudVersion ? `Đã xóa bản đồ "${mapName}" trên Supabase.` : rc("Deleted map file \"{0}\"", [mapName]), error: false });
     } catch (err) {
       setSavedMapsAction({ text: rc("Could not delete: {0}", [err.message]), error: true });
     } finally {
@@ -2277,7 +2282,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       > {rc("Load Map")} </button>
                       <button
                         type="button"
-                        disabled={mapItem.source === 'CLOUD' || Boolean(deletingSavedMap) || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapItem.name)}
+                        disabled={Boolean(deletingSavedMap) || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapItem.name)}
                         onClick={() => handleDeleteSavedMap(mapItem)}
                         className="flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                         title={mapItem.pi_in_use ? rc('Map in use') : rc('Delete this map')}

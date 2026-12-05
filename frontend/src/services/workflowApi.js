@@ -431,13 +431,18 @@ export async function listSavedMaps() {
   return res.json();
 }
 
-export async function deleteSavedMapFile(mapId) {
-  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}`, {
+export async function deleteSavedMapFile(mapId, cloudVersion) {
+  const query = cloudVersion ? `?${new URLSearchParams({ include_cloud: 'true', cloud_version: cloudVersion })}` : '';
+  const res = await fetch(`${API_BASE}/map/saved/${encodeURIComponent(mapId)}${query}`, {
     method: 'DELETE',
     headers: getAuthHeaders(),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không thể xóa bản đồ');
-  return res.json();
+  const result = await res.json();
+  if (cloudVersion && typeof result.cloud_deleted !== 'boolean') {
+    throw new Error('Backend chưa xác nhận xóa trên Supabase. Kiểm tra phiên bản backend.');
+  }
+  return result;
 }
 
 async function parseRos2RuntimeResponse(res, fallbackMessage) {

@@ -27,7 +27,7 @@ from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_ru
 from app.services.hardware.rplidar_service import rplidar_service
 from app.services.physical_map_storage import (
     MapStorageError, cached_map_files, ensure_bucket, file_matches, install_map_for_navigation,
-    publish_map, storage_client,
+    map_write_lock, publish_map, storage_client,
 )
 
 from .map_escort import router as escort_router
@@ -42,7 +42,6 @@ router.include_router(waypoints_router)
 router.include_router(files_router)
 
 current_robot_pose = Pose2D(x=0.0, y=0.0, yaw=0.0)
-map_save_lock = asyncio.Lock()
 
 
 class Ros2MapRequest(BaseModel):
@@ -154,7 +153,7 @@ async def stop_ros2_explore():
 
 @router.post("/ros2/save", summary="Lưu Occupancy Grid ROS 2 hiện tại thành YAML/PGM", dependencies=[Depends(require_admin)])
 async def save_ros2_map(request: Ros2MapSaveRequest):
-    async with map_save_lock:
+    async with map_write_lock:
         try:
             saved = await asyncio.to_thread(ros2_runtime_service.save_map, request.name)
         except Ros2RuntimeError as exc:

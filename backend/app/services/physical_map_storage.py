@@ -19,9 +19,14 @@ from app.core.database import AsyncSessionLocal
 from app.models.map import SavedPhysicalMap
 
 BUCKET = "robot-maps"
+map_write_lock = asyncio.Lock()
 
 
 class MapStorageError(RuntimeError):
+    pass
+
+
+class MapVersionConflict(MapStorageError):
     pass
 
 
@@ -60,6 +65,12 @@ def object_path(prefix: str, extension: str) -> str:
     return f"object/{BUCKET}/{quote(prefix, safe='/')}map.{extension}"
 
 
+def map_storage_prefix(map_id: str, version: int, yaml_digest: str, pgm_digest: str) -> str:
+    storage_id = map_id if map_id.isascii() else f"unicode-{map_id.encode().hex()}"
+    digest = sha256((yaml_digest + pgm_digest).encode()).hexdigest()
+    return f"{storage_id}/v{version}-{digest[:16]}/"
+
+
 async def ensure_bucket(client: httpx.AsyncClient) -> None:
     response = await storage_request(client, "GET", "bucket")
     bucket = next((entry for entry in response.json() if entry["id"] == BUCKET), None)
@@ -85,14 +96,12 @@ async def publish_map(client: httpx.AsyncClient, yaml_path: Path, layout: dict) 
     pgm, yaml_data = await asyncio.to_thread(_read_publish_files, yaml_path, layout["image_file"])
     yaml_digest, pgm_digest = sha256(yaml_data).hexdigest(), sha256(pgm).hexdigest()
     local_id = yaml_path.stem
-    storage_id = local_id if local_id.isascii() else f"unicode-{local_id.encode().hex()}"
     async with AsyncSessionLocal.begin() as session:
         await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"physical_map:{local_id}"})
         saved = await session.get(SavedPhysicalMap, local_id)
         unchanged = saved and (saved.yaml_sha256, saved.pgm_sha256) == (yaml_digest, pgm_digest)
         version = saved.version if unchanged else (saved.version + 1 if saved else 1)
-        digest = sha256((yaml_digest + pgm_digest).encode()).hexdigest()
-        prefix = saved.storage_path if unchanged else f"{storage_id}/v{version}-{digest[:16]}/"
+        prefix = saved.storage_path if unchanged else map_storage_prefix(local_id, version, yaml_digest, pgm_digest)
         for extension, data in (("pgm", pgm), ("yaml", yaml_data)):
             path = object_path(prefix, extension)
             if not unchanged:
@@ -115,6 +124,28 @@ async def publish_map(client: httpx.AsyncClient, yaml_path: Path, layout: dict) 
             saved.layout = layout
             saved.updated_at = datetime.now(timezone.utc)
         return version
+
+
+async def delete_published_map(map_id: str, expected_version: int | None = None) -> bool:
+    async with AsyncSessionLocal.begin() as session:
+        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"physical_map:{map_id}"})
+        row = await session.get(SavedPhysicalMap, map_id)
+        if row is None:
+            return False
+        if expected_version is not None and row.version != expected_version:
+            raise MapVersionConflict("Bản đồ trên Supabase vừa được cập nhật. Làm mới danh sách trước khi xóa.")
+
+        prefix = map_storage_prefix(row.id, row.version, row.yaml_sha256, row.pgm_sha256)
+        if row.storage_path != prefix:
+            raise MapStorageError("Đường dẫn file trên Supabase không khớp với bản đồ đã lưu.")
+        names = ("map.yaml", "map.pgm")
+        async with storage_client() as client:
+            await storage_request(client, "DELETE", f"object/{BUCKET}", json={"prefixes": [prefix + name for name in names]})
+            response = await storage_request(client, "POST", f"object/list/{BUCKET}", json={"prefix": prefix.rstrip("/")})
+            if any(item["name"] in names for item in response.json()):
+                raise MapStorageError("Supabase Storage vẫn còn file của phiên bản bản đồ này. Hãy thử lại.")
+        await session.delete(row)
+        return True
 
 
 def cache_file(path: Path, data: bytes, *, replace: bool = True) -> None:

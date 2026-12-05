@@ -636,16 +636,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return '';
   };
 
-  const handleDeleteMap = async ({ map_id: mapId, name }) => {
+  const handleDeleteMap = async ({ map_id: mapId, name, version }) => {
     if (deletingMapId || mapDeleteBlockedReason(mapId)) return;
     const viewingMap = mapId === mapConfig.mapId;
     const unsaved = viewingMap && (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft);
     const warning = unsaved ? '\n\nCác thay đổi chưa lưu trên bản đồ này sẽ bị bỏ.' : '';
-    if (!window.confirm(`Xóa bản đồ "${name}" khỏi danh sách đã lưu?${warning}`)) return;
+    const scope = version ? 'trên máy này và trên Supabase' : 'trên máy này';
+    if (!window.confirm(`Xóa bản đồ "${name}" ${scope}?${warning}`)) return;
 
     setDeletingMapId(mapId);
     try {
-      await deleteSavedMapFile(mapId);
+      await deleteSavedMapFile(mapId, version);
       const remaining = mapLayouts.filter((layout) => layout.map_id !== mapId);
       setMapLayouts(remaining);
       if (viewingMap) {
@@ -654,7 +655,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           || remaining[0];
         applyMapSelection(fallback ? layoutToMapConfig(fallback) : DEFAULT_MAP_CONFIG);
       }
-      setNavStatus(`Đã xóa bản đồ "${name}"`);
+      setNavStatus(`Đã xóa bản đồ "${name}" ${scope}.`);
     } catch (error) {
       setNavStatus(error.message);
     } finally {

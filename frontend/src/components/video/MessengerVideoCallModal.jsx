@@ -2799,11 +2799,6 @@ export const MessengerVideoCallModal = ({
         <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-3 sm:px-5 py-1.5 sm:py-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] bg-gradient-to-b from-black/75 via-black/30 to-transparent robot-safe-x">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-            {roomNumber && (
-              <span className="text-[11px] text-white bg-[#141413]/90 border border-white/20 px-2.5 py-0.5 rounded-full font-medium">
-                {roomNumber}
-              </span>
-            )}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

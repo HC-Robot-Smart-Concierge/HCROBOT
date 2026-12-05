@@ -38,7 +38,7 @@ import {
   updateConciergeEmotionAlertStatus,
 } from '../../services/conciergeApi';
 import { fetchFeedbacks, fetchSessionMessages } from '../../services/aiApi';
-import { formatDateTimeVN } from '../../utils/timeAgo';
+import { formatDateTimeVN, parseUtcDate } from '../../utils/timeAgo';
 import { MessengerVideoCallModal } from '../../components/video/MessengerVideoCallModal';
 import { useLanguage } from '../../context/LanguageContext';
 import { taxiVehicleLabel } from '../../utils/taxiAssistance';
@@ -868,12 +868,6 @@ export const ConciergeDashboard = ({
                       <span className="font-mono text-[11px] font-bold bg-[#F4F3F0] text-[#1A1917] border border-[#E2DFD9] px-2 py-0.5 rounded">
                         {activeSession.ticket_code || activeSession.id}
                       </span>
-                      <span className="text-[13px] font-bold text-[#262626]">
-                        {activeSession.guest_name || st("Kiosk guest")}
-                      </span>
-                      <span className="text-[12px] text-[#777]">
-                        ({activeSession.room_number || st("Lobby S1")})
-                      </span>
                     </div>
                     <div className="text-[11px] text-[#777] mt-1 flex items-center gap-1.5">
                       <Clock className="w-3 h-3" />
@@ -1006,8 +1000,6 @@ export const ConciergeDashboard = ({
                           <span className="text-[11px] font-mono font-bold bg-[#F4F3F0] text-[#1A1917] px-2 py-0.5 rounded border border-[#E2DFD9]">
                             {session.session_code || session.id}
                           </span>
-                          <span className="text-[13px] font-bold text-[#262626]">{session.guest_name}</span>
-                          <span className="text-[11px] text-[#777]">({session.room_number})</span>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded border border-[#BFBFBD] bg-[#E9E5DC] text-[#262626]">
                             {st(staffStatusLabel(session.status))}
                           </span>
@@ -1016,7 +1008,7 @@ export const ConciergeDashboard = ({
                         <div className="text-[11px] text-[#666] flex flex-wrap items-center gap-4 pt-1">
                           <span className="flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5" />
-                            {session.created_at ? new Date(session.created_at).toLocaleString(taxiIsEn ? 'en-US' : 'vi-VN') : taxiText('Vừa xong', 'Just now')}
+                            {session.created_at ? (parseUtcDate(session.created_at) || new Date(session.created_at)).toLocaleString(taxiIsEn ? 'en-US' : 'vi-VN') : taxiText('Vừa xong', 'Just now')}
                           </span>
                           <span className="flex items-center gap-1">
                             <Disc className="w-3.5 h-3.5 text-[#555]" />
@@ -1364,7 +1356,6 @@ export const ConciergeDashboard = ({
               <div className="flex items-center gap-2 text-white text-xs font-bold">
                 <Film className="w-4 h-4 text-neutral-300" />
                 <span>{taxiText('Bản ghi cuộc gọi:', 'Call Recording:')} {playingVideo.session_code || playingVideo.id}</span>
-                <span className="text-neutral-400 font-normal">({playingVideo.guest_name} - {playingVideo.room_number})</span>
               </div>
               <button
                 type="button"
@@ -1584,7 +1575,8 @@ export const ConciergeDashboard = ({
               <h3 className="text-xl font-bold text-[#1A1917] pt-1">
                 {activeSession.guest_name || st("Lobby guest")}
               </h3>
-              <p className="text-xs text-[#8C857B] font-medium">{st("Location:")}{' '}<span className="font-semibold text-[#1A1917]">{activeSession.room_number || st('Main lobby kiosk')}</span> {st("• Reference:")} <span className="font-mono font-semibold">{activeSession.ticket_code}</span>
+              <p className="text-xs text-[#8C857B] font-medium">
+                {st("Reference:")} <span className="font-mono font-semibold text-[#1A1917]">{activeSession.ticket_code}</span>
               </p>
             </div>
 

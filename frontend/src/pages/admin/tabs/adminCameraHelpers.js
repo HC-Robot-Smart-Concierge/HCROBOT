@@ -60,6 +60,14 @@ export function buildWebRTCOfferPayload(localDescription, targetIp, port = PI5_C
 }
 
 /**
+ * Return true when Pi 5 camera health confirms WebRTC is disabled so the UI
+ * can switch straight to MJPEG without firing a failing WebRTC offer.
+ */
+export function shouldPreferMjpegFromHealth(healthPayload) {
+  return Boolean(healthPayload?.online === true && healthPayload?.details?.webrtc === false);
+}
+
+/**
  * Format badge va tieu de cho feed source
  */
 export function resolveFeedBadgeText(feedSource, controlIp) {

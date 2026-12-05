@@ -29,6 +29,11 @@ import {
 } from '../../services/rosbridgeService';
 import { defaultMapName, describeExploreResult, isExploreCoverageVerified, piRequestErrorMessage } from './exploreResult';
 import {
+  ensurePiLidarReady,
+  pauseRosbridgeReconnect,
+  resumeRosbridgeReconnect,
+} from './lidarConnectionHelpers';
+import {
   Activity,
   BatteryCharging,
   Radio,
@@ -393,6 +398,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   // ROS 2 Rosbridge Connection (port 9090)
   useEffect(() => {
     setIsWsConnected(false);
+    let waitingNoticeTimer = null;
+    const waitingNotice = rc("[ROS 2] Rosbridge connected ({0}); waiting for live LiDAR data...", [rosbridgeUrl]);
 
     const client = new RosbridgeClient(rosbridgeUrl, {
       autoReconnect: true,
@@ -411,7 +418,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           status: 'ROS2_CONNECTED',
           source: 'ROS2_SLAM_NAV2',
         }));
-        setNavNotification(rc("[ROS 2] Rosbridge connected ({0}); waiting for live LiDAR data...", [rosbridgeUrl]));
+        setNavNotification(waitingNotice);
+        if (waitingNoticeTimer) clearTimeout(waitingNoticeTimer);
+        waitingNoticeTimer = setTimeout(() => {
+          setNavNotification((prev) => (prev === waitingNotice ? '' : prev));
+        }, 5000);
       },
       onClose: () => {
         setIsWsConnected(false);
@@ -438,6 +449,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     const unsubScan = client.subscribe(ROS_TOPICS.SCAN, ROS_MSG_TYPES.LASER_SCAN, (msg) => {
       const points = parseLaserScan(msg);
       setScanPoints(points);
+      if (points.length > 0) {
+        setNavNotification((prev) => (prev === waitingNotice ? '' : prev));
+      }
     });
 
     // 3. Subscribe Odometry (/odom)
@@ -541,6 +555,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     });
 
     return () => {
+      if (waitingNoticeTimer) clearTimeout(waitingNoticeTimer);
       unsubMap();
       unsubScan();
       unsubOdom();
@@ -594,13 +609,14 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setScanPoints([]);
       setSensorHealth(null);
       setHasLiveRosMap(false);
-      // Yêu cầu Pi mở lại motor/luồng đọc RPLiDAR. ROS bridge sau đó vẫn tự
-      // kiểm tra dữ liệu thực; phản hồi SUCCESS ở đây không được xem là đủ.
-      const lidarResponse = await fetch(`${PI5_API}/map/connect_lidar`, { method: 'POST' });
-      const lidarResult = await lidarResponse.json().catch(() => null);
-      if (!lidarResponse.ok || lidarResult?.status !== 'SUCCESS') {
-        throw new Error(lidarResult?.message || lidarResult?.detail || rc("Pi opened the port but RPLiDAR is not producing scan data."));
-      }
+      // Yêu cầu Pi mở lại motor/luồng đọc RPLiDAR nếu chưa live. ROS bridge sau đó
+      // vẫn tự kiểm tra dữ liệu thực; phản hồi SUCCESS ở đây không được xem là đủ.
+      await ensurePiLidarReady({
+        piApiBase: PI5_API,
+        piIp: PI5_IP,
+        fallbackMessage: rc("Pi opened the port but RPLiDAR is not producing scan data."),
+      });
+      pauseRosbridgeReconnect(rosClientRef.current);
       await startRos2Mapping();
       await waitForRos2Runtime('MAPPING');
       exploreResultRef.current = null;
@@ -608,11 +624,14 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setExploreNeedsReview(false);
       setMapMode('MAPPING');
       setIsMapLocked(false);
-      rosClientRef.current?.connect();
+      resumeRosbridgeReconnect(rosClientRef.current);
       setNavNotification(rc("MAPPING is active. Save only when both LiDAR LIVE and ODOM MOVING are green."));
     } catch (err) {
       setNavNotification(rc("Could not start mapping: {0}", [err.message]));
     } finally {
+      if (rosClientRef.current && !rosClientRef.current.autoReconnect) {
+        resumeRosbridgeReconnect(rosClientRef.current);
+      }
       setIsRos2RuntimeBusy(false);
       setTimeout(() => setNavNotification(''), 7000);
     }
@@ -626,16 +645,20 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     setIsRos2RuntimeBusy(true);
     setNavNotification(rc("Loading static map \"{0}\" and starting AMCL + Nav2...", [mapName]));
     try {
+      pauseRosbridgeReconnect(rosClientRef.current);
       await startRos2Navigation(mapName);
       await waitForRos2Runtime('NAVIGATION');
       setSelectedMapId(mapName);
       setMapMode('NAVIGATION');
       setIsMapLocked(true);
-      rosClientRef.current?.connect();
+      resumeRosbridgeReconnect(rosClientRef.current);
       setNavNotification(rc("NAVIGATION is ready with static map \"{0}\".", [mapName]));
     } catch (err) {
       setNavNotification(rc("Could not start Navigation: {0}", [err.message]));
     } finally {
+      if (rosClientRef.current && !rosClientRef.current.autoReconnect) {
+        resumeRosbridgeReconnect(rosClientRef.current);
+      }
       setIsRos2RuntimeBusy(false);
       setTimeout(() => setNavNotification(''), 7000);
     }
@@ -1148,22 +1171,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       // Tat bo tu quet cu tren Pi neu dang chay (bo qua loi neu Pi khong co).
       await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST', signal: AbortSignal.timeout(4000) })
         .catch(() => null);
-      const lidarResponse = await fetch(`${PI5_API}/map/connect_lidar`, {
-        // connect_lidar reconnects serial then waits for a full scan; through
-        // the backend proxy it was measured at ~14 s, so 15 s was too tight.
-        method: 'POST', signal: AbortSignal.timeout(25000),
-      }).catch((err) => {
-        throw new Error(piRequestErrorMessage(err, PI5_IP));
+      await ensurePiLidarReady({
+        piApiBase: PI5_API,
+        piIp: PI5_IP,
+        fallbackMessage: 'Pi đã mở cổng nhưng RPLiDAR không phát dữ liệu scan.',
       });
-      const lidarResult = await lidarResponse.json().catch(() => null);
-      if (!lidarResponse.ok || lidarResult?.status !== 'SUCCESS') {
-        throw new Error(lidarResult?.message || lidarResult?.detail || 'Pi đã mở cổng nhưng RPLiDAR không phát dữ liệu scan.');
-      }
       setGridData(new Array(200 * 200).fill(-1));
       setScanPoints([]);
       setHasLiveRosMap(false);
       // The Web offers to save after it receives a verified result.
       setNavNotification('Đã nhận dữ liệu LiDAR. Đang yêu cầu backend khởi động ROS 2 trong Ubuntu WSL…');
+      pauseRosbridgeReconnect(rosClientRef.current);
       const result = await startRos2Explore('auto_explored_map', false, AbortSignal.timeout(15000)).catch((err) => {
         if (err.name === 'TimeoutError') {
           throw new Error('Backend chưa phản hồi yêu cầu tự quét sau 15 giây. Kiểm tra trạng thái ROS 2 trước khi thử lại.');
@@ -1182,7 +1200,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       await waitForRos2Runtime(['MAPPING', 'EXPLORING']);
       setMapMode('MAPPING');
       setIsMapLocked(false);
-      rosClientRef.current?.connect();
+      resumeRosbridgeReconnect(rosClientRef.current);
       setNavNotification(
         result?.message
           || rc("The robot will DRIVE ITSELF after the sensor check and a 10-second countdown. Stand clear; press Stop Exploration / E-STOP to stop.")
@@ -1195,6 +1213,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       // Loi hien bang do, giu toi khi nguoi dung tat (toast thuong tu mat sau 10 s - de bo lo)
       setExploreError(rc("Could not enable autonomous scanning: {0}", [err.message]));
     } finally {
+      if (rosClientRef.current && !rosClientRef.current.autoReconnect) {
+        resumeRosbridgeReconnect(rosClientRef.current);
+      }
       setIsRos2RuntimeBusy(false);
       if (!failed) setTimeout(() => setNavNotification(''), 10000);
     }

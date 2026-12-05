@@ -387,7 +387,7 @@ class Ros2RuntimeService:
         try:
             result = subprocess.run(
                 ["wsl.exe", "-d", self.distro, "--", "bash", "-lc",
-                 "source /opt/ros/jazzy/setup.bash; timeout 6 ros2 param get /map_server yaml_filename"],
+                 "source /opt/ros/jazzy/setup.bash; timeout 6 ros2 param get --no-daemon /map_server yaml_filename"],
                 capture_output=True, text=True, timeout=8, creationflags=self._creation_flags,
             )
         except (OSError, subprocess.TimeoutExpired):

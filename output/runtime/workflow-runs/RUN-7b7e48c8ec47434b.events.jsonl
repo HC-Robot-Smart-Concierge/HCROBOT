@@ -1,0 +1,15 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796461536.581113}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796461536.6133845}
+{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796461536.6149719}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796461574.4148333}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796461582.881164}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796461582.8818681}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796461583.9283097}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796461587.4718451}
+{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 1, "round_index": 0, "at": 1796461601.7524672, "escort_hold_id": "13a42fc29afc468c97bd89dd14fee510"}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 1, "round_index": 0, "at": 1796461644.6489062}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 1, "round_index": 0, "at": 1796461644.6576738}
+{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 2, "round_index": 0, "at": 1796461644.6588104}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 2, "round_index": 0, "at": 1796461644.6606588}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 2, "round_index": 0, "at": 1796461644.6897137}
+{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 2, "round_index": 0, "at": 1796461669.7178411}

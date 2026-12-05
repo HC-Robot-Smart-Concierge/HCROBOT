@@ -74,7 +74,7 @@ Khách yêu cầu đặt taxi, robot hỏi số phòng; khi khách trả lời s
 
 Các điểm đã xác định trong code:
 
-- Luồng hỗ trợ theo biểu cảm chạy song song với luồng taxi. Trước đây, một effect nghe transcript và coi việc xuất hiện các từ `có`, `gọi`, `nhân viên`, `help`, `call` là đồng ý gọi nhân viên. Câu như “tôi có phòng 301” có thể bị hiểu nhầm nếu hộp hỗ trợ đang mở.
+- Luồng hỗ trợ theo biểu cảm Chạy quảng cáo  với luồng taxi. Trước đây, một effect nghe transcript và coi việc xuất hiện các từ `có`, `gọi`, `nhân viên`, `help`, `call` là đồng ý gọi nhân viên. Câu như “tôi có phòng 301” có thể bị hiểu nhầm nếu hộp hỗ trợ đang mở.
 - Luồng này chưa được chặn đầy đủ khi khách đang trả lời số phòng, nhập PIN hoặc đặt taxi.
 - Callback taxi đọc biến `language` của render trước, trong khi phản hồi AI vừa cập nhật ngôn ngữ mới qua `languageRef`. Một số nơi còn dùng phép OR giữa ngôn ngữ cũ và mới.
 - Nhiều lời nhắc và nhãn trong `RobotTaxiModal` viết cố định tiếng Việt; nhãn tiếng Việt lại chứa “Option”, “Concierge”, “hotline”. `RoomPinModal` cũng chưa nhận ngôn ngữ hội thoại.

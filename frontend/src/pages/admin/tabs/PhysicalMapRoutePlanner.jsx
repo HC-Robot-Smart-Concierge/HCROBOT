@@ -7,7 +7,8 @@ import { PhysicalMapBatterySimulator } from './PhysicalMapBatterySimulator';
 import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 
 export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
-  selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false }) {
+  selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
+  workflowRunning = false }) {
   const [allRoutes, setAllRoutes] = useState([]);
   const routes = allRoutes.filter((item) => item.execution_config.route.map_id === mapId);
   const [workflows, setWorkflows] = useState([]);
@@ -138,6 +139,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     updatePoints([...points, routePoint(ep.x, ep.y, ep)]);
   };
   const save = async () => {
+    if (workflowRunning) return;
     setBusy(true); setMessage('');
     let savedRoute = null;
     try {
@@ -202,7 +204,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
         </select>
       </label>
       {workflow && <label className="block space-y-1"><span className="font-bold">Bước nhận tham số tuyến</span>
-        <select aria-label="Bước nhận tham số tuyến" value={selectedStep?.step_id || ''} disabled={busy} onChange={(e) => selectStep(workflow, e.target.value)} className="w-full rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
+        <select aria-label="Bước nhận tham số tuyến" value={selectedStep?.step_id || ''} disabled={busy || workflowRunning} onChange={(e) => selectStep(workflow, e.target.value)} className="w-full rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
           <option value="">Chọn bước Đi theo tuyến…</option>
           {routeSteps.map((step) => <option key={step.step_id} value={step.step_id}>{step.title}{routeBindingForMap(step, allRoutes, mapId).route_id ? ' · đã có tuyến' : ' · chờ cấu hình'}</option>)}
         </select>
@@ -223,7 +225,8 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       }} className="flex items-center gap-1 px-3 py-2 rounded-lg bg-[#262626] text-[#F2EFE9] hover:bg-[#333333] font-bold cursor-pointer"><Plus className="w-3 h-3" />Tạo tuyến</button>
     </div>
     {message && !(workflow && selectedStep) && <p role="status" className="rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">{message}</p>}
-    {draft && <fieldset disabled={busy} className="min-w-0 space-y-3">
+    {workflowRunning && <p role="status" className="font-semibold text-amber-900">Dừng workflow trước khi chỉnh tuyến.</p>}
+    {draft && <fieldset disabled={busy || workflowRunning} className="min-w-0 space-y-3">
       <label className="block space-y-1"><span className="font-bold">Tên tuyến</span><input value={draft.name} maxLength={150} onChange={(e) => update('name', e.target.value)} className="w-full rounded-lg border border-[#BFBFBD] bg-white px-3 py-2 text-[#262626]" /></label>
       <button type="button" onClick={() => onPickPoints()} className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#262626] hover:bg-[#333333] text-[#F2EFE9] py-2.5 font-bold cursor-pointer"><MousePointer2 className="w-4 h-4" />Vẽ và chỉnh tuyến trên map</button>
       <p className="text-[#6B6862] text-[11px]">Bấm cạnh để chèn điểm, kéo điểm để dời, nhấn Delete để xóa, hoặc bấm lại điểm đầu để khép kín.</p>
@@ -231,44 +234,43 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
         <span className={closed ? 'text-[#262626] font-bold' : 'text-[#6B6862]'}>{closed ? 'Tuyến khép kín · quay về điểm đầu' : 'Tuyến mở'}</span>
         <button type="button" disabled={!closed && (points.length < 2 || points.length >= 200)} onClick={toggleClosed} className="rounded border border-[#262626] px-2 py-1 text-[#262626] hover:bg-[#E9E5DC] disabled:opacity-40">{closed ? 'Mở tuyến' : 'Khép kín tuyến'}</button>
       </div>
-      {selectedStep && <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 p-2">
+      {selectedStep && <label className="flex items-center justify-between gap-2 rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
         <span className="font-bold">Số vòng của bước này</span>
         <input type="number" min="1" max="100" step="1" value={repeatCount} disabled={forever}
           onChange={(e) => setEditedRepeatCount(e.target.value === '' ? '' : Number(e.target.value))}
-          className="w-20 rounded border border-slate-700 bg-slate-800 px-2 py-1 disabled:opacity-40" />
+          className="w-20 rounded border border-[#BFBFBD] bg-[#F2EFE9] px-2 py-1 text-[#262626] disabled:opacity-40" />
       </label>}
-      {selectedStep && <label className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 p-2 cursor-pointer">
-        <span><span className="block font-bold">Lặp vô hạn</span><span className="block text-slate-400 text-[11px]">Xe chạy tuyến này liên tục đến khi bấm Dừng.</span></span>
+      {selectedStep && <label className="flex items-center justify-between gap-2 rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626] cursor-pointer">
+        <span><span className="block font-bold">Lặp vô hạn</span><span className="block text-[#6B6862] text-[11px]">Chạy liên tục đến khi bấm Dừng.</span></span>
         <input type="checkbox" role="switch" aria-label="Lặp vô hạn tuyến này" checked={forever}
-          onChange={(e) => setEditedForever(e.target.checked)} className="w-5 h-5 accent-cyan-600" />
+          onChange={(e) => setEditedForever(e.target.checked)} className="w-5 h-5 accent-[#262626]" />
       </label>}
-      <div className="flex gap-2"><select disabled={closed} aria-label="Thêm điểm mốc vào tuyến" value={selectedEndpoint} onChange={(e) => setSelectedEndpoint(e.target.value)} className="min-w-0 flex-1 p-2 rounded-lg bg-slate-800 border border-slate-700"><option value="">Chọn điểm mốc…</option>{endpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.name}</option>)}</select><button type="button" disabled={closed || !selectedEndpoint || points.length >= 200} onClick={addEndpoint} className="px-3 rounded-lg border border-slate-600 disabled:opacity-40">Thêm</button></div>
-      <ol className="space-y-2 max-h-64 overflow-y-auto" onKeyDown={onPointKeyDown}>
-        {points.map((point, index) => <li key={point.id} className="flex items-center gap-2 rounded-lg border border-slate-700 p-2 bg-slate-800/60">
+      <div className="flex gap-2"><select disabled={closed} aria-label="Thêm điểm mốc vào tuyến" value={selectedEndpoint} onChange={(e) => setSelectedEndpoint(e.target.value)} className="min-w-0 flex-1 p-2 rounded-lg bg-white border border-[#BFBFBD] text-[#262626]"><option value="">Chọn điểm mốc…</option>{endpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.name}</option>)}</select><button type="button" disabled={closed || !selectedEndpoint || points.length >= 200} onClick={addEndpoint} className="px-3 rounded-lg border border-[#BFBFBD] bg-white text-[#262626] hover:bg-[#E9E5DC] disabled:opacity-40 font-semibold cursor-pointer">Thêm</button></div>
+      <ol className="space-y-1.5 max-h-60 overflow-y-auto" onKeyDown={onPointKeyDown}>
+        {points.map((point, index) => <li key={point.id} className="flex items-center gap-2 rounded-lg border border-[#D6D2C9] p-2 bg-white">
           {closed && index === points.length - 1
-            ? <span className="bg-cyan-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold">1</span>
+            ? <span className="bg-[#262626] text-[#F2EFE9] rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold">1</span>
             : <button type="button" aria-label={`Chọn điểm ${index + 1}`} aria-pressed={selectedPointId === point.id}
               onClick={() => onSelectPoint?.(point.id)} onFocus={() => onSelectPoint?.(point.id)}
-              className="bg-cyan-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold aria-pressed:ring-2 aria-pressed:ring-amber-300">{index + 1}</button>}
-          <div className="min-w-0 flex-1"><p className={`text-[10px] font-bold ${index === 0 ? 'text-emerald-300' : index === points.length - 1 ? 'text-rose-300' : 'text-cyan-300'}`}>{routePointRole(points, index)}</p><p className="truncate font-bold">{point.name === 'Điểm trung gian' ? `Vị trí ${closed && index === points.length - 1 ? 1 : index + 1}` : point.name}</p><p className="text-[10px] text-slate-400">({point.x.toFixed(2)}, {point.y.toFixed(2)}) m</p></div>
+              className="bg-[#262626] text-[#F2EFE9] rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold aria-pressed:ring-2 aria-pressed:ring-[#6B6862]">{index + 1}</button>}
+          <div className="min-w-0 flex-1"><p className={`text-[10px] font-bold ${index === 0 ? 'text-[#2B6B46]' : index === points.length - 1 ? 'text-[#9B3B34]' : 'text-[#355280]'}`}>{routePointRole(points, index)}</p><p className="truncate font-bold text-[#262626]">{point.name === 'Điểm trung gian' ? `Vị trí ${closed && index === points.length - 1 ? 1 : index + 1}` : point.name}</p><p className="text-[10px] text-[#6B6862] font-mono">({point.x.toFixed(2)}, {point.y.toFixed(2)}) m</p></div>
           {index > 0 && <button type="button" disabled={points.length >= 200} onClick={() => onPickPoints(index)}
             aria-label={`Chèn điểm giữa ${index} và ${closed && index === points.length - 1 ? 1 : index + 1}`}
             title={`Chèn điểm trên chặng ${index}–${closed && index === points.length - 1 ? 1 : index + 1}`}
-            className="rounded p-1 text-cyan-300 hover:bg-slate-700 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>}
+            className="rounded p-1 text-[#355280] hover:bg-[#EAEFF8] disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>}
           {!(closed && index === points.length - 1) && <>
-            <button type="button" aria-label={`Đưa điểm ${index + 1} lên`} disabled={!index} onClick={() => updatePoints(moveRoutePoint(editablePoints, index, -1))} className="disabled:opacity-20"><ArrowUp className="w-3.5 h-3.5" /></button>
-            <button type="button" aria-label={`Đưa điểm ${index + 1} xuống`} disabled={index === editablePoints.length - 1} onClick={() => updatePoints(moveRoutePoint(editablePoints, index, 1))} className="disabled:opacity-20"><ArrowDown className="w-3.5 h-3.5" /></button>
-            <button type="button" aria-label={`Xóa điểm ${index + 1}`} onClick={() => { onDeletePoint?.(point.id); setMessage(''); }}><Trash2 className="w-3.5 h-3.5 text-rose-400" /></button>
+            <button type="button" aria-label={`Đưa điểm ${index + 1} lên`} disabled={!index} onClick={() => updatePoints(moveRoutePoint(editablePoints, index, -1))} className="text-[#262626] disabled:opacity-20"><ArrowUp className="w-3.5 h-3.5" /></button>
+            <button type="button" aria-label={`Đưa điểm ${index + 1} xuống`} disabled={index === editablePoints.length - 1} onClick={() => updatePoints(moveRoutePoint(editablePoints, index, 1))} className="text-[#262626] disabled:opacity-20"><ArrowDown className="w-3.5 h-3.5" /></button>
+            <button type="button" aria-label={`Xóa điểm ${index + 1}`} onClick={() => { onDeletePoint?.(point.id); setMessage(''); }}><Trash2 className="w-3.5 h-3.5 text-[#9B3B34]" /></button>
           </>}
         </li>)}
       </ol>
-      <p className="text-slate-400 text-[11px]">{editablePoints.length} điểm{closed ? ' + chặng quay về điểm đầu. Xe đi tiếp vòng sau từ điểm đầu cho đến đủ số vòng.' : '.'} Xe bám các đoạn đã vẽ và dừng chờ nếu đường bị chắn.</p>
-      <p className="text-[11px] text-slate-400">Tuyến dùng chung: khi sửa tuyến, các workflow tham chiếu tuyến sẽ dùng nội dung mới.</p>
-      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2} onClick={save} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#262626] hover:bg-[#333333] text-[#F2EFE9] disabled:opacity-40 font-bold cursor-pointer"><Save className="w-4 h-4" />{busy ? 'Đang xử lý…' : selectedStep ? 'Lưu tuyến & gán vào bước' : 'Lưu tuyến'}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label="Xóa tuyến" className="px-3 rounded-lg border border-[#BFBFBD] bg-white text-rose-600 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>}</div>
+      <p className="text-[#6B6862] text-[11px]">{editablePoints.length} điểm{closed ? ' · khép kín vòng lặp' : ''}</p>
+      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2} onClick={save} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#262626] hover:bg-[#333333] text-[#F2EFE9] disabled:opacity-40 font-bold cursor-pointer"><Save className="w-4 h-4" />{busy ? 'Đang xử lý…' : selectedStep ? 'Lưu tuyến & gán vào bước' : 'Lưu tuyến'}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label="Xóa tuyến" className="px-3 rounded-lg border border-[#E7C2BE] bg-[#FBEAE8] text-[#9B3B34] hover:bg-[#F5D6D2]"><Trash2 className="w-4 h-4" /></button>}</div>
     </fieldset>}
     <PhysicalMapBatterySimulator workflow={workflow} />
     {workflow && selectedStep && <>
-      <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave} busy={busy} feedback={message} awaitingRoutes={awaitingRoutes}
+      <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave} busy={busy || workflowRunning} feedback={message} awaitingRoutes={awaitingRoutes}
         onActivate={() => runAction(true)} onStart={() => runAction(false)} />
       <WorkflowRunsPanel key={`${workflow.id}:${startedRun?.workflowId === workflow.id ? startedRun.runId : ''}`}
         workflowId={workflow.id} runId={startedRun?.workflowId === workflow.id ? startedRun.runId : undefined} />

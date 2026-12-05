@@ -1,6 +1,6 @@
 import React from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Infinity as InfinityIcon, Play, Repeat, RotateCw, Zap } from 'lucide-react';
+import { AlertTriangle, BatteryLow, CornerDownLeft, Flag, Infinity as InfinityIcon, Navigation, Play, Repeat, RotateCw, Zap } from 'lucide-react';
 import { isChargerMove, workflowStepLabel } from '../../../../../utils/workflowExecution';
 import { CONVERSATION_ACTIVITY_LABELS, WORKFLOW_DEVICE_LABELS } from '../../../../../utils/workflowLiveStatus';
 import { useLanguage } from '../../../../../context/LanguageContext';
@@ -18,6 +18,30 @@ const HEADER = 58;
 
 const handleStyle = (color) => ({ width: 11, height: 11, background: color, border: '2px solid #fff' });
 
+function communicateActivityLabel(activity) {
+  switch (activity) {
+    case 'DIRECTIONS':
+    case 'GUIDANCE_CONFIRMATION':
+    case 'GUIDANCE_PENDING':
+    case 'GUIDING':
+    case 'GUIDANCE_STOPPING':
+      return 'Đang dẫn đường';
+    case 'GUIDANCE_RETURNING':
+      return CONVERSATION_ACTIVITY_LABELS[activity];
+    case 'THINKING':
+    case 'RESPONDING':
+    case 'RECOMMENDING':
+      return 'Đang trả lời thông tin';
+    case 'VERIFYING_ROOM':
+    case 'REQUESTING':
+      return 'Đang yêu cầu dịch vụ';
+    case 'VIDEO_CALL':
+      return 'Đang kết nối nhân viên';
+    default:
+      return null;
+  }
+}
+
 function StartNode({ data, selected }) {
   const rc = useRobotControlText();
   // Guest demo scenarios have no trigger to configure.
@@ -26,7 +50,7 @@ function StartNode({ data, selected }) {
     <Handle type="source" id="ok" position={Position.Right} style={handleStyle(OK_COLOR)} />
   </div>;
   return <div className={`relative rounded-xl bg-stone-900 text-white shadow ${selected ? 'ring-2 ring-offset-2 ring-stone-500' : ''}`}>
-    <button type="button" onClick={(event) => { event.stopPropagation(); data.onConfigure(); }}
+    <button type="button" disabled={!data.onConfigure} onClick={(event) => { event.stopPropagation(); data.onConfigure(); }}
       className="nodrag nopan block w-full rounded-xl px-4 py-2 text-left text-xs" aria-label="Cấu hình Trigger">
       <span className="flex items-center gap-1.5 font-bold"><Zap className="h-3.5 w-3.5" />Trigger</span>
       <span className="mt-0.5 block max-w-36 truncate text-[10px] text-stone-300">
@@ -51,7 +75,7 @@ function BatteryNode({ data, selected }) {
     <label className="mt-1 flex items-center gap-1 text-amber-900">
       <input
         type="number" min="5" max="90" step="1" key={data.threshold} defaultValue={data.threshold}
-        aria-label="Ngưỡng pin yếu (%)"
+        aria-label="Ngưỡng pin yếu (%)" readOnly={data.readOnly}
         onBlur={(e) => data.onThreshold?.(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         className="nodrag nopan w-14 rounded border border-amber-300 bg-white px-1 py-0.5 font-mono"
@@ -96,14 +120,15 @@ function StepNode({ data, selected }) {
     </div>
     {live.length > 0 && (
       <div role="status" className="mt-1 space-y-1 rounded-b-lg border-t border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] text-emerald-950">
-        {live.map(({ source, activity }) => (
-          <div key={source}>
-            <p className="font-semibold">{WORKFLOW_DEVICE_LABELS[source] || 'Robot'} · Đang chạy</p>
-            {step.type === 'COMMUNICATE' && CONVERSATION_ACTIVITY_LABELS[activity] && (
-              <p>{CONVERSATION_ACTIVITY_LABELS[activity]}</p>
-            )}
-          </div>
-        ))}
+        {live.map(({ source, activity }) => {
+          const label = step.type === 'COMMUNICATE' ? communicateActivityLabel(activity) : null;
+          return (
+            <div key={source}>
+              <p className="font-semibold">{WORKFLOW_DEVICE_LABELS[source] || 'Robot'} · Đang chạy</p>
+              {label && <p>{label}</p>}
+            </div>
+          );
+        })}
       </div>
     )}
     {outputs.map((out, i) => {
@@ -118,6 +143,27 @@ function StepNode({ data, selected }) {
   </div>;
 }
 
+function EscortNode({ data }) {
+  const { language } = useLanguage();
+  const english = language === 'English';
+  const live = {
+    GUIDANCE_PENDING: 'Preparing to guide',
+    GUIDING: 'Guiding',
+    GUIDANCE_STOPPING: 'Stopping guidance',
+    GUIDANCE_RETURNING: 'Returning to the route',
+  }[data.activity];
+  return <div className="w-48 rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-violet-950 shadow-sm">
+    <Handle type="target" position={Position.Left} isConnectable={false} style={handleStyle(GUEST_COLOR)} />
+    <div className="flex items-center gap-2 text-xs font-semibold">
+      <Navigation className="h-4 w-4" />{english ? 'Guide guest' : 'Dẫn đường'}
+    </div>
+    {live && <div role="status" className="mt-1 text-[10px]">
+      {english ? live : CONVERSATION_ACTIVITY_LABELS[data.activity]}
+    </div>}
+    <Handle type="source" position={Position.Right} isConnectable={false} style={handleStyle(GUEST_COLOR)} />
+  </div>;
+}
+
 export const NODE_TYPES = {
-  start: StartNode, end: EndNode, battery: BatteryNode, step: StepNode,
+  start: StartNode, end: EndNode, battery: BatteryNode, step: StepNode, escort: EscortNode,
 };

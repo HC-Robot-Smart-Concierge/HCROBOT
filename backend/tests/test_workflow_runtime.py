@@ -33,6 +33,7 @@ class AsyncSessionAdapter:
     async def get(self, model, key): return self.session.get(model, key)
     async def commit(self): self.session.commit()
     async def rollback(self): self.session.rollback()
+    async def refresh(self, obj): self.session.refresh(obj)
 
 
 def workflow():
@@ -114,6 +115,7 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
     queued = await enqueue(runtime)
     pending = (await runtime.current_workflows())['robot']
     assert pending == {
+        'run_id': queued['id'],
         'workflow_id': 'patrol', 'workflow_name': 'Patrol', 'status': 'PENDING',
         'step_index': None, 'step_title': None, 'step_id': None,
     }
@@ -180,7 +182,9 @@ async def test_screen_workflows_distinguish_phone_tests_and_expire(runtime, monk
     assert (await runtime.current_workflows())['kiosk']['status'] == 'IDLE'
     assert (await runtime.current_workflows())['kiosk']['conversation_activity'] is None
     monotonic.return_value += module.SCREEN_STATUS_TTL
-    assert await runtime.current_workflows() == {'robot': None, 'kiosk': None, 'phone_test': None}
+    assert await runtime.current_workflows() == {
+        'robot': None, 'kiosk': None, 'phone_test': None, 'active_workflow_ids': [],
+    }
 
 
 def supervised_item(runtime):
@@ -222,7 +226,7 @@ def test_permanent_control_write_failure_does_not_corrupt_or_extend_old_lease(tm
 
 
 @pytest.mark.asyncio
-async def test_control_keeps_renewing_while_scheduler_waits_on_slow_database(runtime, monkeypatch):
+async def test_control_and_ownership_keep_renewing_while_scheduler_waits(runtime, monkeypatch):
     import app.services.workflow_runtime as module
     monkeypatch.setattr(module, 'CONTROL_INTERVAL_SECONDS', .01)
     entered = asyncio.Event()
@@ -231,17 +235,25 @@ async def test_control_keeps_renewing_while_scheduler_waits_on_slow_database(run
         entered.set()
         await never_finished_query.wait()
     runtime.tick = slow_tick
+    view = await enqueue(runtime)
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, view['id'])
+        run.status, run.owner = 'RUNNING', runtime.owner
+        await db.commit()
     item = supervised_item(runtime)
-    runtime.running['run'] = item
+    previous_confirmation = time.monotonic() - 15
+    item.update(db_confirmed_at=previous_confirmation, events=runtime.directory / 'empty.events.jsonl')
+    runtime.running[view['id']] = item
     runtime.start()
     try:
         await asyncio.wait_for(entered.wait(), 1)
         for _ in range(50):
             await asyncio.sleep(.01)
-            if item.get('control_sequence', 0) >= 3:
+            if item.get('control_sequence', 0) >= 3 and item['db_confirmed_at'] > previous_confirmation:
                 break
         data = json.loads(item['control'].read_text(encoding='utf-8'))
         assert data['sequence'] >= 3
+        assert item['db_confirmed_at'] > previous_confirmation
         assert data['cancel'] is False
         assert data['expires_at'] > time.time() + 9
         assert not never_finished_query.is_set()
@@ -544,8 +556,38 @@ async def test_api_reports_pending_instead_of_completed_and_exposes_cancel(runti
             history = await client.get('/workflows/runs/recent')
             assert history.status_code == 200
             assert history.json()[0]['status'] == 'PENDING'
-            cancelled = await client.post(f'/workflows/runs/{data["run_id"]}/cancel')
-            assert cancelled.json()['status'] == 'CANCELLED'
+            assert (await client.put('/workflows/patrol', json={'name': 'Locked'})).status_code == 409
+            assert (await client.delete('/workflows/patrol')).status_code == 409
+            assert (await client.post('/workflows/patrol/stop')).status_code == 200
+            assert (await runtime.get_run(data['run_id']))['status'] == 'CANCELLED'
+            assert (await client.put('/workflows/patrol', json={'name': 'Editable'})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_disabling_screen_workflow_waits_for_screen_to_confirm_stop(runtime, monkeypatch):
+    from fastapi import FastAPI
+    from httpx import AsyncClient, ASGITransport
+    from app.api.v1.endpoints.workflows import router, get_workflow_repository
+    import app.services.workflow_runtime as module
+
+    monkeypatch.setattr(module, 'workflow_runtime', runtime)
+    async with runtime.sessions() as db:
+        app = FastAPI()
+        app.include_router(router, prefix='/workflows')
+        app.dependency_overrides[get_workflow_repository] = lambda: WorkflowRepository(db)
+        report = {'screen_id': 'kiosk', 'source': 'kiosk', 'workflow_id': 'patrol'}
+        async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+            status_url = '/workflows/runs/screen-status'
+            running = await client.post(status_url, json={**report, 'sequence': 1})
+            assert not running.json()['stop_requested']
+            disabled = await client.put('/workflows/patrol', json={'is_active': False})
+            assert disabled.status_code == 200 and not disabled.json()['is_active']
+            assert (await runtime.current_workflows())['kiosk']['status'] == 'CANCELLING'
+            assert (await client.put('/workflows/patrol', json={'name': 'Locked'})).status_code == 409
+            stopping = await client.post(status_url, json={**report, 'sequence': 2})
+            assert stopping.json()['stop_requested']
+            await client.post(status_url, json={**report, 'workflow_id': None, 'sequence': 3})
+            assert (await client.put('/workflows/patrol', json={'name': 'Editable'})).status_code == 200
 
 
 @pytest.mark.asyncio

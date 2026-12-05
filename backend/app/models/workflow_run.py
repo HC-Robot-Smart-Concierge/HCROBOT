@@ -5,6 +5,9 @@ from sqlalchemy import String, DateTime, Integer, JSON, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
+LOCAL_PENDING = "PENDING_LOCAL"
+ACTIVE_RUN_STATUSES = ("PENDING", LOCAL_PENDING, "RUNNING", "CANCELLING")
+
 
 class WorkflowRun(Base):
     __tablename__ = "workflow_runs"

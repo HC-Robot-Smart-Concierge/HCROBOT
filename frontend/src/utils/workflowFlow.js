@@ -19,6 +19,8 @@ const GUEST_ENTRY_TYPES = new Set(['GREET', 'RECOMMEND', 'COMMUNICATE']);
 export const isGuestAdMode = (mode) => GUEST_AD_MODES.has(mode);
 export const usesAdPlaylist = (step) =>
   AD_PLAYLIST_MODES.has(step?.params?.screen_mode || step?.params?.content_id);
+export const usesAiRecommendations = (step) =>
+  step?.type === 'RECOMMEND' && step.params?.ai_suggestion !== false;
 
 export function isGuestWaitingAd(step, steps = []) {
   const params = step?.params;

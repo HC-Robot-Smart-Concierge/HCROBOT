@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../../../context/LanguageContext';
 import { WorkflowBuilderModal } from '../WorkflowBuilderModal';
+import { WorkflowCurrentStatus } from '../WorkflowCurrentStatus';
 import { WorkflowMetaPanel } from '../WorkflowMetaPanel';
 import { WorkflowTriggerPanel } from '../WorkflowTriggerPanel';
 import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES } from '../workflowConstants';
@@ -26,9 +27,37 @@ describe('Workflow builder selected-step layout', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('offers a diagram only for a running or stopping workflow', () => {
+    const renderStatus = (robot) => renderToStaticMarkup(
+      <WorkflowCurrentStatus current={{ data: { robot } }} onViewWorkflow={() => {}} />,
+    );
+    const idle = renderStatus(null);
+    expect(idle).toContain('Chưa có workflow đang chạy');
+    expect(idle).not.toContain('Xem workflow đang chạy');
+    expect(renderStatus({ workflow_id: 'patrol', status: 'PENDING' })).not.toContain('Xem workflow đang chạy');
+
+    const running = renderStatus({ workflow_id: 'patrol', workflow_name: 'Patrol', status: 'RUNNING', step_title: 'Đi tuyến' });
+    expect(running).toContain('Xem workflow đang chạy');
+    expect(running).toContain('Đi tuyến');
+    expect(running).toContain('Dừng workflow');
+  });
+
+  it('renders the diagram and hides editor actions while the workflow is running', () => {
+    const workflow = { id: 'patrol', name: 'Patrol', steps: [{ step_id: 'walk', type: 'MOVE', title: 'Walk', params: {} }] };
+    const currentWorkflows = { data: { robot: { workflow_id: 'patrol', status: 'RUNNING', step_id: 'walk', step_title: 'Walk' } } };
+    const html = renderToStaticMarkup(
+      <LanguageProvider><WorkflowBuilderModal isOpen workflow={workflow} currentWorkflows={currentWorkflows} /></LanguageProvider>,
+    );
+    expect(html).toContain('aria-label="Sơ đồ workflow Patrol"');
+    expect(html).toContain('class="react-flow');
+    expect(html).toContain('Dừng workflow');
+    expect(html).not.toContain('Lưu workflow');
+    expect(html).not.toContain('aria-label="Cấu hình Trigger" type="button"');
+  });
+
   it('annotates the live conversation on its saved node even when the lane has a different step index', () => {
     const live = liveStepsForWorkflow({
-      kiosk: { workflow_id: 'patrol', step_id: 'talk', step_index: 0, status: 'RUNNING', conversation_activity: 'FEEDBACK' },
+      kiosk: { workflow_id: 'patrol', step_id: 'talk', step_index: 0, status: 'RUNNING', conversation_activity: 'GUIDING' },
       robot: { workflow_id: 'patrol', step_id: 'route', status: 'RUNNING' },
       phone_test: { workflow_id: 'other', step_id: 'talk', status: 'RUNNING', conversation_activity: 'REQUEST_SENT' },
     }, 'patrol');
@@ -38,7 +67,7 @@ describe('Workflow builder selected-step layout', () => {
       </ReactFlowProvider></LanguageProvider>,
     );
 
-    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).toContain('Đang mời khách đánh giá');
+    expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).toContain('Đang dẫn đường');
     expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Điện thoại thử');
     expect(markup({ step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi tuyến' })).toContain('Đang chạy');
     expect(markup({ step_id: 'another-talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Đang mời khách đánh giá');
@@ -46,7 +75,7 @@ describe('Workflow builder selected-step layout', () => {
 
   it('reports actual conversation state, including request progress and open feedback', () => {
     expect(currentConversationActivity({ thinking: true })).toBe('THINKING');
-    expect(currentConversationActivity({ recommendations: true })).toBe('RECOMMENDING');
+    expect(currentConversationActivity({ turn: 'RECOMMENDING', speaking: true })).toBe('RECOMMENDING');
     expect(currentConversationActivity({ thinking: true, turn: 'REQUESTING' })).toBe('REQUESTING');
     expect(currentConversationActivity({ speaking: true, turn: 'REQUEST_SENT' })).toBe('REQUEST_SENT');
     expect(currentConversationActivity({ feedback: true, closing: true, turn: 'REQUEST_SENT' })).toBe('FEEDBACK');

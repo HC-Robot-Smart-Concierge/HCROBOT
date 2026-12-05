@@ -7,6 +7,19 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
 
+class SavedPhysicalMap(Base):
+    __tablename__ = "physical_maps"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    storage_path: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    yaml_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    pgm_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    layout: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class SimulatorLayoutSeed(Base):
     __tablename__ = "simulator_layout_seeds"
 

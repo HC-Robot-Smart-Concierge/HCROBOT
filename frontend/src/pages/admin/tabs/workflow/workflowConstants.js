@@ -6,7 +6,7 @@ import { Move, Smile, Volume2, Monitor, Mic, Sliders, Send, Star, MessagesSquare
 export const OTTO_STEP_TYPES = [
   {
     type: 'MOVE',
-    label: '1. MOVE (Di chuyển vị trí)',
+    label: 'MOVE (Di chuyển vị trí)',
     desc: 'Robot di chuyển tự hành đến điểm mốc Waypoint hoặc tọa độ quy định',
     defaultParams: {
       from_waypoint: 'CURRENT',
@@ -22,7 +22,7 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'GREET',
-    label: '2. GREET (Chào hỏi & Biểu cảm)',
+    label: 'GREET (Chào hỏi & Biểu cảm)',
     desc: 'Chủ động chào khách bằng giọng nói, biểu cảm khuôn mặt mỉm cười & đèn LED',
     defaultParams: {
       greeting_text: 'Xin chào quý khách! Welcome to our hotel.',
@@ -33,7 +33,7 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'COMMUNICATE',
-    label: '3. COMMUNICATE (Giao tiếp & Đối thoại 2 chiều)',
+    label: 'COMMUNICATE (Giao tiếp & Đối thoại 2 chiều)',
     desc: 'Đối thoại AI hai chiều (Nói & Nghe). Tự động kết thúc sau 30s im lặng hoặc khi khách chào tạm biệt.',
     defaultParams: {
       initial_prompt: 'Dạ em chào quý khách! Em có thể hỗ trợ gì cho quý khách hôm nay ạ?',
@@ -47,7 +47,7 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'SHOW',
-    label: '4. SHOW (Hiển thị nội dung màn hình)',
+    label: 'SHOW (Hiển thị nội dung màn hình)',
     desc: 'Chỉ đường & mã QR di động, thực đơn ẩm thực đặt món, tiện ích cơ sở vật chất, video/poster quảng cáo',
     defaultParams: {
       screen_mode: 'SERVICES_GRID',
@@ -80,7 +80,7 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'RECOMMEND',
-    label: '6. RECOMMEND (Gợi ý thông minh)',
+    label: 'RECOMMEND (Gợi ý thông minh)',
     desc: 'Xử lý logic tự động đề xuất món ăn, dịch vụ spa hoặc điểm tham quan',
     defaultParams: {
       recommend_category: 'DINING_AND_SPA',
@@ -90,7 +90,7 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'CREATE_REQUEST',
-    label: '7. CREATE_REQUEST (Khởi tạo yêu cầu dịch vụ)',
+    label: 'CREATE_REQUEST (Khởi tạo yêu cầu dịch vụ)',
     desc: 'Khách xác nhận và gửi phiếu dịch vụ thật tới bộ phận tương ứng (Phục vụ phòng, Bếp, Lễ tân, Bellman, Kỹ thuật, Taxi, Concierge)',
     defaultParams: {
       target_department: 'Room_Service',
@@ -100,7 +100,7 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'FEEDBACK',
-    label: '8. FEEDBACK (Thu thập đánh giá)',
+    label: 'FEEDBACK (Thu thập đánh giá)',
     desc: 'Hiện màn hình chấm điểm 1 - 5 sao để đo lường mức độ hài lòng của khách',
     defaultParams: {
       survey_type: '5_STAR_RATING',
@@ -110,7 +110,7 @@ export const OTTO_STEP_TYPES = [
   },
   {
     type: 'CHOICE',
-    label: '9. CHOICE (Chờ khách chọn & rẽ nhánh)',
+    label: 'CHOICE (Chờ khách chọn & rẽ nhánh)',
     desc: 'Hiện các nút lựa chọn, nghe khách nói tên lựa chọn và chuyển tới bước tương ứng; có nhánh riêng khi hết giờ hoặc khách hủy',
     defaultParams: {
       prompt: 'Quý khách muốn em hỗ trợ theo cách nào ạ?',

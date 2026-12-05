@@ -309,7 +309,7 @@ def transcribe_audio_wav_detailed(
         except Exception as e_wh:
             logger.warning(f"[STT Service - Whisper Auto] Error: {e_wh}")
 
-        # Chạy song song Google Speech Recognition cho cả vi-VN và en-US kèm điểm tự tin âm học
+        # Chạy quảng cáo  Google Speech Recognition cho cả vi-VN và en-US kèm điểm tự tin âm học
         try:
             recognizer, audio_data = _record_audio_data(wav_bytes)
 

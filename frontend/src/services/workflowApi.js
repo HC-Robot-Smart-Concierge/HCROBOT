@@ -15,7 +15,7 @@ export function isDefaultPhysicalMap(mapId) {
  * Fetch persistent LiDAR waypoints from database (only those of mapId when given)
  */
 export async function fetchWaypoints(mapId = null, signal) {
-  const res = await fetch(`${API_BASE}/map/waypoints${mapQuery(mapId)}`, { signal });
+  const res = await fetch(`${API_BASE}/map/waypoints${mapQuery(mapId)}`, { signal, cache: 'no-store' });
   if (!res.ok) throw new Error('Không thể tải danh sách Waypoints');
   return res.json();
 }
@@ -61,7 +61,7 @@ export async function deleteWaypoint(waypointId) {
     method: 'DELETE',
     headers: getAuthHeaders(),
   });
-  if (!res.ok) throw new Error('Lỗi khi xóa Waypoint');
+  if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi xóa Waypoint');
   return res.json();
 }
 
@@ -157,7 +157,7 @@ export async function deleteWorkflow(workflowId) {
     method: 'DELETE',
     headers: getAuthHeaders(),
   });
-  if (!res.ok) throw new Error('Lỗi khi xóa Workflow');
+  if (!res.ok) throw await errorFromResponse(res, 'Lỗi khi xóa Workflow');
   return res.json();
 }
 
@@ -192,6 +192,12 @@ export async function reportScreenWorkflow(payload, signal) {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không gửi được trạng thái workflow của màn hình');
+  return res.json();
+}
+
+export async function stopWorkflow(workflowId) {
+  const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}/stop`, { method: 'POST' });
+  if (!res.ok) throw await errorFromResponse(res, 'Không dừng được workflow');
 }
 
 export async function cancelWorkflowRun(runId) {
@@ -236,7 +242,7 @@ export async function bindWorkflowRoute(workflowId, stepId, route, expectedRoute
  * Fetch all persistent functional zones from database
  */
 export async function fetchZones(mapId = null, signal) {
-  const res = await fetch(`${API_BASE}/map/zones${mapQuery(mapId)}`, { signal });
+  const res = await fetch(`${API_BASE}/map/zones${mapQuery(mapId)}`, { signal, cache: 'no-store' });
   if (!res.ok) throw new Error('Không thể tải danh sách Vùng Chức Năng');
   return res.json();
 }

@@ -198,7 +198,7 @@ async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository)
         floor=zone.floor,
         description=zone.description,
         map_id=zone.map_id,
-        room_waypoint=waypoint.model_dump(exclude={"id"}) if waypoint else None,
+        room_waypoint=waypoint.model_dump(exclude={"id", "updated_at"}) if waypoint else None,
     )
     return SavedZone(**_zone_out(saved).model_dump(),
                      room_waypoint_id=room_waypoint_id(zone_id) if zone.type == "ROOM" else None,

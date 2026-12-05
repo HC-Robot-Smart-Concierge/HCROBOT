@@ -48,10 +48,12 @@ export default function PhysicalMapPopup({
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
-    const trigger = document.activeElement;
-    triggerRef.current = trigger;
+    // Focus the popup on open so live map updates leave its inputs focused.
+    triggerRef.current = document.activeElement;
     popupRef.current?.focus();
+  }, []);
 
+  useEffect(() => {
     const handlePointerDown = (event) => {
       if (!closeOnOutsideClick || interactionRef.current) return;
       if (popupRef.current?.contains(event.target)) return;
@@ -63,7 +65,7 @@ export default function PhysicalMapPopup({
       if (!popupRef.current?.contains(document.activeElement)) return;
       event.preventDefault();
       onClose();
-      trigger?.focus();
+      triggerRef.current?.focus();
     };
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);

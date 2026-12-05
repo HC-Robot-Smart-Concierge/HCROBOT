@@ -13,11 +13,15 @@ from typing import List, Optional
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
+from sqlalchemy import select
 
 from app.api.v1.endpoints.auth import require_admin
-
+from app.core.config import settings
+from app.models.map import SavedPhysicalMap
+from app.repositories import MapRepository, get_map_repository
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeService, ros2_runtime_service
 from app.services.hardware.rplidar_service import MAPS_DIR, rplidar_service
+from app.services.physical_map_storage import MapStorageError, cached_map_files
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -300,7 +304,7 @@ def _read_map_layout(yaml_path: str) -> Optional[dict]:
 
 
 @router.get("/layouts", summary="Danh sách map SLAM (.yaml + .pgm) để chọn trên Bản Đồ Vật Lý")
-async def list_map_layouts():
+async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
     maps_dir = get_robot_maps_dir()
     layouts = []
     if os.path.isdir(maps_dir):
@@ -310,12 +314,24 @@ async def list_map_layouts():
                 info = await asyncio.to_thread(_read_map_layout, os.path.join(maps_dir, f))
                 if info:
                     layouts.append(info)
+    if settings.SUPABASE_STORAGE_KEY:
+        rows = await repo.db.scalars(select(SavedPhysicalMap).order_by(SavedPhysicalMap.id))
+        cloud = [{**row.layout, "map_id": row.id, "name": row.name, "version": row.version} for row in rows]
+        published_ids = {entry["map_id"].casefold() for entry in cloud}
+        layouts = [entry for entry in layouts if entry["map_id"].casefold() not in published_ids] + cloud
     return {"status": "SUCCESS", "maps": layouts}
 
 
 @router.get("/layouts/{map_name}/image", summary="Ảnh PGM của map SLAM (hàng 0 là đỉnh ảnh)")
-async def get_map_layout_image(map_name: str):
+async def get_map_layout_image(map_name: str, repo: MapRepository = Depends(get_map_repository)):
     safe_name = _sanitize_map_name(map_name)
+    if settings.SUPABASE_STORAGE_KEY and safe_name == map_name:
+        if row := await repo.db.get(SavedPhysicalMap, map_name):
+            try:
+                _, image = await cached_map_files(row, ros2_runtime_service.runtime_dir / "cloud-maps")
+            except (MapStorageError, OSError) as exc:
+                raise HTTPException(status_code=503, detail="Chưa đọc được ảnh bản đồ đã lưu trên cloud.") from exc
+            return FileResponse(path=image, media_type="image/x-portable-graymap")
     yaml_path = os.path.join(get_robot_maps_dir(), f"{safe_name}.yaml")
     info = await asyncio.to_thread(_read_map_layout, yaml_path) if safe_name and os.path.isfile(yaml_path) else None
     if not info:

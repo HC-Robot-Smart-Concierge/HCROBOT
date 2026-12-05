@@ -37,7 +37,7 @@ function playNotificationChime() {
     setTimeout(() => {
       try {
         if (typeof ctx.close === 'function' && ctx.state !== 'closed') {
-          ctx.close().catch(() => {});
+          ctx.close().catch(() => { });
         }
       } catch {
         // Bỏ qua lỗi khi đóng AudioContext tạm
@@ -55,7 +55,7 @@ function playNotificationChime() {
  * @param {string} options.department - Tên phòng ban cần lắng nghe (vd: 'Housekeeping', 'F&B', 'All')
  * @param {Function} options.onNotificationReceived - Callback nhận object thông báo mới
  * @param {Function} options.onWorkflowDispatch - Callback nhận lệnh WORKFLOW_DISPATCH ({ workflow, robot_id })
- * @param {Function} options.onRobotRunStatus - Callback nhận ROBOT_RUN_STATUS (lượt chạy song song của xe thật)
+ * @param {Function} options.onRobotRunStatus - Callback nhận ROBOT_RUN_STATUS (lượt Chạy quảng cáo  của xe thật)
  * @param {boolean} options.enabled - Bật/tắt kết nối (vd: khi user đã login)
  */
 export function useNotificationWebSocket({

@@ -1,13 +1,16 @@
 import { simplifyMapContour, traceMapContours } from './physicalMapContours.js';
+import { rotateCanvasPoint } from './physicalMapView.js';
 
 const STORAGE_KEY = 'hcrobot.physicalMap.appearance';
 export const MAX_MAP_ROTATION = 45;
+export const MAP_GRID_SPACING_METERS = 0.5;
 export const DEFAULT_MAP_APPEARANCE = Object.freeze({
-  schematic: false,
+  schematic: true,
+  showGrid: true,
   filterNoise: true,
   smoothWalls: true,
   hideUnknown: false,
-  rotation: 0,
+  rotation: null,
 });
 
 export function loadMapAppearances() {
@@ -225,17 +228,65 @@ export function makeMapSchematic(image, map, appearance) {
   return { width, height, scanned: toPath(scanned), walls: toPath(walls) };
 }
 
-export function drawMapSchematic(ctx, schematic, { offsetX, offsetY, roomW, roomH }, hideUnknown) {
+export function drawMapSchematic(ctx, schematic, frame, { hideUnknown, showGrid, rotation }) {
+  const { offsetX, offsetY, roomW, roomH } = frame;
+  const sx = roomW / schematic.width;
+  const sy = roomH / schematic.height;
   ctx.save();
   ctx.translate(offsetX, offsetY);
-  ctx.scale(roomW / schematic.width, roomH / schematic.height);
+  ctx.scale(sx, sy);
   if (!hideUnknown) {
     ctx.fillStyle = '#D6E0E9';
     ctx.fillRect(0, 0, schematic.width, schematic.height);
   }
   ctx.fillStyle = '#F8FAFC';
   ctx.fill(schematic.scanned, 'evenodd');
-  ctx.fillStyle = '#334155';
+  ctx.restore();
+
+  if (showGrid) drawMapGrid(ctx, frame, rotation, schematic);
+
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+  ctx.scale(sx, sy);
+  ctx.fillStyle = '#253141';
   ctx.fill(schematic.walls, 'evenodd');
+  ctx.restore();
+}
+
+export function drawMapGrid(ctx, { offsetX, offsetY, roomW, roomH, scale }, rotation, schematic) {
+  const { width, height } = ctx.canvas;
+  const spacing = scale * MAP_GRID_SPACING_METERS;
+  if (!Number.isFinite(spacing) || spacing < 6) return;
+  const anchor = rotateCanvasPoint(offsetX, offsetY, width, height, rotation);
+
+  ctx.save();
+  if (schematic) {
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(roomW / schematic.width, roomH / schematic.height);
+    ctx.clip(schematic.scanned, 'evenodd');
+  } else {
+    ctx.beginPath();
+    ctx.rect(offsetX, offsetY, roomW, roomH);
+    ctx.clip();
+  }
+
+  // The clip follows the map. Grid lines follow the straightened screen axes.
+  ctx.resetTransform();
+  ctx.lineWidth = 1;
+  for (const major of [false, true]) {
+    const interval = spacing * 2;
+    const offset = major ? 0 : spacing;
+    ctx.strokeStyle = major ? 'rgba(71, 85, 105, 0.38)' : 'rgba(71, 85, 105, 0.22)';
+    ctx.beginPath();
+    for (let x = (anchor.x + offset) % interval; x <= width; x += interval) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+    }
+    for (let y = (anchor.y + offset) % interval; y <= height; y += interval) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }

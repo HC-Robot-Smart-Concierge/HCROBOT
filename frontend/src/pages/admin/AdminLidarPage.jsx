@@ -774,7 +774,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
     try {
       // 1. Backend laptop gọi map_saver_cli và chỉ trả SUCCESS khi YAML/PGM đã tồn tại.
-      await saveRos2Map(trimmedName);
+      const { map_name: savedMapId = trimmedName } = await saveRos2Map(trimmedName);
 
       if (saveDraftOnly) {
         setNavNotification(rc('Saved draft "{0}". Live mapping is still running.', [trimmedName]));
@@ -783,13 +783,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         return;
       }
 
-      setSelectedMapId(trimmedName);
+      setSelectedMapId(savedMapId);
       setIsMapLocked(true);
       setMapMode('PAUSED');
       setNavNotification(rc("Saved \"{0}\". Switching to static-map Navigation...", [trimmedName]));
 
       // 2. Kết thúc mapping và tự nạp đúng map vừa lưu bằng Map Server + AMCL + Nav2.
-      await startRos2Navigation(trimmedName);
+      await startRos2Navigation(savedMapId);
       await waitForRos2Runtime('NAVIGATION');
       setMapMode('NAVIGATION');
       rosClientRef.current?.connect();

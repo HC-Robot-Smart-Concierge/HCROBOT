@@ -92,7 +92,6 @@ class ObstacleDetourMixin:
         self.turn_escape_tried = True
         self.emit('STEP_RETRY', 'Pi chặn xoay. Kiểm tra và thử lùi thẳng 15 cm để lấy chỗ quay.')
         if not self._back_up_for_escape(ESCAPE_BACKUP_M):
-            self.emit('STEP_RETRY', 'Chưa lùi được an toàn. Xe tiếp tục chờ đường thông.')
             return
 
         scan = self.health.get('scan_packets')

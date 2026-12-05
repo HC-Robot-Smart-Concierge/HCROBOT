@@ -45,7 +45,9 @@ env/
 .pytest_cache/
 **/.pytest_cache/
 # Temporary pytest runtime directories
+/output/pytest-*/
 /output/runtime/pytest-*/
+/output/runtime/cloud-maps/
 .mypy_cache/
 .ruff_cache/
 .coverage

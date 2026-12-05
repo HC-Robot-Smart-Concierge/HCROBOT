@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { reportScreenWorkflow } from '../services/workflowApi';
 
-export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId) {
+export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId, onStop) {
   const [screenId] = useState(() => globalThis.crypto?.randomUUID?.() ?? `screen-${Date.now()}-${Math.random()}`);
   const sequence = useRef(0);
+  const stop = useRef(onStop);
+  stop.current = onStop;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -18,7 +20,9 @@ export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTit
       step_index: Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : undefined,
       step_id: stepId?.slice(0, 160),
       conversation_activity: conversationActivity || undefined,
-    }, controller.signal).catch(() => {});
+    }, controller.signal).then(({ stop_requested }) => {
+      if (stop_requested && !controller.signal.aborted) stop.current?.();
+    }).catch(() => {});
     publish();
     const timer = setInterval(publish, 5000);
     return () => {

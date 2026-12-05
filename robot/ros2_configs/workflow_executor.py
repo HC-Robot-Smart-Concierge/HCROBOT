@@ -35,6 +35,7 @@ from workflow_navigation_logic import (
 # obstacles. 'planner': the previous NavigateThroughPoses behaviour (Nav2 picks the path).
 ROUTE_MODE = os.getenv('HCROBOT_ROUTE_MODE', 'drawn').strip().lower()
 ROUTE_ENTRY_TOLERANCE_M = 0.25  # matches the NavigateToPose goal checker's XY tolerance
+ROUTE_ENTRY_SETTLE_SECONDS = 1.5
 # Regulated Pure Pursuit, defined in nav2_params.yaml for drawn routes only.
 DRAWN_ROUTE_CONTROLLER = os.getenv('HCROBOT_DRAWN_ROUTE_CONTROLLER', 'FollowDrawnPath')
 INVALID_CONTROLLER = FollowPath.Result.INVALID_CONTROLLER
@@ -137,9 +138,9 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         if msg.header.frame_id.lstrip('/') == 'map':
             self.costmap, self.costmap_at = msg, time.monotonic()
 
-    def emit(self, kind, message=None):
+    def emit(self, kind, message=None, **details):
         self.events.write(json.dumps(dict(type=kind, message=message, step_index=self.index,
-                                         round_index=self.round, at=time.time()), ensure_ascii=False) + '\n')
+                                         round_index=self.round, at=time.time(), **details), ensure_ascii=False) + '\n')
         self.events.flush()
 
     def check_control(self):
@@ -156,6 +157,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             raise RunCancelled('Admin đã dừng lượt chạy.')
         if control.get('expires_at', 0) < time.time():
             raise RuntimeError('Quá hạn tín hiệu duy trì lượt chạy (lease): backend chưa gia hạn kịp.')
+        self.check_escort_cancel()
 
     def reason(self):
         return readiness_reason(self.localization, self.loc_at, self.health, self.health_at,
@@ -340,6 +342,44 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             return self._follow_route_planner(steps)
         return self._follow_drawn_route(steps)
 
+    def _approach_route_entry(self, target, route_deadline):
+        entry = (target['target_x'], target['target_y'])
+        entry_deadline = min(route_deadline, time.monotonic() + target.get('timeout_sec', 120))
+        limit = ROUTE_ENTRY_TOLERANCE_M + 0.05
+        self.emit('ROUTE_APPROACH', 'Nav2 đang đưa xe tới điểm đầu của tuyến.')
+        for attempt in range(2):
+            remaining = entry_deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError('Hết thời gian xác nhận vị trí tại điểm đầu tuyến.')
+            if attempt and (reason := self.reason()):
+                raise RuntimeError(f'Chưa xác nhận được định vị ở đầu tuyến. {reason}')
+            try:
+                self.move({**target, 'timeout_sec': remaining})
+            except (RuntimeError, TimeoutError) as exc:
+                raise RuntimeError(f'Xe chưa tới được điểm đầu tuyến. {exc}') from exc
+
+            settle_until = min(entry_deadline, time.monotonic() + ROUTE_ENTRY_SETTLE_SECONDS)
+            # The final Nav2 result and the map-frame pose arrive on different ROS topics.
+            while True:
+                reason = self.reason()
+                if reason is None:
+                    try:
+                        distance = math.dist(self._route_robot_xy(), entry)
+                    except RuntimeError as exc:
+                        reason = str(exc)
+                    else:
+                        if distance <= limit:
+                            return
+                if time.monotonic() >= settle_until:
+                    break
+                self.spin_checked()
+            if reason:
+                raise RuntimeError(f'Chưa xác nhận được định vị ở đầu tuyến. {reason}')
+            if attempt == 0:
+                self.emit('ROUTE_APPROACH', f'Xe còn cách điểm đầu {distance * 100:.0f} cm. Nav2 thử vào tuyến thêm một lần.')
+
+        raise RuntimeError(f'Xe còn cách điểm đầu tuyến {distance * 100:.0f} cm sau hai lần tiếp cận (giới hạn {limit * 100:.0f} cm).')
+
     def _follow_drawn_route(self, steps):
         """Track the admin-drawn polyline with the controller only (no global planner).
 
@@ -366,13 +406,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             entry = (first['target_x'], first['target_y'])
             if not self.route_resuming and math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M:
                 deadline += self._wait_point_free(first)
-                self.emit('ROUTE_APPROACH', 'Nav2 đang đưa xe tới điểm đầu của tuyến.')
-                try:
-                    self.move(first)
-                except RuntimeError as exc:
-                    raise RuntimeError(f'Xe chưa tới được điểm đầu tuyến. {exc}') from exc
-                if math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M + 0.05:
-                    raise RuntimeError('Nav2 đã kết thúc chặng vào tuyến nhưng xe còn ngoài phạm vi điểm đầu.')
+                self._approach_route_entry(first, deadline)
             # After a guest hold the robot stands on the drawn line: drive on along it.
             samples = densify(targets, start=self._route_robot_xy() if self.route_resuming else None)
             lengths = arc_lengths(samples)
@@ -494,13 +528,13 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
     def _run_escape_action(self, client, goal):
         if (self.spin_checked(waiting_for_path=True) or self.active_goals or not client.server_is_ready()
                 or self.costmap is None or time.monotonic() - self.costmap_at > 3):
-            return False
+            return False, 'Nav2 chưa sẵn sàng thực hiện thao tác.'
         deadline = time.monotonic() + 5
         self.goal_future = client.send_goal_async(goal)
         handle = self.future_result(self.goal_future, deadline)
         if not handle.accepted:
             self.goal_future = None
-            return False
+            return False, 'Nav2 từ chối lệnh.'
         self.goal = handle
         result = self.future_result(handle.get_result_async(), deadline)
         self.finished_goal_ids.add(bytes(handle.goal_id.uuid))
@@ -508,20 +542,31 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self._refresh_active_goals()
         if result.status == GoalStatus.STATUS_CANCELED:
             raise RunCancelled('Đã dừng thao tác thoát kẹt.')
-        return result.status == GoalStatus.STATUS_SUCCEEDED
+        if result.status == GoalStatus.STATUS_SUCCEEDED:
+            return True, ''
+        payload = getattr(result, 'result', None)
+        error_code = getattr(payload, 'error_code', 0)
+        if client is self.backup_client and error_code == BackUp.Result.COLLISION_AHEAD:
+            return False, 'Nav2 thấy vùng thân xe quét khi lùi chạm vùng bị chặn trên bản đồ vật cản.'
+        detail = getattr(payload, 'error_msg', '') or f'Mã lỗi Nav2 {error_code}, trạng thái {result.status}'
+        return False, f'Nav2 báo {detail.rstrip(".")}.'
 
     def _back_up_for_escape(self, distance):
         goal = BackUp.Goal()
         goal.target.x = -distance
         goal.speed = 0.10
         goal.time_allowance.sec = 4
-        return self._run_escape_action(self.backup_client, goal)
+        succeeded, detail = self._run_escape_action(self.backup_client, goal)
+        if not succeeded:
+            self.emit('STEP_RETRY', f'Chưa lùi được an toàn. {detail} Xe tiếp tục chờ đường thông.')
+        return succeeded
 
     def _spin_for_escape(self, yaw):
         goal = Spin.Goal()
         goal.target_yaw = yaw
         goal.time_allowance.sec = 4
-        return self._run_escape_action(self.spin_client, goal)
+        succeeded, _ = self._run_escape_action(self.spin_client, goal)
+        return succeeded
 
     def _wait_point_free(self, target):
         """Wait while an obstacle stands on the first point of a later round."""

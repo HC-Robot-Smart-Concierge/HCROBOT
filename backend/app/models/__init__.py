@@ -15,7 +15,7 @@ from app.models.chat_session import ChatSession, ChatMessage
 from app.models.logging import LogEvent, AuditLog, LogLevelEnum, LogCategoryEnum, ActorTypeEnum
 from app.models.notification import Notification, NotificationUserState
 from app.models.hotel import Hotel, Floor, Room, Amenity, Facility, Event
-from app.models.map import Zone, Endpoint, EndpointGroup, EndpointGroupMember
+from app.models.map import Zone, Endpoint, EndpointGroup, EndpointGroupMember, SavedPhysicalMap
 from app.models.menu import Menu, MenuItem, FoodItem
 from app.models.feedback import Feedback
 from app.models.schedule import Schedule
@@ -67,6 +67,7 @@ __all__ = [
     "Endpoint",
     "EndpointGroup",
     "EndpointGroupMember",
+    "SavedPhysicalMap",
     "Menu",
     "MenuItem",
     "FoodItem",

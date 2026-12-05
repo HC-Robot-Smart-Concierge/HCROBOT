@@ -1,20 +1,31 @@
 // Thanh icon ben phai cua tab Physical Map: bam icon de mo popup tuong ung.
-// tab=true: nhom quan ly diem moc, vung va lai tay.
+// Toi gian con 5 nhom chuc nang cot loi + 1 nut dong/mo tat ca.
 
 export const PANEL_SECTIONS = [
-  { key: 'telemetry', label: 'Trạng thái xe' },
-  { key: 'nav2', label: 'Nav2 & bản đồ' },
-  { key: 'APPEARANCE', label: 'Chỉnh hiển thị bản đồ' },
-  { key: 'pose', label: 'Vị trí ban đầu' },
-  { key: 'WAYPOINTS', label: 'Điểm mốc', tab: true },
+  { key: 'SYSTEM', label: 'Hệ thống & Định vị' },
+  { key: 'APPEARANCE', label: 'Hiển thị bản đồ' },
+  { key: 'MAP_ITEMS', label: 'Điểm mốc & Vùng', tab: true },
   { key: 'ROUTES', label: 'Thư viện tuyến đường', tab: true },
-  { key: 'ZONES', label: 'Vùng', tab: true },
   { key: 'TELEOP', label: 'Lái tay', tab: true },
 ];
 
 export const PANEL_STORAGE_KEY = 'hcrobot.physicalMap.panel';
-const DEFAULT_PANEL = { open: true, section: 'telemetry' };
+const DEFAULT_PANEL = { open: true, section: 'SYSTEM' };
 const SECTION_KEYS = new Set(PANEL_SECTIONS.map((s) => s.key));
+const LEGACY_SECTION_MAP = {
+  telemetry: 'SYSTEM',
+  nav2: 'SYSTEM',
+  pose: 'SYSTEM',
+  WAYPOINTS: 'MAP_ITEMS',
+  ZONES: 'MAP_ITEMS',
+  ADD: 'MAP_ITEMS',
+};
+
+export function normalizePanelSection(section) {
+  if (!section) return DEFAULT_PANEL.section;
+  if (SECTION_KEYS.has(section)) return section;
+  return LEGACY_SECTION_MAP[section] || DEFAULT_PANEL.section;
+}
 
 // clicked = key cua icon; null = nut thu gon/mo rong (giu nguyen phan dang chon).
 export function nextPanelState(state, clicked) {
@@ -37,7 +48,7 @@ export function loadPanelState() {
     const data = JSON.parse(raw);
     return {
       open: typeof data?.open === 'boolean' ? data.open : DEFAULT_PANEL.open,
-      section: SECTION_KEYS.has(data?.section) ? data.section : DEFAULT_PANEL.section,
+      section: normalizePanelSection(data?.section),
     };
   } catch {
     return { ...DEFAULT_PANEL };
@@ -46,7 +57,10 @@ export function loadPanelState() {
 
 export function savePanelState(state) {
   try {
-    localStorage.setItem(PANEL_STORAGE_KEY, JSON.stringify({ open: !!state.open, section: state.section }));
+    localStorage.setItem(
+      PANEL_STORAGE_KEY,
+      JSON.stringify({ open: !!state.open, section: normalizePanelSection(state.section) })
+    );
   } catch {
     // trinh duyet chan luu tru: bo qua, chi mat phan ghi nho
   }

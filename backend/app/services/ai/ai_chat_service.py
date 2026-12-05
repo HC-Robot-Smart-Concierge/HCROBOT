@@ -19,7 +19,11 @@ from app.services.ai.ai_ticket_service import (
     create_live_call_session,
 )
 from app.services.ai.concierge_graph import concierge_graph
-from app.services.ai.concierge_router_nodes import ensure_followup_question
+from app.services.ai.concierge_router_nodes import (
+    _BARE_NO_MORE_HELP_RE,
+    ensure_followup_question,
+    is_explicit_feedback_request,
+)
 from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.prompt_guard import screen_guest_turn
@@ -71,7 +75,14 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     history = session_manager.get_history(sid)
     request = request.model_copy(update={"language": cur_lang_name})
     session_manager.set_language(sid, cur_lang_name)
-    information = await guest_information_reply(request, sid, cur_lang_name, cur_lang_code)
+    pending_before_info = session_manager.get_pending_intent(sid)
+    if pending_before_info:
+        session_manager.get_session(sid).pop("sightseeing_taxi_offer", None)
+    information = (
+        None
+        if pending_before_info
+        else await guest_information_reply(request, sid, cur_lang_name, cur_lang_code)
+    )
     if information:
         return information
     verified_room = await session_manager.validate_room_session(db, sid)
@@ -110,10 +121,13 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         if act_key not in ["chitchat", "faq"]
     ) or is_fault_report(request.prompt)
     is_menu_action = any(k in prompt_lower_req for k in ["menu", "thực đơn", "thuc don", "đặt món", "gọi món", "order", "đồ ăn", "thức ăn", "dịch vụ phòng", "room service"])
+    is_feedback_or_closing = is_explicit_feedback_request(request.prompt) or bool(
+        _BARE_NO_MORE_HELP_RE.match((request.prompt or "").strip())
+    )
 
     from app.services.cache.redis_service import redis_service
     cached_ai = None
-    if not request.rag_context and not pending_intent_exist and not is_status_query_req and not has_room_in_prompt and not is_actionable_service and not is_menu_action:
+    if not request.rag_context and not pending_intent_exist and not is_status_query_req and not has_room_in_prompt and not is_actionable_service and not is_menu_action and not is_feedback_or_closing:
         cached_ai = await redis_service.get_ai_cache(
             request.prompt, cur_lang_code, knowledge_revision=knowledge_revision
         )
@@ -345,6 +359,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         destination_key = None
     elif (
         act == "query_order_status"
+        or act == "show_feedback"
         or graph_result.get("trigger_menu")
         or act in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
     ):
@@ -374,6 +389,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     # Lưu kết quả vào Redis Cache (bỏ qua nếu là tra cứu trạng thái, dịch vụ, số phòng hoặc chỉ đường/bản đồ phụ thuộc session)
     if act not in [
         "show_map",
+        "show_feedback",
         "query_order_status", "open_food_menu", "open_room_service_menu",
         "open_maintenance_menu", "open_bellman_menu", "room_service",
         "housekeeping", "laundry", "maintenance", "bellman",

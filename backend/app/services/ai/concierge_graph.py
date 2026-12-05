@@ -555,6 +555,7 @@ async def generator_node(state: ConciergeState) -> Dict[str, Any]:
         stored_room_number=current_room,
         age_group=state.get("age_group"),
         gender=state.get("gender"),
+        allow_fast_path=False,
     )
 
     return {

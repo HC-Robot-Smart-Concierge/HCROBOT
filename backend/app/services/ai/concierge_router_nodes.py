@@ -65,13 +65,38 @@ class ConciergeState(TypedDict, total=False):
 
 _BARE_NO_MORE_HELP_RE = re.compile(
     r"^(?:(?:dạ|da|vâng|vang|ok|thôi|thoi|tôi|toi|mình|minh|em|anh|chị|chi)\s+)*"
-    r"(?:không cần(?: gì)?(?: thêm| nữa)?|khong can(?: gi)?(?: them| nua)?|"
+    r"(?:không cần(?: gì)?(?: hỗ trợ)?(?: gì)?(?: thêm| nữa)?|"
+    r"khong can(?: gi)?(?: ho tro)?(?: gi)?(?: them| nua)?|"
     r"không còn(?: gì)?(?: cần)?(?: hỗ trợ)?(?: gì)?(?: nữa)?|"
     r"khong con(?: gi)?(?: can)?(?: ho tro)?(?: gi)?(?: nua)?|"
     r"no thanks|no thank you|nothing else|no more help|no further assistance|i'?m good|all good|that'?s all)"
     r"(?:\s+(?:đâu|dau|nữa|nua|ạ|a|nhé|nhe|nha|em|rora|robot))*[\s.,!?]*$",
     re.IGNORECASE,
 )
+
+_EXPLICIT_FEEDBACK_RE = re.compile(
+    r"(?:mở\s*(?:bảng\s*)?đánh\s*giá|mo\s*(?:bang\s*)?danh\s*gia|"
+    r"(?:tôi|toi|mình|minh|anh|chị|chi|em)?\s*(?:muốn|muon|cần|can|xin)?\s*(?:đánh\s*giá|danh\s*gia|chấm\s*điểm|cham\s*diem|góp\s*ý|gop\s*y)|"
+    r"bảng\s*đánh\s*giá|bang\s*danh\s*gia|"
+    r"đánh\s*giá\s*(?:dịch\s*vụ|dich\s*vu|robot|rora|trải\s*nghiệm|khách\s*sạn)?|"
+    r"danh\s*gia\s*(?:dich\s*vu|robot|rora|trai\s*nghiem|khach\s*san)?|"
+    r"chấm\s*điểm\s*(?:dịch\s*vụ|robot|rora|sao)?|cham\s*diem\s*(?:dich\s*vu|robot|rora|sao)?|"
+    r"khảo\s*sát\s*(?:dịch\s*vụ|hài\s*lòng)?|khao\s*sat\s*(?:dich\s*vu|hai\s*long)?|"
+    r"open\s*(?:the\s*)?feedback|leave\s*(?:a\s*)?(?:feedback|review|rating)|"
+    r"give\s*(?:a\s*)?(?:feedback|review|rating)|"
+    r"rate\s*(?:the\s*|our\s*|your\s*)?(?:service|robot|experience|stay)?|\bfeedback\b|\bsurvey\b)",
+    re.IGNORECASE,
+)
+
+
+def is_explicit_feedback_request(prompt: str) -> bool:
+    """Return True when guest explicitly asks to open or submit a service rating/feedback panel."""
+    text = (prompt or "").strip()
+    if not text or not _EXPLICIT_FEEDBACK_RE.search(text):
+        return False
+    if is_navigation_request(text) or is_explicit_taxi_booking_request(text):
+        return False
+    return not _SERVICE_WORDS_RE.search(text)
 
 
 def _is_map_or_nav_view_query(prompt_lower: str) -> bool:
@@ -324,8 +349,34 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "lang_code": lang_code,
         }
 
+    # Khi khách yêu cầu trực tiếp mở bảng đánh giá / chấm điểm dịch vụ -> Trả về action='show_feedback' nhất quán
+    if is_explicit_feedback_request(prompt):
+        if not language or language.lower() in ["auto", ""]:
+            lang_name, lang_code = ollama_service.detect_language(prompt)
+        else:
+            lang_name = language
+            lang_code = "en-US" if (language.lower().startswith("en") or "english" in language.lower()) else "vi-VN"
+        feedback_reply = (
+            "Certainly! Please take a quick moment to rate our service on the screen."
+            if lang_code == "en-US"
+            else "Dạ vâng, em đã mở bảng đánh giá trên màn hình. Quý khách chấm điểm dịch vụ giúp em nhé ạ."
+        )
+        return {
+            "fast_path_hit": True,
+            "response": feedback_reply,
+            "lang_name": lang_name,
+            "lang_code": lang_code,
+            "language": lang_name,
+            "intent_category": "fast_path",
+            "action": "show_feedback",
+            "destination_key": None,
+            "eye_expression": "happy",
+            "trigger_video_call": False,
+            "trigger_menu": "feedback",
+        }
+
     # Khi khách từ chối hỗ trợ thêm ("không cần nữa", "tôi không còn hỗ trợ gì", ...) và không có yêu cầu/hủy đơn cụ thể
-    # -> Trả lời đóng phiên lịch sự ngay lập tức (<1ms, khớp câu đã pre-warm trong TTS cache) thay vì hỏi số phòng hủy dịch vụ.
+    # -> Trả lời đóng phiên kèm action='show_feedback' để frontend đồng bộ mở bảng đánh giá / bước FEEDBACK.
     if _BARE_NO_MORE_HELP_RE.match(prompt.strip()):
         if not language or language.lower() in ["auto", ""]:
             lang_name, lang_code = ollama_service.detect_language(prompt)
@@ -344,11 +395,11 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "lang_code": lang_code,
             "language": lang_name,
             "intent_category": "fast_path",
-            "action": "none",
+            "action": "show_feedback",
             "destination_key": None,
             "eye_expression": "happy",
             "trigger_video_call": False,
-            "trigger_menu": None,
+            "trigger_menu": "feedback",
         }
 
     prompt_lower_fp = prompt.lower()
@@ -896,6 +947,7 @@ _FOLLOWUP_SKIP_ACTIONS = {
     "open_maintenance_menu",
     "open_bellman_menu",
     "show_facilities",
+    "show_feedback",
 }
 _FOLLOWUP_SKIP_TEXT_RE = re.compile(
     r"(không có phòng|does not have room|không tồn tại|chưa làm thủ tục nhận phòng|chưa check-in|"

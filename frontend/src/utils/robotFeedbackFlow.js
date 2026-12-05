@@ -11,6 +11,9 @@ const DECLINING_PHRASE_RE =
 const THANKS_OR_FAREWELL_RE =
   /(cảm ơn|cám ơn|cam on|tạm biệt|tam biet|hẹn gặp lại|kết thúc phiên|kết thúc|no thanks|no thank you|nothing else|no more help|no further assistance|nothing more|do not need anything|don't need anything|i'm good|im good|that's all|thats all|that is all|thank you|thanks|\bbye\b|\bgoodbye\b)/i;
 
+const EXPLICIT_FEEDBACK_RE =
+  /(mở\s*(?:bảng\s*)?đánh\s*giá|mo\s*(?:bang\s*)?danh\s*gia|(?:tôi|mình|anh|chị|em)?\s*(?:muốn|cần|xin)?\s*(?:đánh\s*giá|danh\s*gia|chấm\s*điểm|cham\s*diem|góp\s*ý|gop\s*y)|bảng\s*đánh\s*giá|bang\s*danh\s*gia|đánh\s*giá\s*(?:dịch\s*vụ|robot|rora|trải\s*nghiệm|khách\s*sạn)?|danh\s*gia\s*(?:dich\s*vu|robot|rora|trai\s*nghiem|khach\s*san)?|chấm\s*điểm\s*(?:dịch\s*vụ|robot|rora|sao)?|cham\s*diem\s*(?:dich\s*vu|robot|rora|sao)?|khảo\s*sát\s*(?:dịch\s*vụ|hài\s*lòng)?|khao\s*sat\s*(?:dich\s*vu|hai\s*long)?|open\s*(?:the\s*)?feedback|leave\s*(?:a\s*)?(?:feedback|review|rating)|give\s*(?:a\s*)?(?:feedback|review|rating)|rate\s*(?:the\s*|our\s*|your\s*)?(?:service|robot|experience|stay)?|\bfeedback\b|\bsurvey\b)/i;
+
 const EXPLICIT_NEW_INTENT_RE =
   /(ở đâu|o dau|mấy giờ|may gio|chỉ đường|chi duong|lối đi|loi di|hướng dẫn đường|bể bơi|hồ bơi|nhà hàng|phòng gym|\bspa\b|wifi|mật khẩu|mở menu|mở thực đơn|xem menu|xem thực đơn|\bmenu\b|gọi món|cho tôi đặt|muốn đặt|đặt món lên|đặt thêm|gọi đồ ăn|đặt xe|gọi xe|gọi taxi|đặt taxi|dọn phòng|khăn tắm|lấy giúp|lấy thêm|mang thêm|mang lên|sửa giúp|bị hỏng|bị hư|báo thức|giặt ủi|kiểm tra|tiến độ|trạng thái|gặp nhân viên|gọi nhân viên|video call|đặt bàn|(?:tôi|mình|anh|chị|em)\s*(?:cần|muốn)\s*(?:em\s*)?hỗ trợ\s*thêm|where is|what time|check status|order food|book taxi|call staff)/i;
 
@@ -42,7 +45,18 @@ const NON_COMPLETED_ACTIONS = new Set([
   'open_maintenance_menu',
   'open_bellman_menu',
   'show_facilities',
+  'show_feedback',
 ]);
+
+/**
+ * Returns true when the guest explicitly asks to open or submit a service rating / feedback form.
+ */
+export function isExplicitFeedbackRequest(query) {
+  const clean = String(query || '').normalize('NFC').trim();
+  if (!clean) return false;
+  if (EXPLICIT_NEW_INTENT_RE.test(clean)) return false;
+  return EXPLICIT_FEEDBACK_RE.test(clean);
+}
 
 /**
  * Returns true when guest speech declines further assistance or expresses thanks/farewell

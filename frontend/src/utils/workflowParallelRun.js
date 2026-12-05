@@ -3,7 +3,8 @@
  * backend streams its phase (ROBOT_RUN_STATUS) and this screen plays the other two lanes.
  */
 import { foldText, OUTCOME, resolveNextStepIndex } from './workflowFlow';
-import { isNoFurtherHelpOrThankYou } from './robotFeedbackFlow';
+import { isExplicitFeedbackRequest, isNoFurtherHelpOrThankYou } from './robotFeedbackFlow';
+import { isFeedbackWorkflowStep } from './workflowFeedback';
 
 export const RUN_STALE_MS = 25000;
 export const GUEST_PING_MS = 3000;
@@ -95,19 +96,25 @@ export function nextLaneAction({ phase, isRunning, lane, guestStarted, doneRepor
 }
 
 export function guestTalkEndIntent(text) {
+  if (isExplicitFeedbackRequest(text)) return 'feedback';
   if (!isNoFurtherHelpOrThankYou(text) || String(text).trim().endsWith('?')) return null;
   const heard = foldText(text).replace(/[.,!?:;]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (GOODBYE.test(heard)) return 'leave';
   const content = heard.replace(/^(?:da|vang|ok) /, '').replace(/ (?:a|nhe)$/, '');
   const intent = content.replace(LEADING_THANKS, '').replace(TRAILING_THANKS, '').replace(/ (?:a|nhe)$/, '');
-  return DONE.has(intent) || THANKS.has(content) ? 'done' : null;
+  if (DONE.has(intent) || THANKS.has(content)) return 'done';
+  // isNoFurtherHelpOrThankYou already rejected explicit new intents; route all remaining
+  // declining/farewell phrases through the workflow instead of leaking to backend fast-path.
+  return 'done';
 }
 
 export function guestTalkExit(steps, index, intent, completedRoomService) {
   const feedbackIndex = resolveNextStepIndex(steps, index);
   const forward = steps[feedbackIndex];
-  const feedback = forward?.type === 'FEEDBACK' ? forward : null;
-  const inviteFeedback = Boolean(feedback && (intent === 'done' || intent === 'leave') && completedRoomService);
+  const feedback = isFeedbackWorkflowStep(forward) ? forward : null;
+  const inviteFeedback = Boolean(
+    feedback && (intent === 'feedback' || ((intent === 'done' || intent === 'leave') && completedRoomService)),
+  );
   const outcome = { type: inviteFeedback ? OUTCOME.DONE : OUTCOME.SKIP_FEEDBACK };
   const closing = steps[inviteFeedback
     ? resolveNextStepIndex(steps, feedbackIndex)

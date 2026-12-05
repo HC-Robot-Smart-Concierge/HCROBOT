@@ -5,7 +5,7 @@ import { canAdvanceWorkflowStep, isAdGuestGreetingStep, isAdGuestRecommendationS
 import { linkFields, setLink } from '../workflowLinks';
 import { guestReturnStepId, guestTalkEndIntent, guestTalkExit } from '../workflowParallelRun';
 import { laneMembers } from '../workflowLanes';
-import { appendFollowUpQuestion } from '../robotFeedbackFlow';
+import { appendFollowUpQuestion, isExplicitFeedbackRequest } from '../robotFeedbackFlow';
 
 describe('Workflow execution settings', () => {
   it('asks if the guest needs anything else once after announcing a request', () => {
@@ -255,4 +255,24 @@ it('keeps standalone step links when there is no feedback to bypass', () => {
   expect(resolveNextStepIndex([talk, speech], 0, skip)).toBe(1);
   expect(resolveNextStepIndex([feedback, speech], 0, skip)).toBe(1);
   expect(resolveNextStepIndex([speech], 0)).toBe(-1);
+});
+
+it('routes explicit feedback requests and extended declining phrases cleanly inside workflows', () => {
+  expect(isExplicitFeedbackRequest('Cho tôi mở bảng đánh giá dịch vụ')).toBe(true);
+  expect(isExplicitFeedbackRequest('I want to leave feedback')).toBe(true);
+  expect(isExplicitFeedbackRequest('Chấm điểm robot')).toBe(true);
+  expect(isExplicitFeedbackRequest('Chỉ đường tới hồ bơi')).toBe(false);
+
+  expect(guestTalkEndIntent('Cảm ơn, cho tôi đánh giá dịch vụ')).toBe('feedback');
+  expect(guestTalkEndIntent('Không cần hỗ trợ nữa ạ')).toBe('done');
+  expect(guestTalkEndIntent('Hết rồi ạ')).toBe('done');
+  expect(guestTalkEndIntent('Cảm ơn Rora nhiều lắm')).toBe('done');
+  expect(guestTalkEndIntent('Cảm ơn, cho hỏi bể bơi ở đâu?')).toBeNull();
+
+  const talk = { step_id: 'talk', type: 'COMMUNICATE', params: { next_step_id: 'fb' } };
+  const fbShow = { step_id: 'fb', type: 'SHOW', params: { content_id: 'UI_RATING', next_step_id: 'END' } };
+  const exitExplicit = guestTalkExit([talk, fbShow], 0, 'feedback', false);
+  expect(exitExplicit.outcome.type).toBe(OUTCOME.DONE);
+  expect(exitExplicit.speech).toBe('invite');
+  expect(exitExplicit.wrapUpSteps).toEqual(['fb']);
 });

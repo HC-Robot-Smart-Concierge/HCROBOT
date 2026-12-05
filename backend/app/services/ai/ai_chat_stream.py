@@ -3,7 +3,6 @@
 import asyncio
 import json
 import logging
-import re
 from typing import AsyncGenerator
 
 from app.api.v1.endpoints.operations.room_service_helpers import execute_create_room_service_order
@@ -18,7 +17,7 @@ from app.services.ai.ai_ticket_service import (
     create_bell_voice_ticket,
     create_maintenance_voice_ticket,
 )
-from app.services.ai.concierge_graph import intent_router_node, retrieval_node, service_fsm_node
+from app.services.ai.concierge_graph import fast_path_node, intent_router_node, retrieval_node, service_fsm_node
 from app.services.ai.concierge_router_nodes import ensure_followup_question
 from app.services.ai.guest_information import guest_information_reply
 from app.services.ai.ollama_service import ollama_service
@@ -146,7 +145,11 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
         information = screen_guest_turn(request.prompt, sid, turn_name, turn_code)
         if information is None:
             session_manager.set_language(sid, turn_name)
-            information = await guest_information_reply(request, sid, turn_name, turn_code)
+            pending_before_info = session_manager.get_pending_intent(sid)
+            if pending_before_info:
+                session_manager.get_session(sid).pop("sightseeing_taxi_offer", None)
+            else:
+                information = await guest_information_reply(request, sid, turn_name, turn_code)
         if information:
             yield f"data: {json.dumps({'event': 'token', 'token': information.response}, ensure_ascii=False)}\n\n"
             result = information.model_dump(mode="json", exclude_none=True)
@@ -175,42 +178,39 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
         else:
             current_room = None
 
-        # 1. KIỂM TRA HARNESS: MEGA FAST-PATH (< 1ms)
-        # Bỏ qua Fast-Path tĩnh nếu câu hỏi mang tính yêu cầu dịch vụ / đồ dùng buồng phòng
-        prompt_l = request.prompt.lower()
-        is_action_svc = bool(re.search(
-            r'(cho (tôi|mình|em)|xin|lấy|mang|đem|gửi|thêm|mượn|cần|muốn|đặt|cài|hẹn|gọi|yêu cầu|order|bring|send|give me|need|set|schedule)\b',
-            prompt_l,
-            re.IGNORECASE
-        )) and any(k in prompt_l for k in [
-            "khăn", "khan", "gối", "chăn", "nệm", "dép", "bàn chải", "dầu gội", "sữa tắm",
-            "massage", "giặt ủi", "dọn phòng", "món", "cơm", "nước", "đồ ăn",
-            "báo thức", "bao thuc", "gọi dậy", "goi day", "wake up", "wake-up", "wakeup",
-        ])
-        fast_hit = None if is_action_svc else ollama_service.check_fast_path_full(request.prompt, request.language)
-        if fast_hit and current_room and not session_manager.is_room_authenticated(sid, current_room):
-            fast_act_check = fast_hit[3] if len(fast_hit) > 3 else None
-            fast_payload_check = fast_hit[4] if len(fast_hit) > 4 else None
-            fast_menu_check = fast_payload_check.get("trigger_menu") if isinstance(fast_payload_check, dict) else None
-            if (
-                fast_act_check in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
-                or fast_menu_check in ("food_menu", "room_service", "maintenance", "bellman")
-            ):
-                fast_hit = None
-        if fast_hit:
-            reply, _lang_name, lang_code, act_type, act_payload = fast_hit
+        # 1. KIỂM TRA HARNESS: UNIFIED FAST-PATH (< 1ms, dùng chung fast_path_node với /chat)
+        fast_state = await fast_path_node({
+            "session_id": sid,
+            "prompt": request.prompt,
+            "rag_context": request.rag_context,
+            "language": request.language,
+            "lang_name": turn_name,
+            "lang_code": turn_code,
+            "room_number": current_room,
+            "is_room_authenticated": bool(current_room and session_manager.is_room_authenticated(sid, current_room)),
+        })
+        if fast_state.get("fast_path_hit"):
+            reply = fast_state.get("response", "")
+            lang_code = fast_state.get("lang_code", turn_code)
+            act_type = fast_state.get("action") or "fast_path"
+            trigger_menu_val = fast_state.get("trigger_menu")
+            is_vc = bool(fast_state.get("trigger_video_call") or act_type in ("trigger_video_call", "call_reception"))
             reply = ensure_followup_question(
                 reply,
-                action=act_type or "fast_path",
+                action=act_type,
                 lang_code=lang_code,
-                trigger_menu=act_payload.get("trigger_menu") if isinstance(act_payload, dict) else None,
-                trigger_video_call=act_type in ("trigger_video_call", "call_reception"),
+                trigger_menu=trigger_menu_val,
+                trigger_video_call=is_vc,
             )
-            dest_key = act_payload.get("destination_key") if isinstance(act_payload, dict) else None
-            eye_expr = act_payload.get("eye_expression") if isinstance(act_payload, dict) else None
-            if not dest_key and act_type != "none":
+            dest_key = fast_state.get("destination_key")
+            eye_expr = fast_state.get("eye_expression")
+            if (
+                not dest_key
+                and act_type not in ("none", "show_feedback", "open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
+                and not trigger_menu_val
+            ):
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
-            logger.info(f"[AIChatStream Fast-Path] Trả lời tức thì <1ms cho: '{request.prompt[:30]}' (dest: {dest_key})")
+            logger.info(f"[AIChatStream Fast-Path] Trả lời tức thì <1ms cho: '{request.prompt[:30]}' (action: {act_type}, dest: {dest_key})")
 
             words = reply.split(" ")
             for i, w in enumerate(words):
@@ -219,11 +219,11 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 await asyncio.sleep(0.008)
 
             session_manager.add_turn(sid, "user", request.prompt, language=lang_code)
-            session_manager.add_turn(sid, "assistant", reply, language=lang_code, intent_action=act_type or "fast_path")
+            session_manager.add_turn(sid, "assistant", reply, language=lang_code, intent_action=act_type)
             suggested = get_dynamic_suggested_prompts(
                 prompt=request.prompt,
                 reply=reply,
-                action=act_type or "fast_path",
+                action=act_type,
                 destination_key=dest_key,
                 lang_code=lang_code,
                 age_group=request.age_group,
@@ -245,9 +245,13 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "full_text": reply,
                 "lang_code": lang_code,
                 "room_number": verified_room if is_valid_hotel_room(verified_room) else None,
-                "action": act_type or "fast_path",
+                "target_room_number": fast_state.get("target_room_number"),
+                "action": act_type,
                 "destination_key": dest_key,
                 "eye_expression": eye_expr,
+                "trigger_menu": trigger_menu_val,
+                "trigger_video_call": is_vc,
+                "advertisement": fast_state.get("advertisement"),
                 "suggested_prompts": suggested,
                 "audio_base64": audio_b64,
                 "mime_type": mime_type or "audio/mp3",
@@ -368,7 +372,11 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
         rag_context = request.rag_context
         if category == "faq" and not rag_context and len(request.prompt.strip()) > 3:
             try:
-                retrieval_res = await retrieval_node({"prompt": request.prompt})
+                retrieval_res = await retrieval_node({
+                    "prompt": request.prompt,
+                    "lang_code": turn_code,
+                    "language": turn_name,
+                })
                 rag_context = retrieval_res.get("rag_context", "")
             except Exception as ex_rag:
                 logger.warning(f"[AIChatStream] Retrieval error: {ex_rag}")
@@ -384,6 +392,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             stored_room_number=current_room,
             age_group=request.age_group,
             gender=request.gender,
+            allow_fast_path=False,
         ):
             full_text += token
             yield f"data: {json.dumps({'event': 'token', 'token': token}, ensure_ascii=False)}\n\n"

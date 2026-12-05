@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { guestRequestPhase, submitSystemWorkflowRequest } from '../utils/workflowGuestRequest';
 import { isFeedbackWorkflowStep, submitWorkflowFeedback } from '../utils/workflowFeedback';
+import { guestTalkEndIntent } from '../utils/workflowParallelRun';
 import { chargingFarewell, feedbackSpeech, isGuestConversationStep, recommendationSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../utils/workflowSpeech';
 import {
   OUTCOME,
@@ -249,22 +250,18 @@ export function useWorkflowRunner({
     if (guestRequestPhase(activeWorkflow.id, activeStep)) return;
     if (isExternalTalkStep(activeWorkflow, activeStep)) return;
 
-    const lowerTranscript = transcript.toLowerCase();
-
     // Trong bước COMMUNICATE: Khách nói -> Reset Silence Timer về 30s
     if (activeStep.type === 'COMMUNICATE') {
       const timeoutSec = activeStep.params?.silence_timeout_sec || activeStep.params?.timeout || 30;
       setSilenceRemaining(timeoutSec);
 
-      // Nếu khách nói lời chào tạm biệt / kết thúc -> chuyển bước tiếp theo ngay
-      const farewellKeywords = ['tạm biệt', 'tam biet', 'cảm ơn', 'cam on', 'xong rồi', 'xong roi', 'hết rồi', 'het roi', 'không cần nữa', 'khong can nua', 'bye', 'thank you', 'thanks'];
-      const hasFarewell = farewellKeywords.some((kw) => lowerTranscript.includes(kw));
-
-      if (hasFarewell) {
+      // Dùng chung logic nhận diện kết thúc / yêu cầu đánh giá với luồng hội thoại AI
+      const endIntent = guestTalkEndIntent(transcript);
+      if (endIntent) {
         if (speechEndDebounceRef.current) clearTimeout(speechEndDebounceRef.current);
         speechEndDebounceRef.current = setTimeout(() => {
           nextStep();
-        }, 1500);
+        }, 1200);
       }
     } else if (activeStep.type === 'CHOICE') {
       // Khách nói tên lựa chọn -> rẽ nhánh; nói hủy -> nhánh hủy

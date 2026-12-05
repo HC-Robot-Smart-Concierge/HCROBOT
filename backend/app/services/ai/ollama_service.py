@@ -151,6 +151,7 @@ class OllamaService:
         stored_room_number: Optional[str] = None,
         age_group: Optional[str] = None,
         gender: Optional[str] = None,
+        allow_fast_path: bool = True,
     ):
         """Async generator streaming tokens across Groq -> Gemini -> Ollama -> Offline fallback."""
         if check_prompt_injection(prompt):
@@ -158,7 +159,11 @@ class OllamaService:
             yield get_rejection_reply(lang_code)
             return
 
-        fast_hit = None if (rag_context and rag_context.strip()) else self.check_fast_path(prompt, language)
+        fast_hit = (
+            self.check_fast_path(prompt, language)
+            if allow_fast_path and not (rag_context and rag_context.strip())
+            else None
+        )
         if fast_hit:
             yield fast_hit[0]
             return
@@ -250,6 +255,7 @@ class OllamaService:
         stored_room_number: Optional[str] = None,
         age_group: Optional[str] = None,
         gender: Optional[str] = None,
+        allow_fast_path: bool = True,
     ) -> Tuple[str, str, str]:
         """Generate a synchronous reply across Groq -> Gemini -> Ollama -> Offline fallback."""
         if check_prompt_injection(prompt):
@@ -257,7 +263,11 @@ class OllamaService:
             lang_name = "English" if lang_code == "en-US" else "Tiếng Việt"
             return get_rejection_reply(lang_code), lang_name, lang_code
 
-        fast_hit = None if (rag_context and rag_context.strip()) else self.check_fast_path(prompt, language)
+        fast_hit = (
+            self.check_fast_path(prompt, language)
+            if allow_fast_path and not (rag_context and rag_context.strip())
+            else None
+        )
         if fast_hit:
             return fast_hit
 

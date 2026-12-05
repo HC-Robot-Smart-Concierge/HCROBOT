@@ -122,6 +122,10 @@ def check_fast_path_full(
         logger.info(f"[OllamaService Fast-Path Bypass] Nearby exploration query detected, delegating to RAG: '{prompt[:40]}'")
         return None
 
+    custom_scenario_hit = scenario_service.match_fast_path(prompt, lang_code, custom_only=True)
+    if custom_scenario_hit:
+        return custom_scenario_hit
+
     facility_ad_hit = match_facility_ads_fast_path(prompt, lang_code)
     if facility_ad_hit:
         return facility_ad_hit

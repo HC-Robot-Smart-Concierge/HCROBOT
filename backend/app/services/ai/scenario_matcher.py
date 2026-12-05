@@ -59,6 +59,10 @@ _TIME_GREETING_RE = re.compile(
     r"^(xin chào|chào bạn|chào em|hello|hi|good morning|good afternoon|good evening)[\?\.\!\s]*$",
     re.IGNORECASE,
 )
+_FEEDBACK_INTENT_RE = re.compile(
+    r"(đánh\s*giá|danh\s*gia|chấm\s*điểm|cham\s*diem|góp\s*ý|gop\s*y|khảo\s*sát|khao\s*sat|\bfeedback\b|\bsurvey\b|\brate\b|\brating\b)",
+    re.IGNORECASE,
+)
 _AMBIGUOUS_FOOD_TRIGGERS = {"ăn", "an", "uống", "uong"}
 
 _NON_BEDROOM_FACILITIES = [
@@ -105,6 +109,16 @@ def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
 
     scn_id = scn.get("id")
     action_type = scn.get("action_type")
+    # Never let high-priority thanks/farewell keyword scenarios hijack multi-intent questions,
+    # service orders, wayfinding, or explicit feedback requests (e.g. "Cảm ơn, hồ bơi ở đâu?").
+    if scn_id in ("scn-thanks", "scn-farewell") and (
+        _FAQ_INQUIRY_RE.search(normalized)
+        or _EXPLICIT_NAV_RE.search(normalized)
+        or _FEEDBACK_INTENT_RE.search(normalized)
+        or ORDER_OR_SERVICE_EXCLUSION_REGEX.search(normalized)
+        or is_physical
+    ):
+        return True
     if scn_id == "scn-restroom-ground" and _FLOOR2_QUERY_RE.search(normalized):
         return True
     if (action_type == "book_taxi" or scn_id == "scn-airport-shuttle") and _TAXI_STATUS_RE.search(normalized):

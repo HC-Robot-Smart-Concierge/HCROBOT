@@ -16,8 +16,10 @@ CANCEL_SETTLE_SEC = 1.0
 # A DONE written for the previous hold is cleared by the backend within about a second.
 IGNORE_DONE_SEC = 2.0
 FACE_MAX_GAP_SEC = 1.0
-# Departure delay after closing a session or losing sight without a screen renewal.
+# Departure delay after guest explicitly finishes a session.
 FACE_LEAVE_SEC = 10.0
+# Wait 5 minutes (300s) with no detected face before resuming vehicle movement.
+NO_FACE_LEAVE_SEC = 300.0
 ESCORT_ARRIVAL_SEC = 5.0
 
 
@@ -198,8 +200,8 @@ class GuestHoldMixin:
         While the screen renews the hold, the absence of a face cannot release it.
         Camera and timeout checks are fallbacks when there is no live screen renewal.
         """
-        limit = self.parallel.get('max_hold_sec', 600)
-        idle = self.parallel.get('no_interaction_sec', 20)
+        limit = max(self.parallel.get('max_hold_sec', 600), int(NO_FACE_LEAVE_SEC))
+        idle = max(self.parallel.get('no_interaction_sec', 300), int(NO_FACE_LEAVE_SEC))
         hold_id = uuid4().hex if route_step is not None else None
         self.emit('GUEST_HOLD', cause, escort_hold_id=hold_id)
         started = time.monotonic()
@@ -230,8 +232,8 @@ class GuestHoldMixin:
                 return f'Hết thời gian giữ tối đa {limit} giây'
             vision_live = self.last_vision_at is not None and now - self.last_vision_at <= 2 * FACE_MAX_GAP_SEC
             if face_seen and vision_live:
-                if now - self.last_face_at >= FACE_LEAVE_SEC:
-                    return f'{FACE_LEAVE_SEC:.0f} giây không còn thấy khuôn mặt'
+                if now - self.last_face_at >= NO_FACE_LEAVE_SEC:
+                    return f'{NO_FACE_LEAVE_SEC:.0f} giây không còn thấy khuôn mặt'
                 continue
             if wall_now >= first_deadline:
                 return f'Hết {idle} giây không tương tác'

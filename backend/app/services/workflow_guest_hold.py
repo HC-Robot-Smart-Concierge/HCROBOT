@@ -70,7 +70,7 @@ def status_payload(run, item):
         "workflow_id": run.workflow_id, "workflow_name": run.name, "status": run.status,
         "phase": item.get("phase") or "MOVING", "step_title": item.get("step_title"),
         "step_index": run.current_step_index, "total_steps": run.total_steps,
-        "parallel": bool(parallel), "no_interaction_sec": parallel.get("no_interaction_sec", 20),
+        "parallel": bool(parallel), "no_interaction_sec": parallel.get("no_interaction_sec", 300),
         "battery_branch": bool(item.get("battery_branch")),
         "battery_branch_triggered": bool(item.get("battery_branch_triggered")),
         "battery_custom": bool(item.get("battery_custom")),

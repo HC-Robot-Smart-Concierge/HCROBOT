@@ -417,7 +417,7 @@ class WorkflowRuntime:
             if not step_id or step_id != self.active_guest_step(item) or item.get('cancel_requested'):
                 return {'accepted': False, 'run_id': run_id}
         accepted = apply_guest_report(item['guest'], item.get('phase'), state, idle_ms,
-                                      item['parallel'].get('no_interaction_sec', 20), time.time())
+                                      max(item['parallel'].get('no_interaction_sec', 300), 300), time.time())
         if accepted:
             if state == 'REQUEST':
                 item['guest'].update(request_source=source, request_step_id=step_id)

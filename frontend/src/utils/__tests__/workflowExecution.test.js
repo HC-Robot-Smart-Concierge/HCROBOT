@@ -331,3 +331,32 @@ it('triggers due SCREEN scheduled workflows once per minute in the configured ti
   consumed.add(first.slot);
   expect(findDueScreenWorkflow([robotWf, inactiveWf, screenWf], sundayNoonIct, consumed)).toBeNull();
 });
+
+it('auto-wires COMMUNICATE directly to FOLLOW_ROUTE without creating an escort node', () => {
+  const route = { step_id: 'route', type: 'FOLLOW_ROUTE', params: {} };
+  const talk = { step_id: 'talk', type: 'COMMUNICATE', params: {} };
+  const graph = workflowToGraph({ steps: [route, talk] });
+
+  expect(graph.nodes.some((n) => n.type === 'escort')).toBe(false);
+  expect(graph.edges).toContainEqual(expect.objectContaining({
+    source: 'talk',
+    target: 'route',
+    label: 'Sau khi dẫn đường quay lại tuyến',
+    deletable: false,
+    data: expect.objectContaining({ lane: 'guest', escort: true }),
+  }));
+
+  // Parallel workflow also links COMMUNICATE directly to FOLLOW_ROUTE without an escort node.
+  const createStep = (type, { title }) => ({ type, title, step_id: type, params: {} });
+  const parallelGraph = workflowToGraph(enableParallel({ steps: [route] }, createStep));
+  expect(parallelGraph.nodes.some((n) => n.type === 'escort')).toBe(false);
+  expect(parallelGraph.edges).toContainEqual(expect.objectContaining({
+    source: 'COMMUNICATE',
+    target: 'route',
+    label: 'Sau khi dẫn đường quay lại tuyến',
+  }));
+
+  // No escort wire when FOLLOW_ROUTE is absent.
+  const talkOnlyGraph = workflowToGraph({ steps: [talk] });
+  expect(talkOnlyGraph.edges.some((e) => e.data?.escort)).toBe(false);
+});

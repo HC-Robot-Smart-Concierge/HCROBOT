@@ -6,6 +6,7 @@ import {
 
 const NEW_HOLD = Object.freeze({ started: false, done: false });
 const CAMERA_SAMPLE_MAX_AGE_MS = 3000;
+export const MIN_NO_FACE_HOLD_SEC = 300;
 
 /**
  * Plays the screen lane and guest branch of a parallel run through the normal workflow runner.
@@ -23,6 +24,7 @@ export function useParallelWorkflowRun({
   const previousRef = useRef({ phase: null, runId: null });
   const cameraSampleRef = useRef(null);
   const cameraVisitRef = useRef(null);
+  const lastFaceSeenAtRef = useRef(0);
 
   const current = activeParallelRun(run, now);
   const phase = current?.phase || null;
@@ -48,7 +50,11 @@ export function useParallelWorkflowRun({
   }, []);
 
   const updatePiGuest = useCallback((runId, { present, status }) => {
-    cameraSampleRef.current = status === 'ready' && runId ? { runId, present, at: Date.now() } : null;
+    const at = Date.now();
+    cameraSampleRef.current = status === 'ready' && runId ? { runId, present, at } : null;
+    if (status === 'ready' && runId && present) {
+      lastFaceSeenAtRef.current = at;
+    }
   }, []);
 
   useEffect(() => {
@@ -60,7 +66,10 @@ export function useParallelWorkflowRun({
       cameraVisitRef.current = runId ? { runId, sent: false, requesting: false, cooldownUntil: 0 } : null;
       if (runId) latest.current.onEnterPatrol?.();
     }
-    if (phase === 'GUEST_HOLD' && cameraVisitRef.current) cameraVisitRef.current.sent = true;
+    if (phase === 'GUEST_HOLD' && cameraVisitRef.current) {
+      cameraVisitRef.current.sent = true;
+      lastFaceSeenAtRef.current = Date.now();
+    }
     if (previous.phase === 'GUEST_HOLD' && phase !== 'GUEST_HOLD') {
       holdRef.current = { ...NEW_HOLD };
       if (cameraVisitRef.current && current) {
@@ -126,14 +135,25 @@ export function useParallelWorkflowRun({
       // Re-render only when the status goes stale, not on every tick of this large page.
       if (activeParallelRun(state.run, at)) checkPiGuest(state, at);
       else if (state.current) setNow(at);
-      if (state.phase === 'GUEST_HOLD' && state.lane === 'guest' && !holdRef.current.done && at - lastPing >= GUEST_PING_MS) {
+      if (state.phase === 'GUEST_HOLD' && (state.lane === 'guest' || state.busy) && !holdRef.current.done && at - lastPing >= GUEST_PING_MS) {
         lastPing = at;
-        // Keep the vehicle paused through closing speech and any remaining guest steps.
+        // Keep the vehicle paused through closing speech, active calls/modals, and remaining guest steps.
         reportGuest('ENGAGED', 0, state.current.robot_id, { run_id: state.current.run_id }).catch(() => {});
       }
-      const idleMs = state.isTalking && !state.busy ? Math.max(0, at - (lastInteractionRef?.current || at)) : 0;
-      const limitMs = (state.current?.no_interaction_sec ?? 20) * 1000;
-      if (state.isTalking && idleMs >= limitMs) state.onIdleTalk?.();
+      // Keep the interaction clock fresh while any call, modal, speech, escort, or visible guest face is active.
+      const faceVisible = Boolean(
+        cameraSampleRef.current &&
+        cameraSampleRef.current.runId === state.current?.run_id &&
+        cameraSampleRef.current.present &&
+        at - cameraSampleRef.current.at <= CAMERA_SAMPLE_MAX_AGE_MS
+      );
+      if (state.isTalking && (state.busy || faceVisible) && lastInteractionRef) {
+        lastInteractionRef.current = at;
+      }
+      const lastSeenOrActiveAt = Math.max(lastInteractionRef?.current || 0, lastFaceSeenAtRef.current || 0) || at;
+      const idleMs = state.isTalking && !state.busy && !faceVisible ? Math.max(0, at - lastSeenOrActiveAt) : 0;
+      const limitMs = Math.max(MIN_NO_FACE_HOLD_SEC, state.current?.no_interaction_sec ?? MIN_NO_FACE_HOLD_SEC) * 1000;
+      if (state.isTalking && !state.busy && !faceVisible && idleMs >= limitMs) state.onIdleTalk?.();
     }, 1000);
     return () => clearInterval(timer);
   }, [hasRun, lastInteractionRef]);

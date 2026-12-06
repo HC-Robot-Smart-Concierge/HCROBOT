@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Background, BaseEdge, Controls, MarkerType, MiniMap, ReactFlow, applyEdgeChanges, applyNodeChanges, getSmoothStepPath } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  BATTERY, ESCORT, GUEST_EVENT, setBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
+  BATTERY, GUEST_EVENT, setBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
 } from '../../../../../utils/workflowGraph';
 import { LANE_TYPES, laneIssues, parallelOf, runsForever } from '../../../../../utils/workflowLanes';
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
@@ -80,7 +80,7 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       ...edge, label: edge.sourceHandle === 'timeout' ? rc('Timeout')
         : edge.sourceHandle === 'cancel' ? rc('Cancel')
           : edge.data?.escort && language === 'English'
-            ? (edge.target === ESCORT ? 'Guest confirms' : 'Resume interrupted route') : edge.label,
+            ? 'After guiding, return to route' : edge.label,
     }));
     return { nodes: decorated, edges: localizedEdges };
   }, [workflow, routes, robotMode, guestDemo, readOnly, onChange, onSelect, rc, language]);
@@ -96,11 +96,6 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     return () => cancelAnimationFrame(frame);
   }, [graph, selectedId]);
   const liveNodes = useMemo(() => nodes.map((node) => {
-    if (node.type === 'escort') {
-      const activity = node.data.conversationIds.flatMap((id) => liveSteps?.[id] || [])
-        .find((report) => report.source === 'kiosk')?.activity;
-      return { ...node, data: { ...node.data, activity } };
-    }
     const live = liveSteps?.[node.id];
     return node.type === 'step' && live ? { ...node, data: { ...node.data, live } } : node;
   }), [nodes, liveSteps]);

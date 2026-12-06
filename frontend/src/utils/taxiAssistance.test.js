@@ -3,8 +3,6 @@ import { buildTaxiBookingPayload } from './taxiAssistance';
 import {
   getTaxiCloseFollowUpMessage,
   isConciergeVoiceIntent,
-  isDismissVoiceIntent,
-  isExplicitEndConversationIntent,
   isSelfBookingVoiceIntent,
 } from '../components/robot/RobotTaxiModal';
 
@@ -23,7 +21,7 @@ describe('taxi assistance from a sightseeing recommendation', () => {
   });
 });
 
-describe('taxi option voice intents and self-booking dismiss behavior', () => {
+describe('taxi option voice intents and self-booking close follow-up', () => {
   it.each([
     'phương án 1',
     'lựa chọn 1',
@@ -46,14 +44,12 @@ describe('taxi option voice intents and self-booking dismiss behavior', () => {
     expect(isSelfBookingVoiceIntent(phrase)).toBe(false);
   });
 
-  it('dismisses self-booking hotline on plain thank-you and asks follow-up instead of ending immediately', () => {
-    expect(isDismissVoiceIntent('cảm ơn')).toBe(true);
-    expect(isExplicitEndConversationIntent('cảm ơn')).toBe(false);
-    expect(getTaxiCloseFollowUpMessage({ justBooked: false, closeReason: 'voice_dismiss', isEn: false }))
-      .toContain('hỗ trợ gì thêm không');
-  });
-
-  it('treats explicit no-further-help phrases as ending the conversation', () => {
-    expect(isExplicitEndConversationIntent('cảm ơn, không cần hỗ trợ gì thêm')).toBe(true);
+  it('asks follow-up when self-booking closes via X, Close button, or 45s auto-close', () => {
+    expect(getTaxiCloseFollowUpMessage({ justBooked: false, closeReason: 'auto', isEn: false }))
+      .toBe('Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?');
+    expect(getTaxiCloseFollowUpMessage({ justBooked: false, closeReason: 'self_booking_manual', isEn: false }))
+      .toBe('Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?');
+    expect(getTaxiCloseFollowUpMessage({ justBooked: false, closeReason: 'manual', isEn: false }))
+      .toBeNull();
   });
 });

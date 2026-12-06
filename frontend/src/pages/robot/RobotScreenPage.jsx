@@ -19,7 +19,6 @@ import {
   isSelfBookingVoiceIntent,
   isConciergeVoiceIntent,
   isDismissVoiceIntent,
-  isExplicitEndConversationIntent,
 } from '../../components/robot/RobotTaxiModal';
 import {
   assistanceReplyIntent,
@@ -249,17 +248,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const hasSpokenTaxiPromptRef = useRef(false);
 
   const [taxiModalInitialMode, setTaxiModalInitialMode] = useState('self_booking');
-  const [taxiModalMode, setTaxiModalModeState] = useState('self_booking');
-  const taxiModalModeRef = useRef('self_booking');
-  const setTaxiModalMode = useCallback((mode) => {
-    taxiModalModeRef.current = mode;
-    setTaxiModalModeState(mode);
-  }, []);
-  const isTaxiSelfBookingOpen = Boolean(isTaxiModalOpen && taxiModalMode === 'self_booking');
-  const isTaxiVoiceDismissActive = useCallback(
-    () => Boolean(isTaxiModalOpenRef.current && taxiModalModeRef.current === 'self_booking'),
-    []
-  );
   const taxiRequestContextRef = useRef('');
   const taxiDestinationRef = useRef(null);
   const taxiOfferExpiresAtRef = useRef(0);
@@ -1995,7 +1983,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (!isSpeechActiveRef.current) {
       try { if (prime) prime(); } catch (e) { }
     }
-    if (requestPhase || isVideoCallOpenRef.current || isPinModalOpenRef.current || activeMenuTypeRef.current || (isTaxiModalOpenRef.current && !isTaxiVoiceDismissActive()) || isFeedbackModalOpenRef.current || isFeedbackPendingRef.current) return;
+    if (requestPhase || isVideoCallOpenRef.current || isPinModalOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isFeedbackModalOpenRef.current || isFeedbackPendingRef.current) return;
     // Pin yếu: khách đang trò chuyện được nói tiếp; không mở phiên mới, và dưới 10% thì không nghe nữa
     if (batteryGuard.mode === BATTERY_MODE.CRITICAL || (!batteryGuard.canStartGuestSession && currentState === 'RT-01')) {
       if (!isSilent) announceLowBattery();
@@ -2035,13 +2023,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   };
   handleStartTalkRef.current = handleStartTalk;
 
-  // Đảm bảo sau khi Robot giới thiệu 2 phương án đặt xe, hỏi số phòng, hoặc mở danh bạ tự gọi taxi thì tự động bật lắng nghe
+  // Đảm bảo sau khi Robot giới thiệu 2 phương án đặt xe hoặc hỏi số phòng mà Robot không nói thì tự động bật lắng nghe
   useEffect(() => {
-    const shouldAutoListenForTaxi =
-      taxiFlowStage === 'asking_room' ||
-      taxiFlowStage === 'choosing_option' ||
-      isTaxiSelfBookingOpen;
-    if (shouldAutoListenForTaxi) {
+    if (taxiFlowStage === 'asking_room' || taxiFlowStage === 'choosing_option') {
       if (isSpeaking || isSpeechActive) {
         hasSpokenTaxiPromptRef.current = true;
       } else if (
@@ -2049,18 +2033,16 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         !isListening &&
         !isProcessing &&
         !isPinModalOpen &&
-        (!isTaxiModalOpen || isTaxiSelfBookingOpen)
+        !isTaxiModalOpen
       ) {
         const timer = setTimeout(() => {
           if (
-            (taxiFlowStageRef.current === 'asking_room' ||
-              taxiFlowStageRef.current === 'choosing_option' ||
-              isTaxiVoiceDismissActive()) &&
+            (taxiFlowStageRef.current === 'asking_room' || taxiFlowStageRef.current === 'choosing_option') &&
             !isSpeakingRef.current &&
             !isSpeechActiveRef.current &&
             !isProcessingRef.current &&
             !isPinModalOpenRef.current &&
-            (!isTaxiModalOpenRef.current || isTaxiVoiceDismissActive())
+            !isTaxiModalOpenRef.current
           ) {
             hasSpokenTaxiPromptRef.current = false;
             handleStartTalkRef.current?.({ silent: true });
@@ -2071,15 +2053,15 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     } else {
       hasSpokenTaxiPromptRef.current = false;
     }
-  }, [isSpeaking, isSpeechActive, taxiFlowStage, isListening, isProcessing, isPinModalOpen, isTaxiModalOpen, isTaxiSelfBookingOpen, isTaxiVoiceDismissActive]);
+  }, [isSpeaking, isSpeechActive, taxiFlowStage, isListening, isProcessing, isPinModalOpen, isTaxiModalOpen]);
 
-  // Tắt micro ngay khi mở menu dịch vụ (chọn tay), trừ màn hình danh bạ tổng đài taxi Phương án 1 (cho phép nói "cảm ơn" để tắt bảng)
+  // Tắt micro ngay khi mở bất kỳ menu dịch vụ, modal đặt taxi hoặc bảng đánh giá nào (chỉ chọn tay / tự tắt)
   useEffect(() => {
-    if (activeMenuType || (isTaxiModalOpen && !isTaxiSelfBookingOpen) || isFeedbackModalOpen) {
+    if (activeMenuType || isTaxiModalOpen || isFeedbackModalOpen) {
       stopListening();
       resetTranscript();
     }
-  }, [activeMenuType, isTaxiModalOpen, isTaxiSelfBookingOpen, isFeedbackModalOpen, stopListening, resetTranscript]);
+  }, [activeMenuType, isTaxiModalOpen, isFeedbackModalOpen, stopListening, resetTranscript]);
 
   const handleCloseTaxiModal = useCallback((closeReason = 'manual', conversationEnded = false) => {
     const justBooked = taxiCompletedRef.current;
@@ -2132,7 +2114,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     stopListening();
     resetTranscript();
     setTaxiModalInitialMode('self_booking');
-    setTaxiModalMode('self_booking');
     setIsTaxiModalOpen(true);
     isTaxiModalOpenRef.current = true;
     setIsFoodMenuOpen(false);
@@ -2140,10 +2121,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const isEn = languageRef.current === 'English';
     const msg = getTaxiSelfBookingAnnouncement(isEn);
     setAiResponseText('');
-    speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
-      setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
-    });
-  }, [speak, setTaxiFlowStage, setTaxiModalMode, stopListening, resetTranscript, authenticatedRoom, markRoomServiceCompleted]);
+    speak(msg, isEn ? 'en-US' : 'vi-VN');
+  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, authenticatedRoom, markRoomServiceCompleted]);
 
   const handleSelectTaxiConciergeBooking = useCallback((reply = '') => {
     setTaxiInitialRequest([taxiRequestContextRef.current, typeof reply === 'string' ? reply : ''].filter(Boolean).join('\n'));
@@ -2155,12 +2134,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setAiResponseText('');
     setCurrentState('RT-02');
     setTaxiModalInitialMode('concierge_booking');
-    setTaxiModalMode('concierge_booking');
     setIsTaxiModalOpen(true);
     isTaxiModalOpenRef.current = true;
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
-  }, [setTaxiFlowStage, setTaxiModalMode, stopListening, resetTranscript]);
+  }, [setTaxiFlowStage, stopListening, resetTranscript]);
 
   const handleCancelTaxiFlow = useCallback(() => {
     setTaxiFlowStage(null);
@@ -2353,9 +2331,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     recordConversationActivity(null);
 
-    // Bỏ qua giọng nói nếu đang mở menu dịch vụ (chỉ chọn tay) hoặc bảng đánh giá;
-    // riêng màn hình danh bạ tổng đài taxi Phương án 1 vẫn nghe lệnh "cảm ơn" / "đóng" để tắt bảng.
-    if (activeMenuTypeRef.current || (isTaxiModalOpenRef.current && !isTaxiVoiceDismissActive()) || isFeedbackModalOpenRef.current) {
+    // Bỏ qua giọng nói nếu đang mở menu dịch vụ, bảng đặt xe taxi hoặc bảng đánh giá (chỉ chọn tay / tự tắt)
+    if (activeMenuTypeRef.current || isTaxiModalOpenRef.current || isFeedbackModalOpenRef.current) {
       stopListening();
       resetTranscript();
       isProcessingRef.current = false;
@@ -2364,7 +2341,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
 
     // These handlers consume speech locally, without sending it to the chat API.
-    const needsInputCheck = taxiFlowStageRef.current || isTaxiVoiceDismissActive() || isUnhappyAssistanceOpen || isWorkflowGuestTalking;
+    const needsInputCheck = taxiFlowStageRef.current || isUnhappyAssistanceOpen || isWorkflowGuestTalking;
     if (needsInputCheck) {
       const checkId = ++activeChatRequestIdRef.current;
       isProcessingRef.current = true;
@@ -2419,25 +2396,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (isPinModalOpenRef.current && isTaxiAction(pinModalAction)) {
       stopListening();
       resetTranscript();
-      return;
-    }
-
-    if (isTaxiVoiceDismissActive()) {
-      stopListening();
-      resetTranscript();
-      const explicitEnd = isExplicitEndConversationIntent(query);
-      const isDismiss = isDismissVoiceIntent(query) || isNoFurtherHelpOrThankYou(query);
-      if (explicitEnd || isDismiss) {
-        handleCloseTaxiModal('voice_dismiss', explicitEnd);
-      } else {
-        setTimeout(() => {
-          if (isTaxiVoiceDismissActive() && !isSpeakingRef.current && !isSpeechActiveRef.current) {
-            handleStartTalkRef.current?.({ silent: true });
-          }
-        }, 250);
-      }
-      isProcessingRef.current = false;
-      setIsProcessing(false);
       return;
     }
 
@@ -5630,7 +5588,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         destination={taxiDestinationRef.current}
         language={language}
         activeRoomNumber={authenticatedRoom}
-        onModeChange={setTaxiModalMode}
         speak={speak}
         onSuccess={() => {
           taxiCompletedRef.current = true;

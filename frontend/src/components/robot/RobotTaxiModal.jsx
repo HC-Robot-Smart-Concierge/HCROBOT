@@ -101,7 +101,7 @@ export function getTaxiCloseFollowUpMessage({ justBooked = false, closeReason = 
       ? 'You are welcome! Would you like any further assistance?'
       : 'Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?';
   }
-  if (closeReason === 'auto') {
+  if (closeReason === 'auto' || closeReason === 'self_booking_manual') {
     return isEn
       ? 'Would you like any further assistance?'
       : 'Dạ vâng, quý khách có cần em hỗ trợ gì thêm không ạ?';
@@ -156,7 +156,7 @@ export function isEditVoiceIntent(transcript) {
 export const RobotTaxiModal = ({
   isOpen, onClose, activeRoomNumber = null, initialMode = 'self_booking',
   initialRequest = '', destination = null, language = 'Tiếng Việt',
-  onSuccess, onSelfBookingOpened, onModeChange, speak,
+  onSuccess, onSelfBookingOpened, speak,
 }) => {
   const taxiPartners = useTaxiPartners(isOpen);
   const isEn = language === 'English' || language === 'EN';
@@ -176,12 +176,10 @@ export const RobotTaxiModal = ({
   const submitLockRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const onSelfBookingOpenedRef = useRef(onSelfBookingOpened);
-  const onModeChangeRef = useRef(onModeChange);
   const isOpenRef = useRef(isOpen);
   const requestVersionRef = useRef(0);
   onCloseRef.current = onClose;
   onSelfBookingOpenedRef.current = onSelfBookingOpened;
-  onModeChangeRef.current = onModeChange;
   isOpenRef.current = isOpen;
 
   const describeRequirements = (details = requirements) => {
@@ -236,9 +234,6 @@ export const RobotTaxiModal = ({
   }, [isOpen, initialMode]);
 
   useEffect(() => {
-    if (isOpen) {
-      onModeChangeRef.current?.(mode);
-    }
     if (isOpen && mode === 'self_booking') {
       onSelfBookingOpenedRef.current?.();
     }
@@ -411,7 +406,7 @@ export const RobotTaxiModal = ({
             )}
             <button
               type="button"
-              onClick={() => onClose?.()}
+              onClick={() => onClose?.(mode === 'self_booking' ? 'self_booking_manual' : 'manual')}
               disabled={isSubmitting}
               aria-label={t('Đóng', 'Close')}
               title={t('Đóng', 'Close')}
@@ -714,7 +709,7 @@ export const RobotTaxiModal = ({
             </span>
             <button
               type="button"
-              onClick={() => onClose?.()}
+              onClick={() => onClose?.('self_booking_manual')}
               className="px-4 py-2 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shrink-0"
             >
               {t('Đóng', 'Close')} ({countdown}s)

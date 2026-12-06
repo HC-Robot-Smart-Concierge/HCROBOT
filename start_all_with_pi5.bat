@@ -25,7 +25,7 @@ start "HC-Robot [Raspberry Pi 5 SSH]" cmd /k "%~dp0open_pi5_ssh.bat"
 echo.
 echo ============================================================
 echo [HOAN TAT] Toan bo 4 thanh phan da khoi dong!
-echo - Web Admin Navigation: http://localhost:3000/admin
+echo - Web Admin Navigation: https://localhost:3000/admin/portal
 echo - Backend API Docs: http://localhost:8000/docs
 echo - ROS 2 Rosbridge: ws://127.0.0.1:9090
 echo - Static map: %MAP_NAME% ^(LaserScan khong sua map goc^)
@@ -34,4 +34,4 @@ echo - Raspberry Pi 5 SSH: phuc@100.93.152.7
 echo ============================================================
 echo.
 timeout /t 3 >nul
-start http://localhost:3000/admin
+start "" "https://localhost:3000/admin/portal"

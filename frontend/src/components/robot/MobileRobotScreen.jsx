@@ -146,6 +146,7 @@ export const MobileRobotScreen = ({
   isProcessing = false,
   isSpeaking = false,
   isSpeechActive = false,
+  isWorkflowGuestTalking = false,
   language = 'Tiếng Việt',
   onLogout,
   onResetSession,
@@ -956,11 +957,6 @@ export const MobileRobotScreen = ({
                       </button>
                     )}
                   </div>
-                  {speechError && (
-                    <div className="px-3 py-1 bg-stone-900/90 border border-stone-700 text-stone-300 text-[10px] font-medium rounded-xl">
-                      {speechError}
-                    </div>
-                  )}
                 </div>
               ) : isBusy ? (
                 /* 3. Khi đang suy nghĩ / xử lý: Dock xám tối giản từ ngữ */
@@ -983,10 +979,17 @@ export const MobileRobotScreen = ({
                   >
                     <Mic className="w-3.5 h-3.5 text-stone-300 group-hover:text-white" />
                     <span className="text-xs font-semibold">
-                      {isEn ? 'Touch or speak' : 'Chạm hoặc nói'}
+                      {isWorkflowGuestTalking
+                        ? (isEn ? 'Tap to talk with the robot' : 'Chạm để nói chuyện với robot')
+                        : (isEn ? 'Touch or speak' : 'Chạm hoặc nói')}
                     </span>
                   </button>
                 </div>
+              )}
+              {speechError && (
+                <p role="alert" className="mt-2 max-w-sm rounded-xl border border-stone-700 bg-stone-900/90 px-3 py-1 text-center text-xs text-stone-200">
+                  {speechError}
+                </p>
               )}
             </div>
           </main>

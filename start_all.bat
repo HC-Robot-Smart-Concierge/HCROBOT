@@ -21,7 +21,7 @@ start "HC-Robot [Navigation Map Tinh :9090]" cmd /k "cd /d %~dp0 && wsl -d Ubunt
 echo.
 echo ============================================================
 echo [HOAN TAT] Toan bo 3 service tren Laptop da khoi dong!
-echo - Web Admin Navigation: http://localhost:3000/admin
+echo - Web Admin Navigation: https://localhost:3000/admin/portal
 echo - Backend API Docs: http://localhost:8000/docs
 echo - ROS 2 Rosbridge: ws://127.0.0.1:9090
 echo - Static map: %MAP_NAME% ^(LaserScan khong sua map goc^)
@@ -29,5 +29,5 @@ echo - Quet map moi: dung quet_map_mot_lan.bat
 echo ============================================================
 echo.
 timeout /t 3 >nul
-start http://localhost:3000/admin
+start "" "https://localhost:3000/admin/portal"
 

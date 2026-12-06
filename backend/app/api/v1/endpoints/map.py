@@ -151,7 +151,28 @@ async def stop_ros2_explore():
     return await asyncio.to_thread(ros2_runtime_service.stop_exploration)
 
 
-@router.post("/ros2/save", summary="Lưu Occupancy Grid ROS 2 hiện tại thành YAML/PGM", dependencies=[Depends(require_admin)])
+async def sync_saved_ros2_map(yaml_path: Path) -> dict:
+    if not settings.SUPABASE_STORAGE_KEY:
+        return {"cloud_status": "NOT_CONFIGURED", "cloud_message": "Chưa cấu hình khóa Supabase Storage."}
+
+    try:
+        layout = await asyncio.to_thread(_read_map_layout, str(yaml_path))
+        if not layout:
+            raise MapStorageError("Không đọc được thông số YAML/PGM của bản đồ đã lưu.")
+        async with storage_client() as client:
+            await ensure_bucket(client)
+            version = await publish_map(client, yaml_path, layout)
+    except MapStorageError as exc:
+        logger.warning("Cloud map %s was not published: %s", yaml_path.stem, exc)
+        return {"cloud_status": "FAILED", "cloud_message": str(exc)}
+    except (OSError, SQLAlchemyError) as exc:
+        logger.warning("Cloud map %s was not published (%s)", yaml_path.stem, type(exc).__name__)
+        return {"cloud_status": "FAILED", "cloud_message": "Không ghi được bản đồ lên Supabase."}
+
+    return {"cloud_status": "SYNCED", "cloud_version": version}
+
+
+@router.post("/ros2/save", summary="Lưu Occupancy Grid ROS 2 và đồng bộ lên Supabase", dependencies=[Depends(require_admin)])
 async def save_ros2_map(request: Ros2MapSaveRequest):
     async with map_write_lock:
         try:
@@ -161,25 +182,26 @@ async def save_ros2_map(request: Ros2MapSaveRequest):
 
         if not request.publish:
             return {**saved, "cloud_status": "DRAFT"}
-        if not settings.SUPABASE_STORAGE_KEY:
-            return {**saved, "cloud_status": "NOT_CONFIGURED", "cloud_message": "Chưa cấu hình khóa Supabase Storage."}
+        cloud = await sync_saved_ros2_map(Path(saved["yaml_path"]))
+        if cloud["cloud_status"] != "SYNCED":
+            return {**saved, **cloud, "status": "LOCAL_ONLY", "message": cloud["cloud_message"]}
+        return {**saved, **cloud}
 
-        yaml_path = Path(saved["yaml_path"])
-        try:
-            layout = await asyncio.to_thread(_read_map_layout, str(yaml_path))
-            if not layout:
-                raise MapStorageError("Không đọc được thông số YAML/PGM của bản đồ vừa lưu.")
-            async with storage_client() as client:
-                await ensure_bucket(client)
-                version = await publish_map(client, yaml_path, layout)
-        except MapStorageError as exc:
-            logger.warning("Cloud map %s was not published: %s", saved["map_name"], exc)
-            return {**saved, "cloud_status": "FAILED", "cloud_message": str(exc)}
-        except (OSError, SQLAlchemyError) as exc:
-            logger.warning("Cloud map %s was not published (%s)", saved["map_name"], type(exc).__name__)
-            return {**saved, "cloud_status": "FAILED", "cloud_message": "Không ghi được bản đồ lên Supabase."}
 
-        return {**saved, "cloud_status": "SYNCED", "cloud_version": version}
+@router.post("/ros2/publish/{map_id}", summary="Đồng bộ bản đồ ROS 2 đã lưu lên Supabase", dependencies=[Depends(require_admin)])
+async def publish_saved_ros2_map(map_id: str):
+    try:
+        if ros2_runtime_service.normalize_map_name(map_id) != map_id or map_id.startswith("pending_"):
+            raise Ros2RuntimeError("Mã bản đồ không hợp lệ.")
+    except Ros2RuntimeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    maps_dir = ros2_runtime_service.maps_dir.resolve()
+    yaml_path = maps_dir / f"{map_id}.yaml"
+    async with map_write_lock:
+        if not yaml_path.is_file() or yaml_path.resolve() != yaml_path:
+            raise HTTPException(status_code=404, detail="Không tìm thấy file YAML của bản đồ trên máy này.")
+        return {"map_name": map_id, **await sync_saved_ros2_map(yaml_path)}
 
 
 @router.post("/ros2/start_navigation", summary="Bật Map Server, AMCL, Nav2 và Foxglove", dependencies=[Depends(require_admin)])

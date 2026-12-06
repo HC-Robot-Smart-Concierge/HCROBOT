@@ -14,6 +14,7 @@ import {
   startRos2Mapping,
   deleteSavedMapFile,
   saveRos2Map,
+  publishSavedRos2Map,
   startRos2Navigation,
   startRos2Explore,
   stopRos2Explore,
@@ -148,8 +149,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [isSavedMapsModalOpen, setIsSavedMapsModalOpen] = useState(false);
   const [savedMapsList, setSavedMapsList] = useState([]);
   const [deletingSavedMap, setDeletingSavedMap] = useState(null);
+  const [publishingSavedMap, setPublishingSavedMap] = useState(null);
   const [savedMapsAction, setSavedMapsAction] = useState(null);
   const [isSavingMap, setIsSavingMap] = useState(false);
+  const [pendingCloudMap, setPendingCloudMap] = useState(null);
+  const [cloudSaveError, setCloudSaveError] = useState('');
   const [isMapLocked, setIsMapLocked] = useState(false);
   const [mapMode, setMapMode] = useState('MAPPING');
   const [isRos2RuntimeBusy, setIsRos2RuntimeBusy] = useState(false);
@@ -794,20 +798,23 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const handleSaveMap = async (e) => {
     if (e) e.preventDefault();
     if (isSavingMap) return;
-    if (mapMode !== 'MAPPING') {
+    if (!pendingCloudMap && mapMode !== 'MAPPING') {
       setNavNotification(rc("Save new maps only while SLAM Toolbox is in MAPPING mode. Navigation reads saved static maps."));
       setTimeout(() => setNavNotification(''), 6500);
       return;
     }
-    const trimmedName = saveMapName.trim();
+    const trimmedName = pendingCloudMap || saveMapName.trim();
     if (!trimmedName) return;
-    const saveDraftOnly = exploreNeedsReview;
+    const saveDraftOnly = exploreNeedsReview && !pendingCloudMap;
     setIsSavingMap(true);
-    setNavNotification(rc('Saving map "{0}"…', [trimmedName]));
+    setCloudSaveError('');
+    setNavNotification(rc(pendingCloudMap ? 'Uploading map "{0}"…' : 'Saving map "{0}"…', [trimmedName]));
     let cloudNotice = '';
 
     try {
-      const saved = await saveRos2Map(trimmedName, !saveDraftOnly);
+      const saved = pendingCloudMap
+        ? await publishSavedRos2Map(pendingCloudMap)
+        : await saveRos2Map(trimmedName, !saveDraftOnly);
       const savedMapId = saved.map_name || trimmedName;
 
       if (saveDraftOnly) {
@@ -817,9 +824,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         return;
       }
 
-      cloudNotice = saved.cloud_status === 'SYNCED'
-        ? `Đã đồng bộ lên Supabase (v${saved.cloud_version}).`
-        : `Đã lưu trên máy. ${saved.cloud_message || 'Chưa xác nhận đồng bộ Supabase.'}`;
+      if (saved.cloud_status !== 'SYNCED') {
+        setPendingCloudMap(savedMapId);
+        setCloudSaveError(`${rc('The map is saved on this computer. Retry uploading it to Supabase.')} ${saved.cloud_message || ''}`.trim());
+        setNavNotification('');
+        return;
+      }
+
+      cloudNotice = rc('Synced to Supabase (v{0}).', [saved.cloud_version]);
+      setPendingCloudMap(null);
       setSelectedMapId(savedMapId);
       setIsMapLocked(true);
       setMapMode('PAUSED');
@@ -837,6 +850,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setNavNotification(`${rc("Saved and locked \"{0}\". Navigation is running.", [trimmedName])} ${cloudNotice}`);
     } catch (err) {
       console.warn('Map setup failed', err);
+      if (!cloudNotice) setCloudSaveError(err.message || rc('Could not finish setting up the map.'));
       setNavNotification(cloudNotice
         ? `${cloudNotice} Chưa chuyển được sang Navigation.`
         : (err.message || rc('Could not finish setting up the map.')));
@@ -844,6 +858,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setIsSavingMap(false);
       setTimeout(() => setNavNotification(''), 8000);
     }
+  };
+
+  const closeSaveMapModal = () => {
+    setIsSaveMapModalOpen(false);
+    setSaveFromExplore(false);
+    setPendingCloudMap(null);
+    setCloudSaveError('');
   };
 
   const handleOpenSavedMapsModal = async () => {
@@ -874,7 +895,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         const existing = mergedMap.get(m.name);
         const isCloud = m.source === 'CLOUD';
         if (existing) {
-          mergedMap.set(m.name, { ...existing, has_local_file: !isCloud, local_map_id: m.map_id, cloud_version: m.cloud_version });
+          mergedMap.set(m.name, { ...existing, has_local_file: !isCloud, can_publish: m.can_publish, local_map_id: m.map_id, cloud_version: m.cloud_version });
         } else {
           mergedMap.set(m.name, {
             name: m.name,
@@ -884,6 +905,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             resolution: m.resolution,
             has_ros2_yaml: true,
             has_local_file: !isCloud,
+            can_publish: m.can_publish,
             cloud_version: m.cloud_version,
             local_map_id: m.map_id,
             created_at: m.created_at,
@@ -896,6 +918,27 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setSavedMapsList(Array.from(mergedMap.values()));
     } catch (err) {
       console.warn('Lỗi tải danh sách bản đồ:', err);
+    }
+  };
+
+  const handlePublishSavedMap = async (mapItem) => {
+    if (publishingSavedMap || deletingSavedMap) return;
+    const mapId = mapItem.local_map_id;
+    setPublishingSavedMap(mapId);
+    setSavedMapsAction(null);
+    try {
+      const result = await publishSavedRos2Map(mapId);
+      if (result.cloud_status !== 'SYNCED') {
+        throw new Error(result.cloud_message || rc('Could not upload the map to Supabase.'));
+      }
+      setSavedMapsList((maps) => maps.map((map) => map.local_map_id === mapId
+        ? { ...map, cloud_version: result.cloud_version }
+        : map));
+      setSavedMapsAction({ text: rc('Synced to Supabase (v{0}).', [result.cloud_version]), error: false });
+    } catch (err) {
+      setSavedMapsAction({ text: err.message, error: true });
+    } finally {
+      setPublishingSavedMap(null);
     }
   };
 
@@ -1760,7 +1803,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     style={{ backgroundColor: '#FFFFFF', color: '#262626', borderColor: '#BFBFBD' }}
                     title={rc('Save the current map and switch to Navigation')}
                   >
-                    {rc('2. SAVE & LOCK')}
+                    {rc('2. SAVE TO SUPABASE')}
                   </button>
 
                   <select
@@ -2157,15 +2200,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <div className="flex items-center gap-2">
                 <Save className="w-4 h-4 text-blue-600"/>
                 <h3 className="text-sm font-bold"style={{ color: '#262626'}}>
-                  {rc(exploreNeedsReview ? 'Save draft map' : 'Save, Lock Map & Start Navigation')}
+                  {rc(exploreNeedsReview && !pendingCloudMap ? 'Save draft map' : 'Save Map to Supabase')}
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setIsSaveMapModalOpen(false);
-                  setSaveFromExplore(false);
-                }}
+                onClick={closeSaveMapModal}
+                disabled={isSavingMap}
                 className="text-stone-400 hover:text-stone-700 text-lg cursor-pointer"
               > {rc("×")} </button>
             </div>
@@ -2200,6 +2241,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   required
                   value={saveMapName}
                   onChange={(e) => setSaveMapName(e.target.value)}
+                  disabled={isSavingMap || Boolean(pendingCloudMap)}
                   placeholder="VD: tang_1_sanh, phong_hop_a, phong_lab..."
                   className="w-full px-3 py-2 rounded-lg text-xs border focus:outline-none font-mono"
                   style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626'}}
@@ -2209,19 +2251,18 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <div className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-800 flex items-center gap-2">
                 <Save className="w-4 h-4 text-emerald-600 shrink-0"/>
                 <span>
-                  {exploreNeedsReview
+                  {exploreNeedsReview && !pendingCloudMap
                     ? rc('Save the current scan as a draft and keep mapping.')
-                    : <>{rc('Save the live ROS 2 map, lock it, and switch to')} <strong>{rc('static-map Navigation')}</strong>.</>}
+                    : rc('Navigation starts after Supabase confirms the upload.')}
                 </span>
               </div>
+              {cloudSaveError && <p role="alert" className="text-xs text-red-700">{cloudSaveError}</p>}
 
               <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#BFBFBD'}}>
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsSaveMapModalOpen(false);
-                    setSaveFromExplore(false);
-                  }}
+                  onClick={closeSaveMapModal}
+                  disabled={isSavingMap}
                   className="px-4 py-2 rounded-lg text-xs font-semibold border cursor-pointer"
                   style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626'}}
                 > {rc("Cancel")} </button>
@@ -2232,9 +2273,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   style={{ backgroundColor: '#262626', color: '#FFFFFF'}}
                 >
                   <Save className="w-3.5 h-3.5"/>
-                  <span>{rc(exploreNeedsReview
+                  <span>{rc(pendingCloudMap
+                    ? (isSavingMap ? 'Uploading to Supabase…' : 'Retry Supabase upload')
+                    : exploreNeedsReview
                     ? (isSavingMap ? 'Saving draft map...' : 'Save draft map')
-                    : (isSavingMap ? 'Saving & syncing map...' : 'Save & Start Navigation'))}</span>
+                    : (isSavingMap ? 'Saving & syncing map...' : 'Save to Supabase & Start Navigation'))}</span>
                 </button>
               </div>
             </form>
@@ -2280,6 +2323,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       <div className="flex items-center gap-2">
                         <FileText className="w-3.5 h-3.5 text-stone-600"/>
                         <span className="font-bold text-xs text-stone-900 font-mono">{mapItem.name}</span>
+                        {mapItem.cloud_version && (
+                          <span className="text-[10px] font-semibold text-emerald-700">Supabase v{mapItem.cloud_version}</span>
+                        )}
                       </div>
                       <div className="text-[10px] text-stone-500 font-mono">
                         {mapItem.created_at || rc("Time: N/A")} • {mapItem.width}x{mapItem.height} ({mapItem.resolution}m/px)
@@ -2305,9 +2351,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         style={{ borderColor: '#BFBFBD'}}
                         title={rc("Load this map into SLAM")}
                       > {rc("Load Map")} </button>
+                      {mapItem.can_publish && (
+                        <button
+                          type="button"
+                          disabled={Boolean(publishingSavedMap || deletingSavedMap)}
+                          onClick={() => handlePublishSavedMap(mapItem)}
+                          className="rounded-lg border border-stone-300 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                        >{rc(publishingSavedMap === mapItem.local_map_id ? 'Uploading to Supabase…' : 'Upload to Supabase')}</button>
+                      )}
                       <button
                         type="button"
-                        disabled={Boolean(deletingSavedMap) || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapItem.name)}
+                        disabled={Boolean(deletingSavedMap || publishingSavedMap) || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapItem.name)}
                         onClick={() => handleDeleteSavedMap(mapItem)}
                         className="flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                         title={mapItem.pi_in_use ? rc('Map in use') : rc('Delete this map')}

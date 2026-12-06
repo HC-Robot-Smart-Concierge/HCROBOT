@@ -482,6 +482,14 @@ export async function saveRos2Map(mapName, publish = true) {
   return parseRos2RuntimeResponse(res, 'Không lưu được bản đồ ROS 2');
 }
 
+export async function publishSavedRos2Map(mapId) {
+  const res = await fetch(`${API_BASE}/map/ros2/publish/${encodeURIComponent(mapId)}`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  return parseRos2RuntimeResponse(res, 'Không đồng bộ được bản đồ lên Supabase');
+}
+
 // Xe THAT tu di quet map: backend chay start_wsl_slam.sh EXPLORE=1 (SLAM + Nav2 + frontier).
 export async function startRos2Explore(mapName, autoSave = true, signal) {
   const res = await fetch(`${API_BASE}/map/ros2/start_explore`, {

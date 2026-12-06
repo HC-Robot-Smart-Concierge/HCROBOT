@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from pathlib import Path
 import sys
 
 from app.api.v1.endpoints.map_files import _read_map_layout, get_robot_maps_dir

@@ -28,9 +28,9 @@ f:\DoAn\HC-Robot\start_all.bat
 ```
 Script se tu dong:
 1. Bat cua so Backend FastAPI tai `http://localhost:8000` (tu kich hoat virtualenv).
-2. Bat cua so Frontend React Vite tai `http://localhost:3000`.
+2. Bat cua so Frontend React Vite tai `https://localhost:3000`.
 3. Bat cua so WSL2 chay Rosbridge WebSocket tai `ws://localhost:9090`.
-4. Tu dong mo trinh duyet vao trang Quan tri Admin: `http://localhost:3000/admin`.
+4. Tu dong mo trinh duyet vao trang Quan tri Admin: `https://localhost:3000/admin/portal`.
 
 ### B. Khoi chay Sa ban Mo phong Gazebo (Khi khong co Robot that)
 Nhao dup chuot vao file:
@@ -132,9 +132,9 @@ cd f:\DoAn\HC-Robot\frontend
 npm run dev
 ```
 
-- Man hinh Kiosk Robot: `http://localhost:3000/`
-- Man hinh Quan Tri Admin Portal: `http://localhost:3000/admin`
-- Tab Phong Gia Lap Workflow / Gazebo: `http://localhost:3000/admin` (Chon tab Workflow -> Phong Gia Lap Gazebo).
+- Man hinh Kiosk Robot: `https://localhost:3000/robot`
+- Man hinh Quan Tri Admin Portal: `https://localhost:3000/admin/portal`
+- Tab Phong Gia Lap Workflow / Gazebo: `https://localhost:3000/admin/portal` (Chon tab Workflow -> Phong Gia Lap Gazebo).
 
 ---
 
@@ -174,8 +174,8 @@ python3 /mnt/f/DoAn/HC-Robot/robot/scripts/autonomous_navigator.py
 | :--- | :--- | :--- | :--- |
 | **Backend API** | `http://localhost:8000` | `http://100.92.82.61:8000` | REST API & WebSocket |
 | **Backend Swagger** | `http://localhost:8000/docs` | `http://100.92.82.61:8000/docs` | Tai lieu kiem thu API |
-| **Frontend Kiosk** | `http://localhost:3000` | `http://100.92.82.61:3000` | Giao dien khach hang |
-| **Admin Portal** | `http://localhost:3000/admin` | `http://100.92.82.61:3000/admin` | Quan tri vien |
+| **Frontend Kiosk** | `https://localhost:3000/robot` | `https://100.92.82.61:3000/robot` | Giao dien khach hang |
+| **Admin Portal** | `https://localhost:3000/admin/portal` | `https://100.92.82.61:3000/admin/portal` | Quan tri vien |
 | **ROS 2 Rosbridge** | `ws://localhost:9090` | `ws://100.92.82.61:9090` | WebSocket bridge |
 | **Foxglove Bridge** | `ws://localhost:8765` | `ws://100.92.82.61:8765` | Viewer ban do realtime (muc 7) |
 | **LiDAR Service Pi 5** | - | `http://100.99.72.51:8000` | API + WebSocket `/api/v1/map/ws` cua `main.py` |

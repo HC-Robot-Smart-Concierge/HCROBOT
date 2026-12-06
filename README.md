@@ -246,7 +246,7 @@ HC-Robot/
    ```powershell
    npm run dev
    ```
-   - Truy cập giao diện Web / PWA tại: `http://localhost:3000` (hoặc port do Vite cấp).
+   - Truy cập giao diện Web / PWA tại `https://localhost:3000` (hoặc port do Vite cấp).
 
 ---
 
@@ -293,7 +293,7 @@ cd f:\DoAn\HC-Robot\frontend
 npm run dev
 ```
 - **Nhiệm vụ:** Giao diện Quản trị viên (`/admin`), Màn hình mặt Robot Kiosk (`/robot`) và Canvas hiển thị LiDAR 2D.
-- **Kiểm tra:** Mở trình duyệt vào `http://localhost:3000`.
+- **Kiểm tra:** Mở trình duyệt vào `https://localhost:3000`.
 
 ##### Terminal 3 (Laptop - WSL2 Khởi chạy SLAM Stack)
 Mở cửa sổ PowerShell thứ 3 trên Windows để vào môi trường Linux WSL2:
@@ -501,7 +501,7 @@ VITE_PI5_CAMERA_URL=http://localhost:8554/stream
 
 ##### B. Các giao diện xem Camera trên Laptop
 1. **Trang Giám sát Quản trị viên (Admin Camera Portal):**
-   - Đăng nhập tài khoản `admin` (mật khẩu: `123456`) tại `http://localhost:3000`.
+   - Đăng nhập tài khoản `admin` (mật khẩu: `123456`) tại `https://localhost:3000`.
    - Vào **Admin Portal** (`/admin`), chọn tab **"Camera"** (icon Video) trên thanh sidebar trái.
    - Các tính năng hỗ trợ:
      - **Live Stream**: Hiển thị hình ảnh từ Pi 5 thời gian thực với độ trễ cực thấp.

@@ -255,7 +255,8 @@ async def load_saved_map(map_id: str = "phong_lam_viec", lock: bool = True):
 async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
     maps = []
     seen = set()
-    for folder in dict.fromkeys((get_robot_maps_dir(), get_static_maps_dir())):
+    robot_maps_dir = get_robot_maps_dir()
+    for folder in dict.fromkeys((robot_maps_dir, get_static_maps_dir())):
         if not os.path.isdir(folder):
             continue
         for f in os.listdir(folder):
@@ -275,6 +276,7 @@ async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
                 "height": 200,
                 "resolution": 0.05,
                 "created_at": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
+                "can_publish": folder == robot_maps_dir,
             })
 
     if os.path.exists(MAPS_DIR):

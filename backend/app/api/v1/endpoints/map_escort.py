@@ -26,6 +26,7 @@ DESTINATION_TYPES = {"waypoint", "endpoint", "service", "room", "elevator"}
 GROUND_FLOOR_LABELS = {"ground", "ground floor", "ground level", "tang tret", "tret", "sanh tang 1"}
 RESTROOM_NAMES = {"nha ve sinh", "phong ve sinh", "nha ve sinh sanh", "nha ve sinh sanh chinh", "ve sinh",
                   "wc", "toilet", "to let", "toa let", "restroom", "rest room", "washroom", "lobby restroom"}
+RESTROOM_PREFIXES = ("nha ve sinh ", "phong ve sinh ", "wc ", "toilet ", "restroom ", "washroom ")
 FLOOR_SUFFIX = re.compile(r" (tang tret|tret|ground floor|ground level|(?:tang|lau|floor) \d+)$")
 ELEVATOR_NAME = re.compile(r"thang may(?: [a-z0-9]+)?")
 
@@ -69,6 +70,11 @@ def waypoint_floor(point):
     return suffix[1] if suffix else point.floor
 
 
+def is_restroom_waypoint(name):
+    base = waypoint_base_name(name)
+    return base in RESTROOM_NAMES or base.startswith(RESTROOM_PREFIXES)
+
+
 def matching_waypoints(points, destination, floor):
     requested = destination_name(destination)
     if not requested:
@@ -83,7 +89,7 @@ def matching_waypoints(points, destination, floor):
         if same_name:
             return same_name
     if base_name in RESTROOM_NAMES:
-        return [point for point in candidates if waypoint_base_name(point.name) in RESTROOM_NAMES]
+        return [point for point in candidates if is_restroom_waypoint(point.name)]
     if base_name == "thang may air":
         return [point for point in candidates if waypoint_base_name(point.name) == "thang may a"]
     if base_name in {"thang may", "hanh may"}:
@@ -124,6 +130,8 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
         return {"status": "DIRECTORY", "names": names[:10], "total": len(names)}
     matches = matching_waypoints(points, payload.destination, payload.floor)
     if len(matches) > 1:
+        if payload.floor is None and is_restroom_waypoint(payload.destination):
+            return {"status": "AMBIGUOUS", "names": sorted({point.name for point in matches})[:10]}
         return {"status": "AMBIGUOUS"}
     if not matches:
         return {"status": "NO_MATCH"}

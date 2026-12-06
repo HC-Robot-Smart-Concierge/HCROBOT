@@ -206,7 +206,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             eye_expr = fast_state.get("eye_expression")
             if (
                 not dest_key
-                and act_type not in ("none", "show_feedback", "open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
+                and act_type not in ("none", "current_time", "show_feedback", "open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
                 and not trigger_menu_val
             ):
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)

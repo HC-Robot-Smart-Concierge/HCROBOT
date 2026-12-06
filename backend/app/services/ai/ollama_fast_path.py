@@ -10,6 +10,7 @@ from app.services.ai.scenario_service import scenario_service
 from app.services.bell_request_service import classify_bell_request
 from app.services.maintenance_request_service import is_fault_report
 from app.services.rag.facility_ads_sync import match_facility_ads_fast_path
+from app.services.system_settings_service import get_system_now
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,7 @@ def check_fast_path_full(
     prompt_lower = prompt.lower().strip()
     is_en = lang_code == "en-US"
 
-    now_hour = datetime.datetime.now().hour
+    now_hour = get_system_now().hour
     if 5 <= now_hour < 12:
         time_greeting_vi = "Dạ, Rora xin chào buổi sáng quý khách! Chúc quý khách một ngày mới tràn ngập niềm vui ạ."
         time_greeting_en = "Good morning! Rora wishes you a wonderful and joyful day."

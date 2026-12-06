@@ -1,5 +1,6 @@
 import { RobotManualControls } from '../../../components/admin/RobotManualControls';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
+import { formatSystemTime } from '../../../utils/systemTimezone';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Video,
@@ -205,7 +206,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   const [movementLogs, setMovementLogs] = useState([
     {
       id: 1,
-      time: new Date().toLocaleTimeString('vi-VN', { hour12: false }),
+      time: formatSystemTime(new Date(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }, 'vi-VN'),
       label: rc("System ready"),
       type: 'info',
     },
@@ -233,7 +234,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       setSpeed(clamped);
       speedRef.current = clamped;
 
-      const nowStr = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+      const nowStr = formatSystemTime(new Date(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }, 'vi-VN');
       setMovementLogs((prev) => [
         {
           id: Date.now() + Math.random(),
@@ -290,7 +291,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       activeMotionRef.current = cmd;
 
       const info = MOTION_CONFIG[cmd] || { label: cmd, eng: cmd };
-      const nowStr = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+      const nowStr = formatSystemTime(new Date(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }, 'vi-VN');
       // Xoay tại chỗ (A/D) hạ nhẹ tốc độ theo tỷ lệ để mượt và an toàn.
       const isSpin = cmd === 'a' || cmd === 'd';
       const cmdSpeed = isSpin ? Math.max(25, Math.round(speedRef.current * 0.75)) : speedRef.current;

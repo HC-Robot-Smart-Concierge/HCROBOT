@@ -54,17 +54,32 @@ import {
   syncRoomsFromRAG,
 } from '../../services/operationsApi';
 
-const parseBillDate = (isoValue) => {
-  if (!isoValue) return null;
-  const raw = String(isoValue).trim();
-  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw) ? `${raw}Z` : raw;
-  const dt = new Date(normalized);
-  return Number.isNaN(dt.getTime()) ? null : dt;
-};
+import {
+  parseUtcDate,
+  formatSystemDateTime,
+  formatSystemTime,
+  formatSystemDayKey,
+} from '../../utils/systemTimezone';
+import { useSystemSettings } from '../../context/SystemSettingsContext';
 
-const formatBillTime = (isoValue) => {
-  const dt = parseBillDate(isoValue);
-  return dt ? dt.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
+const parseBillDate = (isoValue) => parseUtcDate(isoValue);
+
+const formatBillTime = (isoValue, timeZone) => {
+  if (!isoValue) return '—';
+  return (
+    formatSystemDateTime(
+      isoValue,
+      {
+        ...(timeZone ? { timeZone } : {}),
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+        year: undefined,
+      },
+      'vi-VN'
+    ) || '—'
+  );
 };
 
 const extractWakeupTimeLabel = (request = {}) => {
@@ -83,7 +98,7 @@ const normalizeRequest = (request = {}) => ({
   createdLabel:
     request.created_label ||
     request.createdLabel ||
-    (request.created_at ? new Date(request.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''),
+    (request.created_at ? formatSystemTime(request.created_at, { hour: '2-digit', minute: '2-digit' }, 'vi-VN') : ''),
   location: request.room_number || request.location || 'Lobby Desk',
   locationDetails: request.location_details || request.locationDetails || { floor: 'Lobby', category: 'Standard Room' },
   guestName: request.guest_name || request.guestName,
@@ -101,6 +116,7 @@ const normalizeRequest = (request = {}) => ({
 export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
   const st = useStaffText();
   const { language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const lt = (value) => localizeRequestText(value, language);
   const displayFloor = (floor) => st('Floor {0}', String(floor || '—').replace(/^(tầng|floor)\s*/i, ''));
 
@@ -225,12 +241,12 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
       if (billTypeFilter === 'service' && !bill.is_service_request) return false;
       if (billDateFrom) {
         const dt = parseBillDate(bill.completed_at || bill.created_at);
-        const billDay = dt ? dt.toLocaleDateString('en-CA') : '';
+        const billDay = dt ? formatSystemDayKey(dt, systemTimezone) : '';
         if (billDay < billDateFrom) return false;
       }
       if (billDateTo) {
         const dt = parseBillDate(bill.completed_at || bill.created_at);
-        const billDay = dt ? dt.toLocaleDateString('en-CA') : '';
+        const billDay = dt ? formatSystemDayKey(dt, systemTimezone) : '';
         if (billDay > billDateTo) return false;
       }
       if (!q) return true;
@@ -242,7 +258,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
         String(bill.items_summary || '').toLowerCase().includes(q)
       );
     });
-  }, [serviceBills, billSearchQuery, billRoomFilters, billSettlementFilter, billTypeFilter, billDateFrom, billDateTo]);
+  }, [serviceBills, billSearchQuery, billRoomFilters, billSettlementFilter, billTypeFilter, billDateFrom, billDateTo, systemTimezone]);
 
   const hasActiveBillFilters = Boolean(
     billSearchQuery.trim() ||

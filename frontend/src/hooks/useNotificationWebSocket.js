@@ -204,6 +204,11 @@ export function useNotificationWebSocket({
             }
           } else if (payload.type === 'ROBOT_RUN_STATUS') {
             onRobotRunStatusRef.current?.(payload);
+          } else if (payload.type === 'SYSTEM_SETTINGS_UPDATED' && payload.data) {
+            console.log('[NotificationWS] Incoming system settings update:', payload.data);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('app:system_settings_updated', { detail: payload.data }));
+            }
           } else if (payload.type === 'TASK_STATUS_UPDATED') {
             console.log('[NotificationWS] Incoming task status update:', payload.data);
             if (typeof window !== 'undefined') {

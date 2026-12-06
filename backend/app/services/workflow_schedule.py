@@ -2,11 +2,11 @@
 from datetime import datetime, timedelta, timezone
 
 from app.schemas.workflow import WorkflowExecutionConfig
+from app.services.system_settings_service import TIMEZONE_OFFSETS_HOURS, get_tzinfo
 
 
-# These supported zones have fixed offsets and no daylight-saving transitions.
 # Explicit offsets also work on Windows without a system IANA timezone database.
-ZONE_OFFSETS = {"Asia/Ho_Chi_Minh": 7, "Asia/Bangkok": 7, "UTC": 0}
+ZONE_OFFSETS = dict(TIMEZONE_OFFSETS_HOURS)
 
 
 def preview_schedule(config: WorkflowExecutionConfig, now=None, limit=5):
@@ -17,7 +17,7 @@ def preview_schedule(config: WorkflowExecutionConfig, now=None, limit=5):
     for schedule in config.schedules:
         if not schedule.enabled:
             continue
-        tz = timezone(timedelta(hours=ZONE_OFFSETS[schedule.timezone]))
+        tz = get_tzinfo(schedule.timezone)
         today = now.astimezone(tz).date()
         hour, minute = map(int, schedule.time.split(":"))
         # Five weekly occurrences can span more than one month.

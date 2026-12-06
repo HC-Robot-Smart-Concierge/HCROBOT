@@ -1,12 +1,18 @@
 import { Sliders, ShieldCheck } from 'lucide-react';
+import {
+  DEFAULT_HOTEL_NAME,
+  DEFAULT_HOTEL_ADDRESS,
+  DEFAULT_SYSTEM_TIMEZONE,
+  SYSTEM_SETTINGS_STORAGE_KEY,
+} from '../../../../utils/systemTimezone';
 
-export const SETTINGS_STORAGE_KEY = 'aurora_admin_settings';
+export const SETTINGS_STORAGE_KEY = SYSTEM_SETTINGS_STORAGE_KEY;
 
 export const DEFAULT_SETTINGS = {
   // 1. General
-  hotelName: 'Aurora Grand Hotel',
-  address: '123 Main St, Cityville',
-  systemTimezone: 'UTC+07:00 Asia/Ho_Chi_Minh',
+  hotelName: DEFAULT_HOTEL_NAME,
+  address: DEFAULT_HOTEL_ADDRESS,
+  systemTimezone: DEFAULT_SYSTEM_TIMEZONE,
 
   // 2. Security & Access
   require2FA: true,

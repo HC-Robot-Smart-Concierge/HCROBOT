@@ -1,42 +1,68 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Save } from 'lucide-react';
 import {
-  SETTINGS_STORAGE_KEY,
   DEFAULT_SETTINGS,
   SUB_TABS,
 } from './settings/settingsConstants';
 import { GeneralSection } from './settings/GeneralSection';
 import { SecuritySection } from './settings/SecuritySection';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
+import { normalizeHotelAddress, normalizeSystemTimezone } from '../../../utils/systemTimezone';
+
+function mergeWithContext(ctxSettings) {
+  return {
+    ...DEFAULT_SETTINGS,
+    hotelName: ctxSettings?.hotelName || DEFAULT_SETTINGS.hotelName,
+    address: normalizeHotelAddress(ctxSettings?.address),
+    systemTimezone: normalizeSystemTimezone(ctxSettings?.systemTimezone),
+    idleTimeout: ctxSettings?.sessionTimeout || DEFAULT_SETTINGS.idleTimeout,
+    require2FA: ctxSettings?.force2FA !== undefined ? Boolean(ctxSettings.force2FA) : DEFAULT_SETTINGS.require2FA,
+  };
+}
 
 export const AdminSettingsTab = ({ currentUser = {} }) => {
   const { language, t } = useLanguage();
+  const { systemSettings, saveSystemSettings } = useSystemSettings();
   const isEN = language === 'EN';
   const [activeSubTab, setActiveSubTab] = useState('general');
-  const [settings, setSettings] = useState(() => {
-    try {
-      const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
-
-  const [initialSettings, setInitialSettings] = useState(() => settings);
+  const [settings, setSettings] = useState(() => mergeWithContext(systemSettings));
+  const [initialSettings, setInitialSettings] = useState(() => mergeWithContext(systemSettings));
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage, showToast, dismissToast] = useTemporaryNotification();
 
-  const handleSave = (e) => {
+  useEffect(() => {
+    const synced = mergeWithContext(systemSettings);
+    setSettings(synced);
+    setInitialSettings(synced);
+  }, [systemSettings]);
+
+  const handleSave = async (e) => {
     if (e) e.preventDefault();
     setIsSaving(true);
-    setTimeout(() => {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-      setInitialSettings(settings);
-      setIsSaving(false);
+    try {
+      const saved = await saveSystemSettings({
+        hotelName: settings.hotelName,
+        address: settings.address,
+        systemTimezone: settings.systemTimezone,
+        sessionTimeout: settings.idleTimeout,
+        force2FA: settings.require2FA,
+      });
+      const synced = mergeWithContext(saved);
+      setSettings(synced);
+      setInitialSettings(synced);
       showToast(t('settingsSavedToast'));
-    }, 600);
+    } catch (err) {
+      showToast(
+        isEN
+          ? `Failed to save settings: ${err.message || 'Unknown error'}`
+          : `Lưu cấu hình thất bại: ${err.message || 'Lỗi không xác định'}`
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDiscard = () => {

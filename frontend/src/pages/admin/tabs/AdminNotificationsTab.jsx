@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
+import { formatSystemDateTime } from '../../../utils/systemTimezone';
 
 const isAlertNotification = (n) => {
   const rawType = `${n?.type || ''} ${n?.request_type || ''} ${n?.title || ''}`.toLowerCase();
@@ -83,6 +85,7 @@ export const AdminNotificationsTab = ({
   onDeleteNotification = async () => {},
 }) => {
   const { language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const isEN = language === 'EN';
 
   const [viewFilters, setViewFilters] = useState([]); // [] = All | ['Unread', 'Alerts', 'Robot']
@@ -187,18 +190,20 @@ export const AdminNotificationsTab = ({
 
   const formatTime = (iso) => {
     if (!iso) return isEN ? 'Just now' : 'Vừa xong';
-    try {
-      const dt = new Date(iso);
-      return dt.toLocaleString(isEN ? 'en-GB' : 'vi-VN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return String(iso);
-    }
+    return (
+      formatSystemDateTime(
+        iso,
+        {
+          timeZone: systemTimezone,
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        },
+        isEN ? 'en-GB' : 'vi-VN'
+      ) || String(iso)
+    );
   };
 
   return (

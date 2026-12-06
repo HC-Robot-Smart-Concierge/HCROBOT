@@ -25,6 +25,7 @@ from app.services.ai.concierge_router_nodes import (
     is_explicit_feedback_request,
 )
 from app.services.ai.guest_information import guest_information_reply
+from app.services.ai.live_clock_knowledge import is_time_sensitive_prompt
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.ai.session_manager import (
@@ -124,10 +125,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     is_feedback_or_closing = is_explicit_feedback_request(request.prompt) or bool(
         _BARE_NO_MORE_HELP_RE.match((request.prompt or "").strip())
     )
+    is_time_sensitive = is_time_sensitive_prompt(request.prompt)
 
     from app.services.cache.redis_service import redis_service
     cached_ai = None
-    if not request.rag_context and not pending_intent_exist and not is_status_query_req and not has_room_in_prompt and not is_actionable_service and not is_menu_action and not is_feedback_or_closing:
+    if not request.rag_context and not pending_intent_exist and not is_status_query_req and not has_room_in_prompt and not is_actionable_service and not is_menu_action and not is_feedback_or_closing and not is_time_sensitive:
         cached_ai = await redis_service.get_ai_cache(
             request.prompt, cur_lang_code, knowledge_revision=knowledge_revision
         )
@@ -356,10 +358,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
 
     fast_hit_matched = graph_result.get("fast_path_hit")
     fast_action = graph_result.get("action")
-    if fast_hit_matched and fast_action == "none":
+    if fast_hit_matched and fast_action in ("none", "current_time"):
         destination_key = None
     elif (
-        act == "query_order_status"
+        act == "current_time"
+        or act == "query_order_status"
         or act == "show_feedback"
         or graph_result.get("trigger_menu")
         or act in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
@@ -389,6 +392,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
 
     # Lưu kết quả vào Redis Cache (bỏ qua nếu là tra cứu trạng thái, dịch vụ, số phòng hoặc chỉ đường/bản đồ phụ thuộc session)
     if act not in [
+        "current_time",
         "show_map",
         "show_feedback",
         "query_order_status", "open_food_menu", "open_room_service_menu",
@@ -396,7 +400,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "housekeeping", "laundry", "maintenance", "bellman",
         "taxi", "book_taxi", "taxi_booking", "concierge",
         "restaurant", "wake_up", "reception", "cancel_service",
-    ] and not destination_key and not has_room_in_prompt and not is_menu_action:
+    ] and not destination_key and not has_room_in_prompt and not is_menu_action and not is_time_sensitive:
         try:
             await redis_service.set_ai_cache(
                 request.prompt,

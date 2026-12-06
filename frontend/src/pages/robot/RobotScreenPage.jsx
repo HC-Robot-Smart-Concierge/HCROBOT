@@ -2940,11 +2940,40 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         if (canOpenVoiceVideoCall(chatRes, Boolean(taxiFlowStageRef.current || isTaxiModalOpenRef.current || (isPinModalOpenRef.current && isTaxiAction(pinModalAction))))) {
           stopSpeaking();
           stopListening();
-          const canonicalCode = chatRes.ticket_code || chatRes.support_session_id || chatRes.session_id || sessionId;
-          setVideoCallSessionId(canonicalCode);
-          setVideoCallTicketCode(chatRes.ticket_code || canonicalCode);
-          isVideoCallOpenRef.current = true;
-          setIsVideoCallOpen(true);
+          resetTranscript();
+          const backendTicket = chatRes.ticket_code || chatRes.support_session_id;
+          if (backendTicket && String(backendTicket).trim()) {
+            const canonicalCode = String(backendTicket).trim();
+            setVideoCallSessionId(canonicalCode);
+            setVideoCallTicketCode(canonicalCode);
+            isVideoCallOpenRef.current = true;
+            setIsVideoCallOpen(true);
+            return;
+          }
+          // Fallback: nếu backend chưa tạo được SupportRequest (vd lỗi DB/cache/stream), chủ động tạo qua API chuẩn giống nút bấm trực tiếp
+          (async () => {
+            try {
+              const roomLoc = updatedRoom ? `Phòng ${updatedRoom}` : 'Sảnh Kiosk';
+              const req = await createConciergeRequest({
+                title: 'Khách yêu cầu gọi nhân viên qua Robot',
+                room_number: updatedRoom || 'Main Lobby Kiosk',
+                guest_name: updatedRoom ? `Guest (Room ${updatedRoom})` : 'Khách tại Sảnh',
+                description: query || `Kết nối Live Call từ giọng nói tại ${roomLoc}.`,
+                notify: true,
+              });
+              const canonicalCode = req?.ticket_code || req?.id || `CCG-${Date.now()}`;
+              setVideoCallSessionId(canonicalCode);
+              setVideoCallTicketCode(req?.ticket_code || canonicalCode);
+            } catch {
+              const fallbackCode = `CCG-${Date.now()}`;
+              setVideoCallSessionId(fallbackCode);
+              setVideoCallTicketCode(fallbackCode);
+            } finally {
+              isVideoCallOpenRef.current = true;
+              setIsVideoCallOpen(true);
+            }
+          })();
+          return;
         }
 
         const dispatchTaxiVoiceFlow = (roomArg) => {

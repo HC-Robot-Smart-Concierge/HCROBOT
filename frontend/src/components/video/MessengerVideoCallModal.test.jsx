@@ -12,6 +12,7 @@ import {
   decodePcm16Base64,
   shouldUploadCallRecording,
   normalizeLanguageCode,
+  isLikelySttHallucination,
 } from './videoCallTranslationHelpers';
 import { parseUtcDate } from '../../utils/timeAgo';
 
@@ -639,6 +640,20 @@ describe('Video Call Auto-Translate & TTS Pipeline (Staff ⇄ Robot)', () => {
       expect(naive).not.toBeNull();
       expect(explicit).not.toBeNull();
       expect(naive.getTime()).toBe(explicit.getTime());
+    });
+
+    it('rejects Whisper silence/repetition hallucinations while keeping real hotel speech', () => {
+      const hallucinated =
+        "I like every book that's about me. I work at that book. I like my book. I like it. I like it. I like it. I like it. I like it.";
+      expect(isLikelySttHallucination(hallucinated)).toBe(true);
+      expect(isLikelySttHallucination('Thank you for watching. Please subscribe.')).toBe(true);
+      expect(isLikelySttHallucination('Cảm ơn các bạn đã theo dõi kênh')).toBe(true);
+      expect(isLikelySttHallucination('Can you send two extra towels to room 302?')).toBe(false);
+      expect(isLikelySttHallucination('Tôi muốn gọi nhân viên lễ tân hỗ trợ nhận phòng.')).toBe(false);
+
+      const evalRes = evaluateSpokenTextCommit({ text: hallucinated, callStatus: 'connected' });
+      expect(evalRes.allowed).toBe(false);
+      expect(evalRes.reason).toBe(STT_SKIP_REASONS.HALLUCINATION_REJECTED);
     });
   });
 });

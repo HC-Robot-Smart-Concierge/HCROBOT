@@ -31,21 +31,7 @@ import {
 const ICE_SERVERS = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
-    { urls: 'stun:relay.metered.ca:80' },
-    { urls: 'stun:openrelay.metered.ca:80' },
-    {
-      urls: 'turn:relay.metered.ca:80',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-    {
-      urls: 'turn:relay.metered.ca:80?transport=tcp',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
     {
       urls: 'turn:relay.metered.ca:443',
       username: 'openrelayproject',
@@ -56,18 +42,8 @@ const ICE_SERVERS = {
       username: 'openrelayproject',
       credential: 'openrelayproject',
     },
-    {
-      urls: 'turn:openrelay.metered.ca:443',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-    {
-      urls: 'turns:openrelay.metered.ca:443?transport=tcp',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
   ],
-  iceCandidatePoolSize: 10,
+  iceCandidatePoolSize: 2,
 };
 
 function base64ToUint8Array(base64) {
@@ -1106,28 +1082,6 @@ export const MessengerVideoCallModal = ({
             manualLocked: isManualLockedRef.current,
           }));
         }
-        // Fallback: nếu sau 3.5s phía guest vẫn chưa kết nối ICE -> chủ động gửi lại offer
-        if (role === 'guest') {
-          setTimeout(async () => {
-            if (
-              !isEndingRef.current &&
-              pcRef.current &&
-              pcRef.current.connectionState !== 'connected' &&
-              pcRef.current.signalingState === 'stable' &&
-              wsRef.current &&
-              wsRef.current.readyState === WebSocket.OPEN
-            ) {
-              try {
-                const offer = await pcRef.current.createOffer({
-                  offerToReceiveAudio: true,
-                  offerToReceiveVideo: true,
-                });
-                await pcRef.current.setLocalDescription(offer);
-                wsRef.current.send(JSON.stringify({ type: 'offer', sdp: offer }));
-              } catch {}
-            }
-          }, 3500);
-        }
       };
 
       ws.onmessage = async (evt) => {
@@ -1146,6 +1100,9 @@ export const MessengerVideoCallModal = ({
               clearTimeout(peerReconnectTimerRef.current);
               peerReconnectTimerRef.current = null;
             }
+            // Cả 2 bên đã có mặt trong phòng: chuyển ngay sang 'connected' để WebSocket video/audio fallback hoạt động tức thì song song với WebRTC P2P
+            setCallStatus('connected');
+            callStatusRef.current = 'connected';
             if (role === 'guest' && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
               wsRef.current.send(JSON.stringify({
                 type: 'translate_mode_sync',
@@ -1155,10 +1112,12 @@ export const MessengerVideoCallModal = ({
               }));
             }
             if (role === 'guest') {
-              if (pc.signalingState !== 'stable') {
-                return;
-              }
               try {
+                if (pc.signalingState === 'have-local-offer') {
+                  await pc.setLocalDescription({ type: 'rollback' });
+                } else if (pc.signalingState !== 'stable') {
+                  return;
+                }
                 const offer = await pc.createOffer({
                   offerToReceiveAudio: true,
                   offerToReceiveVideo: true,
@@ -1937,18 +1896,25 @@ export const MessengerVideoCallModal = ({
 
       const sampleRate = ctx.sampleRate || 16000;
       const frameDurationMs = (4096 / sampleRate) * 1000;
-      // Tối ưu siêu nhạy (0.0018 thay vì 0.0028): bắt trọn cả tiếng nói nhỏ/thì thầm, không cần hét
-      const SPEECH_RMS_THRESHOLD = 0.0018;
-      const SILENCE_RMS_THRESHOLD = 0.0011;
+      // Ngưỡng VAD cân bằng: loại bỏ tiếng quạt/nhiễu nền micro (tránh Whisper tự sinh câu ảo giác), vẫn bắt rõ giọng nói bình thường
+      const SPEECH_RMS_THRESHOLD = 0.008;
+      const SILENCE_RMS_THRESHOLD = 0.0045;
+      const MIN_SEGMENT_PEAK_RMS = 0.012;
       // 750ms im lặng liên tục để chốt câu dài/nhiều mệnh đề tự nhiên hơn (không ngắt khi nghỉ lấy hơi)
       const SILENCE_FRAMES_TO_FLUSH = Math.max(3, Math.round(750 / frameDurationMs));
-      // Tối thiểu 300ms âm thanh thực tế để loại bỏ tiếng click
-      const MIN_SPEECH_FRAMES = Math.max(2, Math.round(300 / frameDurationMs));
-      // Tối đa 15 giây âm thanh liên tục cho các câu nói dài, phức tạp
-      const MAX_SPEECH_FRAMES = Math.round(15000 / frameDurationMs);
+      // Tối thiểu 350ms âm thanh thực tế để loại bỏ tiếng click/va chạm nhẹ
+      const MIN_SPEECH_FRAMES = Math.max(2, Math.round(350 / frameDurationMs));
+      // Tối đa 12 giây âm thanh liên tục để hạn chế Whisper drift/loop
+      const MAX_SPEECH_FRAMES = Math.round(12000 / frameDurationMs);
 
       const flushAudioSegment = async (chunksToFlush) => {
         if (!chunksToFlush || chunksToFlush.length < MIN_SPEECH_FRAMES || state.stopped) return;
+        let peakRms = 0;
+        for (let i = 0; i < chunksToFlush.length; i++) {
+          const r = calculateFrameRms(chunksToFlush[i]);
+          if (r > peakRms) peakRms = r;
+        }
+        if (peakRms < MIN_SEGMENT_PEAK_RMS) return;
         // Chỉ bỏ qua fallback Whisper ở phía Staff khi Web Speech API thực sự vừa trả kết quả (< 2.5s).
         // Nếu Web Speech lỗi network/im lặng trên laptop, tự động fallback sang backend STT.
         const hasRecentWebSpeech =
@@ -2928,9 +2894,11 @@ export const MessengerVideoCallModal = ({
               </div>
 
               <h2 className="text-white text-sm sm:text-base font-medium">
-                {role === 'guest' && translateMode === 'auto'
-                  ? 'Connecting to support staff...'
-                  : 'Đang kết nối với nhân viên...'}
+                {role === 'staff'
+                  ? 'Đang kết nối với khách...'
+                  : translateMode === 'auto'
+                    ? 'Connecting to support staff...'
+                    : 'Đang kết nối với nhân viên...'}
               </h2>
 
               {errorMessage && (

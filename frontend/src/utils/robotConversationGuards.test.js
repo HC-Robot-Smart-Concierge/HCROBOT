@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   blocksVoiceWayfinding,
   canDisplayWorkflowFeedback,
+  hasActiveGuestInteractionOverlay,
   hasFoodMenuIntent,
   shouldBlockChatForWorkflow,
+  shouldIgnoreGuestLeft,
   shouldRunLocalInputCheck,
 } from './robotConversationGuards';
 import { getNextSnapshotDelayMs } from '../hooks/usePiGuestFace';
@@ -77,5 +79,21 @@ describe('guest conversation guards', () => {
   it('routes battery polling through same-origin HTTPS proxy on workers.dev', () => {
     expect(resolveRobotPowerUrl('https:')).toBe('/api/v1/operations/robot/power');
     expect(resolveRobotPowerUrl('http:')).toMatch(/^http:\/\/.+:8000\/api\/v1\/system\/power$/);
+  });
+
+  it('suppresses ads and ignores camera guest-left while video call, escort, or service modals are active', () => {
+    expect(hasActiveGuestInteractionOverlay({})).toBe(false);
+    expect(hasActiveGuestInteractionOverlay({ isVideoCallOpen: true })).toBe(true);
+    expect(hasActiveGuestInteractionOverlay({ escortInProgress: true })).toBe(true);
+    expect(hasActiveGuestInteractionOverlay({ activeMenuType: 'food' })).toBe(true);
+    expect(hasActiveGuestInteractionOverlay({ isFeedbackModalOpen: true })).toBe(true);
+    expect(hasActiveGuestInteractionOverlay({ isTaxiModalOpen: true })).toBe(true);
+
+    // Guest steps out of camera frame during a live staff call -> must NOT reset session or show ads.
+    expect(shouldIgnoreGuestLeft({ isVideoCallOpen: true })).toBe(true);
+    expect(shouldIgnoreGuestLeft({ escortInProgress: true })).toBe(true);
+    expect(shouldIgnoreGuestLeft({ isFeedbackModalOpen: true })).toBe(true);
+    expect(shouldIgnoreGuestLeft({ isWorkflowRunning: true })).toBe(true);
+    expect(shouldIgnoreGuestLeft({})).toBe(false);
   });
 });

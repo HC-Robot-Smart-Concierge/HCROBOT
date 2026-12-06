@@ -3,6 +3,93 @@ import { hasAdGuestSequence, isGuestWaitingAd } from './workflowFlow';
 
 export const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
+const SCHEDULE_TIMEZONE_OFFSETS = {
+  'Asia/Ho_Chi_Minh': 7,
+  'Asia/Bangkok': 7,
+  UTC: 0,
+  'Asia/Singapore': 8,
+  'Asia/Tokyo': 9,
+  'America/New_York': -5,
+};
+
+const SHORT_WEEKDAY_TO_INDEX = {
+  Mon: 0,
+  Tue: 1,
+  Wed: 2,
+  Thu: 3,
+  Fri: 4,
+  Sat: 5,
+  Sun: 6,
+};
+
+function getScheduleLocalParts(date, timeZone = 'Asia/Ho_Chi_Minh') {
+  const tz = timeZone || 'Asia/Ho_Chi_Minh';
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const map = {};
+    for (const part of parts) {
+      if (part.type !== 'literal') map[part.type] = part.value;
+    }
+    const weekday = SHORT_WEEKDAY_TO_INDEX[map.weekday];
+    const hour = map.hour === '24' ? '00' : map.hour;
+    if (weekday !== undefined && hour && map.minute) {
+      return { weekday, time: `${hour}:${map.minute}` };
+    }
+  } catch {
+    // Fallback to fixed offset when Intl timezone is unavailable.
+  }
+  const offsetHours = SCHEDULE_TIMEZONE_OFFSETS[tz] ?? 7;
+  const shifted = new Date(date.getTime() + offsetHours * 3600_000);
+  const weekday = (shifted.getUTCDay() + 6) % 7;
+  const hh = String(shifted.getUTCHours()).padStart(2, '0');
+  const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+  return { weekday, time: `${hh}:${mm}` };
+}
+
+function utcMinuteStamp(date) {
+  const yyyy = date.getUTCFullYear();
+  const mo = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const hh = String(date.getUTCHours()).padStart(2, '0');
+  const mi = String(date.getUTCMinutes()).padStart(2, '0');
+  return `${yyyy}${mo}${dd}T${hh}${mi}`;
+}
+
+export function dueScreenScheduleSlot(workflow, now = new Date()) {
+  if (!workflow || !workflow.is_active || workflow.trigger_type !== 'SCHEDULE') return null;
+  if (!Array.isArray(workflow.steps) || workflow.steps.length === 0) return null;
+  const config = executionConfig(workflow.execution_config);
+  if (config.execution_mode !== 'SCREEN' || config.ui_start_disconnected || config.route) return null;
+  const schedules = Array.isArray(config.schedules) ? config.schedules : [];
+  for (const item of schedules) {
+    if (!item?.enabled || !Array.isArray(item.days) || !item.time) continue;
+    const local = getScheduleLocalParts(now, item.timezone);
+    if (item.days.includes(local.weekday) && local.time === item.time) {
+      return `${workflow.id}:${utcMinuteStamp(now)}`;
+    }
+  }
+  return null;
+}
+
+export function findDueScreenWorkflow(workflows = [], now = new Date(), consumedSlots = null) {
+  if (!Array.isArray(workflows) || workflows.length === 0) return null;
+  for (const workflow of workflows) {
+    const slot = dueScreenScheduleSlot(workflow, now);
+    if (!slot) continue;
+    if (consumedSlots && typeof consumedSlots.has === 'function' && consumedSlots.has(slot)) {
+      continue;
+    }
+    return { workflow, slot };
+  }
+  return null;
+}
+
 export function executionConfig(value = {}) {
   return { execution_mode: 'SCREEN', robot_id: 'RC-001', repeat_mode: 'COUNT', repeat_count: 1, interval_seconds: 0, schedules: [], ...value };
 }
@@ -110,6 +197,6 @@ export function executionSummary(workflow, language = 'VI') {
   const enabled = config.schedules.filter((s) => s.enabled).length;
   const schedule = vi ? `${enabled} lịch bật` : `${enabled} enabled ${enabled === 1 ? 'schedule' : 'schedules'}`;
   const behavior = robot ? (vi ? 'Tự chạy khi backend hoạt động' : 'Runs while backend is online')
-    : (vi ? 'Chỉ xem lịch dự kiến' : 'Schedule preview only');
+    : (vi ? 'Tự chạy khi mở màn hình Robot' : 'Runs while Robot screen is open');
   return `${mode} · ${rounds} · ${schedule} · ${behavior}`;
 }

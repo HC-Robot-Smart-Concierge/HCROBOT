@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { appendStep, connect, enableParallel, END_NODE, repairLinks, START, workflowToGraph } from '../workflowGraph';
-import { executionConfig, executionError, executionSummary, isChargerMove } from '../workflowExecution';
+import { dueScreenScheduleSlot, executionConfig, executionError, executionSummary, findDueScreenWorkflow, isChargerMove } from '../workflowExecution';
 import { canAdvanceWorkflowStep, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, OUTCOME, resolveNextStepIndex, usesAiRecommendations } from '../workflowFlow';
 import { linkFields, setLink } from '../workflowLinks';
 import { guestReturnStepId, guestTalkEndIntent, guestTalkExit, guestTalkReply, resolveGuestTalkIntent } from '../workflowParallelRun';
@@ -320,4 +320,77 @@ it('routes explicit feedback requests and extended declining phrases cleanly ins
   expect(resolveNextStepIndex(standaloneSteps, 0, { type: OUTCOME.SKIP_FEEDBACK })).toBe(3);
   expect(resolveNextStepIndex([talk, fbShow], 0, { type: OUTCOME.SKIP_FEEDBACK })).toBe(-1);
   expect(guestReturnStepId([talk, fbShow], 0, { type: OUTCOME.SKIP_FEEDBACK })).toBeUndefined();
+});
+
+it('triggers due SCREEN scheduled workflows once per minute in the configured timezone', () => {
+  // Sunday 2026-12-06 12:16:25 ICT (UTC+7) === 2026-12-06T05:16:25Z (weekday 6 = CN)
+  const sundayNoonIct = new Date('2026-12-06T05:16:25.000Z');
+  const screenWf = {
+    id: 'wf-mx4a4i0q',
+    name: 'Phát quảng cáo recommend',
+    is_active: true,
+    trigger_type: 'SCHEDULE',
+    steps: [{ step_id: 's1', type: 'SHOW', params: { screen_mode: 'ACTIVE_ADS' } }],
+    execution_config: {
+      execution_mode: 'SCREEN',
+      schedules: [{ time: '12:16', days: [6], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
+    },
+  };
+  const robotWf = {
+    ...screenWf,
+    id: 'wf-robot',
+    execution_config: { ...screenWf.execution_config, execution_mode: 'ROBOT' },
+  };
+  const inactiveWf = { ...screenWf, id: 'wf-off', is_active: false };
+  const wrongDayWf = {
+    ...screenWf,
+    id: 'wf-mon',
+    execution_config: {
+      execution_mode: 'SCREEN',
+      schedules: [{ time: '12:16', days: [0, 1, 2, 3, 4], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
+    },
+  };
+
+  expect(dueScreenScheduleSlot(screenWf, sundayNoonIct)).toBe('wf-mx4a4i0q:20261206T0516');
+  expect(dueScreenScheduleSlot(robotWf, sundayNoonIct)).toBeNull();
+  expect(dueScreenScheduleSlot(inactiveWf, sundayNoonIct)).toBeNull();
+  expect(dueScreenScheduleSlot(wrongDayWf, sundayNoonIct)).toBeNull();
+  expect(dueScreenScheduleSlot(screenWf, new Date('2026-12-06T05:17:00.000Z'))).toBeNull();
+
+  const consumed = new Set();
+  const first = findDueScreenWorkflow([robotWf, inactiveWf, screenWf], sundayNoonIct, consumed);
+  expect(first?.workflow.id).toBe('wf-mx4a4i0q');
+  expect(first?.slot).toBe('wf-mx4a4i0q:20261206T0516');
+
+  consumed.add(first.slot);
+  expect(findDueScreenWorkflow([robotWf, inactiveWf, screenWf], sundayNoonIct, consumed)).toBeNull();
+});
+
+it('auto-wires COMMUNICATE directly to FOLLOW_ROUTE without creating an escort node', () => {
+  const route = { step_id: 'route', type: 'FOLLOW_ROUTE', params: {} };
+  const talk = { step_id: 'talk', type: 'COMMUNICATE', params: {} };
+  const graph = workflowToGraph({ steps: [route, talk] });
+
+  expect(graph.nodes.some((n) => n.type === 'escort')).toBe(false);
+  expect(graph.edges).toContainEqual(expect.objectContaining({
+    source: 'talk',
+    target: 'route',
+    label: 'Sau khi dẫn đường quay lại tuyến',
+    deletable: false,
+    data: expect.objectContaining({ lane: 'guest', escort: true }),
+  }));
+
+  // Parallel workflow also links COMMUNICATE directly to FOLLOW_ROUTE without an escort node.
+  const createStep = (type, { title }) => ({ type, title, step_id: type, params: {} });
+  const parallelGraph = workflowToGraph(enableParallel({ steps: [route] }, createStep));
+  expect(parallelGraph.nodes.some((n) => n.type === 'escort')).toBe(false);
+  expect(parallelGraph.edges).toContainEqual(expect.objectContaining({
+    source: 'COMMUNICATE',
+    target: 'route',
+    label: 'Sau khi dẫn đường quay lại tuyến',
+  }));
+
+  // No escort wire when FOLLOW_ROUTE is absent.
+  const talkOnlyGraph = workflowToGraph({ steps: [talk] });
+  expect(talkOnlyGraph.edges.some((e) => e.data?.escort)).toBe(false);
 });

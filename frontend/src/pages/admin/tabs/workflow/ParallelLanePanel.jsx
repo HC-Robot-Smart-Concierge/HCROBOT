@@ -4,7 +4,7 @@ import { GUEST_EVENT, disableParallel, setParallelSetting } from '../../../../ut
 import { parallelOf } from '../../../../utils/workflowLanes';
 
 const SETTINGS = [
-  ['no_interaction_sec', 'Không tương tác thì đi tiếp sau (giây)', 5, 120, 20],
+  ['no_interaction_sec', 'Không thấy khách / không tương tác thì đi tiếp sau (giây)', 5, 600, 300],
   ['max_hold_sec', 'Giới hạn chờ khi màn hình mất tín hiệu (giây)', 30, 1800, 600],
   ['cooldown_sec', 'Khoảng cách giữa hai lần tự động chào khách (giây)', 0, 300, 30],
 ];

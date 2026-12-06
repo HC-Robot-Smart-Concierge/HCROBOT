@@ -90,7 +90,7 @@ class WorkflowParallelConfig(BaseModel):
     enabled: bool = False
     screen_step_id: Optional[str] = None
     guest_step_id: Optional[str] = None
-    no_interaction_sec: int = Field(default=20, ge=5, le=120, strict=True)
+    no_interaction_sec: int = Field(default=300, ge=5, le=600, strict=True)
     max_hold_sec: int = Field(default=600, ge=30, le=1800, strict=True)
     cooldown_sec: int = Field(default=30, ge=0, le=300, strict=True)
     screen_ui_position: Optional[Dict[str, float]] = None

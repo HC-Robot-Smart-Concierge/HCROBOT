@@ -543,7 +543,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                 aria-labelledby="ads-playback-title"
                 aria-checked={playbackSettings?.auto_standby_enabled}
                 disabled={settingsBusy}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   playbackSettings?.auto_standby_enabled ? 'border-[#262626] bg-[#262626] text-white' : 'border-[#BFBFBD] bg-[#F2EFE9]'
                 }`}
                 onClick={() => void savePlaybackSettings({ auto_standby_enabled: !playbackSettings.auto_standby_enabled })}

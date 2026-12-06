@@ -84,3 +84,59 @@ export function shouldRunLocalInputCheck({
     (isWorkflowGuestTalking && workflowEndIntent)
   );
 }
+
+/**
+ * Single source of truth: returns true while the guest is actively using any modal/call/escort
+ * feature so camera guest-left events, standby timers, or ad players never preempt them.
+ */
+export function hasActiveGuestInteractionOverlay({
+  isVideoCallOpen = false,
+  escortInProgress = false,
+  isPinModalOpen = false,
+  isTaxiModalOpen = false,
+  taxiFlowStage = null,
+  activeMenuType = null,
+  isFacilitiesModalOpen = false,
+  isRoomPickerOpen = false,
+  isFeedbackModalOpen = false,
+  isFeedbackPending = false,
+  isUnhappyAssistanceOpen = false,
+} = {}) {
+  return Boolean(
+    isVideoCallOpen ||
+    escortInProgress ||
+    isPinModalOpen ||
+    isTaxiModalOpen ||
+    taxiFlowStage ||
+    activeMenuType ||
+    isFacilitiesModalOpen ||
+    isRoomPickerOpen ||
+    isFeedbackModalOpen ||
+    isFeedbackPending ||
+    isUnhappyAssistanceOpen
+  );
+}
+
+/**
+ * Returns true when camera "guest left" signals must be ignored to avoid cutting off an active
+ * call, service modal, escort, speech turn, or workflow step.
+ */
+export function shouldIgnoreGuestLeft({
+  isSpeaking = false,
+  isSpeechActive = false,
+  isProcessing = false,
+  hasAiResponseText = false,
+  isRouteGuidance = false,
+  isWorkflowRunning = false,
+  ...overlayState
+} = {}) {
+  return Boolean(
+    isSpeaking ||
+    isSpeechActive ||
+    isProcessing ||
+    hasAiResponseText ||
+    isRouteGuidance ||
+    isWorkflowRunning ||
+    hasActiveGuestInteractionOverlay(overlayState)
+  );
+}

@@ -67,6 +67,7 @@ describe('Workflow builder selected-step layout', () => {
       </ReactFlowProvider></LanguageProvider>,
     );
 
+    expect(NODE_TYPES.escort).toBeUndefined();
     expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).toContain('Đang dẫn đường');
     expect(markup({ step_id: 'talk', type: 'COMMUNICATE', title: 'Nói chuyện' })).not.toContain('Điện thoại thử');
     expect(markup({ step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi tuyến' })).toContain('Đang chạy');

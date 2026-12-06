@@ -19,7 +19,6 @@ export const END_NODE = '__end';
 export const BATTERY = '__battery';
 export const SCREEN_LANE = '__screen';
 export const GUEST_EVENT = '__guest';
-export const ESCORT = '__escort';
 export const DEFAULT_BATTERY_THRESHOLD = 20;
 const LANE_ENTRY = { [SCREEN_LANE]: 'screen_step_id', [GUEST_EVENT]: 'guest_step_id' };
 const GUEST_ONLY = new Set([...LANE_TYPES.guest].filter((type) => !LANE_TYPES.screen.has(type)));
@@ -317,25 +316,23 @@ export function workflowToGraph(workflow) {
       data: { threshold: branch.threshold_percent ?? DEFAULT_BATTERY_THRESHOLD } });
   }
   const edges = edgesOf(wf);
-  const conversations = nodes.filter((node) => node.data.lane === 'guest' && node.data.step.type === 'COMMUNICATE');
-  const routes = nodes.filter((node) => node.data.lane === 'robot' && node.data.step.type === 'FOLLOW_ROUTE');
+  const conversations = nodes.filter((node) => node.type === 'step' && node.data.step?.type === 'COMMUNICATE');
+  const routes = nodes.filter((node) => node.type === 'step' && node.data.step?.type === 'FOLLOW_ROUTE');
   if (conversations.length && routes.length) {
-    nodes.push({
-      id: ESCORT, type: 'escort', deletable: false,
-      position: { x: Math.max(...nodes.map((node) => node.position.x)) + COLUMN, y: conversations[0].position.y },
-      data: { conversationIds: conversations.map((node) => node.id) },
-    });
-    for (const node of conversations) {
-      edges.push({
-        id: `${node.id}:escort`, source: node.id, sourceHandle: 'ok', target: ESCORT,
-        label: 'Khách xác nhận', deletable: false, reconnectable: false, selectable: false, data: { lane: 'guest', escort: true },
-      });
-    }
-    for (const node of routes) {
-      edges.push({
-        id: `${ESCORT}:${node.id}`, source: ESCORT, target: node.id,
-        label: 'Về tuyến đang dở', deletable: false, reconnectable: false, selectable: false, data: { lane: 'guest', escort: true },
-      });
+    for (const conv of conversations) {
+      for (const route of routes) {
+        edges.push({
+          id: `${conv.id}:escort:${route.id}`,
+          source: conv.id,
+          sourceHandle: 'ok',
+          target: route.id,
+          label: 'Sau khi dẫn đường quay lại tuyến',
+          deletable: false,
+          reconnectable: false,
+          selectable: false,
+          data: { lane: 'guest', escort: true, back: conv.position.x >= route.position.x },
+        });
+      }
     }
   }
   return { nodes, edges };
@@ -622,7 +619,7 @@ export function setBatteryThreshold(workflow, threshold) {
 }
 
 const NEW_PARALLEL = {
-  enabled: true, screen_step_id: null, guest_step_id: null, no_interaction_sec: 20, max_hold_sec: 600, cooldown_sec: 30,
+  enabled: true, screen_step_id: null, guest_step_id: null, no_interaction_sec: 300, max_hold_sec: 600, cooldown_sec: 30,
 };
 
 const makeStep = (createStep, type, title, params) => {

@@ -25,9 +25,11 @@ import {
   blocksVoiceWayfinding,
   canDisplayWorkflowFeedback,
   canOpenVoiceVideoCall,
+  hasActiveGuestInteractionOverlay,
   hasFoodMenuIntent,
   isTaxiAction,
   shouldBlockChatForWorkflow,
+  shouldIgnoreGuestLeft,
   shouldRunLocalInputCheck,
 } from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
@@ -37,7 +39,12 @@ import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { isFeedbackWorkflowStep } from '../../utils/workflowFeedback';
 import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
 import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
+<<<<<<< HEAD
 import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, resolveNextStepIndex, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
+=======
+import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
+import { findDueScreenWorkflow } from '../../utils/workflowExecution';
+>>>>>>> d62e3fb51cc8a67d1fb4c824645c60a8c489bf70
 import { usePiGuestFace } from '../../hooks/usePiGuestFace';
 import { RUN_STALE_MS, adPlaylist, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId, resolveGuestTalkIntent } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
@@ -65,7 +72,7 @@ import {
   describeBatteryStatus,
   findChargeRoutine,
 } from '../../utils/batteryPolicy';
-import { fetchActiveAdvertisements } from '../../services/advertisementApi';
+import { fetchActiveAdvertisements, fetchAdvertisementSettings } from '../../services/advertisementApi';
 import { RobotAdPlayer } from '../../components/robot/RobotAdPlayer';
 import { DEFAULT_PHONE_CAMERA_WORKFLOW_ID, PhoneCameraWorkflowTest } from '../../components/robot/PhoneCameraWorkflowTest';
 import { RoomPinModal, getRoomPinPrompt } from '../../components/robot/RoomPinModal';
@@ -361,9 +368,25 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   useEffect(() => () => clearRouteGuidanceTimers(), [clearRouteGuidanceTimers]);
 
-  // Standby Poster Mode (Tự động chiếu quảng cáo khi rảnh rỗi không tương tác)
-  const [isStandby, setIsStandby] = useState(false);
-  const STANDBY_IDLE_TIMEOUT_MS = 60000; // 60 giây rảnh rỗi ở trạng thái RT-01 mới tự động bật Standby
+  // Standby Poster Mode (Tự động chiếu quảng cáo khi rảnh rỗi không tương tác theo cấu hình Admin)
+  const [standbySource, setStandbySource] = useState(null);
+  const [adIdleSettings, setAdIdleSettings] = useState(null);
+  const isStandby = standbySource !== null;
+  const applyAdIdleSettings = useCallback((settings) => {
+    if (!settings) return;
+    setAdIdleSettings((current) =>
+      !current || (settings.revision ?? 0) > (current.revision ?? -1) ? settings : current
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!adIdleSettings) return;
+    if (adIdleSettings.auto_standby_enabled === false) {
+      setStandbySource((source) => (source === 'auto' ? null : source));
+    } else {
+      lastInteractionTimeRef.current = Date.now();
+    }
+  }, [adIdleSettings]);
   const CONVERSATION_IDLE_TIMEOUT_MS = 30000; // 30 giây rảnh rỗi tự động kết thúc phiên và hủy session phòng
   const lastInteractionTimeRef = useRef(Date.now());
 
@@ -373,15 +396,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   useEffect(() => {
     let isMounted = true;
-    const loadActiveAds = async () => {
-      try {
-        const data = await fetchActiveAdvertisements();
-        if (isMounted && Array.isArray(data)) {
-          setActiveAds(data);
-        }
-      } catch (e) {
-        console.warn('Failed to load active advertisements for robot:', e);
-      }
+    const loadActiveAds = () => {
+      fetchAdvertisementSettings().then((settings) => {
+        if (isMounted) applyAdIdleSettings(settings);
+      });
+      fetchActiveAdvertisements()
+        .then((data) => {
+          if (isMounted && Array.isArray(data)) {
+            setActiveAds(data);
+          }
+        })
+        .catch((e) => {
+          console.warn('Failed to load active advertisements for robot:', e);
+        });
     };
     loadActiveAds();
     const interval = setInterval(loadActiveAds, 30000);
@@ -389,7 +416,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [applyAdIdleSettings]);
 
   const handleGuestEmotionDetectedRef = useRef(null);
   const handleGuestDemographicsDetectedRef = useRef(null);
@@ -420,10 +447,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   useNotificationWebSocket({
     department: 'All',
     onNotificationReceived: (event) => {
+      if (event?.type === 'ADVERTISEMENT_SETTINGS_UPDATED') {
+        applyAdIdleSettings(event.settings);
+        return;
+      }
       if (phoneCameraTest || batteryScreenRef.current) return;
-      if (event && event.type === 'ADVERTISEMENT_PUSH' && event.advertisement && !isServingGuest && !guestPresent && batteryGuard.canStartGuestSession) {
+      if (event && event.type === 'ADVERTISEMENT_PUSH' && event.advertisement && !isServingGuest && !guestPresent && !isVideoCallOpenRef.current && batteryGuard.canStartGuestSession) {
         setPushedAd(event.advertisement);
-        setIsStandby(true);
+        setStandbySource('push');
       }
       if (event && event.type === 'GUEST_PERCEPTION_UPDATE') {
         if (event.is_face_detected === true && !guestPresentRef.current) {
@@ -449,9 +480,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (phoneCameraTest || batteryScreenRef.current) return;
       // Pin yếu: chỉ nhận kịch bản về trạm sạc
       if (!batteryGuard.canStartGuestSession && event?.workflow?.id !== chargeRoutine.id) return;
+      // Không cắt ngang cuộc gọi video trực tiếp đang diễn ra bằng workflow thường
+      if (isVideoCallOpenRef.current && event?.workflow?.id !== chargeRoutine.id) return;
       if (Array.isArray(event?.workflow?.steps) && event.workflow.steps.length > 0) {
         if (event.workflow.id === 'wf-06-idle-promo') return;
-        setIsStandby(false);
+        setStandbySource(null);
         startWorkflow(event.workflow);
       }
     },
@@ -652,7 +685,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       startListening(language, {
         onFinal: (finalText) => {
           if (finalText && finalText.trim().length > 0) {
-            setIsStandby(false);
+            setStandbySource(null);
             lastInteractionTimeRef.current = Date.now();
             handleStopTalkAndProcess(finalText.trim());
           }
@@ -807,14 +840,24 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, []);
   handleGuestDemographicsDetectedRef.current = handleGuestDemographicsDetected;
 
-  // Load saved workflows for the kiosk launcher and charging routine.
+  // Load saved workflows for the kiosk launcher, charging routine, and scheduled screen workflows.
+  // Refresh periodically so schedules updated in Admin Portal take effect without reloading the kiosk.
   useEffect(() => {
     if (phoneCameraTest) return;
-    fetchWorkflows()
-      .then((data) => {
-        if (Array.isArray(data)) setAvailableWorkflows(data);
-      })
-      .catch((err) => console.warn('Could not load workflows:', err));
+    let active = true;
+    const loadWorkflows = () => {
+      fetchWorkflows()
+        .then((data) => {
+          if (active && Array.isArray(data)) setAvailableWorkflows(data);
+        })
+        .catch((err) => console.warn('Could not load workflows:', err));
+    };
+    loadWorkflows();
+    const timer = setInterval(loadWorkflows, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [phoneCameraTest]);
 
   // Sync global robot voice settings from Backend (fetch once on mount)
@@ -926,7 +969,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     startRoutine: (routine) => {
       if (batteryBranchRun?.active || batteryScreenRef.current) return;
       pausedPromo.current = null;
-      setIsStandby(false);
+      setStandbySource(null);
       startWorkflow(routine);
     },
     interruptGuest: () => {
@@ -1015,7 +1058,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsProcessing(false);
     setActiveFacilityAd(null);
 
-    if (keepSession) {
+    if (keepSession || isVideoCallOpenRef.current) {
       stopListening({ releaseMicrophone });
       resetTranscript();
       return;
@@ -1044,7 +1087,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       handleStartTalkRef.current?.({ silent: !listenImmediately, keepIdleTimer: true });
     };
     lastInteractionTimeRef.current = Date.now();
-    setIsStandby(false);
+    setStandbySource(null);
     setCurrentState('RT-02');
     if (listenImmediately) {
       openMic();
@@ -1142,6 +1185,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       taxiFlowStage ||
       isFacilitiesModalOpen ||
       isRoomPickerOpen ||
+      isUnhappyAssistanceOpen ||
+      isAutoQrModalOpen ||
+      currentState === 'RT-05' ||
       (transcript && transcript.trim())
     ),
     activeAds,
@@ -1149,16 +1195,96 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     onEnterPatrol: () => {
       if (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || isAdGuestTalking) stopWorkflow();
       setGuestPresent(false);
-      setIsStandby(false);
+      setStandbySource(null);
       closeWorkflowTalk({ force: true, releaseMicrophone: isAdGuestTalking });
     },
     onBeginTalk: beginWorkflowTalk,
     onEndTalk: () => closeWorkflowTalk(),
     onIdleTalk: () => finishWorkflowTalk('idle'),
   });
-  const showParallelAds = parallelRun.showAds && !isVideoCallOpen;
-  const showGuestWaitAds = waitingForAdGuest && !parallelRun.active && !isVideoCallOpen;
+  // Bộ lập lịch tự chạy workflow chế độ Màn hình (execution_mode === 'SCREEN', trigger_type === 'SCHEDULE')
+  const firedScreenScheduleSlotsRef = useRef(new Set());
+  const screenSchedulerStateRef = useRef(null);
+  screenSchedulerStateRef.current = {
+    availableWorkflows,
+    startWorkflow,
+    canStart: batteryGuard.canStartGuestSession && !batteryScreenActive,
+    busy: Boolean(
+      isWorkflowRunning ||
+      parallelRun.active ||
+      requestPhase ||
+      escortInProgress ||
+      isSpeaking ||
+      isSpeakingRef.current ||
+      isSpeechPending ||
+      isSpeechActive ||
+      isSpeechActiveRef.current ||
+      isProcessing ||
+      isProcessingRef.current ||
+      workflowFarewellRef.current ||
+      isVideoCallOpen ||
+      isVideoCallOpenRef.current ||
+      isFeedbackModalOpen ||
+      isFeedbackModalOpenRef.current ||
+      isFeedbackPendingRef.current ||
+      activeMenuType ||
+      activeMenuTypeRef.current ||
+      isPinModalOpen ||
+      isPinModalOpenRef.current ||
+      isTaxiModalOpen ||
+      isTaxiModalOpenRef.current ||
+      taxiFlowStage ||
+      taxiFlowStageRef.current ||
+      isFacilitiesModalOpen ||
+      isRoomPickerOpen ||
+      isRoomPickerOpenRef.current ||
+      (transcript && transcript.trim())
+    ),
+  };
+
+  useEffect(() => {
+    if (phoneCameraTest) return;
+    const checkDueScreenWorkflow = () => {
+      const state = screenSchedulerStateRef.current;
+      if (!state || !state.canStart || state.busy) return;
+      const due = findDueScreenWorkflow(state.availableWorkflows, new Date(), firedScreenScheduleSlotsRef.current);
+      if (!due) return;
+      firedScreenScheduleSlotsRef.current.add(due.slot);
+      if (firedScreenScheduleSlotsRef.current.size > 200) {
+        const oldest = firedScreenScheduleSlotsRef.current.values().next().value;
+        if (oldest) firedScreenScheduleSlotsRef.current.delete(oldest);
+      }
+      setStandbySource(null);
+      lastInteractionTimeRef.current = Date.now();
+      state.startWorkflow(due.workflow);
+    };
+    checkDueScreenWorkflow();
+    const timer = setInterval(checkDueScreenWorkflow, 1000);
+    return () => clearInterval(timer);
+  }, [phoneCameraTest]);
+
+  const hasGuestOverlayOpen = hasActiveGuestInteractionOverlay({
+    isVideoCallOpen: isVideoCallOpen || isVideoCallOpenRef.current,
+    escortInProgress,
+    isPinModalOpen: isPinModalOpen || isPinModalOpenRef.current,
+    isTaxiModalOpen: isTaxiModalOpen || isTaxiModalOpenRef.current,
+    taxiFlowStage: taxiFlowStage || taxiFlowStageRef.current,
+    activeMenuType: activeMenuType || activeMenuTypeRef.current,
+    isFacilitiesModalOpen,
+    isRoomPickerOpen: isRoomPickerOpen || isRoomPickerOpenRef.current,
+    isFeedbackModalOpen: isFeedbackModalOpen || isFeedbackModalOpenRef.current,
+    isFeedbackPending: isFeedbackPendingRef.current,
+    isUnhappyAssistanceOpen,
+  });
+  const showParallelAds = parallelRun.showAds && !hasGuestOverlayOpen && currentState !== 'RT-05' && !isAutoQrModalOpen;
+  const showGuestWaitAds = waitingForAdGuest && !parallelRun.active && !hasGuestOverlayOpen && currentState !== 'RT-05' && !isAutoQrModalOpen;
   const showGuestAdPlaylist = showGuestWaitAds && usesAdPlaylist(activeStep);
+
+  useEffect(() => {
+    if (!hasGuestOverlayOpen) return;
+    lastInteractionTimeRef.current = Date.now();
+    if (isStandby) setStandbySource(null);
+  }, [hasGuestOverlayOpen, isStandby]);
   const parallelPiGuestId = !phoneCameraTest && parallelRun.hasGuestLane ? parallelRun.runId : null;
   const standalonePiGuestId = !phoneCameraTest && isWorkflowRunning && !parallelRun.active
     && activeWorkflow?.steps?.some((step, _, steps) => isGuestWaitingAd(step, steps)
@@ -1333,7 +1459,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     let cancelled = false;
     let timer;
 
-    setIsStandby(false);
+    setStandbySource(null);
     setCurrentState('RT-02');
     setAiResponseText(greeting);
     setGreetingNeedsSound(false);
@@ -1393,7 +1519,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     let timer;
     const checkSilence = () => {
       if (workflowTalkRef.current !== talk || workflowFarewellRef.current) return;
-      if (activeMenuTypeRef.current || isTaxiModalOpenRef.current || taxiFlowStageRef.current || isPinModalOpenRef.current || isRoomPickerOpenRef.current || isFeedbackModalOpenRef.current || isFeedbackPendingRef.current) {
+      if (isVideoCallOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || taxiFlowStageRef.current || isPinModalOpenRef.current || isRoomPickerOpenRef.current || isFeedbackModalOpenRef.current || isFeedbackPendingRef.current) {
         lastInteractionTimeRef.current = Date.now();
         timer = setTimeout(checkSilence, timeoutMs);
         return;
@@ -1410,7 +1536,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (!isIdlePromo) return;
     pausedPromo.current = { workflow: activeWorkflow, index: currentStepIndex };
     stopWorkflow();
-    setIsStandby(false);
+    setStandbySource(null);
     lastInteractionTimeRef.current = Date.now();
     setCurrentState('RT-02');
   };
@@ -1423,7 +1549,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const checkpoint = pausedPromo.current;
     if (!checkpoint) return;
     pausedPromo.current = null;
-    setIsStandby(false);
+    setStandbySource(null);
     startWorkflow(checkpoint.workflow, checkpoint.index ?? 0);
   }, [guestPresent, currentState, isStandby, isWorkflowRunning, batteryGuard.canStartGuestSession,
     isProcessing, isSpeaking, isVideoCallOpen, isPinModalOpen, isTaxiModalOpen, isFoodMenuOpen,
@@ -1741,7 +1867,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const resetStandbyTimer = useCallback(() => {
     lastInteractionTimeRef.current = Date.now();
     if (isStandby) {
-      setIsStandby(false);
+      setStandbySource(null);
     }
   }, [isStandby]);
 
@@ -1769,9 +1895,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         isProcessing ||
         isProcessingRef.current ||
         isUserTalking ||
-        isVideoCallOpen ||
-        isTaxiModalOpen ||
-        isTaxiModalOpenRef.current ||
+        hasActiveGuestInteractionOverlay({
+          isVideoCallOpen: isVideoCallOpen || isVideoCallOpenRef.current,
+          escortInProgress,
+          isPinModalOpen: isPinModalOpen || isPinModalOpenRef.current,
+          isTaxiModalOpen: isTaxiModalOpen || isTaxiModalOpenRef.current,
+          taxiFlowStage: taxiFlowStage || taxiFlowStageRef.current,
+          activeMenuType: activeMenuType || activeMenuTypeRef.current,
+          isFacilitiesModalOpen,
+          isRoomPickerOpen: isRoomPickerOpen || isRoomPickerOpenRef.current,
+          isFeedbackModalOpen: isFeedbackModalOpen || isFeedbackModalOpenRef.current,
+          isFeedbackPending: isFeedbackPendingRef.current,
+          isUnhappyAssistanceOpen,
+        }) ||
         (isWorkflowRunning && !parallelRun.isTalking) ||
         isViewingMap
       );
@@ -1796,9 +1932,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
 
       // 3. Khi robot đã ở trạng thái ngủ nhẹ RT-01 và rảnh rỗi hoàn toàn
-      if (currentState === 'RT-01' && !isStandby) {
-        if (idleDuration >= STANDBY_IDLE_TIMEOUT_MS) {
-          setIsStandby(true);
+      if (guestPresentRef.current) {
+        lastInteractionTimeRef.current = Date.now();
+        return;
+      }
+      if (currentState === 'RT-01' && !isStandby && adIdleSettings?.auto_standby_enabled) {
+        const standbyTimeoutMs = Math.max(5, Number(adIdleSettings.idle_timeout_seconds) || 60) * 1000;
+        if (idleDuration >= standbyTimeoutMs) {
+          setStandbySource('auto');
           setActiveRoomNumber(null);
           setAuthenticatedRoom(null);
           flushSession(sessionId).catch(() => { });
@@ -1810,7 +1951,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const handleUserActivity = () => {
       lastInteractionTimeRef.current = Date.now();
       if (isStandby) {
-        setIsStandby(false);
+        setStandbySource(null);
       }
     };
 
@@ -1843,6 +1984,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     parallelRun.isTalking,
     activeRoomNumber,
     isStandby,
+    adIdleSettings,
     currentState,
     sessionId,
     stopSpeaking,
@@ -1858,7 +2000,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
       if (isIdlePromo) pausePromoForGuest();
       if (isStandby) {
-        setIsStandby(false);
+        setStandbySource(null);
         if (currentState === 'RT-01') {
           setCurrentState('RT-03');
         }
@@ -1989,7 +2131,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       announceLowBattery();
       return;
     }
-    setIsStandby(false);
+    setStandbySource(null);
     resetStandbyTimer();
 
     if (isIdlePromo) pausePromoForGuest();
@@ -2040,6 +2182,30 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   const handleGuestLeft = async () => {
     if (parallelRun.active) return;
+    // Tuyệt đối KHÔNG ngắt hay hạ cờ guestPresent thành rảnh khi đang gọi nhân viên, dẫn đường, mở modal/menu, đang nói hoặc chạy workflow
+    const ignoreLeft = shouldIgnoreGuestLeft({
+      isSpeaking: isSpeaking || isSpeakingRef.current,
+      isSpeechActive: isSpeechActive || isSpeechActiveRef.current,
+      isProcessing: isProcessing || isProcessingRef.current,
+      hasAiResponseText: Boolean(aiResponseText),
+      isRouteGuidance: currentState === 'RT-05',
+      isWorkflowRunning: isWorkflowRunning && !requestPhase,
+      isVideoCallOpen: isVideoCallOpen || isVideoCallOpenRef.current,
+      escortInProgress,
+      isPinModalOpen: isPinModalOpen || isPinModalOpenRef.current,
+      isTaxiModalOpen: isTaxiModalOpen || isTaxiModalOpenRef.current,
+      taxiFlowStage: taxiFlowStage || taxiFlowStageRef.current,
+      activeMenuType: activeMenuType || activeMenuTypeRef.current,
+      isFacilitiesModalOpen,
+      isRoomPickerOpen: isRoomPickerOpen || isRoomPickerOpenRef.current,
+      isFeedbackModalOpen: isFeedbackModalOpen || isFeedbackModalOpenRef.current,
+      isFeedbackPending: isFeedbackPendingRef.current,
+      isUnhappyAssistanceOpen,
+    });
+    if (ignoreLeft) {
+      lastInteractionTimeRef.current = Date.now();
+      return;
+    }
     setGuestPresent(false);
     if (unhappyTimerRef.current) {
       clearTimeout(unhappyTimerRef.current);
@@ -2057,30 +2223,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       flushSession(sessionId).catch(() => { });
       setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
       setCurrentState('RT-01');
-      return;
-    }
-    // Tuyệt đối KHÔNG ngắt khi robot đang nói, đang xử lý câu trả lời, đang hiển thị nội dung hoặc đang mở modal/menu dịch vụ
-    if (
-      isSpeaking ||
-      isSpeakingRef.current ||
-      isSpeechActive ||
-      isSpeechActiveRef.current ||
-      isProcessing ||
-      isProcessingRef.current ||
-      Boolean(aiResponseText) ||
-      isTaxiModalOpen ||
-      isTaxiModalOpenRef.current ||
-      isPinModalOpen ||
-      isPinModalOpenRef.current ||
-      isFoodMenuOpen ||
-      isRoomServiceMenuOpen ||
-      isMaintenanceMenuOpen ||
-      isBellmanMenuOpen ||
-      isFacilitiesModalOpen ||
-      isRoomPickerOpen ||
-      currentState === 'RT-05' ||
-      isWorkflowRunning
-    ) {
       return;
     }
 
@@ -2124,7 +2266,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (talk) talk.opening = false;
     // Khi RoomPickerModal mở, KHÔNG chặn mic: Cho phép khách nói số phòng bằng giọng nói song song với chạm cảm ứng
     if (!options?.keepIdleTimer) lastInteractionTimeRef.current = Date.now();
-    if (isStandby) setIsStandby(false);
+    if (isStandby) setStandbySource(null);
     activeChatRequestIdRef.current += 1;
     if (chatAbortControllerRef.current) {
       try { chatAbortControllerRef.current.abort(); } catch (e) { }
@@ -2145,7 +2287,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     startListening(options?.language || languageRef.current || language, {
       onFinal: (finalText) => {
         if (finalText && finalText.trim().length > 0) {
-          setIsStandby(false);
+          setStandbySource(null);
           lastInteractionTimeRef.current = Date.now();
           if (handleStopTalkAndProcessRef.current) {
             handleStopTalkAndProcessRef.current(finalText.trim());
@@ -2461,7 +2603,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const force = Boolean(options?.force);
 
     lastInteractionTimeRef.current = Date.now();
-    if (isStandby) setIsStandby(false);
+    if (isStandby) setStandbySource(null);
 
     if (force) {
       activeChatRequestIdRef.current += 1;
@@ -3414,7 +3556,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 startListening(languageRef.current || language, {
                   onFinal: (finalText) => {
                     if (finalText && finalText.trim().length > 0) {
-                      setIsStandby(false);
+                      setStandbySource(null);
                       lastInteractionTimeRef.current = Date.now();
                       handleStopTalkAndProcess(finalText.trim());
                     }
@@ -3666,7 +3808,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                           startListening(languageRef.current || language, {
                             onFinal: (finalText) => {
                               if (finalText && finalText.trim().length > 0) {
-                                setIsStandby(false);
+                                setStandbySource(null);
                                 lastInteractionTimeRef.current = Date.now();
                                 handleStopTalkAndProcess(finalText.trim());
                               }
@@ -3709,7 +3851,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     startListening(languageRef.current || language, {
                       onFinal: (finalText) => {
                         if (finalText && finalText.trim().length > 0) {
-                          setIsStandby(false);
+                          setStandbySource(null);
                           lastInteractionTimeRef.current = Date.now();
                           handleStopTalkAndProcess(finalText.trim());
                         }
@@ -4155,7 +4297,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     clearEmotionAssistance();
     pausedPromo.current = null;
     setGuestPresent(false);
-    setIsStandby(false);
+    setStandbySource(null);
     setPushedAd(null);
     setActiveFacilityAd(null);
     setNavigationDestinationKey(null);
@@ -4465,7 +4607,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       )}
       {/* Màn hình Trình chiếu Quảng cáo Cloudinary (Khi rảnh rỗi hoặc nhận lệnh push từ Admin) */}
       <RobotAdPlayer
-        isOpen={showParallelAds || showGuestAdPlaylist || (isStandby && !isWorkflowRunning && !guestPresent)}
+        isOpen={!hasGuestOverlayOpen && (showParallelAds || showGuestAdPlaylist || (isStandby && !isWorkflowRunning && !guestPresent))}
         onStop={showGuestAdPlaylist && !phoneCameraTestActive ? stopWorkflow : undefined}
         onClose={showGuestAdPlaylist ? undefined : () => {
           // Xe đang đi tuyến: chạm quảng cáo là khách muốn nói chuyện, báo xe dừng
@@ -4473,17 +4615,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             parallelRun.requestGuest();
             return;
           }
-          setIsStandby(false);
+          setStandbySource(null);
           resetStandbyTimer();
         }}
         ads={showParallelAds ? parallelRun.ads : showGuestAdPlaylist ? adPlaylist(activeStep, activeAds) : activeAds}
-        pushedAd={showParallelAds || showGuestWaitAds ? null : pushedAd}
+        pushedAd={!showParallelAds && !showGuestWaitAds && standbySource === 'push' ? pushedAd : null}
         language={language}
         guestGender={guestGender}
         guestAgeGroup={guestAgeGroup}
         onUserInteract={() => {
           if (showParallelAds || showGuestWaitAds) return;
-          setIsStandby(false);
+          setStandbySource(null);
           resetStandbyTimer();
         }}
       />
@@ -4507,7 +4649,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           onStart={(workflow) => {
             if (phoneCameraTest) {
               setGuestPresent(false);
-              setIsStandby(false);
+              setStandbySource(null);
               setCurrentState('RT-01');
               startWorkflow(workflow);
             }
@@ -5191,7 +5333,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowQuickMenu(false);
-                    setIsStandby(true);
+                    setStandbySource('manual');
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
@@ -5609,7 +5751,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setIsStandby((prev) => !prev);
+              setStandbySource((source) => (source ? null : 'manual'));
             }}
             className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider transition-all cursor-pointer ${isStandby
               ? 'bg-stone-200 text-stone-900 shadow-sm'
@@ -5720,16 +5862,22 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         ticketCode={videoCallTicketCode}
         guestLanguage={language}
         onClose={() => {
+          isVideoCallOpenRef.current = false;
           setIsVideoCallOpen(false);
           setVideoCallSessionId(null);
           setVideoCallTicketCode(null);
+          setStandbySource(null);
+          lastInteractionTimeRef.current = Date.now();
           setCurrentState('RT-02');
         }}
         onCallEnded={(recordRes) => {
           console.log('[RobotScreen] Call ended:', recordRes);
+          isVideoCallOpenRef.current = false;
           setIsVideoCallOpen(false);
           setVideoCallSessionId(null);
           setVideoCallTicketCode(null);
+          setStandbySource(null);
+          lastInteractionTimeRef.current = Date.now();
           const isEn = language === 'English';
           triggerFollowUpPrompt(
             isEn

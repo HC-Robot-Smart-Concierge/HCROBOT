@@ -207,14 +207,29 @@ class ScenarioService:
             logger.warning(f"[ScenarioService Warning] Khong the doc kich ban tu DB: {e}. Su dung seed cache.")
 
     def match_fast_path(
-        self, prompt: str, lang_code: str = "vi-VN", *, scenario_ids: Optional[frozenset[str]] = None,
+        self,
+        prompt: str,
+        lang_code: str = "vi-VN",
+        *,
+        scenario_ids: Optional[frozenset[str]] = None,
+        custom_only: bool = False,
     ) -> Optional[Tuple[str, str, str, str, Optional[Dict[str, Any]]]]:
         """
         Doi soat nhanh (<1ms) cau hoi cua khach voi danh sach kich ban trong In-Memory RAM.
         Tra ve: (response_text, lang_name, lang_code, action_type, action_payload) neu khop.
         """
         scenarios = self._cache if scenario_ids is None else [scenario for scenario in self._cache if scenario["id"] in scenario_ids]
-        return match_fast_path_scenarios(scenarios, prompt, lang_code, append_followup=scenario_ids is None)
+        if custom_only:
+            scenarios = [scenario for scenario in scenarios if scenario.get("is_custom_edited")]
+            if not scenarios:
+                return None
+        return match_fast_path_scenarios(
+            scenarios,
+            prompt,
+            lang_code,
+            append_followup=scenario_ids is None,
+            include_live_clock=not custom_only and scenario_ids is None,
+        )
 
     def get_hotel_facts_prompt(self, lang_code: str = "vi-VN") -> str:
         """
@@ -318,10 +333,9 @@ class ScenarioService:
             await db.commit()
             await db.refresh(item)
 
-            for entry in self._cache:
-                if entry.get("id") == scenario_id:
-                    entry.update(update_dict)
-                    break
+            self._cache = [e for e in self._cache if e.get("id") != scenario_id]
+            if item.is_active:
+                self._cache.append(_scenario_to_cache_dict(item, include_flags=True))
             self._cache.sort(key=lambda x: x.get("priority", 0), reverse=True)
             invalidate_knowledge_answers()
 

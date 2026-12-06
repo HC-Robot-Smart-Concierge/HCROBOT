@@ -3,13 +3,14 @@
  * backend streams its phase (ROBOT_RUN_STATUS) and this screen plays the other two lanes.
  */
 import { foldText, OUTCOME, resolveNextStepIndex } from './workflowFlow';
-import { isNoFurtherHelpOrThankYou } from './robotFeedbackFlow';
+import { isExplicitFeedbackRequest, isNoFurtherHelpOrThankYou, shouldInviteServiceFeedback } from './robotFeedbackFlow';
 import { isFeedbackWorkflowStep } from './workflowFeedback';
 
 export const RUN_STALE_MS = 25000;
 export const GUEST_PING_MS = 3000;
 const AD_MODES = new Set(['ACTIVE_ADS', 'PROMO_VIDEO', 'PROMO_IMAGE']);
 const GOODBYE = /\b(tam biet|hen gap lai|bye|goodbye|ket thuc phien)\b/;
+const EXPLICIT_DONE = /^(?:da |vang )?(?:(?:toi|minh|em|anh|chi) )?(?:khong (?:can|muon) (?:em |rora )?(?:ho tro(?: gi)?(?: them| nua)?|gi them|gi nua)|khong con yeu cau gi(?: them| nua)?|no (?:more|further) (?:help|assistance)|i (?:do not|don't) need (?:any )?(?:more|further) (?:help|assistance)|that(?:'s| is) all)(?: (?:a|nhe|cam on|thank you|thanks))*$/;
 const DONE = new Set([
   'khong', 'ko', 'thoi', 'khong dau', 'xong roi', 'het roi', 'du roi', 'duoc roi', 'ket thuc',
   'khong can', 'khong can them', 'khong can nua', 'khong can dau', 'khong can gi them', 'khong can gi nua',
@@ -111,11 +112,31 @@ export function guestTalkReply(text, awaitingFollowUp) {
   return declined || THANKS.has(content) ? 'ask' : null;
 }
 
+export function guestTalkEndIntent(text) {
+  if (isExplicitFeedbackRequest(text)) return 'feedback';
+  if (!isNoFurtherHelpOrThankYou(text) || String(text).trim().endsWith('?')) return null;
+  const heard = foldText(text).replace(/[.,!?:;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/\bthe nao(?: (?:a|nhe|vay))?$/.test(heard)) return null;
+  if (GOODBYE.test(heard)) return 'leave';
+  return 'done';
+}
+
+export function resolveGuestTalkIntent(text, awaitingFollowUp) {
+  const fallbackIntent = guestTalkEndIntent(text);
+  if (fallbackIntent === 'feedback' || fallbackIntent === 'leave') return fallbackIntent;
+  const heard = foldText(text).replace(/’/g, "'").replace(/[.,!?:;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!String(text).trim().endsWith('?') && EXPLICIT_DONE.test(heard)) return 'done';
+  return guestTalkReply(text, awaitingFollowUp)
+    ?? (fallbackIntent === 'done' && !awaitingFollowUp ? 'ask' : fallbackIntent);
+}
+
 export function guestTalkExit(steps, index, intent, completedRoomService) {
   const feedbackIndex = resolveNextStepIndex(steps, index);
   const forward = steps[feedbackIndex];
   const feedback = isFeedbackWorkflowStep(forward) ? forward : null;
-  const inviteFeedback = Boolean(feedback && completedRoomService && intent === 'done');
+  const inviteFeedback = Boolean(
+    feedback && (intent === 'feedback' || shouldInviteServiceFeedback(intent, completedRoomService)),
+  );
   const outcome = { type: inviteFeedback ? OUTCOME.DONE : OUTCOME.SKIP_FEEDBACK };
   const closing = steps[inviteFeedback
     ? resolveNextStepIndex(steps, feedbackIndex)

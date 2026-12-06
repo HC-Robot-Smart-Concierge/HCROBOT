@@ -1092,8 +1092,34 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               });
             };
 
-            export const deleteRobotMaintenance = async (scheduleId) => {
+export const deleteRobotMaintenance = async (scheduleId) => {
               return await requestRobotJson(`${BASE_URL}/robot/maintenance/${encodeURIComponent(scheduleId)}`, {
                 method: 'DELETE',
               });
             };
+
+// ---------------------------------------------------------
+// Global System Settings & System Timezone
+// ---------------------------------------------------------
+export const fetchSystemSettings = async () => {
+  const response = await fetch(`${BASE_URL}/system-settings`, {
+    headers: staffJsonHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+  return await response.json();
+};
+
+export const updateSystemSettings = async (payload) => {
+  const response = await fetch(`${BASE_URL}/system-settings`, {
+    method: 'PUT',
+    headers: staffJsonHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => ({}));
+    throw new Error(errBody.detail || `HTTP error! status: ${response.status}`);
+  }
+  return await response.json();
+};

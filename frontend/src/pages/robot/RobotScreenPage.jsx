@@ -20,7 +20,16 @@ import {
   isConciergeVoiceIntent,
   isDismissVoiceIntent,
 } from '../../components/robot/RobotTaxiModal';
-import { assistanceReplyIntent, blocksVoiceWayfinding, canOpenVoiceVideoCall, hasFoodMenuIntent, isTaxiAction } from '../../utils/robotConversationGuards';
+import {
+  assistanceReplyIntent,
+  blocksVoiceWayfinding,
+  canDisplayWorkflowFeedback,
+  canOpenVoiceVideoCall,
+  hasFoodMenuIntent,
+  isTaxiAction,
+  shouldBlockChatForWorkflow,
+  shouldRunLocalInputCheck,
+} from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
 import { workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { WorkflowGuestRequestPanel } from '../admin/tabs/workflow/WorkflowGuestRequestPanel';
@@ -30,7 +39,7 @@ import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
 import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
 import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
 import { usePiGuestFace } from '../../hooks/usePiGuestFace';
-import { RUN_STALE_MS, adPlaylist, guestTalkExit, guestTalkReply, isGuestTalkStep, laneOfWorkflow, laneWorkflowId } from '../../utils/workflowParallelRun';
+import { RUN_STALE_MS, adPlaylist, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId, resolveGuestTalkIntent } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
 import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview';
 import { fetchWorkflows, reportBatterySpeechDone } from '../../services/workflowApi';
@@ -38,7 +47,7 @@ import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
 import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
-import { checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations, quickTranslateText } from '../../services/aiApi';
+import { checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, recordSessionTurns, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations, quickTranslateText } from '../../services/aiApi';
 import { playEarcon } from '../../utils/audioFeedback';
 
 import { MessengerVideoCallModal } from '../../components/video/MessengerVideoCallModal';
@@ -69,6 +78,7 @@ import {
   isCompletedRequestResponse,
   isServiceCompletionAction,
   hasFollowUpPromptText,
+  shouldInviteServiceFeedback,
 } from '../../utils/robotFeedbackFlow';
 
 /**
@@ -206,6 +216,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [language, setLanguage] = useState('Tiếng Việt');
   const languageRef = useRef('Tiếng Việt');
   const workflowTalkRef = useRef(null);
+  const followUpSessionRef = useRef(null);
   const workflowFarewellRef = useRef(false);
   useEffect(() => {
     languageRef.current = language;
@@ -468,6 +479,24 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Session Memory & Room Number States
   const [sessionId, setSessionId] = useState(() => 'session_kiosk_' + Math.random().toString(36).substring(2, 9));
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
+  const logLocalTurns = useCallback((turns, targetSessionId = null) => {
+    const sid = targetSessionId || sessionIdRef.current;
+    if (!sid || !Array.isArray(turns) || turns.length === 0) return;
+    const defaultLang = languageRef.current === 'English' ? 'en-US' : 'vi-VN';
+    const normalized = turns
+      .map((item) => ({
+        role: item?.role === 'user' ? 'user' : 'assistant',
+        content: String(item?.content || '').trim(),
+        language: item?.language || defaultLang,
+        intent_action: item?.intent_action || null,
+      }))
+      .filter((item) => item.content.length > 0);
+    if (normalized.length > 0) {
+      recordSessionTurns(sid, normalized).catch(() => { });
+    }
+  }, []);
   const roomServiceSessionRef = useRef(null);
   const markRoomServiceCompleted = useCallback((room) => {
     if (isValidHotelRoom(room)) roomServiceSessionRef.current = sessionId;
@@ -496,6 +525,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Quick Feedback Survey State
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const isFeedbackModalOpenRef = useRef(false);
+  const isFeedbackPendingRef = useRef(false);
+  const explicitFeedbackWorkflowRef = useRef(false);
+  const explicitFeedbackTimerRef = useRef(null);
+  const isWorkflowGuestTalkingRef = useRef(false);
+  const finishWorkflowTalkRef = useRef(null);
   const taxiCompletedRef = useRef(false);
 
   useEffect(() => {
@@ -830,9 +864,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isListening,
     sessionId,
     roomNumber: authenticatedRoom || activeRoomNumber || null,
-    onWorkflowEnd: (...args) => parallelRun.recordGuestReturn(...args),
-    canRunFeedback: (step, workflow) => workflowTalkRef.current?.workflowId === workflow.id
-      && workflowTalkRef.current?.approvedFeedbackStepId === step.step_id,
+    onWorkflowEnd: (workflowId, steps, index, outcome, meta) => {
+      parallelRun.recordGuestReturn(workflowId, steps, index, outcome);
+      if (!laneOfWorkflow(workflowId) && meta?.hadFeedback) {
+        endGuestSession({ releaseMicrophone: true });
+      }
+    },
+    canRunFeedback: (step, workflow) => canDisplayWorkflowFeedback(step, workflow, workflowTalkRef.current),
     isExternalTalkStep: (workflow, step) => isGuestTalkStep(workflow, step) ||
       (!laneOfWorkflow(workflow?.id) && (isAdGuestGreetingStep(workflow, step) || step?.type === 'COMMUNICATE')),
     isWaitingForGuest: (workflow, step) => !laneOfWorkflow(workflow?.id) && isGuestWaitingAd(step, workflow.steps),
@@ -853,8 +891,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return true;
     },
   });
-  const showWorkflowFeedback = activeStep?.step_id === workflowTalkRef.current?.approvedFeedbackStepId;
-  const showWorkflowStep = !isFeedbackWorkflowStep(activeStep);
+  const showWorkflowFeedback = canDisplayWorkflowFeedback(activeStep, activeWorkflow, workflowTalkRef.current);
+  const showWorkflowStep = !isFeedbackWorkflowStep(activeStep) || showWorkflowFeedback;
   const isKioskWorkflow = !laneOfWorkflow(activeWorkflow?.id);
   const waitingForAdGuest = isKioskWorkflow && isGuestWaitingAd(activeStep, activeWorkflow?.steps);
   const isAdGuestGreeting = isKioskWorkflow && isAdGuestGreetingStep(activeWorkflow, activeStep);
@@ -931,6 +969,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsTaxiModalOpen(false);
     setTaxiFlowStage(null);
     setIsFacilitiesModalOpen(false);
+    if (explicitFeedbackTimerRef.current) {
+      clearTimeout(explicitFeedbackTimerRef.current);
+      explicitFeedbackTimerRef.current = null;
+    }
+    isFeedbackPendingRef.current = false;
+    explicitFeedbackWorkflowRef.current = false;
+    isFeedbackModalOpenRef.current = false;
     setIsFeedbackModalOpen(false);
     setIsAutoQrModalOpen(false);
     setIsPinModalOpen(false);
@@ -952,6 +997,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (!force && !workflowTalkRef.current) return;
     workflowTalkRef.current = null;
     workflowFarewellRef.current = false;
+    if (explicitFeedbackTimerRef.current) {
+      clearTimeout(explicitFeedbackTimerRef.current);
+      explicitFeedbackTimerRef.current = null;
+    }
+    isFeedbackPendingRef.current = false;
+    explicitFeedbackWorkflowRef.current = false;
     activeChatRequestIdRef.current += 1;
     if (chatAbortControllerRef.current) {
       try { chatAbortControllerRef.current.abort(); } catch (e) { }
@@ -961,6 +1012,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (processingSafetyTimerRef.current) clearTimeout(processingSafetyTimerRef.current);
     isProcessingRef.current = false;
     setIsProcessing(false);
+    setActiveFacilityAd(null);
 
     if (keepSession) {
       stopListening({ releaseMicrophone });
@@ -1030,25 +1082,51 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setAiResponseText('');
     setCurrentState('RT-02');
 
+    let advanced = false;
+    let advanceTimer = null;
     const advance = () => {
+      if (advanced) return;
+      advanced = true;
+      if (advanceTimer) clearTimeout(advanceTimer);
       if (workflowTalkRef.current === talk) nextStep(outcome);
     };
     if (speech === 'invite') {
       const isEn = languageRef.current === 'English';
+      advanceTimer = setTimeout(advance, 10000);
       speak(isEn ? 'Please rate your experience if you have a moment.' : 'Quý khách có thể chấm điểm cho em nếu có thời gian ạ.',
         isEn ? 'en-US' : 'vi-VN', advance);
     } else if (speech === 'goodbye' && !reachesWiredEnd(activeWorkflow.steps, currentStepIndex, outcome)) {
+      advanceTimer = setTimeout(advance, 10000);
       speakWorkflowGoodbye(advance);
     } else {
       advance();
     }
   };
+  finishWorkflowTalkRef.current = finishWorkflowTalk;
   const parallelRun = useParallelWorkflowRun({
     activeWorkflow, activeStep, isWorkflowRunning, currentStepIndex, stepRun,
     startWorkflow, stopWorkflow,
     canStart: batteryGuard.canStartGuestSession && !batteryScreenActive,
-    busy: Boolean(escortInProgress || isSpeaking || isSpeechPending || workflowFarewellRef.current || isSpeechActive ||
-      isProcessing || isTranscribing || isVideoCallOpen || hasActiveServiceInteraction() || (transcript && transcript.trim())),
+    busy: Boolean(
+      escortInProgress ||
+      isSpeaking ||
+      isSpeechPending ||
+      workflowFarewellRef.current ||
+      isSpeechActive ||
+      isProcessing ||
+      isTranscribing ||
+      isVideoCallOpen ||
+      isFeedbackModalOpen ||
+      isFeedbackPendingRef.current ||
+      hasActiveServiceInteraction() ||
+      activeMenuType ||
+      isPinModalOpen ||
+      isTaxiModalOpen ||
+      taxiFlowStage ||
+      isFacilitiesModalOpen ||
+      isRoomPickerOpen ||
+      (transcript && transcript.trim())
+    ),
     activeAds,
     lastInteractionRef: lastInteractionTimeRef,
     onEnterPatrol: () => {
@@ -1078,10 +1156,16 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const phoneCameraTestActive = phoneCameraTest && isWorkflowRunning && activeWorkflow?.id === phoneCameraWorkflowId;
   const isRecommendationStep = activeStep?.type === 'RECOMMEND';
   const needsRecommendations = usesAiRecommendations(activeStep);
-  const phoneCameraKioskActive = !phoneCameraTest && !piGuestWorkflowId && mobileCameraAvailable && !parallelRun.active &&
+  const piCameraFallbackToPhone = Boolean(
+    piGuestWorkflowId &&
+    !parallelRun.active &&
+    mobileCameraAvailable &&
+    piGuest.status === 'camera_unavailable'
+  );
+  const phoneCameraKioskActive = !phoneCameraTest && (!piGuestWorkflowId || piCameraFallbackToPhone) && mobileCameraAvailable && !parallelRun.active &&
     (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || isAdGuestTalking || needsRecommendations);
   const usePhoneDemographics = phoneCameraTest || phoneCameraKioskActive;
-  const guestProfile = piGuestWorkflowId ? piGuest.profile : usePhoneDemographics ? phoneDemographics
+  const guestProfile = (piGuestWorkflowId && !piCameraFallbackToPhone) ? piGuest.profile : usePhoneDemographics ? phoneDemographics
     : guestPresent ? { ageGroup: guestAgeGroup, gender: guestGender } : null;
   const detectedAge = guestProfile?.ageGroup;
   const detectedGender = guestProfile?.gender;
@@ -1091,7 +1175,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const recommendationKey = `${recommendationLanguage}/${recommendationAge}/${recommendationGender}`;
   const [serviceRecommendations, setServiceRecommendations] = useState(null);
   const loadedRecommendations = serviceRecommendations?.key === recommendationKey ? serviceRecommendations.items : [];
-  const adGuestPresent = phoneCameraTest ? phoneGuestPresent : piGuest.present;
+  const adGuestPresent = (phoneCameraTest || piCameraFallbackToPhone) ? phoneGuestPresent : piGuest.present;
   const nodeSuggestions = needsRecommendations && loadedRecommendations.length
     ? loadedRecommendations : [activeStep?.params?.highlight_item].filter(Boolean);
 
@@ -1104,7 +1188,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const deadline = setTimeout(() => {
       setServiceRecommendations({ key: recommendationKey, items: [] });
       controller.abort();
-    }, 3600);
+    }, 6500);
     fetchServiceRecommendations({
       language: recommendationLanguage, ageGroup: recommendationAge, gender: recommendationGender, signal: controller.signal,
     }).then((items) => {
@@ -1133,6 +1217,40 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setGuestPresent(false);
   };
   const isWorkflowGuestTalking = parallelRun.isTalking || isKioskWorkflowTalking;
+  isWorkflowGuestTalkingRef.current = isWorkflowGuestTalking;
+  const isChatBlockedByWorkflow = shouldBlockChatForWorkflow({
+    isWorkflowRunning,
+    activeStep,
+    isWorkflowGuestTalking,
+    isWorkflowClosing: workflowFarewellRef.current,
+    requestPhase,
+  });
+  const isChatBlockedByWorkflowRef = useRef(false);
+  isChatBlockedByWorkflowRef.current = isChatBlockedByWorkflow;
+
+  useEffect(() => {
+    if (!isChatBlockedByWorkflow) return;
+    activeChatRequestIdRef.current += 1;
+    if (chatAbortControllerRef.current) {
+      try { chatAbortControllerRef.current.abort(); } catch (e) { }
+      chatAbortControllerRef.current = null;
+    }
+    if (fillerTimerRef.current) {
+      clearTimeout(fillerTimerRef.current);
+      fillerTimerRef.current = null;
+    }
+    if (processingSafetyTimerRef.current) {
+      clearTimeout(processingSafetyTimerRef.current);
+      processingSafetyTimerRef.current = null;
+    }
+    isProcessingRef.current = false;
+    setIsProcessing(false);
+    setActiveFacilityAd(null);
+    if (activeStep?.type !== 'CHOICE' && activeStep?.type !== 'LISTEN') {
+      stopListening();
+      resetTranscript();
+    }
+  }, [isChatBlockedByWorkflow, activeStep?.step_id, activeStep?.type, stopListening, resetTranscript]);
   const screenLane = laneOfWorkflow(activeWorkflow?.id);
   const activeParallelLane = screenLane && parallelRun.runId &&
     activeWorkflow.id === laneWorkflowId(parallelRun.runId, screenLane);
@@ -1229,25 +1347,36 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const talk = workflowTalkRef.current;
     if (!talk?.wrapUpSteps?.length || isKioskWorkflowTalking || parallelRun.active) return;
     if (talk.workflowId === activeWorkflow?.id && talk.wrapUpSteps.includes(activeStep?.step_id)) return;
-    closeWorkflowTalk({ releaseMicrophone: true, keepSession: !talk.isAdGuestTalking });
+    closeWorkflowTalk({ releaseMicrophone: true, keepSession: !talk.isAdGuestTalking && !talk.approvedFeedbackStepId });
   }, [activeWorkflow?.id, activeStep?.step_id, isKioskWorkflowTalking, parallelRun.active]);
 
   const workflowTalkTimeoutSec = Number(activeStep?.params?.silence_timeout_sec ?? activeStep?.params?.timeout);
   useEffect(() => {
-    if (!isKioskWorkflowTalking || escortInProgress || isSpeaking || isSpeechPending || isSpeechActive || isProcessing || isTranscribing || isVideoCallOpen || isPinModalOpen) return undefined;
+    const hasOpenGuestServiceUi = Boolean(
+      activeMenuType || isTaxiModalOpen || taxiFlowStage || isFacilitiesModalOpen || isRoomPickerOpen || isPinModalOpen || isFeedbackModalOpen || isFeedbackPendingRef.current
+    );
+    if (hasOpenGuestServiceUi) {
+      lastInteractionTimeRef.current = Date.now();
+    }
+    if (!isKioskWorkflowTalking || escortInProgress || isSpeaking || isSpeechPending || isSpeechActive || isProcessing || isTranscribing || isVideoCallOpen || hasOpenGuestServiceUi) return undefined;
     const timeoutMs = (workflowTalkTimeoutSec > 0 && Number.isFinite(workflowTalkTimeoutSec) ? workflowTalkTimeoutSec : 30) * 1000;
     const talk = workflowTalkRef.current;
     const readyAt = Date.now();
     let timer;
     const checkSilence = () => {
       if (workflowTalkRef.current !== talk || workflowFarewellRef.current) return;
+      if (activeMenuTypeRef.current || isTaxiModalOpenRef.current || taxiFlowStageRef.current || isPinModalOpenRef.current || isRoomPickerOpenRef.current || isFeedbackModalOpenRef.current || isFeedbackPendingRef.current) {
+        lastInteractionTimeRef.current = Date.now();
+        timer = setTimeout(checkSilence, timeoutMs);
+        return;
+      }
       const remainingMs = timeoutMs - (Date.now() - Math.max(readyAt, lastInteractionTimeRef.current));
       if (remainingMs > 0) timer = setTimeout(checkSilence, remainingMs);
       else finishWorkflowTalk('idle');
     };
     timer = setTimeout(checkSilence, timeoutMs);
     return () => clearTimeout(timer);
-  }, [isKioskWorkflowTalking, escortInProgress, stepRun, workflowTalkTimeoutSec, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isTranscribing, isVideoCallOpen, isPinModalOpen]);
+  }, [isKioskWorkflowTalking, escortInProgress, stepRun, workflowTalkTimeoutSec, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isTranscribing, isVideoCallOpen, isPinModalOpen, isFeedbackModalOpen, activeMenuType, isTaxiModalOpen, taxiFlowStage, isFacilitiesModalOpen, isRoomPickerOpen]);
 
   const pausePromoForGuest = () => {
     if (!isIdlePromo) return;
@@ -1312,6 +1441,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Mở Khảo sát đánh giá dịch vụ nhanh (Feedback Survey)
   const handleOpenFeedback = useCallback(() => {
+    if (explicitFeedbackTimerRef.current) {
+      clearTimeout(explicitFeedbackTimerRef.current);
+      explicitFeedbackTimerRef.current = null;
+    }
+    isFeedbackPendingRef.current = false;
     if (isFeedbackModalOpenRef.current) return;
 
     stopSpeaking();
@@ -1327,15 +1461,78 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsFeedbackModalOpen(true);
   }, [stopSpeaking, stopListening, clearRouteGuidanceTimers]);
 
-  const finishGuestConversation = (isEn) => {
+  const openExplicitFeedback = useCallback((isEn = false, customMessage = null, spokenQuery = null) => {
+    clearRouteGuidanceTimers();
+    setIsAutoQrModalOpen(false);
+    setQrCountdown(null);
+    setNavigationDestinationKey(null);
+    setCurrentState('RT-02');
+    if (chatAbortControllerRef.current) {
+      try { chatAbortControllerRef.current.abort(); } catch (e) { }
+      chatAbortControllerRef.current = null;
+    }
+    if (fillerTimerRef.current) clearTimeout(fillerTimerRef.current);
+    if (processingSafetyTimerRef.current) clearTimeout(processingSafetyTimerRef.current);
+    if (explicitFeedbackTimerRef.current) {
+      clearTimeout(explicitFeedbackTimerRef.current);
+      explicitFeedbackTimerRef.current = null;
+    }
+    stopSpeaking();
+    stopListening();
+    resetTranscript();
+    isProcessingRef.current = false;
+    setIsProcessing(false);
+    isFeedbackPendingRef.current = true;
+    explicitFeedbackWorkflowRef.current = Boolean(isWorkflowGuestTalkingRef.current && workflowTalkRef.current);
+    const requestId = ++activeChatRequestIdRef.current;
+    const message = customMessage || (isEn
+      ? 'Thank you! Please take a moment to rate our service.'
+      : 'Dạ cảm ơn quý khách. Quý khách chấm điểm dịch vụ giúp em nhé ạ.');
+    if (!customMessage) {
+      const langCode = isEn ? 'en-US' : 'vi-VN';
+      const turns = [];
+      if (spokenQuery) turns.push({ role: 'user', content: spokenQuery, language: langCode });
+      turns.push({ role: 'assistant', content: message, language: langCode, intent_action: 'show_feedback' });
+      logLocalTurns(turns);
+    }
+    setAiResponseText(message);
+    const openOnce = () => {
+      if (explicitFeedbackTimerRef.current) {
+        clearTimeout(explicitFeedbackTimerRef.current);
+        explicitFeedbackTimerRef.current = null;
+      }
+      if (!isFeedbackPendingRef.current) return;
+      isFeedbackPendingRef.current = false;
+      if (requestId === activeChatRequestIdRef.current && !isChatBlockedByWorkflowRef.current) {
+        handleOpenFeedback();
+      } else {
+        explicitFeedbackWorkflowRef.current = false;
+      }
+    };
+    explicitFeedbackTimerRef.current = setTimeout(openOnce, 8000);
+    speak(message, isEn ? 'en-US' : 'vi-VN', openOnce);
+  }, [clearRouteGuidanceTimers, stopSpeaking, stopListening, resetTranscript, speak, handleOpenFeedback, logLocalTurns]);
+
+  const finishGuestConversation = (isEn, intent, spokenQuery = null) => {
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     if (isWorkflowGuestTalking && workflowTalkRef.current) {
-      finishWorkflowTalk('leave');
+      if (spokenQuery) {
+        logLocalTurns([{ role: 'user', content: spokenQuery, language: langCode }]);
+      }
+      finishWorkflowTalk(intent);
       return;
     }
-    const shouldAskFeedback = roomServiceSessionRef.current === sessionId;
+    const shouldAskFeedback = shouldInviteServiceFeedback(intent, roomServiceSessionRef.current === sessionId);
     roomServiceSessionRef.current = null;
     const requestId = activeChatRequestIdRef.current;
     if (!shouldAskFeedback) {
+      const goodbyeMsg = isEn
+        ? 'Thank you. Have a great day!'
+        : 'Dạ em cảm ơn quý khách. Chúc quý khách một ngày tốt lành!';
+      const turns = [];
+      if (spokenQuery) turns.push({ role: 'user', content: spokenQuery, language: langCode });
+      turns.push({ role: 'assistant', content: goodbyeMsg, language: langCode, intent_action: 'conversation' });
+      logLocalTurns(turns);
       speakWorkflowGoodbye(() => {
         if (requestId === activeChatRequestIdRef.current) endGuestSession({ releaseMicrophone: true });
       });
@@ -1343,17 +1540,23 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     const message = isEn ? 'Thank you! Please take a moment to rate our service.'
       : 'Dạ cảm ơn quý khách. Quý khách chấm điểm dịch vụ giúp em nhé ạ.';
+    const turns = [];
+    if (spokenQuery) turns.push({ role: 'user', content: spokenQuery, language: langCode });
+    turns.push({ role: 'assistant', content: message, language: langCode, intent_action: 'show_feedback' });
+    logLocalTurns(turns);
     setAiResponseText(message);
-    speak(message, isEn ? 'en-US' : 'vi-VN', () => {
+    speak(message, langCode, () => {
       if (requestId === activeChatRequestIdRef.current) handleOpenFeedback();
     });
   };
 
-  const triggerFollowUpPrompt = useCallback((promptMsg, isEn = false) => {
+  const triggerFollowUpPrompt = useCallback((promptMsg, isEn = false, intentAction = 'conversation') => {
     const message = appendFollowUpQuestion(promptMsg, isEn);
     const requestId = activeChatRequestIdRef.current;
     const talk = workflowTalkRef.current;
+    followUpSessionRef.current = null;
     if (talk) talk.awaitingFollowUp = false;
+    logLocalTurns([{ role: 'assistant', content: message, language: isEn ? 'en-US' : 'vi-VN', intent_action: intentAction }]);
     setAiResponseText(message);
     setCurrentState('RT-02');
 
@@ -1362,48 +1565,76 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setTimeout(() => {
         if (requestId !== activeChatRequestIdRef.current) return;
         if (talk && workflowTalkRef.current === talk && !workflowFarewellRef.current) talk.awaitingFollowUp = true;
+        if (!talk && !workflowTalkRef.current) followUpSessionRef.current = sessionIdRef.current;
         handleStartTalkRef.current?.({ silent: true });
       }, 300);
 
     });
-  }, [speak]);
+  }, [speak, logLocalTurns]);
 
   const handleFeedbackCompleted = useCallback((selectedRating) => {
-
+    if (explicitFeedbackTimerRef.current) {
+      clearTimeout(explicitFeedbackTimerRef.current);
+      explicitFeedbackTimerRef.current = null;
+    }
+    isFeedbackPendingRef.current = false;
     isFeedbackModalOpenRef.current = false;
     setIsFeedbackModalOpen(false);
+    const wasWorkflowFeedback = explicitFeedbackWorkflowRef.current;
+    explicitFeedbackWorkflowRef.current = false;
     const isEn = languageRef.current === 'English';
-    if (selectedRating && selectedRating >= 4) {
-      speak(
-        isEn
-          ? 'Thank you very much! Wishing you a wonderful stay.'
-          : 'Rora cảm ơn quý khách! Chúc quý khách kỳ nghỉ tuyệt vời.',
-        isEn ? 'en-US' : 'vi-VN'
-      );
-    } else {
-      speak(
-        isEn
-          ? 'Thank you for your feedback. We truly appreciate it to improve our service.'
-          : 'Rora xin ghi nhận ý kiến để hoàn thiện hơn. Cảm ơn quý khách.',
-        isEn ? 'en-US' : 'vi-VN'
-      );
-    }
+    const thankYouText = selectedRating && selectedRating >= 4
+      ? (isEn
+        ? 'Thank you very much! Wishing you a wonderful stay.'
+        : 'Rora cảm ơn quý khách! Chúc quý khách kỳ nghỉ tuyệt vời.')
+      : (isEn
+        ? 'Thank you for your feedback. We truly appreciate it to improve our service.'
+        : 'Rora xin ghi nhận ý kiến để hoàn thiện hơn. Cảm ơn quý khách.');
+
+    logLocalTurns([{ role: 'assistant', content: thankYouText, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'feedback' }], sessionId);
     flushSession(sessionId).catch(() => { });
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
     setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-02');
-  }, [sessionId, speak]);
+
+    if (wasWorkflowFeedback && isWorkflowGuestTalkingRef.current && workflowTalkRef.current) {
+      let finished = false;
+      let fallbackTimer = null;
+      const finishTalk = () => {
+        if (finished) return;
+        finished = true;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        if (isWorkflowGuestTalkingRef.current && workflowTalkRef.current) {
+          finishWorkflowTalkRef.current?.('idle');
+        }
+      };
+      fallbackTimer = setTimeout(finishTalk, 8000);
+      speak(thankYouText, isEn ? 'en-US' : 'vi-VN', finishTalk);
+      return;
+    }
+
+    speak(thankYouText, isEn ? 'en-US' : 'vi-VN');
+  }, [sessionId, speak, logLocalTurns]);
 
   const handleCloseFeedback = useCallback(() => {
-
+    if (explicitFeedbackTimerRef.current) {
+      clearTimeout(explicitFeedbackTimerRef.current);
+      explicitFeedbackTimerRef.current = null;
+    }
+    isFeedbackPendingRef.current = false;
     isFeedbackModalOpenRef.current = false;
     setIsFeedbackModalOpen(false);
+    const wasWorkflowFeedback = explicitFeedbackWorkflowRef.current;
+    explicitFeedbackWorkflowRef.current = false;
     flushSession(sessionId).catch(() => { });
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
     setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-02');
+    if (wasWorkflowFeedback && isWorkflowGuestTalkingRef.current && workflowTalkRef.current) {
+      finishWorkflowTalkRef.current?.('idle');
+    }
   }, [sessionId]);
 
   // Xóa bộ nhớ phiên (Dùng cho nút Thoát phiên / Đổi Phòng)
@@ -1417,12 +1648,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (processingSafetyTimerRef.current) clearTimeout(processingSafetyTimerRef.current);
     isProcessingRef.current = false;
     setIsProcessing(false);
+    setActiveFacilityAd(null);
     clearRouteGuidanceTimers();
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
     setIsTaxiModalOpen(false);
     setTaxiFlowStage(null);
     setIsFacilitiesModalOpen(false);
+    if (explicitFeedbackTimerRef.current) {
+      clearTimeout(explicitFeedbackTimerRef.current);
+      explicitFeedbackTimerRef.current = null;
+    }
+    isFeedbackPendingRef.current = false;
+    explicitFeedbackWorkflowRef.current = false;
+    isFeedbackModalOpenRef.current = false;
     setIsFeedbackModalOpen(false);
     setIsAutoQrModalOpen(false);
     setIsPinModalOpen(false);
@@ -1610,6 +1849,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Tránh ngắt lời khi khách đang dừng lấy hơi hoặc suy nghĩ giữa câu
   useEffect(() => {
     if (
+      !isChatBlockedByWorkflow &&
+      !isFeedbackModalOpen &&
       !isVideoCallOpen &&
       !isPinModalOpen &&
       isListening &&
@@ -1626,6 +1867,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       const dynamicDebounceMs = getSemanticSilenceDebounce(transcript, true);
       silenceTimerRef.current = setTimeout(() => {
+        if (isChatBlockedByWorkflowRef.current || isFeedbackModalOpenRef.current) return;
         const textToProcess = transcript.trim();
         resetTranscript();
         handleStopTalkAndProcess(textToProcess);
@@ -1634,7 +1876,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     return () => {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     };
-  }, [transcript, currentState, isListening, isSpeaking, isSpeechActive, isProcessing, isVideoCallOpen]);
+  }, [transcript, currentState, isListening, isSpeaking, isSpeechActive, isProcessing, isVideoCallOpen, isPinModalOpen, isChatBlockedByWorkflow, isFeedbackModalOpen]);
 
   // Bộ đếm thời gian im lặng khi không có tiếng nói (No-Speech Timeout: 8s)
   // Tránh tình trạng robot treo vĩnh viễn ở trạng thái "Đang lắng nghe..." khi khách không nói gì
@@ -1669,15 +1911,40 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Bật lại mic khi bước tiếp khách vẫn đang chạy và kiosk rảnh.
   useEffect(() => {
-    if (!isWorkflowGuestTalking || isListening || isSpeaking || isSpeechPending || isSpeechActive || isProcessing || isVideoCallOpen ||
-      isPinModalOpen || isFeedbackModalOpen) return undefined;
+    if (
+      !isWorkflowGuestTalking ||
+      isListening ||
+      isSpeaking ||
+      isSpeechPending ||
+      isSpeechActive ||
+      isProcessing ||
+      isVideoCallOpen ||
+      isPinModalOpen ||
+      isFeedbackModalOpen ||
+      isFeedbackPendingRef.current ||
+      activeMenuType ||
+      isTaxiModalOpen ||
+      isFacilitiesModalOpen
+    ) return undefined;
     const timer = setTimeout(() => {
-      if (workflowTalkRef.current && !workflowTalkRef.current.opening && !workflowFarewellRef.current && !isSpeakingRef.current && !isSpeechActiveRef.current && !isProcessingRef.current && !isListeningRef.current) {
+      if (
+        workflowTalkRef.current &&
+        !workflowTalkRef.current.opening &&
+        !workflowFarewellRef.current &&
+        !isSpeakingRef.current &&
+        !isSpeechActiveRef.current &&
+        !isProcessingRef.current &&
+        !isListeningRef.current &&
+        !isFeedbackModalOpenRef.current &&
+        !isFeedbackPendingRef.current &&
+        !activeMenuTypeRef.current &&
+        !isTaxiModalOpenRef.current
+      ) {
         handleStartTalkRef.current?.({ silent: true, keepIdleTimer: true });
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [isWorkflowGuestTalking, stepRun, isListening, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isVideoCallOpen, isPinModalOpen, isFeedbackModalOpen]);
+  }, [isWorkflowGuestTalking, stepRun, isListening, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isVideoCallOpen, isPinModalOpen, isFeedbackModalOpen, activeMenuType, isTaxiModalOpen, isFacilitiesModalOpen]);
 
   // Khi người dùng lại gần Camera -> Tắt Standby, chuyển về trạng thái sẵn sàng giao tiếp trực tiếp
   const handleGuestApproached = (detection) => {
@@ -1805,13 +2072,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // 1. Khi kích hoạt lắng nghe (Bấm nút hoặc Tự động rảnh tay)
   const handleStartTalk = (options = {}) => {
     if (batteryScreenRef.current) return;
-    if (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || (phoneCameraTest && !isWorkflowRunning)) return;
+    if (isChatBlockedByWorkflowRef.current || waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || (phoneCameraTest && !isWorkflowRunning)) return;
     const isSilent = Boolean(options?.silent);
     if (isSilent && (isSpeakingRef.current || isSpeechActiveRef.current)) return;
     if (!isSpeechActiveRef.current) {
       try { if (prime) prime(); } catch (e) { }
     }
-    if (requestPhase || isVideoCallOpenRef.current || isPinModalOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current) return;
+    if (requestPhase || isVideoCallOpenRef.current || isPinModalOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isFeedbackModalOpenRef.current || isFeedbackPendingRef.current) return;
     // Pin yếu: khách đang trò chuyện được nói tiếp; không mở phiên mới, và dưới 10% thì không nghe nữa
     if (batteryGuard.mode === BATTERY_MODE.CRITICAL || (!batteryGuard.canStartGuestSession && currentState === 'RT-01')) {
       if (!isSilent) announceLowBattery();
@@ -1851,17 +2118,24 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   };
   handleStartTalkRef.current = handleStartTalk;
 
-  // Đảm bảo sau khi Robot giới thiệu 2 phương án đặt xe, hỏi số phòng, hoặc khi đang mở Modal Đặt Xe mà Robot không nói thì tự động bật lắng nghe
+  // Đảm bảo sau khi Robot giới thiệu 2 phương án đặt xe hoặc hỏi số phòng mà Robot không nói thì tự động bật lắng nghe
   useEffect(() => {
     if (taxiFlowStage === 'asking_room' || taxiFlowStage === 'choosing_option') {
       if (isSpeaking || isSpeechActive) {
         hasSpokenTaxiPromptRef.current = true;
-      } else if (hasSpokenTaxiPromptRef.current && !isListening && !isPinModalOpen && !isTaxiModalOpen) {
+      } else if (
+        hasSpokenTaxiPromptRef.current &&
+        !isListening &&
+        !isProcessing &&
+        !isPinModalOpen &&
+        !isTaxiModalOpen
+      ) {
         const timer = setTimeout(() => {
           if (
             (taxiFlowStageRef.current === 'asking_room' || taxiFlowStageRef.current === 'choosing_option') &&
             !isSpeakingRef.current &&
             !isSpeechActiveRef.current &&
+            !isProcessingRef.current &&
             !isPinModalOpenRef.current &&
             !isTaxiModalOpenRef.current
           ) {
@@ -1874,15 +2148,15 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     } else {
       hasSpokenTaxiPromptRef.current = false;
     }
-  }, [isSpeaking, isSpeechActive, taxiFlowStage, isListening, isPinModalOpen, isTaxiModalOpen]);
+  }, [isSpeaking, isSpeechActive, taxiFlowStage, isListening, isProcessing, isPinModalOpen, isTaxiModalOpen]);
 
-  // Tắt micro ngay khi mở bất kỳ menu dịch vụ nào (chỉ cho khách chọn tay)
+  // Tắt micro ngay khi mở bất kỳ menu dịch vụ, modal đặt taxi hoặc bảng đánh giá nào (chỉ chọn tay / tự tắt)
   useEffect(() => {
-    if (activeMenuType || isTaxiModalOpen) {
+    if (activeMenuType || isTaxiModalOpen || isFeedbackModalOpen) {
       stopListening();
       resetTranscript();
     }
-  }, [activeMenuType, isTaxiModalOpen, stopListening, resetTranscript]);
+  }, [activeMenuType, isTaxiModalOpen, isFeedbackModalOpen, stopListening, resetTranscript]);
 
   const handleCloseTaxiModal = useCallback((closeReason = 'manual', conversationEnded = false) => {
     const justBooked = taxiCompletedRef.current;
@@ -1898,7 +2172,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     const isEn = languageRef.current === 'English';
     if (closeReason === 'voice_dismiss' && conversationEnded) {
-      finishGuestConversation(isEn);
+      finishGuestConversation(isEn, 'leave');
       return;
     }
 
@@ -1918,7 +2192,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Tự động bật mic khi mở màn hình robot (khi vừa vào)
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (!isVideoCallOpen && !isPinModalOpen && !isListening && !isSpeaking && !isProcessing && currentState !== 'RT-05' && !isStandby) {
+      if (!isChatBlockedByWorkflowRef.current && !isVideoCallOpen && !isPinModalOpen && !isListening && !isSpeaking && !isProcessing && currentState !== 'RT-05' && !isStandby) {
         handleStartTalkRef.current?.();
       }
     }, 700);
@@ -1927,11 +2201,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, [isVideoCallOpen]);
 
   // Xử lý các lựa chọn đặt xe (Lựa chọn 1: Hotline tự gọi, Lựa chọn 2: Nhờ Concierge đặt giùm)
-  const handleSelectTaxiSelfBooking = useCallback(() => {
+  const handleSelectTaxiSelfBooking = useCallback((spokenQuery = '') => {
     taxiCompletedRef.current = false;
     markRoomServiceCompleted(authenticatedRoom);
     setTaxiFlowStage(null);
-    setTaxiVoiceInput('');
+    hasSpokenTaxiPromptRef.current = false;
     stopListening();
     resetTranscript();
     setTaxiModalInitialMode('self_booking');
@@ -1940,20 +2214,35 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
     const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     const msg = getTaxiSelfBookingAnnouncement(isEn);
+    const turns = [];
+    if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+      turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+    }
+    turns.push({ role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' });
+    logLocalTurns(turns);
     setAiResponseText('');
-    speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
-      setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
-    });
-  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, language, authenticatedRoom, markRoomServiceCompleted]);
+    speak(msg, langCode);
+  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, authenticatedRoom, markRoomServiceCompleted, logLocalTurns]);
 
   const handleSelectTaxiConciergeBooking = useCallback((reply = '') => {
-    setTaxiInitialRequest([taxiRequestContextRef.current, typeof reply === 'string' ? reply : ''].filter(Boolean).join('\n'));
+    const cleanReply = typeof reply === 'string' ? reply.trim() : '';
+    setTaxiInitialRequest([taxiRequestContextRef.current, cleanReply].filter(Boolean).join('\n'));
     taxiCompletedRef.current = false;
     setTaxiFlowStage(null);
-    setTaxiVoiceInput('');
+    hasSpokenTaxiPromptRef.current = false;
     stopListening();
     resetTranscript();
+    const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
+    const promptMsg = isEn
+      ? 'Please select a vehicle type or enter your passenger count on the screen.'
+      : 'Vui lòng chọn loại xe hoặc nhập số khách trên màn hình.';
+    const turns = [];
+    if (cleanReply) turns.push({ role: 'user', content: cleanReply, language: langCode });
+    turns.push({ role: 'assistant', content: promptMsg, language: langCode, intent_action: 'book_taxi' });
+    logLocalTurns(turns);
     setAiResponseText('');
     setCurrentState('RT-02');
     setTaxiModalInitialMode('concierge_booking');
@@ -1961,51 +2250,69 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isTaxiModalOpenRef.current = true;
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
-  }, [setTaxiFlowStage, stopListening, resetTranscript]);
+  }, [setTaxiFlowStage, stopListening, resetTranscript, logLocalTurns]);
 
-  const handleCancelTaxiFlow = useCallback(() => {
+  const handleCancelTaxiFlow = useCallback((spokenQuery = '') => {
     setTaxiFlowStage(null);
-    setTaxiVoiceInput('');
     stopListening();
     resetTranscript();
     const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     const cancelMsg = isEn ? 'Taxi booking cancelled. How else may I help you?' : 'Dạ em đã hủy yêu cầu đặt xe. Quý khách cần em hỗ trợ gì thêm không ạ?';
+    const turns = [];
+    if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+      turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+    }
+    turns.push({ role: 'assistant', content: cancelMsg, language: langCode, intent_action: 'cancel_taxi' });
+    logLocalTurns(turns);
     setAiResponseText(cancelMsg);
-    speak(cancelMsg, isEn ? 'en-US' : 'vi-VN', () => {
+    speak(cancelMsg, langCode, () => {
       setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
     });
-  }, [speak, setTaxiFlowStage, stopListening, resetTranscript]);
+  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, logLocalTurns]);
 
   // Xử lý khi nhận được số phòng hợp lệ cho luồng đặt xe taxi (chỉ lưu phiên phòng sau khi nhập đúng mã PIN)
-  const handleTaxiRoomProvided = useCallback((rawRoom) => {
+  const handleTaxiRoomProvided = useCallback((rawRoom, spokenQuery = '') => {
     const cleanRoom = String(rawRoom || '').trim();
+    const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     if (cleanRoom && isValidHotelRoom(cleanRoom)) {
       setTaxiFlowStage(null);
       setPinModalRoomNumber(cleanRoom);
       setPinModalAction('book_taxi');
-      setPinModalItems(languageRef.current === 'English' ? 'Taxi booking request' : 'Yêu cầu đặt xe taxi');
+      setPinModalItems(isEn ? 'Taxi booking request' : 'Yêu cầu đặt xe taxi');
       setPinModalSuppressInitialSpeech(true);
       setIsPinModalOpen(true);
       isPinModalOpenRef.current = true;
-      const isEn = languageRef.current === 'English';
       const msg = getRoomPinPrompt(cleanRoom, isEn);
+      const turns = [];
+      if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+        turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+      }
+      turns.push({ role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' });
+      logLocalTurns(turns);
       setAiResponseText('');
       setCurrentState('RT-02');
-      speak(msg, isEn ? 'en-US' : 'vi-VN');
+      speak(msg, langCode);
     } else if (cleanRoom) {
-      const isEn = languageRef.current === 'English';
       const msg = isEn
         ? 'Hotel rooms are from 301 to 310, and 401 to 410. Which room are you staying in?'
         : 'Dạ khách sạn hiện chỉ có các phòng từ 301 đến 310 và 401 đến 410. Quý khách vui lòng nói lại số phòng của mình ạ.';
+      const turns = [];
+      if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+        turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+      }
+      turns.push({ role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' });
+      logLocalTurns(turns);
       setAiResponseText(msg);
-      speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
+      speak(msg, langCode, () => {
         setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
       });
     }
-  }, [language, speak, setTaxiFlowStage]);
+  }, [speak, setTaxiFlowStage, logLocalTurns]);
 
   // Kích hoạt luồng đặt xe taxi: kiểm tra session phòng, nếu chưa có thì hỏi số phòng qua giọng nói (KHÔNG hiện popup chọn phòng), nếu có rồi thì nói 2 option
-  const handleTriggerTaxiBooking = useCallback((specifiedRoom = null, requestText = '', destination = null) => {
+  const handleTriggerTaxiBooking = useCallback((specifiedRoom = null, requestText = '', destination = null, fromChat = false) => {
     taxiRequestContextRef.current = requestText;
     taxiDestinationRef.current = destination;
     clearEmotionAssistance();
@@ -2029,6 +2336,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         setTaxiFlowStage('choosing_option');
         const isEn = languageRef.current === 'English';
         const msg = getTaxiOptionsPrompt(authenticatedRoom, isEn);
+        if (!fromChat) {
+          logLocalTurns([{ role: 'assistant', content: msg, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
+        }
         setAiResponseText(msg);
         setCurrentState('RT-02');
         speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
@@ -2052,6 +2362,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       const msg = isEn
         ? 'To assist with taxi booking, which room are you staying in?'
         : 'Dạ để hỗ trợ đặt xe taxi, quý khách đang ở phòng bao nhiêu ạ?';
+      if (!fromChat) {
+        logLocalTurns([{ role: 'assistant', content: msg, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
+      }
       setAiResponseText(msg);
       setCurrentState('RT-02');
       speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
@@ -2069,10 +2382,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isPinModalOpenRef.current = true;
     const isEn = languageRef.current === 'English';
     const msg = getRoomPinPrompt(currentRoom, isEn);
+    if (!fromChat) {
+      logLocalTurns([{ role: 'assistant', content: msg, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
+    }
     setAiResponseText('');
     setCurrentState('RT-02');
     speak(msg, isEn ? 'en-US' : 'vi-VN');
-  }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance, handleSelectTaxiConciergeBooking]);
+  }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance, handleSelectTaxiConciergeBooking, logLocalTurns]);
 
   const presentBlockedGuestInput = ({ response, lang_code: langCode }) => {
     clearTimeout(processingSafetyTimerRef.current);
@@ -2127,6 +2443,16 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       silenceTimerRef.current = null;
     }
 
+    if (isChatBlockedByWorkflowRef.current) {
+      if (activeStep?.type !== 'CHOICE' && activeStep?.type !== 'LISTEN') {
+        stopListening();
+        resetTranscript();
+      }
+      isProcessingRef.current = false;
+      setIsProcessing(false);
+      return;
+    }
+
     let query = (userText || transcript || '').trim();
 
     // Nếu RoomPickerModal đang mở và khách trả lời số phòng bằng giọng nói
@@ -2145,8 +2471,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     recordConversationActivity(null);
 
-    // Bỏ qua giọng nói nếu đang mở menu dịch vụ (chỉ chọn tay)
-    if (activeMenuTypeRef.current || isTaxiModalOpenRef.current) {
+    // Bỏ qua giọng nói nếu đang mở menu dịch vụ, bảng đặt xe taxi hoặc bảng đánh giá (chỉ chọn tay / tự tắt)
+    if (activeMenuTypeRef.current || isTaxiModalOpenRef.current || isFeedbackModalOpenRef.current) {
       stopListening();
       resetTranscript();
       isProcessingRef.current = false;
@@ -2154,8 +2480,23 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return;
     }
 
-    // These handlers consume speech locally, without sending it to the chat API.
-    const needsInputCheck = taxiFlowStageRef.current || isUnhappyAssistanceOpen || isWorkflowGuestTalking;
+    // Only screen locally when a client handler will consume the utterance without hitting /chat.
+    const workflowTalk = workflowTalkRef.current;
+    const canHandleConversationIntent = !escortInProgress && !hasActiveServiceInteraction()
+      && Date.now() >= taxiOfferExpiresAtRef.current;
+    const workflowEndIntent = canHandleConversationIntent && isWorkflowGuestTalking && workflowTalk && !workflowFarewellRef.current
+      ? resolveGuestTalkIntent(query, workflowTalk.awaitingFollowUp)
+      : null;
+    const standaloneIntent = canHandleConversationIntent && !isWorkflowGuestTalking
+      ? resolveGuestTalkIntent(query, followUpSessionRef.current === sessionId)
+      : null;
+    const needsInputCheck = Boolean(standaloneIntent) || shouldRunLocalInputCheck({
+      hasTaxiFlow: Boolean(taxiFlowStageRef.current),
+      isTaxiVoiceDismiss: false,
+      isUnhappyAssistanceOpen,
+      isWorkflowGuestTalking,
+      workflowEndIntent,
+    });
     if (needsInputCheck) {
       const checkId = ++activeChatRequestIdRef.current;
       isProcessingRef.current = true;
@@ -2176,6 +2517,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
     }
 
+    if (!isWorkflowGuestTalking) followUpSessionRef.current = null;
+
     // Only finalized guest speech may answer the optional assistance question.
     // Service flows own their replies (room numbers, PINs and booking choices).
     if (isUnhappyAssistanceOpen && !hasActiveServiceInteraction()) {
@@ -2190,18 +2533,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       clearEmotionAssistance();
     }
 
-    if (isWorkflowGuestTalking && workflowTalkRef.current) {
-      const talk = workflowTalkRef.current;
-      const awaitingTaxiConfirmation = Date.now() < taxiOfferExpiresAtRef.current;
-      const reply = !escortInProgress && !hasActiveServiceInteraction() && !awaitingTaxiConfirmation
-        ? guestTalkReply(query, talk.awaitingFollowUp)
-        : null;
-      talk.awaitingFollowUp = false;
-      if (reply === 'done' || reply === 'leave') {
-        finishWorkflowTalk(reply);
-        return;
-      }
-      if (reply === 'ask') {
+    if (isWorkflowGuestTalking && workflowTalk && workflowTalkRef.current === workflowTalk) {
+      workflowTalk.awaitingFollowUp = false;
+      if (workflowEndIntent === 'ask') {
         stopListening();
         resetTranscript();
         if (currentState === 'RT-05' || isAutoQrModalOpenRef.current) {
@@ -2210,6 +2544,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           const isEn = languageRef.current === 'English';
           triggerFollowUpPrompt(isEn ? 'Of course.' : 'Dạ vâng ạ.', isEn);
         }
+        return;
+      }
+      if (workflowEndIntent === 'feedback') {
+        const exitPlan = guestTalkExit(activeWorkflow.steps, currentStepIndex, 'feedback', false);
+        if (exitPlan.speech === 'invite') {
+          finishWorkflowTalk('feedback');
+        } else {
+          openExplicitFeedback(languageRef.current === 'English', null, query);
+        }
+        return;
+      }
+      if (workflowEndIntent) {
+        finishWorkflowTalk(workflowEndIntent);
         return;
       }
     }
@@ -2228,7 +2575,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       resetTranscript();
       const lowerQuery = query.toLowerCase().trim();
       if (isDismissVoiceIntent(lowerQuery) || /^(hủy|thôi|dừng|quay lại|cancel|close)/i.test(lowerQuery)) {
-        handleCancelTaxiFlow();
+        handleCancelTaxiFlow(query);
         isProcessingRef.current = false;
         setIsProcessing(false);
         return;
@@ -2236,14 +2583,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
       const detectedRoom = extractSpokenRoomNumber(query);
       if (detectedRoom) {
-        handleTaxiRoomProvided(detectedRoom);
+        handleTaxiRoomProvided(detectedRoom, query);
       } else {
         const isEn = languageRef.current === 'English';
+        const langCode = isEn ? 'en-US' : 'vi-VN';
         const msg = isEn
           ? "I didn't catch your room number. Could you please say your room number again, for example room 301?"
           : 'Dạ em chưa nghe rõ số phòng. Quý khách vui lòng nói lại số phòng, ví dụ như phòng 301 ạ?';
+        logLocalTurns([
+          { role: 'user', content: query, language: langCode },
+          { role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' },
+        ]);
         setAiResponseText(msg);
-        speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
+        speak(msg, langCode, () => {
           setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
         });
       }
@@ -2258,7 +2610,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       resetTranscript();
       const lowerQuery = query.toLowerCase().trim();
       if (isSelfBookingVoiceIntent(lowerQuery)) {
-        handleSelectTaxiSelfBooking();
+        handleSelectTaxiSelfBooking(query);
         isProcessingRef.current = false;
         setIsProcessing(false);
         return;
@@ -2270,15 +2622,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         return;
       }
       if (isDismissVoiceIntent(lowerQuery) || /^(hủy|thôi|dừng|quay lại|cancel|close)/i.test(lowerQuery)) {
-        handleCancelTaxiFlow();
+        handleCancelTaxiFlow(query);
         isProcessingRef.current = false;
         setIsProcessing(false);
         return;
       }
       const isEn = languageRef.current === 'English';
+      const langCode = isEn ? 'en-US' : 'vi-VN';
       const retryMsg = getTaxiOptionsPrompt(null, isEn);
+      logLocalTurns([
+        { role: 'user', content: query, language: langCode },
+        { role: 'assistant', content: retryMsg, language: langCode, intent_action: 'book_taxi' },
+      ]);
       setAiResponseText(retryMsg);
-      speak(retryMsg, isEn ? 'en-US' : 'vi-VN', () => {
+      speak(retryMsg, langCode, () => {
         setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
       });
       isProcessingRef.current = false;
@@ -2333,7 +2690,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const isConversationEnd = isNoFurtherHelpOrThankYou(query);
     const awaitingTaxiConfirmation = Date.now() < taxiOfferExpiresAtRef.current;
     taxiOfferExpiresAtRef.current = 0;
-    if (!isConversationEnd && (currentState === 'RT-05' || isAutoQrModalOpen || isAutoQrModalOpenRef.current)) {
+    if (!standaloneIntent && !isConversationEnd && (currentState === 'RT-05' || isAutoQrModalOpen || isAutoQrModalOpenRef.current)) {
       const isDismissDirectionsPhrase = [
         'đã nhớ', 'nhớ rồi', 'tôi nhớ', 'ok tôi', 'hiểu rồi', 'tôi hiểu',
         'cảm ơn', 'cảm ơn em', 'cảm ơn robot', 'cảm ơn nhiều', 'thank', 'thanks', 'thank you',
@@ -2361,13 +2718,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         resetTranscript();
         isProcessingRef.current = false;
         setIsProcessing(false);
+        logLocalTurns([{ role: 'user', content: query, language: isEn ? 'en-US' : 'vi-VN' }]);
         triggerFollowUpPrompt(ackText, isEn);
         return;
       }
     }
 
-    // End the conversational turn only when the guest explicitly says they are done.
-    if (!isWorkflowGuestTalking && isConversationEnd && !awaitingTaxiConfirmation) {
+    if (standaloneIntent === 'feedback') {
+      const isEn = language === 'English' || /\b(feedback|rate|rating|review|survey)\b/i.test(lowerQuery);
+      openExplicitFeedback(isEn, null, query);
+      return;
+    }
+
+    if (standaloneIntent) {
       clearRouteGuidanceTimers();
 
       setIsAutoQrModalOpen(false);
@@ -2381,7 +2744,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setIsProcessing(false);
 
       const isEn = language === 'English' || /^(no\b|nope|thanks|thank|bye|all good|that|nothing|i'm good|im good|do not|don't)/i.test(lowerQuery.trim());
-      finishGuestConversation(isEn);
+      if (standaloneIntent === 'ask') {
+        logLocalTurns([{ role: 'user', content: query, language: isEn ? 'en-US' : 'vi-VN' }]);
+        triggerFollowUpPrompt(isEn ? 'Of course.' : 'Dạ vâng ạ.', isEn);
+      } else {
+        finishGuestConversation(isEn, standaloneIntent, query);
+      }
       return;
     }
 
@@ -2431,6 +2799,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
     const presentEscortResponse = (guidance, voiceLanguage) => {
       recordConversationActivity(guidance.activity || null);
+      logLocalTurns([
+        { role: 'user', content: query, language: voiceLanguage },
+        { role: 'assistant', content: guidance.message, language: voiceLanguage, intent_action: 'show_map' },
+      ]);
       clearTimeout(fillerTimerRef.current);
       clearTimeout(processingSafetyTimerRef.current);
       isProcessingRef.current = false;
@@ -2563,10 +2935,29 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
 
       const executeMainResponse = () => {
-        if (currentChatId !== activeChatRequestIdRef.current) return;
+        if (currentChatId !== activeChatRequestIdRef.current || isChatBlockedByWorkflowRef.current) return;
         if (isSameAuthRoomPre && chatRes.ticket_code && isServiceCompletionAction(chatRes)) {
           markRoomServiceCompleted(authenticatedRoom);
           roomServiceSubmitted = true;
+        }
+
+        if (chatRes.action === 'show_feedback' || chatRes.trigger_menu === 'feedback') {
+          isProcessingRef.current = false;
+          setIsProcessing(false);
+          if (processingSafetyTimerRef.current) {
+            clearTimeout(processingSafetyTimerRef.current);
+            processingSafetyTimerRef.current = null;
+          }
+          if (isWorkflowGuestTalking && workflowTalkRef.current) {
+            const exitPlan = guestTalkExit(activeWorkflow.steps, currentStepIndex, 'feedback', true);
+            if (exitPlan.speech === 'invite') {
+              finishWorkflowTalk('feedback');
+              return;
+            }
+          }
+          const isEnFb = (chatRes.lang_code || '').startsWith('en') || chatRes.detected_language === 'English';
+          openExplicitFeedback(isEnFb, chatRes.response || null);
+          return;
         }
 
         // 0. AI Backend đã phản hồi -> Giải phóng trạng thái RT-04 (Processing) ngay lập tức
@@ -2676,11 +3067,40 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         if (canOpenVoiceVideoCall(chatRes, Boolean(taxiFlowStageRef.current || isTaxiModalOpenRef.current || (isPinModalOpenRef.current && isTaxiAction(pinModalAction))))) {
           stopSpeaking();
           stopListening();
-          const canonicalCode = chatRes.ticket_code || chatRes.support_session_id || chatRes.session_id || sessionId;
-          setVideoCallSessionId(canonicalCode);
-          setVideoCallTicketCode(chatRes.ticket_code || canonicalCode);
-          isVideoCallOpenRef.current = true;
-          setIsVideoCallOpen(true);
+          resetTranscript();
+          const backendTicket = chatRes.ticket_code || chatRes.support_session_id;
+          if (backendTicket && String(backendTicket).trim()) {
+            const canonicalCode = String(backendTicket).trim();
+            setVideoCallSessionId(canonicalCode);
+            setVideoCallTicketCode(canonicalCode);
+            isVideoCallOpenRef.current = true;
+            setIsVideoCallOpen(true);
+            return;
+          }
+          // Fallback: nếu backend chưa tạo được SupportRequest (vd lỗi DB/cache/stream), chủ động tạo qua API chuẩn giống nút bấm trực tiếp
+          (async () => {
+            try {
+              const roomLoc = updatedRoom ? `Phòng ${updatedRoom}` : 'Sảnh Kiosk';
+              const req = await createConciergeRequest({
+                title: 'Khách yêu cầu gọi nhân viên qua Robot',
+                room_number: updatedRoom || 'Main Lobby Kiosk',
+                guest_name: updatedRoom ? `Guest (Room ${updatedRoom})` : 'Khách tại Sảnh',
+                description: query || `Kết nối Live Call từ giọng nói tại ${roomLoc}.`,
+                notify: true,
+              });
+              const canonicalCode = req?.ticket_code || req?.id || `CCG-${Date.now()}`;
+              setVideoCallSessionId(canonicalCode);
+              setVideoCallTicketCode(req?.ticket_code || canonicalCode);
+            } catch {
+              const fallbackCode = `CCG-${Date.now()}`;
+              setVideoCallSessionId(fallbackCode);
+              setVideoCallTicketCode(fallbackCode);
+            } finally {
+              isVideoCallOpenRef.current = true;
+              setIsVideoCallOpen(true);
+            }
+          })();
+          return;
         }
 
         const dispatchTaxiVoiceFlow = (roomArg) => {
@@ -2692,7 +3112,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }
           stopListening();
           resetTranscript();
-          handleTriggerTaxiBooking(roomArg, query, chatRes.taxi_destination);
+          handleTriggerTaxiBooking(roomArg, query, chatRes.taxi_destination, true);
         };
 
         // Tự động mở modal xác thực mã PIN phòng nếu yêu cầu từ AI Backend
@@ -2935,9 +3355,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             .catch(() => { });
 
           const resumeMicAfterRouteSpeech = () => {
-            if (isAutoListen && !isPinModalOpenRef.current && !isVideoCallOpenRef.current && !activeMenuTypeRef.current && !isTaxiModalOpenRef.current) {
+            if (isAutoListen && !isChatBlockedByWorkflowRef.current && !isPinModalOpenRef.current && !isVideoCallOpenRef.current && !activeMenuTypeRef.current && !isTaxiModalOpenRef.current) {
               setTimeout(() => {
-                if (isPinModalOpenRef.current || isVideoCallOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isSpeakingRef.current || isSpeechActiveRef.current) return;
+                if (isChatBlockedByWorkflowRef.current || isPinModalOpenRef.current || isVideoCallOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isSpeakingRef.current || isSpeechActiveRef.current) return;
                 resetTranscript();
                 startListening(languageRef.current || language, {
                   onFinal: (finalText) => {
@@ -3142,6 +3562,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             if (asksForMoreHelp && talk && workflowTalkRef.current === talk && !workflowFarewellRef.current) {
               talk.awaitingFollowUp = true;
             }
+            if (asksForMoreHelp && !talk && !workflowTalkRef.current) followUpSessionRef.current = sessionId;
             resetTranscript();
             handleStartTalkRef.current?.({ silent: true, language: langCode });
           }, 450);
@@ -3186,9 +3607,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     (langCode === 'en-US' || detectedLang === 'English') ? 'en-US' : 'vi-VN',
                     () => {
                       // Chỉ bật lại micro sau khi robot đã phát xong câu hướng dẫn QR và có độ trễ giảm âm vang (400ms)
-                      if (isAutoListen && !isPinModalOpenRef.current && !isVideoCallOpenRef.current && !activeMenuTypeRef.current && !isTaxiModalOpenRef.current) {
+                      if (isAutoListen && !isChatBlockedByWorkflowRef.current && !isPinModalOpenRef.current && !isVideoCallOpenRef.current && !activeMenuTypeRef.current && !isTaxiModalOpenRef.current) {
                         setTimeout(() => {
-                          if (isPinModalOpenRef.current || isVideoCallOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isSpeakingRef.current || isSpeechActiveRef.current) return;
+                          if (isChatBlockedByWorkflowRef.current || isPinModalOpenRef.current || isVideoCallOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isSpeakingRef.current || isSpeechActiveRef.current) return;
                           resetTranscript();
                           startListening(languageRef.current || language, {
                             onFinal: (finalText) => {
@@ -3229,9 +3650,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 }, 5000);
 
                 // Tự động bật micro lắng nghe ngay trong giao diện bản đồ RT-05 mà không làm mất sơ đồ
-                if (isAutoListen && !isPinModalOpenRef.current && !isVideoCallOpenRef.current && !activeMenuTypeRef.current && !isTaxiModalOpenRef.current) {
+                if (isAutoListen && !isChatBlockedByWorkflowRef.current && !isPinModalOpenRef.current && !isVideoCallOpenRef.current && !activeMenuTypeRef.current && !isTaxiModalOpenRef.current) {
                   setTimeout(() => {
-                    if (isPinModalOpenRef.current || isVideoCallOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isSpeakingRef.current || isSpeechActiveRef.current) return;
+                    if (isChatBlockedByWorkflowRef.current || isPinModalOpenRef.current || isVideoCallOpenRef.current || activeMenuTypeRef.current || isTaxiModalOpenRef.current || isSpeakingRef.current || isSpeechActiveRef.current) return;
                     resetTranscript();
                     startListening(languageRef.current || language, {
                       onFinal: (finalText) => {
@@ -3372,6 +3793,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setTaxiFlowStage('choosing_option');
       const isEn = languageRef.current === 'English';
       const taxiPrompt = getTaxiOptionsPrompt(verifiedRoom, isEn);
+      logLocalTurns([{ role: 'assistant', content: taxiPrompt, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
       setAiResponseText(taxiPrompt);
       setCurrentState('RT-02');
       speak(taxiPrompt, isEn ? 'en-US' : 'vi-VN', () => {
@@ -3431,7 +3853,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       ? `${baseMsg} Do you need any further assistance?`
       : `${baseMsg} Quý khách có cần Rora hỗ trợ thêm gì nữa không ạ?`;
     triggerFollowUpPrompt(finalMsg, isEn);
-  }, [language, pinModalRoomNumber, pinModalAction, pinModalItems, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted, handleSelectTaxiConciergeBooking]);
+  }, [language, pinModalRoomNumber, pinModalAction, pinModalItems, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted, handleSelectTaxiConciergeBooking, logLocalTurns]);
 
   const handlePinNotCheckedIn = useCallback((info) => {
     const isEn = languageRef.current === 'English';
@@ -4154,6 +4576,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             requestState={systemRequestState}
             feedbackState={feedbackState}
             onSubmitFeedback={submitWorkflowStepFeedback}
+            onSkipFeedback={skipFeedback}
             language={language}
             onSelectLanguage={toggleLanguage}
           />
@@ -4830,6 +5253,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 requestState={systemRequestState}
                 feedbackState={feedbackState}
                 onSubmitFeedback={submitWorkflowStepFeedback}
+                onSkipFeedback={skipFeedback}
                 language={language}
                 onSelectLanguage={toggleLanguage}
               />

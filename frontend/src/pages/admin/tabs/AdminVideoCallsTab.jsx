@@ -20,6 +20,8 @@ import {
 } from '../../../services/conciergeApi';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
+import { parseUtcDate } from '../../../utils/timeAgo';
 import {
   FilterBar,
   FilterClearButton,
@@ -30,6 +32,7 @@ import {
 
 export const AdminVideoCallsTab = () => {
   const { language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const isEn = language === 'EN';
   const tr = (vi, en) => (isEn ? en : vi);
 
@@ -137,15 +140,15 @@ export const AdminVideoCallsTab = () => {
 
   const filteredSessions = useMemo(() => {
     const matched = sessions.filter((session) => {
-      if (startDate && session.created_at) {
-        const sDate = new Date(startDate);
-        const itemDate = new Date(session.created_at);
+      const itemDate = parseUtcDate(session.created_at);
+      if (startDate && itemDate) {
+        const [sy, sm, sd] = startDate.split('-').map(Number);
+        const sDate = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
         if (itemDate < sDate) return false;
       }
-      if (endDate && session.created_at) {
-        const eDate = new Date(endDate);
-        eDate.setHours(23, 59, 59, 999);
-        const itemDate = new Date(session.created_at);
+      if (endDate && itemDate) {
+        const [ey, em, ed] = endDate.split('-').map(Number);
+        const eDate = new Date(ey, em - 1, ed, 23, 59, 59, 999);
         if (itemDate > eDate) return false;
       }
 
@@ -165,13 +168,9 @@ export const AdminVideoCallsTab = () => {
       return true;
     });
 
-    const priorityWeight = { ready: 3, saving: 2, failed: 1, none: 0 };
     return [...matched].sort((a, b) => {
-      const pA = priorityWeight[getEffectiveRecordingStatus(a)] ?? 0;
-      const pB = priorityWeight[getEffectiveRecordingStatus(b)] ?? 0;
-      if (pA !== pB) return pB - pA;
-      const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      const tA = parseUtcDate(a.created_at)?.getTime() || 0;
+      const tB = parseUtcDate(b.created_at)?.getTime() || 0;
       return tB - tA;
     });
   }, [sessions, startDate, endDate, recordingStatusFilters, searchTerm]);
@@ -301,9 +300,10 @@ export const AdminVideoCallsTab = () => {
   const formatTimestamp = (ts) => {
     if (!ts) return '—';
     try {
-      const d = new Date(ts);
+      const d = parseUtcDate(ts);
+      if (!d) return ts;
       const locale = isEn ? 'en-US' : 'vi-VN';
-      return `${d.toLocaleTimeString(locale, { hour12: false })} ${d.toLocaleDateString(locale)}`;
+      return `${d.toLocaleTimeString(locale, { hour12: false, timeZone: systemTimezone })} ${d.toLocaleDateString(locale, { timeZone: systemTimezone })}`;
     } catch {
       return ts;
     }
@@ -522,7 +522,6 @@ export const AdminVideoCallsTab = () => {
                   }}
                 >
                   <th className="py-2.5 px-3.5">{tr('Mã phiên / Ticket', 'Session / Ticket')}</th>
-                  <th className="py-2.5 px-3.5">{tr('Kênh gọi & Thiết bị', 'Channel & Device')}</th>
                   <th className="py-2.5 px-3.5">{tr('Thời điểm', 'Timestamp')}</th>
                   <th className="py-2.5 px-3.5">{tr('Thời lượng', 'Duration')}</th>
                   <th className="py-2.5 px-3.5">{tr('Cuộc gọi', 'Call Status')}</th>
@@ -533,13 +532,13 @@ export const AdminVideoCallsTab = () => {
               <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center" style={{ color: '#8C8C8C' }}>
+                    <td colSpan={6} className="py-10 text-center" style={{ color: '#8C8C8C' }}>
                       {tr('Đang tải lịch sử cuộc gọi...', 'Loading video call sessions...')}
                     </td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center space-y-2">
+                    <td colSpan={6} className="py-10 text-center space-y-2">
                       <p style={{ color: '#262626' }}>
                         {tr(
                           'Không thể tải danh sách cuộc gọi. Vui lòng kiểm tra kết nối máy chủ.',
@@ -558,7 +557,7 @@ export const AdminVideoCallsTab = () => {
                   </tr>
                 ) : paginatedSessions.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center" style={{ color: '#8C8C8C' }}>
+                    <td colSpan={6} className="py-10 text-center" style={{ color: '#8C8C8C' }}>
                       {tr(
                         'Không có phiên gọi hoặc bản ghi nào khớp với bộ lọc.',
                         'No call sessions or recordings match the selected filters.'
@@ -585,15 +584,6 @@ export const AdminVideoCallsTab = () => {
                               Ticket: <span className="font-mono">{session.linked_request_id}</span>
                             </div>
                           )}
-                        </td>
-
-                        <td className="py-2.5 px-3.5">
-                          <div className="font-semibold text-[11px]" style={{ color: '#262626' }}>
-                            {tr('Robot Kiosk ⇄ Lễ tân', 'Robot Kiosk ⇄ Front Desk')}
-                          </div>
-                          <div className="text-[11px] font-mono" style={{ color: '#8C8C8C' }}>
-                            {session.origin_robot_code || 'RC-001 (Main Lobby)'}
-                          </div>
                         </td>
 
                         <td className="py-2.5 px-3.5 font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
@@ -732,7 +722,7 @@ export const AdminVideoCallsTab = () => {
               <div className="flex items-center gap-2 truncate pr-2">
                 <Play className="w-3.5 h-3.5 text-neutral-200 fill-current shrink-0" />
                 <span className="text-xs font-medium text-neutral-200 truncate">
-                  {playingVideo.session_code || playingVideo.id} — {tr('Robot Kiosk ⇄ Lễ tân', 'Robot Kiosk ⇄ Front Desk')}
+                  {tr('Bản ghi cuộc gọi:', 'Call Recording:')} {playingVideo.session_code || playingVideo.id}
                 </span>
                 {detectedDuration ? (
                   <span className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 text-[10px] font-mono shrink-0">
@@ -907,7 +897,6 @@ export const AdminVideoCallsTab = () => {
                   {tr('Nội dung hội thoại', 'Call Transcript')} — {transcriptSession.session_code || transcriptSession.id}
                 </h3>
                 <p className="text-xs" style={{ color: '#8C8C8C' }}>
-                  {transcriptSession.room_number || 'Robot Kiosk'} •{' '}
                   {Array.isArray(transcriptSession.messages) ? transcriptSession.messages.length : 0}{' '}
                   {tr('lượt nói', 'messages')}
                 </p>
@@ -937,7 +926,7 @@ export const AdminVideoCallsTab = () => {
                   >
                     <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
                       <span style={{ color: '#262626' }}>
-                        {msg.speaker_name || (isStaff ? tr('Nhân viên hỗ trợ', 'Support Staff') : tr('Khách tại Sảnh', 'Lobby Guest'))}
+                        {msg.speaker_name || (isStaff ? tr('Nhân viên hỗ trợ', 'Support Staff') : tr('Khách', 'Guest'))}
                       </span>
                       {msg.source_lang && msg.target_lang && msg.needs_translation && (
                         <span className="uppercase" style={{ color: '#8C8C8C' }}>

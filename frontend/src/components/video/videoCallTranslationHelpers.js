@@ -25,7 +25,84 @@ export const STT_SKIP_REASONS = {
   ECHO_POST_TTS_TAIL: 'ECHO_POST_TTS_TAIL',
   DUPLICATE_UTTERANCE: 'DUPLICATE_UTTERANCE',
   FOREIGN_SCRIPT_REJECTED: 'FOREIGN_SCRIPT_REJECTED',
+  HALLUCINATION_REJECTED: 'HALLUCINATION_REJECTED',
 };
+
+const WHISPER_HALLUCINATION_PHRASES = [
+  'thank you for watching',
+  'thanks for watching',
+  'please subscribe',
+  'like and subscribe',
+  'subscribe to my channel',
+  'subtitles by',
+  'captions by',
+  'amara org',
+  'mbc news',
+  'cam on cac ban da theo doi',
+  'cam on cac ban da xem',
+  'hay dang ky kenh',
+  'dang ky kenh de ung ho',
+  'nho like va subscribe',
+];
+
+/**
+ * Phát hiện các chuỗi ảo giác điển hình của Whisper trên nền im lặng/nhiễu:
+ * - Cụm/câu ngắn lặp lại >= 3 lần (vd: "I like it. I like it. I like it...")
+ * - Câu dài (>= 12 từ) nhưng tỷ lệ từ duy nhất quá thấp (lặp vô nghĩa)
+ * - Các câu kết thúc video YouTube mà Whisper hay tự sinh khi nhận nhiễu nền
+ */
+export function isLikelySttHallucination(text) {
+  if (!text || typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+
+  const folded = trimmed
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+
+  const norm = normalizeForComparison(folded);
+  if (!norm) return false;
+
+  if (WHISPER_HALLUCINATION_PHRASES.some((phrase) => norm.includes(phrase))) {
+    return true;
+  }
+
+  // 1. Lặp cùng một câu ngắn >= 3 lần (vd: "I like it. I like it. I like it.")
+  const clauses = trimmed
+    .split(/[.!?;,\n]+/)
+    .map((c) => normalizeForComparison(c))
+    .filter((c) => c.length >= 2);
+  if (clauses.length >= 3) {
+    const counts = new Map();
+    let maxCount = 0;
+    for (const c of clauses) {
+      const next = (counts.get(c) || 0) + 1;
+      counts.set(c, next);
+      if (next > maxCount) maxCount = next;
+    }
+    if (maxCount >= 3 && maxCount / clauses.length >= 0.45) {
+      return true;
+    }
+  }
+
+  // 2. Lặp 1 cụm 1-4 từ liên tiếp >= 3 lần ngay cả khi không có dấu câu
+  if (/\b(\w+(?:\s+\w+){0,3})(?:\s+\1){2,}\b/i.test(norm)) {
+    return true;
+  }
+
+  // 3. Câu dài nhưng nghèo từ vựng bất thường (Whisper loop)
+  const words = norm.split(/\s+/).filter(Boolean);
+  if (words.length >= 12) {
+    const uniqueRatio = new Set(words).size / words.length;
+    if (uniqueRatio <= 0.35) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 // Regex phát hiện chữ tượng hình ngoại lai (CJK: Hán tự, Hiragana, Katakana, Hangul)
 const CJK_REGEX = /[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af]/;
@@ -109,6 +186,11 @@ export function evaluateSpokenTextCommit({
   // Chặn các transcript bị lỗi nhận diện thành chữ tượng hình ngoại lai (CJK)
   if (CJK_REGEX.test(cleanText)) {
     return { allowed: false, reason: STT_SKIP_REASONS.FOREIGN_SCRIPT_REJECTED, cleanText };
+  }
+
+  // Chặn câu ảo giác lặp vô nghĩa của Whisper trên tiếng ồn nền
+  if (isLikelySttHallucination(cleanText)) {
+    return { allowed: false, reason: STT_SKIP_REASONS.HALLUCINATION_REJECTED, cleanText };
   }
 
   // 1. Khi loa AI đang thực sự phát âm thanh ra ngoài -> chặn thu âm phản xạ
@@ -269,5 +351,59 @@ export function encodeWavBlobFromFloat32(chunks, sampleRate = 16000) {
   }
 
   return new Blob([buffer], { type: 'audio/wav' });
+}
+
+/**
+ * Encode Float32 PCM samples (-1..1) into compact Int16 base64 for WebSocket audio fallback.
+ */
+export function encodePcm16Base64(float32Array) {
+  if (!float32Array || float32Array.length === 0) return '';
+  const bytes = new Uint8Array(float32Array.length * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < float32Array.length; i += 1) {
+    const s = Math.max(-1, Math.min(1, float32Array[i]));
+    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Decode Int16 base64 audio payload back to Float32Array (-1..1) for Web Audio playback.
+ */
+export function decodePcm16Base64(base64) {
+  if (!base64 || typeof base64 !== 'string') return new Float32Array(0);
+  const binary = atob(base64);
+  const sampleCount = Math.floor(binary.length / 2);
+  if (sampleCount === 0) return new Float32Array(0);
+  const bytes = new Uint8Array(sampleCount * 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const view = new DataView(bytes.buffer);
+  const out = new Float32Array(sampleCount);
+  for (let i = 0; i < sampleCount; i += 1) {
+    out[i] = view.getInt16(i * 2, true) / 0x8000;
+  }
+  return out;
+}
+
+/**
+ * Prevents duplicate uploads or re-uploading stale chunks from a prior call session.
+ */
+export function shouldUploadCallRecording({
+  role,
+  chunksCount = 0,
+  targetSessionId = null,
+  lastUploadedSessionId = null,
+}) {
+  if (role !== 'staff') return false;
+  if (!Number.isFinite(chunksCount) || chunksCount <= 0) return false;
+  if (!targetSessionId || targetSessionId === lastUploadedSessionId) return false;
+  return true;
 }
 

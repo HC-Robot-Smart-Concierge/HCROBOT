@@ -413,16 +413,20 @@ export async function fetchCurrentMap() {
  * Xác định URL WebSocket kết nối tới LiDAR SLAM service (tự động thích ứng localhost/LAN/Pi5)
  */
 export function getMapWebSocketUrl() {
+  const loc = window.location;
+  // On HTTPS origins (e.g. Cloudflare Workers / Tailscale Funnel), always use same-origin wss://
+  // to prevent Mixed Content SecurityError even if VITE_PI5_IP is set at build time.
+  if (loc.protocol === 'https:') {
+    return `wss://${loc.host}/api/v1/map/ws`;
+  }
   const customIp = import.meta.env.VITE_PI5_IP;
   if (customIp && customIp !== 'localhost' && customIp !== '127.0.0.1' && customIp !== '100.73.245.66') {
     return `ws://${customIp}:8000/api/v1/map/ws`;
   }
-  const loc = window.location;
   if (loc.hostname === 'localhost' || loc.hostname === '127.0.0.1') {
     return `ws://127.0.0.1:8000/api/v1/map/ws`;
   }
-  const protocol = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${loc.host}/api/v1/map/ws`;
+  return `ws://${loc.host}/api/v1/map/ws`;
 }
 
 export async function listSavedMaps() {

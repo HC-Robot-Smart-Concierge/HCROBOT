@@ -92,3 +92,36 @@ async def test_pipecat_rejects_before_streaming_model_output(monkeypatch):
     finally:
         pipecat_service.active_sessions.pop(sid, None)
         session_manager.reset_session(sid)
+
+
+def test_stt_filters_silence_and_whisper_hallucination_loops():
+    import io
+    import wave
+    from types import SimpleNamespace
+    from app.services.ai import stt_service
+
+    hallucinated = (
+        "I like every book that's about me. I work at that book. I like my book. "
+        "I like it. I like it. I like it. I like it. I like it."
+    )
+    assert stt_service.is_likely_stt_hallucination(hallucinated) is True
+    assert stt_service.normalize_hotel_stt_transcript(hallucinated) == ""
+    assert stt_service.normalize_hotel_stt_transcript("Can I book a taxi to the airport?") == "Can I book a taxi to the airport?"
+
+    segments = [
+        SimpleNamespace(text="I like it. I like it. I like it.", no_speech_prob=0.1, avg_logprob=-0.4, compression_ratio=3.1),
+        SimpleNamespace(text="Background hum", no_speech_prob=0.85, avg_logprob=-0.3, compression_ratio=1.1),
+        SimpleNamespace(text="Low confidence noise", no_speech_prob=0.2, avg_logprob=-1.5, compression_ratio=1.2),
+        SimpleNamespace(text="Please bring water to room 301.", no_speech_prob=0.1, avg_logprob=-0.25, compression_ratio=1.3),
+    ]
+    assert stt_service._extract_clean_whisper_text(segments) == "Please bring water to room 301."
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(b"\x00\x00" * 8000)
+    res = stt_service.transcribe_audio_wav_detailed(buf.getvalue(), language="en", preferred_lang="en")
+    assert res["text"] == ""
+    assert res["provider"] == "silence_filtered"

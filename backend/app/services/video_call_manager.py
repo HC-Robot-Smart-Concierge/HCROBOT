@@ -1,18 +1,30 @@
+import asyncio
 import json
 import logging
 import socket
+import time
 from typing import Dict, Any, Optional, List
 from fastapi import WebSocket
 
 logger = logging.getLogger(__name__)
 
+_HOST_IPS_CACHE: tuple[float, List[str]] = (0.0, [])
+_LAN_PEERS_CACHE: tuple[float, List[str]] = (0.0, [])
+_NETWORK_CACHE_TTL_SEC = 60.0
+
 
 def get_host_ips() -> List[str]:
-    """Lấy danh sách địa chỉ IPv4 thực tế của máy chủ (LAN Wi-Fi và Tailscale) hỗ trợ WebRTC P2P."""
+    """Lấy danh sách địa chỉ IPv4 thực tế của máy chủ (LAN Wi-Fi và Tailscale) hỗ trợ WebRTC P2P (có cache 60s)."""
+    global _HOST_IPS_CACHE
+    now = time.monotonic()
+    if _HOST_IPS_CACHE[1] and (now - _HOST_IPS_CACHE[0]) < _NETWORK_CACHE_TTL_SEC:
+        return list(_HOST_IPS_CACHE[1])
+
     ips = []
     # 1. Thử qua default gateway (thường là Wi-Fi / Ethernet LAN)
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.5)
         s.connect(('8.8.8.8', 80))
         primary_ip = s.getsockname()[0]
         s.close()
@@ -29,7 +41,9 @@ def get_host_ips() -> List[str]:
     except Exception:
         pass
 
-    return ips if ips else ['127.0.0.1']
+    result = ips if ips else ['127.0.0.1']
+    _HOST_IPS_CACHE = (now, result)
+    return list(result)
 
 
 def get_lan_ip() -> str:
@@ -50,7 +64,12 @@ def is_private_or_tailscale_ip(ip_str: Optional[str]) -> bool:
 
 
 def get_lan_peer_ips() -> List[str]:
-    """Lấy danh sách các IP thiết bị nội bộ (Wi-Fi LAN và Tailscale) từ bảng ARP và mạng."""
+    """Lấy danh sách các IP thiết bị nội bộ (Wi-Fi LAN) từ bảng ARP với cache 60s để không block signaling."""
+    global _LAN_PEERS_CACHE
+    now = time.monotonic()
+    if (now - _LAN_PEERS_CACHE[0]) < _NETWORK_CACHE_TTL_SEC and _LAN_PEERS_CACHE[0] > 0:
+        return list(_LAN_PEERS_CACHE[1])
+
     import subprocess
     import re
     ips = []
@@ -58,7 +77,7 @@ def get_lan_peer_ips() -> List[str]:
 
     # 1. Quét các thiết bị động trong cùng mạng LAN qua bảng ARP
     try:
-        out = subprocess.check_output('arp -a', shell=True, text=True, timeout=2.0)
+        out = subprocess.check_output('arp -a', shell=True, text=True, timeout=1.5)
         for line in out.splitlines():
             m = re.search(r'((?:192\.168\.|10\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)\d+\.\d+)\s+([0-9a-fA-F-]+)\s+dynamic', line.strip())
             if m:
@@ -68,12 +87,8 @@ def get_lan_peer_ips() -> List[str]:
     except Exception:
         pass
 
-    # 2. Thêm IP Tailscale của iPhone nếu có
-    for ts_ip in ["100.94.28.91"]:
-        if ts_ip not in ips and ts_ip not in host_ips:
-            ips.append(ts_ip)
-
-    return ips
+    _LAN_PEERS_CACHE = (now, ips)
+    return list(ips)
 
 
 class VideoCallManager:
@@ -130,7 +145,7 @@ class VideoCallManager:
 
         # Gửi thông tin server LAN IP và Tailscale IPs cho peer để hỗ trợ de-anonymize mDNS candidate
         try:
-            host_ips = get_host_ips()
+            host_ips = await asyncio.to_thread(get_host_ips)
             await websocket.send_text(json.dumps({
                 "type": "server_info",
                 "lan_ip": host_ips[0],
@@ -234,13 +249,13 @@ class VideoCallManager:
 
                     if sender_role == "staff":
                         # Staff luon la AdminStaff tren Laptop may chu -> luon de-anonymize bang LAN IP & Tailscale IP cua Laptop
-                        target_ips = get_host_ips()
+                        target_ips = await asyncio.to_thread(get_host_ips)
                     elif is_private_or_tailscale_ip(client_host):
                         # Guest ket noi truc tiep bang IP LAN hoac Tailscale
                         target_ips = [client_host]
                     else:
-                        # Guest ket noi qua Cloudflare proxy -> de-anonymize bang IP thuc cua dien thoai trong bang ARP va Tailscale
-                        target_ips = get_lan_peer_ips()
+                        # Guest ket noi qua Cloudflare proxy -> de-anonymize bang IP thuc cua dien thoai trong bang ARP (non-blocking)
+                        target_ips = await asyncio.to_thread(get_lan_peer_ips)
 
                     import re
                     for t_ip in target_ips:

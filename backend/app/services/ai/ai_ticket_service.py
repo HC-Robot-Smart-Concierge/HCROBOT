@@ -113,6 +113,7 @@ async def create_live_call_session(
             guest_name=f"Guest ({room_loc})",
             department_id="DEP-CONCIERGE",
             service_type_id="ST-CONCIERGE",
+            priority="High",
             status="Pending",
         )
         db.add(req)
@@ -126,6 +127,7 @@ async def create_live_call_session(
             origin_robot_code="RC-001 (Main Lobby)",
             sentiment="Neutral",
             status="Active",
+            recording_status="none",
             linked_request_id=req.id,
             call_started_at=datetime.now(timezone.utc).replace(tzinfo=None),
             messages=[{"speaker": "guest", "text": prompt}],

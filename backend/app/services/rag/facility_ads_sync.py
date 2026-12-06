@@ -1,5 +1,6 @@
 """Synchronize facility-linked advertisements (bilingual VI/EN) with RAG knowledge vault files."""
 
+import asyncio
 import logging
 import os
 import re
@@ -82,22 +83,26 @@ _FACILITY_QUERY_KEYWORDS: Dict[str, List[str]] = {
 _DETAIL_INTENT_KEYWORDS = [
     "có gì", "co gi", "gồm gì", "gom gi", "những gì", "nhung gi", "món gì", "mon gi",
     "chương trình", "chuong trinh", "sự kiện", "su kien", "hoạt động", "hoat dong",
-    "gì không", "gi khong", "nổi bật", "noi bat", "đặc biệt", "dac biet",
-    "giới thiệu", "gioi thieu", "thông tin", "thong tin", "dịch vụ", "dich vu",
+    "nổi bật", "noi bat", "đặc biệt", "dac biet",
+    "giới thiệu", "gioi thieu",
     "bán gì", "ban gi", "phục vụ gì", "phuc vu gi", "có bán", "co ban", "có phục vụ", "co phuc vu",
-    "miễn phí", "mien phi", "tốn phí", "ton phi", "mất phí", "mat phi",
-    "bao nhiêu tiền", "bao nhieu tien", "bảng giá", "bang gia", "giá cả", "gia ca",
-    "giờ mở", "gio mo", "giờ đóng", "gio dong", "mở cửa", "mo cua", "đóng cửa", "dong cua", "mấy giờ", "may gio",
     "làm đẹp", "lam dep", "trị liệu", "tri lieu", "máy tập", "may tap", "tập gì", "tap gi", "bài hát", "bai hat", "quà gì", "qua gi",
     "bia", "rượu", "ruou", "cocktail", "đồ uống", "do uong", "uống gì", "uong gi",
     "khuyến mãi", "khuyen mai", "ưu đãi", "uu dai", "giảm giá", "giam gia",
-    "quảng cáo", "quang cao", "dịch vụ gì", "dich vu gi", "chi tiết", "chi tiet",
-    "menu", "giá", "gia", "happy hour", "what", "drink", "drinks", "beer", "wine",
+    "quảng cáo", "quang cao", "happy hour",
+    "drink", "drinks", "beer", "wine",
     "offer", "offers", "promo", "promotion", "discount", "serve", "special",
     "event", "events", "program", "programs", "introduce", "tell me about",
-    "info", "information", "detail", "details", "service", "services", "price", "pricing",
-    "opening hours", "hours", "free",
 ]
+
+# Pure operational FAQ queries (hours, pricing, free access, menus) belong to Admin Scenarios / RAG DB.
+_OPERATIONAL_FAQ_RE = re.compile(
+    r"(giờ\s*mở|gio\s*mo|giờ\s*đóng|gio\s*dong|mở\s*cửa|mo\s*cua|đóng\s*cửa|dong\s*cua|mấy\s*giờ|may\s*gio|"
+    r"bao\s*nhiêu\s*tiền|bao\s*nhieu\s*tien|bảng\s*giá|bang\s*gia|giá\s*bao\s*nhiêu|gia\s*bao\s*nhieu|"
+    r"miễn\s*phí|mien\s*phi|tốn\s*phí|ton\s*phi|mất\s*phí|mat\s*phi|"
+    r"opening\s*hours|what\s*time|closing\s*time|how\s*much|price\s*list|pricing|is\s*it\s*free)",
+    re.IGNORECASE,
+)
 
 _ACTIVE_FACILITY_ADS_CACHE: List[Dict[str, Any]] = []
 
@@ -145,6 +150,10 @@ def match_facility_ads_fast_path(
         ]
     )
     if is_direction_query:
+        return None
+    if _OPERATIONAL_FAQ_RE.search(p_lower) and not any(
+        kw in p_lower for kw in ("khuyến mãi", "khuyen mai", "ưu đãi", "uu dai", "giảm giá", "giam gia", "happy hour", "promo", "promotion", "discount", "offer")
+    ):
         return None
     if not any(kw in p_lower for kw in _DETAIL_INTENT_KEYWORDS):
         return None
@@ -287,9 +296,9 @@ def build_facility_ads_markdown(ads: List[Advertisement], lang: str = "vi") -> s
 
 
 async def sync_facility_ads_to_rag(
-    db: AsyncSession, vault_dir: Optional[str] = None
+    db: AsyncSession, vault_dir: Optional[str] = None, reindex: bool = True
 ) -> Dict[str, Any]:
-    """Query active advertisements and sync bilingual sections to RAG markdown files."""
+    """Query active advertisements and sync bilingual sections to RAG markdown files and ChromaDB."""
     stmt = (
         select(Advertisement)
         .where(Advertisement.is_active == True)
@@ -308,16 +317,31 @@ async def sync_facility_ads_to_rag(
     vi_changed = _upsert_marked_section(vi_path, build_facility_ads_markdown(ads, "vi"))
     en_changed = _upsert_marked_section(en_path, build_facility_ads_markdown(ads, "en"))
 
+    reindexed = False
     if vi_changed or en_changed:
         invalidate_knowledge_answers()
+        if reindex:
+            try:
+                from app.services.rag.obsidian_service import obsidian_service
+
+                await asyncio.to_thread(obsidian_service.sync_vault_to_chroma, base_dir)
+                reindexed = True
+            except Exception as exc:
+                logger.warning("[FacilityAdsSync] Skipped ChromaDB reindex after ad sync: %s", exc)
         logger.info(
-            "[FacilityAdsSync] Synced %d active ads to RAG vault (vi=%s, en=%s)",
+            "[FacilityAdsSync] Synced %d active ads to RAG vault (vi=%s, en=%s, reindexed=%s)",
             len(ads),
             vi_changed,
             en_changed,
+            reindexed,
         )
 
-    return {"active_ads_count": len(ads), "vi_updated": vi_changed, "en_updated": en_changed}
+    return {
+        "active_ads_count": len(ads),
+        "vi_updated": vi_changed,
+        "en_updated": en_changed,
+        "reindexed": reindexed,
+    }
 
 
 async def seed_default_facility_ads_if_empty(db: AsyncSession) -> int:

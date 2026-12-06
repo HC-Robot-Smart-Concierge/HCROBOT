@@ -103,7 +103,7 @@ def test_battery_branch_preempts_guest_hold_at_configured_threshold():
         def _abandon_goal(self):
             pass
 
-        def emit(self, kind, message=None):
+        def emit(self, kind, message=None, **_extra):
             events.append(kind)
 
         def spin_idle(self):

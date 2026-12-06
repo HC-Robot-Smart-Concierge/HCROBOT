@@ -1,5 +1,6 @@
 import { catalogFieldLabels } from './adminCatalogDocument';
 import { normalizeVoiceText } from './menuVoiceAssistant';
+import { getSystemTimezone, parseUtcDate } from './systemTimezone';
 
 export const catalogNames = {
   types: ['Loại dịch vụ', 'Service types'],
@@ -134,9 +135,13 @@ export function displayCatalogValue(key, value, catalog, english) {
 }
 
 export function displayTicketDate(date, english) {
+  const parsed = parseUtcDate(date);
+  if (!parsed) return String(date || '');
   return new Intl.DateTimeFormat(english ? 'en-GB' : 'vi-VN', {
-    dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Bangkok',
-  }).format(new Date(date.endsWith('Z') ? date : `${date}Z`));
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: getSystemTimezone(),
+  }).format(parsed);
 }
 
 export function catalogErrorMessage(error, english) {

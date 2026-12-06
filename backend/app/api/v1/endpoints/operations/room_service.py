@@ -27,6 +27,7 @@ from app.repositories import (
     get_room_service_repository,
 )
 from app.api.v1.endpoints.auth import get_current_user, require_admin
+from .admin_service_catalog import schedule_service_knowledge_sync
 from .room_service_helpers import execute_create_room_service_order, fetch_room_orders_history_data
 from .shared import TAG_ROOM_SERVICE, TAG_FB
 
@@ -347,6 +348,7 @@ async def create_room_service_service(
     )
     db.add(new_item)
     await db.commit()
+    schedule_service_knowledge_sync()
     await db.refresh(new_item)
     return new_item
 
@@ -379,6 +381,7 @@ async def update_room_service_service(
 
     item.updated_at = datetime.utcnow()
     await db.commit()
+    schedule_service_knowledge_sync()
     await db.refresh(item)
     return item
 
@@ -405,6 +408,7 @@ async def delete_room_service_service(
 
     await db.delete(item)
     await db.commit()
+    schedule_service_knowledge_sync()
     return {"status": "success", "message": f"Đã xóa dịch vụ {service_id} thành công", "id": service_id}
 
 
@@ -432,5 +436,6 @@ async def toggle_room_service_service(
     item.is_available = not item.is_available
     item.updated_at = datetime.utcnow()
     await db.commit()
+    schedule_service_knowledge_sync()
     await db.refresh(item)
     return item

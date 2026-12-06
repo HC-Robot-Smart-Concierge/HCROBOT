@@ -5,6 +5,8 @@ import { useTemporaryNotification } from '../../../hooks/useTemporaryNotificatio
 
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
+import { parseUtcDate } from '../../../utils/systemTimezone';
 import {
   fetchLogs,
   fetchLogStatistics,
@@ -33,6 +35,7 @@ const auditActorTypes = {
 
 export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => {
   const { t, language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const [activeView, setActiveView] = useState(subTabProp || 'operational'); // 'operational' | 'audit' | 'conversations'
   const [logs, setLogs] = useState([]);
   const [totalLogs, setTotalLogs] = useState(0);
@@ -482,9 +485,14 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   const formatTimestamp = (ts) => {
     if (!ts) return '--:--:--';
     try {
-      const d = new Date(ts);
+      const d = parseUtcDate(ts);
+      if (!d) return ts;
       const locale = language === 'EN' ? 'en-US' : 'vi-VN';
-      return d.toLocaleTimeString(locale, { hour12: false }) + ' ' + d.toLocaleDateString(locale);
+      return (
+        d.toLocaleTimeString(locale, { hour12: false, timeZone: systemTimezone }) +
+        ' ' +
+        d.toLocaleDateString(locale, { timeZone: systemTimezone })
+      );
     } catch {
       return ts;
     }

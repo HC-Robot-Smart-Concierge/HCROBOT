@@ -15,6 +15,7 @@ from app.schemas.ai import (
     IntentRequest,
     IntentResponse,
     SessionResetRequest,
+    SessionTurnsRequest,
     TTSRequest,
     TTSResponse,
     VoiceSettingsRequest,
@@ -284,6 +285,29 @@ async def extract_service_intent(request: IntentRequest, db: AsyncSession = Depe
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e),
         )
+
+
+@router.post("/session/turn", summary="Ghi nhận các lượt hội thoại xử lý cục bộ trên Kiosk vào lịch sử phiên")
+async def record_session_turns_endpoint(request: SessionTurnsRequest):
+    """
+    Ghi nhận các lượt hội thoại xử lý cục bộ tại Kiosk (chọn phương án taxi, hỏi hỗ trợ thêm, cảm ơn/tạm biệt...)
+    vào RAM của session theo đúng thứ tự thời gian để được đóng gói đầy đủ khi flush xuống CSDL.
+    """
+    sid = request.session_id or "default_session"
+    added = 0
+    for turn in request.turns:
+        text = (turn.content or "").strip()
+        if not text:
+            continue
+        session_manager.add_turn(
+            sid,
+            turn.role,
+            text,
+            language=turn.language or "vi-VN",
+            intent_action=turn.intent_action,
+        )
+        added += 1
+    return {"success": True, "added": added, "session_id": sid}
 
 
 @router.post("/session/reset", summary="Reset bộ nhớ phiên & Đóng gói lưu CSDL một lần duy nhất")

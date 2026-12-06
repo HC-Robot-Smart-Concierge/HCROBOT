@@ -51,7 +51,14 @@ class WorkflowStepItem(BaseModel):
 class WorkflowScheduleItem(BaseModel):
     time: str = Field(default="08:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     days: List[Literal[0, 1, 2, 3, 4, 5, 6]] = Field(default_factory=lambda: list(range(7)), min_length=1, max_length=7)
-    timezone: Literal["Asia/Ho_Chi_Minh", "Asia/Bangkok", "UTC"] = "Asia/Ho_Chi_Minh"
+    timezone: Literal[
+        "Asia/Ho_Chi_Minh",
+        "Asia/Bangkok",
+        "UTC",
+        "Asia/Singapore",
+        "Asia/Tokyo",
+        "America/New_York",
+    ] = "Asia/Ho_Chi_Minh"
     enabled: bool = True
 
 

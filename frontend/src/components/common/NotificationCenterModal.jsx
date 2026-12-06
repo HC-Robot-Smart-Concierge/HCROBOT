@@ -7,8 +7,11 @@ import {
   markAllNotificationsRead,
   deleteNotification,
 } from '../../services/operationsApi';
+import { useSystemSettings } from '../../context/SystemSettingsContext';
+import { formatSystemTime } from '../../utils/systemTimezone';
 
   export function NotificationCenterModal({ isOpen, onClose, currentDepartment = 'All', viewerId = null }) {
+    const { timezone: systemTimezone } = useSystemSettings();
     const [notifications, setNotifications] = useState([]);
     const [selectedDept, setSelectedDept] = useState(currentDepartment || 'All');
     const [loading, setLoading] = useState(false);
@@ -183,7 +186,7 @@ import {
                   </div>
                   <p className="text-xs text-palette-slate line-clamp-2">{item.description}</p>
                   <div className="mt-1 flex items-center gap-3 text-[11px] text-palette-slate">
-                    <span>{item.created_at ? new Date(item.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'Vừa xong'}</span>
+                    <span>{item.created_at ? formatSystemTime(item.created_at, { timeZone: systemTimezone, hour: '2-digit', minute: '2-digit' }, 'vi-VN') : 'Vừa xong'}</span>
                     {item.request_id && (
                       <span className="font-mono text-[10px] text-palette-charcoal">Mã: {item.request_id}</span>
                     )}

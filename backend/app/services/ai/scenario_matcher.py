@@ -17,6 +17,11 @@ from app.services.ai.session_manager import (
     is_valid_hotel_room,
 )
 from app.services.maintenance_request_service import normalize_text
+from app.services.ai.live_clock_knowledge import (
+    match_live_time_query,
+    render_live_clock_placeholders,
+)
+from app.services.system_settings_service import get_system_now
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +62,10 @@ _TAXI_STATUS_RE = re.compile(
 )
 _TIME_GREETING_RE = re.compile(
     r"^(xin chào|chào bạn|chào em|hello|hi|good morning|good afternoon|good evening)[\?\.\!\s]*$",
+    re.IGNORECASE,
+)
+_FEEDBACK_INTENT_RE = re.compile(
+    r"(đánh\s*giá|danh\s*gia|chấm\s*điểm|cham\s*diem|góp\s*ý|gop\s*y|khảo\s*sát|khao\s*sat|\bfeedback\b|\bsurvey\b|\brate\b|\brating\b)",
     re.IGNORECASE,
 )
 _AMBIGUOUS_FOOD_TRIGGERS = {"ăn", "an", "uống", "uong"}
@@ -105,6 +114,16 @@ def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
 
     scn_id = scn.get("id")
     action_type = scn.get("action_type")
+    # Never let high-priority thanks/farewell keyword scenarios hijack multi-intent questions,
+    # service orders, wayfinding, or explicit feedback requests (e.g. "Cảm ơn, hồ bơi ở đâu?").
+    if scn_id in ("scn-thanks", "scn-farewell") and (
+        _FAQ_INQUIRY_RE.search(normalized)
+        or _EXPLICIT_NAV_RE.search(normalized)
+        or _FEEDBACK_INTENT_RE.search(normalized)
+        or ORDER_OR_SERVICE_EXCLUSION_REGEX.search(normalized)
+        or is_physical
+    ):
+        return True
     if scn_id == "scn-restroom-ground" and _FLOOR2_QUERY_RE.search(normalized):
         return True
     if (action_type == "book_taxi" or scn_id == "scn-airport-shuttle") and _TAXI_STATUS_RE.search(normalized):
@@ -198,6 +217,7 @@ def _build_matched_response(
         or scn.get("response_vi")
         or ""
     )
+    resp_text = render_live_clock_placeholders(resp_text)
 
     if action_type == "open_maintenance_menu":
         if not isinstance(action_payload, dict):
@@ -223,7 +243,7 @@ def _match_time_greeting(
 ) -> Optional[Tuple[str, str, str, str, Optional[Dict[str, Any]]]]:
     if not _TIME_GREETING_RE.search(normalized):
         return None
-    hour = datetime.datetime.now().hour
+    hour = get_system_now().hour
     if 5 <= hour < 11:
         reply = (
             "Good morning! Welcome to Aurora Grand Hotel. How may I assist you today?"
@@ -246,7 +266,12 @@ def _match_time_greeting(
 
 
 def match_fast_path_scenarios(
-    scenarios: List[Dict[str, Any]], prompt: str, lang_code: str = "vi-VN", *, append_followup: bool = True,
+    scenarios: List[Dict[str, Any]],
+    prompt: str,
+    lang_code: str = "vi-VN",
+    *,
+    append_followup: bool = True,
+    include_live_clock: bool = True,
 ) -> Optional[Tuple[str, str, str, str, Optional[Dict[str, Any]]]]:
     """Match user speech against cached fast-path scenarios in priority order."""
     if not prompt or not prompt.strip():
@@ -264,6 +289,19 @@ def match_fast_path_scenarios(
         reply_text = format_invalid_room_reply(room_candidate, is_en=is_en)
         logger.info(f"[ScenarioService FastPath] Non-existent room query intercepted for '{room_candidate}'. Rejecting session room save.")
         return reply_text, lang_name, lang_code, "conversation", {"destination_key": None, "invalid_room": room_candidate}
+
+    # Check live system clock / date / day-of-week / timezone queries before static scenarios
+    # (unless the Admin explicitly disabled the built-in live clock scenario).
+    if include_live_clock:
+        clock_scn = next((s for s in scenarios if s.get("id") == "scn-current-time-date"), None)
+        clock_enabled = True if clock_scn is None else bool(clock_scn.get("is_active", True))
+        if clock_enabled and not (clock_scn and clock_scn.get("is_custom_edited")):
+            live_clock_hit = match_live_time_query(
+                prompt, lang_code=lang_code, append_followup=append_followup
+            )
+            if live_clock_hit:
+                logger.info(f"[ScenarioService FastPath Hit] Live System Clock matched for '{prompt[:40]}' in <1ms")
+                return live_clock_hit
 
     for scn in scenarios:
         if not scn.get("is_active", True) or not scn.get("is_fast_path", True):
@@ -283,11 +321,12 @@ def format_hotel_facts_prompt(scenarios: List[Dict[str, Any]], lang_code: str = 
     is_en = lang_code == "en-US"
     active_facts: List[str] = []
     for scn in sorted(scenarios, key=lambda s: s.get("priority", 0), reverse=True):
-        if not scn.get("is_active", True):
+        if not scn.get("is_active", True) or scn.get("id") == "scn-current-time-date":
             continue
         if scn.get("category", "") in ("facility", "faq"):
             resp = scn.get("response_en") if is_en and scn.get("response_en") else scn.get("response_vi")
             if resp:
+                resp = render_live_clock_placeholders(resp)
                 active_facts.append(f"- {scn.get('title')}: {resp}")
                 if len(active_facts) >= 12:
                     break

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.hotel import Hotel, Floor, Room
+from app.services.cache.knowledge_revision import invalidate_knowledge_answers
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +168,8 @@ async def sync_rooms_with_rag(db: AsyncSession) -> Dict[str, Any]:
             deleted_count += 1
 
     await db.commit()
+    if created_count > 0 or deleted_count > 0:
+        invalidate_knowledge_answers()
     logger.info(
         f"Đồng bộ phòng RAG thành công: {created_count} tạo mới, {updated_count} cập nhật, {deleted_count} dọn dẹp phòng cũ."
     )

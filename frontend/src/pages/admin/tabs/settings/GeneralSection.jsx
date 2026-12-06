@@ -1,10 +1,37 @@
-import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ChevronDown, Clock } from 'lucide-react';
 import { useLanguage } from '../../../../context/LanguageContext';
+import {
+  DEFAULT_HOTEL_ADDRESS,
+  DEFAULT_HOTEL_ADDRESS_VI,
+  formatSystemDateTime,
+  normalizeSystemTimezone,
+} from '../../../../utils/systemTimezone';
 
 export const GeneralSection = ({ settings, setSettings }) => {
   const { language, setLanguage, t } = useLanguage();
   const isEN = language === 'EN';
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const selectedTz = normalizeSystemTimezone(settings.systemTimezone);
+  const previewTime = formatSystemDateTime(
+    nowTick,
+    {
+      timeZone: selectedTz,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    },
+    isEN ? 'en-US' : 'vi-VN'
+  );
 
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
@@ -44,7 +71,7 @@ export const GeneralSection = ({ settings, setSettings }) => {
               type="text"
               value={settings.address}
               onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-              placeholder={isEN ? '123 Main St, Cityville' : 'Số 123 Đường Chính, Quận Trung Tâm'}
+              placeholder={isEN ? DEFAULT_HOTEL_ADDRESS : DEFAULT_HOTEL_ADDRESS_VI}
               className="w-full px-3.5 py-2.5 border rounded-xl font-medium focus:outline-none transition-all"
               style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
             />
@@ -57,28 +84,40 @@ export const GeneralSection = ({ settings, setSettings }) => {
             </label>
             <div className="relative">
               <select
-                value={settings.systemTimezone}
+                value={selectedTz}
                 onChange={(e) => setSettings({ ...settings, systemTimezone: e.target.value })}
                 className="w-full appearance-none px-3.5 py-2.5 border rounded-xl font-semibold focus:outline-none transition-all cursor-pointer pr-10"
                 style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
               >
-                <option value="UTC+07:00 Asia/Ho_Chi_Minh">
+                <option value="Asia/Ho_Chi_Minh">
                   {isEN ? 'UTC+07:00 Asia/Ho_Chi_Minh (Vietnam Standard Time)' : 'UTC+07:00 Asia/Ho_Chi_Minh (Giờ chuẩn Việt Nam)'}
                 </option>
-                <option value="UTC+00:00 UTC">
-                  {isEN ? 'UTC+00:00 UTC (Greenwich Mean Time)' : 'UTC+00:00 UTC (Giờ chuẩn quốc tế GMT)'}
+                <option value="UTC">
+                  {isEN ? 'UTC+00:00 UTC (Coordinated Universal Time)' : 'UTC+00:00 UTC (Giờ chuẩn quốc tế GMT)'}
                 </option>
-                <option value="UTC+08:00 Asia/Singapore">
-                  {isEN ? 'UTC+08:00 Asia/Singapore / Hong Kong' : 'UTC+08:00 Asia/Singapore / Hồng Kông'}
+                <option value="Asia/Singapore">
+                  {isEN ? 'UTC+08:00 Asia/Singapore (Singapore Standard Time)' : 'UTC+08:00 Asia/Singapore / Hồng Kông'}
                 </option>
-                <option value="UTC+09:00 Asia/Tokyo">
-                  {isEN ? 'UTC+09:00 Asia/Tokyo (JST)' : 'UTC+09:00 Asia/Tokyo (Giờ Nhật Bản)'}
+                <option value="Asia/Tokyo">
+                  {isEN ? 'UTC+09:00 Asia/Tokyo (Japan Standard Time)' : 'UTC+09:00 Asia/Tokyo (Giờ Nhật Bản)'}
                 </option>
-                <option value="UTC-05:00 America/New_York">
-                  {isEN ? 'UTC-05:00 America/New_York (EST)' : 'UTC-05:00 America/New_York (Giờ miền Đông Mỹ)'}
+                <option value="America/New_York">
+                  {isEN ? 'UTC-05:00 America/New_York (Eastern Time)' : 'UTC-05:00 America/New_York (Giờ miền Đông Mỹ)'}
                 </option>
               </select>
               <ChevronDown className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#8C8C8C' }} />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: '#737373' }}>
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Clock className="w-3.5 h-3.5" style={{ color: '#525252' }} />
+                {isEN ? 'Current system time:' : 'Giờ hiện tại theo múi giờ đã chọn:'}
+                <strong className="font-mono font-bold" style={{ color: '#262626' }}>{previewTime}</strong>
+              </span>
+              <span style={{ color: '#8C8C8C' }}>
+                {isEN
+                  ? 'Applies to timestamps, reports, logs, and schedules across all portals.'
+                  : 'Áp dụng cho thời gian hiển thị, báo cáo, nhật ký và lịch trình trên toàn hệ thống.'}
+              </span>
             </div>
           </div>
         </div>

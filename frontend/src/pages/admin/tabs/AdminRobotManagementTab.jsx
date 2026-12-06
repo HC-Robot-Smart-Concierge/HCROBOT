@@ -7,6 +7,8 @@ import {
 } from '../../../components/common/FilterBar';
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
+import { formatSystemDateTime } from '../../../utils/systemTimezone';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAppDialog } from '../../../context/AppDialogContext';
 import {
@@ -76,19 +78,22 @@ const mapViewToSubTab = (view) => {
   return 'robot_profile';
 };
 
-const formatDateTime = (iso) => {
+const formatDateTime = (iso, timeZone) => {
   if (!iso) return '---';
-  try {
-    return new Date(iso).toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return String(iso);
-  }
+  return (
+    formatSystemDateTime(
+      iso,
+      {
+        ...(timeZone ? { timeZone } : {}),
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      },
+      'vi-VN'
+    ) || String(iso)
+  );
 };
 
 const toDatetimeLocalInput = (iso) => {
@@ -104,6 +109,7 @@ export const AdminRobotManagementTab = ({
 }) => {
   const askDialog = useAppDialog();
   const { language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const isEN = language === 'EN';
 
   const [activeView, setActiveView] = useState(() => mapSubTabToView(initialView));

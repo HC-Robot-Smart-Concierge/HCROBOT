@@ -3,10 +3,13 @@ import random
 import re
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.core.database import get_db
+from app.services.notification_manager import notification_manager
+from app.services.system_settings_service import system_settings_service
 from app.models import (
     ManagementDirective,
     SupportRequest,
@@ -437,3 +440,54 @@ async def get_analytics_summary(
         staff_repo=staff_repo,
         session_repo=session_repo,
     )
+
+
+# ---------------------------------------------------------
+# Global System Settings & System Timezone
+# ---------------------------------------------------------
+
+class SystemSettingsUpdate(BaseModel):
+    hotel_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    address: Optional[str] = Field(default=None, min_length=1, max_length=400)
+    system_timezone: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    session_timeout: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    force_2fa: Optional[bool] = None
+
+
+@router.get(
+    "/system-settings",
+    tags=TAG_OPS,
+    summary="Lấy cấu hình hệ thống toàn cục (thông tin khách sạn & múi giờ hệ thống)",
+)
+async def get_system_settings():
+    """Trả về cấu hình khách sạn và múi giờ hệ thống đang áp dụng trên toàn bộ backend & frontend."""
+    return system_settings_service.get_settings()
+
+
+@router.put(
+    "/system-settings",
+    tags=TAG_ADMIN,
+    summary="Admin: Cập nhật cấu hình hệ thống toàn cục và phát sóng real-time",
+    dependencies=[Depends(require_admin)],
+)
+async def update_system_settings(payload: SystemSettingsUpdate):
+    """Lưu cấu hình khách sạn và múi giờ hệ thống vào server và đồng bộ tới mọi client đang mở."""
+    try:
+        updated = system_settings_service.update_settings(
+            payload.model_dump(exclude_unset=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    try:
+        await notification_manager.broadcast_to_department(
+            "All",
+            {
+                "type": "SYSTEM_SETTINGS_UPDATED",
+                "data": updated,
+            },
+        )
+    except Exception as exc:
+        logger.warning("[SystemSettings] Failed to broadcast update over WS: %s", exc)
+
+    return updated

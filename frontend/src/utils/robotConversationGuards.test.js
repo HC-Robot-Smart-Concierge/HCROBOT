@@ -4,7 +4,10 @@ import {
   canDisplayWorkflowFeedback,
   hasFoodMenuIntent,
   shouldBlockChatForWorkflow,
+  shouldRunLocalInputCheck,
 } from './robotConversationGuards';
+import { getNextSnapshotDelayMs } from '../hooks/usePiGuestFace';
+import { resolveRobotPowerUrl } from '../hooks/useRobotBattery';
 
 describe('guest conversation guards', () => {
   it.each(['Tôi là "ăn" cắp', 'Tôi muốn ăn cắp', 'Tôi là An', 'Muốn đi dạo'])('does not treat %s as a dining request', (text) => {
@@ -49,5 +52,30 @@ describe('guest conversation guards', () => {
     expect(canDisplayWorkflowFeedback(step, workflow, { workflowId: 'other-wf', approvedFeedbackStepId: null })).toBe(true);
     expect(canDisplayWorkflowFeedback(step, workflow, { workflowId: 'wf-1', approvedFeedbackStepId: null })).toBe(false);
     expect(canDisplayWorkflowFeedback(step, workflow, { workflowId: 'wf-1', approvedFeedbackStepId: 'fb-1' })).toBe(true);
+  });
+
+  it('runs local input-check only when a frontend handler consumes the utterance without /chat', () => {
+    expect(shouldRunLocalInputCheck({ isWorkflowGuestTalking: true, workflowEndIntent: null })).toBe(false);
+    expect(shouldRunLocalInputCheck({ isWorkflowGuestTalking: true, workflowEndIntent: 'done' })).toBe(true);
+    expect(shouldRunLocalInputCheck({ isWorkflowGuestTalking: true, workflowEndIntent: 'feedback' })).toBe(true);
+    expect(shouldRunLocalInputCheck({ hasTaxiFlow: true })).toBe(true);
+    expect(shouldRunLocalInputCheck({ isTaxiVoiceDismiss: true })).toBe(true);
+    expect(shouldRunLocalInputCheck({ isUnhappyAssistanceOpen: true })).toBe(true);
+    expect(shouldRunLocalInputCheck({})).toBe(false);
+  });
+
+  it('paces Pi camera snapshot polling and backs off exponentially on errors', () => {
+    expect(getNextSnapshotDelayMs({ ok: true, present: false })).toBe(1000);
+    expect(getNextSnapshotDelayMs({ ok: true, present: true })).toBe(1500);
+    expect(getNextSnapshotDelayMs({ hidden: true })).toBe(3000);
+    expect(getNextSnapshotDelayMs({ ok: false, consecutiveErrors: 1 })).toBe(2000);
+    expect(getNextSnapshotDelayMs({ ok: false, consecutiveErrors: 2 })).toBe(4000);
+    expect(getNextSnapshotDelayMs({ ok: false, consecutiveErrors: 3 })).toBe(8000);
+    expect(getNextSnapshotDelayMs({ ok: false, consecutiveErrors: 5 })).toBe(10000);
+  });
+
+  it('routes battery polling through same-origin HTTPS proxy on workers.dev', () => {
+    expect(resolveRobotPowerUrl('https:')).toBe('/api/v1/operations/robot/power');
+    expect(resolveRobotPowerUrl('http:')).toMatch(/^http:\/\/.+:8000\/api\/v1\/system\/power$/);
   });
 });

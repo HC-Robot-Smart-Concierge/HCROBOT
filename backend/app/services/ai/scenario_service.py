@@ -223,7 +223,13 @@ class ScenarioService:
             scenarios = [scenario for scenario in scenarios if scenario.get("is_custom_edited")]
             if not scenarios:
                 return None
-        return match_fast_path_scenarios(scenarios, prompt, lang_code, append_followup=scenario_ids is None)
+        return match_fast_path_scenarios(
+            scenarios,
+            prompt,
+            lang_code,
+            append_followup=scenario_ids is None,
+            include_live_clock=not custom_only and scenario_ids is None,
+        )
 
     def get_hotel_facts_prompt(self, lang_code: str = "vi-VN") -> str:
         """

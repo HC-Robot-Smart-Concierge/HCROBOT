@@ -11,9 +11,11 @@ import {
   ShieldAlert,
   ChevronRight,
 } from 'lucide-react';
+import { useSystemSettings } from '../../context/SystemSettingsContext';
+import { formatSystemTime } from '../../utils/systemTimezone';
 
 export const AuroraHeader = ({
-  hotelName = 'Aurora Grand Hotel',
+  hotelName,
   systemName = 'HCROBOT',
   subtitle = 'Front Desk Operations',
   unreadCount = 0,
@@ -26,6 +28,8 @@ export const AuroraHeader = ({
   currentUser = null,
   onOpenProfilePage = () => {},
 }) => {
+  const { systemSettings, timezone: systemTimezone } = useSystemSettings();
+  const displayHotelName = hotelName || systemSettings.hotelName || 'Aurora Grand Hotel';
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -84,7 +88,7 @@ export const AuroraHeader = ({
         />
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[#1A1917] text-xs font-semibold truncate">
-            <span className="truncate">{hotelName}</span>
+            <span className="truncate">{displayHotelName}</span>
             <span className="text-[#A8A29E] shrink-0">|</span>
             <span className="font-bold tracking-wide shrink-0">{systemName}</span>
           </div>
@@ -223,10 +227,15 @@ export const AuroraHeader = ({
                           <span className="text-[11px] font-medium text-zinc-400">
                             {notif.time ||
                               (notif.created_at
-                                ? new Date(notif.created_at).toLocaleTimeString('vi-VN', {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })
+                                ? formatSystemTime(
+                                    notif.created_at,
+                                    {
+                                      timeZone: systemTimezone,
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    },
+                                    'vi-VN'
+                                  )
                                 : 'Just now')}
                           </span>
                           <span className="text-[11px] font-mono text-zinc-400 bg-stone-100 px-1.5 py-0.5 rounded">

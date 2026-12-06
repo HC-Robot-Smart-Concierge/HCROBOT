@@ -1,3 +1,5 @@
+import { formatSystemDateTime, getSystemTimezone } from '../../../utils/systemTimezone';
+
 const escapeHtml = (val) =>
   String(val ?? '')
     .replace(/&/g, '&amp;')
@@ -15,7 +17,8 @@ const getPeriodLabel = (period, isEN) => {
 export const buildDashboardReportHtml = ({ data, deptEntries, period = 'all', language = 'VI' }) => {
   const isEN = language === 'EN';
   const periodLabel = getPeriodLabel(period, isEN);
-  const generatedAt = new Date().toLocaleString(isEN ? 'en-US' : 'vi-VN');
+  const activeTz = getSystemTimezone();
+  const generatedAt = `${formatSystemDateTime(new Date(), { second: '2-digit' }, isEN ? 'en-US' : 'vi-VN')} (${activeTz})`;
   const title = isEN
     ? 'Aurora Grand Hotel — HCRobot Operational Performance Report'
     : 'Aurora Grand Hotel — Báo Cáo Hiệu Suất Vận Hành HCRobot';

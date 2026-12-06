@@ -4,6 +4,23 @@ const EMPTY = { present: false, status: 'loading', profile: null };
 const SNAPSHOT_URL = '/api/v1/operations/robot/camera/snapshot';
 const DEMOGRAPHICS_URL = '/api/v1/operations/robot/analyze-demographics';
 
+/**
+ * Adaptive polling delay to avoid exhausting Cloudflare Workers Free quota
+ * and saturating Tailscale Funnel upload bandwidth when Pi 5 is offline or idle.
+ */
+export function getNextSnapshotDelayMs({
+  ok = true,
+  present = false,
+  consecutiveErrors = 0,
+  hidden = false,
+} = {}) {
+  if (hidden) return 3000;
+  if (!ok) {
+    return Math.min(10000, 2000 * Math.pow(2, Math.max(0, consecutiveErrors - 1)));
+  }
+  return present ? 1500 : 1000;
+}
+
 async function loadGuestProfile(photo, landmarks, signal) {
   const image = await new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -40,12 +57,20 @@ export function usePiGuestFace(workflowId, { analyzeProfile = true } = {}) {
     let missedFrames = 0;
     let visit = 0;
     let profileRequested = false;
+    let consecutiveErrors = 0;
     const controller = new AbortController();
     const { signal } = controller;
     setState({ ...EMPTY, workflowId });
 
     const readFrame = async () => {
-      let retryDelay = 450;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (!signal.aborted) {
+          timer = setTimeout(readFrame, getNextSnapshotDelayMs({ hidden: true }));
+        }
+        return;
+      }
+
+      let retryDelay = getNextSnapshotDelayMs({ ok: true, present });
       let status = 'model_unavailable';
       try {
         if (!detector) {
@@ -69,6 +94,7 @@ export function usePiGuestFace(workflowId, { analyzeProfile = true } = {}) {
         } finally {
           bitmap.close();
         }
+        consecutiveErrors = 0;
         if (landmarks?.length) {
           seenFrames += 1;
           missedFrames = 0;
@@ -95,6 +121,7 @@ export function usePiGuestFace(workflowId, { analyzeProfile = true } = {}) {
             visit += 1;
           }
         }
+        retryDelay = getNextSnapshotDelayMs({ ok: true, present });
         setState((current) => ({ ...current, workflowId, status: 'ready', present }));
       } catch {
         if (signal.aborted) return;
@@ -102,13 +129,14 @@ export function usePiGuestFace(workflowId, { analyzeProfile = true } = {}) {
           detector?.close();
           detector = null;
         }
+        consecutiveErrors += 1;
         present = false;
         profileRequested = false;
         visit += 1;
         seenFrames = 0;
         missedFrames = 0;
         setState((current) => ({ ...current, status, workflowId, present: false }));
-        retryDelay = 1500;
+        retryDelay = getNextSnapshotDelayMs({ ok: false, consecutiveErrors });
       } finally {
         if (!signal.aborted) timer = setTimeout(readFrame, retryDelay);
       }

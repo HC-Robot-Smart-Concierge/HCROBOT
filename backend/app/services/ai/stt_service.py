@@ -1,8 +1,12 @@
+import array
 import io
+import math
 import re
 import logging
+import wave
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-from typing import Dict, Any, Tuple
+from typing import Dict, Any, Iterable, Optional, Tuple
 
 from app.core.config import settings
 from .speech_language import detect_turn_language
@@ -55,13 +59,90 @@ WORD_TO_DIGIT_D3 = {
 
 WHISPER_HALLUCINATION_PATTERNS = [
     re.compile(r"cảm ơn (?:quý vị |các bạn )?đã theo dõi.*", re.IGNORECASE),
-    re.compile(r"hãy like và subscribe.*", re.IGNORECASE),
+    re.compile(r"cảm ơn (?:quý vị |các bạn )?đã xem.*", re.IGNORECASE),
+    re.compile(r"hãy (?:like và |đăng ký kênh).*", re.IGNORECASE),
     re.compile(r"thank you for watching.*", re.IGNORECASE),
     re.compile(r"thanks for watching.*", re.IGNORECASE),
+    re.compile(r"please subscribe.*", re.IGNORECASE),
+    re.compile(r"like and subscribe.*", re.IGNORECASE),
     re.compile(r"subtitles by.*", re.IGNORECASE),
+    re.compile(r"captions by.*", re.IGNORECASE),
+    re.compile(r"amara\.org.*", re.IGNORECASE),
     re.compile(r"^(?:could you |i can |can i )?help (?:you|me) with (?:your )?check-?in\.?$", re.IGNORECASE),
     re.compile(r"^cho tôi order room service\.?$", re.IGNORECASE),
 ]
+
+_MIN_AUDIO_RMS = 0.006
+
+
+def _compute_wav_rms(wav_bytes: bytes) -> Optional[float]:
+    """Compute normalized RMS [0.0..1.0] for 16-bit PCM WAV bytes; returns None if not standard PCM WAV."""
+    try:
+        with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+            if wf.getsampwidth() != 2 or wf.getnframes() == 0:
+                return None
+            raw_frames = wf.readframes(wf.getnframes())
+        samples = array.array("h")
+        samples.frombytes(raw_frames)
+        if not samples:
+            return 0.0
+        mean_sq = sum(s * s for s in samples) / len(samples)
+        return math.sqrt(mean_sq) / 32768.0
+    except Exception:
+        return None
+
+
+def is_likely_stt_hallucination(text: str) -> bool:
+    """Detect repetitive Whisper hallucination loops on background noise/silence."""
+    if not text or not text.strip():
+        return False
+    clean = text.strip()
+    norm = re.sub(r"[^\w\s]", " ", clean.lower())
+    norm = re.sub(r"\s+", " ", norm).strip()
+    if not norm:
+        return True
+
+    # 1. Clause-level repetition (e.g. "I like it. I like it. I like it.")
+    clauses = [
+        re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", part.lower())).strip()
+        for part in re.split(r"[.!?;,\n]+", clean)
+    ]
+    clauses = [c for c in clauses if len(c) >= 2]
+    if len(clauses) >= 3:
+        most_common_count = Counter(clauses).most_common(1)[0][1]
+        if most_common_count >= 3 and (most_common_count / len(clauses)) >= 0.45:
+            return True
+
+    # 2. Immediate consecutive phrase loop (1-4 words repeated >= 3 times)
+    if re.search(r"\b(\w+(?:\s+\w+){0,3})(?:\s+\1){2,}\b", norm, flags=re.IGNORECASE):
+        return True
+
+    # 3. Long output with abnormally low unique-word ratio
+    words = norm.split()
+    if len(words) >= 12 and (len(set(words)) / len(words)) <= 0.35:
+        return True
+
+    return False
+
+
+def _extract_clean_whisper_text(segments: Iterable[Any]) -> str:
+    """Filter low-confidence / high-compression / no-speech Whisper segments before joining."""
+    kept = []
+    for seg in segments:
+        seg_text = (getattr(seg, "text", "") or "").strip()
+        if not seg_text:
+            continue
+        no_speech_prob = getattr(seg, "no_speech_prob", None)
+        if isinstance(no_speech_prob, (int, float)) and no_speech_prob > 0.6:
+            continue
+        avg_logprob = getattr(seg, "avg_logprob", None)
+        if isinstance(avg_logprob, (int, float)) and avg_logprob < -1.0:
+            continue
+        compression_ratio = getattr(seg, "compression_ratio", None)
+        if isinstance(compression_ratio, (int, float)) and compression_ratio > 2.2:
+            continue
+        kept.append(seg_text)
+    return " ".join(kept).strip()
 
 
 def normalize_hotel_stt_transcript(text: str) -> str:
@@ -77,6 +158,8 @@ def normalize_hotel_stt_transcript(text: str) -> str:
 
     for pat in WHISPER_HALLUCINATION_PATTERNS:
         clean = pat.sub("", clean).strip()
+    if not clean or is_likely_stt_hallucination(clean):
+        return ""
 
     def _rep_room_3digits(m: re.Match) -> str:
         d1 = WORD_TO_DIGIT_D1.get(m.group(1).lower(), "3")
@@ -254,6 +337,11 @@ def transcribe_audio_wav_detailed(
     if not wav_bytes or len(wav_bytes) < 2000:
         return {"text": "", "detected_language": pref, "confidence": 0.0, "provider": "none"}
 
+    audio_rms = _compute_wav_rms(wav_bytes)
+    if audio_rms is not None and audio_rms < _MIN_AUDIO_RMS:
+        logger.debug(f"[STT Service] Skipped low-energy silence/noise WAV (rms={audio_rms:.5f})")
+        return {"text": "", "detected_language": pref, "confidence": 0.0, "provider": "silence_filtered"}
+
     is_auto = not language or language.lower() in ("auto", "bilingual", "all", "none")
 
     # --- 1. Chế độ Song ngữ Tự động (Auto Detect EN / VI từ Audio) ---
@@ -275,8 +363,7 @@ def transcribe_audio_wav_detailed(
                     initial_prompt=HOTEL_STT_INITIAL_PROMPT,
                 )
                 raw_whisper_lang = (getattr(info, "language", "") or "").lower()
-                results = [seg.text.strip() for seg in segments if seg.text.strip()]
-                full_text = " ".join(results).strip()
+                full_text = _extract_clean_whisper_text(segments)
                 normalized_text = normalize_hotel_stt_transcript(full_text)
                 if normalized_text:
                     # Hệ thống chỉ hỗ trợ Tiếng Việt (vi) và Tiếng Anh (en).
@@ -398,8 +485,7 @@ def transcribe_audio_wav_detailed(
                 condition_on_previous_text=False,
                 initial_prompt=HOTEL_STT_INITIAL_PROMPT,
             )
-            results = [seg.text.strip() for seg in segments if seg.text.strip()]
-            full_text = " ".join(results).strip()
+            full_text = _extract_clean_whisper_text(segments)
             normalized_text = normalize_hotel_stt_transcript(full_text)
             if normalized_text:
                 logger.info(f"[STT Service - Whisper {whisper_lang}] len={len(normalized_text)}")

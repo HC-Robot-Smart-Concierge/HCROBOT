@@ -119,10 +119,12 @@ def build_concierge_system_prompt(
     gender: Optional[str] = None,
 ) -> str:
     """Assemble the bilingual Concierge system prompt with RAG facts, empathy, and security rules."""
+    from app.services.ai.live_clock_knowledge import build_live_clock_prompt_block
     from app.services.ai.persona_service import persona_service
     from app.services.ai.scenario_service import scenario_service
     from app.services.rag.facilities_kb_service import get_kb_facts_prompt
 
+    live_clock_block = build_live_clock_prompt_block(lang_code)
     kb_facts = get_kb_facts_prompt(lang_code)
     hotel_facts = scenario_service.get_hotel_facts_prompt(lang_code)
     base_persona = persona_service.get_persona_prompt(lang_code)
@@ -158,6 +160,8 @@ def build_concierge_system_prompt(
             + "   - Với các câu hỏi khác (không phải chỉ đường), không kết thúc cụt lủn; luôn khép lại bằng MỘT câu gợi ý mở phù hợp (ví dụ: xem thực đơn/đặt món nếu hỏi ăn uống, tiện ích phòng nếu hỏi lưu trú, hoặc hỏi khách cần hỗ trợ thêm gì không).\n"
         )
 
+    if live_clock_block:
+        prompt += f"\n{live_clock_block}\n"
     if kb_facts:
         prompt += f"\n{kb_facts}\n"
     if hotel_facts:

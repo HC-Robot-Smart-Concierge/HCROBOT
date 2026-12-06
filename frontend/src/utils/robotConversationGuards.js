@@ -65,3 +65,22 @@ export function canDisplayWorkflowFeedback(step, workflow, talkState) {
   }
   return talkState.approvedFeedbackStepId === step.step_id;
 }
+
+/**
+ * Only run the pre-check /input-check round-trip when a frontend local handler will consume
+ * speech without calling /api/v1/ai/chat (which already enforces screen_guest_turn on backend).
+ */
+export function shouldRunLocalInputCheck({
+  hasTaxiFlow = false,
+  isTaxiVoiceDismiss = false,
+  isUnhappyAssistanceOpen = false,
+  isWorkflowGuestTalking = false,
+  workflowEndIntent = null,
+} = {}) {
+  return Boolean(
+    hasTaxiFlow ||
+    isTaxiVoiceDismiss ||
+    isUnhappyAssistanceOpen ||
+    (isWorkflowGuestTalking && workflowEndIntent)
+  );
+}

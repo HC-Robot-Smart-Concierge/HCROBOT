@@ -15,6 +15,7 @@ from app.services.ai.ai_suggested_prompts import get_dynamic_suggested_prompts
 from app.services.ai.ai_ticket_service import (
     background_extract_and_create_ticket,
     create_bell_voice_ticket,
+    create_live_call_session,
     create_maintenance_voice_ticket,
 )
 from app.services.ai.concierge_graph import fast_path_node, intent_router_node, retrieval_node, service_fsm_node
@@ -194,7 +195,14 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             lang_code = fast_state.get("lang_code", turn_code)
             act_type = fast_state.get("action") or "fast_path"
             trigger_menu_val = fast_state.get("trigger_menu")
-            is_vc = bool(fast_state.get("trigger_video_call") or act_type in ("trigger_video_call", "call_reception"))
+            is_vc = bool(fast_state.get("trigger_video_call") or act_type in ("trigger_video_call", "call_reception", "concierge"))
+            stream_support_session_id = None
+            stream_call_ticket_code = None
+            if is_vc:
+                async with AsyncSessionLocal() as call_db:
+                    stream_support_session_id, stream_call_ticket_code = await create_live_call_session(
+                        call_db, request.prompt, current_room
+                    )
             reply = ensure_followup_question(
                 reply,
                 action=act_type,
@@ -206,7 +214,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             eye_expr = fast_state.get("eye_expression")
             if (
                 not dest_key
-                and act_type not in ("none", "show_feedback", "open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
+                and act_type not in ("none", "current_time", "show_feedback", "open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
                 and not trigger_menu_val
             ):
                 dest_key = _detect_destination_poi(request.prompt, reply, current_room, session_id=sid)
@@ -251,6 +259,8 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "eye_expression": eye_expr,
                 "trigger_menu": trigger_menu_val,
                 "trigger_video_call": is_vc,
+                "support_session_id": stream_support_session_id,
+                "ticket_code": stream_call_ticket_code,
                 "advertisement": fast_state.get("advertisement"),
                 "suggested_prompts": suggested,
                 "audio_base64": audio_b64,

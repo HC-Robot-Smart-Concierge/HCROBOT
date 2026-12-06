@@ -25,6 +25,7 @@ from app.services.ai.concierge_router_nodes import (
     is_explicit_feedback_request,
 )
 from app.services.ai.guest_information import guest_information_reply
+from app.services.ai.live_clock_knowledge import is_time_sensitive_prompt
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.ai.session_manager import (
@@ -124,10 +125,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     is_feedback_or_closing = is_explicit_feedback_request(request.prompt) or bool(
         _BARE_NO_MORE_HELP_RE.match((request.prompt or "").strip())
     )
+    is_time_sensitive = is_time_sensitive_prompt(request.prompt)
 
     from app.services.cache.redis_service import redis_service
     cached_ai = None
-    if not request.rag_context and not pending_intent_exist and not is_status_query_req and not has_room_in_prompt and not is_actionable_service and not is_menu_action and not is_feedback_or_closing:
+    if not request.rag_context and not pending_intent_exist and not is_status_query_req and not has_room_in_prompt and not is_actionable_service and not is_menu_action and not is_feedback_or_closing and not is_time_sensitive:
         cached_ai = await redis_service.get_ai_cache(
             request.prompt, cur_lang_code, knowledge_revision=knowledge_revision
         )
@@ -216,18 +218,19 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "trigger_video_call": False,
     }
     graph_config: RunnableConfig = {"configurable": {"thread_id": sid}}
+    graph_timeout = max(4.8, float(getattr(settings, "CHAT_GRAPH_TIMEOUT_SECONDS", 8.0)))
     try:
         graph_result = await asyncio.wait_for(
             concierge_graph.ainvoke(initial_state, config=graph_config),
-            timeout=4.8
+            timeout=graph_timeout
         )
     except asyncio.TimeoutError:
-        logger.warning(f"[AIChatService] LangGraph execution exceeded 4.8s for prompt '{request.prompt[:30]}', returning 5s SLA spoken reason...")
+        logger.warning(f"[AIChatService] LangGraph execution exceeded {graph_timeout:.1f}s for prompt '{request.prompt[:30]}', returning timeout fallback...")
         is_en = (cur_lang_code or "").startswith("en")
         reason_text = (
-            "I apologize, our AI system took longer than 5 seconds to respond due to network latency. Please ask again or select a service on the screen."
+            "I apologize, our AI system is responding slowly due to network latency. Please ask again or select a service on the screen."
             if is_en
-            else "Dạ xin lỗi quý khách, hệ thống AI phản hồi quá 5 giây do nghẽn mạng máy chủ. Quý khách vui lòng hỏi lại hoặc chọn trực tiếp trên màn hình giúp em nhé ạ."
+            else "Dạ xin lỗi quý khách, hệ thống AI đang phản hồi chậm do nghẽn mạng máy chủ. Quý khách vui lòng hỏi lại hoặc chọn trực tiếp trên màn hình giúp em nhé ạ."
         )
         speech_audio = await tts_service.synthesize_with_details(reason_text, language=cur_lang_code)
         audio_b64, mime_type = speech_audio["audio_base64"], speech_audio["mime_type"]
@@ -257,7 +260,10 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     act = graph_result.get("action", "conversation")
     missing_room = bool(graph_result.get("missing_room_number", False))
     require_pin = bool(graph_result.get("require_room_pin", False))
-    is_video_call = bool(graph_result.get("trigger_video_call") or act == "concierge")
+    is_video_call = bool(
+        graph_result.get("trigger_video_call")
+        or act in ("concierge", "trigger_video_call", "call_reception")
+    )
     trigger_menu_val = graph_result.get("trigger_menu")
 
     reply = ensure_followup_question(
@@ -290,7 +296,10 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     # Xử lý Intent phân loại tác vụ dịch vụ / cuộc gọi
     act = graph_result.get("action")
     items = graph_result.get("items") or request.prompt
-    is_video_call = bool(graph_result.get("trigger_video_call") or act == "concierge")
+    is_video_call = bool(
+        graph_result.get("trigger_video_call")
+        or act in ("concierge", "trigger_video_call", "call_reception")
+    )
     missing_room = bool(graph_result.get("missing_room_number", False))
     require_pin = bool(graph_result.get("require_room_pin", False))
     raw_target_room = graph_result.get("target_room_number")
@@ -355,10 +364,11 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
 
     fast_hit_matched = graph_result.get("fast_path_hit")
     fast_action = graph_result.get("action")
-    if fast_hit_matched and fast_action == "none":
+    if fast_hit_matched and fast_action in ("none", "current_time"):
         destination_key = None
     elif (
-        act == "query_order_status"
+        act == "current_time"
+        or act == "query_order_status"
         or act == "show_feedback"
         or graph_result.get("trigger_menu")
         or act in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
@@ -386,16 +396,18 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     if destination_key:
         session_manager.set_active_topic(sid, topic=destination_key, destination_key=destination_key)
 
-    # Lưu kết quả vào Redis Cache (bỏ qua nếu là tra cứu trạng thái, dịch vụ, số phòng hoặc chỉ đường/bản đồ phụ thuộc session)
+    # Lưu kết quả vào Redis Cache (bỏ qua nếu là tra cứu trạng thái, dịch vụ, số phòng, cuộc gọi video hoặc chỉ đường/bản đồ phụ thuộc session)
     if act not in [
+        "current_time",
         "show_map",
         "show_feedback",
+        "trigger_video_call", "call_reception",
         "query_order_status", "open_food_menu", "open_room_service_menu",
         "open_maintenance_menu", "open_bellman_menu", "room_service",
         "housekeeping", "laundry", "maintenance", "bellman",
         "taxi", "book_taxi", "taxi_booking", "concierge",
         "restaurant", "wake_up", "reception", "cancel_service",
-    ] and not destination_key and not has_room_in_prompt and not is_menu_action:
+    ] and not is_video_call and not destination_key and not has_room_in_prompt and not is_menu_action and not is_time_sensitive:
         try:
             await redis_service.set_ai_cache(
                 request.prompt,

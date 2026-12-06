@@ -20,6 +20,7 @@ import {
 } from '../../../services/conciergeApi';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
 import { parseUtcDate } from '../../../utils/timeAgo';
 import {
   FilterBar,
@@ -31,6 +32,7 @@ import {
 
 export const AdminVideoCallsTab = () => {
   const { language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const isEn = language === 'EN';
   const tr = (vi, en) => (isEn ? en : vi);
 
@@ -301,7 +303,7 @@ export const AdminVideoCallsTab = () => {
       const d = parseUtcDate(ts);
       if (!d) return ts;
       const locale = isEn ? 'en-US' : 'vi-VN';
-      return `${d.toLocaleTimeString(locale, { hour12: false })} ${d.toLocaleDateString(locale)}`;
+      return `${d.toLocaleTimeString(locale, { hour12: false, timeZone: systemTimezone })} ${d.toLocaleDateString(locale, { timeZone: systemTimezone })}`;
     } catch {
       return ts;
     }

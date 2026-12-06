@@ -59,14 +59,15 @@ def _parse_iso_naive(raw: Optional[str], *, end_of_day: bool = False) -> Optiona
         return None
     try:
         clean = raw.strip()
-        # Date-only filter (YYYY-MM-DD): interpret in the server PC's local timezone and convert to UTC.
+        # Date-only filter (YYYY-MM-DD): interpret in the configured System Timezone and convert to UTC.
         if len(clean) == 10 and clean[4] == "-" and clean[7] == "-":
-            local_tz = datetime.now().astimezone().tzinfo
+            from app.services.system_settings_service import get_system_tzinfo
+            system_tz = get_system_tzinfo()
             y, m, d = (int(part) for part in clean.split("-"))
             local_dt = (
-                datetime(y, m, d, 23, 59, 59, 999999, tzinfo=local_tz)
+                datetime(y, m, d, 23, 59, 59, 999999, tzinfo=system_tz)
                 if end_of_day
-                else datetime(y, m, d, 0, 0, 0, 0, tzinfo=local_tz)
+                else datetime(y, m, d, 0, 0, 0, 0, tzinfo=system_tz)
             )
             return local_dt.astimezone(timezone.utc).replace(tzinfo=None)
         parsed = datetime.fromisoformat(clean.replace("Z", "+00:00"))

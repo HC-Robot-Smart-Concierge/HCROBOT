@@ -3229,5 +3229,37 @@
     "is_fast_path": true,
     "is_active": true,
     "priority": 80
+  },
+  {
+    "id": "scn-current-time-date",
+    "title": "Thời gian, Ngày & Múi giờ hiện tại (Live System Clock)",
+    "category": "faq",
+    "match_keywords": [
+      "bây giờ là mấy giờ",
+      "mấy giờ rồi",
+      "hiện tại là mấy giờ",
+      "giờ hiện tại",
+      "thời gian hiện tại",
+      "hôm nay ngày mấy",
+      "hôm nay ngày bao nhiêu",
+      "hôm nay thứ mấy",
+      "múi giờ hiện tại",
+      "what time is it",
+      "what's the time",
+      "current time",
+      "what day is today",
+      "what is today's date",
+      "what timezone"
+    ],
+    "match_type": "keyword",
+    "response_vi": "Dạ hiện tại là {current_time_vi}, {current_date_vi} theo múi giờ hệ thống {system_timezone} ({utc_offset}) ạ.",
+    "response_en": "It is currently {current_time_en} on {current_date_en} ({system_timezone}, {utc_offset}).",
+    "action_type": "current_time",
+    "action_payload": {
+      "eye_expression": "happy"
+    },
+    "is_fast_path": true,
+    "is_active": true,
+    "priority": 92
   }
 ]

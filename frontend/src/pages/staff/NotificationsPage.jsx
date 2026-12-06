@@ -23,6 +23,8 @@ import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import { useNotifications } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useSystemSettings } from '../../context/SystemSettingsContext';
+import { formatSystemDateTime } from '../../utils/systemTimezone';
 import { useStaffText, staffDepartmentLabel } from '../../context/StaffLanguage';
 import { localizeRequestText } from '../../utils/localizeRequestText';
 
@@ -77,6 +79,7 @@ export const NotificationsPage = ({
 }) => {
   const st = useStaffText();
   const { language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const isEN = language === 'EN';
   const { currentUser: authUser } = useAuth();
   const notifCtx = useNotifications();
@@ -161,12 +164,19 @@ export const NotificationsPage = ({
 
   const formatTime = (notif) => {
     if (notif.created_at) {
-      const dt = new Date(notif.created_at);
-      if (!Number.isNaN(dt.getTime())) {
-        return dt.toLocaleString(isEN ? 'en-GB' : 'vi-VN', {
-          day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-        });
-      }
+      const formatted = formatSystemDateTime(
+        notif.created_at,
+        {
+          timeZone: systemTimezone,
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        },
+        isEN ? 'en-GB' : 'vi-VN'
+      );
+      if (formatted) return formatted;
     }
     return notif.time || (isEN ? 'Just now' : 'Vừa xong');
   };

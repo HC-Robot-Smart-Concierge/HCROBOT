@@ -227,6 +227,28 @@ async def _read_camera_jpeg(client: httpx.AsyncClient, stream_url: str) -> bytes
     raise ValueError("No JPEG frame in the camera stream")
 
 
+@router.get("/robot/power", tags=TAG_OPS, summary="Đọc trạng thái pin ước tính từ Pi 5 (an toàn qua HTTPS)")
+async def get_robot_power_status():
+    """Public read-only proxy for Pi 5 battery telemetry so HTTPS kiosks never hit Mixed Content."""
+    pi_power_url = urljoin(settings.PI5_CAMERA_STREAM_URL, "/")
+    host = pi_power_url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0] or "100.93.152.7"
+    target_url = f"http://{host}:8000/api/v1/system/power"
+    try:
+        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
+            resp = await client.get(target_url)
+            if resp.status_code == 200:
+                return resp.json()
+    except Exception as exc:
+        return {
+            "status": "offline",
+            "online": False,
+            "power": None,
+            "battery": None,
+            "detail": f"Pi 5 ngoai tuyen ({target_url}): {exc}",
+        }
+    return {"status": "offline", "online": False, "power": None, "battery": None}
+
+
 @router.get("/robot/camera/snapshot", tags=TAG_OPS)
 async def camera_snapshot():
     """Return a fresh JPEG from the configured Pi camera for kiosk face detection."""

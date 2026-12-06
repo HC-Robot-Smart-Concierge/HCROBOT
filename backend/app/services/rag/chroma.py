@@ -200,3 +200,23 @@ async def query_rag_context(
     except Exception as e:
         logger.warning(f"[query_rag_context Error] {e}")
         return ""
+
+
+async def warm_up_rag_index(collection_name: str = "concierge_kb") -> bool:
+    """Preload ChromaDB collection and embedding model in background to avoid cold-start timeout on first guest query."""
+    try:
+        import asyncio
+
+        def _sync_warm_up() -> bool:
+            col = get_concierge_collection(collection_name)
+            if col.count() > 0:
+                _ensure_language_metadata(col)
+                col.query(query_texts=["hotel facilities check-in"], n_results=1)
+            return True
+
+        await asyncio.to_thread(_sync_warm_up)
+        logger.info("[RAG] ChromaDB collection and embedding model warmed up.")
+        return True
+    except Exception as e:
+        logger.warning(f"[RAG] Warm-up skipped: {e}")
+        return False

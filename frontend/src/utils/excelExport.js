@@ -1,3 +1,5 @@
+import { formatSystemDateTime } from './systemTimezone';
+
 const escapeHtml = (value) =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -7,17 +9,19 @@ const escapeHtml = (value) =>
 
 const formatDateTimeCell = (isoValue) => {
   if (!isoValue) return '';
-  const raw = String(isoValue).trim();
-  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw) ? `${raw}Z` : raw;
-  const dt = new Date(normalized);
-  if (Number.isNaN(dt.getTime())) return String(isoValue);
-  return dt.toLocaleString('vi-VN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return (
+    formatSystemDateTime(
+      isoValue,
+      {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      },
+      'vi-VN'
+    ) || String(isoValue)
+  );
 };
 
 /**

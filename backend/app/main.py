@@ -44,6 +44,7 @@ async def lifespan(app: FastAPI):
             seed_default_facility_ads_if_empty,
             sync_facility_ads_to_rag,
         )
+        from app.services.rag.chroma import warm_up_rag_index
         async with AsyncSessionLocal() as db_session:
             await ensure_taxi_catalog_entities(db_session, backfill_orphans=True)
             await db_session.commit()
@@ -51,6 +52,7 @@ async def lifespan(app: FastAPI):
             await sync_rooms_with_rag(db_session)
             await seed_default_facility_ads_if_empty(db_session)
             await sync_facility_ads_to_rag(db_session)
+        asyncio.create_task(warm_up_rag_index())
         asyncio.create_task(tts_service.warm_up_common_phrases())
         asyncio.create_task(warm_up_guest_information_audio())
     except Exception as e:

@@ -39,6 +39,8 @@ import {
 } from '../../services/conciergeApi';
 import { fetchFeedbacks, fetchSessionMessages } from '../../services/aiApi';
 import { formatDateTimeVN, parseUtcDate } from '../../utils/timeAgo';
+import { formatSystemDateTime } from '../../utils/systemTimezone';
+import { useSystemSettings } from '../../context/SystemSettingsContext';
 import { MessengerVideoCallModal } from '../../components/video/MessengerVideoCallModal';
 import { useLanguage } from '../../context/LanguageContext';
 import { taxiVehicleLabel } from '../../utils/taxiAssistance';
@@ -64,6 +66,7 @@ export const ConciergeDashboard = ({
 }) => {
   const st = useStaffText();
   const { language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const taxiIsEn = language === 'EN';
   const taxiText = (vi, en) => taxiIsEn ? en : vi;
   const [internalSubTab, setInternalSubTab] = useState('live_call');
@@ -498,7 +501,7 @@ export const ConciergeDashboard = ({
             <span className="text-[11px] font-mono text-[#777] flex items-center gap-1">
               <Clock className="w-3 h-3" />
               {alert.created_at
-                ? new Date(alert.created_at).toLocaleString(taxiIsEn ? 'en-US' : 'vi-VN')
+                ? formatSystemDateTime(alert.created_at, { timeZone: systemTimezone, second: '2-digit' }, taxiIsEn ? 'en-US' : 'vi-VN')
                 : st("Just now")}
             </span>
           </div>
@@ -1008,7 +1011,9 @@ export const ConciergeDashboard = ({
                         <div className="text-[11px] text-[#666] flex flex-wrap items-center gap-4 pt-1">
                           <span className="flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5" />
-                            {session.created_at ? (parseUtcDate(session.created_at) || new Date(session.created_at)).toLocaleString(taxiIsEn ? 'en-US' : 'vi-VN') : taxiText('Vừa xong', 'Just now')}
+                            {session.created_at
+                              ? formatSystemDateTime(session.created_at, { timeZone: systemTimezone, second: '2-digit' }, taxiIsEn ? 'en-US' : 'vi-VN')
+                              : taxiText('Vừa xong', 'Just now')}
                           </span>
                           <span className="flex items-center gap-1">
                             <Disc className="w-3.5 h-3.5 text-[#555]" />

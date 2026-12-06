@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 import logging
 
@@ -9,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.v1.endpoints.auth import require_admin
-from app.core.database import get_db
+from app.core.database import AsyncSessionLocal, get_db
+from app.services.cache.knowledge_revision import invalidate_knowledge_answers
 from app.models.catalog_change_request import CatalogChangeRequest
 from app.models.guest_service_option import GuestServiceOption
 from app.models.maintenance import MaintenanceCatalogItem
@@ -154,6 +156,39 @@ async def refresh_service_knowledge(db: AsyncSession) -> bool:
     finally:
         await db.rollback()  # Release the read transaction and its advisory lock.
     return True
+
+
+_bg_sync_task: asyncio.Task | None = None
+_bg_sync_pending = False
+
+
+async def _run_background_service_knowledge_sync() -> None:
+    global _bg_sync_task, _bg_sync_pending
+    try:
+        while True:
+            _bg_sync_pending = False
+            try:
+                async with AsyncSessionLocal() as session:
+                    await refresh_service_knowledge(session)
+            except Exception:
+                logger.exception("Background service catalog RAG sync failed")
+            if not _bg_sync_pending:
+                break
+    finally:
+        _bg_sync_task = None
+
+
+def schedule_service_knowledge_sync() -> None:
+    """Immediately invalidate Redis answer cache and coalesce a lightweight ChromaDB catalog sync in background."""
+    global _bg_sync_task, _bg_sync_pending
+    invalidate_knowledge_answers()
+    _bg_sync_pending = True
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    if _bg_sync_task is None or _bg_sync_task.done():
+        _bg_sync_task = loop.create_task(_run_background_service_knowledge_sync())
 
 
 @router.post("/sync-knowledge")

@@ -9,6 +9,7 @@ from app.models import FoodItem
 from app.repositories import KitchenRepository, get_kitchen_repository
 from app.schemas.operations import FoodItemCreate, FoodItemResponse, FoodItemUpdate
 from app.api.v1.endpoints.auth import require_admin
+from .admin_service_catalog import schedule_service_knowledge_sync
 from .kitchen_menus import router as menus_router
 from .shared import TAG_KITCHEN_FOOD_CATALOG
 
@@ -86,6 +87,7 @@ async def create_kitchen_food_item(
         is_available=food_in.is_available,
     )
     await repo.create(new_food, autocommit=True)
+    schedule_service_knowledge_sync()
     return new_food
 
 
@@ -144,6 +146,7 @@ async def update_kitchen_food_item(
 
     food.updated_at = datetime.utcnow()
     await repo.commit()
+    schedule_service_knowledge_sync()
     await repo.refresh(food)
     return food
 
@@ -169,4 +172,5 @@ async def delete_kitchen_food_item(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy món ăn.")
 
     await repo.delete(food, autocommit=True)
+    schedule_service_knowledge_sync()
     return {"detail": "Đã xoá món ăn thành công khỏi danh mục gốc", "id": food_id}

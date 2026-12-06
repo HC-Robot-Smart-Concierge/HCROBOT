@@ -216,18 +216,19 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "trigger_video_call": False,
     }
     graph_config: RunnableConfig = {"configurable": {"thread_id": sid}}
+    graph_timeout = max(4.8, float(getattr(settings, "CHAT_GRAPH_TIMEOUT_SECONDS", 8.0)))
     try:
         graph_result = await asyncio.wait_for(
             concierge_graph.ainvoke(initial_state, config=graph_config),
-            timeout=4.8
+            timeout=graph_timeout
         )
     except asyncio.TimeoutError:
-        logger.warning(f"[AIChatService] LangGraph execution exceeded 4.8s for prompt '{request.prompt[:30]}', returning 5s SLA spoken reason...")
+        logger.warning(f"[AIChatService] LangGraph execution exceeded {graph_timeout:.1f}s for prompt '{request.prompt[:30]}', returning timeout fallback...")
         is_en = (cur_lang_code or "").startswith("en")
         reason_text = (
-            "I apologize, our AI system took longer than 5 seconds to respond due to network latency. Please ask again or select a service on the screen."
+            "I apologize, our AI system is responding slowly due to network latency. Please ask again or select a service on the screen."
             if is_en
-            else "Dạ xin lỗi quý khách, hệ thống AI phản hồi quá 5 giây do nghẽn mạng máy chủ. Quý khách vui lòng hỏi lại hoặc chọn trực tiếp trên màn hình giúp em nhé ạ."
+            else "Dạ xin lỗi quý khách, hệ thống AI đang phản hồi chậm do nghẽn mạng máy chủ. Quý khách vui lòng hỏi lại hoặc chọn trực tiếp trên màn hình giúp em nhé ạ."
         )
         speech_audio = await tts_service.synthesize_with_details(reason_text, language=cur_lang_code)
         audio_b64, mime_type = speech_audio["audio_base64"], speech_audio["mime_type"]

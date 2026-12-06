@@ -321,3 +321,73 @@ async def test_admin_catalog_exports_existing_data_and_updates_rows_atomically(m
             "New luggage service name", n_results=2, language="en-US",
         )
     engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_rag_warmup_and_laptop_workers_hardening(monkeypatch, tmp_path):
+    import asyncio
+    from app.core.config import settings as app_settings
+    from app.api.v1.endpoints.operations import (
+        admin_service_catalog,
+        kitchen,
+        kitchen_menus,
+        maintenance,
+        robot_hardware,
+        room_service,
+    )
+
+    index = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
+    collection = index.create_collection(f"warmup-test-{uuid4().hex}", embedding_function=CatalogTestEmbedding())
+    collection.add(
+        ids=["doc-1"],
+        documents=["Infinity pool is open from 6:00 to 22:00 on Floor 10."],
+        metadatas=[{"language": "en-US", "filename": "pool_en.md"}],
+    )
+    monkeypatch.setattr(knowledge_revision, "_revision_path", lambda: tmp_path / "revision.txt")
+    monkeypatch.setattr(chroma, "get_concierge_collection", lambda _: collection)
+
+    assert await chroma.warm_up_rag_index() is True
+    assert float(app_settings.CHAT_GRAPH_TIMEOUT_SECONDS) >= 8.0
+    for mod in (kitchen, kitchen_menus, maintenance, room_service):
+        assert mod.schedule_service_knowledge_sync is admin_service_catalog.schedule_service_knowledge_sync
+
+    # Verify schedule_service_knowledge_sync invalidates immediately and coalesces concurrent saves.
+    sync_calls = []
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class DummySessionCtx:
+        async def __aenter__(self):
+            return SimpleNamespace()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    async def fake_refresh(_session):
+        sync_calls.append(1)
+        started.set()
+        await release.wait()
+        return True
+
+    monkeypatch.setattr(admin_service_catalog, "AsyncSessionLocal", lambda: DummySessionCtx())
+    monkeypatch.setattr(admin_service_catalog, "refresh_service_knowledge", fake_refresh)
+    rev_before = knowledge_revision.get_knowledge_revision()
+    admin_service_catalog.schedule_service_knowledge_sync()
+    rev_after = knowledge_revision.get_knowledge_revision()
+    assert rev_after != rev_before
+    await started.wait()
+    # Two rapid edits while a sync is running coalesce into a single follow-up pass.
+    admin_service_catalog.schedule_service_knowledge_sync()
+    admin_service_catalog.schedule_service_knowledge_sync()
+    release.set()
+    if admin_service_catalog._bg_sync_task is not None:
+        await admin_service_catalog._bg_sync_task
+    assert len(sync_calls) == 2
+
+    async def failing_get(*args, **kwargs):
+        raise ConnectionError("Pi 5 offline")
+
+    monkeypatch.setattr(robot_hardware.httpx.AsyncClient, "get", failing_get)
+    power = await robot_hardware.get_robot_power_status()
+    assert power["online"] is False
+    assert power["battery"] is None

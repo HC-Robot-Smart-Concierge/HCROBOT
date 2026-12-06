@@ -17,6 +17,7 @@ from app.schemas.operations import (
     MenuUpdate,
 )
 from app.api.v1.endpoints.auth import require_admin
+from .admin_service_catalog import schedule_service_knowledge_sync
 from .shared import TAG_KITCHEN_MENU
 
 router = APIRouter()
@@ -165,6 +166,7 @@ async def create_kitchen_menu(
             existing_food_ids.add(target_food.id)
 
     await repo.commit()
+    schedule_service_knowledge_sync()
     return await repo.get_menu_by_id(target_menu.id)
 
 
@@ -213,6 +215,7 @@ async def update_kitchen_menu(
 
     menu.updated_at = datetime.utcnow()
     await repo.commit()
+    schedule_service_knowledge_sync()
     return await repo.get_menu_by_id(menu.id)
 
 
@@ -233,6 +236,7 @@ async def delete_kitchen_menu(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy thực đơn.")
 
     await repo.delete(menu, autocommit=True)
+    schedule_service_knowledge_sync()
     return {"detail": "Đã xóa thực đơn thành công", "id": menu_id}
 
 
@@ -301,6 +305,7 @@ async def create_kitchen_menu_item(
         if item_in.price is not None and item_in.price > 0:
             existing_item.price = item_in.price
             await repo.commit()
+            schedule_service_knowledge_sync()
             await repo.refresh(existing_item)
         return existing_item
 
@@ -313,6 +318,7 @@ async def create_kitchen_menu_item(
     )
     repo.add(new_item)
     await repo.commit()
+    schedule_service_knowledge_sync()
     return await repo.get_menu_item_by_id(new_item.id, load_food=True)
 
 
@@ -352,6 +358,7 @@ async def assign_kitchen_food_item_to_menu(
         existing.is_available = assign_in.is_available
         existing.display_order = assign_in.display_order
         await repo.commit()
+        schedule_service_knowledge_sync()
         await repo.refresh(existing)
         return existing
 
@@ -364,6 +371,7 @@ async def assign_kitchen_food_item_to_menu(
     )
     repo.add(menu_item)
     await repo.commit()
+    schedule_service_knowledge_sync()
     return await repo.get_menu_item_by_id(menu_item.id, load_food=True)
 
 
@@ -400,6 +408,7 @@ async def update_kitchen_menu_item(
 
     item.updated_at = datetime.utcnow()
     await repo.commit()
+    schedule_service_knowledge_sync()
     return await repo.get_menu_item_by_id(item.id, load_food=True)
 
 
@@ -425,4 +434,5 @@ async def remove_kitchen_item_from_menu(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy món ăn trong thực đơn này.")
 
     await repo.delete(item, autocommit=True)
+    schedule_service_knowledge_sync()
     return {"detail": "Đã gỡ món khỏi thực đơn thành công", "menu_id": menu_id, "menu_item_id": menu_item_id}

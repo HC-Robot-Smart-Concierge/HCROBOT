@@ -10,7 +10,7 @@ const API_BASE_URL = '/api/v1/ai';
 export async function checkGuestInput(prompt, sessionId, preferredLanguage, signal) {
   const controller = new AbortController();
   const abort = () => controller.abort();
-  const timeout = setTimeout(abort, 3000);
+  const timeout = setTimeout(abort, 5000);
   if (signal?.aborted) abort();
   else signal?.addEventListener('abort', abort, { once: true });
   try {

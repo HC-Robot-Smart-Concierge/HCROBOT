@@ -29,6 +29,7 @@ import {
   hasFoodMenuIntent,
   isTaxiAction,
   shouldBlockChatForWorkflow,
+  shouldRunLocalInputCheck,
 } from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
 import { workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
@@ -990,6 +991,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (processingSafetyTimerRef.current) clearTimeout(processingSafetyTimerRef.current);
     isProcessingRef.current = false;
     setIsProcessing(false);
+    setActiveFacilityAd(null);
 
     if (keepSession) {
       stopListening({ releaseMicrophone });
@@ -1113,10 +1115,16 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const phoneCameraTestActive = phoneCameraTest && isWorkflowRunning && activeWorkflow?.id === phoneCameraWorkflowId;
   const isRecommendationStep = activeStep?.type === 'RECOMMEND';
   const needsRecommendations = usesAiRecommendations(activeStep);
-  const phoneCameraKioskActive = !phoneCameraTest && !piGuestWorkflowId && mobileCameraAvailable && !parallelRun.active &&
+  const piCameraFallbackToPhone = Boolean(
+    piGuestWorkflowId &&
+    !parallelRun.active &&
+    mobileCameraAvailable &&
+    piGuest.status === 'camera_unavailable'
+  );
+  const phoneCameraKioskActive = !phoneCameraTest && (!piGuestWorkflowId || piCameraFallbackToPhone) && mobileCameraAvailable && !parallelRun.active &&
     (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || isAdGuestTalking || needsRecommendations);
   const usePhoneDemographics = phoneCameraTest || phoneCameraKioskActive;
-  const guestProfile = piGuestWorkflowId ? piGuest.profile : usePhoneDemographics ? phoneDemographics
+  const guestProfile = (piGuestWorkflowId && !piCameraFallbackToPhone) ? piGuest.profile : usePhoneDemographics ? phoneDemographics
     : guestPresent ? { ageGroup: guestAgeGroup, gender: guestGender } : null;
   const detectedAge = guestProfile?.ageGroup;
   const detectedGender = guestProfile?.gender;
@@ -1126,7 +1134,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const recommendationKey = `${recommendationLanguage}/${recommendationAge}/${recommendationGender}`;
   const [serviceRecommendations, setServiceRecommendations] = useState(null);
   const loadedRecommendations = serviceRecommendations?.key === recommendationKey ? serviceRecommendations.items : [];
-  const adGuestPresent = phoneCameraTest ? phoneGuestPresent : piGuest.present;
+  const adGuestPresent = (phoneCameraTest || piCameraFallbackToPhone) ? phoneGuestPresent : piGuest.present;
   const nodeSuggestions = needsRecommendations && loadedRecommendations.length
     ? loadedRecommendations : [activeStep?.params?.highlight_item].filter(Boolean);
 
@@ -1139,7 +1147,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const deadline = setTimeout(() => {
       setServiceRecommendations({ key: recommendationKey, items: [] });
       controller.abort();
-    }, 3600);
+    }, 6500);
     fetchServiceRecommendations({
       language: recommendationLanguage, ageGroup: recommendationAge, gender: recommendationGender, signal: controller.signal,
     }).then((items) => {
@@ -1196,6 +1204,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     isProcessingRef.current = false;
     setIsProcessing(false);
+    setActiveFacilityAd(null);
     if (activeStep?.type !== 'CHOICE' && activeStep?.type !== 'LISTEN') {
       stopListening();
       resetTranscript();
@@ -1567,6 +1576,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (processingSafetyTimerRef.current) clearTimeout(processingSafetyTimerRef.current);
     isProcessingRef.current = false;
     setIsProcessing(false);
+    setActiveFacilityAd(null);
     clearRouteGuidanceTimers();
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
@@ -2363,8 +2373,18 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return;
     }
 
-    // These handlers consume speech locally, without sending it to the chat API.
-    const needsInputCheck = taxiFlowStageRef.current || isTaxiVoiceDismissActive() || isUnhappyAssistanceOpen || isWorkflowGuestTalking;
+    // Only screen locally when a client handler will consume the utterance without hitting /chat.
+    const workflowEndIntent =
+      isWorkflowGuestTalking && workflowTalkRef.current && !escortInProgress && !hasActiveServiceInteraction()
+        ? guestTalkEndIntent(query)
+        : null;
+    const needsInputCheck = shouldRunLocalInputCheck({
+      hasTaxiFlow: Boolean(taxiFlowStageRef.current),
+      isTaxiVoiceDismiss: isTaxiVoiceDismissActive(),
+      isUnhappyAssistanceOpen,
+      isWorkflowGuestTalking,
+      workflowEndIntent,
+    });
     if (needsInputCheck) {
       const checkId = ++activeChatRequestIdRef.current;
       isProcessingRef.current = true;
@@ -2399,21 +2419,18 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       clearEmotionAssistance();
     }
 
-    if (isWorkflowGuestTalking && workflowTalkRef.current) {
-      const intent = escortInProgress || hasActiveServiceInteraction() ? null : guestTalkEndIntent(query);
-      if (intent) {
-        if (intent === 'feedback') {
-          const exitPlan = guestTalkExit(activeWorkflow.steps, currentStepIndex, 'feedback', true);
-          if (exitPlan.speech === 'invite') {
-            finishWorkflowTalk('feedback');
-          } else {
-            openExplicitFeedback(languageRef.current === 'English');
-          }
-          return;
+    if (isWorkflowGuestTalking && workflowTalkRef.current && workflowEndIntent) {
+      if (workflowEndIntent === 'feedback') {
+        const exitPlan = guestTalkExit(activeWorkflow.steps, currentStepIndex, 'feedback', true);
+        if (exitPlan.speech === 'invite') {
+          finishWorkflowTalk('feedback');
+        } else {
+          openExplicitFeedback(languageRef.current === 'English');
         }
-        finishWorkflowTalk(intent);
         return;
       }
+      finishWorkflowTalk(workflowEndIntent);
+      return;
     }
 
     if (isPinModalOpenRef.current && isTaxiAction(pinModalAction)) {

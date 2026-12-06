@@ -13,6 +13,7 @@ from app.models import Staff, SupportRequest
 from app.models.maintenance import MaintenanceCatalogItem
 from app.services.maintenance_request_service import get_or_create_maintenance_request, maintenance_room_filter, normalize_room, maintenance_queue_order, TERMINAL_STATUSES
 from app.api.v1.endpoints.auth import get_current_user, require_admin
+from .admin_service_catalog import schedule_service_knowledge_sync
 from app.schemas.operations import (
     MaintenanceRequestCreate,
     MaintenanceRequestStatusUpdate,
@@ -347,6 +348,7 @@ async def create_maintenance_catalog_item(
     )
     db.add(new_item)
     await db.commit()
+    schedule_service_knowledge_sync()
     await db.refresh(new_item)
     return new_item
 
@@ -378,6 +380,7 @@ async def update_maintenance_catalog_item(
 
     item.updated_at = datetime.utcnow()
     await db.commit()
+    schedule_service_knowledge_sync()
     await db.refresh(item)
     return item
 
@@ -403,6 +406,7 @@ async def delete_maintenance_catalog_item(
 
     await db.delete(item)
     await db.commit()
+    schedule_service_knowledge_sync()
     return {"message": "Đã xóa sự cố khỏi danh mục thành công", "id": item_id}
 
 
@@ -429,6 +433,7 @@ async def toggle_maintenance_catalog_item(
     item.is_active = not item.is_active
     item.updated_at = datetime.utcnow()
     await db.commit()
+    schedule_service_knowledge_sync()
     await db.refresh(item)
     return item
 

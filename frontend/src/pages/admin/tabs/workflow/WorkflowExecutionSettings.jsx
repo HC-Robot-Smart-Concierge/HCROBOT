@@ -1,10 +1,179 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { previewWorkflowSchedule } from '../../../../services/workflowApi';
 import { executionConfig, WEEK_DAYS } from '../../../../utils/workflowExecution';
 import { useSystemSettings } from '../../../../context/SystemSettingsContext';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs focus:outline-none focus:border-stone-800';
+const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
+function parseTime24(value) {
+  const [rawHour = '08', rawMinute = '00'] = String(value || '08:00').split(':');
+  const hour = HOURS_24.includes(rawHour.padStart(2, '0')) ? rawHour.padStart(2, '0') : '08';
+  const minute = MINUTES_60.includes(rawMinute.padStart(2, '0')) ? rawMinute.padStart(2, '0') : '00';
+  return { hour, minute };
+}
+
+function normalizeTypedTime24(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean) return null;
+  let h;
+  let m;
+  if (clean.includes(':')) {
+    const parts = clean.split(':');
+    if (parts.length !== 2 || !/^\d{1,2}$/.test(parts[0]) || !/^\d{1,2}$/.test(parts[1])) return null;
+    h = Number(parts[0]);
+    m = Number(parts[1]);
+  } else if (/^\d{3,4}$/.test(clean)) {
+    const padded = clean.padStart(4, '0');
+    h = Number(padded.slice(0, 2));
+    m = Number(padded.slice(2, 4));
+  } else if (/^\d{1,2}$/.test(clean)) {
+    h = Number(clean);
+    m = 0;
+  } else {
+    return null;
+  }
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function Time24Input({ value, onChange, ariaLabel }) {
+  const { hour, minute } = parseTime24(value);
+  const canonical = `${hour}:${minute}`;
+  const [draft, setDraft] = useState(canonical);
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+  const hourListRef = useRef(null);
+  const minuteListRef = useRef(null);
+
+  useEffect(() => {
+    setDraft(canonical);
+  }, [canonical]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const centerSelected = (listEl) => {
+      if (!listEl) return;
+      const selected = listEl.querySelector('[data-selected="true"]');
+      if (!selected) return;
+      listEl.scrollTop = Math.max(0, selected.offsetTop - listEl.clientHeight / 2 + selected.clientHeight / 2);
+    };
+    centerSelected(hourListRef.current);
+    centerSelected(minuteListRef.current);
+
+    const handleOutside = (event) => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  const commitDraft = (rawText) => {
+    const normalized = normalizeTypedTime24(rawText);
+    if (normalized) {
+      setDraft(normalized);
+      if (normalized !== canonical) onChange(normalized);
+    } else {
+      setDraft(canonical);
+    }
+  };
+
+  const handleInputChange = (event) => {
+    let next = event.target.value.replace(/[^\d:]/g, '').slice(0, 5);
+    if (/^\d{4}$/.test(next)) {
+      next = `${next.slice(0, 2)}:${next.slice(2, 4)}`;
+    }
+    setDraft(next);
+    if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(next)) {
+      onChange(next);
+    }
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="inline-flex items-center rounded-lg border border-stone-300 bg-white focus-within:border-stone-800">
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label={ariaLabel}
+          placeholder="HH:MM"
+          maxLength={5}
+          value={draft}
+          onChange={handleInputChange}
+          onBlur={() => commitDraft(draft)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitDraft(draft);
+              setOpen(false);
+            }
+          }}
+          className="w-16 px-2.5 py-2 bg-transparent text-xs font-mono font-semibold text-stone-900 focus:outline-none"
+        />
+        <button
+          type="button"
+          aria-label={`Chọn ${ariaLabel}`}
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+          className="px-2 py-2 text-stone-500 hover:text-stone-900 border-l border-stone-200 focus:outline-none cursor-pointer"
+        >
+          <ChevronDown className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {open && (
+        <div className="absolute left-0 top-full mt-1 z-30 w-36 rounded-xl border border-stone-200 bg-white shadow-lg p-1.5 grid grid-cols-2 gap-1">
+          <div ref={hourListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pr-0.5">
+            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">Giờ</p>
+            {HOURS_24.map((h) => (
+              <button
+                key={h}
+                type="button"
+                data-selected={h === hour ? 'true' : undefined}
+                onClick={() => onChange(`${h}:${minute}`)}
+                className={`w-full px-2 py-1 rounded-md text-xs font-mono font-semibold text-center cursor-pointer ${
+                  h === hour ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
+                }`}
+              >
+                {h}
+              </button>
+            ))}
+          </div>
+          <div ref={minuteListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pl-0.5 border-l border-stone-100">
+            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">Phút</p>
+            {MINUTES_60.map((m) => (
+              <button
+                key={m}
+                type="button"
+                data-selected={m === minute ? 'true' : undefined}
+                onClick={() => {
+                  onChange(`${hour}:${m}`);
+                  setOpen(false);
+                }}
+                className={`w-full px-2 py-1 rounded-md text-xs font-mono font-semibold text-center cursor-pointer ${
+                  m === minute ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function WorkflowScheduleSettings({ workflow, onChange }) {
   const { timezone: systemTimezone } = useSystemSettings();
@@ -35,7 +204,7 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
 
   return (
     <div className="space-y-4">
-      {execution_mode === 'SCREEN' && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Lịch của chế độ Màn hình dùng để xem trước. Xe thật tự chạy khi đến lịch và Navigation sẵn sàng.</p>}
+      {execution_mode === 'SCREEN' && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Workflow chế độ Màn hình sẽ tự chạy đúng lịch khi màn hình Robot đang mở và rảnh. Xe thật tự chạy khi đến lịch và Navigation sẵn sàng.</p>}
       <div className="flex items-center justify-between gap-2">
         <h5 className="font-bold text-xs text-stone-700">Lịch lặp theo tuần</h5>
         <button type="button" disabled={schedules.length >= 20} onClick={() => update([...schedules, { time: '08:00', days: [0, 1, 2, 3, 4], timezone: systemTimezone, enabled: true }])} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-2 rounded-lg border border-stone-300 hover:bg-stone-50 disabled:opacity-40">
@@ -46,7 +215,14 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
       {schedules.map((schedule, index) => (
         <div key={index} className="rounded-lg border border-stone-200 p-3 space-y-3 bg-stone-50/60">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="text-xs font-semibold space-y-1"><span>Giờ chạy</span><input aria-label={`Giờ chạy lịch ${index + 1}`} type="time" value={schedule.time} onChange={(e) => updateSchedule(index, { time: e.target.value })} className={inputClass} /></label>
+            <div className="text-xs font-semibold space-y-1">
+              <span className="block">Giờ chạy</span>
+              <Time24Input
+                value={schedule.time}
+                onChange={(time) => updateSchedule(index, { time })}
+                ariaLabel={`Giờ chạy lịch ${index + 1}`}
+              />
+            </div>
             <label className="text-xs font-semibold space-y-1 flex-1 min-w-40">
               <span>Múi giờ</span>
               <select className={inputClass} value={schedule.timezone} onChange={(e) => updateSchedule(index, { timezone: e.target.value })}>

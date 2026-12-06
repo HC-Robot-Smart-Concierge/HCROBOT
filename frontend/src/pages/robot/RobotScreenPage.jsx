@@ -38,6 +38,7 @@ import { isFeedbackWorkflowStep } from '../../utils/workflowFeedback';
 import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
 import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
 import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
+import { findDueScreenWorkflow } from '../../utils/workflowExecution';
 import { usePiGuestFace } from '../../hooks/usePiGuestFace';
 import { RUN_STALE_MS, adPlaylist, guestTalkEndIntent, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
@@ -789,14 +790,24 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, []);
   handleGuestDemographicsDetectedRef.current = handleGuestDemographicsDetected;
 
-  // Load saved workflows for the kiosk launcher and charging routine.
+  // Load saved workflows for the kiosk launcher, charging routine, and scheduled screen workflows.
+  // Refresh periodically so schedules updated in Admin Portal take effect without reloading the kiosk.
   useEffect(() => {
     if (phoneCameraTest) return;
-    fetchWorkflows()
-      .then((data) => {
-        if (Array.isArray(data)) setAvailableWorkflows(data);
-      })
-      .catch((err) => console.warn('Could not load workflows:', err));
+    let active = true;
+    const loadWorkflows = () => {
+      fetchWorkflows()
+        .then((data) => {
+          if (active && Array.isArray(data)) setAvailableWorkflows(data);
+        })
+        .catch((err) => console.warn('Could not load workflows:', err));
+    };
+    loadWorkflows();
+    const timer = setInterval(loadWorkflows, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [phoneCameraTest]);
 
   // Sync global robot voice settings from Backend (fetch once on mount)
@@ -1104,6 +1115,67 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     onEndTalk: () => closeWorkflowTalk(),
     onIdleTalk: () => finishWorkflowTalk('idle'),
   });
+
+  // Bộ lập lịch tự chạy workflow chế độ Màn hình (execution_mode === 'SCREEN', trigger_type === 'SCHEDULE')
+  const firedScreenScheduleSlotsRef = useRef(new Set());
+  const screenSchedulerStateRef = useRef(null);
+  screenSchedulerStateRef.current = {
+    availableWorkflows,
+    startWorkflow,
+    canStart: batteryGuard.canStartGuestSession && !batteryScreenActive,
+    busy: Boolean(
+      isWorkflowRunning ||
+      parallelRun.active ||
+      requestPhase ||
+      escortInProgress ||
+      isSpeaking ||
+      isSpeakingRef.current ||
+      isSpeechPending ||
+      isSpeechActive ||
+      isSpeechActiveRef.current ||
+      isProcessing ||
+      isProcessingRef.current ||
+      workflowFarewellRef.current ||
+      isVideoCallOpen ||
+      isVideoCallOpenRef.current ||
+      isFeedbackModalOpen ||
+      isFeedbackModalOpenRef.current ||
+      isFeedbackPendingRef.current ||
+      activeMenuType ||
+      activeMenuTypeRef.current ||
+      isPinModalOpen ||
+      isPinModalOpenRef.current ||
+      isTaxiModalOpen ||
+      isTaxiModalOpenRef.current ||
+      taxiFlowStage ||
+      taxiFlowStageRef.current ||
+      isFacilitiesModalOpen ||
+      isRoomPickerOpen ||
+      isRoomPickerOpenRef.current ||
+      (transcript && transcript.trim())
+    ),
+  };
+
+  useEffect(() => {
+    if (phoneCameraTest) return;
+    const checkDueScreenWorkflow = () => {
+      const state = screenSchedulerStateRef.current;
+      if (!state || !state.canStart || state.busy) return;
+      const due = findDueScreenWorkflow(state.availableWorkflows, new Date(), firedScreenScheduleSlotsRef.current);
+      if (!due) return;
+      firedScreenScheduleSlotsRef.current.add(due.slot);
+      if (firedScreenScheduleSlotsRef.current.size > 200) {
+        const oldest = firedScreenScheduleSlotsRef.current.values().next().value;
+        if (oldest) firedScreenScheduleSlotsRef.current.delete(oldest);
+      }
+      setIsStandby(false);
+      lastInteractionTimeRef.current = Date.now();
+      state.startWorkflow(due.workflow);
+    };
+    checkDueScreenWorkflow();
+    const timer = setInterval(checkDueScreenWorkflow, 1000);
+    return () => clearInterval(timer);
+  }, [phoneCameraTest]);
   const showParallelAds = parallelRun.showAds && !isVideoCallOpen;
   const showGuestWaitAds = waitingForAdGuest && !parallelRun.active && !isVideoCallOpen;
   const showGuestAdPlaylist = showGuestWaitAds && usesAdPlaylist(activeStep);

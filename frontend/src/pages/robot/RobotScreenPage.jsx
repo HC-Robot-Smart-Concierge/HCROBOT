@@ -46,7 +46,7 @@ import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
 import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
-import { checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations } from '../../services/aiApi';
+import { checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, recordSessionTurns, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations } from '../../services/aiApi';
 import { playEarcon } from '../../utils/audioFeedback';
 
 import { MessengerVideoCallModal } from '../../components/video/MessengerVideoCallModal';
@@ -475,6 +475,24 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Session Memory & Room Number States
   const [sessionId, setSessionId] = useState(() => 'session_kiosk_' + Math.random().toString(36).substring(2, 9));
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
+  const logLocalTurns = useCallback((turns, targetSessionId = null) => {
+    const sid = targetSessionId || sessionIdRef.current;
+    if (!sid || !Array.isArray(turns) || turns.length === 0) return;
+    const defaultLang = languageRef.current === 'English' ? 'en-US' : 'vi-VN';
+    const normalized = turns
+      .map((item) => ({
+        role: item?.role === 'user' ? 'user' : 'assistant',
+        content: String(item?.content || '').trim(),
+        language: item?.language || defaultLang,
+        intent_action: item?.intent_action || null,
+      }))
+      .filter((item) => item.content.length > 0);
+    if (normalized.length > 0) {
+      recordSessionTurns(sid, normalized).catch(() => { });
+    }
+  }, []);
   const roomServiceSessionRef = useRef(null);
   const markRoomServiceCompleted = useCallback((room) => {
     if (isValidHotelRoom(room)) roomServiceSessionRef.current = sessionId;
@@ -1398,7 +1416,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsFeedbackModalOpen(true);
   }, [stopSpeaking, stopListening, clearRouteGuidanceTimers]);
 
-  const openExplicitFeedback = useCallback((isEn = false, customMessage = null) => {
+  const openExplicitFeedback = useCallback((isEn = false, customMessage = null, spokenQuery = null) => {
     clearRouteGuidanceTimers();
     setIsAutoQrModalOpen(false);
     setQrCountdown(null);
@@ -1425,6 +1443,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const message = customMessage || (isEn
       ? 'Thank you! Please take a moment to rate our service.'
       : 'Dạ cảm ơn quý khách. Quý khách chấm điểm dịch vụ giúp em nhé ạ.');
+    if (!customMessage) {
+      const langCode = isEn ? 'en-US' : 'vi-VN';
+      const turns = [];
+      if (spokenQuery) turns.push({ role: 'user', content: spokenQuery, language: langCode });
+      turns.push({ role: 'assistant', content: message, language: langCode, intent_action: 'show_feedback' });
+      logLocalTurns(turns);
+    }
     setAiResponseText(message);
     const openOnce = () => {
       if (explicitFeedbackTimerRef.current) {
@@ -1441,10 +1466,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
     explicitFeedbackTimerRef.current = setTimeout(openOnce, 8000);
     speak(message, isEn ? 'en-US' : 'vi-VN', openOnce);
-  }, [clearRouteGuidanceTimers, stopSpeaking, stopListening, resetTranscript, speak, handleOpenFeedback]);
+  }, [clearRouteGuidanceTimers, stopSpeaking, stopListening, resetTranscript, speak, handleOpenFeedback, logLocalTurns]);
 
-  const finishGuestConversation = (isEn) => {
+  const finishGuestConversation = (isEn, spokenQuery = null) => {
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     if (isWorkflowGuestTalking && workflowTalkRef.current) {
+      if (spokenQuery) {
+        logLocalTurns([{ role: 'user', content: spokenQuery, language: langCode }]);
+      }
       finishWorkflowTalk('leave');
       return;
     }
@@ -1452,6 +1481,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     roomServiceSessionRef.current = null;
     const requestId = activeChatRequestIdRef.current;
     if (!shouldAskFeedback) {
+      const goodbyeMsg = isEn
+        ? 'Thank you. Have a great day!'
+        : 'Dạ em cảm ơn quý khách. Chúc quý khách một ngày tốt lành!';
+      const turns = [];
+      if (spokenQuery) turns.push({ role: 'user', content: spokenQuery, language: langCode });
+      turns.push({ role: 'assistant', content: goodbyeMsg, language: langCode, intent_action: 'conversation' });
+      logLocalTurns(turns);
       speakWorkflowGoodbye(() => {
         if (requestId === activeChatRequestIdRef.current) endGuestSession({ releaseMicrophone: true });
       });
@@ -1459,15 +1495,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     const message = isEn ? 'Thank you! Please take a moment to rate our service.'
       : 'Dạ cảm ơn quý khách. Quý khách chấm điểm dịch vụ giúp em nhé ạ.';
+    const turns = [];
+    if (spokenQuery) turns.push({ role: 'user', content: spokenQuery, language: langCode });
+    turns.push({ role: 'assistant', content: message, language: langCode, intent_action: 'show_feedback' });
+    logLocalTurns(turns);
     setAiResponseText(message);
-    speak(message, isEn ? 'en-US' : 'vi-VN', () => {
+    speak(message, langCode, () => {
       if (requestId === activeChatRequestIdRef.current) handleOpenFeedback();
     });
   };
 
-  const triggerFollowUpPrompt = useCallback((promptMsg, isEn = false) => {
+  const triggerFollowUpPrompt = useCallback((promptMsg, isEn = false, intentAction = 'conversation') => {
     const message = appendFollowUpQuestion(promptMsg, isEn);
     const requestId = activeChatRequestIdRef.current;
+    logLocalTurns([{ role: 'assistant', content: message, language: isEn ? 'en-US' : 'vi-VN', intent_action: intentAction }]);
     setAiResponseText(message);
     setCurrentState('RT-02');
 
@@ -1478,7 +1519,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }, 300);
 
     });
-  }, [speak]);
+  }, [speak, logLocalTurns]);
 
   const handleFeedbackCompleted = useCallback((selectedRating) => {
     if (explicitFeedbackTimerRef.current) {
@@ -1499,6 +1540,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         ? 'Thank you for your feedback. We truly appreciate it to improve our service.'
         : 'Rora xin ghi nhận ý kiến để hoàn thiện hơn. Cảm ơn quý khách.');
 
+    logLocalTurns([{ role: 'assistant', content: thankYouText, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'feedback' }], sessionId);
     flushSession(sessionId).catch(() => { });
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
@@ -1522,7 +1564,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
 
     speak(thankYouText, isEn ? 'en-US' : 'vi-VN');
-  }, [sessionId, speak]);
+  }, [sessionId, speak, logLocalTurns]);
 
   const handleCloseFeedback = useCallback(() => {
     if (explicitFeedbackTimerRef.current) {
@@ -2106,7 +2148,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, [isVideoCallOpen]);
 
   // Xử lý các lựa chọn đặt xe (Lựa chọn 1: Hotline tự gọi, Lựa chọn 2: Nhờ Concierge đặt giùm)
-  const handleSelectTaxiSelfBooking = useCallback(() => {
+  const handleSelectTaxiSelfBooking = useCallback((spokenQuery = '') => {
     taxiCompletedRef.current = false;
     markRoomServiceCompleted(authenticatedRoom);
     setTaxiFlowStage(null);
@@ -2119,18 +2161,35 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
     const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     const msg = getTaxiSelfBookingAnnouncement(isEn);
+    const turns = [];
+    if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+      turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+    }
+    turns.push({ role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' });
+    logLocalTurns(turns);
     setAiResponseText('');
-    speak(msg, isEn ? 'en-US' : 'vi-VN');
-  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, authenticatedRoom, markRoomServiceCompleted]);
+    speak(msg, langCode);
+  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, authenticatedRoom, markRoomServiceCompleted, logLocalTurns]);
 
   const handleSelectTaxiConciergeBooking = useCallback((reply = '') => {
-    setTaxiInitialRequest([taxiRequestContextRef.current, typeof reply === 'string' ? reply : ''].filter(Boolean).join('\n'));
+    const cleanReply = typeof reply === 'string' ? reply.trim() : '';
+    setTaxiInitialRequest([taxiRequestContextRef.current, cleanReply].filter(Boolean).join('\n'));
     taxiCompletedRef.current = false;
     setTaxiFlowStage(null);
     hasSpokenTaxiPromptRef.current = false;
     stopListening();
     resetTranscript();
+    const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
+    const promptMsg = isEn
+      ? 'Please select a vehicle type or enter your passenger count on the screen.'
+      : 'Vui lòng chọn loại xe hoặc nhập số khách trên màn hình.';
+    const turns = [];
+    if (cleanReply) turns.push({ role: 'user', content: cleanReply, language: langCode });
+    turns.push({ role: 'assistant', content: promptMsg, language: langCode, intent_action: 'book_taxi' });
+    logLocalTurns(turns);
     setAiResponseText('');
     setCurrentState('RT-02');
     setTaxiModalInitialMode('concierge_booking');
@@ -2138,50 +2197,69 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isTaxiModalOpenRef.current = true;
     setIsFoodMenuOpen(false);
     setIsRoomServiceMenuOpen(false);
-  }, [setTaxiFlowStage, stopListening, resetTranscript]);
+  }, [setTaxiFlowStage, stopListening, resetTranscript, logLocalTurns]);
 
-  const handleCancelTaxiFlow = useCallback(() => {
+  const handleCancelTaxiFlow = useCallback((spokenQuery = '') => {
     setTaxiFlowStage(null);
     stopListening();
     resetTranscript();
     const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     const cancelMsg = isEn ? 'Taxi booking cancelled. How else may I help you?' : 'Dạ em đã hủy yêu cầu đặt xe. Quý khách cần em hỗ trợ gì thêm không ạ?';
+    const turns = [];
+    if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+      turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+    }
+    turns.push({ role: 'assistant', content: cancelMsg, language: langCode, intent_action: 'cancel_taxi' });
+    logLocalTurns(turns);
     setAiResponseText(cancelMsg);
-    speak(cancelMsg, isEn ? 'en-US' : 'vi-VN', () => {
+    speak(cancelMsg, langCode, () => {
       setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
     });
-  }, [speak, setTaxiFlowStage, stopListening, resetTranscript]);
+  }, [speak, setTaxiFlowStage, stopListening, resetTranscript, logLocalTurns]);
 
   // Xử lý khi nhận được số phòng hợp lệ cho luồng đặt xe taxi (chỉ lưu phiên phòng sau khi nhập đúng mã PIN)
-  const handleTaxiRoomProvided = useCallback((rawRoom) => {
+  const handleTaxiRoomProvided = useCallback((rawRoom, spokenQuery = '') => {
     const cleanRoom = String(rawRoom || '').trim();
+    const isEn = languageRef.current === 'English';
+    const langCode = isEn ? 'en-US' : 'vi-VN';
     if (cleanRoom && isValidHotelRoom(cleanRoom)) {
       setTaxiFlowStage(null);
       setPinModalRoomNumber(cleanRoom);
       setPinModalAction('book_taxi');
-      setPinModalItems(languageRef.current === 'English' ? 'Taxi booking request' : 'Yêu cầu đặt xe taxi');
+      setPinModalItems(isEn ? 'Taxi booking request' : 'Yêu cầu đặt xe taxi');
       setPinModalSuppressInitialSpeech(true);
       setIsPinModalOpen(true);
       isPinModalOpenRef.current = true;
-      const isEn = languageRef.current === 'English';
       const msg = getRoomPinPrompt(cleanRoom, isEn);
+      const turns = [];
+      if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+        turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+      }
+      turns.push({ role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' });
+      logLocalTurns(turns);
       setAiResponseText('');
       setCurrentState('RT-02');
-      speak(msg, isEn ? 'en-US' : 'vi-VN');
+      speak(msg, langCode);
     } else if (cleanRoom) {
-      const isEn = languageRef.current === 'English';
       const msg = isEn
         ? 'Hotel rooms are from 301 to 310, and 401 to 410. Which room are you staying in?'
         : 'Dạ khách sạn hiện chỉ có các phòng từ 301 đến 310 và 401 đến 410. Quý khách vui lòng nói lại số phòng của mình ạ.';
+      const turns = [];
+      if (typeof spokenQuery === 'string' && spokenQuery.trim()) {
+        turns.push({ role: 'user', content: spokenQuery.trim(), language: langCode });
+      }
+      turns.push({ role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' });
+      logLocalTurns(turns);
       setAiResponseText(msg);
-      speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
+      speak(msg, langCode, () => {
         setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
       });
     }
-  }, [language, speak, setTaxiFlowStage]);
+  }, [speak, setTaxiFlowStage, logLocalTurns]);
 
   // Kích hoạt luồng đặt xe taxi: kiểm tra session phòng, nếu chưa có thì hỏi số phòng qua giọng nói (KHÔNG hiện popup chọn phòng), nếu có rồi thì nói 2 option
-  const handleTriggerTaxiBooking = useCallback((specifiedRoom = null, requestText = '', destination = null) => {
+  const handleTriggerTaxiBooking = useCallback((specifiedRoom = null, requestText = '', destination = null, fromChat = false) => {
     taxiRequestContextRef.current = requestText;
     taxiDestinationRef.current = destination;
     clearEmotionAssistance();
@@ -2205,6 +2283,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         setTaxiFlowStage('choosing_option');
         const isEn = languageRef.current === 'English';
         const msg = getTaxiOptionsPrompt(authenticatedRoom, isEn);
+        if (!fromChat) {
+          logLocalTurns([{ role: 'assistant', content: msg, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
+        }
         setAiResponseText(msg);
         setCurrentState('RT-02');
         speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
@@ -2228,6 +2309,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       const msg = isEn
         ? 'To assist with taxi booking, which room are you staying in?'
         : 'Dạ để hỗ trợ đặt xe taxi, quý khách đang ở phòng bao nhiêu ạ?';
+      if (!fromChat) {
+        logLocalTurns([{ role: 'assistant', content: msg, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
+      }
       setAiResponseText(msg);
       setCurrentState('RT-02');
       speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
@@ -2245,10 +2329,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isPinModalOpenRef.current = true;
     const isEn = languageRef.current === 'English';
     const msg = getRoomPinPrompt(currentRoom, isEn);
+    if (!fromChat) {
+      logLocalTurns([{ role: 'assistant', content: msg, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
+    }
     setAiResponseText('');
     setCurrentState('RT-02');
     speak(msg, isEn ? 'en-US' : 'vi-VN');
-  }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance, handleSelectTaxiConciergeBooking]);
+  }, [authenticatedRoom, speak, setTaxiFlowStage, clearEmotionAssistance, handleSelectTaxiConciergeBooking, logLocalTurns]);
 
   const presentBlockedGuestInput = ({ response, lang_code: langCode }) => {
     clearTimeout(processingSafetyTimerRef.current);
@@ -2407,7 +2494,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       resetTranscript();
       const lowerQuery = query.toLowerCase().trim();
       if (isDismissVoiceIntent(lowerQuery) || /^(hủy|thôi|dừng|quay lại|cancel|close)/i.test(lowerQuery)) {
-        handleCancelTaxiFlow();
+        handleCancelTaxiFlow(query);
         isProcessingRef.current = false;
         setIsProcessing(false);
         return;
@@ -2415,14 +2502,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
       const detectedRoom = extractSpokenRoomNumber(query);
       if (detectedRoom) {
-        handleTaxiRoomProvided(detectedRoom);
+        handleTaxiRoomProvided(detectedRoom, query);
       } else {
         const isEn = languageRef.current === 'English';
+        const langCode = isEn ? 'en-US' : 'vi-VN';
         const msg = isEn
           ? "I didn't catch your room number. Could you please say your room number again, for example room 301?"
           : 'Dạ em chưa nghe rõ số phòng. Quý khách vui lòng nói lại số phòng, ví dụ như phòng 301 ạ?';
+        logLocalTurns([
+          { role: 'user', content: query, language: langCode },
+          { role: 'assistant', content: msg, language: langCode, intent_action: 'book_taxi' },
+        ]);
         setAiResponseText(msg);
-        speak(msg, isEn ? 'en-US' : 'vi-VN', () => {
+        speak(msg, langCode, () => {
           setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
         });
       }
@@ -2437,7 +2529,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       resetTranscript();
       const lowerQuery = query.toLowerCase().trim();
       if (isSelfBookingVoiceIntent(lowerQuery)) {
-        handleSelectTaxiSelfBooking();
+        handleSelectTaxiSelfBooking(query);
         isProcessingRef.current = false;
         setIsProcessing(false);
         return;
@@ -2449,15 +2541,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         return;
       }
       if (isDismissVoiceIntent(lowerQuery) || /^(hủy|thôi|dừng|quay lại|cancel|close)/i.test(lowerQuery)) {
-        handleCancelTaxiFlow();
+        handleCancelTaxiFlow(query);
         isProcessingRef.current = false;
         setIsProcessing(false);
         return;
       }
       const isEn = languageRef.current === 'English';
+      const langCode = isEn ? 'en-US' : 'vi-VN';
       const retryMsg = getTaxiOptionsPrompt(null, isEn);
+      logLocalTurns([
+        { role: 'user', content: query, language: langCode },
+        { role: 'assistant', content: retryMsg, language: langCode, intent_action: 'book_taxi' },
+      ]);
       setAiResponseText(retryMsg);
-      speak(retryMsg, isEn ? 'en-US' : 'vi-VN', () => {
+      speak(retryMsg, langCode, () => {
         setTimeout(() => handleStartTalkRef.current?.({ silent: true }), 120);
       });
       isProcessingRef.current = false;
@@ -2540,6 +2637,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         resetTranscript();
         isProcessingRef.current = false;
         setIsProcessing(false);
+        logLocalTurns([{ role: 'user', content: query, language: isEn ? 'en-US' : 'vi-VN' }]);
         triggerFollowUpPrompt(ackText, isEn);
         return;
       }
@@ -2547,7 +2645,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     if (!isWorkflowGuestTalking && isExplicitFeedbackRequest(query) && !awaitingTaxiConfirmation) {
       const isEn = language === 'English' || /\b(feedback|rate|rating|review|survey)\b/i.test(lowerQuery);
-      openExplicitFeedback(isEn);
+      openExplicitFeedback(isEn, null, query);
       return;
     }
 
@@ -2566,7 +2664,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setIsProcessing(false);
 
       const isEn = language === 'English' || /^(no\b|nope|thanks|thank|bye|all good|that|nothing|i'm good|im good|do not|don't)/i.test(lowerQuery.trim());
-      finishGuestConversation(isEn);
+      finishGuestConversation(isEn, query);
       return;
     }
 
@@ -2617,6 +2715,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
     const presentEscortResponse = (guidance, voiceLanguage) => {
       recordConversationActivity(guidance.activity || null);
+      logLocalTurns([
+        { role: 'user', content: query, language: voiceLanguage },
+        { role: 'assistant', content: guidance.message, language: voiceLanguage, intent_action: 'show_map' },
+      ]);
       clearTimeout(fillerTimerRef.current);
       clearTimeout(processingSafetyTimerRef.current);
       isProcessingRef.current = false;
@@ -2897,7 +2999,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }
           stopListening();
           resetTranscript();
-          handleTriggerTaxiBooking(roomArg, query, chatRes.taxi_destination);
+          handleTriggerTaxiBooking(roomArg, query, chatRes.taxi_destination, true);
         };
 
         // Tự động mở modal xác thực mã PIN phòng nếu yêu cầu từ AI Backend
@@ -3572,6 +3674,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setTaxiFlowStage('choosing_option');
       const isEn = languageRef.current === 'English';
       const taxiPrompt = getTaxiOptionsPrompt(verifiedRoom, isEn);
+      logLocalTurns([{ role: 'assistant', content: taxiPrompt, language: isEn ? 'en-US' : 'vi-VN', intent_action: 'book_taxi' }]);
       setAiResponseText(taxiPrompt);
       setCurrentState('RT-02');
       speak(taxiPrompt, isEn ? 'en-US' : 'vi-VN', () => {
@@ -3631,7 +3734,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       ? `${baseMsg} Do you need any further assistance?`
       : `${baseMsg} Quý khách có cần Rora hỗ trợ thêm gì nữa không ạ?`;
     triggerFollowUpPrompt(finalMsg, isEn);
-  }, [language, pinModalRoomNumber, pinModalAction, pinModalItems, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted, handleSelectTaxiConciergeBooking]);
+  }, [language, pinModalRoomNumber, pinModalAction, pinModalItems, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted, handleSelectTaxiConciergeBooking, logLocalTurns]);
 
   const handlePinNotCheckedIn = useCallback((info) => {
     const isEn = languageRef.current === 'English';

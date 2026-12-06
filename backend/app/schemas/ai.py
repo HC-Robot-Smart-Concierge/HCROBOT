@@ -71,6 +71,18 @@ class SessionResetRequest(BaseModel):
     session_id: str = Field("default_session", description="ID phiên cần xóa bộ nhớ")
 
 
+class SessionTurnItem(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=4000)
+    language: Optional[str] = Field("vi-VN")
+    intent_action: Optional[str] = None
+
+
+class SessionTurnsRequest(BaseModel):
+    session_id: str = Field("default_session", description="ID phiên hội thoại")
+    turns: List[SessionTurnItem] = Field(default_factory=list, description="Các lượt nói xử lý cục bộ cần lưu vào lịch sử phiên")
+
+
 class TTSRequest(BaseModel):
     text: str = Field(..., description="Văn bản cần chuyển thành giọng nói", json_schema_extra={"example": "Xin chào quý khách, tôi có thể giúp gì?"})
     provider: Optional[str] = Field("edge", description="Legacy field; fixed Edge voices are always used")

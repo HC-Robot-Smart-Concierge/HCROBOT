@@ -163,6 +163,8 @@ class SessionMemoryManager:
     """
 
     IDLE_TIMEOUT_SECONDS = 1800  # 30 phút không tương tác mới tự động xóa bộ nhớ phiên (tránh mất xác thực khi dùng menu lâu)
+    LLM_CONTEXT_MAX_TURNS = 20  # Giới hạn ngữ cảnh gửi cho LLM (10 cặp hỏi-đáp gần nhất)
+    FULL_HISTORY_MAX_TURNS = 500  # Trần an toàn cho toàn bộ lịch sử phiên lưu xuống DB
 
     def __init__(self):
         # Cache dạng Dict: { session_id: { "chat_history": [...], "room_number": "502", "pending_intent": {...}, "last_active": 1789231 } }
@@ -188,6 +190,8 @@ class SessionMemoryManager:
         if session_id not in self._sessions:
             self._sessions[session_id] = {
                 "chat_history": [],
+                "full_chat_history": [],
+                "persisted_turn_count": 0,
                 "room_number": None,
                 "authenticated_room": None,
                 "room_verified_version": None,
@@ -223,12 +227,20 @@ class SessionMemoryManager:
     def add_turn(self, session_id: str, role: str, content: str, language: str = "vi-VN", intent_action: Optional[str] = None):
         """Thêm 1 lượt nói (user/assistant) vào lịch sử phiên trong RAM."""
         session = self.get_session(session_id)
-        session["chat_history"].append({
+        turn = {
             "role": role,
             "content": content,
             "language": language,
             "intent_action": intent_action,
-        })
+        }
+        session["chat_history"].append(turn)
+        full_history = session.setdefault("full_chat_history", [])
+        full_history.append(turn)
+        if len(full_history) > self.FULL_HISTORY_MAX_TURNS:
+            overflow = len(full_history) - self.FULL_HISTORY_MAX_TURNS
+            session["full_chat_history"] = full_history[overflow:]
+            session["persisted_turn_count"] = max(0, session.get("persisted_turn_count", 0) - overflow)
+
         log_ai_dialog_turn(
             session_id=session_id,
             role=role,
@@ -238,9 +250,16 @@ class SessionMemoryManager:
             intent_action=intent_action,
         )
 
-        # Giữ tối đa 20 lượt nói gần nhất (10 cặp câu hỏi-đáp)
-        if len(session["chat_history"]) > 20:
-            session["chat_history"] = session["chat_history"][-20:]
+        # Giữ tối đa 20 lượt nói gần nhất (10 cặp câu hỏi-đáp) cho ngữ cảnh LLM
+        if len(session["chat_history"]) > self.LLM_CONTEXT_MAX_TURNS:
+            session["chat_history"] = session["chat_history"][-self.LLM_CONTEXT_MAX_TURNS:]
+
+    def get_full_history(self, session_id: str = "default_session") -> List[Dict[str, Any]]:
+        """Lấy toàn bộ lịch sử hội thoại chưa cắt bớt để lưu trữ vào CSDL."""
+        session = self._sessions.get(session_id)
+        if not session:
+            return []
+        return session.get("full_chat_history") or session.get("chat_history", [])
 
     async def flush_session_to_db(self, db, session_id: str) -> bool:
         """
@@ -252,8 +271,8 @@ class SessionMemoryManager:
             logger.info(f"[SessionMemory DB Flush] No active RAM session for '{session_id}', skipping flush.")
             return False
 
-        chat_history = session.get("chat_history", [])
-        if not chat_history:
+        full_history = session.get("full_chat_history") or session.get("chat_history", [])
+        if not full_history:
             logger.info(f"[SessionMemory DB Flush] Session '{session_id}' has empty chat history, skipping flush.")
             return False
 
@@ -282,27 +301,38 @@ class SessionMemoryManager:
                     db_session.guest_name = guest_name
                 db_session.is_active = False
 
-            # Lấy danh sách tin nhắn hiện có của session để tránh trùng lặp
-            existing_res = await db.execute(select(ChatMessage.text, ChatMessage.sender).where(ChatMessage.session_id == session_id))
-            existing_pairs = set(existing_res.all())
+            persisted_count = max(0, int(session.get("persisted_turn_count", 0)))
+            if persisted_count == 0:
+                existing_res = await db.execute(
+                    select(ChatMessage.text, ChatMessage.sender)
+                    .where(ChatMessage.session_id == session_id)
+                    .order_by(ChatMessage.id.asc())
+                )
+                existing_rows = list(existing_res.all())
+                if existing_rows:
+                    matched_prefix = 0
+                    for idx, (db_text, db_sender) in enumerate(existing_rows):
+                        if idx >= len(full_history):
+                            break
+                        item = full_history[idx]
+                        if item.get("content", "") == db_text and item.get("role", "user") == db_sender:
+                            matched_prefix = idx + 1
+                        else:
+                            break
+                    persisted_count = matched_prefix
 
-            new_db_messages = []
-            for item in chat_history:
-                role = item.get("role", "user")
-                content = item.get("content", "")
-                lang = item.get("language", "vi-VN")
-                intent = item.get("intent_action")
-
-                if (content, role) not in existing_pairs:
-                    new_db_messages.append(
-                        ChatMessage(
-                            session_id=session_id,
-                            sender=role,
-                            text=content,
-                            language=lang,
-                            intent_action=intent,
-                        )
-                    )
+            pending_turns = full_history[persisted_count:]
+            new_db_messages = [
+                ChatMessage(
+                    session_id=session_id,
+                    sender=item.get("role", "user"),
+                    text=item.get("content", ""),
+                    language=item.get("language", "vi-VN"),
+                    intent_action=item.get("intent_action"),
+                )
+                for item in pending_turns
+                if (item.get("content") or "").strip()
+            ]
 
             if new_db_messages:
                 db.add_all(new_db_messages)
@@ -312,6 +342,7 @@ class SessionMemoryManager:
                 await db.commit()
                 logger.info(f"[SessionMemory DB Flush] All messages for session '{session_id}' were already synced.")
 
+            session["persisted_turn_count"] = len(full_history)
             return True
         except Exception as e:
             logger.error(f"[SessionMemory DB Flush Error] Failed to persist session '{session_id}': {e}")

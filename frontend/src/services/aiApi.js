@@ -7,6 +7,67 @@ import { getAuthHeaders } from './authApi';
 
 const API_BASE_URL = '/api/v1/ai';
 
+const pendingSessionTurnQueues = new Map();
+
+const waitForPendingSessionTurns = async (sessionId, maxWaitMs = 2000) => {
+  const sid = sessionId || 'default_session';
+  const pending = pendingSessionTurnQueues.get(sid);
+  if (!pending) return;
+  if (!maxWaitMs) {
+    await pending.catch(() => { });
+    return;
+  }
+  await Promise.race([
+    pending.catch(() => { }),
+    new Promise((resolve) => setTimeout(resolve, maxWaitMs)),
+  ]);
+};
+
+export const recordSessionTurns = (sessionId = 'default_session', turns = []) => {
+  const sid = sessionId || 'default_session';
+  const normalized = (Array.isArray(turns) ? turns : [])
+    .map((item) => ({
+      role: item?.role === 'user' ? 'user' : 'assistant',
+      content: String(item?.content || '').trim(),
+      language: item?.language || 'vi-VN',
+      intent_action: item?.intent_action || null,
+    }))
+    .filter((item) => item.content.length > 0);
+  if (normalized.length === 0) {
+    return Promise.resolve({ success: true, added: 0, session_id: sid });
+  }
+
+  const prev = pendingSessionTurnQueues.get(sid) || Promise.resolve();
+  const task = prev
+    .catch(() => { })
+    .then(async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/session/turn`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            session_id: sid,
+            turns: normalized,
+          }),
+        });
+        if (!response.ok) return { success: false, status: response.status };
+        return await response.json();
+      } catch (error) {
+        return { success: false, error: error?.message || String(error) };
+      }
+    });
+
+  const tracked = task.finally(() => {
+    if (pendingSessionTurnQueues.get(sid) === tracked) {
+      pendingSessionTurnQueues.delete(sid);
+    }
+  });
+  pendingSessionTurnQueues.set(sid, tracked);
+  return tracked;
+};
+
 export async function checkGuestInput(prompt, sessionId, preferredLanguage, signal) {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -169,6 +230,7 @@ export const sendChatPrompt = async (
   }
 
   try {
+    await waitForPendingSessionTurns(sessionId, 300);
     const response = await fetch(`${API_BASE_URL}/chat`, {
       method: 'POST',
       headers: {
@@ -258,6 +320,7 @@ export const extractIntent = async (userSpeech, sessionId = 'default_session', r
 
 export const resetSession = async (sessionId = 'default_session') => {
   try {
+    await waitForPendingSessionTurns(sessionId, 2000);
     const response = await fetch(`${API_BASE_URL}/session/reset`, {
       method: 'POST',
       headers: {
@@ -275,6 +338,7 @@ export const resetSession = async (sessionId = 'default_session') => {
 
 export const flushSession = async (sessionId = 'default_session') => {
   try {
+    await waitForPendingSessionTurns(sessionId, 2000);
     const response = await fetch(`${API_BASE_URL}/session/flush`, {
       method: 'POST',
       headers: {

@@ -4,6 +4,7 @@ import { disableParallel, enableParallel, eventBranch, setBatteryBranch, setBatt
 import { endlessRouteError, parallelError, parallelOf, runsForever } from '../../../../utils/workflowLanes';
 import { executionConfig } from '../../../../utils/workflowExecution';
 import { useLanguage } from '../../../../context/LanguageContext';
+import { useAppDialog } from '../../../../context/AppDialogContext';
 import { createChargerStep, createStep } from './canvas/NodePalette';
 
 function Switch({ label, hint, checked, disabled, onChange }) {
@@ -18,31 +19,32 @@ function Switch({ label, hint, checked, disabled, onChange }) {
 export function DriveAndAdsPanel({ workflow, onWorkflowChange, onSelect = () => {} }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
+  const askDialog = useAppDialog();
   const steps = workflow.steps || [];
   const parallel = parallelOf(workflow);
   const config = executionConfig(workflow.execution_config);
   const routeSteps = steps.filter((step) => step.type === 'FOLLOW_ROUTE');
   if (config.execution_mode !== 'ROBOT') return null;
 
-  const toggleAds = (on) => {
-    if (!on && !window.confirm(vi
+  const toggleAds = async (on) => {
+    if (!on && !(await askDialog(vi
       ? 'Tắt quảng cáo sẽ xóa các bước của Làn Màn hình và Nhánh gặp khách. Tiếp tục?'
-      : 'Turning off ads will remove steps in the Screen lane and Guest branch. Continue?')) return;
+      : 'Turning off ads will remove steps in the Screen lane and Guest branch. Continue?', { tone: 'warning' }))) return;
     onWorkflowChange(on ? enableParallel(workflow, createStep, { guest: false }) : disableParallel(workflow));
     onSelect(null);
   };
-  const toggleGuest = (on) => {
-    if (!on && !window.confirm(vi
+  const toggleGuest = async (on) => {
+    if (!on && !(await askDialog(vi
       ? 'Tắt nói chuyện sẽ xóa các bước của Nhánh gặp khách. Tiếp tục?'
-      : 'Turning off guest conversation will remove steps in the Guest branch. Continue?')) return;
+      : 'Turning off guest conversation will remove steps in the Guest branch. Continue?', { tone: 'warning' }))) return;
     onWorkflowChange(setGuestBranch(workflow, on, createStep));
     onSelect(null);
   };
   const battery = eventBranch(workflow, 'LOW_BATTERY');
-  const toggleBattery = (on) => {
-    if (!on && !window.confirm(vi
+  const toggleBattery = async (on) => {
+    if (!on && !(await askDialog(vi
       ? 'Tắt sẽ xóa các bước của Nhánh pin yếu. Tiếp tục?'
-      : 'Turning this off will remove steps in the Low-battery branch. Continue?')) return;
+      : 'Turning this off will remove steps in the Low-battery branch. Continue?', { tone: 'warning' }))) return;
     onWorkflowChange(setBatteryBranch(workflow, on, createChargerStep()));
     onSelect(null);
   };

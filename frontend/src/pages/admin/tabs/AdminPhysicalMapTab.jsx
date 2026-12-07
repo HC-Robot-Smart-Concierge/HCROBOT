@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import {
   ROS_TOPICS,
   ROS_MSG_TYPES,
@@ -230,6 +231,7 @@ const mapPointerPosition = (event, canvas, rotationRadians) => {
 export const AdminPhysicalMapTab = ({ currentUser }) => {
   const { t, language } = useLanguage();
   const vi = language === 'VI';
+  const askDialog = useAppDialog();
   const { data: currentWorkflows } = useCurrentWorkflows({ includeRoute: true });
   const runningRobot = currentWorkflows?.robot;
   const activeRoute = runningRobot?.route;
@@ -614,12 +616,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setHasUnsavedZones(false);
   };
 
-  const handleSelectMap = (mapId) => {
+  const handleSelectMap = async (mapId) => {
     followRunningMapOnOpen.current = false;
     if (mapId === mapConfig.mapId) return;
     if (
       (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft) &&
-      !window.confirm('Điểm mốc / vùng của map hiện tại chưa lưu. Vẫn chuyển map và bỏ thay đổi?')
+      !(await askDialog(vi ? 'Điểm mốc / vùng của map hiện tại chưa lưu. Vẫn chuyển map và bỏ thay đổi?' : 'Unsaved waypoints/zones on the current map will be discarded. Switch map anyway?', { tone: 'warning' }))
     ) {
       return;
     }
@@ -644,7 +646,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const unsaved = viewingMap && (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft);
     const warning = unsaved ? '\n\nCác thay đổi chưa lưu trên bản đồ này sẽ bị bỏ.' : '';
     const scope = version ? 'trên máy này và trên Supabase' : 'trên máy này';
-    if (!window.confirm(`Xóa bản đồ "${name}" ${scope}?${warning}`)) return;
+    if (!(await askDialog(`Xóa bản đồ "${name}" ${scope}?${warning}`, { tone: 'delete' }))) return;
 
     setDeletingMapId(mapId);
     try {
@@ -1076,7 +1078,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     if (isStartingNav2) return;
     if (
       ['MAPPING', 'EXPLORING'].includes(nav2Runtime.mode) &&
-      !window.confirm('Đang quét map. Bật Navigation sẽ dừng phiên quét (map chưa lưu sẽ mất). Tiếp tục?')
+      !(await askDialog('Đang quét map. Bật Navigation sẽ dừng phiên quét (map chưa lưu sẽ mất). Tiếp tục?', { tone: 'warning' }))
     ) {
       return;
     }
@@ -1119,7 +1121,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Vi pham luat vung cam dung/cam vao <-> endpoint: hop thoai (de admin khong bo lo) + dong trang thai
   const rejectZoneRule = (message) => {
     setNavStatus(`⛔ ${message}`);
-    window.alert(message);
+    void askDialog(message, { tone: 'notice' });
   };
 
   const handleAddEndpoint = (type = 'PARK', customCoords = null, name = null) => {
@@ -1163,7 +1165,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setSelectedZone(null);
   };
 
-  const handleNavigateToEndpoint = (ep) => {
+  const handleNavigateToEndpoint = async (ep) => {
     if (!ep) return;
     const request = { id: ep.id, time: performance.now() };
     if (isRepeatedEndpointRequest(endpointRequestRef.current, request)) return;
@@ -1176,7 +1178,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       setNavStatus(`Tọa độ của endpoint “${ep.name}” không hợp lệ.`);
       return;
     }
-    if (!handleSendGoal(x, y, yaw)) return;
+    if (!(await handleSendGoal(x, y, yaw))) return;
     setNavigatingEndpointId(ep.id);
     setNavStatus(`Đang điều hướng tới “${ep.name}” (${x.toFixed(2)}, ${y.toFixed(2)})…`);
   };
@@ -2935,7 +2937,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Every endpoint uses map-frame localization and Nav2's live obstacle costmap.
   // Tra ve true neu da gui goal toi Nav2.
-  const handleSendGoal = (gx, gy, gyaw = 0.0) => {
+  const handleSendGoal = async (gx, gy, gyaw = 0.0) => {
     try {
       // KEEP_OUT: Nav2 da coi la vat can (mask), nhung bao ro ten vung. NO_STOP: chi duoc di
       // ngang qua => khong nhan dich ben trong (Nav2 khong co khai niem "cam dung").
@@ -2958,10 +2960,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       const clearance = obstacleClearanceAt(navigationRef.current.costmap, gx, gy, TURN_CLEARANCE_M);
       if (clearance < TURN_CLEARANCE_M) {
         const cm = Math.round(clearance * 100);
-        const go = window.confirm(
+        const go = await askDialog(
           `Endpoint chỉ cách tường/vật cản khoảng ${cm} cm (cần ≥ ${Math.round(TURN_CLEARANCE_M * 100)} cm để quay đầu).\n\n`
           + 'Xe vẫn tới được, nhưng tới nơi có thể KHÔNG quay đầu được vì Pi chặn xoay khi hông sát vật '
-          + '=> dễ kẹt khi đi endpoint tiếp theo.\n\nVẫn đi tới endpoint này?'
+          + '=> dễ kẹt khi đi endpoint tiếp theo.\n\nVẫn đi tới endpoint này?',
+          { tone: 'warning' },
         );
         if (!go) {
           throw new Error(`Đã huỷ: endpoint quá sát vật cản (${cm} cm). Dời endpoint ra cách tường ≥ 25 cm (vòng tròn vàng trên map).`);

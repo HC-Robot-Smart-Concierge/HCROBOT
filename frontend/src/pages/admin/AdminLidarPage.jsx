@@ -1,6 +1,7 @@
 import { RobotManualControls } from '../../components/admin/RobotManualControls';
 import { DEFAULT_SLAM_SPEED, clampTeleopSpeed, getSlamTeleopMotion } from '../../utils/slamTeleop';
 import { useRobotControlText } from '../../context/RobotControlLanguage';
+import { useAppDialog } from '../../context/AppDialogContext';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { AdminCameraTab } from './tabs/AdminCameraTab';
 import './robot-control.css';
@@ -99,6 +100,7 @@ const formatDuration = (minutes, rc) => {
 
 export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const rc = useRobotControlText();
+  const askDialog = useAppDialog();
   const [activeView, setActiveView] = useState(initialView);
   const [emergencyStopVersion, setEmergencyStopVersion] = useState(0);
   const [hardwareInfo, setHardwareInfo] = useState(null);
@@ -667,7 +669,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
   // Reset SLAM grid map (xóa sạch bản đồ trên Foxglove & SLAM Toolbox).
   const handleResetGridMap = async () => {
-    if (!window.confirm(rc("Clear the current SLAM map and return the robot to (0, 0) to start a new scan?"))) {
+    if (!(await askDialog(rc("Clear the current SLAM map and return the robot to (0, 0) to start a new scan?"), { tone: 'warning' }))) {
       return;
     }
 
@@ -929,7 +931,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     const prompt = cloudVersion
       ? `Xóa bản đồ "${mapName}" trên Supabase và các bản lưu cục bộ hiển thị trong danh sách này?`
       : rc("Delete map file \"{0}\"?", [mapName]);
-    if (!window.confirm(prompt)) return;
+    if (!(await askDialog(prompt, { tone: 'delete' }))) return;
     setDeletingSavedMap(mapName);
     setSavedMapsAction(null);
     try {
@@ -1317,7 +1319,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   };
 
   const handleDeleteWorkflow = async (wid) => {
-    if (!window.confirm(rc("Delete workflow \"{0}\"?", [wid]))) return;
+    if (!(await askDialog(rc("Delete workflow \"{0}\"?", [wid]), { tone: 'delete' }))) return;
     try {
       await fetch(`http://${PI5_IP}:8000/api/v1/workflow/${wid}`, { method: 'DELETE'});
       await loadWorkflows();

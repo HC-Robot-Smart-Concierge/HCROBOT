@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAppDialog } from '../../../../context/AppDialogContext';
 import {
   Bot,
   Volume2,
@@ -22,6 +23,7 @@ import {
 } from '../../../../services/aiApi';
 
 export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} }) => {
+  const askDialog = useAppDialog();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -115,11 +117,12 @@ export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} 
 
   const handleReset = async () => {
     if (
-      !window.confirm(
+      !(await askDialog(
         isEN
           ? 'Are you sure you want to restore default AI Persona settings?'
-          : 'Ông chủ có chắc chắn muốn khôi phục cấu hình Persona mặc định?'
-      )
+          : 'Ông chủ có chắc chắn muốn khôi phục cấu hình Persona mặc định?',
+        { tone: 'warning' },
+      ))
     ) {
       return;
     }

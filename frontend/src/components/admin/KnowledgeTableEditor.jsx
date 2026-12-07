@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useAppDialog } from '../../context/AppDialogContext';
 import {
   Table as TableIcon,
   Plus,
@@ -33,6 +34,7 @@ export const KnowledgeTableEditor = ({
   lockedColumns = null,
   readOnly = false,
 }) => {
+  const askDialog = useAppDialog();
   const fixedTemplate = lockedColumns !== null;
   // Extract all existing markdown tables from raw text
   const extractedTables = useMemo(() => extractMarkdownTables(markdown), [markdown]);
@@ -194,13 +196,13 @@ export const KnowledgeTableEditor = ({
   };
 
   // Delete column
-  const handleDeleteColumn = (colIdx) => {
+  const handleDeleteColumn = async (colIdx) => {
     if (!currentTable || currentTable.headers.length <= 1) return;
     const colName = currentTable.headers[colIdx];
     const confirmMsg = isEN
       ? `Delete column "${colName}" and all its cell data?`
       : `Xoá cột "${colName}" cùng toàn bộ dữ liệu của cột này?`;
-    if (!window.confirm(confirmMsg)) return;
+    if (!(await askDialog(confirmMsg, { tone: 'delete' }))) return;
 
     const newHeaders = currentTable.headers.filter((_, idx) => idx !== colIdx);
     const newRows = currentTable.rows.map((row) => row.filter((_, idx) => idx !== colIdx));
@@ -248,7 +250,7 @@ export const KnowledgeTableEditor = ({
         const { headers, rows } = parseCSVToTable(text);
 
         if (!headers.length) {
-          alert(isEN ? 'CSV file has no data headers.' : 'File CSV không có dữ liệu tiêu đề cột.');
+          void askDialog(isEN ? 'CSV file has no data headers.' : 'File CSV không có dữ liệu tiêu đề cột.', { tone: 'notice' });
           return;
         }
 
@@ -267,7 +269,7 @@ export const KnowledgeTableEditor = ({
           onChange(updatedMarkdown);
         }
       } catch (err) {
-        alert(isEN ? `Error parsing CSV: ${err.message}` : `Lỗi đọc file CSV: ${err.message}`);
+        void askDialog(isEN ? `Error parsing CSV: ${err.message}` : `Lỗi đọc file CSV: ${err.message}`, { tone: 'notice' });
       }
     };
     reader.readAsText(file, 'utf-8');

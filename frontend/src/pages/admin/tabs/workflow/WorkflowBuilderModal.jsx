@@ -16,6 +16,7 @@ import { linkFields, setLink } from '../../../../utils/workflowLinks';
 import { parallelOf } from '../../../../utils/workflowLanes';
 import { liveStepsForWorkflow } from '../../../../utils/workflowLiveStatus';
 import { useLanguage } from '../../../../context/LanguageContext';
+import { useAppDialog } from '../../../../context/AppDialogContext';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 
 const TABS = [
@@ -73,6 +74,7 @@ export const WorkflowBuilderModal = ({
   const rc = useRobotControlText();
   const { language } = useLanguage();
   const vi = language === 'VI';
+  const askDialog = useAppDialog();
   const [selectedId, setSelectedId] = useState(null);
   const [panel, setPanel] = useState('steps');
   const steps = workflow?.steps || [];
@@ -118,11 +120,11 @@ export const WorkflowBuilderModal = ({
           <div className="flex items-center gap-2">
             {guestEditor && <span className="max-w-52 truncate text-xs font-semibold" title={workflow.name}>{workflow.name}</span>}
             {guestEditor?.languagePicker}
-            {!viewOnly && onSelectWorkflow && <select aria-label={vi ? 'Chọn workflow để cấu hình' : 'Select workflow to configure'} value={workflow.id || ''} onChange={(e) => {
+            {!viewOnly && onSelectWorkflow && <select aria-label={vi ? 'Chọn workflow để cấu hình' : 'Select workflow to configure'} value={workflow.id || ''} onChange={async (e) => {
               const id = e.target.value;
               if (id === workflow.id) return;
               const original = workflows.find((item) => item.id === workflow.id);
-              if (JSON.stringify(original) !== JSON.stringify(workflow) && !window.confirm(vi ? 'Chuyển workflow sẽ bỏ thay đổi chưa lưu. Tiếp tục?' : 'Switching workflows will discard unsaved changes. Continue?')) return;
+              if (JSON.stringify(original) !== JSON.stringify(workflow) && !(await askDialog(vi ? 'Chuyển workflow sẽ bỏ thay đổi chưa lưu. Tiếp tục?' : 'Switching workflows will discard unsaved changes. Continue?', { tone: 'warning' }))) return;
               onSelectWorkflow(id);
             }} className="bg-white/60 border border-stone-300 rounded-lg px-2 py-1.5 text-xs max-w-[240px]">
               {!workflows.some((item) => item.id === workflow.id) && <option value={workflow.id || ''}>{workflow.name || (vi ? 'Workflow mới' : 'New workflow')}</option>}

@@ -10,6 +10,7 @@ import { useTemporaryNotification } from '../../../hooks/useTemporaryNotificatio
 import { useSystemSettings } from '../../../context/SystemSettingsContext';
 import { formatSystemDateTime } from '../../../utils/systemTimezone';
 import React, { useState, useEffect, useCallback } from 'react';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import {
   Bot,
   BatteryCharging,
@@ -106,6 +107,7 @@ export const AdminRobotManagementTab = ({
   initialView = 'profile',
   onSwitchSubTab,
 }) => {
+  const askDialog = useAppDialog();
   const { language } = useLanguage();
   const { timezone: systemTimezone } = useSystemSettings();
   const isEN = language === 'EN';
@@ -390,7 +392,7 @@ export const AdminRobotManagementTab = ({
   };
 
   const handleDeleteMaint = async (item) => {
-    if (!window.confirm(isEN ? `Delete maintenance "${item.title}"?` : `Xóa lịch bảo trì "${item.title}"?`)) return;
+    if (!(await askDialog(isEN ? `Delete maintenance "${item.title}"?` : `Xóa lịch bảo trì "${item.title}"?`, { tone: 'delete' }))) return;
     try {
       await deleteRobotMaintenance(item.id);
       showToast(isEN ? 'Maintenance schedule deleted.' : 'Đã xóa lịch bảo trì.');

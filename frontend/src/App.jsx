@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { SystemSettingsProvider } from './context/SystemSettingsContext';
+import { AppDialogProvider } from './context/AppDialogContext';
 import { AppRoutes } from './routes/AppRoutes';
 
 export function App() {
@@ -11,7 +12,9 @@ export function App() {
       <SystemSettingsProvider>
         <AuthProvider>
           <NotificationProvider>
-            <AppRoutes />
+            <AppDialogProvider>
+              <AppRoutes />
+            </AppDialogProvider>
           </NotificationProvider>
         </AuthProvider>
       </SystemSettingsProvider>

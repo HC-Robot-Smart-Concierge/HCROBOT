@@ -28,6 +28,7 @@ import { buildGuestJourneys, guestScenarioCopy } from './workflow/simulatorGuest
 import { GuestScenarioEditor } from './workflow/GuestScenarioEditor';
 
 import { useLanguage } from '../../../context/LanguageContext';
+import { useAppDialog } from '../../../context/AppDialogContext';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { executionError, executionSummary, isLegacyWorkflowTemplate, workflowName, workflowStepLabel } from '../../../utils/workflowExecution';
 import { repairLinks } from '../../../utils/workflowGraph';
@@ -59,6 +60,7 @@ export const AdminWorkflowTab = () => {
   const rc = useRobotControlText();
   const { language } = useLanguage();
   const vi = language === 'VI';
+  const askDialog = useAppDialog();
   const [guestCopies, setGuestCopies] = useState(null);
   const guestScenarios = useMemo(() => buildGuestJourneys(language, guestCopies || {}), [language, guestCopies]);
   const [editingGuest, setEditingGuest] = useState(null);
@@ -161,7 +163,7 @@ export const AdminWorkflowTab = () => {
 
   const handleDeleteWorkflow = async (id, name) => {
     if (workflowIsRunning(currentWorkflows.data, id)) return;
-    if (!window.confirm(vi ? `Xác nhận xóa kịch bản "${name}"?` : `Confirm deleting workflow "${name}"?`)) return;
+    if (!(await askDialog(vi ? `Xác nhận xóa kịch bản "${name}"?` : `Confirm deleting workflow "${name}"?`, { tone: 'delete' }))) return;
     try {
       setIsLoading(true);
       await deleteWorkflow(id);

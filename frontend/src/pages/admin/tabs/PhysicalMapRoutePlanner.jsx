@@ -8,12 +8,14 @@ import { PhysicalMapBatterySimulator } from './PhysicalMapBatterySimulator';
 import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 import { displayStepTitle } from './workflow/workflowConstants';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useAppDialog } from '../../../context/AppDialogContext';
 
 export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
   selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
   workflowRunning = false, initialWorkflows = [] }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
+  const askDialog = useAppDialog();
   const [allRoutes, setAllRoutes] = useState([]);
   const routes = allRoutes.filter((item) => item.execution_config.route.map_id === mapId);
   const [workflows, setWorkflows] = useState(() => physicalWorkflowLibrary(initialWorkflows));
@@ -118,8 +120,8 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     return () => { current = false; activeMap.current = null; };
   }, [mapId]);
 
-  const selectStep = (wf, stepId) => {
-    if (draft && points.length && !window.confirm('Đổi bước cần cấu hình? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.')) return;
+  const selectStep = async (wf, stepId) => {
+    if (draft && points.length && !(await askDialog(vi ? 'Đổi bước cần cấu hình? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Switch route step? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
     setEditedRepeatCount(null); setEditedForever(null);
     if (!wf) {
       onBindingChange?.({ workflowId: '', stepId: '', expectedRouteId: null });
@@ -216,7 +218,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!draft.id || !window.confirm(`Xóa tuyến “${draft.name}” khỏi thư viện?`)) return;
+    if (!draft.id || !(await askDialog(vi ? `Xóa tuyến “${draft.name}” khỏi thư viện?` : `Delete route "${draft.name}" from the library?`, { tone: 'delete' }))) return;
     setBusy(true);
     try {
       await deleteWorkflow(draft.id);
@@ -259,15 +261,16 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     </div>
     {showRouteSetup && <>
       <div className="flex gap-2">
-        <select aria-label={vi ? 'Tuyến đã lưu' : 'Saved routes'} value={draft?.id || ''} disabled={busy} onChange={(e) => {
-          if (draft && !window.confirm(vi ? 'Mở tuyến khác? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Open another route? Unsaved changes will be discarded.')) return;
-          onDraftChange(e.target.value ? JSON.parse(JSON.stringify(routes.find((wf) => wf.id === e.target.value))) : null); setMessage('');
+        <select aria-label={vi ? 'Tuyến đã lưu' : 'Saved routes'} value={draft?.id || ''} disabled={busy} onChange={async (e) => {
+          const nextId = e.target.value;
+          if (draft && !(await askDialog(vi ? 'Mở tuyến khác? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Open another route? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
+          onDraftChange(nextId ? JSON.parse(JSON.stringify(routes.find((wf) => wf.id === nextId))) : null); setMessage('');
         }} className="min-w-0 flex-1 rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
           <option value="">{vi ? `Chọn tuyến đã lưu (${routes.length})` : `Select saved route (${routes.length})`}</option>
           {routes.map((wf) => <option value={wf.id} key={wf.id}>{wf.name}</option>)}
         </select>
-        <button type="button" disabled={busy} onClick={() => {
-          if (draft && !window.confirm(vi ? 'Tạo tuyến mới? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Create a new route? Unsaved changes will be discarded.')) return;
+        <button type="button" disabled={busy} onClick={async () => {
+          if (draft && !(await askDialog(vi ? 'Tạo tuyến mới? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Create a new route? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
           onDraftChange(newMapRoute(mapId)); setMessage('');
         }} className="flex items-center gap-1 px-3 py-2 rounded-lg bg-[#262626] text-[#F2EFE9] hover:bg-[#333333] font-bold cursor-pointer"><Plus className="w-3 h-3" />{vi ? 'Tạo tuyến' : 'New route'}</button>
       </div>

@@ -39,12 +39,8 @@ import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { isFeedbackWorkflowStep } from '../../utils/workflowFeedback';
 import { useParallelWorkflowRun } from '../../hooks/useParallelWorkflowRun';
 import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
-<<<<<<< HEAD
-import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, resolveNextStepIndex, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
-=======
 import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
 import { findDueScreenWorkflow } from '../../utils/workflowExecution';
->>>>>>> d62e3fb51cc8a67d1fb4c824645c60a8c489bf70
 import { usePiGuestFace } from '../../hooks/usePiGuestFace';
 import { RUN_STALE_MS, adPlaylist, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId, resolveGuestTalkIntent } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
@@ -223,7 +219,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [language, setLanguage] = useState('Tiếng Việt');
   const languageRef = useRef('Tiếng Việt');
   const workflowTalkRef = useRef(null);
-  const greetingTalkRef = useRef(null);
   const followUpSessionRef = useRef(null);
   const workflowFarewellRef = useRef(false);
   useEffect(() => {
@@ -1068,10 +1063,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     endGuestSession({ releaseMicrophone });
   };
   const beginWorkflowTalk = async (step) => {
-    const requested = greetingTalkRef.current;
-    greetingTalkRef.current = null;
-    const listenImmediately = requested?.workflowId === activeWorkflow?.id
-      && requested?.stepId === step.step_id && requested?.stepRun === stepRun;
     const params = step.params || {};
     let voiceLanguage = workflowSpeechLanguage(null, languageRef.current);
     const sourceLanguage = workflowSpeechLanguage(null, params.language);
@@ -1084,15 +1075,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (workflowTalkRef.current !== talk || !talk.opening || workflowFarewellRef.current) return;
       talk.opening = false;
       lastInteractionTimeRef.current = Date.now();
-      handleStartTalkRef.current?.({ silent: !listenImmediately, keepIdleTimer: true });
+      handleStartTalkRef.current?.({ silent: true, keepIdleTimer: true });
     };
     lastInteractionTimeRef.current = Date.now();
     setStandbySource(null);
     setCurrentState('RT-02');
-    if (listenImmediately) {
-      openMic();
-      return;
-    }
     if (customPrompt?.trim() && voiceLanguage !== sourceLanguage) {
       const translated = await quickTranslateText({
         text: customPrompt,
@@ -1360,17 +1347,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setGuestPresent(false);
   };
   const isWorkflowGuestTalking = parallelRun.isTalking || isKioskWorkflowTalking;
-  const nextGreetingStep = activeStep?.type === 'GREET'
-    && (isKioskWorkflow || (parallelRun.phase === 'GUEST_HOLD' && parallelRun.lane === 'guest'))
-    ? activeWorkflow.steps[resolveNextStepIndex(activeWorkflow.steps, currentStepIndex)]
-    : null;
-  const canSpeakDuringGreeting = nextGreetingStep?.type === 'COMMUNICATE'
-    && !guestRequestPhase(activeWorkflow.id, nextGreetingStep);
-  const speakDuringGreeting = () => {
-    if (!canSpeakDuringGreeting || batteryScreenRef.current || greetingTalkRef.current?.stepRun === stepRun + 1) return;
-    greetingTalkRef.current = { workflowId: activeWorkflow.id, stepId: nextGreetingStep.step_id, stepRun: stepRun + 1 };
-    nextStep();
-  };
   isWorkflowGuestTalkingRef.current = isWorkflowGuestTalking;
   const isChatBlockedByWorkflow = shouldBlockChatForWorkflow({
     isWorkflowRunning,
@@ -1836,10 +1812,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   };
 
   const handleStopSpeaking = () => {
-    if (canSpeakDuringGreeting) {
-      speakDuringGreeting();
-      return;
-    }
     if (isAdGuestGreeting) {
       nextStep();
       return;
@@ -2246,10 +2218,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // 1. Khi kích hoạt lắng nghe (Bấm nút hoặc Tự động rảnh tay)
   const handleStartTalk = (options = {}) => {
     if (batteryScreenRef.current) return;
-    if (canSpeakDuringGreeting && !options?.silent) {
-      speakDuringGreeting();
-      return;
-    }
     if (isChatBlockedByWorkflowRef.current || waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || (phoneCameraTest && !isWorkflowRunning)) return;
     const isSilent = Boolean(options?.silent);
     const talk = workflowTalkRef.current;
@@ -4664,12 +4632,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         <button type="button" className="fixed bottom-4 left-1/2 z-[65] -translate-x-1/2 rounded-full bg-stone-950 px-4 py-2 text-sm font-semibold text-white"
           onClick={() => { prime?.(); setGreetingAttempt((attempt) => attempt + 1); }}>
           Bật âm thanh để nghe lời chào
-        </button>
-      )}
-      {(canSpeakDuringGreeting || (isWorkflowGuestTalking && workflowTalkRef.current?.opening)) && (
-        <button type="button" className="absolute left-1/2 top-4 z-[65] -translate-x-1/2 rounded-full bg-stone-950 px-4 py-2 text-sm font-semibold text-white"
-          onClick={canSpeakDuringGreeting ? speakDuringGreeting : () => handleStartTalk()}>
-          {language === 'English' ? 'Speak now' : 'Nói ngay'}
         </button>
       )}
 

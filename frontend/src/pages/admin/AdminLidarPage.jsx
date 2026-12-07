@@ -166,9 +166,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [isExploreModalOpen, setIsExploreModalOpen] = useState(false);
   // The explorer can exit after completion or a safety stop.
   const [exploreResult, setExploreResult] = useState(null);
-  const [exploreNeedsReview, setExploreNeedsReview] = useState(false);
+  const [showManualMappingNotice, setShowManualMappingNotice] = useState(false);
   const [saveFromExplore, setSaveFromExplore] = useState(false);
   const exploreResultRef = useRef(null);
+  const stoppingExploreRef = useRef(false);
   const [exploreError, setExploreError] = useState('');
 
   // Workflow Manager
@@ -282,7 +283,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       polling = true;
       try {
         const data = await fetchRos2RuntimeStatus();
-        if (!isMounted) return;
+        if (!isMounted || stoppingExploreRef.current) return;
         const startedAt = exploreStartedAtRef.current;
         const waitingForExplorer = startedAt > 0 && Date.now() - startedAt < EXPLORE_START_GRACE_MS;
         if (data?.mode === 'EXPLORING') {
@@ -294,11 +295,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             setMapMode('MAPPING');
             setIsMapLocked(false);
             const verified = isExploreCoverageVerified(exploreResultRef.current);
-            setExploreNeedsReview(!verified);
+            setShowManualMappingNotice(!verified);
             if (verified) {
               setSaveMapName(defaultMapName());
               setSaveFromExplore(true);
               setIsSaveMapModalOpen(true);
+            } else {
+              setActiveView('slam');
             }
           }
           exploreSeenRef.current = false;
@@ -628,7 +631,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       await waitForRos2Runtime('MAPPING');
       exploreResultRef.current = null;
       setExploreResult(null);
-      setExploreNeedsReview(false);
+      setShowManualMappingNotice(false);
       setMapMode('MAPPING');
       setIsMapLocked(false);
       resumeRosbridgeReconnect(rosClientRef.current);
@@ -761,8 +764,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setTimeout(() => setNavNotification(''), 6500);
       return;
     }
-    setSaveMapName(exploreNeedsReview ? `${defaultMapName()}_nhap` : defaultMapName());
-    setSaveFromExplore(exploreNeedsReview);
+    setShowManualMappingNotice(false);
+    setSaveMapName(defaultMapName());
+    setSaveFromExplore(false);
     setIsSaveMapModalOpen(true);
   };
 
@@ -805,7 +809,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     }
     const trimmedName = pendingCloudMap || saveMapName.trim();
     if (!trimmedName) return;
-    const saveDraftOnly = exploreNeedsReview && !pendingCloudMap;
     setIsSavingMap(true);
     setCloudSaveError('');
     setNavNotification(rc(pendingCloudMap ? 'Uploading map "{0}"…' : 'Saving map "{0}"…', [trimmedName]));
@@ -814,15 +817,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     try {
       const saved = pendingCloudMap
         ? await publishSavedRos2Map(pendingCloudMap)
-        : await saveRos2Map(trimmedName, !saveDraftOnly);
+        : await saveRos2Map(trimmedName);
       const savedMapId = saved.map_name || trimmedName;
-
-      if (saveDraftOnly) {
-        setNavNotification(rc('Saved draft "{0}". Live mapping is still running.', [trimmedName]));
-        setIsSaveMapModalOpen(false);
-        setSaveFromExplore(false);
-        return;
-      }
 
       if (saved.cloud_status !== 'SYNCED') {
         setPendingCloudMap(savedMapId);
@@ -1237,7 +1233,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       });
       exploreResultRef.current = null;
       setExploreResult(null);
-      setExploreNeedsReview(false);
+      setShowManualMappingNotice(false);
       setSaveFromExplore(false);
       setExploredCount(0);
       exploreStartedAtRef.current = Date.now();
@@ -1269,37 +1265,31 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   };
 
   const handleStopExplore = async () => {
-    exploreStartedAtRef.current = 0;
-    setIsExploring(false);
-    publishCmdVel(0, 0);
+    if (stoppingExploreRef.current) return;
+    stoppingExploreRef.current = true;
     try {
+      publishCmdVel(0, 0);
       await stopRos2Explore();
+      await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST', signal: AbortSignal.timeout(4000) })
+        .catch(() => null);
+      exploreStartedAtRef.current = 0;
       exploreSeenRef.current = false;
       const previous = exploreResultRef.current;
       const result = previous?.state === 'INCOMPLETE' ? previous : { state: 'STOPPED' };
       exploreResultRef.current = result;
       setExploreResult(result);
-      setExploreNeedsReview(true);
-      await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST' }).catch(() => null);
-      setNavNotification(rc("Automatic scanning stopped. The robot is stationary. SLAM is still running: you can save the map or keep driving manually."));
-      return true;
+      setIsExploring(false);
+      setMapMode('MAPPING');
+      setIsMapLocked(false);
+      setActiveView('slam');
+      setShowManualMappingNotice(true);
+      setNavNotification('');
     } catch (err) {
       setNavNotification(rc("Could not stop exploration: {0}. Press E-STOP if the robot is still moving!", [err.message]));
-      return false;
-    } finally {
       setTimeout(() => setNavNotification(''), 6000);
+    } finally {
+      stoppingExploreRef.current = false;
     }
-  };
-
-  // Explorer paused (BLOCKED: stuck / frontiers it cannot reach) keeps running, so the
-  // auto "scan finished -> save" dialog never opens. Let the operator keep what was scanned.
-  const handleStopAndSaveExplore = async () => {
-    if (!await handleStopExplore()) return;
-    setMapMode('MAPPING');
-    setIsMapLocked(false);
-    setSaveMapName(`${defaultMapName()}_nhap`);
-    setSaveFromExplore(true);
-    setIsSaveMapModalOpen(true);
   };
 
   // ─── Workflow Manager ────────────────────────────────────────────────
@@ -1872,11 +1862,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       {exploreResult?.state === 'BLOCKED' && (
                         <button
                           type="button"
-                          onClick={handleStopAndSaveExplore}
+                          onClick={handleStopExplore}
                           className="ml-1.5 px-3 py-1 rounded-full border border-[#F2EFE9] hover:bg-[#404040] text-[#F2EFE9] font-bold text-[11px] cursor-pointer transition-colors"
-                          title={rc('Stop scanning and save the map scanned so far')}
                         >
-                          {rc('Stop & save map')}
+                          {rc('Switch to manual mapping')}
                         </button>
                       )}
                       <button
@@ -1889,13 +1878,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       </button>
                     </div>
                   )}
-                  {!isExploring && exploreNeedsReview && mapMode === 'MAPPING' && (
-                    <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%_-_1.5rem)] max-w-md rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 shadow-md">
-                      <p className="font-bold">{rc('Automatic scanning stopped before completion')}</p>
-                      {exploreResult?.state === 'INCOMPLETE' && exploreResult.message && <p className="mt-1">{exploreResult.message}</p>}
-                      <p className="mt-1">{rc('The live map is still available. Use manual driving to scan more.')}</p>
-                      <button type="button" onClick={handleOpenSaveMapModal} className="mt-2 rounded-md border border-amber-400 bg-white px-2.5 py-1 font-semibold hover:bg-amber-100">
-                        {rc('Save draft map')}
+                  {!isExploring && showManualMappingNotice && mapMode === 'MAPPING' && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-start gap-3 w-[calc(100%_-_1.5rem)] max-w-md rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 shadow-md">
+                      <div role="status" className="flex-1">
+                        <p className="font-bold">{rc('Switched to manual mapping')}</p>
+                        {exploreResult?.state === 'INCOMPLETE' && exploreResult.message && <p className="mt-1">{exploreResult.message}</p>}
+                        <p className="mt-1">{rc('The live map is still available. Use manual driving to scan more.')}</p>
+                      </div>
+                      <button type="button" aria-label={rc('Close')} onClick={() => setShowManualMappingNotice(false)} className="rounded px-2 py-1 text-sm leading-none hover:bg-amber-100">
+                        ×
                       </button>
                     </div>
                   )}
@@ -2200,7 +2191,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <div className="flex items-center gap-2">
                 <Save className="w-4 h-4 text-blue-600"/>
                 <h3 className="text-sm font-bold"style={{ color: '#262626'}}>
-                  {rc(exploreNeedsReview && !pendingCloudMap ? 'Save draft map' : 'Save Map to Supabase')}
+                  {rc('Save Map to Supabase')}
                 </h3>
               </div>
               <button
@@ -2213,8 +2204,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
             {/* Mo ra vi robot tu quet xong: bao ket qua truoc khi dat ten */}
             {saveFromExplore && (() => {
-              const result = exploreNeedsReview && exploreResult?.state === 'BLOCKED' ? { state: 'STOPPED' } : exploreResult;
-              const info = describeExploreResult(result);
+              const info = describeExploreResult(exploreResult);
               const tone = info.tone === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 : info.tone === 'warning'
@@ -2225,9 +2215,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <span className="font-bold block mb-0.5">{info.title}</span>
                   {info.detail}
                   <span className="block mt-1 opacity-80">
-                    {rc(exploreNeedsReview
-                      ? 'The live map is still available. Use manual driving to scan more.'
-                      : 'Name the map and save it, or cancel to keep mapping.')}
+                    {rc('Name the map and save it, or cancel to keep mapping.')}
                   </span>
                 </div>
               );
@@ -2251,9 +2239,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <div className="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-800 flex items-center gap-2">
                 <Save className="w-4 h-4 text-emerald-600 shrink-0"/>
                 <span>
-                  {exploreNeedsReview && !pendingCloudMap
-                    ? rc('Save the current scan as a draft and keep mapping.')
-                    : rc('Navigation starts after Supabase confirms the upload.')}
+                  {rc('Navigation starts after Supabase confirms the upload.')}
                 </span>
               </div>
               {cloudSaveError && <p role="alert" className="text-xs text-red-700">{cloudSaveError}</p>}
@@ -2275,8 +2261,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <Save className="w-3.5 h-3.5"/>
                   <span>{rc(pendingCloudMap
                     ? (isSavingMap ? 'Uploading to Supabase…' : 'Retry Supabase upload')
-                    : exploreNeedsReview
-                    ? (isSavingMap ? 'Saving draft map...' : 'Save draft map')
                     : (isSavingMap ? 'Saving & syncing map...' : 'Save to Supabase & Start Navigation'))}</span>
                 </button>
               </div>
@@ -2422,9 +2406,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
             <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-800 flex items-start gap-2">
               <Save className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"/>
-              <span> {rc("No need to name the map first: when the robot finishes scanning (or is stopped), the web app reports the result and opens the")}
-                <strong> {rc("Save map")}</strong> {rc("panel so you can name and save it.")}
-              </span>
+              <span>{rc('When automatic scanning completes, you can name and save the map. If scanning stops early, you can continue driving manually.')}</span>
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#BFBFBD'}}>

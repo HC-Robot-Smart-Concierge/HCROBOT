@@ -16,9 +16,22 @@ export function unconfiguredRouteSteps(workflow, routes = [], mapId) {
     && (mapId || !Object.values(step.params?.route_bindings || {}).some((binding) => binding.route_id)));
 }
 
+export function workflowUsesRoutes(workflow) {
+  return (workflow?.steps || []).some((step) => step.type === 'FOLLOW_ROUTE');
+}
+
+export function workflowUsesVehicle(workflow) {
+  if (!workflow) return false;
+  return workflow.execution_config?.execution_mode === 'ROBOT'
+    || (workflow.steps || []).some((step) => step.type === 'FOLLOW_ROUTE' || (step.type === 'MOVE' && !isChargerMove(step)));
+}
+
+export function physicalWorkflowLibrary(workflows) {
+  return (workflows || []).filter((workflow) => !workflow?.execution_config?.route);
+}
+
 export function workflowRouteTargets(workflows) {
-  return workflows.filter((workflow) => !workflow.execution_config?.route
-    && (workflow.steps || []).some((step) => step.type === 'FOLLOW_ROUTE'));
+  return physicalWorkflowLibrary(workflows).filter(workflowUsesRoutes);
 }
 
 export function physicalWorkflowForMap(workflow, routes, mapId, { allowPendingRoutes = false } = {}) {
@@ -114,11 +127,12 @@ export function relocateRoutePoint(points, index, x, y) {
   });
 }
 
-export function routePointRole(points, index) {
+export function routePointRole(points, index, language = 'VI') {
+  const vi = language !== 'EN';
   const closed = routeIsClosed(points);
-  if (index === 0) return closed ? 'Điểm đầu / cuối' : 'Điểm đầu';
-  if (index === points.length - 1) return closed ? 'Quay về điểm đầu' : 'Điểm cuối';
-  return 'Điểm trung gian';
+  if (index === 0) return closed ? (vi ? 'Điểm đầu / cuối' : 'Start / End') : (vi ? 'Điểm đầu' : 'Start point');
+  if (index === points.length - 1) return closed ? (vi ? 'Quay về điểm đầu' : 'Return to start') : (vi ? 'Điểm cuối' : 'End point');
+  return vi ? 'Điểm trung gian' : 'Waypoint';
 }
 
 export function routeWorkflow(draft) {

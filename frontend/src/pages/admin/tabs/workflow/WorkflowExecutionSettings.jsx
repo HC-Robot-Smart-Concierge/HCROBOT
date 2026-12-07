@@ -3,6 +3,9 @@ import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { previewWorkflowSchedule } from '../../../../services/workflowApi';
 import { executionConfig, WEEK_DAYS } from '../../../../utils/workflowExecution';
 import { useSystemSettings } from '../../../../context/SystemSettingsContext';
+import { useLanguage } from '../../../../context/LanguageContext';
+
+const WEEK_DAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs focus:outline-none focus:border-stone-800';
 const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
@@ -39,7 +42,7 @@ function normalizeTypedTime24(raw) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function Time24Input({ value, onChange, ariaLabel }) {
+function Time24Input({ value, onChange, ariaLabel, vi = true }) {
   const { hour, minute } = parseTime24(value);
   const canonical = `${hour}:${minute}`;
   const [draft, setDraft] = useState(canonical);
@@ -123,7 +126,7 @@ function Time24Input({ value, onChange, ariaLabel }) {
         />
         <button
           type="button"
-          aria-label={`Chọn ${ariaLabel}`}
+          aria-label={vi ? `Chọn ${ariaLabel}` : `Select ${ariaLabel}`}
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
           className="px-2 py-2 text-stone-500 hover:text-stone-900 border-l border-stone-200 focus:outline-none cursor-pointer"
@@ -135,7 +138,7 @@ function Time24Input({ value, onChange, ariaLabel }) {
       {open && (
         <div className="absolute left-0 top-full mt-1 z-30 w-36 rounded-xl border border-stone-200 bg-white shadow-lg p-1.5 grid grid-cols-2 gap-1">
           <div ref={hourListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pr-0.5">
-            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">Giờ</p>
+            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">{vi ? 'Giờ' : 'Hour'}</p>
             {HOURS_24.map((h) => (
               <button
                 key={h}
@@ -151,7 +154,7 @@ function Time24Input({ value, onChange, ariaLabel }) {
             ))}
           </div>
           <div ref={minuteListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pl-0.5 border-l border-stone-100">
-            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">Phút</p>
+            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">{vi ? 'Phút' : 'Min'}</p>
             {MINUTES_60.map((m) => (
               <button
                 key={m}
@@ -177,6 +180,9 @@ function Time24Input({ value, onChange, ariaLabel }) {
 
 export function WorkflowScheduleSettings({ workflow, onChange }) {
   const { timezone: systemTimezone } = useSystemSettings();
+  const { language } = useLanguage();
+  const vi = language === 'VI';
+  const weekDays = vi ? WEEK_DAYS : WEEK_DAYS_EN;
   const config = executionConfig(workflow.execution_config);
   const { execution_mode, schedules } = config;
   const [preview, setPreview] = useState([]);
@@ -188,7 +194,7 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
     setPreview([]);
     if (!hasEnabledSchedule) { setPreviewState(''); return undefined; }
     const controller = new AbortController();
-    setPreviewState('Đang tính lịch…');
+    setPreviewState(vi ? 'Đang tính lịch…' : 'Calculating schedule…');
     const timer = setTimeout(() => {
       previewWorkflowSchedule(JSON.parse(previewKey), controller.signal)
         .then((data) => {
@@ -197,36 +203,39 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
         .catch((err) => { if (!controller.signal.aborted) setPreviewState(err.message); });
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [previewKey, hasEnabledSchedule]);
+  }, [previewKey, hasEnabledSchedule, vi]);
 
   const update = (schedules) => onChange('execution_config', { ...config, schedules });
   const updateSchedule = (index, patch) => update(schedules.map((item, i) => i === index ? { ...item, ...patch } : item));
 
   return (
     <div className="space-y-4">
-      {execution_mode === 'SCREEN' && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Workflow chế độ Màn hình sẽ tự chạy đúng lịch khi màn hình Robot đang mở và rảnh. Xe thật tự chạy khi đến lịch và Navigation sẵn sàng.</p>}
+      {execution_mode === 'SCREEN' && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{vi
+        ? 'Workflow chế độ Màn hình sẽ tự chạy đúng lịch khi màn hình Robot đang mở và rảnh. Xe thật tự chạy khi đến lịch và Navigation sẵn sàng.'
+        : 'Screen-mode workflows run automatically on schedule when the Robot screen is open and idle. Physical robot runs start on schedule when Navigation is ready.'}</p>}
       <div className="flex items-center justify-between gap-2">
-        <h5 className="font-bold text-xs text-stone-700">Lịch lặp theo tuần</h5>
+        <h5 className="font-bold text-xs text-stone-700">{vi ? 'Lịch lặp theo tuần' : 'Weekly schedule'}</h5>
         <button type="button" disabled={schedules.length >= 20} onClick={() => update([...schedules, { time: '08:00', days: [0, 1, 2, 3, 4], timezone: systemTimezone, enabled: true }])} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-2 rounded-lg border border-stone-300 hover:bg-stone-50 disabled:opacity-40">
-          <Plus className="w-3 h-3" /> Thêm lịch
+          <Plus className="w-3 h-3" /> {vi ? 'Thêm lịch' : 'Add schedule'}
         </button>
       </div>
-      {!schedules.length && <p className="text-xs text-stone-500">Chưa có lịch. Thêm giờ và chọn các ngày muốn chạy.</p>}
+      {!schedules.length && <p className="text-xs text-stone-500">{vi ? 'Chưa có lịch. Thêm giờ và chọn các ngày muốn chạy.' : 'No schedules yet. Add a time and select days to run.'}</p>}
       {schedules.map((schedule, index) => (
         <div key={index} className="rounded-lg border border-stone-200 p-3 space-y-3 bg-stone-50/60">
           <div className="flex flex-wrap items-end gap-3">
             <div className="text-xs font-semibold space-y-1">
-              <span className="block">Giờ chạy</span>
+              <span className="block">{vi ? 'Giờ chạy' : 'Run time'}</span>
               <Time24Input
                 value={schedule.time}
                 onChange={(time) => updateSchedule(index, { time })}
-                ariaLabel={`Giờ chạy lịch ${index + 1}`}
+                ariaLabel={vi ? `Giờ chạy lịch ${index + 1}` : `Schedule ${index + 1} run time`}
+                vi={vi}
               />
             </div>
             <label className="text-xs font-semibold space-y-1 flex-1 min-w-40">
-              <span>Múi giờ</span>
+              <span>{vi ? 'Múi giờ' : 'Time zone'}</span>
               <select className={inputClass} value={schedule.timezone} onChange={(e) => updateSchedule(index, { timezone: e.target.value })}>
-                <option value="Asia/Ho_Chi_Minh">Việt Nam (UTC+7)</option>
+                <option value="Asia/Ho_Chi_Minh">{vi ? 'Việt Nam (UTC+7)' : 'Vietnam (UTC+7)'}</option>
                 <option value="Asia/Bangkok">Bangkok (UTC+7)</option>
                 <option value="UTC">UTC (UTC+0)</option>
                 <option value="Asia/Singapore">Singapore (UTC+8)</option>
@@ -234,24 +243,24 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
                 <option value="America/New_York">New York (UTC-5)</option>
               </select>
             </label>
-            <label className="flex items-center gap-2 py-2 text-xs"><input type="checkbox" checked={schedule.enabled} onChange={(e) => updateSchedule(index, { enabled: e.target.checked })} /> Bật lịch</label>
-            <button type="button" aria-label={`Xóa lịch ${index + 1}`} onClick={() => update(schedules.filter((_, i) => i !== index))} className="p-2 rounded-lg text-rose-700 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>
+            <label className="flex items-center gap-2 py-2 text-xs"><input type="checkbox" checked={schedule.enabled} onChange={(e) => updateSchedule(index, { enabled: e.target.checked })} /> {vi ? 'Bật lịch' : 'Enabled'}</label>
+            <button type="button" aria-label={vi ? `Xóa lịch ${index + 1}` : `Delete schedule ${index + 1}`} onClick={() => update(schedules.filter((_, i) => i !== index))} className="p-2 rounded-lg text-rose-700 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>
           </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label={`Ngày chạy lịch ${index + 1}`}>
-            {WEEK_DAYS.map((day, value) => <button type="button" key={day} aria-pressed={schedule.days.includes(value)} onClick={() => updateSchedule(index, { days: schedule.days.includes(value) ? schedule.days.filter((d) => d !== value) : [...schedule.days, value].sort() })} className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${schedule.days.includes(value) ? 'bg-stone-800 text-white border-stone-800' : 'bg-white text-stone-600 border-stone-300'}`}>{day}</button>)}
+          <div className="flex flex-wrap gap-2" role="group" aria-label={vi ? `Ngày chạy lịch ${index + 1}` : `Schedule ${index + 1} days`}>
+            {weekDays.map((day, value) => <button type="button" key={day} aria-pressed={schedule.days.includes(value)} onClick={() => updateSchedule(index, { days: schedule.days.includes(value) ? schedule.days.filter((d) => d !== value) : [...schedule.days, value].sort() })} className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${schedule.days.includes(value) ? 'bg-stone-800 text-white border-stone-800' : 'bg-white text-stone-600 border-stone-300'}`}>{day}</button>)}
           </div>
         </div>
       ))}
       <div className="border-t border-stone-200 pt-3 text-xs space-y-2" aria-live="polite">
         <p className="font-bold text-stone-700">
           {systemTimezone === 'Asia/Ho_Chi_Minh'
-            ? '5 lần kích hoạt dự kiến · hiển thị theo giờ Việt Nam'
-            : `5 lần kích hoạt dự kiến · hiển thị theo múi giờ hệ thống (${systemTimezone})`}
+            ? (vi ? '5 lần kích hoạt dự kiến · hiển thị theo giờ Việt Nam' : 'Next 5 scheduled runs · shown in Vietnam time')
+            : (vi ? `5 lần kích hoạt dự kiến · hiển thị theo múi giờ hệ thống (${systemTimezone})` : `Next 5 scheduled runs · shown in system time zone (${systemTimezone})`)}
         </p>
-        {!workflow.is_active && <p className="text-amber-800">Workflow đang tắt. Các mốc bên dưới chỉ là dự kiến khi bật lại.</p>}
+        {!workflow.is_active && <p className="text-amber-800">{vi ? 'Workflow đang tắt. Các mốc bên dưới chỉ là dự kiến khi bật lại.' : 'Workflow is inactive. Upcoming times below take effect once enabled.'}</p>}
         {previewState && <p className="text-stone-500">{previewState}</p>}
-        {!hasEnabledSchedule && <p className="text-stone-500">Không có lịch đang bật.</p>}
-        <ol className="space-y-1 text-stone-600">{preview.map((date) => <li key={date}>{new Intl.DateTimeFormat('vi-VN', { timeZone: systemTimezone, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(date))}</li>)}</ol>
+        {!hasEnabledSchedule && <p className="text-stone-500">{vi ? 'Không có lịch đang bật.' : 'No enabled schedules.'}</p>}
+        <ol className="space-y-1 text-stone-600">{preview.map((date) => <li key={date}>{new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-US', { timeZone: systemTimezone, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(date))}</li>)}</ol>
       </div>
     </div>
   );

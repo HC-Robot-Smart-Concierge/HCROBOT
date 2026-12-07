@@ -1,0 +1,13 @@
+bi5{
+    "cancel": true,
+    "expires_at": 1796541089.2800577,
+    "issued_at": 1796541079.2800577,
+    "sequence": 601,
+    "stop_reason": null,
+    "guest_hold_until": null,
+    "guest_done": false,
+    "guest_request_seq": 3,
+    "guest_request_source": "SCREEN",
+    "guest_request_step_id": "step-mxbepjh9-2a2f",
+    "guest_screen_step_id": "step-mxbepjh9-2a2f"
+}

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { BatteryCharging, BatteryLow, Columns2, Plus, X } from 'lucide-react';
-import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES, STEP_SCRATCH_THEMES } from '../workflowConstants';
+import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES, STEP_SCRATCH_THEMES, stepTypeDescription, stepTypeLabel } from '../workflowConstants';
+import { useLanguage } from '../../../../../context/LanguageContext';
 
 // Where a step runs, shown after its name.
-const RUNS_ON = { MOVE: 'Robot', FOLLOW_ROUTE: 'Robot', WAIT: 'Robot, Màn hình' };
+const RUNS_ON_VI = { MOVE: 'Robot', FOLLOW_ROUTE: 'Robot', WAIT: 'Robot, Màn hình' };
+const RUNS_ON_EN = { MOVE: 'Robot', FOLLOW_ROUTE: 'Robot', WAIT: 'Robot, Screen' };
 
 export function createStep(type, overrides = {}) {
   const def = OTTO_STEP_TYPES.find((item) => item.type === type);
@@ -25,37 +27,40 @@ export function createChargerStep() {
 }
 
 export function NodePalette({ robotMode, hasBatteryBranch, hasParallel = false, onAdd, onAddBattery, onEnableParallel }) {
+  const { language } = useLanguage();
+  const vi = language === 'VI';
+  const runsOn = vi ? RUNS_ON_VI : RUNS_ON_EN;
   const [open, setOpen] = useState(false);
   const pick = (action) => { action(); setOpen(false); };
   return <div className="absolute left-3 top-3 z-10">
     <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
       className="flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-2 text-xs font-bold text-white shadow hover:bg-black">
-      {open ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}Thêm node
+      {open ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}{vi ? 'Thêm node' : 'Add node'}
     </button>
     {open && <div role="menu" className="mt-2 w-72 max-h-[60vh] overflow-y-auto rounded-xl border border-stone-300 bg-white p-2 shadow-xl space-y-1">
       {robotMode && <>
-        <p className="px-2 pt-1 text-[10px] font-bold uppercase tracking-wide text-stone-500">Xe thật</p>
+        <p className="px-2 pt-1 text-[10px] font-bold uppercase tracking-wide text-stone-500">{vi ? 'Xe thật' : 'Physical robot'}</p>
         {!hasParallel && onEnableParallel && <button type="button" role="menuitem" onClick={() => pick(onEnableParallel)}
           className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-blue-50">
-          <Columns2 className="w-4 h-4 text-blue-600" /><span><b>Chạy quảng cáo </b><br /><span className="text-stone-500">Vừa đi tuyến vừa quảng cáo, gặp người thì nói chuyện</span></span>
+          <Columns2 className="w-4 h-4 text-blue-600" /><span><b>{vi ? 'Chạy quảng cáo' : 'Play ads'}</b><br /><span className="text-stone-500">{vi ? 'Vừa đi tuyến vừa quảng cáo, gặp người thì nói chuyện' : 'Play ads while following route and talk to detected guests'}</span></span>
         </button>}
         <button type="button" role="menuitem" onClick={() => pick(() => onAdd(createChargerStep()))}
           className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-stone-100">
-          <BatteryCharging className="w-4 h-4 text-emerald-700" /><span><b>Về trạm sạc gần nhất</b><br /><span className="text-stone-500">Chọn trạm sạc gần xe nhất lúc chạy</span></span>
+          <BatteryCharging className="w-4 h-4 text-emerald-700" /><span><b>{vi ? 'Về trạm sạc gần nhất' : 'Go to nearest charger'}</b><br /><span className="text-stone-500">{vi ? 'Chọn trạm sạc gần xe nhất lúc chạy' : 'Pick the nearest charging station at run time'}</span></span>
         </button>
         {!hasBatteryBranch && <button type="button" role="menuitem" onClick={() => pick(onAddBattery)}
           className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-amber-50">
-          <BatteryLow className="w-4 h-4 text-amber-600" /><span><b>Nhánh pin yếu</b><br /><span className="text-stone-500">Khi pin dưới ngưỡng thì bỏ dở tuyến</span></span>
+          <BatteryLow className="w-4 h-4 text-amber-600" /><span><b>{vi ? 'Nhánh pin yếu' : 'Low-battery branch'}</b><br /><span className="text-stone-500">{vi ? 'Khi pin dưới ngưỡng thì bỏ dở tuyến' : 'Abort route when battery drops below threshold'}</span></span>
         </button>}
-        <p className="px-2 pt-2 text-[10px] font-bold uppercase tracking-wide text-stone-500">Khối lệnh</p>
+        <p className="px-2 pt-2 text-[10px] font-bold uppercase tracking-wide text-stone-500">{vi ? 'Khối lệnh' : 'Step blocks'}</p>
       </>}
       {ADDABLE_OTTO_STEP_TYPES.map((item) => {
         const Icon = (STEP_SCRATCH_THEMES[item.type] || STEP_SCRATCH_THEMES.WAIT).icon;
         return <button key={item.type} type="button" role="menuitem" onClick={() => pick(() => onAdd(createStep(item.type)))}
-          title={item.desc}
+          title={stepTypeDescription(item.type, language)}
           className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-stone-100">
           <Icon className="w-4 h-4 shrink-0 text-stone-600" />
-          <span>{item.label} <span className="whitespace-nowrap text-stone-500">({RUNS_ON[item.type] || 'Màn hình'})</span></span>
+          <span>{stepTypeLabel(item.type, language)} <span className="whitespace-nowrap text-stone-500">({runsOn[item.type] || (vi ? 'Màn hình' : 'Screen')})</span></span>
         </button>;
       })}
     </div>}

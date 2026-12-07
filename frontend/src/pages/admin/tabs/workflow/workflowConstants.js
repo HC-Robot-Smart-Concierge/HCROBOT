@@ -138,6 +138,78 @@ export const OTTO_STEP_TYPES = [
 const LEGACY_STEP_TYPES = new Set(['CREATE_REQUEST', 'CHOICE', 'LISTEN']);
 export const ADDABLE_OTTO_STEP_TYPES = OTTO_STEP_TYPES.filter(({ type }) => !LEGACY_STEP_TYPES.has(type));
 
+const STEP_TYPE_EN = {
+  MOVE: {
+    label: 'MOVE (Navigate to waypoint)',
+    desc: 'Autonomously navigate to a configured waypoint or map coordinates',
+  },
+  GREET: {
+    label: 'GREET (Greeting & Expression)',
+    desc: 'Proactively greet guests with voice, smiling face expression, and LED light',
+  },
+  COMMUNICATE: {
+    label: 'COMMUNICATE (Two-way AI Dialogue)',
+    desc: 'Two-way AI conversation (speak & listen). Automatically ends after silence timeout or farewell.',
+  },
+  SHOW: {
+    label: 'SHOW (Display screen content)',
+    desc: 'Wayfinding & mobile QR code, dining menu, hotel facilities, or promotional media',
+  },
+  SPEAK: {
+    label: 'SPEAK (Voice announcement)',
+    desc: 'Speak configured text such as thank-you messages or announcements',
+  },
+  LISTEN: {
+    label: 'LISTEN (Voice & Touch - Legacy)',
+    desc: 'Wait for guest voice or touch input (COMMUNICATE is recommended)',
+  },
+  RECOMMEND: {
+    label: 'RECOMMEND (Smart recommendations)',
+    desc: 'Automatically suggest dining items, spa services, or local attractions',
+  },
+  CREATE_REQUEST: {
+    label: 'CREATE_REQUEST (Create service ticket)',
+    desc: 'Confirm and submit a service ticket to the assigned hotel department',
+  },
+  FEEDBACK: {
+    label: 'FEEDBACK (Collect guest rating)',
+    desc: 'Display a 1-5 star satisfaction survey screen for guests',
+  },
+  CHOICE: {
+    label: 'CHOICE (Guest choice & branching)',
+    desc: 'Show choice buttons, listen for voice selection, and branch to matching steps',
+  },
+  FOLLOW_ROUTE: {
+    label: 'FOLLOW_ROUTE (Follow map route)',
+    desc: 'Run the route assigned to the selected physical map',
+  },
+  WAIT: {
+    label: 'WAIT (Pause)',
+    desc: 'Stay at the current position for a configured duration',
+  },
+};
+
+export function stepTypeLabel(type, language = 'VI') {
+  if (language === 'EN' && STEP_TYPE_EN[type]) return STEP_TYPE_EN[type].label;
+  return OTTO_STEP_TYPES.find((item) => item.type === type)?.label || type;
+}
+
+export function stepTypeDescription(type, language = 'VI') {
+  if (language === 'EN' && STEP_TYPE_EN[type]) return STEP_TYPE_EN[type].desc;
+  return OTTO_STEP_TYPES.find((item) => item.type === type)?.desc || '';
+}
+
+export function displayStepTitle(step, language = 'VI') {
+  const raw = (step?.title || '').replace(/^\d+\.\s*/, '').trim();
+  if (!raw) return stepTypeLabel(step?.type || '', language);
+  const def = OTTO_STEP_TYPES.find((item) => item.type === step?.type);
+  if (def && (raw === def.label || raw === STEP_TYPE_EN[step.type]?.label)) {
+    return stepTypeLabel(step.type, language);
+  }
+  if (raw === 'Về trạm sạc gần nhất' && language === 'EN') return 'Go to nearest charger';
+  return raw;
+}
+
 /**
  * Clean Neutral Palette Definitions for Otto Steps (Minimalist Slate / Stone)
  */

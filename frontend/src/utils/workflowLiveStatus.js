@@ -17,11 +17,51 @@ export const CONVERSATION_ACTIVITY_LABELS = {
   FEEDBACK: 'Đang mời khách đánh giá',
   FAREWELL: 'Đang chào tạm biệt',
 };
+
+const CONVERSATION_ACTIVITY_LABELS_EN = {
+  LISTENING: 'Listening for guest',
+  THINKING: 'Processing question',
+  RESPONDING: 'Responding',
+  RECOMMENDING: 'Recommending facilities or services',
+  VERIFYING_ROOM: 'Waiting for room verification',
+  REQUESTING: 'Handling service request',
+  REQUEST_SENT: 'Service request sent',
+  REQUEST_FAILED: 'Failed to send service request',
+  DIRECTIONS: 'Giving directions',
+  GUIDANCE_CONFIRMATION: 'Waiting to confirm escort',
+  GUIDANCE_PENDING: 'Preparing to escort',
+  GUIDING: 'Escorting guest',
+  GUIDANCE_STOPPING: 'Stopping escort',
+  GUIDANCE_RETURNING: 'Returning to route',
+  VIDEO_CALL: 'Connecting to reception',
+  FEEDBACK: 'Requesting guest feedback',
+  FAREWELL: 'Saying goodbye',
+};
+
 export const WORKFLOW_DEVICE_LABELS = {
   robot: 'Xe thật RC-001',
   kiosk: 'Màn hình robot',
   phone_test: 'Điện thoại thử',
 };
+
+const WORKFLOW_DEVICE_LABELS_EN = {
+  robot: 'Physical robot RC-001',
+  kiosk: 'Robot screen',
+  phone_test: 'Test phone',
+};
+
+export function conversationActivityLabel(activity, language = 'VI') {
+  if (!activity) return null;
+  return language === 'EN'
+    ? (CONVERSATION_ACTIVITY_LABELS_EN[activity] || null)
+    : (CONVERSATION_ACTIVITY_LABELS[activity] || null);
+}
+
+export function workflowDeviceLabel(deviceKey, language = 'VI') {
+  return language === 'EN'
+    ? (WORKFLOW_DEVICE_LABELS_EN[deviceKey] || 'Robot')
+    : (WORKFLOW_DEVICE_LABELS[deviceKey] || 'Robot');
+}
 
 export function currentConversationActivity({
   escortStatus, feedback, closing, videoCall, verifyingRoom, directions, serviceMenu, thinking, speaking, turn,

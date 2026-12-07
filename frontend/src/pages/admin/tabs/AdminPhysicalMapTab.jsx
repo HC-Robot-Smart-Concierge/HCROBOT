@@ -84,7 +84,7 @@ import {
   Maximize2,
   MoveHorizontal,
 } from 'lucide-react';
-import { PANEL_SECTIONS, fitCanvasSize, loadPanelState, savePanelState } from './physicalMapPanel';
+import { PANEL_SECTIONS, panelSectionLabel, fitCanvasSize, loadPanelState, savePanelState } from './physicalMapPanel';
 import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapItemsPanel } from './PhysicalMapItemsPanel';
@@ -228,7 +228,8 @@ const mapPointerPosition = (event, canvas, rotationRadians) => {
 };
 
 export const AdminPhysicalMapTab = ({ currentUser }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const vi = language === 'VI';
   const { data: currentWorkflows } = useCurrentWorkflows({ includeRoute: true });
   const runningRobot = currentWorkflows?.robot;
   const activeRoute = runningRobot?.route;
@@ -284,7 +285,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Diem dich den dang chon (Click-to-Navigate)
   const [selectedGoal, setSelectedGoal] = useState(null);
-  const [navStatus, setNavStatus] = useState('Sẵn sàng');
+  const [navStatus, setNavStatus] = useState('');
   const [annotationError, setAnnotationError] = useState('');
   const [isNavigating, setIsNavigating] = useState(false);
   // Planner overlay for an endpoint selected directly on this map.
@@ -3148,8 +3149,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const selectedRoom = selectedZone?.type === ROOM_ZONE.type;
   const drawingZoneLabel = zoneDrawType === ROOM_ZONE.type ? 'phòng' : zoneTemplate(zoneDrawType).badge;
   const getPopupTitle = (sectionKey) => (
-    PANEL_SECTIONS.find((section) => section.key === sectionKey)?.label || 'Bảng điều khiển'
+    panelSectionLabel(PANEL_SECTIONS.find((section) => section.key === sectionKey), language)
   );
+  const displayNavStatus = navStatus || (vi ? 'Sẵn sàng' : 'Ready');
 
   return (
     <div className="flex flex-col h-full bg-slate-900 text-slate-100 overflow-hidden font-sans">
@@ -3162,14 +3164,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               khi thu gon panel ben phai). Canvas absolute de kich thuoc canvas khong day khung ra. */}
           <div ref={canvasHostRef} className="relative w-full flex-1 min-h-0">
             <div className="absolute top-3 left-3 z-30 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9]/95 p-2 text-[#262626] shadow-lg backdrop-blur-md text-xs">
-              <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-[#262626] hover:text-black cursor-pointer"><Navigation className="w-4 h-4 text-[#262626]" />Thư viện tuyến</button>
+              <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-[#262626] hover:text-black cursor-pointer"><Navigation className="w-4 h-4 text-[#262626]" />{vi ? 'Thư viện workflow' : 'Workflow Library'}</button>
               {isPickingRoute && <>
-                <span className="text-[#6B6862]">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} điểm</span>
+                <span className="text-[#6B6862]">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} {vi ? 'điểm' : 'points'}</span>
                 {selectedRoutePointIndex >= 0 && <button type="button" onClick={() => handleDeleteRoutePoint(selectedRoutePointId)}
                   className="flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-100" title="Delete">
-                  <Trash2 className="h-3.5 w-3.5" /> Xóa điểm {selectedRoutePointIndex + 1}
+                  <Trash2 className="h-3.5 w-3.5" /> {vi ? `Xóa điểm ${selectedRoutePointIndex + 1}` : `Delete point ${selectedRoutePointIndex + 1}`}
                 </button>}
-                <button type="button" onClick={() => { setIsPickingRoute(false); setRouteInsertBefore(null); openPanelSection('ROUTES'); }} className="px-3 py-1 rounded bg-[#262626] text-[#F2EFE9] font-bold hover:bg-[#333333]">Xong</button>
+                <button type="button" onClick={() => { setIsPickingRoute(false); setRouteInsertBefore(null); openPanelSection('ROUTES'); }} className="px-3 py-1 rounded bg-[#262626] text-[#F2EFE9] font-bold hover:bg-[#333333]">{vi ? 'Xong' : 'Done'}</button>
               </>}
             </div>
             <canvas
@@ -3219,15 +3221,18 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               <details className="absolute left-3 top-14 z-10 max-w-[calc(100%_-_1.5rem)] rounded-xl border border-[#BFBFBD] bg-[#F2EFE9]/95 text-xs text-[#262626] shadow-md backdrop-blur-sm">
                 <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 font-semibold text-[#262626] [&::-webkit-details-marker]:hidden">
                   <Layers aria-hidden="true" className="h-4 w-4 text-[#262626]" />
-                  Chú thích bản đồ
+                  {vi ? 'Chú thích bản đồ' : 'Map legend'}
                 </summary>
                 <ul className="grid grid-cols-2 gap-1.5 border-t border-[#BFBFBD]/80 p-2 min-[520px]:grid-cols-3">
-                  {Object.values(SCHEMATIC_ANNOTATIONS).map(({ label, color, tint }) => (
-                    <li key={label} className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium" style={{ color, backgroundColor: tint }}>
-                      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
-                      {label}
-                    </li>
-                  ))}
+                  {Object.values(SCHEMATIC_ANNOTATIONS).map(({ label, labelEn, color, tint }) => {
+                    const text = vi ? label : (labelEn || label);
+                    return (
+                      <li key={label} className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium" style={{ color, backgroundColor: tint }}>
+                        <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
+                        {text}
+                      </li>
+                    );
+                  })}
                 </ul>
               </details>
             )}
@@ -3638,7 +3643,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
           <div className="mt-2 flex w-full flex-wrap items-center gap-2">
             <p role="status" aria-live="polite" className={`min-w-[12rem] flex-1 text-[11px] ${mapSchematic ? 'text-[#262626]' : 'text-slate-300'}`}>
-              {navStatus}
+              {displayNavStatus}
             </p>
             {showInitialPoseAction && (
               <button
@@ -3934,7 +3939,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                     </button>
 
                     <p role="status" aria-live="polite" className="text-[11px] leading-snug text-[#262626] bg-white border border-[#BFBFBD] rounded-lg px-2.5 py-1.5 break-words">
-                      {navStatus}
+                      {displayNavStatus}
                     </p>
                   </div>
 
@@ -4130,7 +4135,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             {openSections.length > 0 ? <PanelRightClose className="w-5 h-5" /> : <PanelRightOpen className="w-5 h-5" />}
           </button>
           <div className="w-7 h-px bg-[#BFBFBD] my-1" />
-          {PANEL_SECTIONS.map(({ key, label }) => {
+          {PANEL_SECTIONS.map((section) => {
+            const { key } = section;
+            const label = panelSectionLabel(section, language);
             const Icon = PANEL_ICONS[key];
             const active = openSections.includes(key);
             const count = key === 'MAP_ITEMS' ? endpoints.length + zones.length : null;

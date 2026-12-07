@@ -1,12 +1,23 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { LanguageProvider } from '../../../context/LanguageContext';
 import { PhysicalMapWorkflowRunControls } from './PhysicalMapWorkflowRunControls';
 
 const workflow = { name: 'Tuần tra', is_active: false, execution_config: { execution_mode: 'SCREEN' } };
-const render = (props = {}) => renderToStaticMarkup(<PhysicalMapWorkflowRunControls workflow={workflow} {...props} />);
+const render = (props = {}) => renderToStaticMarkup(
+  <LanguageProvider>
+    <PhysicalMapWorkflowRunControls workflow={workflow} {...props} />
+  </LanguageProvider>,
+);
 
 describe('Physical Map workflow start controls', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', { getItem: (key) => key === 'aurora_language' ? 'VI' : null });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
   it('always shows start and activation controls for a saved screen-mode draft', () => {
     const html = render();
     expect(html).toContain('Bật workflow trên xe thật');
@@ -31,5 +42,22 @@ describe('Physical Map workflow start controls', () => {
     const html = render({ feedback: 'Không kích hoạt được workflow: lỗi kết nối' });
     expect(html).toContain('role="status"');
     expect(html).toContain('Không kích hoạt được workflow: lỗi kết nối');
+  });
+  it('allows activating and starting screen-only workflows without requiring ROBOT mode', () => {
+    const inactive = render({ screenOnly: true });
+    expect(inactive).toContain('Bật workflow trên màn hình');
+    expect(inactive).toMatch(/<button[^>]*disabled=""[^>]*>Bắt đầu workflow/);
+
+    const active = render({ screenOnly: true, workflow: { ...workflow, is_active: true, execution_config: { execution_mode: 'SCREEN' } } });
+    expect(active).toContain('Đang bật cho màn hình robot.');
+    expect(active).not.toContain('disabled=""');
+    expect(active).toContain('Bắt đầu workflow');
+  });
+  it('renders English run controls when admin language is EN', () => {
+    vi.stubGlobal('localStorage', { getItem: (key) => key === 'aurora_language' ? 'EN' : null });
+    const html = render({ screenOnly: true });
+    expect(html).toContain('Run workflow');
+    expect(html).toContain('Enable workflow on screen');
+    expect(html).toContain('Start workflow');
   });
 });

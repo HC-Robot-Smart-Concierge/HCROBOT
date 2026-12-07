@@ -4,13 +4,26 @@ import { describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../context/LanguageContext';
 import { AdminPhysicalMapTab } from './AdminPhysicalMapTab';
 import { clampPopupOffset, clampPopupSize } from './PhysicalMapPopup';
+import { SCHEMATIC_ANNOTATIONS } from './physicalMapSchematicAnnotations';
 
-it('renders the Physical Map and its route panel entry on first load', () => {
+it('renders the Physical Map and its workflow library entry in EN and VI', () => {
   vi.stubGlobal('localStorage', { getItem: () => null });
   try {
-    const html = renderToStaticMarkup(<LanguageProvider><AdminPhysicalMapTab /></LanguageProvider>);
-    expect(html).toContain('<canvas');
-    expect(html).toContain('Thư viện tuyến đường');
+    const enHtml = renderToStaticMarkup(<LanguageProvider><AdminPhysicalMapTab /></LanguageProvider>);
+    expect(enHtml).toContain('<canvas');
+    expect(enHtml).toContain('Workflow Library');
+    expect(enHtml).toContain('System &amp; Localization');
+    expect(enHtml).toContain('Manual Teleop');
+    expect(enHtml).toContain('Ready');
+    expect(SCHEMATIC_ANNOTATIONS.ROOM.labelEn).toBe('Room');
+    expect(SCHEMATIC_ANNOTATIONS.KEEP_OUT.labelEn).toBe('Keep-out');
+
+    vi.stubGlobal('localStorage', { getItem: (key) => key === 'aurora_language' ? 'VI' : null });
+    const viHtml = renderToStaticMarkup(<LanguageProvider><AdminPhysicalMapTab /></LanguageProvider>);
+    expect(viHtml).toContain('Thư viện workflow');
+    expect(viHtml).toContain('Hệ thống &amp; Định vị');
+    expect(viHtml).toContain('Lái tay');
+    expect(viHtml).toContain('Sẵn sàng');
   } finally {
     vi.unstubAllGlobals();
   }

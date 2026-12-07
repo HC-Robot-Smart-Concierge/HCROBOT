@@ -942,7 +942,7 @@ export const MobileRobotScreen = ({
                       </span>
                     </div>
 
-                    {transcript && onSubmitTalk && (
+                    {(transcript || isSpeechActive) && onSubmitTalk && (
                       <button
                         type="button"
                         onClick={(e) => {

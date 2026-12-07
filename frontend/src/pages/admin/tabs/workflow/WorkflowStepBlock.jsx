@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronUp, ChevronDown, Trash2, Megaphone, Film, Image as ImageIcon, QrCode, Navigation, Plus, CornerDownRight } from 'lucide-react';
-import { STEP_SCRATCH_THEMES, WAYFINDING_DESTINATIONS } from './workflowConstants';
+import { displayStepTitle, STEP_SCRATCH_THEMES, WAYFINDING_DESTINATIONS } from './workflowConstants';
 import { STANDARD_LOBBY_WAYPOINTS } from './workflowSimulatorUtils';
 import { fetchActiveAdvertisements } from '../../../../services/advertisementApi';
 import { FLOW_END, getChoiceOptions, isGuestAdMode, isGuestWaitingAd } from '../../../../utils/workflowFlow';
@@ -44,7 +44,7 @@ export const WorkflowStepBlock = ({
   allowGuestWait = false,
   onParamChange,
   linkFields = [],
-  onLinkChange = () => {},
+  onLinkChange = () => { },
   onMoveUp,
   onMoveDown,
   onRemove,
@@ -52,6 +52,7 @@ export const WorkflowStepBlock = ({
 }) => {
   const rc = useRobotControlText();
   const { language } = useLanguage();
+  const vi = language === 'VI';
   const isGuest = Boolean(guestContent);
   const theme = STEP_SCRATCH_THEMES[step.type] || STEP_SCRATCH_THEMES.MOVE;
   const Icon = theme.icon;
@@ -70,7 +71,7 @@ export const WorkflowStepBlock = ({
           setAvailableAds(data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       isMounted = false;
     };
@@ -110,8 +111,8 @@ export const WorkflowStepBlock = ({
               <Icon className="w-3 h-3 text-stone-700" />
               <span>{workflowStepLabel(step.type, language)}</span>
             </span>
-            <span className="text-xs font-bold text-stone-800 truncate" title={step.title}>
-              {step.title}
+            <span className="text-xs font-bold text-stone-800 truncate" title={displayStepTitle(step, language)}>
+              {displayStepTitle(step, language)}
             </span>
           </div>
 
@@ -147,13 +148,15 @@ export const WorkflowStepBlock = ({
 
         {/* Inline Parameter Inputs */}
         {isGuest ? guestContent(flowTargets) : <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-stone-600 leading-relaxed">
-          {step.type === 'WAIT' && <label className="space-y-1"><span className="block font-bold">Thời gian chờ (giây)</span><input aria-label="Thời gian chờ" type="number" min="1" max="3600" value={params.duration_sec ?? 5} onChange={(e) => handleFieldChange('duration_sec', Number(e.target.value))} className={FLOW_INPUT_CLASS} /></label>}
+          {step.type === 'WAIT' && <label className="space-y-1"><span className="block font-bold">{language === 'VI' ? 'Thời gian chờ (giây)' : 'Wait duration (seconds)'}</span><input aria-label={language === 'VI' ? 'Thời gian chờ' : 'Wait duration'} type="number" min="1" max="3600" value={params.duration_sec ?? 5} onChange={(e) => handleFieldChange('duration_sec', Number(e.target.value))} className={FLOW_INPUT_CLASS} /></label>}
           {step.type === 'FOLLOW_ROUTE' && <p className="text-stone-500">
-            Lưu workflow rồi vào Bản đồ vật lý → Thư viện tuyến đường để chọn tuyến và số vòng cho từng map.
+            {language === 'VI'
+              ? 'Lưu workflow rồi vào Bản đồ vật lý → Thư viện workflow để chọn tuyến và số vòng cho từng map.'
+              : 'Save the workflow, then open Physical Map → Workflow Library to assign a route and lap count for each map.'}
           </p>}
           {step.type === 'MOVE' && (
             <>
-              <span className="font-semibold text-stone-700">Từ</span>
+              <span className="font-semibold text-stone-700">{language === 'VI' ? 'Từ' : 'From'}</span>
               <select
                 value={params.from_waypoint || 'CURRENT'}
                 onChange={(e) => {
@@ -167,7 +170,7 @@ export const WorkflowStepBlock = ({
                 }}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs min-w-[200px] max-w-[300px]"
               >
-                <option value="CURRENT">Vị trí hiện tại của Robot</option>
+                <option value="CURRENT">{language === 'VI' ? 'Vị trí hiện tại của Robot' : 'Current robot position'}</option>
                 {effectiveWaypoints.map((wp) => (
                   <option key={wp.id || wp.key} value={wp.id || wp.key}>
                     {wp.name}
@@ -175,7 +178,7 @@ export const WorkflowStepBlock = ({
                 ))}
               </select>
 
-              <span className="font-semibold text-stone-700">Đến</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Đến' : 'To'}</span>
               <select
                 value={params.target_value || params.target_waypoint_id || 'FRONT_DESK'}
                 onChange={(e) => {
@@ -199,7 +202,7 @@ export const WorkflowStepBlock = ({
               </select>
 
               <div className="inline-flex items-center gap-1">
-                <span>vận tốc</span>
+                <span>{vi ? 'vận tốc' : 'speed'}</span>
                 <input
                   type="number"
                   step="0.05"
@@ -225,17 +228,17 @@ export const WorkflowStepBlock = ({
                   onChange={(e) => handleFieldChange('timeout_sec', parseInt(e.target.value) || 30)}
                   className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
                 />
-                <span>giây</span>
+                <span>{vi ? 'giây' : 'sec'}</span>
               </div>
 
               <div className="w-full flex items-center gap-2 pt-1.5 mt-1 border-t border-stone-200">
                 <span className="font-semibold text-indigo-700 text-xs shrink-0 flex items-center gap-1">
                   <Megaphone className="w-3.5 h-3.5" />
-                  Loa quảng cáo:
+                  {vi ? 'Loa quảng cáo:' : 'Broadcast speech:'}
                 </span>
                 <input
                   type="text"
-                  placeholder="Nhập nội dung phát loa khi di chuyển (tùy chọn)..."
+                  placeholder={vi ? 'Nhập nội dung phát loa khi di chuyển (tùy chọn)...' : 'Optional voice announcement while moving...'}
                   value={params.broadcast_speech || ''}
                   onChange={(e) => handleFieldChange('broadcast_speech', e.target.value)}
                   className="flex-1 bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
@@ -245,7 +248,7 @@ export const WorkflowStepBlock = ({
               <div className="w-full flex flex-wrap items-center gap-2 pt-1.5 border-t border-stone-200">
                 <span className="font-semibold text-rose-700 text-xs shrink-0 flex items-center gap-1">
                   <Film className="w-3.5 h-3.5" />
-                  Chiếu màn hình khi đi:
+                  {vi ? 'Chiếu màn hình khi đi:' : 'Screen while moving:'}
                 </span>
                 <select
                   value={params.screen_mode || (params.show_media_on_move ? 'PROMO_VIDEO' : 'OFF')}
@@ -263,13 +266,13 @@ export const WorkflowStepBlock = ({
                   }}
                   className="bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-rose-600 focus:bg-white cursor-pointer shadow-2xs"
                 >
-                  <option value="OFF">Tắt (Hiện bản đồ di chuyển)</option>
-                  <option value="PROMO_VIDEO">Chiếu Video quảng cáo</option>
-                  <option value="PROMO_IMAGE">Chiếu Hình ảnh Poster</option>
-                  <option value="PROMO_SLIDE">Chiếu Slide Ưu Đãi Mùa Hè</option>
-                  <option value="MAP_WAYFINDING">Chiếu Chỉ đường & Mã QR di động</option>
-                  <option value="DINING_MENU">Chiếu Menu ẩm thực nhà hàng</option>
-                  <option value="SERVICES_GRID">Chiếu Cơ sở vật chất & Dịch vụ</option>
+                  <option value="OFF">{vi ? 'Tắt (Hiện bản đồ di chuyển)' : 'Off (Show navigation map)'}</option>
+                  <option value="PROMO_VIDEO">{vi ? 'Chiếu Video quảng cáo' : 'Play promotional video'}</option>
+                  <option value="PROMO_IMAGE">{vi ? 'Chiếu Hình ảnh Poster' : 'Show poster image'}</option>
+                  <option value="PROMO_SLIDE">{vi ? 'Chiếu Slide Ưu Đãi Mùa Hè' : 'Show promo slide'}</option>
+                  <option value="MAP_WAYFINDING">{vi ? 'Chiếu Chỉ đường & Mã QR di động' : 'Show wayfinding & QR code'}</option>
+                  <option value="DINING_MENU">{vi ? 'Chiếu Menu ẩm thực nhà hàng' : 'Show dining menu'}</option>
+                  <option value="SERVICES_GRID">{vi ? 'Chiếu Cơ sở vật chất & Dịch vụ' : 'Show facilities & services'}</option>
                 </select>
 
                 {(params.screen_mode === 'PROMO_VIDEO' || params.screen_mode === 'PROMO_IMAGE' || params.show_media_on_move) && (
@@ -277,7 +280,7 @@ export const WorkflowStepBlock = ({
                     <input
                       type="text"
                       list={`ad-media-list-${index}`}
-                      placeholder="URL video clip mp4 hoặc ảnh poster (chọn từ danh sách)..."
+                      placeholder={vi ? 'URL video clip mp4 hoặc ảnh poster (chọn từ danh sách)...' : 'MP4 video or poster image URL (select from list)...'}
                       value={params.media_url || ''}
                       onChange={(e) => handleFieldChange('media_url', e.target.value)}
                       className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-rose-600 focus:bg-white shadow-2xs"
@@ -297,27 +300,27 @@ export const WorkflowStepBlock = ({
 
           {step.type === 'GREET' && (
             <>
-              <span className="font-semibold text-stone-700">Chào câu</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Chào câu' : 'Greeting'}</span>
               <input
                 type="text"
                 value={params.greeting_text || ''}
                 onChange={(e) => handleFieldChange('greeting_text', e.target.value)}
-                placeholder="Câu chào đón..."
+                placeholder={vi ? 'Câu chào đón...' : 'Greeting text...'}
                 className="flex-1 min-w-[220px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
-              <span>biểu cảm</span>
+              <span>{vi ? 'biểu cảm' : 'expression'}</span>
               <select
                 value={params.face_expression || 'HAPPY_SMILE'}
                 onChange={(e) => handleFieldChange('face_expression', e.target.value)}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
-                <option value="HAPPY_SMILE">Mỉm cười (Happy)</option>
-                <option value="LOOK_UP">Đánh mắt lên (Look Up)</option>
-                <option value="LOOK_LEFT">Liếc sang trái (Look Left)</option>
-                <option value="LOOK_RIGHT">Liếc sang phải (Look Right)</option>
-                <option value="LOOK_AROUND">Đảo mắt sinh động (Look Around)</option>
-                <option value="WELCOME">Chào đón (Welcome)</option>
-                <option value="LISTENING">Lắng nghe (Listening)</option>
+                <option value="HAPPY_SMILE">{vi ? 'Mỉm cười (Happy)' : 'Happy Smile'}</option>
+                <option value="LOOK_UP">{vi ? 'Đánh mắt lên (Look Up)' : 'Look Up'}</option>
+                <option value="LOOK_LEFT">{vi ? 'Liếc sang trái (Look Left)' : 'Look Left'}</option>
+                <option value="LOOK_RIGHT">{vi ? 'Liếc sang phải (Look Right)' : 'Look Right'}</option>
+                <option value="LOOK_AROUND">{vi ? 'Đảo mắt sinh động (Look Around)' : 'Look Around'}</option>
+                <option value="WELCOME">{vi ? 'Chào đón (Welcome)' : 'Welcome'}</option>
+                <option value="LISTENING">{vi ? 'Lắng nghe (Listening)' : 'Listening'}</option>
               </select>
               <span>LED</span>
               <select
@@ -325,16 +328,16 @@ export const WorkflowStepBlock = ({
                 onChange={(e) => handleFieldChange('led_color', e.target.value)}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
-                <option value="CYAN">Xanh Cyan</option>
-                <option value="AMBER">Vàng Hổ Phách</option>
-                <option value="EMERALD">Xanh Lục</option>
+                <option value="CYAN">{vi ? 'Xanh Cyan' : 'Cyan'}</option>
+                <option value="AMBER">{vi ? 'Vàng Hổ Phách' : 'Amber'}</option>
+                <option value="EMERALD">{vi ? 'Xanh Lục' : 'Emerald'}</option>
               </select>
             </>
           )}
 
           {step.type === 'COMMUNICATE' && (
             <>
-              <span className="font-semibold text-stone-700">Câu mở đầu AI</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Câu mở đầu AI' : 'AI opening prompt'}</span>
               <input
                 type="text"
                 value={params.initial_prompt || params.speech_text || params.text || ''}
@@ -342,20 +345,20 @@ export const WorkflowStepBlock = ({
                   handleFieldChange('initial_prompt', e.target.value);
                   handleFieldChange('speech_text', e.target.value);
                 }}
-                placeholder="Dạ em chào quý khách, em có thể hỗ trợ gì ạ?..."
+                placeholder={vi ? 'Dạ em chào quý khách, em có thể hỗ trợ gì ạ?...' : 'Hello! How may I assist you today?...'}
                 className="flex-1 min-w-[260px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
-              <span className="font-semibold text-stone-700">Kênh nhận</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Kênh nhận' : 'Input'}</span>
               <select
                 value={params.input_source || 'BOTH'}
                 onChange={(e) => handleFieldChange('input_source', e.target.value)}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 cursor-pointer shadow-2xs"
               >
-                <option value="BOTH">Mic & Cảm ứng</option>
-                <option value="VOICE">Chỉ Mic giọng nói</option>
-                <option value="TOUCH">Chỉ Cảm ứng</option>
+                <option value="BOTH">{vi ? 'Mic & Cảm ứng' : 'Voice & Touch'}</option>
+                <option value="VOICE">{vi ? 'Chỉ Mic giọng nói' : 'Voice only'}</option>
+                <option value="TOUCH">{vi ? 'Chỉ Cảm ứng' : 'Touch only'}</option>
               </select>
-              <span>ngắt sau</span>
+              <span>{vi ? 'ngắt sau' : 'end after'}</span>
               <input
                 type="number"
                 min="5"
@@ -368,13 +371,13 @@ export const WorkflowStepBlock = ({
                 }}
                 className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
-              <span>giây im lặng</span>
+              <span>{vi ? 'giây im lặng' : 'sec of silence'}</span>
             </>
           )}
 
           {step.type === 'SPEAK' && (
             <>
-              <span className="font-semibold text-stone-700">Phát loa đọc</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Phát loa đọc' : 'Speak text'}</span>
               <input
                 type="text"
                 value={params.speech_text || params.text || ''}
@@ -382,10 +385,10 @@ export const WorkflowStepBlock = ({
                   handleFieldChange('speech_text', e.target.value);
                   handleFieldChange('text', e.target.value);
                 }}
-                placeholder="Nội dung robot sẽ phát âm thanh..."
+                placeholder={vi ? 'Nội dung robot sẽ phát âm thanh...' : 'Text for the robot to speak...'}
                 className="flex-1 min-w-[260px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
-              <span>tốc độ</span>
+              <span>{vi ? 'tốc độ' : 'speed'}</span>
               <select
                 value={params.voice_speed ?? 1.0}
                 onChange={(e) => handleFieldChange('voice_speed', parseFloat(e.target.value))}
@@ -396,10 +399,10 @@ export const WorkflowStepBlock = ({
                 <option value="1.15">1.15x</option>
               </select>
               <label className="flex items-center gap-2">
-                Biểu cảm
+                {vi ? 'Biểu cảm' : 'Expression'}
                 <select className={FLOW_SELECT_CLASS} value={params.face_expression || ''}
                   onChange={(e) => handleFieldChange('face_expression', e.target.value)}>
-                  <option value="">Tự động</option>
+                  <option value="">{vi ? 'Tự động' : 'Automatic'}</option>
                   {Object.entries(WORKFLOW_FACE_EXPRESSIONS).map(([id, { label }]) =>
                     <option key={id} value={id}>{label}</option>)}
                 </select>
@@ -409,7 +412,7 @@ export const WorkflowStepBlock = ({
 
           {step.type === 'SHOW' && (
             <>
-              <span className="font-semibold text-stone-700">Màn hình</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Màn hình' : 'Screen'}</span>
               <select
                 value={params.screen_mode || params.content_id || params.screen_type || 'SERVICES_GRID'}
                 onChange={(e) => {
@@ -421,29 +424,29 @@ export const WorkflowStepBlock = ({
                 }}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
-                <option value="MAP_WAYFINDING">Chỉ đường & Quét mã QR di động</option>
-                <option value="DINING_MENU">Menu nhà hàng ẩm thực</option>
-                <option value="SERVICES_GRID">Cơ sở vật chất & Tiện ích khách sạn</option>
-                <option value="ACTIVE_ADS">Danh sách quảng cáo đang bật</option>
-                <option value="PROMO_VIDEO">Video quảng cáo</option>
-                <option value="PROMO_IMAGE">Hình ảnh / Poster quảng cáo</option>
-                <option value="PROMO_SUMMER">Chiếu Slide Ưu Đãi Mùa Hè</option>
-                <option value="LANGUAGE_SELECTOR">Chọn ngôn ngữ</option>
-                <option value="UI_SERVICE_FORM">Biểu mẫu Phục vụ phòng (Room Service)</option>
-                <option value="UI_CONFIRMATION">Xác nhận dịch vụ</option>
-                <option value="UI_WAITING_STAFF">Kết nối Lễ tân khẩn cấp</option>
-                <option value="FEEDBACK">Đánh giá mức độ hài lòng</option>
-                <option value="LOW_BATTERY">Pin yếu / hết pin</option>
+                <option value="MAP_WAYFINDING">{vi ? 'Chỉ đường & Quét mã QR di động' : 'Wayfinding & Mobile QR'}</option>
+                <option value="DINING_MENU">{vi ? 'Menu nhà hàng ẩm thực' : 'Restaurant Dining Menu'}</option>
+                <option value="SERVICES_GRID">{vi ? 'Cơ sở vật chất & Tiện ích khách sạn' : 'Hotel Facilities & Services'}</option>
+                <option value="ACTIVE_ADS">{vi ? 'Danh sách quảng cáo đang bật' : 'Active Ads Playlist'}</option>
+                <option value="PROMO_VIDEO">{vi ? 'Video quảng cáo' : 'Promotional Video'}</option>
+                <option value="PROMO_IMAGE">{vi ? 'Hình ảnh / Poster quảng cáo' : 'Promotional Poster Image'}</option>
+                <option value="PROMO_SUMMER">{vi ? 'Chiếu Slide Ưu Đãi Mùa Hè' : 'Summer Promo Slides'}</option>
+                <option value="LANGUAGE_SELECTOR">{vi ? 'Chọn ngôn ngữ' : 'Language Selector'}</option>
+                <option value="UI_SERVICE_FORM">{vi ? 'Biểu mẫu Phục vụ phòng (Room Service)' : 'Room Service Form'}</option>
+                <option value="UI_CONFIRMATION">{vi ? 'Xác nhận dịch vụ' : 'Service Confirmation'}</option>
+                <option value="UI_WAITING_STAFF">{vi ? 'Kết nối Lễ tân khẩn cấp' : 'Emergency Reception Call'}</option>
+                <option value="FEEDBACK">{vi ? 'Đánh giá mức độ hài lòng' : 'Satisfaction Feedback'}</option>
+                <option value="LOW_BATTERY">{vi ? 'Pin yếu / hết pin' : 'Low / Critical Battery'}</option>
               </select>
 
               {batteryScreen && <div className="basis-full space-y-2">
                 <label className="flex flex-col gap-1">
-                  Tiêu đề màn hình
+                  {vi ? 'Tiêu đề màn hình' : 'Screen title'}
                   <input type="text" value={params.battery_title || ''} className={FLOW_INPUT_CLASS}
                     onChange={(e) => handleFieldChange('battery_title', e.target.value)} />
                 </label>
                 <label className="flex flex-col gap-1">
-                  Nội dung màn hình
+                  {vi ? 'Nội dung màn hình' : 'Screen message'}
                   <textarea rows={3} value={params.battery_message || ''} className={FLOW_INPUT_CLASS}
                     onChange={(e) => handleFieldChange('battery_message', e.target.value)} />
                 </label>
@@ -453,7 +456,7 @@ export const WorkflowStepBlock = ({
                 <label className="basis-full flex items-center gap-2 text-xs font-semibold text-stone-700">
                   <input type="checkbox" checked={waitsForGuest}
                     onChange={(e) => handleFieldChange('wait_for_guest', e.target.checked)} />
-                  Phát hoài đến khi camera thấy khách
+                  {vi ? 'Phát hoài đến khi camera thấy khách' : 'Loop until camera detects a guest'}
                 </label>
               )}
 
@@ -461,7 +464,7 @@ export const WorkflowStepBlock = ({
                 <>
                   <span className="font-semibold text-stone-700 flex items-center gap-1">
                     <QrCode className="w-3.5 h-3.5 text-stone-600" />
-                    Điểm đến:
+                    {vi ? 'Điểm đến:' : 'Destination:'}
                   </span>
                   <select
                     value={params.destination_key || 'infinity_pool'}
@@ -478,28 +481,28 @@ export const WorkflowStepBlock = ({
               )}
 
               {!batteryScreen && <><span>banner</span>
-              <input
-                type="text"
-                value={params.display_banner || ''}
-                onChange={(e) => handleFieldChange('display_banner', e.target.value)}
-                placeholder="Tiêu đề banner..."
-                className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
-              /></>}
+                <input
+                  type="text"
+                  value={params.display_banner || ''}
+                  onChange={(e) => handleFieldChange('display_banner', e.target.value)}
+                  placeholder={vi ? 'Tiêu đề banner...' : 'Banner title...'}
+                  className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                /></>}
               {!waitsForGuest && <>
-              <span>thời lượng</span>
-              <input
-                type="number"
-                min="3"
-                max="60"
-                value={params.timeout || params.slide_duration_sec || 10}
-                onChange={(e) => {
-                  const num = parseInt(e.target.value) || 10;
-                  handleFieldChange('slide_duration_sec', num);
-                  handleFieldChange('timeout', num);
-                }}
-                className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
-              />
-              <span>giây</span>
+                <span>{vi ? 'thời lượng' : 'duration'}</span>
+                <input
+                  type="number"
+                  min="3"
+                  max="60"
+                  value={params.timeout || params.slide_duration_sec || 10}
+                  onChange={(e) => {
+                    const num = parseInt(e.target.value) || 10;
+                    handleFieldChange('slide_duration_sec', num);
+                    handleFieldChange('timeout', num);
+                  }}
+                  className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                />
+                <span>{vi ? 'giây' : 'sec'}</span>
               </>}
 
               {(batteryScreen || params.screen_mode === 'PROMO_VIDEO' ||
@@ -507,52 +510,52 @@ export const WorkflowStepBlock = ({
                 params.media_type === 'VIDEO' ||
                 params.media_type === 'IMAGE' ||
                 Boolean(params.media_url)) && (
-                <div className="w-full flex flex-wrap items-center gap-2 pt-1.5 mt-1 border-t border-stone-200">
-                  <span className="font-semibold text-rose-700 text-xs shrink-0 flex items-center gap-1">
-                    <Film className="w-3.5 h-3.5" />
-                    URL Media:
-                  </span>
-                  {batteryScreen && <label className="flex items-center gap-1">
-                    Loại media
-                    <select className={FLOW_SELECT_CLASS} value={params.media_type === 'VIDEO' ? 'VIDEO' : 'IMAGE'}
-                      onChange={(e) => handleFieldChange('media_type', e.target.value)}>
-                      <option value="IMAGE">Ảnh</option>
-                      <option value="VIDEO">Video</option>
-                    </select>
-                  </label>}
-                  <input
-                    type="text"
-                    list={`ad-media-list-show-${index}`}
-                    placeholder="URL file video .mp4 hoặc ảnh poster (chọn từ danh sách)..."
-                    value={params.media_url || ''}
-                    onChange={(e) => handleFieldChange('media_url', e.target.value)}
-                    className="flex-1 min-w-[240px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-rose-600 focus:bg-white shadow-2xs"
-                  />
-                  <datalist id={`ad-media-list-show-${index}`}>
-                    {availableAds.map((ad) => (
-                      <option key={ad.id} value={ad.media_url}>
-                        [{ad.media_type}] {ad.title}
-                      </option>
-                    ))}
-                  </datalist>
-                  <span className="font-semibold text-stone-700 text-xs shrink-0">
-                    Thuyết minh:
-                  </span>
-                  <input
-                    type="text"
-                    placeholder="Phát giọng nói kèm theo khi chiếu (tùy chọn)..."
-                    value={params.speech_text || ''}
-                    onChange={(e) => handleFieldChange('speech_text', e.target.value)}
-                    className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
-                  />
-                </div>
-              )}
+                  <div className="w-full flex flex-wrap items-center gap-2 pt-1.5 mt-1 border-t border-stone-200">
+                    <span className="font-semibold text-rose-700 text-xs shrink-0 flex items-center gap-1">
+                      <Film className="w-3.5 h-3.5" />
+                      {vi ? 'URL Media:' : 'Media URL:'}
+                    </span>
+                    {batteryScreen && <label className="flex items-center gap-1">
+                      {vi ? 'Loại media' : 'Media type'}
+                      <select className={FLOW_SELECT_CLASS} value={params.media_type === 'VIDEO' ? 'VIDEO' : 'IMAGE'}
+                        onChange={(e) => handleFieldChange('media_type', e.target.value)}>
+                        <option value="IMAGE">{vi ? 'Ảnh' : 'Image'}</option>
+                        <option value="VIDEO">Video</option>
+                      </select>
+                    </label>}
+                    <input
+                      type="text"
+                      list={`ad-media-list-show-${index}`}
+                      placeholder={vi ? 'URL file video .mp4 hoặc ảnh poster (chọn từ danh sách)...' : 'MP4 video or poster image URL (select from list)...'}
+                      value={params.media_url || ''}
+                      onChange={(e) => handleFieldChange('media_url', e.target.value)}
+                      className="flex-1 min-w-[240px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-rose-600 focus:bg-white shadow-2xs"
+                    />
+                    <datalist id={`ad-media-list-show-${index}`}>
+                      {availableAds.map((ad) => (
+                        <option key={ad.id} value={ad.media_url}>
+                          [{ad.media_type}] {ad.title}
+                        </option>
+                      ))}
+                    </datalist>
+                    <span className="font-semibold text-stone-700 text-xs shrink-0">
+                      {vi ? 'Thuyết minh:' : 'Voice-over:'}
+                    </span>
+                    <input
+                      type="text"
+                      placeholder={vi ? 'Phát giọng nói kèm theo khi chiếu (tùy chọn)...' : 'Optional voice-over while displaying...'}
+                      value={params.speech_text || ''}
+                      onChange={(e) => handleFieldChange('speech_text', e.target.value)}
+                      className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                    />
+                  </div>
+                )}
             </>
           )}
 
           {step.type === 'LISTEN' && (
             <>
-              <span className="font-semibold text-stone-700">Lắng nghe qua</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Lắng nghe qua' : 'Listen via'}</span>
               <select
                 value={params.input_mode || params.input_source || 'VOICE_AND_TOUCH'}
                 onChange={(e) => {
@@ -561,11 +564,11 @@ export const WorkflowStepBlock = ({
                 }}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
-                <option value="VOICE_AND_TOUCH">Mic & Cảm ứng</option>
-                <option value="TOUCH_ONLY">Chỉ cảm ứng</option>
-                <option value="BOTH">Cả hai (Both)</option>
+                <option value="VOICE_AND_TOUCH">{vi ? 'Mic & Cảm ứng' : 'Voice & Touch'}</option>
+                <option value="TOUCH_ONLY">{vi ? 'Chỉ cảm ứng' : 'Touch only'}</option>
+                <option value="BOTH">{vi ? 'Cả hai (Both)' : 'Both'}</option>
               </select>
-              <span>chờ</span>
+              <span>{vi ? 'chờ' : 'wait'}</span>
               <input
                 type="number"
                 min="5"
@@ -578,13 +581,13 @@ export const WorkflowStepBlock = ({
                 }}
                 className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
-              <span>giây</span>
-              <span>gợi ý</span>
+              <span>{vi ? 'giây' : 'sec'}</span>
+              <span>{vi ? 'gợi ý' : 'hint'}</span>
               <input
                 type="text"
                 value={params.prompt_hint || ''}
                 onChange={(e) => handleFieldChange('prompt_hint', e.target.value)}
-                placeholder="Câu nhắc khách hàng..."
+                placeholder={vi ? 'Câu nhắc khách hàng...' : 'Prompt hint for guest...'}
                 className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
@@ -595,29 +598,29 @@ export const WorkflowStepBlock = ({
               <label className="basis-full flex items-center gap-2 text-xs font-semibold text-stone-700">
                 <input type="checkbox" checked={params.ai_suggestion !== false}
                   onChange={(e) => handleFieldChange('ai_suggestion', e.target.checked)} />
-                Tự gợi ý theo nhóm tuổi và giới tính
+                {vi ? 'Tự gợi ý theo nhóm tuổi và giới tính' : 'Auto-suggest by age group and gender'}
               </label>
               {params.ai_suggestion === false && <>
-              <span className="font-semibold text-stone-700">Gợi ý mục</span>
-              <select
-                value={params.recommend_category || params.category || 'DINING_AND_SPA'}
-                onChange={(e) => {
-                  handleFieldChange('recommend_category', e.target.value);
-                  handleFieldChange('category', e.target.value);
-                }}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
-              >
-                <option value="DINING_AND_SPA">Ẩm thực & Spa</option>
-                <option value="DINING">Ẩm thực (Dining)</option>
-                <option value="CITY_TOUR">Điểm tham quan</option>
-              </select>
+                <span className="font-semibold text-stone-700">{vi ? 'Gợi ý mục' : 'Category'}</span>
+                <select
+                  value={params.recommend_category || params.category || 'DINING_AND_SPA'}
+                  onChange={(e) => {
+                    handleFieldChange('recommend_category', e.target.value);
+                    handleFieldChange('category', e.target.value);
+                  }}
+                  className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                >
+                  <option value="DINING_AND_SPA">{vi ? 'Ẩm thực & Spa' : 'Dining & Spa'}</option>
+                  <option value="DINING">{vi ? 'Ẩm thực (Dining)' : 'Dining'}</option>
+                  <option value="CITY_TOUR">{vi ? 'Điểm tham quan' : 'Attractions'}</option>
+                </select>
               </>}
-              <span>{params.ai_suggestion === false ? 'Món/dịch vụ' : 'Gợi ý dự phòng'}</span>
+              <span>{params.ai_suggestion === false ? (vi ? 'Món/dịch vụ' : 'Item / service') : (vi ? 'Gợi ý dự phòng' : 'Fallback suggestion')}</span>
               <input
                 type="text"
                 value={params.highlight_item || ''}
                 onChange={(e) => handleFieldChange('highlight_item', e.target.value)}
-                placeholder="Tên món hoặc tiện ích..."
+                placeholder={vi ? 'Tên món hoặc tiện ích...' : 'Item or amenity name...'}
                 className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
@@ -625,7 +628,7 @@ export const WorkflowStepBlock = ({
 
           {step.type === 'CREATE_REQUEST' && (
             <>
-              <span className="font-semibold text-stone-700">Bộ phận</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Bộ phận' : 'Department'}</span>
               <select
                 value={
                   params.target_department === 'Housekeeping'
@@ -635,29 +638,29 @@ export const WorkflowStepBlock = ({
                 onChange={(e) => handleFieldChange('target_department', e.target.value)}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
-                <option value="Room_Service">Phục Vụ Phòng (Room Service)</option>
-                <option value="Food_and_Beverage">Nhà Hàng & Bếp (Kitchen)</option>
-                <option value="Front_Desk">Lễ Tân (Front Desk)</option>
-                <option value="Reception">Tiếp Tân Sảnh (Reception)</option>
-                <option value="Bell_Services">Hành Lý & Đồ Thất Lạc (Bellman)</option>
-                <option value="Maintenance">Kỹ Thuật & Bảo Trì (Maintenance)</option>
-                <option value="Taxi">Đặt Xe Taxi (Concierge)</option>
-                <option value="Concierge">Trợ Lý Concierge</option>
+                <option value="Room_Service">{vi ? 'Phục Vụ Phòng (Room Service)' : 'Room Service'}</option>
+                <option value="Food_and_Beverage">{vi ? 'Nhà Hàng & Bếp (Kitchen)' : 'Restaurant & Kitchen'}</option>
+                <option value="Front_Desk">{vi ? 'Lễ Tân (Front Desk)' : 'Front Desk'}</option>
+                <option value="Reception">{vi ? 'Tiếp Tân Sảnh (Reception)' : 'Reception'}</option>
+                <option value="Bell_Services">{vi ? 'Hành Lý & Đồ Thất Lạc (Bellman)' : 'Bell Services'}</option>
+                <option value="Maintenance">{vi ? 'Kỹ Thuật & Bảo Trì (Maintenance)' : 'Maintenance'}</option>
+                <option value="Taxi">{vi ? 'Đặt Xe Taxi (Concierge)' : 'Taxi Booking'}</option>
+                <option value="Concierge">{vi ? 'Trợ Lý Concierge' : 'Concierge'}</option>
               </select>
-              <span>phòng / vị trí</span>
+              <span>{vi ? 'phòng / vị trí' : 'room / location'}</span>
               <input
                 type="text"
                 value={params.room_number || ''}
                 onChange={(e) => handleFieldChange('room_number', e.target.value)}
-                placeholder="Hỏi khách / PIN"
+                placeholder={vi ? 'Hỏi khách / PIN' : 'Ask guest / PIN'}
                 className="w-28 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
-              <span>ghi chú</span>
+              <span>{vi ? 'ghi chú' : 'note'}</span>
               <input
                 type="text"
                 value={params.note || ''}
                 onChange={(e) => handleFieldChange('note', e.target.value)}
-                placeholder="Khăn tắm, nước suối, taxi..."
+                placeholder={vi ? 'Khăn tắm, nước suối, taxi...' : 'Towels, water, taxi...'}
                 className="flex-1 min-w-[160px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
@@ -665,21 +668,21 @@ export const WorkflowStepBlock = ({
 
           {step.type === 'FEEDBACK' && (
             <>
-              <span className="font-semibold text-stone-700">Khảo sát</span>
+              <span className="font-semibold text-stone-700">{vi ? 'Khảo sát' : 'Survey'}</span>
               <select
                 value={params.survey_type || '5_STAR_RATING'}
                 onChange={(e) => handleFieldChange('survey_type', e.target.value)}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
-                <option value="5_STAR_RATING">5 Ngôi Sao (Rating)</option>
-                <option value="YES_NO">Hài lòng / Không</option>
+                <option value="5_STAR_RATING">{vi ? '5 Ngôi Sao (Rating)' : '5-Star Rating'}</option>
+                <option value="YES_NO">{vi ? 'Hài lòng / Không' : 'Satisfied / Not satisfied'}</option>
               </select>
-              <span>câu hỏi</span>
+              <span>{vi ? 'câu hỏi' : 'question'}</span>
               <input
                 type="text"
                 value={params.question_text || ''}
                 onChange={(e) => handleFieldChange('question_text', e.target.value)}
-                placeholder="Câu hỏi đánh giá..."
+                placeholder={vi ? 'Câu hỏi đánh giá...' : 'Feedback question...'}
                 className="flex-1 min-w-[220px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
@@ -688,12 +691,12 @@ export const WorkflowStepBlock = ({
           {step.type === 'CHOICE' && (
             <div className="w-full space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-stone-700">Câu hỏi</span>
+                <span className="font-semibold text-stone-700">{vi ? 'Câu hỏi' : 'Question'}</span>
                 <input
                   type="text"
                   value={params.prompt || ''}
                   onChange={(e) => handleFieldChange('prompt', e.target.value)}
-                  placeholder="Quý khách muốn xem bản đồ hay để em dẫn đường ạ?"
+                  placeholder={vi ? 'Quý khách muốn xem bản đồ hay để em dẫn đường ạ?' : 'Would you like to view the map or be escorted?'}
                   className={`flex-1 min-w-[260px] ${FLOW_INPUT_CLASS}`}
                 />
               </div>
@@ -705,7 +708,7 @@ export const WorkflowStepBlock = ({
                     type="text"
                     value={option.label || ''}
                     onChange={(e) => updateChoiceOption(i, { label: e.target.value })}
-                    placeholder="Nhãn nút"
+                    placeholder={vi ? 'Nhãn nút' : 'Button label'}
                     className={`w-[150px] ${FLOW_INPUT_CLASS}`}
                   />
                   <input
@@ -716,23 +719,23 @@ export const WorkflowStepBlock = ({
                         keywords: e.target.value.split(',').map((k) => k.trim()).filter(Boolean),
                       })
                     }
-                    placeholder="Từ khóa giọng nói, cách nhau bởi dấu phẩy"
-                    title="Khách nói một trong các từ này thì robot chọn nút tương ứng"
+                    placeholder={vi ? 'Từ khóa giọng nói, cách nhau bởi dấu phẩy' : 'Voice keywords, comma separated'}
+                    title={vi ? 'Khách nói một trong các từ này thì robot chọn nút tương ứng' : 'Robot picks this option when guest says any of these words'}
                     className={`flex-1 min-w-[180px] ${FLOW_INPUT_CLASS}`}
                   />
-                  <span>chuyển tới</span>
+                  <span>{vi ? 'chuyển tới' : 'go to'}</span>
                   <FlowTargetSelect
                     value={choiceLink(`opt:${option.id}`, option.next_step_id)}
                     onChange={(v) => onLinkChange(`opt:${option.id}`, v)}
                     targets={flowTargets}
-                    sequentialLabel="Bước kế tiếp theo thứ tự"
+                    sequentialLabel={vi ? 'Bước kế tiếp theo thứ tự' : 'Next step in order'}
                   />
                   <button
                     type="button"
                     onClick={() => setChoiceOptions(choiceOptions.filter((_, idx) => idx !== i))}
                     disabled={choiceOptions.length <= 1}
                     className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-20 cursor-pointer"
-                    title="Xóa lựa chọn"
+                    title={vi ? 'Xóa lựa chọn' : 'Delete option'}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -744,17 +747,17 @@ export const WorkflowStepBlock = ({
                 onClick={() =>
                   setChoiceOptions([
                     ...choiceOptions,
-                    { id: `option-${Date.now().toString(36)}`, label: `Lựa chọn ${choiceOptions.length + 1}`, keywords: [], next_step_id: '' },
+                    { id: `option-${Date.now().toString(36)}`, label: `${vi ? 'Lựa chọn' : 'Option'} ${choiceOptions.length + 1}`, keywords: [], next_step_id: '' },
                   ])
                 }
                 className="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-stone-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Thêm lựa chọn
+                {vi ? 'Thêm lựa chọn' : 'Add option'}
               </button>
 
               <div className="flex flex-wrap items-center gap-2">
-                <span>Chờ</span>
+                <span>{vi ? 'Chờ' : 'Wait'}</span>
                 <input
                   type="number"
                   min="5"
@@ -763,19 +766,19 @@ export const WorkflowStepBlock = ({
                   onChange={(e) => handleFieldChange('timeout_sec', Number(e.target.value) || 30)}
                   className={`w-16 ${FLOW_INPUT_CLASS}`}
                 />
-                <span>giây, hết giờ chuyển tới</span>
+                <span>{vi ? 'giây, hết giờ chuyển tới' : 'sec, on timeout go to'}</span>
                 <FlowTargetSelect
                   value={choiceLink('timeout', params.timeout_next_step_id ?? FLOW_END)}
                   onChange={(v) => onLinkChange('timeout', v)}
                   targets={flowTargets}
-                  sequentialLabel="Bước kế tiếp theo thứ tự"
+                  sequentialLabel={vi ? 'Bước kế tiếp theo thứ tự' : 'Next step in order'}
                 />
-                <span>khách hủy chuyển tới</span>
+                <span>{vi ? 'khách hủy chuyển tới' : 'on cancel go to'}</span>
                 <FlowTargetSelect
                   value={choiceLink('cancel', params.cancel_next_step_id ?? FLOW_END)}
                   onChange={(v) => onLinkChange('cancel', v)}
                   targets={flowTargets}
-                  sequentialLabel="Bước kế tiếp theo thứ tự"
+                  sequentialLabel={vi ? 'Bước kế tiếp theo thứ tự' : 'Next step in order'}
                 />
               </div>
             </div>

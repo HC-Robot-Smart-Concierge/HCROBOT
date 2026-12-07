@@ -58,6 +58,7 @@ const triggerLabels = {
 export const AdminWorkflowTab = () => {
   const rc = useRobotControlText();
   const { language } = useLanguage();
+  const vi = language === 'VI';
   const [guestCopies, setGuestCopies] = useState(null);
   const guestScenarios = useMemo(() => buildGuestJourneys(language, guestCopies || {}), [language, guestCopies]);
   const [editingGuest, setEditingGuest] = useState(null);
@@ -98,14 +99,14 @@ export const AdminWorkflowTab = () => {
         const wfList = workflowResult.value || [];
         setWorkflows(wfList.filter((wf) => !wf.execution_config?.route && !isLegacyWorkflowTemplate(wf)));
         setRoutes(wfList.filter((wf) => wf.is_active && wf.execution_config?.route));
-      } else errors.push(`Không tải được workflow: ${workflowResult.reason.message}`);
+      } else errors.push(`${vi ? 'Không tải được workflow' : 'Failed to load workflows'}: ${workflowResult.reason.message}`);
       if (waypointResult.status === 'fulfilled') setWaypoints(waypointResult.value || []);
-      else errors.push(`Không tải được điểm mốc: ${waypointResult.reason.message}`);
+      else errors.push(`${vi ? 'Không tải được điểm mốc' : 'Failed to load waypoints'}: ${waypointResult.reason.message}`);
       if (guestResult.status === 'fulfilled') setGuestCopies(guestResult.value);
       else errors.push(rc('Could not load saved guest scenario edits.'));
       if (errors.length) showNotification(errors.join(' · '));
     } catch (err) {
-      showNotification(`Lỗi tải dữ liệu: ${err.message}`);
+      showNotification(`${vi ? 'Lỗi tải dữ liệu' : 'Failed to load data'}: ${err.message}`);
     } finally {
       setIsLoading(false);
     }
@@ -131,22 +132,28 @@ export const AdminWorkflowTab = () => {
       return;
     }
     if (!editingWorkflow.name.trim()) {
-      refuse('Vui lòng nhập tên kịch bản workflow');
+      refuse(vi ? 'Vui lòng nhập tên kịch bản workflow' : 'Please enter a workflow name');
       return;
     }
     try {
       setIsSaving(true);
       await saveWorkflow(pendingStart ? { ...toSave, is_active: false } : toSave);
       showNotification(pendingStart
-        ? `Đã lưu bản nháp "${editingWorkflow.name}". Nối node Bắt đầu trước khi chạy.`
+        ? (vi
+          ? `Đã lưu bản nháp "${editingWorkflow.name}". Nối node Bắt đầu trước khi chạy.`
+          : `Saved draft "${editingWorkflow.name}". Connect the Start node before running.`)
         : pendingRoutes.length
-          ? `Đã lưu "${editingWorkflow.name}". Sang Physical Map → Thư viện tuyến đường để gán tuyến trước khi chạy.`
-          : `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`);
+          ? (vi
+            ? `Đã lưu "${editingWorkflow.name}". Sang Physical Map → Thư viện workflow để gán tuyến trước khi chạy.`
+            : `Saved "${editingWorkflow.name}". Go to Physical Map → Workflow Library to assign routes before running.`)
+          : (vi
+            ? `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`
+            : `Saved workflow "${editingWorkflow.name}" successfully!`));
       setIsEditorOpen(false);
       setEditingWorkflow(null);
       loadData();
     } catch (err) {
-      refuse('Lỗi khi lưu: ' + err.message);
+      refuse((vi ? 'Lỗi khi lưu: ' : 'Save error: ') + err.message);
     } finally {
       setIsSaving(false);
     }
@@ -154,14 +161,14 @@ export const AdminWorkflowTab = () => {
 
   const handleDeleteWorkflow = async (id, name) => {
     if (workflowIsRunning(currentWorkflows.data, id)) return;
-    if (!window.confirm(`Xác nhận xóa kịch bản "${name}"?`)) return;
+    if (!window.confirm(vi ? `Xác nhận xóa kịch bản "${name}"?` : `Confirm deleting workflow "${name}"?`)) return;
     try {
       setIsLoading(true);
       await deleteWorkflow(id);
-      showNotification(`Đã xóa kịch bản "${name}"`);
+      showNotification(vi ? `Đã xóa kịch bản "${name}"` : `Deleted workflow "${name}"`);
       await loadData();
     } catch (err) {
-      showNotification('Lỗi khi xóa: ' + err.message);
+      showNotification((vi ? 'Lỗi khi xóa: ' : 'Delete error: ') + err.message);
     } finally {
       setIsLoading(false);
     }
@@ -173,18 +180,20 @@ export const AdminWorkflowTab = () => {
       currentWorkflows.refresh();
       await loadData();
     } catch (err) {
-      showNotification('Lỗi cập nhật: ' + err.message);
+      showNotification((vi ? 'Lỗi cập nhật: ' : 'Update error: ') + err.message);
     }
   };
 
   const hasRunConfiguration = (wf) => {
     const error = executionError(wf);
     if (error) { showNotification(error); return false; }
-    if (!wf.steps?.length) { showNotification('Thêm ít nhất một bước trước khi chạy workflow.'); return false; }
+    if (!wf.steps?.length) { showNotification(vi ? 'Thêm ít nhất một bước trước khi chạy workflow.' : 'Add at least one step before running the workflow.'); return false; }
     const steps = stepsForRun(wf);
     const index = wf.steps.findIndex((step) => steps.includes(step) && !stepSetup(step, routes).ready);
     if (index >= 0) {
-      showNotification(`Bước ${index + 1} cần cấu hình: ${stepSetup(wf.steps[index], routes).issues.join(' ')}`);
+      showNotification(vi
+        ? `Bước ${index + 1} cần cấu hình: ${stepSetup(wf.steps[index], routes).issues.join(' ')}`
+        : `Step ${index + 1} needs setup: ${stepSetup(wf.steps[index], routes).issues.join(' ')}`);
       return false;
     }
     return true;
@@ -233,9 +242,9 @@ export const AdminWorkflowTab = () => {
       const result = await executeWorkflow(wf.id, { robot_id: 'RC-001' });
       currentWorkflows.refresh();
       if (result.run_id) setStartedRunId(result.run_id);
-      showNotification(result.message || 'Đã gửi workflow.');
+      showNotification(result.message || (vi ? 'Đã gửi workflow.' : 'Workflow dispatched.'));
     } catch (err) {
-      showNotification(`Không gửi được workflow: ${err.message}`);
+      showNotification(`${vi ? 'Không gửi được workflow' : 'Could not dispatch workflow'}: ${err.message}`);
     }
   };
 
@@ -243,7 +252,7 @@ export const AdminWorkflowTab = () => {
     try {
       setViewingWorkflow(await fetchWorkflowById(id));
     } catch (err) {
-      showNotification(`Không mở được sơ đồ workflow: ${err.message}`);
+      showNotification(`${vi ? 'Không mở được sơ đồ workflow' : 'Could not open workflow diagram'}: ${err.message}`);
     }
   };
 
@@ -273,8 +282,8 @@ export const AdminWorkflowTab = () => {
                 aria-pressed={active}
                 onClick={() => setActiveView(view)}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${active
-                    ? 'bg-[#262626] text-white shadow-xs'
-                    : 'text-[#262626] hover:bg-[#F2EFE9] border border-transparent hover:border-[#BFBFBD]'
+                  ? 'bg-[#262626] text-white shadow-xs'
+                  : 'text-[#262626] hover:bg-[#F2EFE9] border border-transparent hover:border-[#BFBFBD]'
                   }`}
               >
                 <span>{rc(label)}</span>
@@ -375,7 +384,9 @@ export const AdminWorkflowTab = () => {
                     </p>
                     {!wf.guestDemo && <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf, language)}</p>}
                     {running && <p className="mt-1 text-xs font-semibold text-amber-900">
-                      Dừng workflow trong mục Workflow hiện tại để chỉnh sửa.
+                      {vi
+                        ? 'Dừng workflow trong mục Workflow hiện tại để chỉnh sửa.'
+                        : 'Stop the workflow in Current workflow to edit it.'}
                     </p>}
                     {pendingRoutes > 0 && <p className="mt-1 text-[11px] text-amber-800">
                       {language === 'VI' ? `Chờ gán tuyến cho ${pendingRoutes} bước trên bản đồ xe thật.`

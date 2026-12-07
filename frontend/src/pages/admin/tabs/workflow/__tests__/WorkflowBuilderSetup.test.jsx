@@ -29,7 +29,9 @@ describe('Workflow builder selected-step layout', () => {
 
   it('offers a diagram only for a running or stopping workflow', () => {
     const renderStatus = (robot) => renderToStaticMarkup(
-      <WorkflowCurrentStatus current={{ data: { robot } }} onViewWorkflow={() => {}} />,
+      <LanguageProvider>
+        <WorkflowCurrentStatus current={{ data: { robot } }} onViewWorkflow={() => {}} />
+      </LanguageProvider>,
     );
     const idle = renderStatus(null);
     expect(idle).toContain('Chưa có workflow đang chạy');
@@ -106,7 +108,7 @@ describe('Workflow builder selected-step layout', () => {
     expect(html).toContain('Sơ đồ');
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('Cấu hình bước 1');
-    expect(html).toContain('Bản đồ vật lý → Thư viện tuyến đường');
+    expect(html).toContain('Bản đồ vật lý → Thư viện workflow');
     expect(html).not.toContain('aria-label="Tuyến đường của bước"');
     expect(html).not.toContain('aria-label="Số vòng của bước đi theo tuyến"');
     expect(html).not.toContain('value="SECOND_STEP_TEXT"');
@@ -143,7 +145,7 @@ describe('Workflow builder selected-step layout', () => {
     const html = renderBuilder(workflow);
     expect(html).toContain('Phát hoài đến khi camera thấy khách');
     expect(html).not.toContain('<span>thời lượng</span>');
-    const triggerSelect = renderToStaticMarkup(<WorkflowTriggerPanel workflow={workflow} />);
+    const triggerSelect = renderToStaticMarkup(<LanguageProvider><WorkflowTriggerPanel workflow={workflow} /></LanguageProvider>);
     expect(triggerSelect).toContain('value="MANUAL" selected');
     expect(triggerSelect).toContain('value="SCHEDULE"');
     expect(triggerSelect).not.toContain('AUTO_DETECT');
@@ -154,13 +156,44 @@ describe('Workflow builder selected-step layout', () => {
     const workflow = { name: 'Quảng cáo', is_active: true, trigger_type: 'SCHEDULE', execution_config: {
       schedules: [{ time: '14:30', days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
     } };
-    const trigger = renderToStaticMarkup(<WorkflowTriggerPanel workflow={workflow} />);
-    const metadata = renderToStaticMarkup(<WorkflowMetaPanel workflow={workflow} />);
+    const trigger = renderToStaticMarkup(<LanguageProvider><WorkflowTriggerPanel workflow={workflow} /></LanguageProvider>);
+    const metadata = renderToStaticMarkup(<LanguageProvider><WorkflowMetaPanel workflow={workflow} /></LanguageProvider>);
     expect(trigger).toContain('value="SCHEDULE" selected');
     expect(trigger).toContain('value="14:30"');
     expect(trigger).toContain('Thêm lịch');
     expect(metadata).not.toContain('Cách khởi chạy');
     expect(metadata).not.toContain('Kích hoạt bởi');
+  });
+
+  it('renders workflow status, metadata, trigger, and builder copy in English when admin language is EN', () => {
+    vi.stubGlobal('localStorage', { getItem: (key) => key === 'aurora_language' ? 'EN' : null });
+    const workflow = { id: 'wf-en', name: 'Lobby Patrol', is_active: true, trigger_type: 'SCHEDULE', execution_config: {
+      execution_mode: 'ROBOT',
+      schedules: [{ time: '09:30', days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
+    }, steps: [{ step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Patrol', params: {} }] };
+
+    const statusHtml = renderToStaticMarkup(
+      <LanguageProvider>
+        <WorkflowCurrentStatus current={{ data: { robot: { workflow_id: 'wf-en', workflow_name: 'Lobby Patrol', status: 'RUNNING', step_title: 'Patrol' } } }} onViewWorkflow={() => {}} />
+      </LanguageProvider>,
+    );
+    expect(statusHtml).toContain('Current workflow');
+    expect(statusHtml).toContain('View running workflow');
+    expect(statusHtml).toContain('Stop workflow');
+
+    const metaHtml = renderToStaticMarkup(<LanguageProvider><WorkflowMetaPanel workflow={workflow} onWorkflowMetaChange={() => {}} /></LanguageProvider>);
+    expect(metaHtml).toContain('Workflow Name:');
+    expect(metaHtml).toContain('Enable workflow (Active)');
+
+    const triggerHtml = renderToStaticMarkup(<LanguageProvider><WorkflowTriggerPanel workflow={workflow} onWorkflowMetaChange={() => {}} /></LanguageProvider>);
+    expect(triggerHtml).toContain('Start method');
+    expect(triggerHtml).toContain('Add schedule');
+    expect(triggerHtml).toContain('Run time');
+
+    const builderHtml = renderBuilder(workflow);
+    expect(builderHtml).toContain('Quick setup');
+    expect(builderHtml).toContain('Play ads while moving');
+    expect(builderHtml).toContain('Physical Map → Workflow Library');
   });
 });
 

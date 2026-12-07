@@ -1,0 +1,8 @@
+{
+  "hotel_name": "Aurora Grand Hotel",
+  "address": "5 Truong Sa Street, Ngu Hanh Son Ward, Da Nang, Vietnam",
+  "system_timezone": "Asia/Ho_Chi_Minh",
+  "session_timeout": "30 Minutes",
+  "force_2fa": true,
+  "updated_at": "2026-12-07T05:47:17.194419+00:00"
+}

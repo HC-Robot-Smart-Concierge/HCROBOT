@@ -2,12 +2,17 @@
 // Toi gian con 5 nhom chuc nang cot loi + 1 nut dong/mo tat ca.
 
 export const PANEL_SECTIONS = [
-  { key: 'SYSTEM', label: 'Hệ thống & Định vị' },
-  { key: 'APPEARANCE', label: 'Hiển thị bản đồ' },
-  { key: 'MAP_ITEMS', label: 'Điểm mốc & Vùng', tab: true },
-  { key: 'ROUTES', label: 'Thư viện tuyến đường', tab: true },
-  { key: 'TELEOP', label: 'Lái tay', tab: true },
+  { key: 'SYSTEM', label: 'Hệ thống & Định vị', labelEn: 'System & Localization' },
+  { key: 'APPEARANCE', label: 'Hiển thị bản đồ', labelEn: 'Map Display' },
+  { key: 'MAP_ITEMS', label: 'Điểm mốc & Vùng', labelEn: 'Waypoints & Zones', tab: true },
+  { key: 'ROUTES', label: 'Thư viện workflow', labelEn: 'Workflow Library', tab: true },
+  { key: 'TELEOP', label: 'Lái tay', labelEn: 'Manual Teleop', tab: true },
 ];
+
+export function panelSectionLabel(section, language = 'VI') {
+  if (!section) return language === 'EN' ? 'Control Panel' : 'Bảng điều khiển';
+  return language === 'EN' ? (section.labelEn || section.label) : section.label;
+}
 
 export const PANEL_STORAGE_KEY = 'hcrobot.physicalMap.panel';
 const DEFAULT_PANEL = { open: true, section: 'SYSTEM' };

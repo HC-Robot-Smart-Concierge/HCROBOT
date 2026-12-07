@@ -90,6 +90,9 @@ export function useAppDialog() {
   const service = useContext(AppDialogContext);
   const owner = useId();
 
-  useEffect(() => () => service.cancel(owner), [owner, service]);
-  return useCallback((message, options) => service.open(owner, message, options), [owner, service]);
+  useEffect(() => () => service?.cancel(owner), [owner, service]);
+  return useCallback(
+    (message, options) => (service ? service.open(owner, message, options) : Promise.resolve(false)),
+    [owner, service],
+  );
 }

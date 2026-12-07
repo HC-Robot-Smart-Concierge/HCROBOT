@@ -1,15 +1,15 @@
 import { rotateCanvasPoint } from './physicalMapView.js';
 
 export const SCHEMATIC_ANNOTATIONS = {
-  ROOM: { label: 'Phòng', color: '#7046B4', tint: '#F3EDFC', icon: 'M2 11h8 M3 11V1h6v10 M7 6h.5' },
-  WAYPOINT: { label: 'Điểm đến', color: '#087C78', tint: '#E6F7F5', icon: 'M10 5c0 2.6-4 6-4 6S2 7.6 2 5a4 4 0 1 1 8 0Z M6 5h.1' },
-  CHARGER: { label: 'Trạm sạc', color: '#197546', tint: '#E9F7EC', icon: 'M7 1 2 7h4l-1 4 5-6H6Z' },
-  PARK: { label: 'Điểm đỗ', color: '#2457A2', tint: '#EAF1FF', icon: 'M4 10V2h3a2.2 2.2 0 0 1 0 4.4H4' },
-  KEEP_OUT: { label: 'Cấm vào', color: '#AF344A', tint: '#FCECF0', icon: 'M10.5 6a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z M3 3l6 6' },
-  SPEED_ZONE: { label: 'Giới hạn tốc độ', color: '#895209', tint: '#FFF4DD', icon: 'M2 9a4.5 4.5 0 1 1 8 0 M6 8l2-3' },
-  NO_STOP: { label: 'Cấm dừng', color: '#A03383', tint: '#FCECF8', icon: 'M4 1.5h4L10.5 4v4L8 10.5H4L1.5 8V4Z M4 6h4' },
-  ROUTE: { label: 'Tuyến đường', color: '#315CCB', tint: '#E8EFFF', icon: 'M1.5 6h9 M7 2.5 10.5 6 7 9.5' },
-  ROBOT: { label: 'Robot', color: '#17655A', tint: '#E6F3EF', icon: 'M6 3V1 M2 4h8v6H2Z M4 7h.5 M7.5 7H8' },
+  ROOM: { label: 'Phòng', labelEn: 'Room', color: '#7046B4', tint: '#F3EDFC', icon: 'M2 11h8 M3 11V1h6v10 M7 6h.5' },
+  WAYPOINT: { label: 'Điểm đến', labelEn: 'Destination', color: '#087C78', tint: '#E6F7F5', icon: 'M10 5c0 2.6-4 6-4 6S2 7.6 2 5a4 4 0 1 1 8 0Z M6 5h.1' },
+  CHARGER: { label: 'Trạm sạc', labelEn: 'Charging station', color: '#197546', tint: '#E9F7EC', icon: 'M7 1 2 7h4l-1 4 5-6H6Z' },
+  PARK: { label: 'Điểm đỗ', labelEn: 'Parking point', color: '#2457A2', tint: '#EAF1FF', icon: 'M4 10V2h3a2.2 2.2 0 0 1 0 4.4H4' },
+  KEEP_OUT: { label: 'Cấm vào', labelEn: 'Keep-out', color: '#AF344A', tint: '#FCECF0', icon: 'M10.5 6a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z M3 3l6 6' },
+  SPEED_ZONE: { label: 'Giới hạn tốc độ', labelEn: 'Speed limit', color: '#895209', tint: '#FFF4DD', icon: 'M2 9a4.5 4.5 0 1 1 8 0 M6 8l2-3' },
+  NO_STOP: { label: 'Cấm dừng', labelEn: 'No stopping', color: '#A03383', tint: '#FCECF8', icon: 'M4 1.5h4L10.5 4v4L8 10.5H4L1.5 8V4Z M4 6h4' },
+  ROUTE: { label: 'Tuyến đường', labelEn: 'Route', color: '#315CCB', tint: '#E8EFFF', icon: 'M1.5 6h9 M7 2.5 10.5 6 7 9.5' },
+  ROBOT: { label: 'Robot', labelEn: 'Robot', color: '#17655A', tint: '#E6F3EF', icon: 'M6 3V1 M2 4h8v6H2Z M4 7h.5 M7.5 7H8' },
 };
 
 const glyphs = new Map();

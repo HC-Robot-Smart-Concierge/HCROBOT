@@ -119,6 +119,15 @@ export function isMobileLoudspeakerDevice(nav = typeof navigator !== 'undefined'
   return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || ((nav.maxTouchPoints || 0) > 1 && /Macintosh/i.test(ua));
 }
 
+/** Android allows only one exclusive mic capture client; defer getUserMedia while Web Speech API is active. */
+export function shouldDeferHardwareMicCapture(
+  nav = typeof navigator !== 'undefined' ? navigator : null,
+  hasWebSpeech = false
+) {
+  if (!hasWebSpeech || !nav) return false;
+  return /Android/i.test(nav.userAgent || '');
+}
+
 /** Build microphone constraints that keep loudspeaker routing intact on mobile devices. */
 export function getMicAudioConstraints(nav = typeof navigator !== 'undefined' ? navigator : null) {
   return {
@@ -654,6 +663,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
           if (shouldListenRef.current) {
             setIsListening(true);
             setMicLive(true);
+            startAudioAnalyser().catch(() => {});
           }
         } else if (event.error === 'audio-capture') {
           setError('Không tìm thấy Microphone hoặc Micro đang bị ứng dụng khác chiếm dụng.');
@@ -804,12 +814,16 @@ export const useSpeechRecognition = (callbacks = {}) => {
       setMicLive(true);
     }
 
-    // 2. Kích hoạt audio analyser & recorder song song không block luồng Web Speech
+    // 2. Kích hoạt audio analyser & recorder song song (trên Android trì hoãn getUserMedia khi Web Speech đang chạy để tránh cướp micro)
+    const deferHardwareMic = shouldDeferHardwareMicCapture(
+      typeof navigator !== 'undefined' ? navigator : null,
+      Boolean(recognitionRef.current && !webSpeechBlockedRef.current)
+    );
     const isStreamActive =
       mediaStreamRef.current &&
       mediaStreamRef.current.active &&
       mediaStreamRef.current.getAudioTracks().some((t) => t.readyState === 'live');
-    if (!isStreamActive) {
+    if (!deferHardwareMic && !isStreamActive) {
       startAudioAnalyser().then((ready) => {
         if (!ready && listenEpoch === listenEpochRef.current && (autoDetectLanguage || !recognitionRef.current)) {
           shouldListenRef.current = false;
@@ -817,7 +831,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
           setMicLive(false);
         }
       }).catch(() => {});
-    } else {
+    } else if (!deferHardwareMic) {
       if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
         try {
           audioContextRef.current.resume().catch(() => {});

@@ -70,17 +70,29 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       if (node.type !== 'step') return { ...node, draggable: false, selectable: false };
       const issues = guestDemo ? [] : [...stepSetup(node.data.step, routes).issues, ...(parallelIssues[node.id] || [])];
       if (robotMode && !isParallel && node.data.lane !== 'battery' && !LANE_TYPES.robot.has(node.data.step.type)) {
-        issues.push('Bước màn hình: nối vào làn màn hình hoặc nhánh pin yếu.');
+        issues.push(language === 'VI'
+          ? 'Bước màn hình: nối vào làn màn hình hoặc nhánh pin yếu.'
+          : 'Screen step: connect it to the screen lane or low-battery branch.');
       }
       const { params = {} } = node.data.step;
       const forever = endless && !node.data.lane?.match(/screen|guest|battery/) && (params.repeat_forever === true || params.open_end === true);
       return { ...node, data: { ...node.data, issues, forever } };
     });
+    const edgeLabelMapEn = {
+      'Có khách': 'Guest detected',
+      'Quảng cáo': 'Ads',
+      'Lặp lại': 'Repeat',
+      'Pin yếu': 'Low battery',
+      'Sau khi dẫn đường quay lại tuyến': 'After guiding, return to route',
+    };
     const localizedEdges = edges.map((edge) => edgeStyle({
       ...edge, label: edge.sourceHandle === 'timeout' ? rc('Timeout')
         : edge.sourceHandle === 'cancel' ? rc('Cancel')
-          : edge.data?.escort && language === 'English'
-            ? 'After guiding, return to route' : edge.label,
+          : language === 'EN' && edge.data?.escort
+            ? 'After guiding, return to route'
+            : language === 'EN' && edgeLabelMapEn[edge.label]
+              ? edgeLabelMapEn[edge.label]
+              : edge.label,
     }));
     return { nodes: decorated, edges: localizedEdges };
   }, [workflow, routes, robotMode, guestDemo, readOnly, onChange, onSelect, rc, language]);

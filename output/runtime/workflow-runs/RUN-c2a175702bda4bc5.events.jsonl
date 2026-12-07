@@ -1,0 +1,18 @@
+{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796542171.8232}
+{"type": "STEP_STARTED", "message": "Tuan traa · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796542171.8332436}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796542171.8370214}
+{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796542181.7224905}
+{"type": "STEP_STARTED", "message": "Tuan traa · vòng 1 · Điểm trung gian", "step_index": 1, "round_index": 0, "at": 1796542181.7234657}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796542190.4552722}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796542194.0384364}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796542197.7045243}
+{"type": "STEP_RETRY", "message": "Xe dừng. Chờ xác nhận đường thông để thử đi tiếp trên tuyến.", "step_index": 1, "round_index": 0, "at": 1796542229.4396806}
+{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 1, "round_index": 0, "at": 1796542239.7791736, "escort_hold_id": "f78315f57b2247ac9e6d3c53ac7509eb"}
+{"type": "GUEST_RESUME", "message": "Kết thúc trò chuyện", "step_index": 1, "round_index": 0, "at": 1796542278.9582357}
+{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 1, "round_index": 0, "at": 1796542279.0002153}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796542280.8332808}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796542289.41373}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796542292.0229034}
+{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 1, "round_index": 0, "at": 1796542301.969716}
+{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 1, "round_index": 0, "at": 1796542310.2513626, "escort_hold_id": "24ad4fcd9d0d425493df53342e65d366"}
+{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 1, "round_index": 0, "at": 1796542326.5265086}

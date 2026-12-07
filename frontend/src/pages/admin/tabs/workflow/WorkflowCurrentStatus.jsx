@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, Eye, Square } from 'lucide-react';
 import { fetchCurrentWorkflows, stopWorkflow } from '../../../../services/workflowApi';
-import { CONVERSATION_ACTIVITY_LABELS, WORKFLOW_DEVICE_LABELS } from '../../../../utils/workflowLiveStatus';
+import { conversationActivityLabel, workflowDeviceLabel } from '../../../../utils/workflowLiveStatus';
+import { useLanguage } from '../../../../context/LanguageContext';
 
 const DEVICES = [
-  ['robot', 'Chưa có lượt chạy'],
-  ['kiosk', 'Chưa nhận được tín hiệu'],
-  ['phone_test', 'Chưa nhận được tín hiệu'],
+  ['robot', 'No runs yet', 'Chưa có lượt chạy'],
+  ['kiosk', 'No signal received', 'Chưa nhận được tín hiệu'],
+  ['phone_test', 'No signal received', 'Chưa nhận được tín hiệu'],
 ];
 
-const STATUS_LABELS = { PENDING: 'Chờ khởi chạy', RUNNING: 'Đang chạy', CANCELLING: 'Đang dừng' };
+const STATUS_LABELS = {
+  VI: { PENDING: 'Chờ khởi chạy', RUNNING: 'Đang chạy', CANCELLING: 'Đang dừng' },
+  EN: { PENDING: 'Pending', RUNNING: 'Running', CANCELLING: 'Stopping' },
+};
 
 export function useCurrentWorkflows({ enabled = true, includeRoute = false } = {}) {
   const [current, setCurrent] = useState({ data: null, error: '' });
@@ -45,7 +49,7 @@ export function workflowIsRunning(data, workflowId) {
     || DEVICES.some(([key]) => data?.[key]?.workflow_id === workflowId);
 }
 
-function WorkflowStopButton({ device, refresh }) {
+function WorkflowStopButton({ device, refresh, vi }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const stop = async () => {
@@ -64,13 +68,16 @@ function WorkflowStopButton({ device, refresh }) {
   return <div>
     <button type="button" onClick={stop} disabled={stopping}
       className="inline-flex items-center gap-1 rounded-md border border-rose-300 px-2 py-1 text-xs font-semibold text-rose-900 disabled:opacity-60">
-      <Square className="h-3 w-3" aria-hidden="true" />{stopping ? 'Đang dừng…' : 'Dừng workflow'}
+      <Square className="h-3 w-3" aria-hidden="true" />{stopping ? (vi ? 'Đang dừng…' : 'Stopping…') : (vi ? 'Dừng workflow' : 'Stop workflow')}
     </button>
     {error && <p role="alert" className="mt-1 text-xs text-rose-800">{error}</p>}
   </div>;
 }
 
 export function WorkflowCurrentStatus({ current, compact = false, workflowId, onViewWorkflow }) {
+  const { language } = useLanguage();
+  const vi = language === 'VI';
+  const statusLabels = vi ? STATUS_LABELS.VI : STATUS_LABELS.EN;
   if (!current) return null;
   const { data, error, refresh } = current;
 
@@ -79,54 +86,55 @@ export function WorkflowCurrentStatus({ current, compact = false, workflowId, on
       const id = data?.[key]?.workflow_id;
       return id && (!workflowId || id === workflowId);
     });
-    return <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-stone-700" aria-label="Trạng thái workflow">
+    return <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-stone-700" aria-label={vi ? 'Trạng thái workflow' : 'Workflow status'}>
       {active.map(([key]) => {
         const device = data[key];
         return <div className="flex flex-wrap items-center gap-2" key={key}>
           <span>
-            {WORKFLOW_DEVICE_LABELS[key]} · <strong>{device.workflow_name || device.workflow_id}</strong> · {STATUS_LABELS[device.status]}
-            {device.looping_route_active ? ' · Tuyến lặp vô hạn' : device.step_title && ` · ${device.step_title}`}
+            {workflowDeviceLabel(key, language)} · <strong>{device.workflow_name || device.workflow_id}</strong> · {statusLabels[device.status]}
+            {device.looping_route_active ? (vi ? ' · Tuyến lặp vô hạn' : ' · Continuous route') : device.step_title && ` · ${device.step_title}`}
           </span>
-          <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} />
+          <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} vi={vi} />
         </div>;
       })}
-      {error && <span role="status">Chưa cập nhật được trạng thái. {error}</span>}
-      {!error && active.length === 0 && <span>{data ? 'Chưa có workflow đang chạy' : 'Đang tải trạng thái workflow…'}</span>}
+      {error && <span role="status">{vi ? 'Chưa cập nhật được trạng thái.' : 'Could not refresh status.'} {error}</span>}
+      {!error && active.length === 0 && <span>{data ? (vi ? 'Chưa có workflow đang chạy' : 'No workflow currently running') : (vi ? 'Đang tải trạng thái workflow…' : 'Loading workflow status…')}</span>}
     </div>;
   }
 
   return <section className="rounded-xl border border-stone-300 bg-white p-4" aria-labelledby="workflow-current-heading">
     <h3 id="workflow-current-heading" className="flex items-center gap-2 text-sm font-bold text-stone-900">
-      <Activity className="h-4 w-4" />Workflow hiện tại
+      <Activity className="h-4 w-4" />{vi ? 'Workflow hiện tại' : 'Current workflow'}
     </h3>
     {data && !error && !DEVICES.some(([key]) => data[key]?.workflow_id) &&
-      <p className="mt-2 text-xs text-stone-600">Chưa có workflow đang chạy.</p>}
-    {error && <p role="status" className="mt-2 text-xs text-amber-800">Chưa cập nhật được trạng thái. {error}</p>}
-    {!data ? !error && <p className="mt-2 text-xs text-stone-600">Đang tải trạng thái workflow…</p> :
+      <p className="mt-2 text-xs text-stone-600">{vi ? 'Chưa có workflow đang chạy.' : 'No workflow currently running.'}</p>}
+    {error && <p role="status" className="mt-2 text-xs text-amber-800">{vi ? 'Chưa cập nhật được trạng thái.' : 'Could not refresh status.'} {error}</p>}
+    {!data ? !error && <p className="mt-2 text-xs text-stone-600">{vi ? 'Đang tải trạng thái workflow…' : 'Loading workflow status…'}</p> :
       <dl className="mt-3 grid gap-2 sm:grid-cols-3">
-        {DEVICES.map(([key, empty]) => {
+        {DEVICES.map(([key, emptyEn, emptyVi]) => {
           const device = data[key];
+          const activityText = conversationActivityLabel(device?.conversation_activity, language);
           return <div key={key} className="min-w-0 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs">
-            <dt className="font-semibold text-stone-600">{WORKFLOW_DEVICE_LABELS[key]}</dt>
+            <dt className="font-semibold text-stone-600">{workflowDeviceLabel(key, language)}</dt>
             {device?.workflow_id ? <dd className="mt-1 space-y-1">
               <p className="break-words font-bold text-stone-900">{device.workflow_name || device.workflow_id}</p>
               <p className="break-words text-emerald-800">
-                {STATUS_LABELS[device.status]}
-                {!device.has_looping_route && Number.isInteger(device.step_index) && ` · Bước ${device.step_index + 1}`}
-                {device.looping_route_active ? ' · Tuyến lặp vô hạn' : device.step_title && ` · ${device.step_title}`}
+                {statusLabels[device.status]}
+                {!device.has_looping_route && Number.isInteger(device.step_index) && ` · ${vi ? 'Bước' : 'Step'} ${device.step_index + 1}`}
+                {device.looping_route_active ? (vi ? ' · Tuyến lặp vô hạn' : ' · Continuous route') : device.step_title && ` · ${device.step_title}`}
               </p>
-              {CONVERSATION_ACTIVITY_LABELS[device.conversation_activity] && (
-                <p className="text-stone-700">{CONVERSATION_ACTIVITY_LABELS[device.conversation_activity]}</p>
+              {activityText && (
+                <p className="text-stone-700">{activityText}</p>
               )}
               <div className="flex flex-wrap items-start gap-2 pt-1">
                 {onViewWorkflow && (device.status === 'RUNNING' || device.status === 'CANCELLING') &&
                   <button type="button" onClick={() => onViewWorkflow(device.workflow_id)}
                   className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-900">
-                  <Eye className="h-3 w-3" aria-hidden="true" />Xem workflow đang chạy
+                  <Eye className="h-3 w-3" aria-hidden="true" />{vi ? 'Xem workflow đang chạy' : 'View running workflow'}
                 </button>}
-                <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} />
+                <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} vi={vi} />
               </div>
-            </dd> : <dd className="mt-1 text-stone-600">{device ? 'Đang chờ workflow' : empty}</dd>}
+            </dd> : <dd className="mt-1 text-stone-600">{device ? (vi ? 'Đang chờ workflow' : 'Waiting for workflow') : (vi ? emptyVi : emptyEn)}</dd>}
           </div>;
         })}
       </dl>}

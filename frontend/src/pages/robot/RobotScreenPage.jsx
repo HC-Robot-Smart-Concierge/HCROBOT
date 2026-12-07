@@ -5622,6 +5622,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                         {transcript ? `"${transcript}"` : (language === 'English' ? 'Listening...' : 'Đang lắng nghe...')}
                       </span>
                     </div>
+                    {(transcript?.trim() || isSpeechActive) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (transcript?.trim()) handleStopTalkAndProcess(transcript);
+                          else finishVoiceCapture();
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 shrink-0 cursor-pointer"
+                        title={language === 'English' ? 'Send question' : 'Gửi câu hỏi'}
+                      >
+                        {language === 'English' ? 'Send' : 'Gửi'}
+                      </button>
+                    )}
                   </div>
                   {speechError && (
                     <div className="px-4 py-2 bg-red-950/80 border border-red-700/80 rounded-xl text-red-200 text-xs font-medium max-w-md text-center shadow-lg">

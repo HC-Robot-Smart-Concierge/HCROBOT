@@ -1,12 +1,18 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { LanguageProvider } from '../../../context/LanguageContext';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
 import { newMapRoute, routePoint, closeRoutePoints, pickRoutePoints, removeRoutePoint, relocateRoutePoint, routeWorkflow } from '../../../utils/physicalMapRoute';
 import { routePointWallViolation } from './physicalMapNavigation';
 import { routeKeepoutOverlap } from './physicalMapZones';
 
 describe('Workflow route setup on a physical map', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', { getItem: (key) => key === 'aurora_language' ? 'VI' : null });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
   it('rejects keepout points and crossings even when both endpoints are outside', () => {
     const zone = { type: 'KEEP_OUT', x: 1, y: 1, width: .6, height: .6, yaw: 45 };
     expect(routeKeepoutOverlap([{ x: 1, y: 1 }], zone)).toBe('điểm 1');
@@ -28,8 +34,8 @@ describe('Workflow route setup on a physical map', () => {
     const draft = newMapRoute('map_a');
     draft.execution_config.route.points = [routePoint(0, 0), routePoint(1, 1)];
     const issue = 'Điểm 2 · Điểm tuyến quá sát tường hoặc vật cản.';
-    const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft}
-      onDraftChange={() => {}} routeIssue={issue} />);
+    const html = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft}
+      onDraftChange={() => {}} routeIssue={issue} /></LanguageProvider>);
     expect(html).not.toContain(issue);
     expect(html).toContain('Vẽ và chỉnh tuyến trên map');
     expect(html).toContain('kéo điểm để dời');
@@ -54,13 +60,13 @@ describe('Workflow route setup on a physical map', () => {
   it('shows endpoint roles and an explicit loop control for free map positions', () => {
     const draft = newMapRoute('map_a');
     draft.execution_config.route.points = [routePoint(0, 0), routePoint(1, 1), routePoint(2, 0)];
-    const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft} onDraftChange={() => {}} />);
+    const html = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft} onDraftChange={() => {}} /></LanguageProvider>);
     expect(html).toContain('Điểm đầu');
     expect(html).toContain('Điểm cuối');
     expect(html).toContain('Khép kín tuyến');
     expect(html).toContain('bấm lại điểm đầu');
     draft.execution_config.route.points = closeRoutePoints(draft.execution_config.route.points);
-    const loop = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft} onDraftChange={() => {}} />);
+    const loop = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={draft} onDraftChange={() => {}} /></LanguageProvider>);
     expect(loop).toContain('Điểm đầu / cuối');
     expect(loop).toContain('Quay về điểm đầu');
     expect(loop).toContain('Mở tuyến');
@@ -89,18 +95,54 @@ describe('Workflow route setup on a physical map', () => {
     expect(steps.map((step) => step.title.split('.')[0])).toEqual(['1', '2', '3']);
     expect(steps[1].params.target_y).toBe(0.75);
   });
-  it('offers workflow and step parameter setup without requiring a preexisting route', () => {
-    const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
-      onDraftChange={() => {}} onBindingChange={() => {}} />);
-    expect(html).toContain('Workflow cần cấu hình tuyến');
-    expect(html).toContain('Tạo và lưu workflow có bước Đi theo tuyến để gán tuyến tại đây.');
-    expect(html).toContain('map_a');
+  it('shows the workflow library and hides route setup until a route-based workflow is selected', () => {
+    const nonRouteWorkflow = { id: 'wf-chat', name: 'Tư vấn tại chỗ', is_active: true, steps: [
+      { step_id: 's1', type: 'COMMUNICATE', title: 'Trò chuyện', params: {} },
+    ] };
+    const routeWorkflowItem = { id: 'wf-patrol', name: 'Tuần tra sảnh', is_active: true, steps: [
+      { step_id: 'r1', type: 'FOLLOW_ROUTE', title: 'Đi tuần', params: {} },
+    ] };
+    const initialWorkflows = [nonRouteWorkflow, routeWorkflowItem];
+
+    const emptyHtml = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
+      initialWorkflows={initialWorkflows} onDraftChange={() => {}} onBindingChange={() => {}} /></LanguageProvider>);
+    expect(emptyHtml).toContain('Thư viện workflow');
+    expect(emptyHtml).toContain('map_a');
+    expect(emptyHtml).not.toContain('aria-label="Tuyến đã lưu"');
+    expect(emptyHtml).not.toContain('Tạo tuyến');
+
+    const nonRouteHtml = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
+      initialWorkflows={initialWorkflows} binding={{ workflowId: 'wf-chat', stepId: '' }}
+      onDraftChange={() => {}} onBindingChange={() => {}} /></LanguageProvider>);
+    expect(nonRouteHtml).toContain('không có bước Đi theo tuyến');
+    expect(nonRouteHtml).not.toContain('aria-label="Bước nhận tham số tuyến"');
+    expect(nonRouteHtml).not.toContain('aria-label="Tuyến đã lưu"');
+    expect(nonRouteHtml).not.toContain('Tạo tuyến');
+    expect(nonRouteHtml).not.toContain('Workflow cần ít nhất một bước di chuyển');
+    expect(nonRouteHtml).toContain('Bắt đầu workflow');
+    expect(nonRouteHtml).toContain('role="tablist"');
+    expect(nonRouteHtml).toContain('Workflow');
+
+    const routeHtml = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
+      initialWorkflows={initialWorkflows} binding={{ workflowId: 'wf-patrol', stepId: 'r1' }}
+      onDraftChange={() => {}} onBindingChange={() => {}} /></LanguageProvider>);
+    expect(routeHtml).toContain('aria-label="Bước nhận tham số tuyến"');
+    expect(routeHtml).toContain('aria-label="Tuyến đã lưu"');
+    expect(routeHtml).toContain('Tạo tuyến');
+
+    vi.stubGlobal('localStorage', { getItem: (key) => key === 'aurora_language' ? 'EN' : null });
+    const enHtml = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
+      initialWorkflows={initialWorkflows} binding={{ workflowId: 'wf-chat', stepId: '' }}
+      onDraftChange={() => {}} onBindingChange={() => {}} /></LanguageProvider>);
+    expect(enHtml).toContain('Workflow library');
+    expect(enHtml).toContain('Start workflow');
+    expect(enHtml).toContain('Screen');
   });
 
   it('disables the library, assignment and editor while route editing is locked', () => {
-    const html = renderToStaticMarkup(<PhysicalMapRoutePlanner mapId="map_a" endpoints={[]}
-      draft={newMapRoute('map_a')} editingLocked onDraftChange={() => {}} />);
-    expect(html).toMatch(/<select aria-label="Workflow cần cấu hình tuyến"[^>]*\bdisabled/);
+    const html = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]}
+      draft={newMapRoute('map_a')} editingLocked onDraftChange={() => {}} /></LanguageProvider>);
+    expect(html).toMatch(/<select aria-label="Thư viện workflow"[^>]*\bdisabled/);
     expect(html).toMatch(/<select aria-label="Tuyến đã lưu"[^>]*\bdisabled/);
     expect(html).toMatch(/<button[^>]*\bdisabled[^>]*>.*?Tạo tuyến<\/button>/);
     expect(html).toContain('<fieldset disabled=""');

@@ -1,18 +1,82 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { loginUser } from '../../services/authApi';
+import { useLanguage } from '../../context/LanguageContext';
+
+const LOGIN_COPY = {
+  VI: {
+    backHome: '← Trang Chủ',
+    brandLabel: 'HC-ROBOT Staff',
+    title: 'Đăng Nhập Hệ Thống',
+    subtitle: 'Cổng làm việc dành cho Nhân viên & Trợ lý HC-Robot',
+    usernameLabel: 'Tên đăng nhập',
+    usernamePlaceholder: 'Ví dụ: reception, roomservice, admin',
+    passwordLabel: 'Mật khẩu',
+    passwordPlaceholder: 'Nhập mật khẩu',
+    showPassword: 'Hiện mật khẩu',
+    hidePassword: 'Ẩn mật khẩu',
+    submit: 'Đăng Nhập Hệ Thống',
+    loading: 'Đang đăng nhập...',
+    missingFields: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.',
+    invalidCredentials: 'Tên đăng nhập hoặc mật khẩu không chính xác.',
+    networkError: 'Không thể kết nối tới máy chủ xác thực. Vui lòng thử lại sau.',
+    genericError: 'Đăng nhập không thành công. Vui lòng kiểm tra lại.',
+  },
+  EN: {
+    backHome: '← Home',
+    brandLabel: 'HC-ROBOT Staff',
+    title: 'Staff Sign In',
+    subtitle: 'Workspace portal for HC-Robot Staff & Assistants',
+    usernameLabel: 'Username',
+    usernamePlaceholder: 'e.g. reception, roomservice, admin',
+    passwordLabel: 'Password',
+    passwordPlaceholder: 'Enter password',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    submit: 'Sign In',
+    loading: 'Signing in...',
+    missingFields: 'Please enter both username and password.',
+    invalidCredentials: 'Invalid username or password.',
+    networkError: 'Unable to reach the authentication server. Please try again.',
+    genericError: 'Sign in failed. Please check your credentials and try again.',
+  },
+};
 
 export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }) => {
+  const { language } = useLanguage();
+  const copy = LOGIN_COPY[language] || LOGIN_COPY.EN;
+  const isEn = language !== 'VI';
+
   const [username, setUsername] = useState('reception');
   const [password, setPassword] = useState('123456');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
 
+  const resolveLoginError = (result) => {
+    if (result?.errorCode === 'INVALID_CREDENTIALS') return copy.invalidCredentials;
+    if (result?.errorCode === 'NETWORK_ERROR') return copy.networkError;
+    const raw = String(result?.error || '').trim();
+    if (!raw) return copy.genericError;
+    if (isEn) {
+      const lower = raw.toLowerCase();
+      if (lower.includes('không chính xác') || lower.includes('invalid') || lower.includes('incorrect')) {
+        return copy.invalidCredentials;
+      }
+      if (lower.includes('kết nối') || lower.includes('network')) {
+        return copy.networkError;
+      }
+      if (lower.includes('vô hiệu hóa') || lower.includes('inactive')) {
+        return 'This account is inactive. Please contact an administrator.';
+      }
+    }
+    return raw;
+  };
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     if (!username || !password) {
-      setErrorMessage('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+      setErrorMessage(copy.missingFields);
       return;
     }
 
@@ -25,7 +89,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
     if (result.success) {
       onLoginSuccess(result.user, result.targetDashboard);
     } else {
-      setErrorMessage(result.error || 'Đăng nhập không thành công. Vui lòng kiểm tra lại.');
+      setErrorMessage(resolveLoginError(result));
     }
   };
 
@@ -37,11 +101,11 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
           onClick={onBackToHome}
           className="px-3.5 py-1.5 rounded-full bg-[#F5F2EB] hover:bg-[#EAE4D7] border border-[#CFC8B7] text-xs font-bold text-[#1A1917] transition-all cursor-pointer shadow-xs"
         >
-          ← Trang Chủ
+          {copy.backHome}
         </button>
 
         <div className="text-xs text-stone-600 font-bold tracking-tight">
-          HC-ROBOT Staff
+          {copy.brandLabel}
         </div>
       </div>
 
@@ -51,10 +115,10 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
           {/* Brand Header */}
           <div className="text-center space-y-1.5">
             <h2 className="text-xl font-black text-[#1A1917] tracking-tight">
-              Đăng Nhập Hệ Thống
+              {copy.title}
             </h2>
             <p className="text-xs text-stone-600 font-medium">
-              Cổng làm việc dành cho Nhân viên & Trợ lý HC-Robot
+              {copy.subtitle}
             </p>
           </div>
 
@@ -69,11 +133,11 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-[11px] font-bold text-stone-600 uppercase tracking-wider mb-1.5">
-                Tên đăng nhập (Username)
+                {copy.usernameLabel}
               </label>
               <input
                 type="text"
-                placeholder="Ví dụ: reception, roomservice, admin"
+                placeholder={copy.usernamePlaceholder}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
@@ -83,12 +147,12 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
 
             <div>
               <label className="block text-[11px] font-bold text-stone-600 uppercase tracking-wider mb-1.5">
-                Mật khẩu (Password)
+                {copy.passwordLabel}
               </label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Nhập mật khẩu (Mặc định: 123456)"
+                  placeholder={copy.passwordPlaceholder}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -98,7 +162,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer transition-colors"
-                  title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  title={showPassword ? copy.hidePassword : copy.showPassword}
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -114,7 +178,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
               disabled={isLoading}
               className="w-full py-3 rounded-2xl bg-[#18181B] hover:bg-black text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-60 mt-2"
             >
-              {isLoading ? 'Đang xác thực...' : 'Đăng Nhập Hệ Thống'}
+              {isLoading ? copy.loading : copy.submit}
             </button>
           </form>
         </div>

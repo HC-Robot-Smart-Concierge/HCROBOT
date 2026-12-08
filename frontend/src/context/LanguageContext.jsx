@@ -1530,6 +1530,9 @@ export const LanguageProvider = ({ children }) => {
 
   useEffect(() => {
     localStorage.setItem('aurora_language', language);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language === 'VI' ? 'vi' : 'en';
+    }
   }, [language]);
 
   const toggleLanguage = () => {

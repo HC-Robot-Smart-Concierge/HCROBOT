@@ -297,7 +297,13 @@ export const LandingHomePage = ({
       setShowRobotModal(false);
       onNavigateToRobotDisplay();
     } else {
-      setRobotError(res.error || 'Mật khẩu Robot không chính xác. Thử lại (Mặc định: 123456)');
+      setRobotError(
+        language === 'VI'
+          ? (res.error || 'Mật khẩu Robot không chính xác. Thử lại (Mặc định: 123456)')
+          : (res.errorCode === 'NETWORK_ERROR'
+              ? 'Unable to reach the authentication server. Please try again.'
+              : 'Incorrect Robot password. Please try again (Default: 123456).')
+      );
     }
   };
 
@@ -635,8 +641,14 @@ export const LandingHomePage = ({
                 className="w-10 h-10 object-contain shrink-0 drop-shadow-xs"
               />
               <div>
-                <h3 className="text-base font-extrabold text-[#1A1917]">Đăng Nhập Tài Khoản Robot</h3>
-                <p className="text-[11px] text-stone-500">Khởi chạy phiên làm việc trên màn hình Robot</p>
+                <h3 className="text-base font-extrabold text-[#1A1917]">
+                  {language === 'VI' ? 'Đăng Nhập Tài Khoản Robot' : 'Robot Account Sign In'}
+                </h3>
+                <p className="text-[11px] text-stone-500">
+                  {language === 'VI'
+                    ? 'Khởi chạy phiên làm việc trên màn hình Robot'
+                    : 'Launch a session on the Robot display'}
+                </p>
               </div>
             </div>
 
@@ -649,7 +661,7 @@ export const LandingHomePage = ({
             <form onSubmit={handleRobotLoginSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-stone-600 uppercase tracking-wider mb-1.5">
-                  Chọn Robot Unit (Username)
+                  {language === 'VI' ? 'Chọn Robot Unit' : 'Select Robot Unit'}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -680,18 +692,19 @@ export const LandingHomePage = ({
 
               <div>
                 <label className="block text-xs font-bold text-stone-600 uppercase tracking-wider mb-1.5">
-                  Mật khẩu Robot (Password)
+                  {language === 'VI' ? 'Mật khẩu Robot' : 'Robot Password'}
                 </label>
                 <input
                   type="password"
-                  placeholder="Mật khẩu (Mặc định: 123456)"
+                  placeholder={language === 'VI' ? 'Mật khẩu (Mặc định: 123456)' : 'Password (Default: 123456)'}
                   value={robotPassword}
                   onChange={(e) => setRobotPassword(e.target.value)}
                   required
                   className="hc-input text-xs"
                 />
                 <p className="text-[11px] text-stone-500 mt-1.5">
-                  Mật khẩu khởi tạo tài khoản Robot: <code className="text-stone-800 font-bold bg-stone-100 px-1.5 py-0.5 rounded border border-stone-300">123456</code>
+                  {language === 'VI' ? 'Mật khẩu khởi tạo tài khoản Robot:' : 'Default Robot account password:'}{' '}
+                  <code className="text-stone-800 font-bold bg-stone-100 px-1.5 py-0.5 rounded border border-stone-300">123456</code>
                 </p>
               </div>
 
@@ -701,14 +714,16 @@ export const LandingHomePage = ({
                   onClick={() => setShowRobotModal(false)}
                   className="flex-1 py-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#EAE6DE] text-stone-700 font-bold text-xs transition-colors cursor-pointer border border-[#DDD8CE]"
                 >
-                  Hủy bỏ
+                  {language === 'VI' ? 'Hủy bỏ' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading}
                   className="flex-1 py-3 rounded-2xl bg-[#E5E1D8] hover:bg-[#DCD7CB] text-stone-900 border border-[#CFCABF] font-bold text-xs transition-all cursor-pointer disabled:opacity-60"
                 >
-                  {isLoading ? 'Đang đăng nhập...' : 'Xác Nhận Đăng Nhập'}
+                  {isLoading
+                    ? (language === 'VI' ? 'Đang đăng nhập...' : 'Signing in...')
+                    : (language === 'VI' ? 'Xác Nhận Đăng Nhập' : 'Sign In')}
                 </button>
               </div>
             </form>

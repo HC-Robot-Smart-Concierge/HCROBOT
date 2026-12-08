@@ -373,6 +373,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "action": fsm_action,
                 "destination_key": fsm_state.get("destination_key"),
                 "trigger_menu": fsm_state.get("trigger_menu"),
+                "menu_prefill": fsm_state.get("menu_prefill"),
                 "trigger_video_call": is_call,
             }
             yield f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"

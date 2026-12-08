@@ -90,7 +90,7 @@ export const ConciergeDashboard = ({
   const [recordedSessions, setRecordedSessions] = useState([]);
   const [playingVideo, setPlayingVideo] = useState(null);
   const [testForm, setTestForm] = useState({
-    room_number: 'Lobby Kiosk Unit 01',
+    room_number: 'Main Lobby Robot',
     guest_name: '',
     transcript: '',
   });
@@ -115,11 +115,29 @@ export const ConciergeDashboard = ({
   const [isEmotionModalOpen, setIsEmotionModalOpen] = useState(false);
   const [isSavingEmotion, setIsSavingEmotion] = useState(false);
   const [emotionForm, setEmotionForm] = useState({
-    location: 'Main Lobby Kiosk',
+    location: 'Main Lobby Robot',
     guestName: '',
     emotionType: 'Khó chịu (Unhappy)',
     description: '',
   });
+
+  const formatSessionLabel = (id) =>
+    String(id || 'N/A').replace(/^session_kiosk_/i, 'session_robot_');
+  const formatLocationLabel = (loc) => {
+    const raw = String(loc || '').trim();
+    if (!raw || /kiosk/i.test(raw)) return st('Main Lobby');
+    return raw;
+  };
+  const formatRoomBadge = (roomNumber) => {
+    const raw = String(roomNumber || '').trim();
+    if (!raw || /kiosk|lobby|sảnh/i.test(raw)) return st('Main Lobby');
+    return `${st('Room')} ${raw}`;
+  };
+  const formatGuestLabel = (guestName, fallbackKey = 'Robot guest') => {
+    const raw = String(guestName || '').trim();
+    if (!raw || /kiosk/i.test(raw)) return st(fallbackKey);
+    return raw;
+  };
 
   // Pagination states (10 items/page standard across dashboards)
   const pageSize = 10;
@@ -409,8 +427,8 @@ export const ConciergeDashboard = ({
     e.preventDefault();
     setIsSavingEmotion(true);
     try {
-      const loc = emotionForm.location.trim() || 'Main Lobby Kiosk';
-      const guest = emotionForm.guestName.trim() || 'Khách tại Sảnh Kiosk';
+      const loc = emotionForm.location.trim() || 'Main Lobby Robot';
+      const guest = emotionForm.guestName.trim() || 'Khách tại Sảnh';
       const created = await createConciergeEmotionAlert({
         title: `Cảnh báo khách có biểu cảm khó chịu (${emotionForm.emotionType})`,
         location: loc,
@@ -425,7 +443,7 @@ export const ConciergeDashboard = ({
         onNotify(st("Recorded assistance alert #{0}.", created.ticket_code || created.id));
         setIsEmotionModalOpen(false);
         setEmotionForm({
-          location: 'Main Lobby Kiosk',
+          location: 'Main Lobby Robot',
           guestName: '',
           emotionType: 'Khó chịu (Unhappy)',
           description: '',
@@ -459,7 +477,7 @@ export const ConciergeDashboard = ({
               </span>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#555]">
                 <MapPin className="w-3 h-3 text-[#888]" />
-                <span>{alert.location || st('Main lobby kiosk')}</span>
+                <span>{formatLocationLabel(alert.location)}</span>
               </span>
             </div>
 
@@ -470,7 +488,7 @@ export const ConciergeDashboard = ({
             <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#666]">
               <span className="inline-flex items-center gap-1 font-medium text-[#3A3D36]">
                 <User className="w-3.5 h-3.5 text-[#777]" />
-                <span>{alert.guest_name || st("Guest at the lobby kiosk")}</span>
+                <span>{formatGuestLabel(alert.guest_name, 'Guest at the lobby')}</span>
               </span>
               {alert.reporter && <span className="text-[#888]">{st("• Source:")} {alert.reporter}</span>}
             </div>
@@ -512,7 +530,7 @@ export const ConciergeDashboard = ({
             {isPending
               ? st("Staff should assist the guest in person.")
               : isInProgress
-              ? st("Staff are assisting the guest at the kiosk.")
+              ? st("Staff are assisting the guest at the robot.")
               : st("Guest assistance is complete.")}
           </span>
 
@@ -682,7 +700,7 @@ export const ConciergeDashboard = ({
                 ? taxiText('Nhận nhu cầu của khách và hỗ trợ đặt xe theo thông tin phòng.', 'Receive guest requirements and arrange taxis using room contact details.')
                 : activeSubTab === 'feedback'
                 ? st("Review guest ratings and follow up when needed.")
-                : st("Answer video calls from the robot kiosk.")}
+                : st("Answer video calls from the robot.")}
             </p>
           </div>
 
@@ -808,7 +826,7 @@ export const ConciergeDashboard = ({
               <div>
                 <h3 className="text-[13px] font-bold text-rose-900">{st("Guest assistance alerts:")}{activeEmotionAlerts.length}{' '}{st("guests may need help in person.")}</h3>
                 <p className="text-[12px] text-rose-800 mt-0.5">
-                  {activeEmotionAlerts[0].location} ({activeEmotionAlerts[0].guest_name || st("Guest at the lobby kiosk")}): &ldquo;{activeEmotionAlerts[0].description}&rdquo;
+                  {formatLocationLabel(activeEmotionAlerts[0].location)} ({formatGuestLabel(activeEmotionAlerts[0].guest_name, 'Guest at the lobby')}): &ldquo;{activeEmotionAlerts[0].description}&rdquo;
                 </p>
               </div>
             </div>
@@ -953,7 +971,7 @@ export const ConciergeDashboard = ({
               <div className="max-w-md mx-auto my-8 bg-white rounded-xl border border-[#D3BF9C] p-8 text-center">
                 <PhoneCall className="w-10 h-10 text-[#4E4A42] mx-auto mb-3" />
                 <h2 className="text-[14px] font-bold text-[#252823]">{st("No live calls")}</h2>
-                <p className="text-[12px] text-[#777] mt-1">{st("Incoming calls from the robot kiosk will appear here.")}</p>
+                <p className="text-[12px] text-[#777] mt-1">{st("Incoming calls from the robot will appear here.")}</p>
                 <button
                   type="button"
                   onClick={() => setIsTestModalOpen(true)}
@@ -976,8 +994,8 @@ export const ConciergeDashboard = ({
                   </h3>
                   <p className="text-[11px] text-[#4E4A42] mt-0.5">
                     {taxiText(
-                      'Các cuộc gọi video hỗ trợ trực tiếp giữa Robot Kiosk và Nhân viên được ghi hình tự động.',
-                      'Live support video calls between the Robot Kiosk and staff are archived automatically.'
+                      'Các cuộc gọi video hỗ trợ trực tiếp giữa Robot và Nhân viên được ghi hình tự động.',
+                      'Live support video calls between the Robot and staff are archived automatically.'
                     )}
                   </p>
                 </div>
@@ -987,8 +1005,8 @@ export const ConciergeDashboard = ({
               {recordedSessions.length === 0 ? (
                 <div className="p-10 text-center text-[12px] text-[#777]">
                   {taxiText(
-                    'Chưa có bản ghi cuộc gọi nào. Khi khách gọi qua Robot Kiosk, video sẽ tự động xuất hiện ở đây.',
-                    'No call recordings yet. Completed support calls from the Robot Kiosk will appear here.'
+                    'Chưa có bản ghi cuộc gọi nào. Khi khách gọi qua Robot, video sẽ tự động xuất hiện ở đây.',
+                    'No call recordings yet. Completed support calls from the Robot will appear here.'
                   )}
                 </div>
               ) : (
@@ -1182,7 +1200,7 @@ export const ConciergeDashboard = ({
               <div className="px-5 py-4 border-b border-[#E2D3B9] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-[13px] font-semibold text-[#3A3D36] flex items-center gap-2">
-                    {st("Guest reviews from the robot kiosk")}</h3>
+                    {st("Guest reviews from the robot")}</h3>
                   <div className="flex items-center gap-2 text-[11px] text-[#4E4A42] mt-0.5">
                     <span>{st("Showing")} <strong className="text-[#252823]">{filteredFeedbacks.length}</strong> / {feedbacks.length} {st("responses")}</span>
                     {feedbackRatingFilter !== 'all' && (
@@ -1261,15 +1279,15 @@ export const ConciergeDashboard = ({
                           <div className="space-y-1 min-w-0">
                             <div className="flex flex-wrap items-center gap-2 text-[12px]">
                               <span className="font-mono text-[11px] font-bold bg-[#FAF6EB] text-[#252823] px-2 py-0.5 rounded border border-[#E2D3B9]">
-                                {fb.chat_session_id || fb.id || 'N/A'}
+                                {formatSessionLabel(fb.chat_session_id || fb.id)}
                               </span>
                               {fb.room_number && (
-                                <span className="font-semibold bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded text-[11px]">{st("Room")}{' '}{fb.room_number}
+                                <span className="font-semibold bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded text-[11px]">{formatRoomBadge(fb.room_number)}
                                 </span>
                               )}
                               {fb.guest_name && (
                                 <span className="font-bold text-[#252823]">
-                                  {fb.guest_name}
+                                  {formatGuestLabel(fb.guest_name, 'Robot guest')}
                                 </span>
                               )}
                               {fb.category && (
@@ -1414,13 +1432,13 @@ export const ConciergeDashboard = ({
             <form onSubmit={handleCreateEmotionAlert} className="p-5 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-[#252823] mb-1">{st("Location, kiosk or room")}</label>
+                  <label className="block font-semibold text-[#252823] mb-1">{st("Location, robot or room")}</label>
                   <input
                     type="text"
                     required
                     value={emotionForm.location}
                     onChange={(e) => setEmotionForm((s) => ({ ...s, location: e.target.value }))}
-                    placeholder={st("For example, lobby kiosk or room 305")}
+                    placeholder={st("For example, main lobby or room 305")}
                     className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                   />
                 </div>
@@ -1430,7 +1448,7 @@ export const ConciergeDashboard = ({
                     type="text"
                     value={emotionForm.guestName}
                     onChange={(e) => setEmotionForm((s) => ({ ...s, guestName: e.target.value }))}
-                    placeholder={st("For example, guest at the lobby kiosk")}
+                    placeholder={st("For example, guest at the main lobby")}
                     className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                   />
                 </div>
@@ -1443,9 +1461,9 @@ export const ConciergeDashboard = ({
                   onChange={(e) => setEmotionForm((s) => ({ ...s, emotionType: e.target.value }))}
                   className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                 >
-                  <option value="Khó chịu (Unhappy)">{st("Unhappy guest detected by kiosk")}</option>
+                  <option value="Khó chịu (Unhappy)">{st("Unhappy guest detected by robot")}</option>
                   <option value="Bực bội / Thất vọng (Frustrated)">{st("Frustrated guest needs urgent assistance")}</option>
-                  <option value="Đang lúng túng tại Kiosk">{st("Guest appears confused or dissatisfied")}</option>
+                  <option value="Đang lúng túng tại Robot">{st("Guest appears confused or dissatisfied")}</option>
                 </select>
               </div>
 
@@ -1488,13 +1506,13 @@ export const ConciergeDashboard = ({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold font-mono px-2 py-0.5 rounded bg-[#9E8055] text-white">
-                    {selectedTranscriptFb.chat_session_id}
+                    {formatSessionLabel(selectedTranscriptFb.chat_session_id)}
                   </span>
                   <span className="text-[14px] font-bold text-[#252823]">
-                    {selectedTranscriptFb.guest_name || st("Kiosk guest")}
+                    {formatGuestLabel(selectedTranscriptFb.guest_name, 'Robot guest')}
                   </span>
                   <span className="text-xs text-[#4E4A42]">
-                    ({selectedTranscriptFb.room_number ? st("Room {0}", selectedTranscriptFb.room_number) : st("Lobby kiosk")})
+                    ({formatRoomBadge(selectedTranscriptFb.room_number)})
                   </span>
                 </div>
                 <div className="text-xs text-[#4E4A42] mt-1 flex items-center gap-2">
@@ -1576,7 +1594,7 @@ export const ConciergeDashboard = ({
             {/* Caller Information */}
             <div className="space-y-1.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 border border-[#D3BF9C] text-stone-700 text-[11px] font-semibold tracking-wide uppercase">
-                <span className="w-1.5 h-1.5 rounded-full bg-stone-800 animate-pulse" />{st("Incoming call from the robot kiosk")}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-stone-800 animate-pulse" />{st("Incoming call from the robot")}</span>
               <h3 className="text-xl font-bold text-[#252823] pt-1">
                 {activeSession.guest_name || st("Lobby guest")}
               </h3>
@@ -1587,7 +1605,7 @@ export const ConciergeDashboard = ({
 
             {/* Call Reason / Description */}
             <div className="text-xs text-[#4E4A42] bg-[#FCFAF4] p-3.5 rounded-2xl border border-[#E0D0B4] italic leading-relaxed text-left">
-              "{activeSession.description || st("The guest requested help from the robot kiosk.")}"
+              "{activeSession.description || st("The guest requested help from the robot.")}"
             </div>
 
             {/* Action Buttons (Google Phone Style) */}

@@ -1,4 +1,4 @@
-"""Bellman requests shared by voice AI, PIN/NFC verification and the robot menu.
+"""Bellman requests shared by voice AI, room PIN verification and the robot menu.
 
 Guests can ask the Bell team for luggage handling and help moving to another
 room. Each request is stored in ``support_requests`` under DEP-BELL / ST-BELL,
@@ -28,6 +28,9 @@ GENERIC_LABEL = {"vi": "Hỗ trợ hành lý", "en": "Luggage assistance"}
 # Checked in order on accent-free text: specific wording ("lấy lại hành lý đã gửi")
 # must win over generic luggage words that every service shares.
 BELL_SERVICE_PATTERNS = {
+    "lost_found": (r"\b(?:that lac|bi mat|mat do|mat hanh l[iy]|mat vali|mat tui|mat vi|mat dien thoai|quen do|quen hanh l[iy]|quen vali|de quen|bo quen|roi do|lam roi|tim do|tim hanh l[iy]|tim vali)\b"
+                   r"|\b(?:lost|missing|forgot(?:ten)?|left behind|misplaced)\b.*\b(?:luggage|bag|bags|baggage|suitcase|item|items|property|wallet|phone|passport|belongings?)\b"
+                   r"|\blost\s*(?:and|&)\s*found\b|\blost property\b"),
     "room_move": (r"\b(?:chuyen|doi) (?:do |hanh l[iy] |vali )?(?:sang |qua )?phong\b|\bphong moi\b"
                    r"|\broom (?:move|change)\b|\bchang(?:e|ing) rooms?\b"
                    r"|\bmov(?:e|ing) (?:to )?(?:a |an )?(?:new |another |different )room\b"),
@@ -107,21 +110,23 @@ async def bell_status_reply(db: AsyncSession, room_number: str, english: bool = 
 async def get_or_create_bell_request(
     db: AsyncSession,
     *,
-    room_number: str,
+    room_number: str | None,
     description: str,
     source: str,
     service_key: str | None = None,
     guest_name: str | None = None,
     room_id: str | None = None,
     notify_reception: bool = False,
+    guest_status: str | None = None,
+    contact_phone: str | None = None,
+    contact_email: str | None = None,
+    former_room: str | None = None,
 ) -> tuple[SupportRequest, bool]:
     """Return (ticket, created). Repeating an open request for the same room returns that ticket."""
     from app.api.v1.endpoints.operations.shared import create_department_notification
 
     room = str(room_number or "").strip()
     clean_room = normalize_room(room)
-    if not clean_room:
-        raise ValueError("A room is required for a Bellman request")
     options = {option.code: option for option in await get_guest_service_options(db, "bell")}
     if service_key not in options:
         match = match_guest_service_option(options.values(), description)
@@ -131,13 +136,50 @@ async def get_or_create_bell_request(
         raise ValueError("This luggage service is currently unavailable")
     labels = {"vi": option.name_vi, "en": option.name_en} if option else GENERIC_LABEL
 
-    # Serialize channels (voice, PIN, menu, double taps) for one room until commit.
-    lock_key = int.from_bytes(hashlib.sha256(f"bell:{clean_room}".encode()).digest()[:8], "big", signed=True)
-    await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
+    is_lost_found = service_key == "lost_found"
+    if not is_lost_found and not clean_room:
+        raise ValueError("A room is required for a Bellman request")
 
-    room_match = maintenance_room_filter(clean_room)
-    if room_id:
-        room_match = or_(room_match, SupportRequest.room_id == room_id)
+    clean_phone = str(contact_phone or "").strip() or None
+    clean_email = str(contact_email or "").strip() or None
+    clean_former_room = normalize_room(former_room or "")
+    normalized_guest_status: str | None = None
+    display_location = room
+
+    if is_lost_found:
+        raw_status = str(guest_status or "").strip().lower()
+        if raw_status in {"in_house", "checked_out", "visitor"}:
+            normalized_guest_status = raw_status
+        elif clean_former_room:
+            normalized_guest_status = "checked_out"
+        elif clean_room and not room.lower().startswith(("main lobby", "lobby", "former room")):
+            normalized_guest_status = "in_house"
+        else:
+            normalized_guest_status = "visitor"
+
+        if normalized_guest_status == "checked_out":
+            if not clean_former_room and clean_room:
+                clean_former_room = clean_room
+            display_location = f"Former Room {clean_former_room}" if clean_former_room else "Main Lobby"
+            clean_room = ""
+        elif normalized_guest_status == "visitor":
+            display_location = "Main Lobby"
+            clean_room = ""
+        else:
+            display_location = clean_room or room or "Main Lobby"
+
+    # Serialize channels (voice, PIN, menu, double taps) for one room/contact until commit.
+    lock_scope = clean_room or clean_former_room or (clean_phone or clean_email or display_location).lower()
+    lock_key = int.from_bytes(hashlib.sha256(f"bell:{lock_scope}".encode()).digest()[:8], "big", signed=True)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
+
+    if clean_room:
+        room_match = maintenance_room_filter(clean_room)
+        if room_id:
+            room_match = or_(room_match, SupportRequest.room_id == room_id)
+    else:
+        room_match = SupportRequest.room_number == display_location
     open_requests = (await db.execute(
         select(SupportRequest).where(
             or_(SupportRequest.department_id == BELL_DEPARTMENT_ID, SupportRequest.service_type_id == BELL_SERVICE_TYPE_ID),
@@ -147,36 +189,91 @@ async def get_or_create_bell_request(
     )).scalars().all()
     for existing in open_requests:
         existing_key = (existing.extra_data or {}).get("bell_service")
+        if is_lost_found:
+            same_desc = normalize_text(existing.description) == normalize_text(description)
+            same_contact = (
+                (existing.guest_phone or (existing.extra_data or {}).get("contact_phone") or "") == (clean_phone or "")
+                and ((existing.extra_data or {}).get("contact_email") or "") == (clean_email or "")
+            )
+            if (existing_key == "lost_found" or existing.request_type == "lost_found") and same_desc and same_contact:
+                return existing, False
+            continue
         if service_key and existing_key == service_key:
             return existing, False
         if not service_key and not existing_key and normalize_text(existing.description) == normalize_text(description):
             return existing, False
 
     label = labels["vi"]
+    req_type = "lost_found" if is_lost_found else ("room_move" if service_key == "room_move" else "luggage")
+    if is_lost_found:
+        loc_tag = (
+            f"Phòng {display_location}" if normalized_guest_status == "in_house" and clean_room
+            else (f"Phòng cũ {clean_former_room}" if clean_former_room else "Sảnh chính")
+        )
+        ticket_title = (
+            f"Báo cáo đồ thất lạc ({loc_tag}): {description}"
+            if description and normalize_text(description) != normalize_text(label)
+            else f"Báo cáo đồ thất lạc ({loc_tag})"
+        )
+    else:
+        ticket_title = label
+
+    extra_data: dict = {"bell_service": service_key, "service_labels": labels, "request_type": req_type}
+    if is_lost_found:
+        extra_data.update({
+            "guest_status": normalized_guest_status,
+            "contact_phone": clean_phone,
+            "contact_email": clean_email,
+            "former_room": clean_former_room or None,
+            "handover_verification_required": True,
+        })
+
+    default_guest = (
+        f"Guest ({display_location})" if is_lost_found and normalized_guest_status != "in_house"
+        else f"Guest (Room {display_location})"
+    )
     request = SupportRequest(
         ticket_code=f"BS-{random.randint(1000, 99999)}",
-        title=label,
-        room_number=room,
-        room_id=room_id,
-        guest_name=guest_name or f"Guest (Room {room})",
+        title=ticket_title[:200],
+        room_number=display_location,
+        room_id=room_id if (not is_lost_found or normalized_guest_status == "in_house") else None,
+        guest_name=(guest_name or "").strip() or default_guest,
+        guest_phone=clean_phone,
         source=source,
         description=description or label,
         department_id=BELL_DEPARTMENT_ID,
         service_type_id=BELL_SERVICE_TYPE_ID,
         status="Pending",
-        extra_data={"bell_service": service_key, "service_labels": labels},
+        request_type=req_type,
+        extra_data=extra_data,
     )
     db.add(request)
     await db.flush()
 
-    # Reception assigns the new room, so it must also see room-move requests.
-    departments = ("Bell Services", "Reception") if notify_reception or service_key == "room_move" else ("Bell Services",)
+    # Reception sees room moves AND checked-out/visitor lost-and-found reports (to cross-check checkout history).
+    should_notify_reception = (
+        notify_reception
+        or service_key == "room_move"
+        or (is_lost_found and normalized_guest_status in {"checked_out", "visitor"})
+    )
+    departments = ("Bell Services", "Reception") if should_notify_reception else ("Bell Services",)
+    notif_title = (
+        f"Báo cáo Đồ thất lạc mới #{request.ticket_code}"
+        if is_lost_found
+        else f"Yêu cầu Bellman mới #{request.ticket_code}: {label}"
+    )
+    contact_bits = [b for b in (request.guest_name, clean_phone, clean_email) if b]
+    notif_desc = (
+        f"{display_location} ({' · '.join(contact_bits)}): {request.description}"
+        if is_lost_found and normalized_guest_status in {"checked_out", "visitor"}
+        else f"Phòng {display_location}: {request.description}"
+    )
     for department in departments:
         await create_department_notification(
             db,
             department=department,
-            title=f"Yêu cầu Bellman mới #{request.ticket_code}: {label}",
-            description=f"Phòng {room}: {request.description}",
+            title=notif_title,
+            description=notif_desc,
             request_id=request.id,
             request_type="bell_service",
             type="Request",
@@ -186,14 +283,33 @@ async def get_or_create_bell_request(
 
 def bell_request_message(request: SupportRequest, created: bool, english: bool = False) -> str:
     service_key = (request.extra_data or {}).get("bell_service")
+    guest_status = (request.extra_data or {}).get("guest_status")
     label = bell_service_label(request, english)
     code, room = request.ticket_code, request.room_number
     if created:
+        if service_key == "lost_found":
+            if guest_status in {"checked_out", "visitor"}:
+                if english:
+                    return (
+                        f"Your lost item report has been sent to our Bell Services & Front Desk teams (ticket #{code}). "
+                        "Our staff will search right away and reach out using your contact details."
+                    )
+                return (
+                    f"Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của quý khách và chuyển tới bộ phận Bellman & Lễ tân, mã phiếu #{code}. "
+                    "Nhân viên sẽ kiểm tra tìm kiếm ngay và liên hệ qua thông tin quý khách đã cung cấp ạ."
+                )
+            if english:
+                return f"Your lost item report for Room {room} has been sent to our Bell & Lost & Found team (ticket #{code}). Our staff will search right away and contact you shortly."
+            return f"Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của Phòng {room} và chuyển tới bộ phận Bellman, mã phiếu #{code}. Nhân viên sẽ kiểm tra tìm kiếm và liên hệ quý khách ngay ạ."
         if english:
             note = " Front Desk will confirm your new room." if service_key == "room_move" else ""
             return f"Your request \"{label}\" for Room {room} has been sent to the Bell team (ticket #{code}).{note}"
         note = " Lễ tân sẽ xác nhận phòng mới với quý khách." if service_key == "room_move" else ""
         return f"Dạ Rora đã gửi yêu cầu \"{label}\" của Phòng {room} tới bộ phận Bellman, mã phiếu #{code}.{note}"
+    if service_key == "lost_found" and guest_status in {"checked_out", "visitor"}:
+        if english:
+            return f"An identical lost item report (#{code}) is already open. No new ticket was created."
+        return f"Báo cáo đồ thất lạc tương tự (#{code}) đã được ghi nhận và đang xử lý. Hệ thống không tạo thêm phiếu mới."
     if english:
         return f"Room {room} already has an open request \"{label}\" (#{code}). No new ticket was created."
     return f"Phòng {room} đã có yêu cầu \"{label}\" đang chờ xử lý (#{code}). Hệ thống không tạo thêm phiếu mới."

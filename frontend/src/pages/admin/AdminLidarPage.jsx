@@ -3,6 +3,8 @@ import { DEFAULT_SLAM_SPEED, clampTeleopSpeed, getSlamTeleopMotion } from '../..
 import { useRobotControlText } from '../../context/RobotControlLanguage';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useAppDialog } from '../../context/AppDialogContext';
+import { useSystemSettings } from '../../context/SystemSettingsContext';
+import { formatSystemIsoDateTime } from '../../utils/systemTimezone';
 import { AdminCameraTab } from './tabs/AdminCameraTab';
 import './robot-control.css';
 import { FoxgloveWebViewer } from '../../components/admin/FoxgloveWebViewer';
@@ -100,6 +102,7 @@ const formatDuration = (minutes, rc) => {
 export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const askDialog = useAppDialog();
   const rc = useRobotControlText();
+  const { timezone: systemTimezone } = useSystemSettings();
   const [activeView, setActiveView] = useState(initialView);
   const [emergencyStopVersion, setEmergencyStopVersion] = useState(0);
   const [hardwareInfo, setHardwareInfo] = useState(null);
@@ -1731,12 +1734,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 )}
 
                 <div className="w-full flex-1 relative overflow-hidden">
-                  <FoxgloveWebViewer
-                    activeMapName={selectedMapId}
-                    isRuntimeBusy={isRos2RuntimeBusy}
-                    onStartMapping={handleStartMappingFromWeb}
-                    onStartNavigation={() => handleStartNavigationFromWeb()}
-                  />
+                  <FoxgloveWebViewer />
                   {/* Floating Status HUD khi dang tu hanh quet full phong */}
                   {isExploring && (
                     <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 bg-[#252823] border border-[#3A3D36] rounded-full shadow-2xl text-[#FAF6EB] text-xs font-semibold pointer-events-auto">
@@ -2205,7 +2203,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         )}
                       </div>
                       <div className="text-[10px] text-stone-500 font-mono">
-                        {mapItem.created_at || rc("Time: N/A")} • {mapItem.width}x{mapItem.height} ({mapItem.resolution}m/px)
+                        {(mapItem.created_at ? (formatSystemIsoDateTime(mapItem.created_at, systemTimezone) || mapItem.created_at) : null) || rc("Time: N/A")} • {mapItem.width}x{mapItem.height} ({mapItem.resolution}m/px)
                       </div>
                       {mapItem.statistics && (
                         <div className="text-[10px] text-stone-600"> {rc("Obstacles:")} <strong>{mapItem.statistics.occupied_cells}</strong> {rc("cells | Free:")} <strong>{mapItem.statistics.free_cells}</strong> {rc("cells")} </div>

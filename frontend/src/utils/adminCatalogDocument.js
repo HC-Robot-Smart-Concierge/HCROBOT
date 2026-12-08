@@ -1,4 +1,5 @@
 import { extractMarkdownTables, formatMarkdownTable } from './markdownTableHelper';
+import { formatSystemIsoDateTime, parseUtcDate } from './systemTimezone';
 
 export const catalogFieldLabels = {
   id: ['Mã bản ghi', 'Record ID'],
@@ -47,21 +48,31 @@ const documents = [
 
 const yes = (english) => english ? 'Yes' : 'Có';
 const no = (english) => english ? 'No' : 'Không';
-const fieldValue = (value, english) => {
+const fieldValue = (field, value, english, timeZone) => {
   if (typeof value === 'boolean') return value ? yes(english) : no(english);
+  if ((field === 'created_at' || field === 'updated_at') && value) {
+    return formatSystemIsoDateTime(value, timeZone) || value;
+  }
   return value ?? '';
 };
 
-export function catalogSources(data, english) {
+export function catalogSources(data, english, timeZone = null) {
   return documents.flatMap(([key, filename, vi, en]) => {
     const source = data[key];
     if (!source) return [];
     const title = english ? en : vi;
     const { columns, rows, editable } = source;
     const headers = columns.map((field) => catalogFieldLabels[field][english ? 1 : 0]);
-    const tableRows = rows.map((row) => columns.map((field) => fieldValue(row[field], english)));
+    const tableRows = rows.map((row) => columns.map((field) => fieldValue(field, row[field], english, timeZone)));
     const content = `# ${title}\n\n${formatMarkdownTable(headers, tableRows)}\n`;
-    const lastModified = rows.reduce((latest, row) => (row.updated_at > latest ? row.updated_at : latest), '');
+    const lastModified = rows.reduce((latest, row) => {
+      if (!row.updated_at) return latest;
+      if (!latest) return row.updated_at;
+      const rowMs = parseUtcDate(row.updated_at)?.getTime();
+      const latestMs = parseUtcDate(latest)?.getTime();
+      if (rowMs != null && latestMs != null) return rowMs > latestMs ? row.updated_at : latest;
+      return row.updated_at > latest ? row.updated_at : latest;
+    }, '');
     return [{
       filename, title, content, key, columns, headers, rows, editable,
       isCatalog: true,
@@ -69,7 +80,7 @@ export function catalogSources(data, english) {
       lockedColumns: columns.flatMap((field, index) => editable.includes(field) ? [] : [index]),
       language: english ? 'en' : 'vi',
       file_size_kb: (new TextEncoder().encode(content).length / 1024).toFixed(1),
-      last_modified: lastModified ? lastModified.replace('T', ' ').slice(0, 16) : '—',
+      last_modified: lastModified ? (formatSystemIsoDateTime(lastModified, timeZone) || lastModified.replace('T', ' ').slice(0, 16)) : '—',
     }];
   });
 }

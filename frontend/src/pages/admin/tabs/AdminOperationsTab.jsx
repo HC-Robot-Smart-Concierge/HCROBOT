@@ -32,12 +32,28 @@ import {
 } from '../../../services/operationsApi';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
+import { formatSystemDateTime } from '../../../utils/systemTimezone';
 
 export const AdminOperationsTab = ({
   currentUser,
   onNotify = () => {},
 }) => {
   const { t, language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
+  const formatTaskTime = (task) => {
+    if (!task) return '—';
+    const locale = language === 'EN' ? 'en-US' : 'vi-VN';
+    if (task.created_at) {
+      const formatted = formatSystemDateTime(
+        task.created_at,
+        { timeZone: systemTimezone, hour12: false },
+        locale
+      );
+      if (formatted) return formatted;
+    }
+    return task.time || '—';
+  };
 
   const [tasks, setTasks] = useState([]);
   const [staffList, setStaffList] = useState([]);
@@ -387,7 +403,7 @@ export const AdminOperationsTab = ({
                     <div className="flex items-center gap-4 text-[11px] text-stone-500">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {task.time}
+                        {formatTaskTime(task)}
                       </span>
                       <span>•</span>
                       <span>{t('opsSource')}: {task.source}</span>
@@ -478,7 +494,7 @@ export const AdminOperationsTab = ({
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500">
                   <span>{t('opsModalSource')}: <strong>{selectedTask.source}</strong></span>
                   <span>•</span>
-                  <span>{t('opsModalCreatedAt')}: <strong>{selectedTask.time || selectedTask.created_at}</strong></span>
+                  <span>{t('opsModalCreatedAt')}: <strong>{formatTaskTime(selectedTask)}</strong></span>
                 </div>
               </div>
 

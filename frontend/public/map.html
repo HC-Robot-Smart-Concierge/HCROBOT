@@ -567,6 +567,55 @@
       '7': '/maps/floor_5.png',
       '8': '/maps/floor_6.png',
     };
+    const FLOOR_IMAGES_VI = {
+      '4': '/maps/floor_2_vi.png',
+      '7': '/maps/floor_5_vi.png',
+      '8': '/maps/floor_6_vi.png',
+    };
+    const DEFAULT_VI_BY_EN_IMAGE = {
+      '/maps/floor_2.png': '/maps/floor_2_vi.png',
+      '/maps/floor_5.png': '/maps/floor_5_vi.png',
+      '/maps/floor_6.png': '/maps/floor_6_vi.png',
+    };
+    const KNOWN_DEST_EN = {
+      infinity_pool: 'Infinity Pool',
+      gym: 'Fitness & Gym Center',
+      locker_room: 'Locker & Changing Room',
+      spa: 'Herbal Spa & Massage',
+      restaurant: 'Central Kitchen & 24/7 Room Service Pickup',
+      kitchen: 'Main Kitchen',
+      preparation_area: 'Preparation Area',
+      warehouse: 'Warehouse',
+      restroom_f2: 'Floor 2 Restroom',
+      rooftop_coffee: 'Rooftop Coffee & View',
+      bar: 'Sky Lounge Bar',
+      karaoke: 'VIP Karaoke Room',
+      front_desk: 'Front Desk',
+      restroom_ground: 'Lobby Restroom',
+      parking_car: 'Car Parking (B2)',
+      parking_bike: 'Motorbike Parking (B1)',
+      gift_shop: 'Gift Shop',
+    };
+    const KNOWN_DEST_VI = {
+      infinity_pool: 'Hồ Bơi Vô Cực',
+      gym: 'Phòng Tập Gym & Fitness',
+      locker_room: 'Phòng Thay Đồ & Tắm',
+      spa: 'Thảo Mộc Spa & Massage',
+      restaurant: 'Khu Vực Lấy Đồ & Room Service 24/7',
+      kitchen: 'Khu Bếp Chính',
+      preparation_area: 'Khu Vực Sơ Chế',
+      warehouse: 'Nhà Kho Thực Phẩm',
+      restroom_f2: 'Nhà Vệ Sinh Tầng 2',
+      rooftop_coffee: 'Rooftop Coffee & View',
+      bar: 'Quầy Bar Sky Lounge',
+      karaoke: 'Phòng VIP Karaoke',
+      front_desk: 'Quầy Lễ Tân',
+      restroom_ground: 'Nhà Vệ Sinh Sảnh',
+      parking_car: 'Bãi Đỗ Xe Ô Tô (Hầm B2)',
+      parking_bike: 'Bãi Giữ Xe Máy (Hầm B1)',
+      gift_shop: 'Cửa Hàng Lưu Niệm',
+    };
+    const VI_CHAR_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
 
     // Chặng 1 chuẩn từ vị trí Robot (x=350, y=580) đến Thang máy A (x=1715, y=560)
     const ROUTE_GROUND_TO_ELEVATOR = 'M 350 580 L 350 860 Q 350 880, 370 880 L 1330 880 Q 1350 880, 1362 864 L 1568 576 Q 1580 560, 1600 560 L 1715 560';
@@ -818,6 +867,53 @@
     const urlParams = new URLSearchParams(window.location.search);
     const tokenParam = urlParams.get('t') || urlParams.get('token');
     const fallbackDestParam = urlParams.get('dest');
+    const isEn = (urlParams.get('lang') || '').toLowerCase() === 'en';
+    if (isEn) {
+      document.documentElement.lang = 'en';
+      document.title = 'Wayfinding Directions · Aurora Grand Hotel';
+    }
+    function localizedFloorImg(floorObj, fallbackFloorId) {
+      if (floorObj) {
+        if (isEn) return floorObj.image || '';
+        return floorObj.image_vi || DEFAULT_VI_BY_EN_IMAGE[floorObj.image] || floorObj.image || '';
+      }
+      if (!isEn && FLOOR_IMAGES_VI[fallbackFloorId]) return FLOOR_IMAGES_VI[fallbackFloorId];
+      return FLOOR_IMAGES[fallbackFloorId] || `/maps/floor_${fallbackFloorId}.png`;
+    }
+    function localizedLevel(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return isEn ? 'GROUND FLOOR' : 'TẦNG TRỆT';
+      if (isEn) {
+        if (/^(?:ground|tầng\s*trệt|sảnh\s*trệt)$/i.test(s)) return 'GROUND FLOOR';
+        const fm = s.match(/^(?:tầng|lầu)\s*(\d+)$/i);
+        if (fm) return 'FLOOR ' + fm[1];
+        const bm = s.match(/^hầm\s*(b\d+)$/i);
+        if (bm) return 'BASEMENT ' + bm[1].toUpperCase();
+        return s.toUpperCase();
+      }
+      if (/^ground(?:\s*floor)?$/i.test(s)) return 'TẦNG TRỆT';
+      const fm = s.match(/^floor\s*(\d+)$/i);
+      if (fm) return 'TẦNG ' + fm[1];
+      return s;
+    }
+    function localizedDestName(rawName, id) {
+      const raw = String(rawName || '').trim();
+      const did = String(id || '').trim();
+      if (isEn) {
+        if (did && KNOWN_DEST_EN[did]) return KNOWN_DEST_EN[did];
+        const rm = did.match(/^room_(\d+)$/i);
+        if (rm) return 'Room ' + rm[1];
+        const rtm = raw.match(/^phòng(?:\s+nghỉ)?\s+(\d+)$/i);
+        if (rtm) return 'Room ' + rtm[1];
+        const paren = raw.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+        if (paren && VI_CHAR_RE.test(paren[1]) && !VI_CHAR_RE.test(paren[2])) return paren[2].trim();
+        return raw;
+      }
+      if (did && KNOWN_DEST_VI[did]) return KNOWN_DEST_VI[did];
+      const paren = raw.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+      if (paren && VI_CHAR_RE.test(paren[1]) && !VI_CHAR_RE.test(paren[2])) return paren[1].trim();
+      return raw;
+    }
 
     if (tokenParam) {
       try {
@@ -920,21 +1016,31 @@
       };
       CUSTOM = { ground: ground, target: target, legs: legs, legsPortrait: legsPortrait };
       activeStep = isDiff ? 1 : 2;
+      const locName = localizedDestName(d.name, d.id);
+      const locLevel = localizedLevel(target.level);
+      const locGround = localizedLevel(ground.level);
       dest = {
-        name: d.name,
-        shortLabel: String(d.name).toUpperCase().slice(0, 16),
+        name: locName,
+        shortLabel: String(locName).toUpperCase().slice(0, 16),
         floorId: target.id,
-        floorLevel: target.level,
+        floorLevel: locLevel,
+        time: isEn ? String(d.time || '2 min').replace(/phút/gi, 'min') : (d.time || '2 Phút'),
         isDiff: isDiff,
-        step1: d.step1_text || d.auto_step1_text || (isDiff
-          ? 'Chặng 1: Đi từ vị trí Robot đến Thang máy và lên ' + target.level + '.'
-          : 'Đi theo đường dẫn trên sơ đồ ' + ground.level + ' tới ' + d.name + '.'),
-        step2: d.step2_text || d.auto_step2_text || (isDiff ? 'Chặng 2: Ra khỏi thang máy tại ' + target.level + ', đi theo chỉ dẫn tới ' + d.name + '.' : ''),
+        step1: isEn
+          ? (d.step1_text_en || d.auto_step1_text_en || (isDiff
+              ? 'Step 1: Walk from the robot to the elevator and go to ' + locLevel + '.'
+              : 'Follow the route on ' + locGround + ' to reach ' + locName + '.'))
+          : (d.step1_text || d.auto_step1_text || (isDiff
+              ? 'Chặng 1: Đi từ vị trí Robot đến Thang máy và lên ' + locLevel + '.'
+              : 'Đi theo đường dẫn trên sơ đồ ' + locGround + ' tới ' + locName + '.')),
+        step2: isEn
+          ? (d.step2_text_en || d.auto_step2_text_en || (isDiff ? 'Step 2: Exit the elevator on ' + locLevel + ' and follow the route to ' + locName + '.' : ''))
+          : (d.step2_text || d.auto_step2_text || (isDiff ? 'Chặng 2: Ra khỏi thang máy tại ' + locLevel + ', đi theo chỉ dẫn tới ' + locName + '.' : '')),
         coords: legs[2].end,
         route: legs[2].path,
       };
       try {
-        [ground.image, target.image, ground.image_portrait, target.image_portrait].forEach(function (src) {
+        [localizedFloorImg(ground, '3'), localizedFloorImg(target, target.id), ground.image_portrait, target.image_portrait].forEach(function (src) {
           if (src) new Image().src = src;
         });
       } catch (e) {}
@@ -1141,10 +1247,10 @@
       const g = CUSTOM && (usingPortraitImage() ? CUSTOM.legsPortrait : CUSTOM.legs)[activeStep];
       if (g) {
         return activeStep === 1
-          ? { path: g.path, start: g.start, end: g.end, startLabel: 'BẠN Ở ĐÂY', endLabel: 'THANG MÁY A' }
+          ? { path: g.path, start: g.start, end: g.end, startLabel: isEn ? 'YOU ARE HERE' : 'BẠN Ở ĐÂY', endLabel: isEn ? 'ELEVATOR A' : 'THANG MÁY A' }
           : {
             path: g.path, start: g.start, end: g.end,
-            startLabel: dest.isDiff ? 'RA THANG MÁY' : 'BẠN Ở ĐÂY',
+            startLabel: dest.isDiff ? (isEn ? 'EXIT ELEVATOR' : 'RA THANG MÁY') : (isEn ? 'YOU ARE HERE' : 'BẠN Ở ĐÂY'),
             endLabel: dest.shortLabel || dest.name.toUpperCase().slice(0, 16),
           };
       }
@@ -1273,22 +1379,22 @@
         btn1.classList.add('active');
         btn2.classList.remove('active');
         activeFloorKey = '3';
-        activeImageUrl = CUSTOM ? CUSTOM.ground.image : FLOOR_IMAGES['3'];
+        activeImageUrl = CUSTOM ? localizedFloorImg(CUSTOM.ground, '3') : localizedFloorImg(null, '3');
         floorImg.setAttribute('href', activeImageUrl);
-        floorBadge.innerText = CUSTOM ? CUSTOM.ground.level : 'SẢNH TRỆT';
+        floorBadge.innerText = CUSTOM ? localizedLevel(CUSTOM.ground.level) : (isEn ? 'GROUND FLOOR' : 'SẢNH TRỆT');
         instNum.innerText = '1';
-        instText.innerText = dest.step1 || 'Đi từ sảnh Lobby đến Thang máy A và bấm lên tầng mục tiêu.';
-        if (nextLegBtnText) nextLegBtnText.innerText = 'Chặng 2 →';
+        instText.innerText = dest.step1 || (isEn ? 'Walk from the Lobby to Elevator A and go to the destination floor.' : 'Đi từ sảnh Lobby đến Thang máy A và bấm lên tầng mục tiêu.');
+        if (nextLegBtnText) nextLegBtnText.innerText = isEn ? 'Step 2 →' : 'Chặng 2 →';
       } else {
         btn2.classList.add('active');
         btn1.classList.remove('active');
         activeFloorKey = String(dest.floorId || '3');
-        activeImageUrl = CUSTOM ? CUSTOM.target.image : (FLOOR_IMAGES[dest.floorId] || `/maps/floor_${dest.floorId}.png`);
+        activeImageUrl = CUSTOM ? localizedFloorImg(CUSTOM.target, dest.floorId) : localizedFloorImg(null, dest.floorId);
         floorImg.setAttribute('href', activeImageUrl);
         floorBadge.innerText = dest.floorLevel;
         instNum.innerText = dest.isDiff ? '2' : '1';
-        instText.innerText = (dest.isDiff ? dest.step2 : dest.step1) || `Ra khỏi thang máy, đi theo chỉ dẫn tới ${dest.name}.`;
-        if (nextLegBtnText) nextLegBtnText.innerText = '← Chặng 1';
+        instText.innerText = (dest.isDiff ? dest.step2 : dest.step1) || (isEn ? `Exit the elevator and follow the signs to ${dest.name}.` : `Ra khỏi thang máy, đi theo chỉ dẫn tới ${dest.name}.`);
+        if (nextLegBtnText) nextLegBtnText.innerText = isEn ? '← Step 1' : '← Chặng 1';
       }
 
       // Chưa nạp xong cấu hình sơ đồ => để trống, không lóe bản mặc định

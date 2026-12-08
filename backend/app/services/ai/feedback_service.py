@@ -26,7 +26,7 @@ async def submit_guest_feedback(db: AsyncSession, fb_in: FeedbackCreate) -> Feed
             new_session = ChatSession(
                 id=session_id_val,
                 room_number=room_number,
-                guest_name=fb_in.guest_name or "Khách tại Kiosk",
+                guest_name=fb_in.guest_name or "Khách tại Robot",
                 is_active=False,
             )
             db.add(new_session)
@@ -45,7 +45,7 @@ async def submit_guest_feedback(db: AsyncSession, fb_in: FeedbackCreate) -> Feed
 
     # XỬ LÝ ĐÁNH GIÁ TIÊU CỰC (SERVICE RECOVERY DISPATCH)
     if new_fb.rating <= 3:
-        room_label = f"Phòng {new_fb.room_number}" if new_fb.room_number else "Kiosk Sảnh"
+        room_label = f"Phòng {new_fb.room_number}" if new_fb.room_number else "Sảnh chính"
         comment_text = new_fb.comment or "Khách không để lại ghi chú chi tiết"
 
         try:
@@ -71,7 +71,7 @@ async def submit_guest_feedback(db: AsyncSession, fb_in: FeedbackCreate) -> Feed
                     department=target_dept,
                     title=f"[CẢNH BÁO] Đánh giá thấp ({room_label}) - {new_fb.rating} Sao",
                     description=(
-                        f"Khách phản hồi {new_fb.rating}/5 sao về Robot Kiosk. "
+                        f"Khách phản hồi {new_fb.rating}/5 sao về Robot Concierge. "
                         f"Session ID: {new_fb.chat_session_id}"
                     ),
                     request_id=new_fb.chat_session_id,

@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, List, Optional
 
@@ -122,7 +122,7 @@ def _synthesize_slam_map_files(safe_name: str, yaml_path: str, pgm_path: str, js
         "origin_x": ox_val,
         "origin_y": oy_val,
         "grid_data": grid_data,
-        "saved_at": datetime.now().isoformat(),
+        "saved_at": datetime.now(timezone.utc).isoformat(),
     }
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(json_data, f)
@@ -275,7 +275,7 @@ async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
                 "width": 200,
                 "height": 200,
                 "resolution": 0.05,
-                "created_at": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
+                "created_at": datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat(),
                 "can_publish": folder == robot_maps_dir,
             })
 
@@ -354,7 +354,7 @@ def _read_map_layout(yaml_path: str) -> Optional[dict]:
         "width_m": round(stats["width"] * resolution, 3),
         "height_m": round(stats["height"] * resolution, 3),
         "image_file": os.path.basename(pgm_path),
-        "updated_at": datetime.fromtimestamp(os.path.getmtime(yaml_path)).strftime("%Y-%m-%d %H:%M"),
+        "updated_at": datetime.fromtimestamp(os.path.getmtime(yaml_path), tz=timezone.utc).isoformat(),
     }
 
 

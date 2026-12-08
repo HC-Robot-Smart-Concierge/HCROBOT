@@ -86,6 +86,7 @@ class FloorConfig(BaseModel):
     level: str = Field(..., min_length=1, max_length=40)
     name: str = Field(..., min_length=1, max_length=120)
     image: str = Field(..., min_length=1, max_length=500)
+    image_vi: Optional[str] = Field(default=None, max_length=500)
     width: int = Field(default=1840, ge=100, le=10000)
     height: int = Field(default=1174, ge=100, le=10000)
     # Ảnh dọc (tuỳ chọn): ảnh ngang xoay 90°, chữ/icon vẽ đứng thẳng. Không có toạ độ riêng:
@@ -122,14 +123,14 @@ class FloorConfig(BaseModel):
             raise ValueError("Đường dẫn ảnh sơ đồ không hợp lệ")
         return v
 
-    @field_validator("image_portrait")
+    @field_validator("image_portrait", "image_vi")
     @classmethod
     def _image_portrait(cls, v: Optional[str]) -> Optional[str]:
         v = (v or "").strip()
         if not v:
             return None
         if not _IMAGE_RE.match(v) or ".." in v:
-            raise ValueError("Đường dẫn ảnh dọc không hợp lệ")
+            raise ValueError("Đường dẫn ảnh sơ đồ không hợp lệ")
         return v
 
     @model_validator(mode="after")

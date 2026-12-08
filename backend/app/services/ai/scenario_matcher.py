@@ -46,6 +46,19 @@ _LUGGAGE_DELIVERY_RE = re.compile(
     r'(hành lý|hanh ly|vali|thất lạc|that lac|mất đồ|mat do|quên đồ|quen do|rơi đồ|roi do|lost|luggage|bag).*(phòng\s*\d+|room\s*\d+|lên phòng|len phong|xuống sảnh|xuong sanh|giúp|giup|hỗ trợ|ho tro)',
     re.IGNORECASE,
 )
+_LOST_FOUND_REPORT_RE = re.compile(
+    r'(thất lạc|that lac|bị mất|bi mat|mất đồ|mat do|mất hành lý|mat hanh ly|mất hành lí|mat hanh li|mất vali|mat vali|'
+    r'quên đồ|quen do|quên hành lý|quen hanh ly|quên vali|quen vali|để quên|de quen|bỏ quên|bo quen|'
+    r'rơi đồ|roi do|làm rơi|lam roi|tìm đồ|tim do|tìm hành lý|tim hanh ly|tìm vali|tim vali|'
+    r'mất ví|mat vi|mất túi|mat tui|mất điện thoại|mat dien thoai|mất thẻ|mat the|mất hộ chiếu|mat ho chieu|'
+    r'\b(lost|missing|forgot|left behind|misplaced)\b.*\b(luggage|bag|bags|baggage|suitcase|item|items|property|wallet|phone|passport|belongings?)\b|'
+    r'\b(lost luggage|missing luggage|lost suitcase|lost bag|lost item|missing item|lost property)\b)',
+    re.IGNORECASE,
+)
+_POLICY_FAQ_RE = re.compile(
+    r'(chính sách|chinh sach|quy định|quy dinh|bảo quản bao lâu|bao quan bao lau|policy|how long do you keep)',
+    re.IGNORECASE,
+)
 _FAQ_INQUIRY_RE = re.compile(
     r'(ở đâu|o dau|mấy giờ|may gio|bao nhiêu|bao nhieu|giá|gia|thế nào|the nao|có không|co khong|có gì|co gi|giới thiệu|gioi thieu|where|when|how|what|tell me|recommend|mật khẩu|mat khau|pass|wifi)',
     re.IGNORECASE,
@@ -103,6 +116,14 @@ def _normalize_prompt(prompt: str) -> Tuple[str, str]:
 def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
     is_physical = bool(_PHYSICAL_DELIVERY_RE.search(normalized) or _LUGGAGE_DELIVERY_RE.search(normalized))
     if is_physical and not _FAQ_INQUIRY_RE.search(normalized) and str(scn.get("action_type") or "none") == "none":
+        return True
+    # Always route active lost-luggage / lost-item reports to Bellman ticket creation
+    # instead of returning a static informational Fast-Path reply (unless asking about policy).
+    if (
+        str(scn.get("action_type") or "none") == "none"
+        and _LOST_FOUND_REPORT_RE.search(normalized)
+        and not _POLICY_FAQ_RE.search(normalized)
+    ):
         return True
 
     if ORDER_OR_SERVICE_EXCLUSION_REGEX.search(normalized) and not _EXPLICIT_NAV_RE.search(normalized):

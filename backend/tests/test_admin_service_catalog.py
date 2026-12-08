@@ -261,7 +261,7 @@ async def test_admin_catalog_exports_existing_data_and_updates_rows_atomically(m
         assert rows["ST-TOWEL"]["description"] == "Extra bath towels"
         assert rows["ST-CLEAN"]["is_active"] is False
         assert {key: len(results[key]["rows"]) for key in ("bell", "reception", "taxi")} == {
-            "bell": 5, "reception": 8, "taxi": 4,
+            "bell": 6, "reception": 8, "taxi": 4,
         }
 
         entries = [

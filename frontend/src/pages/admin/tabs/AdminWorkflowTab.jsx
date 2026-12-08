@@ -51,7 +51,7 @@ function stepsForRun(workflow) {
 const triggerLabels = {
   AUTO_DETECT: 'Manual', // camera trigger was removed; old workflows start manually
   GUEST_TAP: 'Guest touch',
-  KIOSK_TOUCH: 'Kiosk touch',
+  KIOSK_TOUCH: 'Robot screen touch',
   SCHEDULE: 'Scheduled',
   PATROL_LOOP: 'Patrol loop',
 };

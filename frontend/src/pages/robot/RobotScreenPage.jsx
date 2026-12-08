@@ -221,12 +221,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, []);
 
   // Giữ mã QR URL cố định để không bị giật ma trận khi đồng hồ 8s đếm ngược re-render
-  const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp);
-  }, [navigationDestinationKey, preferredQrHostIp]);
-
   const [language, setLanguage] = useState('Tiếng Việt');
   const languageRef = useRef('Tiếng Việt');
+  const qrMapUrl = useMemo(() => {
+    return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp, language === 'English' ? 'en' : 'vi');
+  }, [navigationDestinationKey, preferredQrHostIp, language]);
   const workflowTalkRef = useRef(null);
   const followUpSessionRef = useRef(null);
   const workflowFarewellRef = useRef(false);
@@ -247,6 +246,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [isRoomServiceMenuOpen, setIsRoomServiceMenuOpen] = useState(false);
   const [isMaintenanceMenuOpen, setIsMaintenanceMenuOpen] = useState(false);
   const [isBellmanMenuOpen, setIsBellmanMenuOpen] = useState(false);
+  const [bellmanMenuPrefill, setBellmanMenuPrefill] = useState(null);
   const [isTaxiModalOpen, setIsTaxiModalOpen] = useState(false);
   const isTaxiModalOpenRef = useRef(false);
   useEffect(() => {
@@ -516,7 +516,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   });
 
   // Session Memory & Room Number States
-  const [sessionId, setSessionId] = useState(() => 'session_kiosk_' + Math.random().toString(36).substring(2, 9));
+  const [sessionId, setSessionId] = useState(() => 'session_robot_' + Math.random().toString(36).substring(2, 9));
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
   const logLocalTurns = useCallback((turns, targetSessionId = null) => {
@@ -743,12 +743,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     // Gọi thẳng Concierge kết nối video trực tiếp, không gửi thông báo
     try {
-      const roomLoc = activeRoomNumber ? `Phòng ${activeRoomNumber}` : 'Sảnh Kiosk';
+      const roomLoc = activeRoomNumber ? `Phòng ${activeRoomNumber}` : 'Sảnh Robot';
       const req = await createConciergeRequest({
-        title: 'Khách yêu cầu hỗ trợ trực tiếp từ Kiosk',
-        room_number: activeRoomNumber || 'Main Lobby Kiosk',
+        title: 'Khách yêu cầu hỗ trợ trực tiếp từ Robot',
+        room_number: activeRoomNumber || 'Main Lobby Robot',
         guest_name: activeRoomNumber ? `Guest (Room ${activeRoomNumber})` : 'Khách tại Sảnh',
-        description: `Kết nối Live Call trực tiếp từ Kiosk tại ${roomLoc}.`,
+        description: `Kết nối Live Call trực tiếp từ Robot tại ${roomLoc}.`,
         notify: false,
       });
       const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
@@ -995,7 +995,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         category: 'robot_battery',
         location: 'Trạm Sạc Robot Sảnh',
         description: `Pin ước tính còn ${shownPercent}. Robot đang chờ ở trạm sạc. Nhờ nhân viên cắm sạc cả pin động cơ và pin Pi 5, sạc xong thì cập nhật lại % pin trong Robot Control.`,
-        source: 'Robot Kiosk',
+        source: 'Robot Concierge',
       }).catch(() => { });
     },
   });
@@ -1035,7 +1035,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setShowQuickMenu(false);
     setShowLangMenu(false);
     if (!phoneCameraTest) flushSession(sessionId).catch(() => { });
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-01');
     lastInteractionTimeRef.current = Date.now();
   };
@@ -1738,7 +1738,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     flushSession(sessionId).catch(() => { });
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-02');
 
     if (wasWorkflowFeedback && isWorkflowGuestTalkingRef.current && workflowTalkRef.current) {
@@ -1773,7 +1773,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     flushSession(sessionId).catch(() => { });
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-02');
     if (wasWorkflowFeedback && isWorkflowGuestTalkingRef.current && workflowTalkRef.current) {
       finishWorkflowTalkRef.current?.('idle');
@@ -1818,7 +1818,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setAuthenticatedRoom(null);
     setAiResponseText('');
     await resetSession(sessionId);
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
 
     setCurrentState('RT-02');
     lastInteractionTimeRef.current = Date.now();
@@ -1928,7 +1928,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setActiveRoomNumber(null);
           setAuthenticatedRoom(null);
           flushSession(sessionId).catch(() => { });
-          setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+          setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
         }
       }
     }, 1000);
@@ -2206,7 +2206,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setAiResponseText('');
       setLastUserPrompt('');
       flushSession(sessionId).catch(() => { });
-      setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+      setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
       setCurrentState('RT-01');
       return;
     }
@@ -3162,7 +3162,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           recordConversationActivity('RECOMMENDING');
         }
 
-        const detectedLang = chatRes.detected_language || 'Tiếng Việt';
+        const detectedLang = chatRes.detected_language || languageRef.current || 'Tiếng Việt';
         const langCode = chatRes.lang_code || (detectedLang === 'English' ? 'en-US' : 'vi-VN');
         const isEnResp = langCode === 'en-US' || detectedLang === 'English';
         let replyText = chatRes.response || 'Dạ, tôi đã ghi nhận yêu cầu của quý khách.';
@@ -3267,10 +3267,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           // Fallback: nếu backend chưa tạo được SupportRequest (vd lỗi DB/cache/stream), chủ động tạo qua API chuẩn giống nút bấm trực tiếp
           (async () => {
             try {
-              const roomLoc = updatedRoom ? `Phòng ${updatedRoom}` : 'Sảnh Kiosk';
+              const roomLoc = updatedRoom ? `Phòng ${updatedRoom}` : 'Sảnh Robot';
               const req = await createConciergeRequest({
                 title: 'Khách yêu cầu gọi nhân viên qua Robot',
-                room_number: updatedRoom || 'Main Lobby Kiosk',
+                room_number: updatedRoom || 'Main Lobby Robot',
                 guest_name: updatedRoom ? `Guest (Room ${updatedRoom})` : 'Khách tại Sảnh',
                 description: query || `Kết nối Live Call từ giọng nói tại ${roomLoc}.`,
                 notify: true,
@@ -3372,10 +3372,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             setIsTaxiModalOpen(false);
             setIsFacilitiesModalOpen(false);
           } else if (chatRes.trigger_menu === 'bellman' || chatRes.action === 'open_bellman_menu') {
-            // Khách cần hỗ trợ hành lý chung chung hoặc chưa có phòng -> mở menu Hành lý & Bellman
+            // Khách cần hỗ trợ hành lý chung chung hoặc báo đồ thất lạc -> mở menu Hành lý & Bellman
             if (updatedRoom) {
               setActiveRoomNumber(updatedRoom);
             }
+            setBellmanMenuPrefill(chatRes.menu_prefill || null);
             setIsBellmanMenuOpen(true);
             setIsMaintenanceMenuOpen(false);
             setIsRoomServiceMenuOpen(false);
@@ -4478,6 +4479,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         language={language}
         activeRoomNumber={activeRoomNumber || ''}
         authenticatedRoom={authenticatedRoom}
+        initialPrefill={bellmanMenuPrefill}
         {...menuSpeechProps}
         sessionId={sessionId}
         onPinVerifiedSuccess={(room) => {
@@ -4492,17 +4494,45 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }}
         onClose={() => {
           setIsBellmanMenuOpen(false);
+          setBellmanMenuPrefill(null);
           setActiveRoomNumber(authenticatedRoom || null);
+        }}
+        onCallConcierge={async () => {
+          setIsBellmanMenuOpen(false);
+          setBellmanMenuPrefill(null);
+          try {
+            const req = await createConciergeRequest({
+              title: 'Yêu cầu gọi hỗ trợ khẩn cấp về Đồ thất lạc từ Robot',
+              room_number: authenticatedRoom || activeRoomNumber || 'Main Lobby Robot',
+              guest_name: 'Khách báo đồ thất lạc',
+              description: 'Khách nhấn nút gọi khẩn cấp Lễ tân / Concierge từ mục Báo đồ thất lạc trên Robot.',
+            });
+            const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
+            setVideoCallSessionId(canonicalCode);
+            setVideoCallTicketCode(req.ticket_code || canonicalCode);
+            setIsVideoCallOpen(true);
+          } catch {
+            const fallbackCode = `CCG-${Date.now()}`;
+            setVideoCallSessionId(fallbackCode);
+            setVideoCallTicketCode(fallbackCode);
+            setIsVideoCallOpen(true);
+          }
         }}
         onRequestSuccess={(req) => {
           recordConversationActivity('REQUEST_SENT');
-          markRoomServiceCompleted(req?.room_number || req?.location || authenticatedRoom);
+          const isAuthRoomReq = req?.room_authenticated !== false;
+          const roomToMention = isAuthRoomReq ? (req?.room_number || req?.location || activeRoomNumber) : null;
+          if (isAuthRoomReq && roomToMention) {
+            markRoomServiceCompleted(roomToMention);
+          } else if (authenticatedRoom) {
+            markRoomServiceCompleted(authenticatedRoom);
+          }
           setIsBellmanMenuOpen(false);
+          setBellmanMenuPrefill(null);
           isWaitingRoomForStatusQueryRef.current = false;
           isRoomPickerOpenRef.current = false;
           setIsRoomPickerOpen(false);
-          const roomToMention = req?.room_number || req?.location || activeRoomNumber;
-          if (roomToMention) {
+          if (isAuthRoomReq && roomToMention) {
             setActiveRoomNumber(roomToMention);
             setAuthenticatedRoom(roomToMention);
           }
@@ -4878,6 +4908,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           stopListening();
           resetTranscript();
           setActiveRoomNumber(authenticatedRoom || null);
+          setBellmanMenuPrefill(null);
           setIsBellmanMenuOpen(true);
           setIsMaintenanceMenuOpen(false);
           setIsFoodMenuOpen(false);
@@ -4932,8 +4963,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onCallStaff={async () => {
           try {
             const req = await createConciergeRequest({
-              title: 'Yêu cầu gọi video trực tiếp từ Khách tại Kiosk',
-              room_number: activeRoomNumber || 'Main Lobby Kiosk',
+              title: 'Yêu cầu gọi video trực tiếp từ Khách tại Robot',
+              room_number: activeRoomNumber || 'Main Lobby Robot',
               guest_name: 'Khách tại Sảnh',
               description: 'Khách bấm gọi hỗ trợ trực tiếp từ màn hình Robot Concierge',
             });
@@ -5026,8 +5057,22 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 <button
                   type="button"
                   onClick={() => {
+                    const changed = languageRef.current !== 'Tiếng Việt';
+                    languageRef.current = 'Tiếng Việt';
                     setLanguage('Tiếng Việt');
                     setShowLangMenu(false);
+                    if (changed && currentStateRef.current === 'RT-05' && navigationDestinationKey) {
+                      const destObj = routeDestination(navigationDestinationKey, false);
+                      if (destObj) {
+                        const spoken =
+                          (navigationStep === 2 && destObj.isDifferentFloor && destObj.step2Text) ||
+                          destObj.step1Text ||
+                          `Dạ đây là lộ trình tới ${destObj.name}.`;
+                        setAiResponseText(spoken);
+                        stopSpeaking();
+                        speak(spoken, 'vi-VN');
+                      }
+                    }
                   }}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${language === 'Tiếng Việt'
                     ? 'bg-stone-800 text-stone-100 border border-stone-600'
@@ -5045,8 +5090,22 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 <button
                   type="button"
                   onClick={() => {
+                    const changed = languageRef.current !== 'English';
+                    languageRef.current = 'English';
                     setLanguage('English');
                     setShowLangMenu(false);
+                    if (changed && currentStateRef.current === 'RT-05' && navigationDestinationKey) {
+                      const destObj = routeDestination(navigationDestinationKey, true);
+                      if (destObj) {
+                        const spoken =
+                          (navigationStep === 2 && destObj.isDifferentFloor && destObj.step2Text) ||
+                          destObj.step1Text ||
+                          `Here is the route to ${destObj.name}.`;
+                        setAiResponseText(spoken);
+                        stopSpeaking();
+                        speak(spoken, 'en-US');
+                      }
+                    }
                   }}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${language === 'English'
                     ? 'bg-stone-800 text-stone-100 border border-stone-600'
@@ -5193,6 +5252,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     stopListening();
                     resetTranscript();
                     setActiveRoomNumber(authenticatedRoom || null);
+                    setBellmanMenuPrefill(null);
                     setIsBellmanMenuOpen(true);
                     setIsMaintenanceMenuOpen(false);
                     setIsFoodMenuOpen(false);
@@ -5348,8 +5408,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     setShowQuickMenu(false);
                     try {
                       const req = await createConciergeRequest({
-                        title: 'Yêu cầu gọi video trực tiếp từ Khách tại Kiosk',
-                        room_number: activeRoomNumber || 'Main Lobby Kiosk',
+                        title: 'Yêu cầu gọi video trực tiếp từ Khách tại Robot',
+                        room_number: activeRoomNumber || 'Main Lobby Robot',
                         guest_name: 'Khách tại Sảnh',
                         description: 'Khách bấm gọi hỗ trợ trực tiếp từ màn hình Robot Concierge',
                       });
@@ -5916,7 +5976,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setIsAutoQrModalOpen(false);
           setQrCountdown(null);
           const isEn = languageRef.current === 'English' || language === 'English';
-          const destObj = getLocalizedDestination(destKey, isEn);
+          const destObj = routeDestination(destKey, isEn) || getLocalizedDestination(destKey, isEn);
           const destName = destObj?.name || (isEn ? 'your destination' : 'tiện ích');
           const msg = isEn
             ? `Here is the route to ${destName}. You can view the map or scan the QR code on the screen.`

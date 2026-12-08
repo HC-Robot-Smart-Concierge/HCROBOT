@@ -58,7 +58,7 @@ export const RobotQuickFeedbackModal = ({
   onClose,
   sessionId,
   roomNumber,
-  guestName = 'Khách tại Kiosk',
+  guestName = 'Khách tại Robot',
   language = 'Tiếng Việt',
   onCompleted,
   autoSubmitOnExpire = true,

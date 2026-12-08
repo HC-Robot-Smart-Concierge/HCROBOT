@@ -102,7 +102,7 @@ async def create_live_call_session(
     try:
         code_num = random.randint(1000, 99999)
         call_ticket_code = f"CCG-{code_num}"
-        room_loc = room_number or "Main Lobby Kiosk"
+        room_loc = room_number or "Main Lobby Robot"
 
         req = SupportRequest(
             ticket_code=call_ticket_code,
@@ -196,15 +196,15 @@ async def auto_create_ticket(
             return req.ticket_code
 
         elif action == "emotion_alert":
-            loc = rm if (rm and rm != "General") else "Main Lobby Kiosk"
+            loc = rm if (rm and rm != "General") else "Main Lobby Robot"
             ticket_code = f"EA-{random.randint(1000, 99999)}"
             req = SupportRequest(
                 ticket_code=ticket_code,
                 source="HCRobot Emotion AI",
                 title=f"Cảnh báo AI: Khách có biểu cảm khó chịu tại {loc}",
                 room_number=loc,
-                guest_name=f"Guest ({loc})" if rm else "Khách tại Sảnh Kiosk",
-                description=items or "Camera AI phát hiện khách có biểu cảm khó chịu trong khi giao tiếp với Robot Kiosk.",
+                guest_name=f"Guest ({loc})" if rm else "Khách tại Sảnh",
+                description=items or "Camera AI phát hiện khách có biểu cảm khó chịu trong khi giao tiếp với Robot.",
                 department_id="DEP-CONCIERGE",
                 service_type_id="ST-CONCIERGE",
                 status="Pending",

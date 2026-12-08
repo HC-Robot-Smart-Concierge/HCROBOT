@@ -77,7 +77,7 @@ export function resolveFeedBadgeText(feedSource, controlIp) {
     case 'local_webcam':
       return `LAPTOP TEST (${PI5_CAMERA_SPECS.WIDTH}x${PI5_CAMERA_SPECS.HEIGHT})`;
     case 'phone_kiosk':
-      return 'PHONE KIOSK FEED';
+      return 'ROBOT PHONE FEED';
     default:
       return 'CAMERA FEED';
   }

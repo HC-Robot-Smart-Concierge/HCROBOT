@@ -321,13 +321,13 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
 
     emotion_lower = (request.emotion or "").strip().lower()
     if emotion_lower in ["unhappy", "annoyed", "angry", "upset", "frustrated", "khó chịu", "kho chiu"]:
-        alert_loc = current_room or "Main Lobby Kiosk"
+        alert_loc = current_room or "Main Lobby Robot"
         asyncio.create_task(
             background_extract_and_create_ticket(
                 request.prompt,
                 alert_loc,
                 "emotion_alert",
-                f"Khách có biểu cảm khó chịu ({request.emotion}) khi giao tiếp tại Kiosk: {request.prompt}",
+                f"Khách có biểu cảm khó chịu ({request.emotion}) khi giao tiếp với Robot: {request.prompt}",
             )
         )
 
@@ -453,6 +453,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         pending_service_items=pending_items,
         status_query_type=status_q_type,
         trigger_menu=graph_result.get("trigger_menu"),
+        menu_prefill=graph_result.get("menu_prefill"),
         advertisement=graph_result.get("advertisement"),
         suggested_prompts=suggested,
     )

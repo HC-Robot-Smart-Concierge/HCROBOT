@@ -118,7 +118,7 @@ async def create_concierge_live_request(
     """
     code_num = random.randint(1000, 99999)
     ticket_code = f"CCG-{code_num}"
-    room_loc = request_in.room_number or "Main Lobby Kiosk"
+    room_loc = request_in.room_number or "Main Lobby Robot"
     guest = request_in.guest_name or "Hotel Guest"
 
     new_request = SupportRequest(
@@ -314,7 +314,7 @@ async def create_concierge_emotion_alert(
         ticket_code=ticket_code,
         title=req_in.title,
         room_number=req_in.location,
-        guest_name=req_in.guest_name or "Khách tại Sảnh Kiosk",
+        guest_name=req_in.guest_name or "Khách tại Sảnh",
         source=req_in.reporter or "HCRobot Emotion AI",
         description=req_in.description
         or "Camera AI phát hiện khách có biểu cảm khó chịu. Cần nhân viên Concierge tiếp cận hỗ trợ trực tiếp ngay.",

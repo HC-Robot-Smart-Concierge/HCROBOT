@@ -8,6 +8,9 @@ import {
   Clock,
   MapPin,
   User,
+  Phone,
+  Mail,
+  ShieldAlert,
   X,
   ArrowRightLeft,
   Sparkles,
@@ -58,6 +61,13 @@ const normalizeRequest = (request) => {
     request_type: flowType,
     serviceKey: request.bell_service || null,
     guestName: request.guest_name || request.guestName || 'Hotel Guest',
+    guestStatus: request.guest_status || null,
+    contactPhone: request.contact_phone || null,
+    contactEmail: request.contact_email || null,
+    formerRoom: request.former_room || null,
+    handoverVerificationRequired: Boolean(
+      request.handover_verification_required || flowType === 'lost_found'
+    ),
   };
 };
 
@@ -330,6 +340,31 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
       request.serviceKey && BELL_SERVICE_LABELS[request.serviceKey]
         ? st(BELL_SERVICE_LABELS[request.serviceKey])
         : request.title;
+    const isLostFound = request.type === 'lost_found';
+    const guestStatusBadge = (() => {
+      if (!isLostFound) return null;
+      if (request.guestStatus === 'checked_out') {
+        return {
+          label: request.formerRoom
+            ? st('Checked-Out (Former Rm {0})', request.formerRoom)
+            : st('Checked-Out'),
+          className: 'bg-orange-50 text-orange-800 border border-orange-200',
+        };
+      }
+      if (request.guestStatus === 'visitor') {
+        return {
+          label: st('Lobby Visitor'),
+          className: 'bg-sky-50 text-sky-800 border border-sky-200',
+        };
+      }
+      if (request.guestStatus === 'in_house') {
+        return {
+          label: st('In-House'),
+          className: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+        };
+      }
+      return null;
+    })();
 
     return (
       <article
@@ -345,9 +380,15 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               <span
                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badge.className}`}
               >
-
                 <span>{st(badge.label)}</span>
               </span>
+              {guestStatusBadge && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${guestStatusBadge.className}`}
+                >
+                  <span>{guestStatusBadge.label}</span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#555]">
                 <MapPin className="w-3 h-3 text-[#888]" />
                 <span>{request.location}</span>
@@ -358,15 +399,40 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               {displayTitle}
             </h4>
 
-            <p className="mt-1 text-[12px] text-[#666] flex flex-wrap items-center gap-2 break-words">
+            <p className="mt-1 text-[12px] text-[#666] flex flex-wrap items-center gap-x-3 gap-y-1 break-words">
               <span className="inline-flex items-center gap-1 font-medium text-[#3A3D36]">
                 <User className="w-3.5 h-3.5 text-[#777]" />
                 <span>{st('Guest:')} {request.guestName}</span>
               </span>
+              {request.contactPhone && (
+                <a
+                  href={`tel:${request.contactPhone.replace(/\s+/g, '')}`}
+                  className="inline-flex items-center gap-1 font-semibold text-[#252823] hover:underline"
+                >
+                  <Phone className="w-3.5 h-3.5 text-[#666]" />
+                  <span>{request.contactPhone}</span>
+                </a>
+              )}
+              {request.contactEmail && (
+                <a
+                  href={`mailto:${request.contactEmail}`}
+                  className="inline-flex items-center gap-1 font-semibold text-[#252823] hover:underline"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#666]" />
+                  <span>{request.contactEmail}</span>
+                </a>
+              )}
               {request.reporter && (
                 <span className="text-[#888]">{st("• Source:")} {request.reporter}</span>
               )}
             </p>
+
+            {isLostFound && request.handoverVerificationRequired && (
+              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+                <span>{st('Verify ID / Ownership before handover')}</span>
+              </div>
+            )}
 
             <p className="mt-2 text-[12px] leading-relaxed text-[#444] bg-[#FCFAF4] p-2.5 rounded-lg border border-[#E8DCC6] break-words">
               {request.description}
@@ -543,7 +609,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
                     required
                     value={formState.location}
                     onChange={(e) => setFormState((s) => ({ ...s, location: e.target.value }))}
-                    placeholder={st("For example, room 302 or lobby kiosk")}
+                    placeholder={st("For example, room 302 or main lobby")}
                     className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                   />
                 </div>

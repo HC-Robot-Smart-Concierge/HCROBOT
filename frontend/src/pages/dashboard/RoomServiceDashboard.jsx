@@ -447,8 +447,8 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 </p>
                 <p className="mt-0.5 text-stone-700/90">
                   {language === 'EN'
-                    ? 'Receive room amenity or housekeeping requests from Kiosk -> Prepare items at pantry.'
-                    : 'Nhận yêu cầu khăn, gối, dọn phòng từ Kiosk -> Chuẩn bị vật dụng đúng tiêu chuẩn.'}
+                    ? 'Receive room amenity or housekeeping requests from Robot -> Prepare items at pantry.'
+                    : 'Nhận yêu cầu khăn, gối, dọn phòng từ Robot -> Chuẩn bị vật dụng đúng tiêu chuẩn.'}
                 </p>
               </div>
               <div className="p-2.5 rounded-lg bg-stone-100/60 border border-[#D3BF9C]">

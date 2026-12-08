@@ -7,19 +7,20 @@
       "level": "B2",
       "name": "Hầm B2 · Bãi Đỗ Xe Ô Tô",
       "image": "/maps/floor_b2.png",
+      "image_vi": null,
       "width": 1840,
       "height": 1174,
+      "image_portrait": "/maps/custom/floor_1db8d104a0.jpg",
+      "portrait_width": 253,
+      "portrait_height": 395,
+      "portrait_rotation": "cw",
       "is_ground": false,
       "elevator_coords": {
         "x": 1715.0,
         "y": 560.0
       },
       "robot_coords": null,
-      "ground_to_elevator_waypoints": [],
-      "image_portrait": "/maps/custom/floor_1db8d104a0.jpg",
-      "portrait_width": 253,
-      "portrait_height": 395,
-      "portrait_rotation": "cw"
+      "ground_to_elevator_waypoints": []
     },
     {
       "id": "2",
@@ -27,19 +28,20 @@
       "level": "B1",
       "name": "Hầm B1 · Bãi Xe Máy",
       "image": "/maps/floor_b1.png",
+      "image_vi": null,
       "width": 1840,
       "height": 1174,
+      "image_portrait": "/maps/custom/floor_c417b8bba3.jpg",
+      "portrait_width": 259,
+      "portrait_height": 341,
+      "portrait_rotation": "cw",
       "is_ground": false,
       "elevator_coords": {
         "x": 1715.0,
         "y": 560.0
       },
       "robot_coords": null,
-      "ground_to_elevator_waypoints": [],
-      "image_portrait": "/maps/custom/floor_c417b8bba3.jpg",
-      "portrait_width": 259,
-      "portrait_height": 341,
-      "portrait_rotation": "cw"
+      "ground_to_elevator_waypoints": []
     },
     {
       "id": "3",
@@ -47,8 +49,13 @@
       "level": "Ground",
       "name": "Tầng Trệt · Sảnh & Tiếp Tân",
       "image": "/maps/custom/floor_232d0aa1c1.jpg",
+      "image_vi": null,
       "width": 575,
       "height": 369,
+      "image_portrait": "/maps/custom/floor_cd56642dc9.jpg",
+      "portrait_width": 396,
+      "portrait_height": 525,
+      "portrait_rotation": "ccw",
       "is_ground": true,
       "elevator_coords": {
         "x": 535.9,
@@ -95,11 +102,7 @@
           "x": 500.0,
           "y": 176.0
         }
-      ],
-      "image_portrait": "/maps/custom/floor_cd56642dc9.jpg",
-      "portrait_width": 396,
-      "portrait_height": 525,
-      "portrait_rotation": "ccw"
+      ]
     },
     {
       "id": "4",
@@ -107,19 +110,20 @@
       "level": "Tầng 2",
       "name": "Tầng 2 · Bếp Trung Tâm & Room Service 24/7",
       "image": "/maps/floor_2.png",
+      "image_vi": "/maps/floor_2_vi.png",
       "width": 1840,
       "height": 1174,
+      "image_portrait": "/maps/custom/floor_4849f87214.jpg",
+      "portrait_width": 253,
+      "portrait_height": 391,
+      "portrait_rotation": "cw",
       "is_ground": false,
       "elevator_coords": {
         "x": 1715.0,
         "y": 560.0
       },
       "robot_coords": null,
-      "ground_to_elevator_waypoints": [],
-      "image_portrait": "/maps/custom/floor_4849f87214.jpg",
-      "portrait_width": 253,
-      "portrait_height": 391,
-      "portrait_rotation": "cw"
+      "ground_to_elevator_waypoints": []
     },
     {
       "id": "5",
@@ -127,19 +131,20 @@
       "level": "Tầng 3",
       "name": "Tầng 3 · Phòng Nghỉ (301-310)",
       "image": "/maps/floor_3.png",
+      "image_vi": null,
       "width": 1840,
       "height": 1174,
+      "image_portrait": "/maps/custom/floor_4a7f1bb4c2.jpg",
+      "portrait_width": 262,
+      "portrait_height": 406,
+      "portrait_rotation": "cw",
       "is_ground": false,
       "elevator_coords": {
         "x": 1715.0,
         "y": 560.0
       },
       "robot_coords": null,
-      "ground_to_elevator_waypoints": [],
-      "image_portrait": "/maps/custom/floor_4a7f1bb4c2.jpg",
-      "portrait_width": 262,
-      "portrait_height": 406,
-      "portrait_rotation": "cw"
+      "ground_to_elevator_waypoints": []
     },
     {
       "id": "6",
@@ -147,19 +152,20 @@
       "level": "Tầng 4",
       "name": "Tầng 4 · Phòng Nghỉ (401-410)",
       "image": "/maps/floor_4.png",
+      "image_vi": null,
       "width": 1840,
       "height": 1174,
+      "image_portrait": "/maps/custom/floor_6a50d28681.jpg",
+      "portrait_width": 255,
+      "portrait_height": 397,
+      "portrait_rotation": "cw",
       "is_ground": false,
       "elevator_coords": {
         "x": 1715.0,
         "y": 560.0
       },
       "robot_coords": null,
-      "ground_to_elevator_waypoints": [],
-      "image_portrait": "/maps/custom/floor_6a50d28681.jpg",
-      "portrait_width": 255,
-      "portrait_height": 397,
-      "portrait_rotation": "cw"
+      "ground_to_elevator_waypoints": []
     },
     {
       "id": "7",
@@ -167,19 +173,20 @@
       "level": "Tầng 5",
       "name": "Tầng 5 · Hồ Bơi, Spa & Gym",
       "image": "/maps/floor_5.png",
+      "image_vi": "/maps/floor_5_vi.png",
       "width": 1840,
       "height": 1174,
+      "image_portrait": "/maps/custom/floor_73f66172fd.jpg",
+      "portrait_width": 235,
+      "portrait_height": 396,
+      "portrait_rotation": "cw",
       "is_ground": false,
       "elevator_coords": {
         "x": 1715.0,
         "y": 560.0
       },
       "robot_coords": null,
-      "ground_to_elevator_waypoints": [],
-      "image_portrait": "/maps/custom/floor_73f66172fd.jpg",
-      "portrait_width": 235,
-      "portrait_height": 396,
-      "portrait_rotation": "cw"
+      "ground_to_elevator_waypoints": []
     },
     {
       "id": "8",
@@ -187,19 +194,20 @@
       "level": "Tầng 6",
       "name": "Tầng 6 · Rooftop Coffee & Bar",
       "image": "/maps/floor_6.png",
+      "image_vi": "/maps/floor_6_vi.png",
       "width": 1840,
       "height": 1174,
+      "image_portrait": "/maps/custom/floor_a1a63544f9.jpg",
+      "portrait_width": 253,
+      "portrait_height": 432,
+      "portrait_rotation": "cw",
       "is_ground": false,
       "elevator_coords": {
         "x": 1715.0,
         "y": 560.0
       },
       "robot_coords": null,
-      "ground_to_elevator_waypoints": [],
-      "image_portrait": "/maps/custom/floor_a1a63544f9.jpg",
-      "portrait_width": 253,
-      "portrait_height": 432,
-      "portrait_rotation": "cw"
+      "ground_to_elevator_waypoints": []
     }
   ],
   "destinations": [
@@ -268,10 +276,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Hồ Bơi Vô Cực (Infinity Pool).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 5.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 5, walk straight, turn left, continue, turn right, continue, turn right, continue, turn left, continue to reach Hồ Bơi Vô Cực (Infinity Pool)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 5.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng dọc hành lang, rẽ trái rồi đi thêm một đoạn ngắn, rẽ phải rồi đi thêm một đoạn ngắn, rẽ phải rồi đi thêm một đoạn ngắn, rẽ trái là tới Hồ Bơi Vô Cực.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 5.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 5, walk straight along the corridor, turn left and walk a short way, turn right and walk a short way, turn right and walk a short way, turn left to reach Infinity Pool."
     },
     {
       "id": "gym",
@@ -306,10 +314,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ trái, đi tiếp là tới Fitness & Gym Center.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 5.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 5, walk straight, turn left, continue to reach Fitness & Gym Center."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 5.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng một đoạn ngắn, rẽ trái là tới Phòng Tập Gym & Fitness.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 5.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 5, walk straight a short way, turn left to reach Fitness & Gym Center."
     },
     {
       "id": "locker_room",
@@ -352,10 +360,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Phòng Thay Đồ & Tắm (Locker Room).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 5.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 5, walk straight, turn left, continue, turn right, continue, turn left, continue to reach Phòng Thay Đồ & Tắm (Locker Room)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 5.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ phải rồi đi thêm một đoạn ngắn, rẽ chếch sang trái là tới Phòng Thay Đồ & Tắm.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 5.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 5, walk straight along the corridor, bear left and walk a short way, turn right and walk a short way, bear left to reach Locker & Changing Room."
     },
     {
       "id": "spa",
@@ -390,10 +398,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 5.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng, rẽ phải, đi tiếp là tới Thảo Mộc Spa & Massage.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 5.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 5, walk straight, turn right, continue to reach Thảo Mộc Spa & Massage."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 5.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 5, đi thẳng dọc hành lang, rẽ phải là tới Thảo Mộc Spa & Massage.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 5.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 5, walk straight along the corridor, turn right to reach Herbal Spa & Massage."
     },
     {
       "id": "restaurant",
@@ -436,10 +444,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 2.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng là tới Bếp Trung Tâm & Room Service 24/7 (Quầy Nhận Món).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 2.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 2, walk straight to reach Bếp Trung Tâm & Room Service 24/7 (Quầy Nhận Món)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 2.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng một đoạn ngắn, rẽ chếch sang trái rồi đi thẳng dọc hành lang là tới Khu Vực Lấy Đồ & Room Service 24/7.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 2.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 2, walk straight a short way, bear left and walk straight along the corridor to reach Central Kitchen & 24/7 Room Service Pickup."
     },
     {
       "id": "kitchen",
@@ -482,10 +490,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 2.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng là tới Khu Bếp Chính (Kitchen).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 2.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 2, walk straight to reach Khu Bếp Chính (Kitchen)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 2.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng dọc hành lang là tới Khu Bếp Chính.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 2.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 2, walk straight along the corridor to reach Main Kitchen."
     },
     {
       "id": "preparation_area",
@@ -540,10 +548,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 2.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng là tới Khu Sơ Chế (Preparation Area).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 2.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 2, walk straight to reach Khu Sơ Chế (Preparation Area)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 2.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi đến cuối hành lang là tới Khu Vực Sơ Chế.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 2.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 2, walk straight along the corridor, bear left and walk to the end of the corridor to reach Preparation Area."
     },
     {
       "id": "warehouse",
@@ -574,10 +582,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 2.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng, rẽ phải, đi tiếp là tới Kho Nguyên Liệu & Thực Phẩm (Warehouse).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 2.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 2, walk straight, turn right, continue to reach Kho Nguyên Liệu & Thực Phẩm (Warehouse)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 2.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng một đoạn ngắn, rẽ chếch sang phải là tới Nhà Kho Thực Phẩm.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 2.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 2, walk straight a short way, bear right to reach Warehouse."
     },
     {
       "id": "restroom_f2",
@@ -608,10 +616,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 2.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng là tới Nhà Vệ Sinh Tầng 2 (Restroom).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 2.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 2, walk straight to reach Nhà Vệ Sinh Tầng 2 (Restroom)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 2.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 2, đi thẳng một đoạn ngắn là tới Nhà Vệ Sinh Tầng 2.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 2.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 2, walk straight a short way to reach Floor 2 Restroom."
     },
     {
       "id": "room_301",
@@ -634,10 +642,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 301.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn right, continue to reach Phòng Nghỉ 301."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, rẽ phải ngay là tới Phòng Nghỉ 301.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, turn right right away to reach Room 301."
     },
     {
       "id": "room_302",
@@ -660,10 +668,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 302.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn right, continue to reach Phòng Nghỉ 302."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng một đoạn ngắn, rẽ phải là tới Phòng Nghỉ 302.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight a short way, turn right to reach Room 302."
     },
     {
       "id": "room_303",
@@ -686,10 +694,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 303.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn right, continue to reach Phòng Nghỉ 303."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng dọc hành lang, rẽ phải là tới Phòng Nghỉ 303.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight along the corridor, turn right to reach Room 303."
     },
     {
       "id": "room_304",
@@ -712,10 +720,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 304.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn right, continue to reach Phòng Nghỉ 304."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng dọc hành lang, rẽ phải là tới Phòng Nghỉ 304.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight along the corridor, turn right to reach Room 304."
     },
     {
       "id": "room_305",
@@ -738,10 +746,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 305.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn right, continue to reach Phòng Nghỉ 305."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng đến cuối hành lang, rẽ phải là tới Phòng Nghỉ 305.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight to the end of the corridor, turn right to reach Room 305."
     },
     {
       "id": "room_306",
@@ -764,10 +772,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 306.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn left, continue to reach Phòng Nghỉ 306."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng đến cuối hành lang, rẽ trái là tới Phòng Nghỉ 306.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight to the end of the corridor, turn left to reach Room 306."
     },
     {
       "id": "room_307",
@@ -790,10 +798,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 307.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn left, continue to reach Phòng Nghỉ 307."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng dọc hành lang, rẽ trái là tới Phòng Nghỉ 307.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight along the corridor, turn left to reach Room 307."
     },
     {
       "id": "room_308",
@@ -816,10 +824,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 308.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn left, continue to reach Phòng Nghỉ 308."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng dọc hành lang, rẽ trái là tới Phòng Nghỉ 308.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight along the corridor, turn left to reach Room 308."
     },
     {
       "id": "room_309",
@@ -842,10 +850,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 309.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn left, continue to reach Phòng Nghỉ 309."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng một đoạn ngắn, rẽ trái là tới Phòng Nghỉ 309.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, walk straight a short way, turn left to reach Room 309."
     },
     {
       "id": "room_310",
@@ -868,10 +876,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 3.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 310.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 3.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 3, walk straight, turn left, continue to reach Phòng Nghỉ 310."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 3.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 3, rẽ trái ngay là tới Phòng Nghỉ 310.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 3.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 3, turn left right away to reach Room 310."
     },
     {
       "id": "room_401",
@@ -894,10 +902,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 401.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn right, continue to reach Phòng Nghỉ 401."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, rẽ phải ngay là tới Phòng Nghỉ 401.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, turn right right away to reach Room 401."
     },
     {
       "id": "room_402",
@@ -920,10 +928,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 402.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn right, continue to reach Phòng Nghỉ 402."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng một đoạn ngắn, rẽ phải là tới Phòng Nghỉ 402.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight a short way, turn right to reach Room 402."
     },
     {
       "id": "room_403",
@@ -946,10 +954,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 403.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn right, continue to reach Phòng Nghỉ 403."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng dọc hành lang, rẽ phải là tới Phòng Nghỉ 403.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight along the corridor, turn right to reach Room 403."
     },
     {
       "id": "room_404",
@@ -972,10 +980,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 404.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn right, continue to reach Phòng Nghỉ 404."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng dọc hành lang, rẽ phải là tới Phòng Nghỉ 404.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight along the corridor, turn right to reach Room 404."
     },
     {
       "id": "room_405",
@@ -998,10 +1006,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ phải, đi tiếp là tới Phòng Nghỉ 405.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn right, continue to reach Phòng Nghỉ 405."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng đến cuối hành lang, rẽ phải là tới Phòng Nghỉ 405.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight to the end of the corridor, turn right to reach Room 405."
     },
     {
       "id": "room_406",
@@ -1024,10 +1032,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 406.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn left, continue to reach Phòng Nghỉ 406."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng đến cuối hành lang, rẽ trái là tới Phòng Nghỉ 406.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight to the end of the corridor, turn left to reach Room 406."
     },
     {
       "id": "room_407",
@@ -1050,10 +1058,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 407.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn left, continue to reach Phòng Nghỉ 407."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng dọc hành lang, rẽ trái là tới Phòng Nghỉ 407.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight along the corridor, turn left to reach Room 407."
     },
     {
       "id": "room_408",
@@ -1076,10 +1084,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 408.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn left, continue to reach Phòng Nghỉ 408."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng dọc hành lang, rẽ trái là tới Phòng Nghỉ 408.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight along the corridor, turn left to reach Room 408."
     },
     {
       "id": "room_409",
@@ -1102,10 +1110,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 409.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn left, continue to reach Phòng Nghỉ 409."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng một đoạn ngắn, rẽ trái là tới Phòng Nghỉ 409.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, walk straight a short way, turn left to reach Room 409."
     },
     {
       "id": "room_410",
@@ -1128,10 +1136,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 4.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, đi thẳng, rẽ trái, đi tiếp là tới Phòng Nghỉ 410.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 4.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 4, walk straight, turn left, continue to reach Phòng Nghỉ 410."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 4.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 4, rẽ trái ngay là tới Phòng Nghỉ 410.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 4.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 4, turn left right away to reach Room 410."
     },
     {
       "id": "rooftop_coffee",
@@ -1198,10 +1206,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Rooftop Coffee & View.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 6.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 6, walk straight, turn left, continue, turn right, continue, turn right, continue, turn left, continue to reach Rooftop Coffee & View."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 6.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng dọc hành lang, rẽ trái rồi đi thêm một đoạn ngắn, rẽ phải rồi đi thêm một đoạn ngắn, rẽ phải rồi đi thêm một đoạn ngắn, rẽ trái là tới Rooftop Coffee & View.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 6.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 6, walk straight along the corridor, turn left and walk a short way, turn right and walk a short way, turn right and walk a short way, turn left to reach Rooftop Coffee & View."
     },
     {
       "id": "bar",
@@ -1236,10 +1244,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ phải, đi tiếp là tới Sky Lounge Bar.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 6.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 6, walk straight, turn right, continue to reach Sky Lounge Bar."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 6.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng dọc hành lang, rẽ phải là tới Quầy Bar Sky Lounge.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 6.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 6, walk straight along the corridor, turn right to reach Sky Lounge Bar."
     },
     {
       "id": "karaoke",
@@ -1274,10 +1282,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ trái, đi tiếp là tới Phòng VIP Karaoke.",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 6.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 6, walk straight, turn left, continue to reach Phòng VIP Karaoke."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 6.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng một đoạn ngắn, rẽ trái là tới Phòng VIP Karaoke.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 6.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 6, walk straight a short way, turn left to reach VIP Karaoke Room."
     },
     {
       "id": "front_desk",
@@ -1320,9 +1328,9 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Từ vị trí Robot tại Ground, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp là tới Quầy Lễ Tân (Front Desk).",
+      "auto_step1_text": "Từ vị trí Robot tại Tầng Trệt, đi thẳng một đoạn ngắn, rẽ trái rồi đi thêm một đoạn ngắn, rẽ trái là tới Quầy Lễ Tân.",
       "auto_step2_text": null,
-      "auto_step1_text_en": "From the robot on Ground, walk straight, turn left, continue, turn left, continue to reach Quầy Lễ Tân (Front Desk).",
+      "auto_step1_text_en": "From the robot on Ground Floor, walk straight a short way, turn left and walk a short way, turn left to reach Front Desk.",
       "auto_step2_text_en": null
     },
     {
@@ -1354,9 +1362,9 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Từ vị trí Robot tại Ground, đi thẳng, rẽ trái, đi tiếp là tới Nhà Vệ Sinh Sảnh (Lobby Restroom).",
+      "auto_step1_text": "Từ vị trí Robot tại Tầng Trệt, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang là tới Nhà Vệ Sinh Sảnh.",
       "auto_step2_text": null,
-      "auto_step1_text_en": "From the robot on Ground, walk straight, turn left, continue to reach Nhà Vệ Sinh Sảnh (Lobby Restroom).",
+      "auto_step1_text_en": "From the robot on Ground Floor, walk straight a short way, turn left and walk straight along the corridor to reach Lobby Restroom.",
       "auto_step2_text_en": null
     },
     {
@@ -1375,10 +1383,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm xuống B2.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại B2, đi thẳng, rẽ trái, đi tiếp, rẽ phải, đi tiếp là tới Bãi Đỗ Xe Ô Tô (Hầm B2).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go down to B2.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on B2, walk straight, turn left, continue, turn right, continue to reach Bãi Đỗ Xe Ô Tô (Hầm B2)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm xuống B2.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại B2, đi thẳng một đoạn ngắn, rẽ trái rồi đi thêm một đoạn ngắn, rẽ phải rồi đi thêm một đoạn ngắn là tới Bãi Đỗ Xe Ô Tô (Hầm B2).",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go down to B2.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on B2, walk straight a short way, turn left and walk a short way, turn right and walk a short way to reach Car Parking (B2)."
     },
     {
       "id": "parking_bike",
@@ -1396,10 +1404,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm xuống B1.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại B1, đi thẳng, rẽ phải, đi tiếp, rẽ trái, đi tiếp là tới Bãi Giữ Xe Máy (Hầm B1).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go down to B1.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on B1, walk straight, turn right, continue, turn left, continue to reach Bãi Giữ Xe Máy (Hầm B1)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm xuống B1.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại B1, đi thẳng dọc hành lang là tới Bãi Giữ Xe Máy (Hầm B1).",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go down to B1.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on B1, walk straight along the corridor to reach Motorbike Parking (B1)."
     },
     {
       "id": "gift_shop",
@@ -1430,10 +1438,10 @@
       "step2_text": "",
       "step1_text_en": "",
       "step2_text_en": "",
-      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng, rẽ trái, đi tiếp, rẽ trái, đi tiếp, rẽ phải, đi tiếp tới Thang máy rồi bấm lên Tầng 6.",
-      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng, rẽ trái, đi tiếp là tới Cửa Hàng Lưu Niệm (Gift Shop).",
-      "auto_step1_text_en": "Step 1: From the robot, walk straight, turn left, continue, turn left, continue, turn right, continue to the elevator and go up to Tầng 6.",
-      "auto_step2_text_en": "Step 2: Exit the elevator on Tầng 6, walk straight, turn left, continue to reach Cửa Hàng Lưu Niệm (Gift Shop)."
+      "auto_step1_text": "Chặng 1: Từ vị trí Robot, đi thẳng một đoạn ngắn, rẽ trái rồi đi thẳng dọc hành lang, rẽ chếch sang trái rồi đi thêm một đoạn ngắn, rẽ chếch sang phải là tới Thang máy, bấm lên Tầng 6.",
+      "auto_step2_text": "Chặng 2: Ra khỏi thang máy tại Tầng 6, đi thẳng dọc hành lang, rẽ chếch sang trái là tới Cửa Hàng Lưu Niệm.",
+      "auto_step1_text_en": "Step 1: From the robot, walk straight a short way, turn left and walk straight along the corridor, bear left and walk a short way, bear right to reach the elevator, then go up to Floor 6.",
+      "auto_step2_text_en": "Step 2: Exit the elevator on Floor 6, walk straight along the corridor, bear left to reach Gift Shop."
     }
   ]
 }

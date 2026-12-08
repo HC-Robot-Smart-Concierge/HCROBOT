@@ -22,20 +22,23 @@ class GlobalExceptionMiddleware(BaseHTTPMiddleware):
         except Exception as exc:
             corr_id = getattr(request.state, "correlation_id", "N/A")
             req_id = getattr(request.state, "request_id", "N/A")
-
+            exc_text = f"{type(exc).__name__}: {exc}"
             tb_str = traceback.format_exc()
+            timestamp_iso = datetime.now(timezone.utc).isoformat()
             try:
                 import asyncio
-                def _write_log():
+
+                def _write_log(ts: str, err: str, tb: str) -> None:
                     with open("unhandled_exception.log", "a", encoding="utf-8") as f:
-                        f.write(f"\n--- {datetime.now(timezone.utc).isoformat()} ---\n{exc}\n{tb_str}\n")
-                asyncio.create_task(asyncio.to_thread(_write_log))
+                        f.write(f"\n--- {ts} ---\n{err}\n{tb}\n")
+
+                asyncio.create_task(asyncio.to_thread(_write_log, timestamp_iso, exc_text, tb_str))
             except Exception:
                 pass
 
             logger.error(
                 f"[UNHANDLED EXCEPTION] {request.method} {request.url.path} "
-                f"[Correlation: {corr_id}] [Request: {req_id}]: {exc}\n"
+                f"[Correlation: {corr_id}] [Request: {req_id}]: {exc_text}\n"
                 f"{tb_str}"
             )
 

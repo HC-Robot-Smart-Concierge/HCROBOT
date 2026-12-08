@@ -150,9 +150,13 @@ async def create_bell_request(
                 db,
                 room_number=req_in.location,
                 description=req_in.description or req_in.title,
-                source=req_in.source or req_in.reporter or "HCRobot Kiosk Screen",
+                source=req_in.source or req_in.reporter or "HCRobot Screen",
                 service_key=req_in.service_key,
                 guest_name=req_in.guest_name,
+                guest_status=req_in.guest_status,
+                contact_phone=req_in.contact_phone,
+                contact_email=req_in.contact_email,
+                former_room=req_in.former_room,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -163,7 +167,7 @@ async def create_bell_request(
     req_type = (req_in.request_type or "luggage").strip().lower()
     text_blob = f"{req_in.title or ''} {req_in.description or ''}".lower()
     if req_type in ["luggage", "general", "bellman", "bell_service"]:
-        if any(k in text_blob for k in ["thất lạc", "quên đồ", "mất đồ", "rơi đồ", "lost", "missing", "forgot"]):
+        if any(k in text_blob for k in ["thất lạc", "quên đồ", "mất đồ", "mất vali", "mất hành lý", "rơi đồ", "lost", "missing", "forgot"]):
             req_type = "lost_found"
         elif any(k in text_blob for k in ["đổi phòng", "chuyển phòng", "room move"]):
             req_type = "room_move"
@@ -171,17 +175,32 @@ async def create_bell_request(
             req_type = "luggage"
 
     ticket_code = f"BS-{random.randint(504, 9999)}"
+    clean_location = (req_in.location or "").strip() or (
+        f"Former Room {req_in.former_room.strip()}" if req_in.former_room and req_in.former_room.strip() else "Main Lobby"
+    )
+    extra_data: Dict[str, Any] = {"request_type": req_type}
+    if req_type == "lost_found":
+        extra_data.update({
+            "bell_service": "lost_found",
+            "guest_status": req_in.guest_status or ("checked_out" if req_in.former_room else "in_house"),
+            "contact_phone": (req_in.contact_phone or "").strip() or None,
+            "contact_email": (req_in.contact_email or "").strip() or None,
+            "former_room": (req_in.former_room or "").strip() or None,
+            "handover_verification_required": True,
+        })
     new_req = SupportRequest(
         ticket_code=ticket_code,
         title=req_in.title,
-        room_number=req_in.location,
+        room_number=clean_location,
         guest_name=req_in.guest_name or "Hotel Guest",
+        guest_phone=(req_in.contact_phone or "").strip() or None,
         source=req_in.reporter or "Front Desk / Robot",
         description=req_in.description,
         department_id="DEP-BELL",
         service_type_id="ST-BELL",
         status="Pending",
         request_type=req_type,
+        extra_data=extra_data,
     )
     await sr_repo.create(new_req)
 
@@ -190,15 +209,21 @@ async def create_bell_request(
     else:
         notif_title = f"Yêu cầu Hỗ trợ Hành lý mới #{ticket_code}"
 
-    await create_department_notification(
-        db=db,
-        department="Bell Services",
-        title=notif_title,
-        description=f"{req_in.location}: {req_in.title} - {req_in.description or req_in.guest_name or ''}".strip(" -"),
-        request_id=new_req.id,
-        request_type="bell_service",
-        type="Request",
+    target_depts = (
+        ("Bell Services", "Reception")
+        if req_type == "lost_found" and extra_data.get("guest_status") in {"checked_out", "visitor"}
+        else ("Bell Services",)
     )
+    for dept in target_depts:
+        await create_department_notification(
+            db=db,
+            department=dept,
+            title=notif_title,
+            description=f"{clean_location}: {req_in.title} - {req_in.description or req_in.guest_name or ''}".strip(" -"),
+            request_id=new_req.id,
+            request_type="bell_service",
+            type="Request",
+        )
     await sr_repo.commit()
     await sr_repo.refresh(new_req)
     return new_req
@@ -264,7 +289,7 @@ async def get_bell_request(
     summary="Tra cứu tiến độ các yêu cầu Bellman của một phòng",
 )
 async def get_room_bell_status(room_number: str, db: AsyncSession = Depends(get_db)):
-    """Robot kiosk (sau khi xác thực PIN phòng) xem các yêu cầu hành lý / chuyển phòng của phòng, mới nhất trước."""
+    """Màn hình Robot (sau khi xác thực PIN phòng) xem các yêu cầu hành lý / chuyển phòng của phòng, mới nhất trước."""
     clean_room = normalize_room(room_number)
     room_reqs = (await db.execute(
         select(SupportRequest).where(

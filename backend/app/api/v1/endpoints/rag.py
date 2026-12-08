@@ -2,7 +2,7 @@ import os
 import glob
 import uuid
 import shutil
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query
@@ -105,7 +105,7 @@ def get_rag_sources():
         for fpath in vault_files:
             fname = os.path.basename(fpath)
             fsize = os.path.getsize(fpath) / 1024.0
-            mtime = datetime.fromtimestamp(os.path.getmtime(fpath)).strftime("%Y-%m-%d %H:%M")
+            mtime = datetime.fromtimestamp(os.path.getmtime(fpath), tz=timezone.utc).isoformat()
 
             raw_text = None
             chunks_count = 1

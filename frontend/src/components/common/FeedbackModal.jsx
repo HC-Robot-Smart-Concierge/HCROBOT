@@ -43,7 +43,7 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
         category,
         comment,
         guest_name: guestName || 'Khách lưu trú',
-        room_number: roomNumber || 'Sảnh Kiosk',
+        room_number: roomNumber || 'Main Lobby Robot',
       };
       const res = await submitFeedbackStrict(payload);
       if (res) {
@@ -126,7 +126,7 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
                   className="w-full px-3 py-1.5 border border-[#D3BF9C] rounded-lg text-xs"
                 >
                   <option value="Service">Dịch vụ chung</option>
-                  <option value="Robot">Trợ lý Robot Kiosk</option>
+                  <option value="Robot">Trợ lý Robot Concierge</option>
                   <option value="Cleanliness">Vệ sinh & Buồng phòng</option>
                   <option value="F&B">Ẩm thực & Nhà hàng</option>
                 </select>

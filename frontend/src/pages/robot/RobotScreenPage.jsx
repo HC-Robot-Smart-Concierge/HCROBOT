@@ -246,6 +246,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [isRoomServiceMenuOpen, setIsRoomServiceMenuOpen] = useState(false);
   const [isMaintenanceMenuOpen, setIsMaintenanceMenuOpen] = useState(false);
   const [isBellmanMenuOpen, setIsBellmanMenuOpen] = useState(false);
+  const [bellmanMenuPrefill, setBellmanMenuPrefill] = useState(null);
   const [isTaxiModalOpen, setIsTaxiModalOpen] = useState(false);
   const isTaxiModalOpenRef = useRef(false);
   useEffect(() => {
@@ -3371,10 +3372,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             setIsTaxiModalOpen(false);
             setIsFacilitiesModalOpen(false);
           } else if (chatRes.trigger_menu === 'bellman' || chatRes.action === 'open_bellman_menu') {
-            // Khách cần hỗ trợ hành lý chung chung hoặc chưa có phòng -> mở menu Hành lý & Bellman
+            // Khách cần hỗ trợ hành lý chung chung hoặc báo đồ thất lạc -> mở menu Hành lý & Bellman
             if (updatedRoom) {
               setActiveRoomNumber(updatedRoom);
             }
+            setBellmanMenuPrefill(chatRes.menu_prefill || null);
             setIsBellmanMenuOpen(true);
             setIsMaintenanceMenuOpen(false);
             setIsRoomServiceMenuOpen(false);
@@ -4477,6 +4479,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         language={language}
         activeRoomNumber={activeRoomNumber || ''}
         authenticatedRoom={authenticatedRoom}
+        initialPrefill={bellmanMenuPrefill}
         {...menuSpeechProps}
         sessionId={sessionId}
         onPinVerifiedSuccess={(room) => {
@@ -4491,17 +4494,45 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }}
         onClose={() => {
           setIsBellmanMenuOpen(false);
+          setBellmanMenuPrefill(null);
           setActiveRoomNumber(authenticatedRoom || null);
+        }}
+        onCallConcierge={async () => {
+          setIsBellmanMenuOpen(false);
+          setBellmanMenuPrefill(null);
+          try {
+            const req = await createConciergeRequest({
+              title: 'Yêu cầu gọi hỗ trợ khẩn cấp về Đồ thất lạc từ Robot',
+              room_number: authenticatedRoom || activeRoomNumber || 'Main Lobby Robot',
+              guest_name: 'Khách báo đồ thất lạc',
+              description: 'Khách nhấn nút gọi khẩn cấp Lễ tân / Concierge từ mục Báo đồ thất lạc trên Robot.',
+            });
+            const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
+            setVideoCallSessionId(canonicalCode);
+            setVideoCallTicketCode(req.ticket_code || canonicalCode);
+            setIsVideoCallOpen(true);
+          } catch {
+            const fallbackCode = `CCG-${Date.now()}`;
+            setVideoCallSessionId(fallbackCode);
+            setVideoCallTicketCode(fallbackCode);
+            setIsVideoCallOpen(true);
+          }
         }}
         onRequestSuccess={(req) => {
           recordConversationActivity('REQUEST_SENT');
-          markRoomServiceCompleted(req?.room_number || req?.location || authenticatedRoom);
+          const isAuthRoomReq = req?.room_authenticated !== false;
+          const roomToMention = isAuthRoomReq ? (req?.room_number || req?.location || activeRoomNumber) : null;
+          if (isAuthRoomReq && roomToMention) {
+            markRoomServiceCompleted(roomToMention);
+          } else if (authenticatedRoom) {
+            markRoomServiceCompleted(authenticatedRoom);
+          }
           setIsBellmanMenuOpen(false);
+          setBellmanMenuPrefill(null);
           isWaitingRoomForStatusQueryRef.current = false;
           isRoomPickerOpenRef.current = false;
           setIsRoomPickerOpen(false);
-          const roomToMention = req?.room_number || req?.location || activeRoomNumber;
-          if (roomToMention) {
+          if (isAuthRoomReq && roomToMention) {
             setActiveRoomNumber(roomToMention);
             setAuthenticatedRoom(roomToMention);
           }
@@ -4877,6 +4908,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           stopListening();
           resetTranscript();
           setActiveRoomNumber(authenticatedRoom || null);
+          setBellmanMenuPrefill(null);
           setIsBellmanMenuOpen(true);
           setIsMaintenanceMenuOpen(false);
           setIsFoodMenuOpen(false);
@@ -5220,6 +5252,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     stopListening();
                     resetTranscript();
                     setActiveRoomNumber(authenticatedRoom || null);
+                    setBellmanMenuPrefill(null);
                     setIsBellmanMenuOpen(true);
                     setIsMaintenanceMenuOpen(false);
                     setIsFoodMenuOpen(false);

@@ -58,6 +58,7 @@ export const catalogCategories = {
   bell: {
     luggage: ['Hành lý', 'Luggage'],
     room_move: ['Chuyển phòng', 'Room move'],
+    lost_found: ['Đồ thất lạc', 'Lost & Found'],
   },
   reception: { request: ['Yêu cầu lễ tân', 'Front desk request'] },
   taxi: { taxi: ['Hãng taxi', 'Taxi company'] },

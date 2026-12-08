@@ -201,10 +201,15 @@ BELLMAN_MENU_TRIGGER_KEYWORDS: List[str] = [
 
 LOST_FOUND_KEYWORDS: List[str] = [
     "thất lạc", "that lac", "bị mất", "bi mat", "mất đồ", "mat do",
+    "mất hành lý", "mat hanh ly", "mất hành lí", "mat hanh li", "mất vali", "mat vali",
+    "quên hành lý", "quen hanh ly", "quên vali", "quen vali", "tìm hành lý", "tim hanh ly", "tìm vali", "tim vali",
     "mất ví", "mat vi", "mất túi", "mat tui", "mất điện thoại", "mat dien thoai",
     "mất thẻ", "mat the", "mất chìa", "mat chia", "quên đồ", "quen do",
     "để quên", "de quen", "bỏ quên", "bo quen", "rơi đồ", "roi do",
-    "làm rơi", "lam roi", "tìm đồ", "tim do", "lost", "missing", "forgot",
+    "làm rơi", "lam roi", "tìm đồ", "tim do",
+    "lost luggage", "missing luggage", "lost suitcase", "lost bag", "missing bag",
+    "lost and found", "lost item", "missing item", "lost property", "left behind",
+    "lost", "missing", "forgot",
 ]
 
 for _lf_kw in LOST_FOUND_KEYWORDS:

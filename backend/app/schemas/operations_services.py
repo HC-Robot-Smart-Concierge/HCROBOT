@@ -164,15 +164,19 @@ class HousekeepingRequestResponse(BaseModel):
 # ---------------------------------------------------------
 class BellRequestCreate(BaseModel):
     title: str
-    location: str
+    location: Optional[str] = "Main Lobby"
     guest_name: Optional[str] = None
     reporter: Optional[str] = None
     description: Optional[str] = None
     request_type: str = "luggage"
-    # Robot kiosk: a key from bell_request_service.BELL_SERVICES, or "auto" to classify the
+    # Robot menu: a key from bell_request_service.BELL_SERVICES, or "auto" to classify the
     # guest's words. Either enables duplicate protection; staff quick requests omit it.
     service_key: Optional[str] = Field(None, max_length=50)
     source: Optional[str] = Field(None, max_length=100)
+    guest_status: Optional[Literal["in_house", "checked_out", "visitor"]] = None
+    contact_phone: Optional[str] = Field(None, max_length=50)
+    contact_email: Optional[str] = Field(None, max_length=150)
+    former_room: Optional[str] = Field(None, max_length=50)
 
 class BellRequestStatusUpdate(BaseModel):
     status: Optional[str] = None # 'Pending', 'In Progress', 'Completed'
@@ -193,6 +197,11 @@ class BellRequestResponse(BaseModel):
     created_at: datetime
     bell_service: Optional[str] = None
     service_labels: Optional[Dict[str, str]] = None
+    guest_status: Optional[str] = None
+    contact_phone: Optional[str] = None
+    contact_email: Optional[str] = None
+    former_room: Optional[str] = None
+    handover_verification_required: bool = False
     duplicate: bool = False
 
     model_config = ConfigDict(from_attributes=True)

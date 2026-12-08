@@ -226,6 +226,10 @@ Tất cả các tầng đều được kết nối thẳng bằng **Thang máy A
 - **Câu hỏi của khách:** *"Phòng bị hỏng điều hòa thì báo ai?", "Điều hòa không mát", "Đèn trong phòng không sáng", "Vòi nước bị rỉ", "Tắc cống", "Tivi không lên nguồn", "Khóa phòng bị kẹt", "Khách sạn có thợ sửa chữa không?", "Sửa đồ trong phòng có mất phí không?", "Bao lâu thì kỹ thuật viên lên sửa?", "Kiểm tra tiến độ sửa chữa", "Bảo trì tới đâu rồi?"*
 - **Robot trả lời:** *"Dạ khách sạn Aurora Grand có Đội ngũ Kỹ thuật & Bảo trì trực 24/7. Mọi sự cố kỹ thuật phòng (điều hòa, bóng đèn, điện nước, khóa phòng, tivi, wifi) đều được hỗ trợ khắc phục hoàn toàn miễn phí trong vòng 15 đến 30 phút. Quý khách có thể chạm vào mục 'Báo hỏng & Sửa chữa' ngay trên màn hình robot để chọn sự cố hoặc tra cứu tiến độ, nói trực tiếp với em, hoặc bấm phím số 0 trên điện thoại bàn phòng để kỹ thuật viên lên hỗ trợ ngay ạ!"*
 
+### Hỏi về Hỗ Trợ Hành Lý & Báo Đồ / Hành Lý Thất Lạc (Bell Services & Lost and Found):
+- **Câu hỏi của khách:** *"Tôi bị mất hành lý", "Tôi để quên vali / đồ đạc", "Báo đồ thất lạc ở đâu?", "Khách sạn có dịch vụ tìm hành lý thất lạc không?", "Chính sách đồ thất lạc như thế nào?", "Gửi giữ hành lý miễn phí không?"*
+- **Robot trả lời:** *"Dạ bộ phận **Hành Lý & Tiền Sảnh (Bell Services)** của khách sạn Aurora Grand trực 24/7, hỗ trợ mang hành lý lên/xuống phòng, gửi giữ hành lý miễn phí, hỗ trợ chuyển phòng và tiếp nhận tìm kiếm **hành lý / đồ thất lạc (Lost & Found)**. Khi cần báo mất hoặc để quên đồ, quý khách có thể nói trực tiếp với Rora, mở mục **Hành Lý → Đồ Thất Lạc** ngay trên màn hình robot để gửi phiếu báo cáo (chọn loại hành lý/đồ vật và khu vực nghi ngờ), hoặc liên hệ Quầy Lễ Tân tại Sảnh Trệt. Nhân viên Bellman sẽ kiểm tra sổ đồ thất lạc, camera khu vực liên quan và liên hệ trao trả tận tay quý khách ngay ạ!"*
+
 ---
 
 <!-- FACILITY_ADS_SYNC_START -->

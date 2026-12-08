@@ -236,6 +236,26 @@ class SupportRequest(Base):
         return (self.extra_data or {}).get("service_labels")
 
     @property
+    def guest_status(self) -> Optional[str]:
+        return (self.extra_data or {}).get("guest_status")
+
+    @property
+    def contact_phone(self) -> Optional[str]:
+        return self.guest_phone or (self.extra_data or {}).get("contact_phone")
+
+    @property
+    def contact_email(self) -> Optional[str]:
+        return (self.extra_data or {}).get("contact_email")
+
+    @property
+    def former_room(self) -> Optional[str]:
+        return (self.extra_data or {}).get("former_room")
+
+    @property
+    def handover_verification_required(self) -> bool:
+        return bool((self.extra_data or {}).get("handover_verification_required", False))
+
+    @property
     def category(self) -> str:
         if getattr(self, "_category", None):
             return self._category

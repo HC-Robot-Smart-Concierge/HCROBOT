@@ -5,6 +5,7 @@ Quản lý luồng xử lý tinh gọn (Fast-Path -> Direct Conversational Gener
 """
 
 import logging
+import re
 from typing import Any, Dict, cast
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -174,7 +175,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         }
 
     # 3b. Bellman: a generic luggage request ("tôi cần hỗ trợ hành lý") or an unknown room opens the
-    # touch menu, where the guest picks the service and verifies the room with PIN/NFC. A specific
+    # touch menu, where the guest picks the service and verifies the room with PIN. A specific
     # request for a known room ("mang hành lý lên phòng") falls through and becomes a ticket.
     bell_text = user_p_text or (items or "").lower()  # the stream endpoint passes only "items"
     if action == "bellman" and not is_lost_found_text(bell_text) and (
@@ -202,6 +203,64 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "action": "open_bellman_menu",
             "require_room_pin": False,
         }
+
+    # 3c. Lost & Found: authenticated in-house guests submit immediately; unauthenticated,
+    # checked-out, or lobby visitors open the dual-mode Lost & Found drawer (no room PIN required).
+    raw_prompt_lf = state.get("prompt") or ""
+    lf_text = f"{items or ''} {raw_prompt_lf}".strip()
+    is_checked_out_mention = bool(re.search(
+        r"\b(?:trả phòng|tra phong|đã trả|da tra|vừa trả|vua tra|checked[\s-]?out|check[\s-]?out|already left|left the hotel)\b",
+        lf_text,
+        re.IGNORECASE,
+    ))
+    if action == "bellman" and is_lost_found_text(lf_text):
+        if is_room_auth and current_room and not is_checked_out_mention:
+            pass
+        else:
+            session_manager.clear_pending_intent(session_id)
+            prefill: Dict[str, Any] = {
+                "group": "lost_found",
+                "service_key": "lost_found",
+                "note": raw_prompt_lf.strip() or (items or "").strip(),
+            }
+            if current_room:
+                room_check_lf = await query_room_order_status_db(current_room, is_en=is_en)
+                is_still_occupied = bool(room_check_lf.get("is_occupied")) and not is_checked_out_mention
+                if is_still_occupied:
+                    prefill["guest_status"] = "in_house"
+                    prefill["room_number"] = current_room
+                    lf_reply = (
+                        f"I'm sorry to hear you lost an item! I've opened the Lost & Found form on screen for Room {current_room} — please confirm the details so our Bell team can search right away."
+                        if is_en
+                        else f"Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc cho Phòng {current_room} trên màn hình — quý khách xác nhận nhanh thông tin để Bellman hỗ trợ tìm ngay ạ."
+                    )
+                else:
+                    session_manager.discard_unverified_room(session_id, current_room)
+                    prefill["guest_status"] = "checked_out"
+                    prefill["former_room"] = current_room
+                    lf_reply = (
+                        f"I'm sorry to hear you lost an item! I've opened the Lost & Found form with previous Room {current_room} pre-filled — please enter your name and phone or email so our Bell team and Front Desk can search and contact you right away."
+                        if is_en
+                        else f"Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc với thông tin phòng đã ở {current_room} — quý khách vui lòng nhập tên và số điện thoại hoặc email để Bellman và Lễ tân tìm kiếm và liên hệ ngay ạ."
+                    )
+            else:
+                if is_checked_out_mention:
+                    prefill["guest_status"] = "checked_out"
+                lf_reply = (
+                    "I'm sorry to hear you lost an item! I've opened the Lost & Found form on screen — whether you're currently staying or have already checked out, please fill in your details so our Bell team can search right away."
+                    if is_en
+                    else "Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc trên màn hình — dù quý khách đang lưu trú hay đã trả phòng đều có thể điền nhanh thông tin để Bellman hỗ trợ tìm ngay ạ."
+                )
+            return {
+                "missing_room_number": False,
+                "room_number": current_room if prefill.get("guest_status") == "in_house" else None,
+                "target_room_number": current_room if prefill.get("guest_status") == "in_house" else None,
+                "response": lf_reply,
+                "trigger_menu": "bellman",
+                "menu_prefill": prefill,
+                "action": "open_bellman_menu",
+                "require_room_pin": False,
+            }
 
     # Trường hợp 3: Khách chỉ cung cấp/giới thiệu số phòng (không có yêu cầu dịch vụ cụ thể)
     if action == "provide_room_number":
@@ -337,13 +396,17 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 "wake_up": "wake-up call scheduling",
                 "cancel_service": "cancelling your request",
             }
-            action_en = "lost and found item report" if (action == "bellman" and any(k in (items or "").lower() for k in ["thất lạc", "that lac", "mất đồ", "mat do", "quên đồ", "quen do", "rơi đồ", "roi do", "lost", "missing", "forgot"])) else action_en_map.get(action, "this service")
+            action_en = (
+                "lost and found item report"
+                if (action == "bellman" and is_lost_found_text(f"{items or ''} {raw_prompt}"))
+                else action_en_map.get(action, "this service")
+            )
             ask_reply = f"Certainly! I would be glad to help you with {action_en}. Could you please let me know your room number?"
         else:
             action_vn_map = {
                 "room_service": "đồ ăn, thức uống và phục vụ phòng",
                 "housekeeping": "dọn phòng và tiện ích buồng phòng",
-                "bellman": "hỗ trợ hành lý",
+                "bellman": "dịch vụ hành lý",
                 "maintenance": "bộ phận kỹ thuật sửa chữa",
                 "restaurant": "đặt bàn nhà hàng",
                 "taxi": "đặt xe taxi và di chuyển",
@@ -352,7 +415,11 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 "wake_up": "đặt lịch báo thức",
                 "cancel_service": "hủy yêu cầu dịch vụ",
             }
-            action_vn = "báo cáo và tìm kiếm đồ thất lạc" if (action == "bellman" and any(k in (items or "").lower() for k in ["thất lạc", "that lac", "mất đồ", "mat do", "quên đồ", "quen do", "rơi đồ", "roi do", "lost", "missing", "forgot"])) else action_vn_map.get(action, "dịch vụ")
+            action_vn = (
+                "báo cáo và tìm kiếm đồ thất lạc"
+                if (action == "bellman" and is_lost_found_text(f"{items or ''} {raw_prompt}"))
+                else action_vn_map.get(action, "dịch vụ")
+            )
             ask_reply = f"Dạ em sẽ hỗ trợ {action_vn} cho quý khách ngay ạ! Quý khách vui lòng cho em xin số phòng của mình là bao nhiêu ạ?"
 
         return {
@@ -455,7 +522,11 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "wake_up": "Front Desk & Telephone Operator",
         "cancel_service": "Operations & Service Dispatch",
     }
-    dept_name = ("Lost & Found / Bell Services Department" if lang_code == "en-US" else "báo cáo đồ thất lạc và hỗ trợ tiền sảnh") if (action == "bellman" and any(k in (items or "").lower() for k in ["thất lạc", "that lac", "mất đồ", "mat do", "quên đồ", "quen do", "rơi đồ", "roi do", "lost", "missing", "forgot"])) else (DEPT_MAP_EN if lang_code == "en-US" else DEPT_MAP_VI).get(action, "chuyên trách")
+    dept_name = (
+        ("Lost & Found / Bell Services Department" if lang_code == "en-US" else "báo cáo đồ thất lạc và hỗ trợ tiền sảnh")
+        if (action == "bellman" and is_lost_found_text(f"{items or ''} {raw_prompt}"))
+        else (DEPT_MAP_EN if lang_code == "en-US" else DEPT_MAP_VI).get(action, "chuyên trách")
+    )
     is_authenticated = bool(state.get("is_room_authenticated", False))
     if action == "cancel_service":
         if lang_code == "en-US":

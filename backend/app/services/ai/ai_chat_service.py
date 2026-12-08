@@ -453,6 +453,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         pending_service_items=pending_items,
         status_query_type=status_q_type,
         trigger_menu=graph_result.get("trigger_menu"),
+        menu_prefill=graph_result.get("menu_prefill"),
         advertisement=graph_result.get("advertisement"),
         suggested_prompts=suggested,
     )

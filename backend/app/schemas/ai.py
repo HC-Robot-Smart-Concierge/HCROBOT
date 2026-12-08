@@ -46,7 +46,8 @@ class ChatResponse(BaseModel):
     eye_expression: Optional[str] = Field(default=None, description="Biểu cảm cử động mắt của Robot (look_up, look_left, look_right, look_around, happy)")
     action: Optional[str] = Field(default=None, description="Tên action/intent dịch vụ được phân loại: query_order_status, room_service, ...")
     status_query_type: Optional[str] = Field(default=None, description="Loại tra cứu trạng thái: service | food")
-    trigger_menu: Optional[str] = Field(default=None, description="Tên menu tự động kích hoạt trên Kiosk: food_menu | room_service")
+    trigger_menu: Optional[str] = Field(default=None, description="Tên menu tự động kích hoạt trên Robot: food_menu | room_service | maintenance | bellman")
+    menu_prefill: Optional[Dict[str, Any]] = Field(default=None, description="Dữ liệu điền sẵn khi tự động mở menu dịch vụ (vd: Lost & Found)")
     advertisement: Optional[Dict[str, Any]] = Field(default=None, description="Quảng cáo cơ sở vật chất kèm hình ảnh hiển thị cùng câu trả lời")
     suggested_prompts: Optional[List[str]] = Field(default_factory=list, description="Danh sách 2-3 câu hỏi gợi ý tiếp theo dạng Quick-Reply Chips")
 

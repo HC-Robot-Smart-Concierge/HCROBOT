@@ -11,8 +11,12 @@ import {
   DoorOpen,
   Edit3,
   Luggage,
+  PhoneCall,
   RefreshCw,
+  Search,
   Send,
+  UserCheck,
+  UserX,
   X,
 } from 'lucide-react';
 import { RoomPinModal } from './RoomPinModal';
@@ -26,11 +30,41 @@ const SERVICE_ICONS = {
   luggage_storage: Luggage,
   luggage_retrieval: ArchiveRestore,
   room_move: DoorOpen,
+  lost_found: Search,
 };
 
 const GROUPS = [
   { id: 'luggage', nameVi: 'Hành Lý', nameEn: 'Luggage', icon: Luggage },
   { id: 'room_move', nameVi: 'Chuyển Phòng', nameEn: 'Room Move', icon: DoorOpen },
+  { id: 'lost_found', nameVi: 'Đồ Thất Lạc', nameEn: 'Lost & Found', icon: Search },
+];
+
+const DEFAULT_LOST_FOUND_OPTION = {
+  key: 'lost_found',
+  group: 'lost_found',
+  icon: Search,
+  nameVi: 'Báo đồ / hành lý thất lạc',
+  nameEn: 'Report lost luggage / item',
+  descVi: 'Báo mất hoặc để quên hành lý, đồ cá nhân để nhân viên Bellman kiểm tra và tìm giúp.',
+  descEn: 'Report missing luggage or personal items so our Bell team can search and return them.',
+};
+
+const LOST_ITEM_OPTIONS = [
+  { id: 'suitcase', vi: 'Vali / Hành lý', en: 'Suitcase / Luggage' },
+  { id: 'backpack', vi: 'Ba lô / Túi xách', en: 'Backpack / Bag' },
+  { id: 'phone', vi: 'Điện thoại', en: 'Phone' },
+  { id: 'wallet', vi: 'Ví / Thẻ', en: 'Wallet / Card' },
+  { id: 'passport', vi: 'Hộ chiếu / Giấy tờ', en: 'Passport / ID' },
+  { id: 'other', vi: 'Đồ cá nhân khác', en: 'Other item' },
+];
+
+const LOST_AREA_OPTIONS = [
+  { id: 'lobby', vi: 'Sảnh chính', en: 'Main Lobby' },
+  { id: 'room', vi: 'Trong phòng', en: 'Guest Room' },
+  { id: 'pool_spa', vi: 'Hồ bơi / Spa / Gym', en: 'Pool / Spa / Gym' },
+  { id: 'rooftop', vi: 'Rooftop / Bar', en: 'Rooftop / Bar' },
+  { id: 'elevator', vi: 'Thang máy / Hành lang', en: 'Elevator / Corridor' },
+  { id: 'taxi', vi: 'Xe / Bãi đỗ xe', en: 'Taxi / Parking' },
 ];
 
 const BAG_OPTIONS = ['1', '2', '3', '4+'];
@@ -51,10 +85,27 @@ export const bellRequestMessage = (result, isEn) => {
   const label = result?.service_labels?.[isEn ? 'en' : 'vi'] || bellServiceLabel(result?.bell_service, isEn);
   const room = result?.location || result?.room_number || '';
   const code = result?.ticket_code;
+  const isLostFound = result?.bell_service === 'lost_found' || result?.request_type === 'lost_found';
+  const isNonInHouse = result?.guest_status === 'checked_out' || result?.guest_status === 'visitor';
   if (result?.duplicate) {
+    if (isLostFound && isNonInHouse) {
+      return isEn
+        ? `An identical lost item report (#${code}) is already open. No new ticket was created.`
+        : `Báo cáo đồ thất lạc tương tự (#${code}) đã được ghi nhận và đang xử lý. Không tạo thêm phiếu mới.`;
+    }
     return isEn
       ? `Room ${room} already has an open request "${label}" (#${code}). No new ticket was created.`
       : `Phòng ${room} đã có yêu cầu "${label}" đang chờ xử lý (#${code}). Không tạo thêm phiếu mới.`;
+  }
+  if (isLostFound) {
+    if (isNonInHouse) {
+      return isEn
+        ? `Your lost item report has been sent to our Bell Services & Front Desk teams (ticket #${code}). Our staff will search right away and reach out using your contact details.`
+        : `Dạ báo cáo đồ thất lạc của quý khách đã được gửi tới bộ phận Bellman & Lễ tân, mã phiếu #${code}. Nhân viên sẽ kiểm tra tìm kiếm ngay và liên hệ qua thông tin quý khách đã cung cấp ạ.`;
+    }
+    return isEn
+      ? `Your lost item report for Room ${room} has been sent to our Bell & Lost & Found team (ticket #${code}). Our staff will search right away and contact you shortly.`
+      : `Dạ báo cáo đồ thất lạc của Phòng ${room} đã được gửi tới bộ phận Bellman, mã phiếu #${code}. Nhân viên sẽ kiểm tra tìm kiếm và liên hệ quý khách ngay ạ.`;
   }
   const isRoomMove = result?.bell_service === 'room_move';
   return isEn
@@ -78,11 +129,13 @@ export const RobotBellmanMenuScreen = ({
   activeRoomNumber = '',
   authenticatedRoom = null,
   sessionId = null,
+  initialPrefill = null,
   onPinVerifiedSuccess = () => { },
   onRoomChange = () => { },
   onClose = () => { },
   onRequestSuccess = () => { },
   onNotCheckedIn = () => { },
+  onCallConcierge = null,
   speak = null,
   onStopSpeaking = null,
 }) => {
@@ -90,17 +143,37 @@ export const RobotBellmanMenuScreen = ({
   const isEn = language === 'English' || language === 'EN';
 
   const catalog = useGuestServiceOptions('bell');
-  const serviceOptions = useMemo(() => catalog.map((row) => ({
-    key: row.code, group: row.category, icon: SERVICE_ICONS[row.code] ?? Luggage,
-    nameVi: row.name_vi, nameEn: row.name_en, descVi: row.description_vi, descEn: row.description_en,
-  })), [catalog]);
-  const [activeGroup, setActiveGroup] = useState(GROUPS[0].id);
+  const serviceOptions = useMemo(() => {
+    const mapped = catalog.map((row) => ({
+      key: row.code, group: row.category, icon: SERVICE_ICONS[row.code] ?? Luggage,
+      nameVi: row.name_vi, nameEn: row.name_en, descVi: row.description_vi, descEn: row.description_en,
+    }));
+    if (!mapped.some((item) => item.key === 'lost_found' || item.group === 'lost_found')) {
+      mapped.push(DEFAULT_LOST_FOUND_OPTION);
+    }
+    return mapped;
+  }, [catalog]);
+  const [activeGroup, setActiveGroup] = useState(
+    initialPrefill?.group || (initialPrefill?.service_key === 'lost_found' ? 'lost_found' : GROUPS[0].id)
+  );
   const [selected, setSelected] = useState(null);
   const [bagCount, setBagCount] = useState('1');
   const [timePref, setTimePref] = useState('now');
-  const [targetRoom, setTargetRoom] = useState(activeRoomNumber || '');
+  const [lostGuestStatus, setLostGuestStatus] = useState(
+    initialPrefill?.guest_status === 'checked_out' || initialPrefill?.guest_status === 'visitor'
+      ? 'checked_out'
+      : 'in_house'
+  );
+  const [lostGuestName, setLostGuestName] = useState('');
+  const [lostContact, setLostContact] = useState('');
+  const [lostFormerRoom, setLostFormerRoom] = useState(initialPrefill?.former_room || '');
+  const [lostItemType, setLostItemType] = useState(LOST_ITEM_OPTIONS[0].id);
+  const [lostArea, setLostArea] = useState(LOST_AREA_OPTIONS[0].id);
+  const [lostNote, setLostNote] = useState(initialPrefill?.note || '');
+  const [targetRoom, setTargetRoom] = useState(initialPrefill?.room_number || activeRoomNumber || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const prefillAppliedRef = useRef(false);
   const [successTicket, setSuccessTicket] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -123,6 +196,30 @@ export const RobotBellmanMenuScreen = ({
       setTargetRoom(String(activeRoomNumber).trim());
     }
   }, [activeRoomNumber]);
+
+  useEffect(() => {
+    if (!initialPrefill || prefillAppliedRef.current) return;
+    if (initialPrefill.group === 'lost_found' || initialPrefill.service_key === 'lost_found') {
+      const lfOption = serviceOptions.find((s) => s.key === 'lost_found' || s.group === 'lost_found') || DEFAULT_LOST_FOUND_OPTION;
+      prefillAppliedRef.current = true;
+      setActiveGroup('lost_found');
+      setSelected(lfOption);
+      if (initialPrefill.guest_status === 'checked_out' || initialPrefill.guest_status === 'visitor') {
+        setLostGuestStatus('checked_out');
+      } else if (initialPrefill.guest_status === 'in_house' || authenticatedRoom) {
+        setLostGuestStatus('in_house');
+      }
+      if (initialPrefill.former_room) {
+        setLostFormerRoom(String(initialPrefill.former_room).trim());
+      }
+      if (initialPrefill.room_number) {
+        setTargetRoom(String(initialPrefill.room_number).trim());
+      }
+      if (initialPrefill.note) {
+        setLostNote(String(initialPrefill.note).trim());
+      }
+    }
+  }, [initialPrefill, serviceOptions, authenticatedRoom]);
 
   useEffect(() => {
     if (!selected || isRoomPickerOpen || isPinModalOpen) return;
@@ -182,34 +279,83 @@ export const RobotBellmanMenuScreen = ({
     setSelected(service);
     setBagCount('1');
     setTimePref('now');
+    setLostItemType(LOST_ITEM_OPTIONS[0].id);
+    setLostArea(LOST_AREA_OPTIONS[0].id);
+    setLostNote('');
+    setLostGuestStatus(authenticatedRoom || targetRoom ? 'in_house' : 'checked_out');
     setErrorMsg('');
   };
+
+  const isSelectedLostFound = Boolean(
+    selected && (selected.key === 'lost_found' || selected.group === 'lost_found')
+  );
 
   const doSubmitRequest = async (room = targetRoom) => {
     if (submittingRef.current || !selected) return;
     submittingRef.current = true;
     setIsSubmitting(true);
     setErrorMsg('');
-    const location = String(room).trim();
     const label = isEn ? selected.nameEn : selected.nameVi;
-    const time = TIME_OPTIONS.find((t) => t.id === timePref);
-    const description = [
-      label,
-      isEn ? `${bagCount} bag(s)` : `${bagCount} kiện`,
-      isEn ? time.en : time.vi,
-    ].join(' · ');
+    let location = String(room || '').trim();
+    let description = '';
+    const extraPayload = {};
+
+    if (isSelectedLostFound) {
+      const itemOpt = LOST_ITEM_OPTIONS.find((opt) => opt.id === lostItemType) || LOST_ITEM_OPTIONS[0];
+      const areaOpt = LOST_AREA_OPTIONS.find((opt) => opt.id === lostArea) || LOST_AREA_OPTIONS[0];
+      const parts = [
+        isEn ? `Lost item: ${itemOpt.en}` : `Đồ thất lạc: ${itemOpt.vi}`,
+        isEn ? `Last seen: ${areaOpt.en}` : `Khu vực nghi ngờ: ${areaOpt.vi}`,
+      ];
+      if (lostNote.trim()) {
+        parts.push(isEn ? `Details: ${lostNote.trim()}` : `Mô tả thêm: ${lostNote.trim()}`);
+      }
+      description = parts.join(' · ');
+      extraPayload.request_type = 'lost_found';
+
+      if (lostGuestStatus === 'checked_out') {
+        const cleanFormer = lostFormerRoom.trim();
+        const cleanContact = lostContact.trim();
+        const isEmail = cleanContact.includes('@');
+        extraPayload.guest_status = cleanFormer ? 'checked_out' : 'visitor';
+        extraPayload.guest_name = lostGuestName.trim();
+        if (isEmail) {
+          extraPayload.contact_email = cleanContact;
+        } else {
+          extraPayload.contact_phone = cleanContact;
+        }
+        if (cleanFormer) {
+          extraPayload.former_room = cleanFormer;
+        }
+        location = cleanFormer ? `Former Room ${cleanFormer}` : 'Main Lobby';
+      } else {
+        extraPayload.guest_status = 'in_house';
+      }
+    } else {
+      const time = TIME_OPTIONS.find((t) => t.id === timePref);
+      description = [
+        label,
+        isEn ? `${bagCount} bag(s)` : `${bagCount} kiện`,
+        isEn ? time.en : time.vi,
+      ].join(' · ');
+    }
     try {
       const res = await createBellRequest({
         title: label,
         location,
         description,
         service_key: selected.key,
+        ...extraPayload,
         source: 'HCRobot Screen',
       });
       setSuccessTicket(res);
       setSelected(null);
       if (!res.duplicate) {
-        onRequestSuccess({ ...res, room_number: location });
+        onRequestSuccess({
+          ...res,
+          room_number: isSelectedLostFound && lostGuestStatus === 'checked_out' ? null : location,
+          room_authenticated: isSelectedLostFound ? isRoomAuth && lostGuestStatus === 'in_house' : true,
+        });
       }
     } catch (err) {
       console.error('[RobotBellmanMenuScreen] Submit error:', err);
@@ -223,6 +369,32 @@ export const RobotBellmanMenuScreen = ({
   };
 
   const handleConfirmSubmit = async () => {
+    if (isSelectedLostFound) {
+      if (lostGuestStatus === 'in_house') {
+        if (!targetRoom || !String(targetRoom).trim()) {
+          setIsRoomPickerOpen(true);
+          return;
+        }
+        // Submitting a Lost & Found report does not require a Room PIN.
+        await doSubmitRequest(targetRoom);
+        return;
+      }
+      if (!lostGuestName.trim()) {
+        setErrorMsg(
+          isEn ? 'Please enter your name so our team can identify your report.' : 'Quý khách vui lòng nhập họ tên để nhân viên đối chiếu ạ.'
+        );
+        return;
+      }
+      if (!lostContact.trim()) {
+        setErrorMsg(
+          isEn ? 'Please enter a phone number or email so we can contact you.' : 'Quý khách vui lòng nhập số điện thoại hoặc email để chúng em liên hệ ạ.'
+        );
+        return;
+      }
+      await doSubmitRequest('');
+      return;
+    }
+
     if (!targetRoom || !String(targetRoom).trim()) {
       setIsRoomPickerOpen(true);
       return;
@@ -283,7 +455,7 @@ export const RobotBellmanMenuScreen = ({
       <main className="flex-1 flex flex-col h-full min-w-0 bg-[#F5F2EB]">
         <header className="h-12 sm:h-14 px-3 sm:px-5 pr-[max(0.75rem,env(safe-area-inset-right,0px))] border-b border-[#E3DFD5] flex items-center justify-between shrink-0 gap-2">
           <h1 className="text-xs sm:text-sm font-black text-stone-900 truncate min-w-0">
-            {isEn ? 'Luggage & Bell Services' : 'Hỗ Trợ Hành Lý & Chuyển Phòng'}
+            {isEn ? 'Luggage, Room Move & Lost Items' : 'Hành Lý, Chuyển Phòng & Đồ Thất Lạc'}
           </h1>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -384,67 +556,266 @@ export const RobotBellmanMenuScreen = ({
             {/* Thân Drawer cuộn bên trong */}
             <div className="bellman-drawer-scrollable flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] space-y-3 custom-scrollbar overscroll-contain touch-pan-y">
 
-              <div className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Building className="w-4 h-4 text-stone-500 shrink-0" />
-                  <span className="text-xs font-semibold text-stone-700 shrink-0">{isEn ? 'Room:' : 'Phòng:'}</span>
-                  <span className="text-xs font-mono font-black text-stone-900 truncate">
-                    {targetRoom || (isEn ? 'Not selected' : 'Chưa chọn')}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsRoomPickerOpen(true)}
-                  className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 cursor-pointer active:scale-95 flex items-center gap-1 shrink-0 whitespace-nowrap"
-                >
-                  <span>{targetRoom ? (isEn ? 'Change' : 'Đổi phòng') : isEn ? 'Select' : 'Chọn phòng'}</span>
-                  <Edit3 className="w-3 h-3 text-stone-500 shrink-0" />
-                </button>
-              </div>
+              {isSelectedLostFound ? (
+                <>
+                  {/* Guest status toggle: In-House vs Checked-Out / Lobby Visitor */}
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {isEn ? 'Your stay status' : 'Trạng thái lưu trú'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2" role="group">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLostGuestStatus('in_house');
+                          setErrorMsg('');
+                        }}
+                        aria-pressed={lostGuestStatus === 'in_house'}
+                        className={`py-2 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-1.5 ${lostGuestStatus === 'in_house'
+                          ? 'bg-[#1A1917] text-white border-[#1A1917]'
+                          : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                          }`}
+                      >
+                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{isEn ? 'In-House Guest' : 'Đang lưu trú'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLostGuestStatus('checked_out');
+                          setErrorMsg('');
+                        }}
+                        aria-pressed={lostGuestStatus === 'checked_out'}
+                        className={`py-2 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-1.5 ${lostGuestStatus === 'checked_out'
+                          ? 'bg-[#1A1917] text-white border-[#1A1917]'
+                          : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                          }`}
+                      >
+                        <UserX className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{isEn ? 'Checked-Out / Visitor' : 'Đã trả phòng / Khách vãng lai'}</span>
+                      </button>
+                    </div>
+                  </div>
 
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
-                  {isEn ? 'Number of bags' : 'Số kiện hành lý'}
-                </p>
-                <div className="grid grid-cols-4 gap-2" role="group">
-                  {BAG_OPTIONS.map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      onClick={() => setBagCount(count)}
-                      aria-pressed={bagCount === count}
-                      className={`py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${bagCount === count
-                        ? 'bg-[#1A1917] text-white border-[#1A1917]'
-                        : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
-                        }`}
-                    >
-                      {count}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  {lostGuestStatus === 'in_house' ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Building className="w-4 h-4 text-stone-500 shrink-0" />
+                          <span className="text-xs font-semibold text-stone-700 shrink-0">{isEn ? 'Room:' : 'Phòng:'}</span>
+                          <span className="text-xs font-mono font-black text-stone-900 truncate">
+                            {targetRoom || (isEn ? 'Not selected' : 'Chưa chọn')}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsRoomPickerOpen(true)}
+                          className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 cursor-pointer active:scale-95 flex items-center gap-1 shrink-0 whitespace-nowrap"
+                        >
+                          <span>{targetRoom ? (isEn ? 'Change' : 'Đổi phòng') : isEn ? 'Select' : 'Chọn phòng'}</span>
+                          <Edit3 className="w-3 h-3 text-stone-500 shrink-0" />
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-stone-500 px-1">
+                        {isEn
+                          ? 'No room PIN is required to file a lost item report. Staff will verify ownership upon handover.'
+                          : 'Không cần mã PIN phòng khi gửi báo cáo đồ thất lạc. Nhân viên sẽ xác minh khi bàn giao đồ.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 p-3 rounded-2xl bg-white border border-[#E3DFD5]">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
+                          {isEn ? 'Guest name *' : 'Họ tên quý khách *'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={100}
+                          value={lostGuestName}
+                          onChange={(e) => setLostGuestName(e.target.value)}
+                          placeholder={isEn ? 'e.g. Nguyen Van A' : 'VD: Nguyễn Văn A'}
+                          className="w-full px-3 py-2 rounded-xl border border-[#E3DFD5] bg-[#FAF8F5] text-xs text-stone-900 focus:outline-none focus:border-stone-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
+                          {isEn ? 'Phone or email *' : 'Số điện thoại hoặc email *'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={lostContact}
+                          onChange={(e) => setLostContact(e.target.value)}
+                          placeholder={isEn ? 'e.g. +84 901 234 567 or email@example.com' : 'VD: 0901 234 567 hoặc email@example.com'}
+                          className="w-full px-3 py-2 rounded-xl border border-[#E3DFD5] bg-[#FAF8F5] text-xs text-stone-900 focus:outline-none focus:border-stone-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
+                          {isEn ? 'Previous room number (optional)' : 'Phòng đã ở (không bắt buộc)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={20}
+                          value={lostFormerRoom}
+                          onChange={(e) => setLostFormerRoom(e.target.value)}
+                          placeholder={isEn ? 'e.g. 305 (leave blank if lobby visitor)' : 'VD: 305 (để trống nếu là khách vãng lai)'}
+                          className="w-full px-3 py-2 rounded-xl border border-[#E3DFD5] bg-[#FAF8F5] text-xs text-stone-900 focus:outline-none focus:border-stone-500"
+                        />
+                      </div>
+                      <p className="text-[10px] text-stone-500">
+                        {isEn
+                          ? 'Both Bell Services and Front Desk will be notified. ID / ownership verification is required at handover.'
+                          : 'Cả bộ phận Bellman và Lễ tân sẽ nhận thông báo. Cần xác minh giấy tờ / sở hữu khi nhận lại đồ.'}
+                      </p>
+                    </div>
+                  )}
 
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
-                  {isEn ? 'When' : 'Thời gian'}
-                </p>
-                <div className="grid grid-cols-3 gap-2" role="group">
-                  {TIME_OPTIONS.map((option) => (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {isEn ? 'Missing item / luggage' : 'Loại hành lý / đồ thất lạc'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2" role="group">
+                      {LOST_ITEM_OPTIONS.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => setLostItemType(option.id)}
+                          aria-pressed={lostItemType === option.id}
+                          className={`py-2 px-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition-all text-left truncate ${lostItemType === option.id
+                            ? 'bg-[#1A1917] text-white border-[#1A1917]'
+                            : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                            }`}
+                        >
+                          {isEn ? option.en : option.vi}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {isEn ? 'Last seen area' : 'Khu vực nghi ngờ để quên / mất'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2" role="group">
+                      {LOST_AREA_OPTIONS.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => setLostArea(option.id)}
+                          aria-pressed={lostArea === option.id}
+                          className={`py-2 px-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition-all text-left truncate ${lostArea === option.id
+                            ? 'bg-[#1A1917] text-white border-[#1A1917]'
+                            : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                            }`}
+                        >
+                          {isEn ? option.en : option.vi}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {isEn ? 'Color, brand, or details (optional)' : 'Màu sắc, đặc điểm nhận dạng (không bắt buộc)'}
+                    </p>
+                    <textarea
+                      rows={2}
+                      maxLength={250}
+                      value={lostNote}
+                      onChange={(e) => setLostNote(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'e.g. Black hard-shell suitcase with red tag...'
+                          : 'VD: Vali màu đen có thẻ tên màu đỏ...'
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[#E3DFD5] bg-white text-xs text-stone-900 focus:outline-none focus:border-stone-500"
+                    />
+                  </div>
+
+                  {typeof onCallConcierge === 'function' && (
                     <button
-                      key={option.id}
                       type="button"
-                      onClick={() => setTimePref(option.id)}
-                      aria-pressed={timePref === option.id}
-                      className={`py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${timePref === option.id
-                        ? 'bg-[#1A1917] text-white border-[#1A1917]'
-                        : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
-                        }`}
+                      onClick={() => {
+                        setSelected(null);
+                        onCallConcierge();
+                      }}
+                      className="w-full py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99]"
                     >
-                      {isEn ? option.en : option.vi}
+                      <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {isEn
+                          ? 'Urgent? Call Concierge / Front Desk now'
+                          : 'Khẩn cấp? Gọi trực tiếp Lễ tân / Concierge'}
+                      </span>
                     </button>
-                  ))}
-                </div>
-              </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Building className="w-4 h-4 text-stone-500 shrink-0" />
+                      <span className="text-xs font-semibold text-stone-700 shrink-0">{isEn ? 'Room:' : 'Phòng:'}</span>
+                      <span className="text-xs font-mono font-black text-stone-900 truncate">
+                        {targetRoom || (isEn ? 'Not selected' : 'Chưa chọn')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsRoomPickerOpen(true)}
+                      className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 cursor-pointer active:scale-95 flex items-center gap-1 shrink-0 whitespace-nowrap"
+                    >
+                      <span>{targetRoom ? (isEn ? 'Change' : 'Đổi phòng') : isEn ? 'Select' : 'Chọn phòng'}</span>
+                      <Edit3 className="w-3 h-3 text-stone-500 shrink-0" />
+                    </button>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {isEn ? 'Number of bags' : 'Số kiện hành lý'}
+                    </p>
+                    <div className="grid grid-cols-4 gap-2" role="group">
+                      {BAG_OPTIONS.map((count) => (
+                        <button
+                          key={count}
+                          type="button"
+                          onClick={() => setBagCount(count)}
+                          aria-pressed={bagCount === count}
+                          className={`py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${bagCount === count
+                            ? 'bg-[#1A1917] text-white border-[#1A1917]'
+                            : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                            }`}
+                        >
+                          {count}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      {isEn ? 'When' : 'Thời gian'}
+                    </p>
+                    <div className="grid grid-cols-3 gap-2" role="group">
+                      {TIME_OPTIONS.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => setTimePref(option.id)}
+                          aria-pressed={timePref === option.id}
+                          className={`py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${timePref === option.id
+                            ? 'bg-[#1A1917] text-white border-[#1A1917]'
+                            : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                            }`}
+                        >
+                          {isEn ? option.en : option.vi}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
 
               {errorMsg && (
                 <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-1.5">
@@ -477,7 +848,7 @@ export const RobotBellmanMenuScreen = ({
         </div>
       )}
 
-      {/* 4. MODAL TRA CỨU TIẾN ĐỘ (KIOSK LIGHT THEME) */}
+      {/* 4. MODAL TRA CỨU TIẾN ĐỘ (ROBOT LIGHT THEME) */}
       {isStatusModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
@@ -618,22 +989,24 @@ export const RobotBellmanMenuScreen = ({
               >
                 {isEn ? 'Close' : 'Đóng'}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSuccessTicket(null);
-                  handleOpenStatusModal();
-                }}
-                className="flex-1 py-2 rounded-xl bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-xs cursor-pointer"
-              >
-                {isEn ? 'View status' : 'Xem tiến độ'}
-              </button>
+              {!(successTicket.guest_status === 'checked_out' || successTicket.guest_status === 'visitor') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSuccessTicket(null);
+                    handleOpenStatusModal();
+                  }}
+                  className="flex-1 py-2 rounded-xl bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-xs cursor-pointer"
+                >
+                  {isEn ? 'View status' : 'Xem tiến độ'}
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* 7. XÁC THỰC PHÒNG BẰNG PIN / NFC (KHÔNG TẠO PHIẾU: MENU TỰ GỬI SAU KHI XÁC THỰC) */}
+      {/* 7. XÁC THỰC PHÒNG BẰNG PIN (KHÔNG TẠO PHIẾU: MENU TỰ GỬI SAU KHI XÁC THỰC) */}
       {isPinModalOpen && (
         <RoomPinModal
           isOpen={isPinModalOpen}

@@ -60,6 +60,7 @@ class ConciergeState(TypedDict, total=False):
     query_type: Optional[str]
     is_room_authenticated: Optional[bool]
     trigger_menu: Optional[str]
+    menu_prefill: Optional[Dict[str, Any]]
     advertisement: Optional[Dict[str, Any]]
 
 
@@ -475,7 +476,10 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         'dịch vụ phòng', 'dich vu phong', 'hỗ trợ hành lý', 'ho tro hanh ly', 'mang hành lý', 'gửi hành lý',
         'menu hành lý', 'menu hanh ly', 'menu bellman', 'danh mục hành lý', 'dịch vụ hành lý',
         'xách đồ', 'chuyển phòng', 'báo mất', 'bao mat', 'đồ thất lạc', 'do that lac', 'thất lạc', 'that lac',
-        'bị mất', 'bi mat', 'mất đồ', 'mat do', 'mất ví', 'mat vi', 'mất túi', 'mat tui', 'mất điện thoại',
+        'bị mất', 'bi mat', 'mất đồ', 'mat do', 'mất vali', 'mat vali', 'mất hành lý', 'mat hanh ly',
+        'mất hành lí', 'mat hanh li', 'quên vali', 'quen vali', 'quên hành lý', 'quen hanh ly',
+        'mất ví', 'mat vi', 'mất túi', 'mat tui', 'mất điện thoại', 'lost suitcase', 'lost luggage',
+        'missing luggage', 'lost bag', 'missing bag', 'lost item', 'missing item', 'lost and found',
         'quên đồ', 'quen do', 'để quên', 'de quen', 'bỏ quên', 'bo quen', 'rơi đồ', 'roi do', 'làm rơi',
         'giặt ủi', 'giat ui', 'giặt là', 'giat la', 'giặt sấy', 'giat say', 'ủi đồ', 'laundry',
         'lost item', 'lost and found', 'luggage assistance'

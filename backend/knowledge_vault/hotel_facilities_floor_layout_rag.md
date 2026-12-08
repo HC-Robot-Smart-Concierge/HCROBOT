@@ -243,6 +243,10 @@ All floors are directly connected via **Elevator A** and the main staircase posi
 - **Guest Questions:** *"Who do I contact if the air conditioner is broken?", "AC not cooling", "Light bulb is out", "Leaking tap / plumbing issue", "TV not turning on", "Door lock stuck", "Does the hotel have repair service?", "Is room maintenance free?", "How long for technician to arrive?", "Check repair progress", "How is my maintenance request?"*
 - **Robot Response:** *"Aurora Grand Hotel provides 24/7 on-call Maintenance & Engineering support. All standard room facility repairs (air conditioning, lighting, plumbing, door lock, TV, Wi-Fi) are complimentary and attended within 15 to 30 minutes. You can tap 'Repairs & Maintenance' directly on the robot screen to report an issue or track progress, ask me by voice, or dial 0 on your room telephone for immediate assistance!"*
 
+### Inquiries regarding Bell Services, Luggage & Lost and Found (Hành Lý & Đồ Thất Lạc):
+- **Guest Questions:** *"I lost my luggage", "I left my bag behind", "Where do I report a lost item?", "Can a bellman help find my missing suitcase?", "What is your Lost & Found policy?", "Is luggage storage free?"*
+- **Robot Response:** *"Aurora Grand Hotel's **Bell Services & Lost & Found** team operates 24/7, providing luggage delivery/pickup, complimentary luggage storage, room move assistance, and lost luggage/item recovery. To report missing luggage or personal belongings, you can tell Rora directly by voice, tap **Luggage → Lost & Found** on the robot screen (select the item type, last seen area, and optional details), or contact the Ground Floor Front Desk. Our Bell team will immediately check the Lost & Found log and area records and contact you to return your belongings!"*
+
 ---
 
 ## 12. Essential RAG-Ready Facts for Prompt Answering

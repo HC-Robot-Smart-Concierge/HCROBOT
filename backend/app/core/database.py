@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 import sys
 from typing import Any, AsyncGenerator
@@ -8,6 +10,8 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 
+logger = logging.getLogger("hcrobot.database")
+
 
 def connection_pool_limits(database_url: str) -> dict[str, int]:
     url = make_url(database_url)
@@ -17,10 +21,38 @@ def connection_pool_limits(database_url: str) -> dict[str, int]:
         return {"pool_size": 3, "max_overflow": 2}
     return {"pool_size": 10, "max_overflow": 10}
 
+
+async def _resilient_asyncpg_connect(*args: Any, **kwargs: Any):
+    """Retry transient asyncpg TCP/TLS handshake timeouts on cloud poolers."""
+    import asyncpg
+
+    max_attempts = 5
+    last_exc: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return await asyncpg.connect(*args, **kwargs)
+        except (TimeoutError, asyncio.TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt < max_attempts:
+                logger.warning(
+                    "[DB] asyncpg connect attempt %d/%d failed (%s); retrying...",
+                    attempt,
+                    max_attempts,
+                    type(exc).__name__,
+                )
+                await asyncio.sleep(0.15 * attempt)
+    assert last_exc is not None
+    raise last_exc
+
+
 connect_args: dict[str, Any] = {}
 # Supabase Pooler (Transaction Mode port 6543 / PgBouncer) requires statement_cache_size=0 for asyncpg
 if "6543" in settings.async_database_url or "pooler.supabase.com" in settings.async_database_url:
     connect_args["statement_cache_size"] = 0
+    connect_args["prepared_statement_cache_size"] = 0
+    connect_args["timeout"] = 4
+    connect_args["command_timeout"] = 30
+    connect_args["async_creator_fn"] = _resilient_asyncpg_connect
 
 # In tests or CI, use NullPool so connections aren't tied to closed event loops
 engine_kwargs: dict[str, Any] = {

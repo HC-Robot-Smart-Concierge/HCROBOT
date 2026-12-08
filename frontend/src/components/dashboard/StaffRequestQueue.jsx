@@ -86,8 +86,12 @@ export function StaffRequestQueue({ activeRequest, requests, renderRequest, load
             const title = localizeRequestText(request.title || request.name || st('Service request'), language);
             const status = staffStatusLabel(request.queueStatus || request.status || 'Pending');
             const room = request.room || request.room_number;
-            const location = request.location || (room ? `${st('Room')} ${room}` : st('Lobby'));
-            const details = [localizeRequestText(location, language), request.guestName || request.guest_name, request.guestPhone || request.guest_phone].filter(Boolean);
+            const rawLocation = String(request.location || '').trim();
+            const location = rawLocation
+              ? (/^\d+$/.test(rawLocation) ? `${st('Room')} ${rawLocation}` : rawLocation)
+              : (room ? `${st('Room')} ${room}` : st('Lobby'));
+            const guestLabel = localizeRequestText(request.guestName || request.guest_name, language);
+            const details = [localizeRequestText(location, language), guestLabel, request.contactPhone || request.guestPhone || request.guest_phone].filter(Boolean);
             return (
               <details key={ticket} className="group">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 hover:bg-[#FCFAF4] [&::-webkit-details-marker]:hidden">

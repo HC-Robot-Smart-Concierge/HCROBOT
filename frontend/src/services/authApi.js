@@ -181,6 +181,7 @@ export async function loginUser(username, password) {
     if (!response.ok) {
       return {
         success: false,
+        errorCode: response.status === 401 ? 'INVALID_CREDENTIALS' : 'SERVER_ERROR',
         error: data?.detail || 'Tên đăng nhập hoặc mật khẩu không chính xác.',
       };
     }
@@ -197,6 +198,7 @@ export async function loginUser(username, password) {
     console.error('[AuthApi] Backend authentication is unavailable.', error);
     return {
       success: false,
+      errorCode: 'NETWORK_ERROR',
       error: 'Không thể kết nối tới máy chủ xác thực. Vui lòng thử lại sau.',
     };
   }

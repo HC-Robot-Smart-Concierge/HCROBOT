@@ -23,6 +23,7 @@ import {
 import { useLanguage } from '../../context/LanguageContext';
 import { useStaffText } from '../../context/StaffLanguage';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
+import { localizeRequestText } from '../../utils/localizeRequestText';
 
 // English labels, translated by useStaffText. Keys match backend BELL_SERVICES.
 const BELL_SERVICE_LABELS = {
@@ -104,8 +105,9 @@ const FLOW_TABS = [
 ];
 
 export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const st = useStaffText();
+  const lt = (value) => localizeRequestText(value, language);
   const [data, setData] = useState({
     requests: [],
   });
@@ -226,7 +228,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
   const openCreateModal = (flowType) => {
     setModalFlow(flowType);
     setFormState({
-      location: 'Room 302',
+      location: language === 'EN' ? 'Room 302' : 'Phòng 302',
       guestName: '',
       subCategory:
         flowType === 'room_move'
@@ -339,7 +341,14 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
     const displayTitle =
       request.serviceKey && BELL_SERVICE_LABELS[request.serviceKey]
         ? st(BELL_SERVICE_LABELS[request.serviceKey])
-        : request.title;
+        : lt(request.title);
+    const rawLocation = String(request.location || '').trim();
+    const displayLocation = /^\d+$/.test(rawLocation)
+      ? `${st('Room')} ${rawLocation}`
+      : lt(rawLocation || st('Lobby'));
+    const displayGuestName = lt(request.guestName);
+    const displayReporter = request.reporter ? lt(request.reporter) : '';
+    const displayDescription = lt(request.description);
     const isLostFound = request.type === 'lost_found';
     const guestStatusBadge = (() => {
       if (!isLostFound) return null;
@@ -391,7 +400,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               )}
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#555]">
                 <MapPin className="w-3 h-3 text-[#888]" />
-                <span>{request.location}</span>
+                <span>{displayLocation}</span>
               </span>
             </div>
 
@@ -402,7 +411,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
             <p className="mt-1 text-[12px] text-[#666] flex flex-wrap items-center gap-x-3 gap-y-1 break-words">
               <span className="inline-flex items-center gap-1 font-medium text-[#3A3D36]">
                 <User className="w-3.5 h-3.5 text-[#777]" />
-                <span>{st('Guest:')} {request.guestName}</span>
+                <span>{st('Guest:')} {displayGuestName}</span>
               </span>
               {request.contactPhone && (
                 <a
@@ -422,8 +431,8 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
                   <span>{request.contactEmail}</span>
                 </a>
               )}
-              {request.reporter && (
-                <span className="text-[#888]">{st("• Source:")} {request.reporter}</span>
+              {displayReporter && (
+                <span className="text-[#888]">{st("• Source:")} {displayReporter}</span>
               )}
             </p>
 
@@ -435,7 +444,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
             )}
 
             <p className="mt-2 text-[12px] leading-relaxed text-[#444] bg-[#FCFAF4] p-2.5 rounded-lg border border-[#E8DCC6] break-words">
-              {request.description}
+              {displayDescription}
             </p>
           </div>
 

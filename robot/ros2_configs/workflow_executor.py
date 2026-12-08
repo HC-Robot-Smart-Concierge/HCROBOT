@@ -72,6 +72,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.interrupted = False
         self.route_collision_waiting = False
         self.round = self.index = 0
+        self.escort_navigation_file = control.with_suffix('.navigation.json')
+        self.escort_navigation = None
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
         live = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
@@ -80,6 +82,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.create_subscription(String, '/localization/state', self.on_localization, live)
         self.create_subscription(String, '/robot/sensor_health', self.on_health, 10)
         self.create_subscription(OccupancyGrid, '/global_costmap/costmap', self.on_costmap, latched)
+        self.create_subscription(RosPath, '/plan', self.on_escort_plan, live)
         self.create_subscription(GoalStatusArray, '/navigate_to_pose/_action/status', self.on_status, latched)
         self.create_subscription(GoalStatusArray, '/navigate_through_poses/_action/status',
                                  lambda msg: self.on_status(msg, 'route'), latched)
@@ -138,6 +141,40 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         if msg.header.frame_id.lstrip('/') == 'map':
             self.costmap, self.costmap_at = msg, time.monotonic()
 
+    def on_escort_plan(self, msg):
+        navigation = self.escort_navigation
+        if not navigation or msg.header.frame_id.lstrip('/') != 'map' or not msg.poses:
+            return
+        endpoint = msg.poses[-1].pose.position
+        if math.dist((endpoint.x, endpoint.y), navigation['target']) > 0.5:
+            return
+        stride = max(3, math.ceil((len(msg.poses) - 1) / 159))
+        positions = [pose.pose.position for pose in msg.poses[:-1:stride]] + [endpoint]
+        if all(math.isfinite(p.x) and math.isfinite(p.y) for p in positions):
+            navigation['path'] = [[p.x, p.y] for p in positions]
+
+    def sample_escort_navigation(self):
+        navigation = self.escort_navigation
+        if not navigation:
+            return
+        now = time.monotonic()
+        if now - navigation['sampled_at'] < 0.5:
+            return
+        navigation['sampled_at'] = now
+        try:
+            position = self._route_robot_xy()
+        except RuntimeError:
+            position = None
+        snapshot = {**navigation, 'position': position, 'at': time.time()}
+        snapshot.pop('sampled_at')
+        temporary = self.escort_navigation_file.with_suffix('.tmp')
+        try:
+            temporary.write_text(json.dumps(snapshot, allow_nan=False), encoding='utf-8')
+            temporary.replace(self.escort_navigation_file)
+        except (OSError, ValueError):
+            # Display telemetry must not interrupt navigation.
+            pass
+
     def emit(self, kind, message=None, **details):
         self.events.write(json.dumps(dict(type=kind, message=message, step_index=self.index,
                                          round_index=self.round, at=time.time(), **details), ensure_ascii=False) + '\n')
@@ -181,6 +218,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         reason = self.readiness.update(raw, time.monotonic())
         if reason:
             raise RuntimeError(reason)
+        if not raw:
+            self.sample_escort_navigation()
         return raw
 
     def wait(self, seconds):
@@ -235,6 +274,22 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 raise RuntimeError(f'Chưa thể bắt đầu sau {timeout_sec:.0f} giây: {reason}')
 
     def move(self, params):
+        run_id = self.control.name.removesuffix('.control.json')
+        returning = self.escort_return_id
+        escort_id = returning or self.escort_cancellable or (run_id if run_id.startswith('GUIDE-') else None)
+        if not escort_id:
+            return self._move_to_pose(params)
+        self.escort_navigation = {
+            'escort_id': escort_id, 'map_id': self.plan['map_id'],
+            'leg': 'returning' if returning else 'outbound',
+            'target': [params['target_x'], params['target_y']], 'path': [], 'sampled_at': float('-inf'),
+        }
+        try:
+            return self._move_to_pose(params)
+        finally:
+            self.escort_navigation = None
+
+    def _move_to_pose(self, params):
         if self.active_goals:
             raise RuntimeError('Nav2 đang có goal khác; không ghi đè nhiệm vụ đang chạy.')
         if self.costmap is None or time.monotonic() - self.costmap_at > 3:
@@ -767,6 +822,10 @@ def main():
         node.emit('FAILED', str(exc))
     finally:
         node.events.close()
+        try:
+            node.escort_navigation_file.unlink(missing_ok=True)
+        except OSError:
+            pass
         node.destroy_node()
         rclpy.shutdown()
 

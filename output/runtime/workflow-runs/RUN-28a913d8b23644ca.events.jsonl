@@ -1,9 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796463596.9284875}
-{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796463596.9580717}
-{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796463596.9611273}
-{"type": "ROUTE_TRACKING", "message": "Xe bắt đầu bám tuyến đã vẽ.", "step_index": 0, "round_index": 0, "at": 1796463598.5648088}
-{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 0, "round_index": 0, "at": 1796463599.0759573}
-{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 0, "round_index": 0, "at": 1796463645.2929957}
-{"type": "STEP_RETRY", "message": "Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.", "step_index": 0, "round_index": 0, "at": 1796463669.2135017}
-{"type": "GUEST_HOLD", "message": "Màn hình nhận diện khách từ camera Pi", "step_index": 0, "round_index": 0, "at": 1796463669.5453966, "escort_hold_id": "040694de42ba40eb99c41d0b80418218"}
-{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 0, "round_index": 0, "at": 1796463978.3602762}

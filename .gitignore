@@ -48,6 +48,8 @@ env/
 /output/pytest-*/
 /output/runtime/pytest-*/
 /output/runtime/cloud-maps/
+# Per-run files exchanged between the backend and the WSL worker; run history lives in the database.
+/output/runtime/workflow-runs/
 .mypy_cache/
 .ruff_cache/
 .coverage

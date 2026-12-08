@@ -101,7 +101,7 @@ export function useGuestMapConfig() {
 
 /** Điểm đến Admin cấu hình có tên xuất hiện trong câu nói (giống _match_custom_guest_map_poi ở backend). */
 // Câu có ý hỏi đường (so trên bản bỏ dấu để nhận cả chữ STT không dấu)
-const NAV_INTENT_RE = /(o dau|cho nao|noi nao|tang may|chi duong|dan duong|duong di|duong den|duong toi|loi di|di den|di toi|di ra|di len|dan toi|dat toi|cach di|cach den|ban do|so do|where|direction|how (?:do i|to) get|\bmap\b|take me|guide me)/;
+const NAV_INTENT_RE = /(o dau|cho nao|noi nao|tang may|chi duong|dan duong|duong di|duong den|duong toi|loi di|di den|di toi|di ra|di len|(?:dan|dua) (?:toi|minh|den|ra|vao)|dat toi|cach di|cach den|ban do|so do|where|direction|how (?:do i|to) get|\bmap\b|take me|guide me|lead me)/;
 
 export function matchCustomDestination(prompt, config = configCache) {
   if (!config?.has_custom_config || !Array.isArray(config.destinations)) return null;

@@ -1,5 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796276143.104039}
-{"type": "STEP_STARTED", "message": "nhà vệ sinh", "step_index": 0, "round_index": 0, "at": 1796276143.133573}
-{"type": "STEP_COMPLETED", "message": null, "step_index": 0, "round_index": 0, "at": 1796276170.1634321}
-{"type": "ROUND_COMPLETED", "message": null, "step_index": 1, "round_index": 1, "at": 1796276170.1648214}
-{"type": "COMPLETED", "message": null, "step_index": 1, "round_index": 1, "at": 1796276170.1669178}

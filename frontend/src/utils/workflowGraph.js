@@ -30,6 +30,14 @@ const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
 const toLink = (target) => (target === END_NODE ? FLOW_END : target);
 const toNode = (link) => (!link || link === FLOW_END ? END_NODE : link);
 
+export const ESCORT_HANDLE = 'escort';
+
+export function canConnectEscort(workflow, source, target) {
+  // Allow wiring a route before it is connected to the vehicle lane.
+  return workflow.steps?.some((step) => step.step_id === source && step.type === 'COMMUNICATE')
+    && workflow.steps.some((step) => step.step_id === target && step.type === 'FOLLOW_ROUTE');
+}
+
 export const isOutputDisconnected = (step, handle) =>
   Array.isArray(step.params?.ui_disconnected_outputs) && step.params.ui_disconnected_outputs.includes(handle);
 
@@ -102,6 +110,7 @@ function stepOutputs(step, steps, robotMode = false) {
     const next = steps?.find((target) => target.step_id === step.params.next_step_id);
     outputs[0].label = !next || next.type === 'FEEDBACK' ? 'Dịch vụ liên quan tới phòng' : undefined;
     outputs.push({ handle: 'skip-feedback', link: step.params.skip_feedback_next_step_id, label: 'Quay lại' });
+    if (robotMode) outputs.push({ handle: ESCORT_HANDLE, link: step.params.escort_route_step_id, label: 'Dẫn đường' });
   }
   const onError = step.params.on_error;
   if (onError?.action === 'ERROR_BRANCH') outputs.push({ handle: 'err', link: onError.next_step_id, error: true });
@@ -202,10 +211,13 @@ function edgesOf(wf) {
   const lanes = laneMap(wf);
   wf.steps.forEach((step) => stepOutputs(step, wf.steps, isRobotMode(wf)).forEach((out) => {
     if (!out.link) return;
+    if (out.handle === ESCORT_HANDLE && !canConnectEscort(wf, step.step_id, out.link)) return;
     if (toNode(out.link) === END_NODE && (isOutputDisconnected(step, out.handle) || hidesEndEdge(wf, step, lanes[step.step_id]))) return;
     const back = lanes[step.step_id] === 'guest' && lanes[out.link] === 'screen';
     edges.push(edge(step.step_id, out.handle, out.link, {
-      label: out.label || (back ? 'Quay lại' : undefined), data: { error: Boolean(out.error), ...(back ? { lane: 'guest', back } : {}) },
+      label: out.label || (back ? 'Quay lại' : undefined),
+      data: { error: Boolean(out.error), ...(back ? { lane: 'guest', back } : {}),
+        ...(out.handle === ESCORT_HANDLE ? { lane: 'guest', escort: true } : {}) },
     }));
   }));
   const branch = branchOf(wf);
@@ -236,7 +248,7 @@ export function autoLayout(workflow) {
     const queue = [[root, base]];
     while (queue.length) {
       const [id, d] = queue.shift();
-      edges.filter((e) => e.source === id && !(id === START && e.data?.lane) && !e.data?.guestEntry && e.target !== END_NODE && depth[e.target] === undefined)
+      edges.filter((e) => e.source === id && !(id === START && e.data?.lane) && !e.data?.guestEntry && !e.data?.escort && e.target !== END_NODE && depth[e.target] === undefined)
         .forEach((e) => { depth[e.target] = d + 1; queue.push([e.target, d + 1]); });
     }
   };
@@ -315,27 +327,7 @@ export function workflowToGraph(workflow) {
     nodes.push({ id: BATTERY, type: 'battery', position: branch.ui_position || layout[BATTERY],
       data: { threshold: branch.threshold_percent ?? DEFAULT_BATTERY_THRESHOLD } });
   }
-  const edges = edgesOf(wf);
-  const conversations = nodes.filter((node) => node.type === 'step' && node.data.step?.type === 'COMMUNICATE');
-  const routes = nodes.filter((node) => node.type === 'step' && node.data.step?.type === 'FOLLOW_ROUTE');
-  if (conversations.length && routes.length) {
-    for (const conv of conversations) {
-      for (const route of routes) {
-        edges.push({
-          id: `${conv.id}:escort:${route.id}`,
-          source: conv.id,
-          sourceHandle: 'ok',
-          target: route.id,
-          label: 'Sau khi dẫn đường quay lại tuyến',
-          deletable: false,
-          reconnectable: false,
-          selectable: false,
-          data: { lane: 'guest', escort: true, back: conv.position.x >= route.position.x },
-        });
-      }
-    }
-  }
-  return { nodes, edges };
+  return { nodes, edges: edgesOf(wf) };
 }
 
 function writeLink(step, handle, link) {
@@ -352,6 +344,12 @@ function writeLink(step, handle, link) {
 
 export function connect(workflow, { source, sourceHandle, target }) {
   const wf = explicitLinks(workflow);
+  if (sourceHandle === ESCORT_HANDLE) {
+    if (canConnectEscort(wf, source, target)) {
+      wf.steps.find((step) => step.step_id === source).params.escort_route_step_id = target;
+    }
+    return wf;
+  }
   if (source === START) {
     const index = wf.steps.findIndex((s) => s.step_id === target);
     if (connectBranch(wf, wf.steps[index])) {
@@ -434,6 +432,12 @@ function setRunsForever(step, forever, alone = false) {
 }
 
 export function disconnect(workflow, { source, sourceHandle, target, data }) {
+  if (sourceHandle === ESCORT_HANDLE) {
+    const wf = explicitLinks(workflow);
+    const step = wf.steps.find((item) => item.step_id === source);
+    if (step?.type === 'COMMUNICATE') step.params.escort_route_step_id = null;
+    return wf;
+  }
   if (data?.guestEntry) {
     const wf = explicitLinks(workflow);
     const step = wf.steps.find((s) => s.step_id === source);
@@ -513,6 +517,7 @@ export function removeStep(workflow, stepId) {
     const p = step.params;
     p.next_step_id = clear(p.next_step_id);
     if (p.skip_feedback_next_step_id) p.skip_feedback_next_step_id = clear(p.skip_feedback_next_step_id);
+    if (p.escort_route_step_id === stepId) p.escort_route_step_id = null;
     if (step.type === 'CHOICE') {
       p.timeout_next_step_id = clear(p.timeout_next_step_id);
       p.cancel_next_step_id = clear(p.cancel_next_step_id);
@@ -570,6 +575,7 @@ export function appendStep(workflow, step, position) {
   const wf = explicitLinks(workflow);
   const added = clone(step);
   added.params = { ...(added.params || {}), next_step_id: FLOW_END };
+  if (added.type === 'COMMUNICATE') added.params.escort_route_step_id = null;
   if (added.params.on_error?.action === 'ERROR_BRANCH') {
     const { next_step_id: _dropped, ...rest } = added.params.on_error;
     added.params.on_error = { ...rest, action: 'STOP' };
@@ -632,7 +638,7 @@ function addGuestSteps(wf, createStep, adId) {
   const feedback = makeStep(createStep, 'FEEDBACK', 'Đánh giá dịch vụ phòng', { next_step_id: adId || FLOW_END });
   const talk = makeStep(createStep, 'COMMUNICATE', 'Nói chuyện với khách', {
     initial_prompt: 'Em có thể hỗ trợ gì cho quý khách ạ?', next_step_id: feedback.step_id,
-    skip_feedback_next_step_id: adId || FLOW_END,
+    skip_feedback_next_step_id: adId || FLOW_END, escort_route_step_id: null,
   });
   const greet = makeStep(createStep, 'GREET', 'Chào khách', { greeting_text: 'Dạ em chào quý khách!', next_step_id: talk.step_id });
   wf.steps.push(greet, talk, feedback);

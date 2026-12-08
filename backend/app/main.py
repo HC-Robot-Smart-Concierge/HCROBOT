@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     from app.services.workflow_runtime import workflow_runtime
     workflow_worker_started = False
+    battery_alert_task = None
     rplidar_service = None
     try:
         from app.services.hardware.rplidar_service import rplidar_service as _rplidar_service
@@ -55,6 +56,8 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(warm_up_rag_index())
         asyncio.create_task(tts_service.warm_up_common_phrases())
         asyncio.create_task(warm_up_guest_information_audio())
+        from app.services.robot_battery_alerts import battery_alert_loop
+        battery_alert_task = asyncio.create_task(battery_alert_loop())
     except Exception as e:
         logger.warning(f"[WARN] Could not auto-initialize DB on startup (is PostgreSQL running?): {e}")
 
@@ -67,6 +70,8 @@ async def lifespan(app: FastAPI):
     logger.info("=" * 60)
 
     yield
+    if battery_alert_task is not None:
+        battery_alert_task.cancel()
     if workflow_worker_started:
         await workflow_runtime.close()
     try:

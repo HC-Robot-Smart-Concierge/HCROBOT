@@ -1,20 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronUp, ChevronDown, Trash2, Megaphone, Film, Image as ImageIcon, QrCode, Navigation, Plus, CornerDownRight } from 'lucide-react';
-import { displayStepTitle, STEP_SCRATCH_THEMES, WAYFINDING_DESTINATIONS } from './workflowConstants';
+import { ChevronUp, ChevronDown, Trash2, Megaphone, Film, Image as ImageIcon, Navigation, Plus, CornerDownRight } from 'lucide-react';
+import { displayStepTitle, STEP_SCRATCH_THEMES } from './workflowConstants';
 import { STANDARD_LOBBY_WAYPOINTS } from './workflowSimulatorUtils';
 import { fetchActiveAdvertisements } from '../../../../services/advertisementApi';
 import { FLOW_END, getChoiceOptions, isGuestAdMode, isGuestWaitingAd } from '../../../../utils/workflowFlow';
-import { isOutputDisconnected } from '../../../../utils/workflowGraph';
+import { ESCORT_HANDLE, isOutputDisconnected } from '../../../../utils/workflowGraph';
 import { LINK_UNWIRED } from '../../../../utils/workflowLinks';
 import { useLanguage } from '../../../../context/LanguageContext';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 import { workflowStepLabel } from '../../../../utils/workflowExecution';
-import { WORKFLOW_FACE_EXPRESSIONS } from '../../../../utils/workflowSpeech';
+import { ESCORT_SPEECH_DEFAULTS, WORKFLOW_FACE_EXPRESSIONS, escortSpeechDraft } from '../../../../utils/workflowSpeech';
 
 const FLOW_SELECT_CLASS =
   'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs max-w-[260px]';
 const FLOW_INPUT_CLASS =
   'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs';
+const LEGACY_WAYFINDING_SCREENS = new Set(['MAP_WAYFINDING', 'SHOW_QR_NAVIGATION', 'UI_QR_MAP', 'MAP']);
 
 // Chon buoc dich cho lien ket re nhanh: '' = buoc ke tiep theo thu tu, FLOW_END = ket thuc phien
 export const FlowTargetSelect = ({ value, onChange, targets, sequentialLabel = null, allowUnwired = true }) => {
@@ -59,6 +60,8 @@ export const WorkflowStepBlock = ({
   const params = step.params || {};
   const waitsForGuest = allowGuestWait && isGuestWaitingAd(step, allSteps);
   const batteryScreen = (params.screen_mode || params.content_id || params.screen_type) === 'LOW_BATTERY';
+  const legacyWayfinding = [params.screen_mode, params.content_id, params.screen_type]
+    .some((mode) => LEGACY_WAYFINDING_SCREENS.has(mode));
 
   const [availableAds, setAvailableAds] = useState([]);
 
@@ -362,6 +365,36 @@ export const WorkflowStepBlock = ({
                 className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>{vi ? 'giây im lặng' : 'sec of silence'}</span>
+              {linkFields.some(({ key }) => key === ESCORT_HANDLE) && (
+                <fieldset className="grid w-full gap-2 rounded-lg border border-stone-300 p-2">
+                  <legend className="px-1 font-bold text-stone-800">{vi ? 'Dẫn đường' : 'Escort guest'}</legend>
+                  <p>{vi ? 'Nhập lời thoại tiếng Việt. Robot tự dịch và dùng giọng Anh khi dẫn khách bằng tiếng Anh.'
+                    : 'Enter the lines in Vietnamese. The robot translates them and uses an English voice for English escorts.'}</p>
+                  {[
+                    ['escort_departure_text', vi ? 'Lời mời trước khi đi' : 'Invitation before moving'],
+                    ['escort_arrival_text', vi ? 'Lời báo đến nơi' : 'Arrival message'],
+                    ['escort_goodbye_text', vi ? 'Lời tạm biệt' : 'Farewell'],
+                  ].map(([key, label]) => (
+                    <label key={key} className="grid gap-1">{label}
+                      <input className={`${FLOW_INPUT_CLASS} w-full`} maxLength={160}
+                        lang="vi" value={escortSpeechDraft(params, key, 'vi')}
+                        placeholder={ESCORT_SPEECH_DEFAULTS[key].vi}
+                        onChange={(e) => handleFieldChange(`${key}_vi`, e.target.value)} />
+                    </label>
+                  ))}
+                  <p>{vi ? 'Dùng {destination} để chèn tên nơi đến.' : 'Use {destination} to insert the destination name.'}</p>
+                  <label className="flex flex-wrap items-center gap-2">
+                    {vi ? 'Chờ sau lời tạm biệt (giây)' : 'Wait after farewell (seconds)'}
+                    <input type="number" min="0" max="60" step="1" className={`${FLOW_INPUT_CLASS} w-16`}
+                      value={params.escort_arrival_wait_sec ?? 5}
+                      onChange={(e) => {
+                        const seconds = e.target.valueAsNumber;
+                        handleFieldChange('escort_arrival_wait_sec', Number.isFinite(seconds)
+                          ? Math.max(0, Math.min(60, Math.trunc(seconds))) : null);
+                      }} />
+                  </label>
+                </fieldset>
+              )}
             </>
           )}
 
@@ -404,17 +437,18 @@ export const WorkflowStepBlock = ({
             <>
               <span className="font-semibold text-stone-700">{vi ? 'Màn hình' : 'Screen'}</span>
               <select
-                value={params.screen_mode || params.content_id || params.screen_type || 'SERVICES_GRID'}
+                value={legacyWayfinding ? '' : params.screen_mode || params.content_id || params.screen_type || 'SERVICES_GRID'}
                 onChange={(e) => {
                   const val = e.target.value;
                   handleFieldChange('screen_mode', val);
                   handleFieldChange('content_id', val);
+                  if (LEGACY_WAYFINDING_SCREENS.has(params.screen_type)) handleFieldChange('screen_type', '');
                   if (val === 'PROMO_VIDEO') handleFieldChange('media_type', 'VIDEO');
                   else if (val === 'PROMO_IMAGE') handleFieldChange('media_type', 'IMAGE');
                 }}
                 className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
-                <option value="MAP_WAYFINDING">{vi ? 'Chỉ đường & Quét mã QR di động' : 'Wayfinding & Mobile QR'}</option>
+                {legacyWayfinding && <option value="" disabled>{vi ? 'Chọn một màn hình khác' : 'Select another screen'}</option>}
                 <option value="DINING_MENU">{vi ? 'Menu nhà hàng ẩm thực' : 'Restaurant Dining Menu'}</option>
                 <option value="SERVICES_GRID">{vi ? 'Cơ sở vật chất & Tiện ích khách sạn' : 'Hotel Facilities & Services'}</option>
                 <option value="ACTIVE_ADS">{vi ? 'Danh sách quảng cáo đang bật' : 'Active Ads Playlist'}</option>
@@ -430,7 +464,7 @@ export const WorkflowStepBlock = ({
               </select>
 
 
-              {allowGuestWait && isGuestAdMode(params.screen_mode || params.content_id) && (
+              {!legacyWayfinding && allowGuestWait && isGuestAdMode(params.screen_mode || params.content_id) && (
                 <label className="basis-full flex items-center gap-2 text-xs font-semibold text-stone-700">
                   <input type="checkbox" checked={waitsForGuest}
                     onChange={(e) => handleFieldChange('wait_for_guest', e.target.checked)} />
@@ -438,27 +472,7 @@ export const WorkflowStepBlock = ({
                 </label>
               )}
 
-              {(params.screen_mode === 'MAP_WAYFINDING' || params.content_id === 'MAP_WAYFINDING') && (
-                <>
-                  <span className="font-semibold text-stone-700 flex items-center gap-1">
-                    <QrCode className="w-3.5 h-3.5 text-stone-600" />
-                    {vi ? 'Điểm đến:' : 'Destination:'}
-                  </span>
-                  <select
-                    value={params.destination_key || 'infinity_pool'}
-                    onChange={(e) => handleFieldChange('destination_key', e.target.value)}
-                    className="bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
-                  >
-                    {WAYFINDING_DESTINATIONS.map((dest) => (
-                      <option key={dest.key} value={dest.key}>
-                        {dest.name}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-
-              {!batteryScreen && <><span>banner</span>
+              {!legacyWayfinding && !batteryScreen && <><span>banner</span>
                 <input
                   type="text"
                   value={params.display_banner || ''}
@@ -466,7 +480,7 @@ export const WorkflowStepBlock = ({
                   placeholder={vi ? 'Tiêu đề banner...' : 'Banner title...'}
                   className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
                 /></>}
-              {!waitsForGuest && <>
+              {!legacyWayfinding && !waitsForGuest && <>
                 <span>{vi ? 'thời lượng' : 'duration'}</span>
                 <input
                   type="number"
@@ -483,7 +497,7 @@ export const WorkflowStepBlock = ({
                 <span>{vi ? 'giây' : 'sec'}</span>
               </>}
 
-              {(batteryScreen || params.screen_mode === 'PROMO_VIDEO' ||
+              {!legacyWayfinding && (batteryScreen || params.screen_mode === 'PROMO_VIDEO' ||
                 params.screen_mode === 'PROMO_IMAGE' ||
                 params.media_type === 'VIDEO' ||
                 params.media_type === 'IMAGE' ||

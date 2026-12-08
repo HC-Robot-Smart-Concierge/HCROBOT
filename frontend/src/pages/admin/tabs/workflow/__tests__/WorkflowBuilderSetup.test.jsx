@@ -27,6 +27,21 @@ describe('Workflow builder selected-step layout', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('removes Wayfinding from Show settings and prompts saved Wayfinding steps to pick another screen', () => {
+    const renderShow = (params) => renderBuilder({
+      id: 'screen', name: 'Màn hình', steps: [{ step_id: 'show', type: 'SHOW', title: 'Màn hình', params }],
+    });
+    const normal = renderShow({ screen_mode: 'ACTIVE_ADS' });
+    const legacy = renderShow({ screen_type: 'MAP', destination_key: 'infinity_pool', media_url: '/old.mp4' });
+    expect(normal).toContain('value="ACTIVE_ADS" selected');
+    for (const html of [normal, legacy]) {
+      expect(html).not.toContain('value="MAP_WAYFINDING"');
+      expect(html).not.toContain('value="infinity_pool"');
+    }
+    expect(legacy).toContain('Chọn một màn hình khác');
+    expect(legacy).not.toContain('URL Media:');
+  });
+
   it('offers a diagram only for a running or stopping workflow', () => {
     const renderStatus = (robot) => renderToStaticMarkup(
       <LanguageProvider>

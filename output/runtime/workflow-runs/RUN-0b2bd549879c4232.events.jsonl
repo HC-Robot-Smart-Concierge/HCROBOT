@@ -1,4 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1795968564.063772}
-{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1795968564.0994644}
-{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 0, "round_index": 0, "at": 1795968574.2181892}
-{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 0, "round_index": 0, "at": 1795968580.8827665}

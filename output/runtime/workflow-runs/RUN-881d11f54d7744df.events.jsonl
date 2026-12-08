@@ -1,5 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796544802.3078182}
-{"type": "STEP_STARTED", "message": "Tuan traa · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796544802.3173862}
-{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796544802.3200848}
-{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 0, "round_index": 0, "at": 1796544821.590572, "escort_hold_id": "b7f1fd0c65974dc9b0880c0bcb7d72b4"}
-{"type": "CANCELLED", "message": "Admin đã dừng lượt chạy.", "step_index": 0, "round_index": 0, "at": 1796544952.5074763}

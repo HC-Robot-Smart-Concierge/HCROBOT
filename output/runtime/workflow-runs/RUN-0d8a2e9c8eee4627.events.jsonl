@@ -1,4 +1,0 @@
-{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 0, "round_index": 0, "at": 1796376373.0262108}
-{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 120, "round_index": 0, "at": 1796376375.4346387}
-{"type": "STEP_COMPLETED", "message": null, "step_index": 120, "round_index": 0, "at": 1796376394.570144}
-{"type": "COMPLETED", "message": "Dừng tuyến do pin yếu (15%).", "step_index": 121, "round_index": 0, "at": 1796376394.5737712}

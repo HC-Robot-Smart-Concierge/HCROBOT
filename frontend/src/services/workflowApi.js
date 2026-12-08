@@ -197,6 +197,14 @@ export async function fetchCurrentWorkflows(signal, { includeRoute = false } = {
   return res.json();
 }
 
+export async function fetchEscortNavigation(runId, signal) {
+  const res = await fetch(`${API_BASE}/workflows/runs/${encodeURIComponent(runId)}/escort-navigation`, {
+    headers: getAuthHeaders(), signal, cache: 'no-store',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'Không tải được đường dẫn khách.');
+  return res.json();
+}
+
 export async function reportScreenWorkflow(payload, signal) {
   const res = await fetch(`${API_BASE}/workflows/runs/screen-status`, {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { BatteryLow, Layers, Settings2, Trash2, Workflow, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BatteryLow, Layers, Settings2, Trash2, Undo2, Workflow, X } from 'lucide-react';
 import { displayStepTitle, stepTypeDescription } from './workflowConstants';
 import { WorkflowStepBlock } from './WorkflowStepBlock';
 import { WorkflowMetaPanel } from './WorkflowMetaPanel';
@@ -65,6 +65,8 @@ export const WorkflowBuilderModal = ({
   saveError = '',
   onClose,
   onSave,
+  canUndo = false,
+  onUndo,
   onWorkflowChange = noop,
   onRemoveStep = noop,
   onStepParamChange = noop,
@@ -77,7 +79,10 @@ export const WorkflowBuilderModal = ({
   const askDialog = useAppDialog();
   const [selectedId, setSelectedId] = useState(null);
   const [panel, setPanel] = useState('steps');
+  const dialogRef = useRef(null);
   const steps = workflow?.steps || [];
+  const running = !guestEditor && workflowIsRunning(currentWorkflows?.data, workflow?.id);
+  const viewOnly = readOnly || running;
   const liveSteps = useMemo(
     () => liveStepsForWorkflow(currentWorkflows?.data, workflow?.id),
     [currentWorkflows?.data, workflow?.id],
@@ -88,9 +93,23 @@ export const WorkflowBuilderModal = ({
     setPanel('steps');
   }, [workflow?.id, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || viewOnly || isLoading || !canUndo || !onUndo) return undefined;
+    const onKeyDown = (event) => {
+      if (event.defaultPrevented || event.isComposing || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey
+          || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) return;
+      if (target !== document.body && !dialogRef.current?.contains(target)) return;
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      onUndo();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, viewOnly, isLoading, canUndo, onUndo]);
+
   if (!isOpen || !workflow) return null;
-  const running = !guestEditor && workflowIsRunning(currentWorkflows?.data, workflow.id);
-  const viewOnly = readOnly || running;
   const triggerSelected = !guestEditor && selectedId === START;
   const batterySelected = selectedId === BATTERY && Boolean(eventBranch(workflow, 'LOW_BATTERY'));
   const laneSelected = [SCREEN_LANE, GUEST_EVENT].includes(selectedId) && Boolean(parallelOf(workflow));
@@ -101,7 +120,7 @@ export const WorkflowBuilderModal = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div role="dialog" aria-modal="true" aria-label={viewOnly ? (vi ? `Sơ đồ workflow ${workflow.name}` : `Workflow diagram ${workflow.name}`) : rc('Workflow setup')}
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={viewOnly ? (vi ? `Sơ đồ workflow ${workflow.name}` : `Workflow diagram ${workflow.name}`) : rc('Workflow setup')}
         className="w-[98vw] max-w-[1600px] rounded-2xl border shadow-2xl flex flex-col h-[94vh] max-h-[96vh] overflow-hidden"
         style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
         <div className="px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 shrink-0" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
@@ -118,6 +137,11 @@ export const WorkflowBuilderModal = ({
             {!viewOnly && pendingRoute && <p className="mt-1 text-xs text-amber-800">{rc('Save the workflow and assign routes in Physical Map before running it.')}</p>}
           </div>
           <div className="flex items-center gap-2">
+            {!viewOnly && onUndo && <button type="button" onClick={onUndo} disabled={!canUndo || isLoading}
+              aria-keyshortcuts="Control+Z Meta+Z" title={vi ? 'Hoàn tác (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+              className="flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold hover:bg-stone-50 disabled:opacity-50">
+              <Undo2 className="h-3.5 w-3.5" />{vi ? 'Hoàn tác' : 'Undo'}
+            </button>}
             {guestEditor && <span className="max-w-52 truncate text-xs font-semibold" title={workflow.name}>{workflow.name}</span>}
             {guestEditor?.languagePicker}
             {!viewOnly && onSelectWorkflow && <select aria-label={vi ? 'Chọn workflow để cấu hình' : 'Select workflow to configure'} value={workflow.id || ''} onChange={async (e) => {
@@ -149,8 +173,8 @@ export const WorkflowBuilderModal = ({
         </div> : <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
           {panel === 'steps' && <>
             <div className="flex-1 min-h-[45vh] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-stone-300">
-              <WorkflowCanvas workflow={workflow} routes={routes} selectedId={selectedId}
-                onSelect={setSelectedId} onChange={onWorkflowChange} liveSteps={liveSteps} />
+              <WorkflowCanvas key={workflow.id} workflow={workflow} routes={routes} selectedId={selectedId}
+                onSelect={setSelectedId} onChange={onWorkflowChange} liveSteps={liveSteps} readOnly={isLoading} />
             </div>
             <aside aria-label={rc('Step settings')} className="nokey flex-1 lg:flex-none lg:w-[400px] min-h-0 overflow-y-auto p-4 space-y-4">
               {!guestEditor && <DriveAndAdsPanel workflow={workflow} onWorkflowChange={onWorkflowChange} onSelect={setSelectedId} />}

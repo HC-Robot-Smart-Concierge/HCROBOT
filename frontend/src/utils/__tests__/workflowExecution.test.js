@@ -6,9 +6,25 @@ import { linkFields, setLink } from '../workflowLinks';
 import { guestReturnStepId, guestTalkEndIntent, guestTalkExit, guestTalkReply, resolveGuestTalkIntent } from '../workflowParallelRun';
 import { laneMembers } from '../workflowLanes';
 import { appendFollowUpQuestion, isExplicitFeedbackRequest, shouldInviteServiceFeedback } from '../robotFeedbackFlow';
-import { workflowSpeechLanguage, workflowStepSpeech } from '../workflowSpeech';
+import { escortSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../workflowSpeech';
 
 describe('Workflow execution settings', () => {
+  it('selects each language of the configured escort speech and defaults empty lines', () => {
+    const params = {
+      language: 'vi-VN',
+      escort_arrival_text: 'Câu cũ.',
+      escort_arrival_text_vi: 'Đã tới {destination}.',
+      escort_arrival_text_en: 'This is {destination}.',
+      escort_goodbye_text: 'Hẹn gặp lại.',
+    };
+    expect(escortSpeech(params, 'escort_arrival_text', 'vi', 'sảnh')).toBe('Đã tới sảnh.');
+    expect(escortSpeech(params, 'escort_arrival_text', 'en', 'the lobby')).toBe('This is the lobby.');
+    expect(escortSpeech(params, 'escort_goodbye_text', 'vi', 'sảnh')).toBe('Hẹn gặp lại.');
+    expect(escortSpeech(params, 'escort_goodbye_text', 'en', 'the lobby')).toBe('Goodbye, and have a great day.');
+    expect(escortSpeech({ ...params, escort_goodbye_text_vi: '' }, 'escort_goodbye_text', 'vi', 'sảnh'))
+      .toBe('Em xin chào và chúc quý khách một ngày tốt lành ạ.');
+  });
+
   it('defaults greetings to Vietnamese during an English session', () => {
     const greeting = { type: 'GREET' };
     const voice = workflowSpeechLanguage(greeting, 'English');
@@ -366,31 +382,20 @@ it('triggers due SCREEN scheduled workflows once per minute in the configured ti
   expect(findDueScreenWorkflow([robotWf, inactiveWf, screenWf], sundayNoonIct, consumed)).toBeNull();
 });
 
-it('auto-wires COMMUNICATE directly to FOLLOW_ROUTE without creating an escort node', () => {
+it('starts the parallel conversation branch with an optional, unwired escort output', () => {
   const route = { step_id: 'route', type: 'FOLLOW_ROUTE', params: {} };
-  const talk = { step_id: 'talk', type: 'COMMUNICATE', params: {} };
-  const graph = workflowToGraph({ steps: [route, talk] });
+  const createStep = (type, { title }) => ({ type, title, step_id: type, params: {} });
+  const workflow = enableParallel({ steps: [route], execution_config: { execution_mode: 'ROBOT' } }, createStep);
+  const graph = workflowToGraph(workflow);
+  const talk = graph.nodes.find((node) => node.id === 'COMMUNICATE');
+  expect(talk.data.outputs).toContainEqual(expect.objectContaining({ handle: 'escort', link: null }));
+  expect(graph.edges.some((edge) => edge.data?.escort)).toBe(false);
 
-  expect(graph.nodes.some((n) => n.type === 'escort')).toBe(false);
-  expect(graph.edges).toContainEqual(expect.objectContaining({
-    source: 'talk',
+  const linked = connect(workflow, { source: 'COMMUNICATE', sourceHandle: 'escort', target: 'route' });
+  expect(workflowToGraph(linked).edges).toContainEqual(expect.objectContaining({
+    source: 'COMMUNICATE',
+    sourceHandle: 'escort',
     target: 'route',
-    label: 'Sau khi dẫn đường quay lại tuyến',
-    deletable: false,
     data: expect.objectContaining({ lane: 'guest', escort: true }),
   }));
-
-  // Parallel workflow also links COMMUNICATE directly to FOLLOW_ROUTE without an escort node.
-  const createStep = (type, { title }) => ({ type, title, step_id: type, params: {} });
-  const parallelGraph = workflowToGraph(enableParallel({ steps: [route] }, createStep));
-  expect(parallelGraph.nodes.some((n) => n.type === 'escort')).toBe(false);
-  expect(parallelGraph.edges).toContainEqual(expect.objectContaining({
-    source: 'COMMUNICATE',
-    target: 'route',
-    label: 'Sau khi dẫn đường quay lại tuyến',
-  }));
-
-  // No escort wire when FOLLOW_ROUTE is absent.
-  const talkOnlyGraph = workflowToGraph({ steps: [talk] });
-  expect(talkOnlyGraph.edges.some((e) => e.data?.escort)).toBe(false);
 });

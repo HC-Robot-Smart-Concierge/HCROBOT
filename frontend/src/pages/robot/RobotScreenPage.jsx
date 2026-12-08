@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { RobotFace } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
-import { FloorMap, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
+import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
+import { buildDynamicMapData, localizeCustomDestination, matchCustomDestination, useGuestMapConfig } from '../../services/guestMapApi';
 import { useAuth } from '../../context/AuthContext';
 import { escortIntent, groundFloorEscortLookup, useRobotEscort } from '../../hooks/useRobotEscort';
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
@@ -176,6 +177,14 @@ const FloatingCinemaSubtitle = ({ fullText, isSpeaking, onClose, isEn = false })
 };
 
 export const RobotScreenPage = ({ onLogout = () => { } }) => {
+  const { config: guestMapConfig } = useGuestMapConfig();
+  const guestMap = useMemo(
+    () => buildDynamicMapData(guestMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
+    [guestMapConfig],
+  );
+  const routeDestination = (key, isEn) => guestMap.isCustom && guestMap.destinations[key]
+    ? localizeCustomDestination(guestMap.destinations[key], isEn)
+    : HOTEL_DESTINATIONS[key] && getLocalizedDestination(key, isEn);
   const { isRobot } = useAuth();
   const query = new URLSearchParams(window.location.search);
   const phoneCameraTest = query.get('test') === 'phone-camera';
@@ -640,6 +649,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isSpeaking: Boolean(isSpeaking || isSpeechPending || isSpeechActive),
   }) || {};
   stopListeningRef.current = stopListening;
+  const useLiveGuestTranscript = isPhoneLayout || isMobileLoudspeakerDevice();
   const startListening = useCallback((preferredLanguage, callbacks) => {
     if (batteryScreenRef.current) return;
     const talk = workflowTalkRef.current;
@@ -655,8 +665,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }
         callbacks?.onFinal?.(text);
       },
-    }, { autoDetectLanguage: true });
-  }, [listenForGuest]);
+    }, { autoDetectLanguage: !useLiveGuestTranscript });
+  }, [listenForGuest, useLiveGuestTranscript]);
 
   const isListeningRef = useRef(false);
   useEffect(() => {
@@ -676,7 +686,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Tự động khởi động lại SpeechRecognition với ngôn ngữ mới khi language thay đổi
   useEffect(() => {
-    if (!workflowTalkRef.current && isListening && currentState === 'RT-03') {
+    if ((!workflowTalkRef.current || useLiveGuestTranscript) && isListening && currentState === 'RT-03') {
       startListening(language, {
         onFinal: (finalText) => {
           if (finalText && finalText.trim().length > 0) {
@@ -870,9 +880,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       .catch((err) => console.warn('Could not fetch voice settings:', err));
   }, [updateVoiceSettings, updateSpeechRate]);
 
-  const escort = useRobotEscort(isRobot && !phoneCameraTest, sessionId, (message, en) => {
+  const escort = useRobotEscort(isRobot && !phoneCameraTest, sessionId, async (message, en, activity) => {
+    if (activity) recordConversationActivity(activity);
     setAiResponseText(message);
-    speak(message, en ? 'en-US' : 'vi-VN');
+    let played = false;
+    await speak(message, en ? 'en-US' : 'vi-VN', (error) => { played = !error; });
+    return played;
   });
   const escortInProgress = Boolean(escort.active);
 
@@ -2918,14 +2931,18 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const isAnsweringRoomForStatus = isWaitingRoomForStatusQueryRef.current || isRoomPickerOpenRef.current;
     const shouldBlockRouteGuidance = isStatusQueryPrompt || isAnsweringRoomForStatus;
 
-    const fastDestKey = shouldBlockRouteGuidance ? null : detectDestinationPoi(query, activeRoomNumber);
+    const fastDestKey = shouldBlockRouteGuidance ? null
+      : matchCustomDestination(query, guestMapConfig) || detectDestinationPoi(query, activeRoomNumber);
+    const fastDestination = routeDestination(fastDestKey, false);
     // Chờ backend phản hồi để mở RT-05 đồng thời với câu nói hướng dẫn (không hiện map rỗng im lặng)
     setCurrentState('RT-04');
 
     // Nhận diện nhanh ngôn ngữ câu hỏi (Bilingual VI/EN)
-    const isEnQuery = languageRef.current === 'English' || (!isWorkflowGuestTalking &&
-      /\b(where|what|when|how|who|why|which|is|are|the|room|hotel|breakfast|pool|gym|wifi|can|could|please|help|check|out|in|service)\b/i.test(query)
-    );
+    const guidanceIntent = escortIntent(query);
+    const isEnQuery = guidanceIntent.language
+      ? guidanceIntent.language === 'en'
+      : languageRef.current === 'English' || (!isWorkflowGuestTalking &&
+        /\b(where|what|when|how|who|why|which|is|are|the|room|hotel|breakfast|pool|gym|wifi|can|could|please|help|check|out|in|service)\b/i.test(query));
     const fillerPhrase = isEnQuery ? 'Please wait a moment.' : 'Dạ đợi em một tí nhé ạ.';
     const fillerLang = isEnQuery ? 'en-US' : 'vi-VN';
 
@@ -2943,10 +2960,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }, 1800);
     }
 
-    const canOfferEscort = isRobot && !phoneCameraTest && !shouldBlockRouteGuidance;
     const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
-    const guidanceIntent = escortIntent(query);
-    const restroomLookup = !shouldBlockRouteGuidance && escort.lookupRestroom(guidanceIntent, fastDestKey);
+    const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
+    const canOfferEscort = isRobot && !phoneCameraTest && !shouldBlockRouteGuidance
+      && (!patrolRunId || activeStep?.params?.escort_route_step_id !== null || escortInProgress);
+    const restroomLookup = canOfferEscort && escort.lookupRestroom(guidanceIntent, fastDestKey);
     const presentEscortResponse = (guidance, voiceLanguage) => {
       recordConversationActivity(guidance.activity || null);
       logLocalTurns([
@@ -2961,6 +2979,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setIsAutoQrModalOpen(false);
       setCurrentState('RT-02');
       setAiResponseText(guidance.message);
+      if (guidance.spoken) return;
       speak(guidance.message, voiceLanguage, () => {
         if (!guidance.listen) return;
         setTimeout(() => {
@@ -2972,7 +2991,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
 
     try {
-      const localEscortLookup = canOfferEscort && (restroomLookup || guidanceIntent.lookup);
+      const localEscortLookup = canOfferEscort && (restroomLookup
+        || (guidanceIntent.lookup && (guidanceIntent.requestsEscort || !guidanceIntent.lookup.destination)));
       let allowLocalEscort = true;
       if (localEscortLookup && !needsInputCheck && !awaitingTaxiConfirmation) {
         try {
@@ -2988,7 +3008,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
       if (allowLocalEscort && canOfferEscort && !awaitingTaxiConfirmation) {
         const guidance = await escort.consume(query, {
-          en: isEnQuery, hotelDestination: HOTEL_DESTINATIONS[fastDestKey], restroomLookup, signal: chatSignal, patrolRunId,
+          en: isEnQuery, hotelDestination: fastDestination, restroomLookup, signal: chatSignal, patrolRunId, communicateStepId,
+          escortSettings: activeStep?.params,
         });
         if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
         if (guidance) {
@@ -3023,10 +3044,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         return;
       }
 
-      const catalogKey = chatRes.destination_key || fastDestKey;
-      const restroomFromReply = !shouldBlockRouteGuidance && !awaitingTaxiConfirmation && !blocksVoiceWayfinding(chatRes)
+      const catalogKey = [chatRes.destination_key, fastDestKey].find((key) => routeDestination(key, false));
+      const catalogDestination = routeDestination(catalogKey, false);
+      const restroomFromReply = canOfferEscort && !awaitingTaxiConfirmation && !blocksVoiceWayfinding(chatRes)
         && (restroomLookup || (chatRes.destination_key && escort.lookupRestroom(guidanceIntent, catalogKey)));
-      if (restroomFromReply) {
+      if (restroomFromReply && !patrolRunId) {
         const english = chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
         const guidance = await escort.resolveWaypoint(restroomFromReply, { en: english, signal: chatSignal, patrolRunId });
         if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
@@ -3036,11 +3058,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }, english ? 'en-US' : 'vi-VN');
         return;
       }
-      if (canOfferEscort && !blocksVoiceWayfinding(chatRes) && HOTEL_DESTINATIONS[catalogKey]) {
-        const lookup = groundFloorEscortLookup(query, chatRes, getLocalizedDestination(catalogKey, false));
+      if (canOfferEscort && !awaitingTaxiConfirmation && !blocksVoiceWayfinding(chatRes) && catalogDestination) {
+        const lookup = groundFloorEscortLookup(guidanceIntent, chatRes, catalogDestination);
         if (lookup) {
-          const english = chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
-          const guidance = await escort.resolveWaypoint(lookup, { en: english, signal: chatSignal, fallbackToMap: true, patrolRunId });
+          const english = guidanceIntent.language ? isEnQuery
+            : chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
+          const guidance = await escort.resolveWaypoint(lookup, {
+            en: english, signal: chatSignal, fallbackToMap: true, patrolRunId, communicateStepId,
+          });
           if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
           if (guidance) {
             presentEscortResponse(guidance, english ? 'en-US' : 'vi-VN');
@@ -3396,18 +3421,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         // Nếu Backend đã xử lý hành động dịch vụ / tra cứu trạng thái / quảng cáo cơ sở vật chất -> Bỏ qua fastDestKey để không tự mở bản đồ
         const effectiveFastDest = (isServiceAction || (Boolean(chatRes.advertisement) && chatRes.action !== 'show_map')) ? null : fastDestKey;
-        const rawNavKey = chatRes.destination_key || effectiveFastDest || roomFallbackKey;
+        const replyDestKey = routeDestination(chatRes.destination_key, false) ? chatRes.destination_key : null;
+        const rawNavKey = replyDestKey || effectiveFastDest || roomFallbackKey;
         let navTargetKey = (isInvalidRoomReply || isStatusInquiry || isServiceAction) ? null : rawNavKey;
-        if (navTargetKey && navTargetKey.startsWith('room_')) {
+        if (navTargetKey && navTargetKey.startsWith('room_') && !(guestMap.isCustom && guestMap.destinations[navTargetKey])) {
           const rNum = navTargetKey.replace('room_', '');
           if (!isValidHotelRoom(rNum)) {
             navTargetKey = null;
           }
         }
-        if (navTargetKey && !HOTEL_DESTINATIONS[navTargetKey]) {
+        if (navTargetKey && !routeDestination(navTargetKey, false)) {
           navTargetKey = null;
         }
-        const isRouteGuidance = Boolean(navTargetKey && HOTEL_DESTINATIONS[navTargetKey]);
+        const isRouteGuidance = Boolean(navTargetKey);
 
         if (isRouteGuidance) {
           replyText = replyText
@@ -3465,7 +3491,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
         // NẾU LÀ YÊU CẦU CHỈ ĐƯỜNG ĐỊA ĐIỂM HỢP LỆ (RT-05):
         // Điều phối tuần tự đa chặng (Mỗi chặng 10 giây, xong rồi hiện QR) theo đúng yêu cầu nghiệp vụ
-        if (isRouteGuidance && navTargetKey && HOTEL_DESTINATIONS[navTargetKey]) {
+        if (isRouteGuidance) {
           clearRouteGuidanceTimers();
           isProcessingRef.current = false;
           setIsProcessing(false);
@@ -3475,7 +3501,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }
 
           const isEn = (langCode === 'en-US' || detectedLang === 'English');
-          const destObj = getLocalizedDestination(navTargetKey, isEn);
+          const destObj = routeDestination(navTargetKey, isEn);
           const cleanStep1 = (destObj.step1Text || '').replace(/^(?:Chặng 1|Step 1):\s*/i, '').replace(/[.]+$/, '').trim();
           const cleanStep2 = (destObj.step2Text || '').replace(/^(?:Chặng 2|Step 2):\s*/i, '').replace(/[.]+$/, '').trim();
 
@@ -4703,6 +4729,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         hasSpeechSupport={hasSupport}
         isAutoListen={isAutoListen}
         isListening={isListening}
+        isTranscribing={isTranscribing}
         isProcessing={isProcessing}
         isSpeaking={isSpeaking}
         isSpeechActive={isSpeechActive}
@@ -4717,12 +4744,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onResetToIdle={resetToIdle}
         onPrime={prime}
         onStartTalk={handleStartTalk}
-        onSubmitTalk={() => transcript?.trim() ? handleStopTalkAndProcess(transcript) : finishVoiceCapture()}
+        onSubmitTalk={finishVoiceCapture}
         onStopSpeaking={handleStopSpeaking}
         onToggleAutoListen={() => setIsAutoListen((value) => !value)}
         onToggleLanguage={toggleLanguage}
         speechError={speechError}
         transcript={transcript}
+        lastUserPrompt={lastUserPrompt}
         volumeLevel={volumeLevel}
         workflowDisplay={showWorkflowStep && isWorkflowRunning && activeWorkflow?.id !== 'wf-06-idle-promo' && ((activeStep?.type === 'SHOW' && !showGuestAdPlaylist) || activeStep?.type === 'MOVE' || activeStep?.type === 'LISTEN' || (activeStep?.type === 'COMMUNICATE' && !isWorkflowGuestTalking) || activeStep?.type === 'CREATE_REQUEST' || activeStep?.type === 'CHOICE' || activeStep?.type === 'RECOMMEND') ? (
           <KioskDisplayPreview
@@ -5424,7 +5452,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           ) : currentState === 'RT-05' ? (
             (() => {
               const isEnMap = language === 'English';
-              const localizedNavDest = getLocalizedDestination(navigationDestinationKey, isEnMap);
+              const localizedNavDest = routeDestination(navigationDestinationKey, isEnMap);
               return (
                 <div className="w-full flex justify-between items-center gap-8 animate-fadeIn">
                   {/* Left: 2D Floor Map with Google Maps style indoor wayfinding */}

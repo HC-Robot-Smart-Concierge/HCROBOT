@@ -321,22 +321,43 @@ class WorkflowRuntime:
             return latest[1].step_id
         return None
 
-    def escort_hold_id(self, run_id, map_id):
+    def escort_hold_id(self, run_id, map_id, communicate_step_id=None):
         item = self.running.get(run_id)
-        if (item and item.get('phase') == 'GUEST_HOLD' and item.get('map_id') == map_id
-                and not item['guest']['done'] and not item.get('cancel_requested')
-                and not item.get('guest_escort') and item['process'].poll() is None):
-            return item.get('escort_hold_id')
-        return None
+        if (not item or item.get('phase') != 'GUEST_HOLD' or item.get('map_id') != map_id
+                or item['guest']['done'] or item.get('cancel_requested')
+                or item.get('guest_escort') or item['process'].poll() is not None):
+            return None
+        guest_steps = (item.get('lanes') or {}).get('guest') or []
+        if communicate_step_id:
+            step = next((step for step in guest_steps if step.get('step_id') == communicate_step_id
+                         and step.get('type') == 'COMMUNICATE'), None)
+            if step is None:
+                return None
+            params = step.get('params') or {}
+            if 'escort_route_step_id' in params:
+                target = params['escort_route_step_id']
+                if not target or target != item.get('escort_route_step_id'):
+                    return None
+        elif any(step.get('type') == 'COMMUNICATE' and 'escort_route_step_id' in (step.get('params') or {})
+                 for step in guest_steps):
+            return None
+        return item.get('escort_hold_id')
 
-    def start_guest_escort(self, run_id, hold_id, map_id, escort_id, target, expires_at):
+    def start_guest_escort(self, run_id, hold_id, map_id, escort_id, target, expires_at, *, communicate_step_id=None):
         if existing := self.guest_escorts.get(escort_id):
             return existing['view']
-        if not hold_id or self.escort_hold_id(run_id, map_id) != hold_id:
+        if not hold_id or self.escort_hold_id(run_id, map_id, communicate_step_id) != hold_id:
             raise ValueError('Robot đã rời phiên trò chuyện hoặc đang bận dẫn đường.')
         item = self.running[run_id]
+        steps = (item.get('lanes') or {}).get('guest') or []
+        params = next((step.get('params') or {} for step in steps
+                       if step.get('step_id') == communicate_step_id), {})
+        arrival_wait = params.get('escort_arrival_wait_sec', 5)
+        if type(arrival_wait) is not int or not 0 <= arrival_wait <= 60:
+            arrival_wait = 5
         escort = {
-            'command': {'id': escort_id, 'hold_id': hold_id, 'target': target, 'cancel': False},
+            'command': {'id': escort_id, 'hold_id': hold_id, 'target': target, 'cancel': False,
+                        'arrival_wait_sec': arrival_wait},
             'view': {'id': escort_id, 'patrol_run_id': run_id, 'status': 'PENDING'},
             'expires_at': expires_at,
         }
@@ -355,13 +376,54 @@ class WorkflowRuntime:
                 self.refresh_control(item)
         return view
 
+    def guest_escort_arrival_spoken(self, escort_id):
+        escort = self.guest_escorts.get(escort_id)
+        if not escort or escort['view']['status'] != 'ARRIVED':
+            return
+        item = self.running.get(escort['view']['patrol_run_id'])
+        if not item or item.get('guest_escort') is not escort:
+            return
+        escort['command']['arrival_spoken'] = True
+        escort['view']['status'] = 'WAITING_RETURN'
+        self.refresh_control(item)
+
+    async def current_escort_navigation(self, run_id):
+        item = self.running.get(run_id)
+        if not item or item['process'].poll() is not None or item.get('cancel_requested'):
+            return None
+        escort = item.get('guest_escort')
+        if escort:
+            escort_id = escort['command']['id']
+            status = escort['view']['status']
+        elif run_id.startswith('GUIDE-'):
+            escort_id, status = run_id, 'RUNNING'
+        else:
+            return None
+        if status in TERMINAL:
+            return None
+
+        view = {'map_id': item['map_id'], 'status': status, 'navigation': None}
+        leg = {'RUNNING': 'outbound', 'RETURNING': 'returning'}.get(status)
+        if leg:
+            try:
+                path = item['control'].with_suffix('.navigation.json')
+                snapshot = json.loads(await asyncio.to_thread(path.read_text, encoding='utf-8'))
+                if (snapshot['escort_id'] == escort_id and snapshot['map_id'] == item['map_id']
+                        and snapshot['leg'] == leg and 0 <= time.time() - snapshot['at'] < 4):
+                    view['navigation'] = snapshot
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        return view
+
     def apply_escort_event(self, item, event):
         kind = event['type']
         if kind == 'GUEST_HOLD':
             item['escort_hold_id'] = event.get('escort_hold_id')
+            item['escort_route_step_id'] = event.get('escort_route_step_id')
         escort = item.get('guest_escort')
         if kind in {'GUEST_RESUME', 'EVENT_TRIGGERED', 'FAILED', 'CANCELLED', 'COMPLETED'}:
             item.pop('escort_hold_id', None)
+            item.pop('escort_route_step_id', None)
             item.pop('guest_escort', None)
             if escort and escort['view']['status'] not in TERMINAL:
                 escort['view']['status'] = 'CANCELLED' if kind == 'CANCELLED' else 'FAILED'
@@ -369,6 +431,8 @@ class WorkflowRuntime:
             view = escort['view']
             if kind == 'GUEST_ESCORT_STARTED' and not escort['command']['cancel']:
                 view['status'] = 'RUNNING'
+            elif kind == 'GUEST_ESCORT_ARRIVED':
+                view['status'] = 'ARRIVED'
             elif kind == 'GUEST_ESCORT_RETURNING':
                 view.update(status='RETURNING', escort_result=event['escort_result'])
             elif kind == 'GUEST_ESCORT_FINISHED':

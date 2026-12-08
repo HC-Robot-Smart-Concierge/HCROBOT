@@ -21,6 +21,7 @@ FACE_LEAVE_SEC = 10.0
 # Wait 5 minutes (300s) with no detected face before resuming vehicle movement.
 NO_FACE_LEAVE_SEC = 300.0
 ESCORT_ARRIVAL_SEC = 5.0
+ESCORT_ARRIVAL_SPEECH_TIMEOUT_SEC = 45.0
 
 
 class GuestHold(Exception):
@@ -48,6 +49,7 @@ class GuestHoldMixin:
         self.face_confirmed = self.face_reported = False
         self.last_control = {}
         self.escort_cancellable = None
+        self.escort_return_id = None
 
     def check_escort_cancel(self):
         command = self.last_control.get('guest_escort') or {}
@@ -184,13 +186,26 @@ class GuestHoldMixin:
             self._abandon_goal()
         finally:
             self.escort_cancellable = None
+        if result == 'COMPLETED' and 'arrival_wait_sec' in command:
+            self.emit('GUEST_ESCORT_ARRIVED', escort_id=escort_id)
+            speech_deadline = time.monotonic() + ESCORT_ARRIVAL_SPEECH_TIMEOUT_SEC
+            while time.monotonic() < speech_deadline:
+                self.spin_checked()
+                current = self.last_control.get('guest_escort') or {}
+                if current.get('id') == escort_id and current.get('arrival_spoken'):
+                    break
+            self.wait(command['arrival_wait_sec'])
         self.emit('GUEST_ESCORT_RETURNING', escort_id=escort_id, escort_result=result)
-        if result == 'COMPLETED':
+        if result == 'COMPLETED' and 'arrival_wait_sec' not in command:
             self.wait(ESCORT_ARRIVAL_SEC)
         # Re-enter via Nav2 so we never follow a straight segment from an off-route destination.
         target = route_step['params']
         self._wait_navigation_ready()
-        self._approach_route_entry(target, time.monotonic() + target.get('timeout_sec', 120))
+        self.escort_return_id = escort_id
+        try:
+            self._approach_route_entry(target, time.monotonic() + target.get('timeout_sec', 120))
+        finally:
+            self.escort_return_id = None
         self.emit('GUEST_ESCORT_FINISHED', escort_id=escort_id, escort_result=result)
         return 'Đã quay lại tuyến sau khi dẫn đường'
 
@@ -203,7 +218,8 @@ class GuestHoldMixin:
         limit = max(self.parallel.get('max_hold_sec', 600), int(NO_FACE_LEAVE_SEC))
         idle = max(self.parallel.get('no_interaction_sec', 300), int(NO_FACE_LEAVE_SEC))
         hold_id = uuid4().hex if route_step is not None else None
-        self.emit('GUEST_HOLD', cause, escort_hold_id=hold_id)
+        route_step_id = route_step['params'].get('source_route_step_id') if route_step else None
+        self.emit('GUEST_HOLD', cause, escort_hold_id=hold_id, escort_route_step_id=route_step_id)
         started = time.monotonic()
         first_deadline = time.time() + idle
         face_seen = self.last_face_at is not None and started - self.last_face_at <= FACE_MAX_GAP_SEC

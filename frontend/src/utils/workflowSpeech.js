@@ -5,6 +5,24 @@ export const workflowSpeechLanguage = (step, language) =>
 
 export const isGuestConversationStep = (step) => step?.type === 'GREET' || step?.type === 'COMMUNICATE';
 
+export const ESCORT_SPEECH_DEFAULTS = {
+  escort_departure_text: { vi: 'Mời quý khách đi theo em ạ.', en: 'Please follow me.' },
+  escort_arrival_text: { vi: 'Dạ, mình đã đến {destination} rồi ạ.', en: 'We have arrived at {destination}.' },
+  escort_goodbye_text: { vi: 'Em xin chào và chúc quý khách một ngày tốt lành ạ.', en: 'Goodbye, and have a great day.' },
+};
+
+export function escortSpeechDraft(params, key, language) {
+  const saved = params?.[`${key}_${language}`];
+  if (typeof saved === 'string') return saved;
+  const originalLanguage = englishLanguage(params?.language) ? 'en' : 'vi';
+  return originalLanguage === language && typeof params?.[key] === 'string' ? params[key] : '';
+}
+
+export function escortSpeech(params, key, language, destination) {
+  const text = escortSpeechDraft(params, key, language).trim() || ESCORT_SPEECH_DEFAULTS[key][language];
+  return text.replaceAll('{destination}', () => destination);
+}
+
 export const WORKFLOW_FACE_EXPRESSIONS = {
   HAPPY_SMILE: { mode: 'happy', label: 'Mỉm cười' },
   SAD: { mode: 'sad', label: 'Buồn' },

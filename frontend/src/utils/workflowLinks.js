@@ -3,7 +3,7 @@
  * the wires on the canvas, so the panel can never disagree with the drawing.
  */
 import { FLOW_END, isGuestWaitingAd } from './workflowFlow';
-import { END_NODE, connect, disconnect, explicitLinks, isOutputDisconnected, workflowToGraph } from './workflowGraph';
+import { END_NODE, ESCORT_HANDLE, canConnectEscort, connect, disconnect, explicitLinks, isOutputDisconnected, workflowToGraph } from './workflowGraph';
 import { laneMap, parallelOf, batteryIds } from './workflowLanes';
 import { displayStepTitle } from '../pages/admin/tabs/workflow/workflowConstants';
 
@@ -79,6 +79,14 @@ export function linkFields(workflow, stepId, language = 'VI') {
         { value: FLOW_END, label: endLabels[lane] || (vi ? 'Kết thúc' : 'End') },
         { value: LINK_NONE, label: vi ? 'Chưa nối' : 'Not connected' }],
     });
+    if (wf.execution_config.execution_mode === 'ROBOT') {
+      const routes = targets.filter((target) => canConnectEscort(wf, stepId, target.value));
+      fields.push({
+        key: ESCORT_HANDLE, label: vi ? 'Dẫn đường' : 'Escort guest',
+        value: routes.some(({ value }) => value === step.params.escort_route_step_id) ? step.params.escort_route_step_id : LINK_NONE,
+        options: [{ value: LINK_NONE, label: vi ? 'Chưa nối' : 'Not connected' }, ...routes],
+      });
+    }
   }
   return fields;
 }
@@ -91,7 +99,7 @@ export function setLink(workflow, stepId, key, value) {
     return entry ? disconnect(workflow, entry) : workflow;
   }
   const edge = { source: stepId, sourceHandle: key === 'next' ? 'ok' : key };
-  if (key === 'skip-feedback' && value === LINK_NONE) return disconnect(workflow, edge);
+  if ((key === 'skip-feedback' || key === ESCORT_HANDLE) && value === LINK_NONE) return disconnect(workflow, edge);
   if (value === LINK_UNWIRED) return disconnect(workflow, edge);
   // Not drawn as a wire: an ad that loops and a talk that ends simply have no wire to End.
   const lane = laneMap(explicitLinks(workflow))[stepId];

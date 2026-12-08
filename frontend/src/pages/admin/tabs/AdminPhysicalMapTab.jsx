@@ -22,6 +22,7 @@ import {
   listMapLayouts,
   deleteSavedMapFile,
   fetchMapLayoutImage,
+  fetchEscortNavigation,
   fetchRos2RuntimeStatus,
   startRos2Navigation,
   cancelWorkflowRun,
@@ -94,6 +95,7 @@ import { PhysicalMapItemsPanel } from './PhysicalMapItemsPanel';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
 import { useCurrentWorkflows, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
+import { currentConversationActivity } from '../../../utils/workflowLiveStatus';
 import {
   DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, rotateCanvasPoint, wheelZoomFactor, zoomViewAt,
 } from './physicalMapView';
@@ -234,9 +236,39 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const askDialog = useAppDialog();
   const { t, language } = useLanguage();
   const vi = language === 'VI';
-  const { data: currentWorkflows, error: currentWorkflowError, refresh: refreshCurrentWorkflows } = useCurrentWorkflows({ includeRoute: true });
+  const currentRunStatus = useCurrentWorkflows({ includeRoute: true });
+  const { data: currentWorkflows, error: currentWorkflowError, refresh: refreshCurrentWorkflows } = currentRunStatus;
   const runningRobot = currentWorkflows?.robot;
   const activeRoute = runningRobot?.route;
+  const runId = runningRobot?.run_id;
+  const [escort, setEscort] = useState(null);
+  useEffect(() => {
+    if (!runId) return undefined;
+    const controller = new AbortController();
+    let timer;
+    const refresh = async () => {
+      try {
+        const data = await fetchEscortNavigation(runId, controller.signal);
+        if (!controller.signal.aborted) setEscort({ runId, data });
+      } catch {
+        if (!controller.signal.aborted) setEscort(null);
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 1200);
+      }
+    };
+    refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [runId]);
+  const activeEscort = runId && escort?.runId === runId ? escort.data : null;
+  const runDetailStatus = activeEscort ? {
+    ...currentRunStatus,
+    data: { ...currentWorkflows, robot: { ...runningRobot,
+      conversation_activity: currentConversationActivity({ escortStatus: activeEscort.status }),
+    } },
+  } : currentRunStatus;
   const [stoppingRunId, setStoppingRunId] = useState(null);
   const canvasRef = useRef(null);
   const rosClientRef = useRef(null);
@@ -467,6 +499,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   };
   const followRunningMapOnOpen = useRef(true);
   const activeRouteOnMap = activeRoute?.map_id === mapConfig.mapId ? activeRoute : null;
+  const escortOnMap = activeEscort?.map_id === mapConfig.mapId ? activeEscort.navigation : null;
   // Zoom/keo map (lan chuot, keo vung trong / chuot phai, nut goc duoi phai). Doi map => ve "vua khung".
   const [mapView, setMapView] = useState(DEFAULT_VIEW);
   useEffect(() => {
@@ -1892,7 +1925,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
 
     // 5. Ve tia Laser RPLiDAR thoi gian thuc
-    const { x: rpx, y: rpy } = worldToCanvas(robotPose.x, robotPose.y, width, height);
+    const [robotX, robotY] = (!navigationMapReady && escortOnMap?.position) || [robotPose.x, robotPose.y];
+    const { x: rpx, y: rpy } = worldToCanvas(robotX, robotY, width, height);
+    const goalOnMap = !isNavigating && escortOnMap
+      ? { x: escortOnMap.target[0], y: escortOnMap.target[1] }
+      : selectedGoal;
     const effectiveYaw = robotPose.yaw + (invertHeading ? Math.PI : 0);
 
     const liveEndpointScan = navigationMapReady && (connectionMode !== 'pi5' || isLocalized) ? endpointScanRef.current : null;
@@ -1933,10 +1970,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         const { x: wpx, y: wpy } = worldToCanvas(ep.x, ep.y, width, height);
         const isSelected = selectedEndpoint?.id === ep.id;
         const isHovered = hoveredEndpointId === ep.id;
-        const isNavTarget =
-          isNavigating &&
-          (navigatingEndpointId === ep.id ||
-            (selectedGoal && Math.hypot(ep.x - selectedGoal.x, ep.y - selectedGoal.y) < 0.15));
+        const isNavTarget = (isNavigating && navigatingEndpointId === ep.id) ||
+          ((isNavigating || escortOnMap) && goalOnMap && Math.hypot(ep.x - goalOnMap.x, ep.y - goalOnMap.y) < 0.15);
         const tmpl = getEndpointTemplateInfo(ep.type);
         const epColor = (mapSchematic && SCHEMATIC_ANNOTATIONS[tmpl.type]?.color) || tmpl.color || ep.color || '#3B82F6';
 
@@ -2026,30 +2061,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       }
     }
 
-    if (isNavigating && navPath.length > 0) {
-      const startPt = worldToCanvas(robotPose.x, robotPose.y, width, height);
-      ctx.save();
-      ctx.setLineDash([7, 5]);
-      ctx.strokeStyle = '#22D3EE';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(startPt.x, startPt.y);
-      for (const [px, py] of navPath) {
-        const p = worldToCanvas(px, py, width, height);
-        ctx.lineTo(p.x, p.y);
-      }
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#22D3EE';
-      for (const [px, py] of navPath.slice(0, -1)) {
-        const p = worldToCanvas(px, py, width, height);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
     if (activeRouteOnMap?.points?.length) {
       const points = activeRouteOnMap.points.map((point) => worldToCanvas(point.x, point.y, width, height));
       const target = points[activeRouteOnMap.point_index];
@@ -2073,6 +2084,30 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
         ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    const plannedPath = isNavigating ? navPath : escortOnMap?.path;
+    if (plannedPath?.length) {
+      ctx.save();
+      ctx.setLineDash([7, 5]);
+      ctx.strokeStyle = '#22D3EE';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(rpx, rpy);
+      for (const [x, y] of plannedPath) {
+        const point = worldToCanvas(x, y, width, height);
+        ctx.lineTo(point.x, point.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#22D3EE';
+      for (const [x, y] of plannedPath.slice(0, -1)) {
+        const point = worldToCanvas(x, y, width, height);
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -2108,8 +2143,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
 
     // 8. Ve Diem Dich Den (Selected Goal)
-    if (selectedGoal) {
-      const { x: gpx, y: gpy } = worldToCanvas(selectedGoal.x, selectedGoal.y, width, height);
+    if (goalOnMap) {
+      const { x: gpx, y: gpy } = worldToCanvas(goalOnMap.x, goalOnMap.y, width, height);
 
       ctx.beginPath();
       ctx.arc(gpx, gpy, 12, 0, Math.PI * 2);
@@ -2125,7 +2160,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       ctx.fillStyle = '#EF4444';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`Mục tiêu (${selectedGoal.x.toFixed(2)}, ${selectedGoal.y.toFixed(2)})`, gpx, gpy - 16);
+      ctx.fillText(`Mục tiêu (${goalOnMap.x.toFixed(2)}, ${goalOnMap.y.toFixed(2)})`, gpx, gpy - 16);
     }
 
     // 9. Ve Robot HC-Robot
@@ -2316,6 +2351,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     invalidRoutePoints,
     invalidRouteLegs,
     activeRouteOnMap,
+    escortOnMap,
     routeEditingLocked,
     canvasSize,
     viewConfig,
@@ -3744,6 +3780,18 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 {activeRoute ? <p className="mt-0.5">Tuyến {activeRoute.name || runningRobot.step_title?.split(' · vòng ')[0] || 'đang chạy'}
                   {activeRoute.map_id !== mapConfig.mapId && ` · Bản đồ ${activeRoute.map_id}`}
                 </p> : runningRobot.step_title && <p className="mt-0.5">{runningRobot.step_title}</p>}
+                {activeEscort && (
+                  <p className="mt-0.5 font-semibold text-blue-800">
+                    {activeEscort.status === 'RETURNING'
+                      ? (vi ? 'Đang quay lại tuyến' : 'Returning to patrol')
+                      : activeEscort.status === 'CANCELLING'
+                        ? (vi ? 'Đang dừng dẫn khách' : 'Stopping guest guidance')
+                        : (vi ? 'Đang dẫn khách' : 'Guiding a guest')}
+                    {activeEscort.map_id !== mapConfig.mapId && ` · ${activeEscort.map_id}`}
+                    {activeEscort.map_id === mapConfig.mapId && activeEscort.status !== 'CANCELLING'
+                      && !escortOnMap?.path?.length && (vi ? ' · Đang chờ đường đi từ Nav2' : ' · Waiting for the Nav2 path')}
+                  </p>
+                )}
               </div>
               <button type="button" onClick={handleStopWorkflowRun}
                 disabled={runningRobot.status === 'CANCELLING' || stoppingRunId === runningRobot.run_id}
@@ -3862,6 +3910,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 editingLocked={routeEditingLocked}
                 lockMessage={routeLockMessage}
                 onRunStarted={refreshCurrentWorkflows}
+                currentRunStatus={runDetailStatus}
                 key={mapConfig.mapId}
                 mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
                 onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}

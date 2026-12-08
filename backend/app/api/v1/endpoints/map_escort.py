@@ -23,7 +23,7 @@ from app.services.workflow_runtime import workflow_runtime
 
 router = APIRouter(prefix="/escort")
 DESTINATION_TYPES = {"waypoint", "endpoint", "service", "room", "elevator"}
-GROUND_FLOOR_LABELS = {"ground", "ground floor", "ground level", "tang tret", "tret", "sanh tang 1"}
+GROUND_FLOOR_LABELS = {"ground", "ground floor", "ground level", "tang tret", "tret", "sanh tang 1", "tang 1", "lau 1", "floor 1"}
 RESTROOM_NAMES = {"nha ve sinh", "phong ve sinh", "nha ve sinh sanh", "nha ve sinh sanh chinh", "ve sinh",
                   "wc", "toilet", "to let", "toa let", "restroom", "rest room", "washroom", "lobby restroom"}
 RESTROOM_PREFIXES = ("nha ve sinh ", "phong ve sinh ", "wc ", "toilet ", "restroom ", "washroom ")
@@ -35,6 +35,7 @@ class EscortLookup(BaseModel):
     destination: str | None = Field(None, min_length=1, max_length=160)
     floor: int | None = Field(None, ge=-10, le=100)
     patrol_run_id: str | None = Field(None, min_length=1, max_length=80)
+    communicate_step_id: str | None = Field(None, min_length=1, max_length=120)
 
 
 class EscortConfirmation(BaseModel):
@@ -85,7 +86,9 @@ def matching_waypoints(points, destination, floor):
         return exact
     base_name = waypoint_base_name(destination)
     if floor is not None:
-        same_name = [point for point in candidates if waypoint_base_name(point.name) == base_name]
+        primary_name = waypoint_base_name(destination.split("(", 1)[0])
+        same_name = [point for point in candidates
+                     if primary_name and waypoint_base_name(point.name.split("(", 1)[0]) == primary_name]
         if same_name:
             return same_name
     if base_name in RESTROOM_NAMES:
@@ -124,13 +127,18 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
     map_id = await workflow_runtime.localized_map()
     if not map_id or not await workflow_runtime.can_execute(map_id):
         return {"status": "UNAVAILABLE"}
+    floor = payload.floor
+    if payload.patrol_run_id:
+        if floor is not None and floor not in {0, 1}:
+            return {"status": "NO_MATCH"}
+        floor = 0
     points = [p for p in await repo.list_waypoints(map_id) if guidance_point(p, map_id)]
     if payload.destination is None:
-        names = sorted({p.name for p in points})
+        names = sorted({p.name for p in points if matches_floor(waypoint_floor(p), floor)})
         return {"status": "DIRECTORY", "names": names[:10], "total": len(names)}
-    matches = matching_waypoints(points, payload.destination, payload.floor)
+    matches = matching_waypoints(points, payload.destination, floor)
     if len(matches) > 1:
-        if payload.floor is None and is_restroom_waypoint(payload.destination):
+        if is_restroom_waypoint(payload.destination):
             return {"status": "AMBIGUOUS", "names": sorted({point.name for point in matches})[:10]}
         return {"status": "AMBIGUOUS"}
     if not matches:
@@ -141,13 +149,14 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
         return {"status": "UNAVAILABLE"}
     hold_id = None
     if payload.patrol_run_id:
-        hold_id = workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id)
+        hold_id = workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id)
         if not hold_id:
             return {"status": "PATROL_UNAVAILABLE"}
     confirmation = create_access_token({
         "kind": "robot_escort", "kiosk": user.id, "map_id": map_id, "waypoint": point.id,
         "snapshot": snapshot, "run_id": f"GUIDE-{uuid.uuid4().hex}", "confirm_until": time.time() + 45,
         "patrol_run_id": payload.patrol_run_id, "hold_id": hold_id,
+        "communicate_step_id": payload.communicate_step_id,
     }, expires_delta=timedelta(minutes=15))
     return {"status": "CONFIRM", "name": point.name, "confirmation": confirmation}
 
@@ -184,7 +193,8 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
     if patrol_run_id:
         try:
             return workflow_runtime.start_guest_escort(
-                patrol_run_id, claim.get("hold_id"), map_id, run_id, params, claim["exp"])
+                patrol_run_id, claim.get("hold_id"), map_id, run_id, params, claim["exp"],
+                communicate_step_id=claim.get("communicate_step_id"))
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
     workflow = SimpleNamespace(
@@ -206,6 +216,14 @@ async def escort_status(payload: EscortConfirmation, user=Depends(kiosk_user)):
     if not run:
         raise HTTPException(404, "Chưa có lượt dẫn đường.")
     return run
+
+
+@router.post("/arrival-spoken")
+async def escort_arrival_spoken(payload: EscortConfirmation, user=Depends(kiosk_user)):
+    claim = escort_claim(payload, user)
+    if claim.get("patrol_run_id"):
+        workflow_runtime.guest_escort_arrival_spoken(claim["run_id"])
+    return {"ok": True}
 
 
 @router.post("/cancel")

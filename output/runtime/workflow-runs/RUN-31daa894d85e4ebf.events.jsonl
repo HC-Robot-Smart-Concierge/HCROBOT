@@ -1,3 +1,0 @@
-{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 0, "round_index": 0, "at": 1796280995.520025}
-{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 140, "round_index": 0, "at": 1796280997.9946644}
-{"type": "FAILED", "message": "Pi hoặc LiDAR không sẵn sàng.", "step_index": 140, "round_index": 0, "at": 1796281064.5374174}

@@ -143,6 +143,7 @@ export const MobileRobotScreen = ({
   hasSpeechSupport = true,
   isAutoListen = false,
   isListening = false,
+  isTranscribing = false,
   isProcessing = false,
   isSpeaking = false,
   isSpeechActive = false,
@@ -160,6 +161,7 @@ export const MobileRobotScreen = ({
   onToggleLanguage,
   speechError,
   transcript = '',
+  lastUserPrompt = '',
   volumeLevel = 0,
   workflowDisplay = null,
   workflowTrigger,
@@ -203,6 +205,8 @@ export const MobileRobotScreen = ({
     }
   }, [currentState]);
   const isBusy = isProcessing || currentState === 'RT-04';
+  const showVoiceInput = !isBusy && !isSpeaking && !isSpeechActive
+    && (currentState === 'RT-03' || isListening || isTranscribing);
 
   const handleDismissMap = () => {
     setIsMapManualOpen(false);
@@ -887,11 +891,7 @@ export const MobileRobotScreen = ({
                 // Không dập tắt giọng đọc robot khi chạm vào khoảng trống màn hình
                 return;
               }
-              if (isListening && transcript && onSubmitTalk) {
-                onSubmitTalk();
-                return;
-              }
-              if (!isSpeaking && !isSpeechActive && !isBusy && onStartTalk) {
+              if (!isListening && !isTranscribing && !isBusy && onStartTalk) {
                 if (onPrime) onPrime();
                 onStartTalk();
               }
@@ -910,7 +910,7 @@ export const MobileRobotScreen = ({
               </div>
 
               {/* 1. Khi đang nói hoặc có phụ đề trả lời: Subtitle điện ảnh nổi tinh tế (Tích hợp nút mic bên phải) */}
-              {displayText ? (
+              {displayText && !showVoiceInput ? (
                 <MobileCinemaSubtitle
                   fullText={displayText}
                   isSpeaking={isSpeaking}
@@ -920,37 +920,28 @@ export const MobileRobotScreen = ({
                   onPrime={onPrime}
                   isEn={isEn}
                 />
-              ) : currentState === 'RT-03' || isListening ? (
+              ) : showVoiceInput ? (
                 /* 2. Khi đang nghe: Dock âm thanh sóng AudioWave tinh giản tối đa từ ngữ */
                 <div className="mt-2.5 flex flex-col items-center gap-1.5 animate-fadeIn">
                   <div
-                    onClick={(e) => {
-                      if (transcript && onSubmitTalk) {
-                        e.stopPropagation();
-                        onSubmitTalk();
-                      } else if (onStartTalk) {
-                        e.stopPropagation();
-                        onStartTalk();
-                      }
-                    }}
-                    className="px-4 py-2 bg-stone-900/90 hover:bg-stone-850 backdrop-blur-xl border border-stone-700/80 rounded-2xl shadow-xl flex items-center justify-between gap-3 text-stone-100 w-auto min-w-[220px] max-w-md cursor-pointer active:scale-[0.99] transition-all touch-manipulation"
-                    title={transcript ? (isEn ? 'Tap to send immediately' : 'Chạm để gửi ngay') : (isEn ? 'Tap to restart mic' : 'Chạm để kích hoạt lại Micro')}
+                    className="px-4 py-2 bg-stone-900/90 backdrop-blur-xl border border-stone-700/80 rounded-2xl shadow-xl flex items-center justify-between gap-3 text-stone-100 w-auto min-w-[220px] max-w-full sm:max-w-md"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <AudioWave isActive={isListening || currentState === "RT-03"} volumeLevel={volumeLevel} />
-                      <span className="text-xs sm:text-[13px] font-semibold text-stone-100 line-clamp-2 select-text leading-snug">
-                        {transcript ? `"${transcript}"` : (isEn ? 'Listening...' : 'Đang lắng nghe...')}
+                      <AudioWave isActive={isListening && !isTranscribing} volumeLevel={volumeLevel} />
+                      <span aria-live="polite" className="text-xs sm:text-[13px] font-semibold text-stone-100 break-words line-clamp-2 select-text leading-snug">
+                        {transcript.trim() ? `"${transcript.trim()}"` : (isEn ? 'Listening…' : 'Đang lắng nghe…')}
                       </span>
                     </div>
 
-                    {(transcript || isSpeechActive) && onSubmitTalk && (
+                    {onSubmitTalk && (
                       <button
                         type="button"
+                        disabled={isTranscribing || (!isListening && !transcript.trim())}
                         onClick={(e) => {
                           e.stopPropagation();
                           onSubmitTalk();
                         }}
-                        className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 shrink-0 flex items-center gap-1 cursor-pointer ml-1"
+                        className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 shrink-0 flex items-center gap-1 cursor-pointer disabled:cursor-default disabled:opacity-50 ml-1"
                         title={isEn ? 'Send question' : 'Gửi câu hỏi'}
                       >
                         <span>{isEn ? 'Send' : 'Gửi'}</span>
@@ -960,9 +951,12 @@ export const MobileRobotScreen = ({
                 </div>
               ) : isBusy ? (
                 /* 3. Khi đang suy nghĩ / xử lý: Dock xám tối giản từ ngữ */
-                <div className="mt-2.5 flex items-center gap-2 px-3.5 py-1.5 bg-stone-900/90 backdrop-blur-xl border border-stone-700/80 rounded-full shadow-lg text-stone-200 text-xs font-medium animate-fadeIn">
-                  <span className="w-2 h-2 rounded-full bg-stone-300 animate-ping" />
-                  <span>{isEn ? 'Processing...' : 'Đang xử lý...'}</span>
+                <div role="status" className="mt-2.5 flex max-w-full flex-col items-center gap-1 px-3.5 py-1.5 bg-stone-900/90 backdrop-blur-xl border border-stone-700/80 rounded-2xl shadow-lg text-stone-200 text-xs font-medium animate-fadeIn">
+                  {lastUserPrompt && <p className="line-clamp-2 select-text break-words text-center font-semibold text-stone-100">{lastUserPrompt}</p>}
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-stone-300 animate-ping" />
+                    <span>{isEn ? 'Processing...' : 'Đang xử lý...'}</span>
+                  </div>
                 </div>
               ) : (
                 /* 4. Trạng thái chờ: Nút chạm nói */

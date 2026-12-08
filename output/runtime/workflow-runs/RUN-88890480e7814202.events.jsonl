@@ -1,5 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796543849.2464945}
-{"type": "STEP_STARTED", "message": "Tuan traa · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796543849.2718194}
-{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796543849.2787943}
-{"type": "GUEST_HOLD", "message": "Khách chạm màn hình", "step_index": 0, "round_index": 0, "at": 1796543878.3532279, "escort_hold_id": "4ecec153b46344a79f74f4fbf350bd6d"}
-{"type": "FAILED", "message": "Quá hạn tín hiệu duy trì lượt chạy (lease): backend chưa gia hạn kịp.", "step_index": 0, "round_index": 0, "at": 1796543880.4049578}

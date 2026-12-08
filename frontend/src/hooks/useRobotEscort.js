@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { quickTranslateText } from '../services/aiApi';
 import { getStoredToken } from '../services/authApi';
 import { foldText } from '../utils/workflowFlow';
+import { ESCORT_SPEECH_DEFAULTS, escortSpeech, escortSpeechDraft } from '../utils/workflowSpeech';
 
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'SKIPPED']);
 const CONFIRM = /^(?:da )?(?:co|vang|dong y|xac nhan|bat dau dan duong|dan toi di|dan di|yes|confirm|please do)$/;
@@ -17,6 +19,17 @@ export function restroomEscortLookup(lookup, destinationKey) {
   }
   if (/^restroom(?:_|$)/.test(destinationKey || '')) return { destination: 'nha ve sinh' };
   return null;
+}
+
+export function spokenEscortDestination(name, english) {
+  if (!english) return name;
+  const words = foldText(name).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!RESTROOM_NAME.test(words)) return name;
+  if (/\b(?:nu|women s|ladies)\b/.test(words)) return "the women's restroom";
+  if (/\b(?:nam|men s|gents)\b/.test(words)) return "the men's restroom";
+  if (/\b(?:sanh chinh|main lobby)\b/.test(words)) return 'the main lobby restroom';
+  if (/\b(?:sanh|lobby)\b/.test(words)) return 'the lobby restroom';
+  return 'the restroom';
 }
 
 function waypointLookup(text) {
@@ -41,13 +54,15 @@ export function escortIntent(text) {
     /\bdan duong (?:cho )?(?:toi minh|toi|minh|em|anh|chi)(?= (?:den|toi|ra|vao|len|xuong) )/,
     'dan duong',
   );
-  const command = phrase.match(/^(?:(?:robot|rora)(?: oi)? |lam on |please |(?:ban|em) (?:co the )?)*(?:(?:hay )?(?:dan|dua) (?:(?:duong )?(?:cho )?)?(?:toi minh|toi|minh|em|anh|chi)|dan duong|(?:hay )?(?:dan|dua)(?= (?:den|toi|ra|vao|len|xuong) )|(?:can you |could you )?(?:take|lead|guide) me) (?:(den|toi|ra|vao|len|xuong|to|up to|down to) )?(.+?)(?: (?:giup (?:toi|minh|em)|voi|nhe|please|duoc khong))*$/);
+  const command = phrase.match(/^(?:(?:robot|rora)(?: oi)? |lam on |please |(?:ban|em) (?:co the )?)*(?:(?:hay )?(?:dan|dua) (?:(?:duong )?(?:cho )?)?(?:toi minh|toi|minh|em|anh|chi)|dan duong|(?:hay )?(?:dan|dua)(?= (?:den|toi|ra|vao|len|xuong) )|(?<english>(?:can you |could you )?(?:take|lead|guide) me)) (?:(?<direction>den|toi|ra|vao|len|xuong|to|up to|down to) )?(?<destination>.+?)(?: (?:giup (?:toi|minh|em)|voi|nhe|please|duoc khong))*$/);
   if (command) {
-    const lookup = waypointLookup(command[2]);
-    if (/^(?:len|xuong|up to|down to)$/.test(command[1] || '')) {
-      return { words, lookup: restroomEscortLookup(lookup) || undefined };
+    const { english, direction, destination } = command.groups;
+    const lookup = waypointLookup(destination);
+    const language = english ? 'en' : 'vi';
+    if (/^(?:len|xuong|up to|down to)$/.test(direction || '')) {
+      return { words, lookup: restroomEscortLookup(lookup) || undefined, requestsEscort: true, language };
     }
-    return { words, lookup };
+    return { words, lookup, requestsEscort: true, language };
   }
 
   const vietnameseLocation = phrase.match(/^(?:(?:robot|rora|cho toi hoi|cho minh hoi|lam on) )*(.+?) o dau(?: (?:vay|nhe))*$/);
@@ -68,17 +83,19 @@ export function escortIntent(text) {
     if (!NON_ESCORT_PREFIX.test(prefix)) {
       const destination = foldText(travel[2]).replace(/(?: (?:giup (?:toi|minh|em)|voi|nhe|duoc khong))+$/, '');
       const lookup = waypointLookup(destination);
-      // A heard movement verb is an escort request even if the pronoun was misheard.
-      if (/\b(?:dan|dua)\b/.test(prefix)) return { words, lookup };
+      // Keep escort commands whose pronoun was misheard without matching requests for directions.
+      if (/^(?:(?:robot|rora)(?: oi)? |lam on |hay |(?:ban|em) (?:co the )?)*(?:dan|dua)(?: |$)/.test(prefix)) {
+        return { words, lookup, requestsEscort: true, language: 'vi' };
+      }
       return { words, lookup, locationQuestion: true };
     }
   }
   return { words };
 }
 
-export function groundFloorEscortLookup(text, response, destination) {
+export function groundFloorEscortLookup({ words, requestsEscort }, response, destination) {
+  if (!requestsEscort) return null;
   if (response?.action !== 'show_map' || !destination?.name || destination.isDifferentFloor !== false) return null;
-  const { words } = escortIntent(text);
   if (/\b(?:len|xuong|upstairs|downstairs|up to|down to|(?:tang|lau|floor) (?:[2-9]|\d{2,})|xem (?:ban do|so do)|show (?:me )?(?:the )?map|qr)\b/.test(words)) return null;
   return { destination: destination.name, floor: 0 };
 }
@@ -92,6 +109,29 @@ export function escortReplyIntent(words, { pending = false, active = false } = {
 }
 
 const guidanceAnswer = (en, vi, english, listen = false, activity) => ({ message: en ? english : vi, listen, activity });
+
+export async function prepareEscortSpeech(settings, language, destination) {
+  const keys = Object.keys(ESCORT_SPEECH_DEFAULTS);
+  const timeout = language === 'en' ? AbortSignal.timeout(3000) : undefined;
+  const lines = await Promise.all(keys.map(async (key) => {
+    if (language === 'vi') return [key, escortSpeech(settings, key, 'vi', destination)];
+    const vietnamese = escortSpeechDraft(settings, key, 'vi').trim();
+    const legacy = typeof settings?.[`${key}_vi`] === 'string' ? null : settings;
+    const fallback = escortSpeech(legacy, key, 'en', destination);
+    if (!vietnamese) return [key, fallback];
+    const result = await quickTranslateText({
+      text: vietnamese, sourceLang: 'vi', targetLang: 'en', withAudio: false, signal: timeout,
+    });
+    const translated = result.translated_text?.trim();
+    const placeholder = /\{\s*destination\s*\}/gi;
+    if (result.error || (!result.needs_translation && result.source_lang !== 'en') || !translated
+        || (vietnamese.includes('{destination}') && !translated.match(placeholder))) {
+      return [key, fallback];
+    }
+    return [key, translated.replace(placeholder, () => destination)];
+  }));
+  return Object.fromEntries(lines);
+}
 
 function escortRunStatus(run) {
   return !run.patrol_run_id && run.status === 'RUNNING' && !run.events?.some((event) => event.type === 'STEP_STARTED')
@@ -128,6 +168,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     const controller = new AbortController();
     let timer;
     let lastStatus;
+    let arrivalSpoken = false;
     const check = async () => {
       try {
         const run = await request('status', { confirmation: active.confirmation }, controller.signal);
@@ -135,20 +176,31 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
         const status = escortRunStatus(run);
         setActiveStatus(status);
         if (status !== lastStatus) {
+          const previousStatus = lastStatus;
+          lastStatus = status;
           const en = active.en;
+          const language = en ? 'en' : 'vi';
           const announcement = status === 'RETURNING' ? run.escort_result : status;
+          const arrival = active.lines?.escort_arrival_text ?? escortSpeech(null, 'escort_arrival_text', language, active.name);
+          if (status === 'ARRIVED') {
+            const goodbye = active.lines?.escort_goodbye_text ?? escortSpeech(null, 'escort_goodbye_text', language, active.name);
+            arrivalSpoken = await statusSpeech.current(`${arrival} ${goodbye}`, en);
+          }
           const message = {
-            RUNNING: en ? 'Please follow me.' : 'Mời quý khách đi theo em ạ.',
-            COMPLETED: en ? `We have arrived at ${active.name}.` : `Dạ, mình đã đến ${active.name} rồi ạ.`,
+            RUNNING: active.patrolRunId ? null : escortSpeech(null, 'escort_departure_text', language, active.name),
+            COMPLETED: arrival,
             CANCELLED: en ? 'Guidance has stopped.' : 'Dạ, em đã dừng dẫn đường.',
             FAILED: run.escort_result
               ? (en ? 'I could not return to the patrol route.' : 'Dạ, em chưa thể quay lại tuyến tuần tra ạ.')
               : (en ? 'I could not reach the destination.' : 'Dạ, em chưa thể đến điểm đó ạ.'),
           }[announcement];
-          if (message && !(lastStatus === 'RETURNING' && status === run.escort_result)) {
+          const announcedArrival = ['ARRIVED', 'WAITING_RETURN'].includes(previousStatus) && announcement === 'COMPLETED';
+          if (message && !announcedArrival && !(previousStatus === 'RETURNING' && status === run.escort_result)) {
             statusSpeech.current(message, en);
           }
-          lastStatus = status;
+        }
+        if (status === 'ARRIVED' && arrivalSpoken && !controller.signal.aborted) {
+          await request('arrival-spoken', { confirmation: active.confirmation }, controller.signal);
         }
         if (TERMINAL.has(run.status)) {
           setActive(null);
@@ -174,7 +226,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     await request('cancel', { confirmation: active.confirmation });
   };
 
-  const resolveWaypoint = async (destination, { en, signal, fallbackToMap = false, patrolRunId }) => {
+  const resolveWaypoint = async (destination, { en, signal, fallbackToMap = false, patrolRunId, communicateStepId }) => {
     if (!enabled || !destination) return null;
     const answer = (vi, english, listen, activity) => guidanceAnswer(en, vi, english, listen, activity);
     if (activeStatus === 'RETURNING' && active) {
@@ -183,7 +235,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     if (active) return answer('Dạ, em đang dẫn đường. Quý khách đợi xong hoặc nói “dừng dẫn đường” ạ.', 'Guidance is in progress. Please wait or say “stop guiding”.');
     let result;
     try {
-      result = await request('resolve', { ...destination, patrol_run_id: patrolRunId }, signal);
+      result = await request('resolve', { ...destination, patrol_run_id: patrolRunId, communicate_step_id: communicateStepId }, signal);
     } catch {
       if (fallbackToMap || signal.aborted) return null;
       return answer('Dạ, em chưa kiểm tra được bản đồ đang dùng. Quý khách thử lại ạ.',
@@ -192,9 +244,10 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     if (signal.aborted) return null;
     if (result.status === 'CONFIRM') {
       restroomChoices.current = null;
-      pending.current = { confirmation: result.confirmation, name: result.name, sessionId, en };
+      const name = spokenEscortDestination(result.name, en);
+      pending.current = { confirmation: result.confirmation, name, sessionId, en, communicateStepId };
       return answer(`Quý khách muốn em dẫn tới ${result.name} phải không ạ? Hãy nói “xác nhận” hoặc “hủy”.`,
-        `Would you like me to take you to ${result.name}? Say “confirm” or “cancel”.`, true, 'GUIDANCE_CONFIRMATION');
+        `Would you like me to take you to ${name}? Say “confirm” or “cancel”.`, true, 'GUIDANCE_CONFIRMATION');
     }
     if (result.status === 'DIRECTORY') {
       if (!result.names.length) return answer('Tầng này chưa có điểm dẫn đường đã lưu.', 'There are no saved guidance destinations on this floor.');
@@ -223,12 +276,13 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
       : answer('Dạ, em chưa có điểm dẫn đường tới nơi đó trên bản đồ tầng này ạ.', 'There is no saved guidance waypoint for that destination on this floor.');
   };
 
-  const consume = async (text, { en, hotelDestination, restroomLookup, signal, patrolRunId }) => {
+  const consume = async (text, { en, hotelDestination, restroomLookup, signal, patrolRunId, communicateStepId, escortSettings }) => {
     if (!enabled) return null;
-    const { words, lookup, locationQuestion } = escortIntent(text);
-    const current = pending.current?.sessionId === sessionId ? pending.current : null;
+    const { words, lookup, requestsEscort } = escortIntent(text);
+    const current = pending.current?.sessionId === sessionId && pending.current?.communicateStepId === communicateStepId
+      ? pending.current : null;
     const reply = escortReplyIntent(words, { pending: Boolean(current), active: Boolean(active) });
-    const answer = (vi, english, listen) => guidanceAnswer(en, vi, english, listen);
+    const answer = (vi, english, listen) => guidanceAnswer(current?.en ?? active?.en ?? en, vi, english, listen);
     if (reply === 'cancel') {
       pending.current = null;
       if (active) {
@@ -246,10 +300,20 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     }
     if (reply === 'confirm') {
       try {
-        const run = await request('start', { confirmation: current.confirmation });
+        let lines;
+        if (patrolRunId) {
+          lines = await prepareEscortSpeech(escortSettings, current.en ? 'en' : 'vi', current.name);
+          if (signal?.aborted || pending.current !== current) return null;
+          const spoken = await statusSpeech.current(lines.escort_departure_text, current.en, 'GUIDANCE_PENDING');
+          if (signal?.aborted || pending.current !== current) return null;
+          if (!spoken) return answer('Dạ, em chưa phát được lời mời. Quý khách vui lòng xác nhận lại ạ.',
+            'I could not play the invitation. Please confirm again.', true);
+        }
+        const run = await request('start', { confirmation: current.confirmation }, signal);
         pending.current = null;
         setActiveStatus(escortRunStatus(run));
-        setActive(current);
+        setActive({ ...current, patrolRunId, lines });
+        if (lines) return { message: lines.escort_departure_text, spoken: true };
         return answer('Dạ, em đã nhận yêu cầu. Quý khách chờ em sẵn sàng nhé.', 'I received your request. Please wait while I get ready.');
       } catch (error) {
         return answer(`Dạ, em chưa dẫn được ạ. ${error.message}`, 'I could not start guidance. Please ask again.');
@@ -257,25 +321,30 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     }
 
     discardPending();
-    if (restroomLookup) return resolveWaypoint(restroomLookup, { en, signal, patrolRunId });
-    if (!lookup || (lookup.destination && lookup.floor == null && hotelDestination?.isDifferentFloor)) return null;
+    if (patrolRunId && (hotelDestination?.isDifferentFloor || (lookup?.floor != null && ![0, 1].includes(lookup.floor)))) return null;
+    const fallbackToMap = Boolean(hotelDestination);
+    if (restroomLookup) return resolveWaypoint(
+      patrolRunId ? { ...restroomLookup, floor: 0 } : restroomLookup,
+      { en, signal, patrolRunId, communicateStepId, fallbackToMap },
+    );
+    if (!lookup) return null;
+    if (lookup.destination && (!requestsEscort || (lookup.floor == null && hotelDestination?.isDifferentFloor))) return null;
     const hotelFloor = hotelDestination?.floorLevel?.match(/\d+/)?.[0];
-    const destination = lookup.destination && lookup.floor == null && hotelFloor
-      ? { ...lookup, floor: Number(hotelFloor) }
-      : lookup;
-    return resolveWaypoint(destination, { en, signal, patrolRunId, fallbackToMap: locationQuestion || hotelDestination?.isDifferentFloor });
+    const floor = lookup.floor ?? (patrolRunId || hotelDestination?.isDifferentFloor === false
+      ? 0 : hotelFloor ? Number(hotelFloor) : undefined);
+    return resolveWaypoint({ ...lookup, floor }, { en, signal, patrolRunId, communicateStepId, fallbackToMap });
   };
 
   const lookupRestroom = (intent, destinationKey) => {
     const options = restroomChoices.current;
-    if (options?.sessionId === sessionId) {
+    if (options?.sessionId === sessionId && !intent.locationQuestion) {
       const choice = options.names
         .map((name) => ({ name, words: foldText(name).replace(/[^a-z0-9]+/g, ' ').trim() }))
         .filter(({ words }) => words && ` ${intent.words} `.includes(` ${words} `))
         .sort((a, b) => b.words.length - a.words.length);
       if (choice[0] && choice[0].words.length !== choice[1]?.words.length) return { destination: choice[0].name };
     }
-    return restroomEscortLookup(intent.lookup, destinationKey);
+    return intent.requestsEscort ? restroomEscortLookup(intent.lookup, destinationKey) : null;
   };
 
   const discardPending = () => {

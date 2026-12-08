@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useReducer, useRef } from 'react';
 import { executionConfig } from '../../../../utils/workflowExecution';
 import { removeStep as removeGraphStep, syncWorkflowExecutionMode } from '../../../../utils/workflowGraph';
 
@@ -21,28 +21,57 @@ const newRouteWorkflow = () => ({
   ],
 });
 
-/** Editor actions of the workflow tab (moved out of AdminWorkflowTab, same behavior). */
-export function useWorkflowEditing(setEditingWorkflow, setIsEditorOpen) {
-  const open = useCallback((workflow) => { setEditingWorkflow(syncWorkflowExecutionMode(workflow)); setIsEditorOpen(true); }, [setEditingWorkflow, setIsEditorOpen]);
+const HISTORY_LIMIT = 50;
+const EMPTY_EDITOR = { workflow: null, history: [], group: null };
+
+export function workflowEditorReducer(state, action) {
+  if (action.type === 'open') return { ...EMPTY_EDITOR, workflow: syncWorkflowExecutionMode(action.workflow) };
+  if (action.type === 'close') return EMPTY_EDITOR;
+  if (action.type === 'undo') {
+    if (!state.history.length) return state;
+    return { workflow: state.history.at(-1), history: state.history.slice(0, -1), group: null };
+  }
+  if (action.type !== 'edit' || !state.workflow) return state;
+  const workflow = action.update(state.workflow);
+  if (JSON.stringify(workflow) === JSON.stringify(state.workflow)) return state;
+  const history = action.group === state.group ? state.history : [...state.history.slice(1 - HISTORY_LIMIT), state.workflow];
+  return { workflow, history, group: action.group };
+}
+
+export function useWorkflowEditing() {
+  const [state, dispatch] = useReducer(workflowEditorReducer, EMPTY_EDITOR);
+  const editGroup = useRef(null);
+  const edit = useCallback((update) => {
+    // One control can update several params in one event. Undo them together.
+    if (!editGroup.current) {
+      editGroup.current = {};
+      queueMicrotask(() => { editGroup.current = null; });
+    }
+    dispatch({ type: 'edit', update, group: editGroup.current });
+  }, []);
+  const open = useCallback((workflow) => dispatch({ type: 'open', workflow }), []);
+  const close = useCallback(() => dispatch({ type: 'close' }), []);
+  const undo = useCallback(() => dispatch({ type: 'undo' }), []);
   const openCreate = useCallback(() => open(newWorkflow()), [open]);
-  const openEdit = useCallback((wf) => open(JSON.parse(JSON.stringify(wf))), [open]);
-
   const openRouteWorkflow = useCallback(() => open(newRouteWorkflow()), [open]);
+  const replaceWorkflow = useCallback((next) => edit(() => syncWorkflowExecutionMode(next)), [edit]);
 
-  const replaceWorkflow = useCallback((next) => setEditingWorkflow(syncWorkflowExecutionMode(next)), [setEditingWorkflow]);
+  const removeStep = useCallback((index) => edit((prev) => {
+    const step = prev.steps[index];
+    return step ? syncWorkflowExecutionMode(removeGraphStep(prev, step.step_id)) : prev;
+  }), [edit]);
 
-  // Removing a step also clears every link that pointed at it (canvas links are explicit).
-  const removeStep = useCallback((index) => setEditingWorkflow((prev) =>
-    syncWorkflowExecutionMode(removeGraphStep(prev, prev.steps[index]?.step_id))), [setEditingWorkflow]);
-
-  // Functional update: one edit may change several params in a row (e.g. picking a MOVE target)
-  const changeStepParam = useCallback((stepIndex, paramKey, val) => setEditingWorkflow((prev) => {
+  const changeStepParam = useCallback((stepIndex, paramKey, val) => edit((prev) => {
+    if (!prev.steps[stepIndex]) return prev;
     const steps = [...prev.steps];
     steps[stepIndex] = { ...steps[stepIndex], params: { ...(steps[stepIndex].params || {}), [paramKey]: val } };
     return syncWorkflowExecutionMode({ ...prev, steps });
-  }), [setEditingWorkflow]);
+  }), [edit]);
 
-  const changeMeta = useCallback((key, val) => setEditingWorkflow((prev) => ({ ...prev, [key]: val })), [setEditingWorkflow]);
+  const changeMeta = useCallback((key, val) => edit((prev) => ({ ...prev, [key]: val })), [edit]);
 
-  return { openCreate, openEdit, openRouteWorkflow, replaceWorkflow, removeStep, changeStepParam, changeMeta };
+  return {
+    workflow: state.workflow, canUndo: state.history.length > 0, undo, close,
+    openCreate, openEdit: open, openRouteWorkflow, replaceWorkflow, removeStep, changeStepParam, changeMeta,
+  };
 }

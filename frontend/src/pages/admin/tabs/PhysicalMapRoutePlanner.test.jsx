@@ -121,7 +121,9 @@ describe('Workflow route setup on a physical map', () => {
     expect(nonRouteHtml).not.toContain('Workflow cần ít nhất một bước di chuyển');
     expect(nonRouteHtml).toContain('Bắt đầu workflow');
     expect(nonRouteHtml).toContain('role="tablist"');
-    expect(nonRouteHtml).toContain('Workflow');
+    expect(nonRouteHtml).toContain('Run Detail');
+    expect(nonRouteHtml).toMatch(/role="tab"[^>]*>Workflow<\/button>/);
+    expect(nonRouteHtml).not.toContain('Điện thoại thử');
 
     const routeHtml = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
       initialWorkflows={initialWorkflows} binding={{ workflowId: 'wf-patrol', stepId: 'r1' }}
@@ -137,6 +139,43 @@ describe('Workflow route setup on a physical map', () => {
     expect(enHtml).toContain('Workflow library');
     expect(enHtml).toContain('Start workflow');
     expect(enHtml).toContain('Screen');
+  });
+
+  it('locks the library to the robot workflow while it is running and displays the workflow node', () => {
+    const workflows = [
+      { id: 'other', name: 'Workflow khác', steps: [{ step_id: 'talk', type: 'COMMUNICATE', params: {} }] },
+      { id: 'patrol', name: 'Tuần tra sảnh', steps: [{ step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi tuần', params: {} }] },
+    ];
+    const current = { data: {
+      robot: { workflow_id: 'patrol', status: 'RUNNING', step_id: 'route', step_index: 8, events: [{ message: 'Raw robot event' }] },
+      kiosk: { workflow_id: 'other', status: 'RUNNING', step_id: 'talk' },
+    } };
+    const html = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
+      initialWorkflows={workflows} binding={{ workflowId: 'other' }} currentRunStatus={current} /></LanguageProvider>);
+
+    expect(html).toMatch(/<select aria-label="Thư viện workflow"[^>]*disabled/);
+    expect(html).toContain('<option value="patrol" selected="">Tuần tra sảnh</option>');
+    expect(html).not.toContain('<option value="other"');
+    expect(html).not.toContain('aria-label="Bước nhận tham số tuyến"');
+    expect(html).toContain('Bước 1 · Đi tuần');
+    expect(html).not.toContain('Bước 9');
+    expect(html).not.toContain('Raw robot event');
+  });
+
+  it('shows the active screen workflow before the library data arrives', () => {
+    const current = { data: {
+      kiosk: { workflow_id: 'chat', workflow_name: 'Đón khách', status: 'RUNNING', step_title: 'Trò chuyện', conversation_activity: 'RESPONDING' },
+      phone_test: { workflow_id: 'chat', status: 'RUNNING', step_title: 'Phone test node' },
+    } };
+    const html = renderToStaticMarkup(<LanguageProvider><PhysicalMapRoutePlanner mapId="map_a" endpoints={[]} draft={null}
+      currentRunStatus={current} /></LanguageProvider>);
+
+    expect(html).toMatch(/<select aria-label="Thư viện workflow"[^>]*disabled/);
+    expect(html).toContain('<option value="chat" selected="">Đón khách</option>');
+    expect(html).toContain('Node hiện tại · Trò chuyện');
+    expect(html).toContain('Đang trả lời');
+    expect(html).not.toContain('Chưa có workflow nào.');
+    expect(html).not.toContain('Phone test node');
   });
 
   it('disables the library, assignment and editor while route editing is locked', () => {

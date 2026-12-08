@@ -1,4 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796277978.9660852}
-{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796277978.9722176}
-{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796277978.9742713}
-{"type": "FAILED", "message": "Xe chưa tới được điểm đầu tuyến. Nav2 không hoàn thành goal (status=5).", "step_index": 0, "round_index": 0, "at": 1796277986.1750739}

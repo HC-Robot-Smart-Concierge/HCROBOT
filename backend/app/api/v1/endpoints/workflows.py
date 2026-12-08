@@ -381,6 +381,12 @@ async def current_workflows(include_route: bool = False):
     return await workflow_runtime.current_workflows(include_route=include_route)
 
 
+@router.get("/runs/{run_id}/escort-navigation", dependencies=[Depends(require_admin)])
+async def get_escort_navigation(run_id: str):
+    from app.services.workflow_runtime import workflow_runtime
+    return await workflow_runtime.current_escort_navigation(run_id)
+
+
 @router.post("/runs/screen-status", summary="Màn hình robot cập nhật bước workflow hiện tại")
 async def report_screen_workflow(payload: WorkflowScreenReport):
     from app.services.workflow_runtime import workflow_runtime
@@ -417,6 +423,11 @@ async def get_battery_simulation():
 async def put_battery_simulation(payload: WorkflowBatterySimulation):
     from app.services.workflow_runtime import workflow_runtime
     workflow_runtime.simulate_battery(payload.percent)
+    from app.services.robot_battery_alerts import check_battery
+    try:  # Alert Admin right away instead of at the next poll; the poll retries on failure.
+        await check_battery()
+    except Exception as exc:
+        logger.warning("Battery alert check after simulation change failed: %s", exc)
     return await battery_simulation_state()
 
 

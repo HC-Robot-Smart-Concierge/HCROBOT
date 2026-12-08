@@ -778,6 +778,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
       callbacksRef.current = { ...callbacksRef.current, ...inlineCallbacks };
     }
     shouldListenRef.current = true;
+    const useWebSpeech = Boolean(recognitionRef.current && !autoDetectLanguage);
 
     // Web Speech uses one fixed locale. Use the bilingual backend for this turn.
     if (autoDetectLanguage && recognitionRef.current) {
@@ -788,7 +789,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
     setError(null);
     setTranscript('');
     // 1. Kích hoạt Web Speech API ngay lập tức và đồng bộ để giữ User Gesture Context (đặc biệt quan trọng trên iOS Safari/PWA)
-    if (recognitionRef.current && !autoDetectLanguage) {
+    if (useWebSpeech) {
       const isEn = typeof language === 'string' && (language.toLowerCase().includes('en') || language.toLowerCase() === 'english');
       const targetLang = isEn ? 'en-US' : 'vi-VN';
       const langChanged = recognitionRef.current.lang !== targetLang;
@@ -817,7 +818,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
     // 2. Kích hoạt audio analyser & recorder song song (trên Android trì hoãn getUserMedia khi Web Speech đang chạy để tránh cướp micro)
     const deferHardwareMic = shouldDeferHardwareMicCapture(
       typeof navigator !== 'undefined' ? navigator : null,
-      Boolean(recognitionRef.current && !webSpeechBlockedRef.current)
+      useWebSpeech && !webSpeechBlockedRef.current
     );
     const isStreamActive =
       mediaStreamRef.current &&

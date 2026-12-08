@@ -77,10 +77,9 @@ export const AdminWorkflowTab = () => {
   const [activeView, setActiveView] = useState('list');
 
   // Editor State
-  const [editingWorkflow, setEditingWorkflow] = useState(null);
-  const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [viewingWorkflow, setViewingWorkflow] = useState(null);
-  const editing = useWorkflowEditing(setEditingWorkflow, setIsEditorOpen);
+  const editing = useWorkflowEditing();
+  const editingWorkflow = editing.workflow;
 
   useEffect(() => { setSaveError(''); }, [editingWorkflow]);
 
@@ -158,8 +157,7 @@ export const AdminWorkflowTab = () => {
           : (vi
             ? `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`
             : `Saved workflow "${editingWorkflow.name}" successfully!`));
-      setIsEditorOpen(false);
-      setEditingWorkflow(null);
+      editing.close();
     } catch (err) {
       refuse((vi ? 'Lỗi khi lưu: ' : 'Save error: ') + err.message);
     } finally {
@@ -499,7 +497,7 @@ export const AdminWorkflowTab = () => {
 
       {/* MODAL 1: WORKFLOW BUILDER (Scratch-style block editor) */}
       <WorkflowBuilderModal
-        isOpen={isEditorOpen || Boolean(viewingWorkflow)}
+        isOpen={Boolean(editingWorkflow || viewingWorkflow)}
         workflow={viewingWorkflow || editingWorkflow}
         readOnly={Boolean(viewingWorkflow)}
         currentWorkflows={currentWorkflows}
@@ -517,10 +515,11 @@ export const AdminWorkflowTab = () => {
             setViewingWorkflow(null);
             return;
           }
-          setIsEditorOpen(false);
-          setEditingWorkflow(null);
+          editing.close();
         }}
         onSave={handleSaveWorkflow}
+        canUndo={editing.canUndo}
+        onUndo={editing.undo}
         onWorkflowChange={editing.replaceWorkflow}
         onRemoveStep={editing.removeStep}
         onStepParamChange={editing.changeStepParam}

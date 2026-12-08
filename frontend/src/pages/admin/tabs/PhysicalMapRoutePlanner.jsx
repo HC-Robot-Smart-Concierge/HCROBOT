@@ -5,14 +5,14 @@ import { newMapRoute, routePoint, routeWorkflow, moveRoutePoint, physicalWorkflo
 import { executionError } from '../../../utils/workflowExecution';
 import { PhysicalMapWorkflowRunControls } from './PhysicalMapWorkflowRunControls';
 import { PhysicalMapBatterySimulator } from './PhysicalMapBatterySimulator';
-import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
+import { PhysicalMapRunDetail } from './PhysicalMapRunDetail';
 import { displayStepTitle } from './workflow/workflowConstants';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAppDialog } from '../../../context/AppDialogContext';
 
 export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
   selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
-  editingLocked = false, lockMessage, onRunStarted, initialWorkflows = [] }) {
+  editingLocked = false, lockMessage, onRunStarted, currentRunStatus, initialWorkflows = [] }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   const askDialog = useAppDialog();
@@ -24,17 +24,26 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
   const [selectedEndpoint, setSelectedEndpoint] = useState('');
   const [editedRepeatCount, setEditedRepeatCount] = useState(null);
   const [editedForever, setEditedForever] = useState(null);
-  const [startedRun, setStartedRun] = useState(null);
+  const robotRun = currentRunStatus?.data?.robot;
+  const screenRun = currentRunStatus?.data?.kiosk;
+  const runningWorkflow = robotRun?.workflow_id ? robotRun : screenRun?.workflow_id ? screenRun : null;
+  const runningWorkflowId = runningWorkflow?.workflow_id;
+  const locked = editingLocked || Boolean(runningWorkflowId);
   const activeMap = useRef(null);
-  const editingLockedRef = useRef(editingLocked);
-  useEffect(() => { editingLockedRef.current = editingLocked; }, [editingLocked]);
+  const editingLockedRef = useRef(locked);
+  useEffect(() => { editingLockedRef.current = locked; }, [locked]);
   const points = draft?.execution_config?.route?.points || [];
   const closed = routeIsClosed(points);
   const editablePoints = closed ? points.slice(0, -1) : points;
-  const workflow = workflows.find((wf) => wf.id === binding?.workflowId);
+  const selectedWorkflowId = runningWorkflowId || binding?.workflowId;
+  const workflow = workflows.find((wf) => wf.id === selectedWorkflowId);
+  const detailWorkflow = workflow || (runningWorkflow && {
+    id: runningWorkflowId, name: runningWorkflow.workflow_name || runningWorkflowId,
+  });
   const workflowHasRouteSteps = workflowUsesRoutes(workflow);
   const isScreenWorkflow = Boolean(workflow && !workflowUsesVehicle(workflow));
-  const showRouteSetup = workflow ? workflowHasRouteSteps : Boolean(draft);
+  const detailScreenOnly = runningWorkflowId ? !robotRun?.workflow_id : isScreenWorkflow;
+  const showRouteSetup = !runningWorkflowId && (workflow ? workflowHasRouteSteps : Boolean(draft));
   const awaitingRoutes = Boolean(workflow && unconfiguredRouteSteps(workflow, allRoutes, mapId).length);
   const routeSteps = (workflow?.steps || []).filter((step) => step.type === 'FOLLOW_ROUTE');
   const selectedStep = workflowHasRouteSteps ? routeSteps.find((step) => step.step_id === binding?.stepId) : null;
@@ -47,7 +56,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
   const needsSave = showRouteSetup && (!draft?.id || savedBinding.route_id !== draft.id
     || JSON.stringify(savedDraft) !== JSON.stringify(draft) || repeatCount !== savedRepeatCount || forever !== savedForever);
   let runIssue = '';
-  if (workflow) {
+  if (workflow && !runningWorkflowId) {
     if (isScreenWorkflow) {
       if (!(workflow.steps || []).length) runIssue = 'Workflow chưa có bước nào để chạy trên màn hình.';
       else {
@@ -74,6 +83,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       setAllRoutes(latestRoutes);
       const latest = list.find((item) => item.id === workflow.id);
       if (!latest) throw new Error('Workflow không còn tồn tại.');
+      if (editingLockedRef.current) return;
       const latestScreenOnly = !workflowUsesVehicle(latest);
       if (latestScreenOnly) {
         if (activate) {
@@ -83,14 +93,13 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
         } else {
           if (!latest.is_active) throw new Error('Bật workflow trước khi bắt đầu.');
           const result = await executeWorkflow(latest.id, { robot_id: latest.execution_config?.robot_id || 'RC-001', map_id: mapId });
-          if (result.run_id) setStartedRun({ workflowId: latest.id, runId: result.run_id });
+          onRunStarted?.();
           setMessage(result.message || 'Đã gửi workflow lên màn hình robot.');
         }
         return;
       }
       const candidate = physicalWorkflowForMap(latest, latestRoutes, mapId,
         { allowPendingRoutes: activate });
-      if (editingLockedRef.current) return;
       if (activate) {
         if (needsSave && !unconfiguredRouteSteps(latest, latestRoutes, mapId).length) throw new Error('Lưu gán tuyến đang chỉnh trước khi bật workflow.');
         const updated = latest.execution_config?.execution_mode === 'ROBOT'
@@ -103,7 +112,6 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       } else {
         if (!latest.is_active || latest.execution_config?.execution_mode !== 'ROBOT') throw new Error('Kích hoạt workflow trên xe thật trước khi bắt đầu.');
         const result = await executeWorkflow(latest.id, { robot_id: latest.execution_config.robot_id || 'RC-001', map_id: mapId });
-        if (result.run_id) setStartedRun({ workflowId: latest.id, runId: result.run_id });
         onRunStarted?.();
         setMessage(result.message || 'Đã tạo lượt chạy workflow.');
       }
@@ -112,17 +120,21 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
   };
 
   useEffect(() => {
-    let current = true;
     activeMap.current = mapId;
     setEditedRepeatCount(null); setEditedForever(null);
+    return () => { activeMap.current = null; };
+  }, [mapId]);
+
+  useEffect(() => {
+    let current = true;
     fetchWorkflows().then((list) => {
       if (current) {
         setAllRoutes(list.filter((wf) => wf.execution_config?.route));
         setWorkflows(physicalWorkflowLibrary(list));
       }
     }).catch((err) => { if (current) setMessage(err.message); });
-    return () => { current = false; activeMap.current = null; };
-  }, [mapId]);
+    return () => { current = false; };
+  }, [mapId, runningWorkflowId]);
 
   const selectStep = async (wf, stepId) => {
     if (editingLockedRef.current) return;
@@ -236,33 +248,37 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     finally { setBusy(false); }
   };
 
-  const showRunControls = Boolean(workflow && (!workflowHasRouteSteps || selectedStep));
+  const showRunControls = Boolean(!runningWorkflowId && workflow && (!workflowHasRouteSteps || selectedStep));
 
   return <div className="space-y-3 text-xs">
     <p className="text-[#6B6862]">{vi ? 'Bản đồ' : 'Map'}: <strong className="text-[#262626]">{mapId}</strong></p>
     <div className="rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-3 space-y-3">
       <label className="block space-y-1"><span className="font-bold">{vi ? 'Thư viện workflow' : 'Workflow library'}</span>
-        <select aria-label={vi ? 'Thư viện workflow' : 'Workflow library'} value={workflow?.id || ''} disabled={busy || editingLocked} onChange={(e) => {
+        <select aria-label={vi ? 'Thư viện workflow' : 'Workflow library'} value={detailWorkflow?.id || ''} disabled={busy || locked} onChange={(e) => {
           const wf = workflows.find((item) => item.id === e.target.value);
           selectStep(wf, wf?.steps?.find((step) => step.type === 'FOLLOW_ROUTE')?.step_id);
         }} className="w-full rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
-          <option value="">{vi ? 'Chọn workflow…' : 'Select workflow…'}</option>
-          {workflows.map((wf) => <option key={wf.id} value={wf.id}>{wf.name}{wf.is_active ? (vi ? ' · đang bật' : ' · active') : (vi ? ' · tạm tắt/bản nháp' : ' · inactive/draft')}{workflowUsesRoutes(wf) ? (vi ? ' · có tuyến' : ' · has route') : ''}</option>)}
+          {runningWorkflowId ? (
+            <option value={runningWorkflowId}>{detailWorkflow.name}</option>
+          ) : <>
+            <option value="">{vi ? 'Chọn workflow…' : 'Select workflow…'}</option>
+            {workflows.map((wf) => <option key={wf.id} value={wf.id}>{wf.name}{wf.is_active ? (vi ? ' · đang bật' : ' · active') : (vi ? ' · tạm tắt/bản nháp' : ' · inactive/draft')}{workflowUsesRoutes(wf) ? (vi ? ' · có tuyến' : ' · has route') : ''}</option>)}
+          </>}
         </select>
       </label>
-      {workflow && workflowHasRouteSteps && <label className="block space-y-1"><span className="font-bold">{vi ? 'Bước nhận tham số tuyến' : 'Route step'}</span>
+      {!runningWorkflowId && workflow && workflowHasRouteSteps && <label className="block space-y-1"><span className="font-bold">{vi ? 'Bước nhận tham số tuyến' : 'Route step'}</span>
         <select aria-label={vi ? 'Bước nhận tham số tuyến' : 'Route step'} value={selectedStep?.step_id || ''} disabled={busy || editingLocked} onChange={(e) => selectStep(workflow, e.target.value)} className="w-full rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">
           <option value="">{vi ? 'Chọn bước Đi theo tuyến…' : 'Select Follow Route step…'}</option>
           {routeSteps.map((step) => <option key={step.step_id} value={step.step_id}>{displayStepTitle(step, language)}{routeBindingForMap(step, allRoutes, mapId).route_id ? (vi ? ' · đã có tuyến' : ' · route assigned') : (vi ? ' · chờ cấu hình' : ' · pending setup')}</option>)}
         </select>
       </label>}
-      {workflow && !workflowHasRouteSteps && <p className="text-[#6B6862] text-[11px]">{vi
+      {!runningWorkflowId && workflow && !workflowHasRouteSteps && <p className="text-[#6B6862] text-[11px]">{vi
         ? 'Workflow này không có bước Đi theo tuyến nên không cần thiết lập tuyến trên bản đồ.'
         : 'This workflow has no Follow Route step, so no map route setup is needed.'}</p>}
-      {!workflows.length && <p className="text-[#6B6862] text-[11px]">{vi
+      {!runningWorkflowId && !workflows.length && <p className="text-[#6B6862] text-[11px]">{vi
         ? 'Chưa có workflow nào. Tạo và lưu workflow để chọn và vận hành tại đây.'
         : 'No workflows yet. Create and save a workflow to select and run it here.'}</p>}
-      {!workflow && workflows.length > 0 && !showRouteSetup && <p className="text-[#6B6862] text-[11px]">{vi
+      {!runningWorkflowId && !workflow && workflows.length > 0 && !showRouteSetup && <p className="text-[#6B6862] text-[11px]">{vi
         ? 'Chọn một workflow để vận hành. Nếu workflow có bước Đi theo tuyến, bảng thiết lập tuyến sẽ hiện tại đây.'
         : 'Select a workflow to run. If it includes a Follow Route step, route setup controls will appear here.'}</p>}
     </div>
@@ -331,12 +347,10 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
     </>}
     {message && !showRunControls && <p role="status" className="rounded-lg border border-[#BFBFBD] bg-white p-2 text-[#262626]">{message}</p>}
     <PhysicalMapBatterySimulator workflow={workflow} />
-    {showRunControls && <>
-      <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave} busy={busy || editingLocked} feedback={message} awaitingRoutes={awaitingRoutes}
-        screenOnly={isScreenWorkflow} onActivate={() => runAction(true)} onStart={() => runAction(false)} />
-      <WorkflowRunsPanel key={`${workflow.id}:${startedRun?.workflowId === workflow.id ? startedRun.runId : ''}`}
-        workflowId={workflow.id} runId={startedRun?.workflowId === workflow.id ? startedRun.runId : undefined}
-        defaultTab={isScreenWorkflow ? 'screen' : 'workflow'} />
-    </>}
+    {showRunControls && <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave}
+      busy={busy || editingLocked} feedback={message} awaitingRoutes={awaitingRoutes}
+      screenOnly={isScreenWorkflow} onActivate={() => runAction(true)} onStart={() => runAction(false)} />}
+    {detailWorkflow && <PhysicalMapRunDetail key={`${detailWorkflow.id}:${detailScreenOnly}`} workflow={detailWorkflow}
+      current={currentRunStatus} screenOnly={detailScreenOnly} routes={allRoutes} />}
   </div>;
 }

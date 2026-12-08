@@ -1,6 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1795969843.087757}
-{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1795969843.094119}
-{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 0, "round_index": 0, "at": 1795969844.1536}
-{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 0, "round_index": 0, "at": 1795969845.2000048}
-{"type": "STEP_RETRY", "message": "Đường vẽ phía trước bị chắn hoặc xe chưa đi được: dừng chờ tối đa 20 giây rồi đi tiếp đúng đường vẽ.", "step_index": 0, "round_index": 0, "at": 1795969846.224268}
-{"type": "FAILED", "message": "Không đi tiếp được trên đường vẽ sau nhiều lần thử (vật cản sát xe, Pi chặn lệnh hoặc encoder).", "step_index": 0, "round_index": 0, "at": 1795969847.269182}

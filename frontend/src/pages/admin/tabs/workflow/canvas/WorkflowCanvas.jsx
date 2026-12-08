@@ -1,18 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Background, BaseEdge, Controls, MarkerType, MiniMap, ReactFlow, applyEdgeChanges, applyNodeChanges, getSmoothStepPath } from '@xyflow/react';
+import { Background, BaseEdge, ConnectionMode, ControlButton, Controls, MarkerType, MiniMap, ReactFlow, applyNodeChanges, getSmoothStepPath } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  BATTERY, GUEST_EVENT, setBatteryBranch, appendStep, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
+  BATTERY, ESCORT_HANDLE, GUEST_EVENT, setBatteryBranch, appendStep, canConnectEscort, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
 } from '../../../../../utils/workflowGraph';
 import { LANE_TYPES, laneIssues, parallelOf, runsForever } from '../../../../../utils/workflowLanes';
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
 import { BATTERY_COLOR, ERROR_COLOR, GUEST_COLOR, NODE_TYPES, OK_COLOR, SCREEN_COLOR } from './WorkflowCanvasNodes';
 import { NodePalette, createChargerStep, createStep } from './NodePalette';
-import { Plus, LayoutGrid } from 'lucide-react';
+import { Plus, Maximize, LayoutGrid } from 'lucide-react';
 import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
 import { useLanguage } from '../../../../../context/LanguageContext';
 
 const LANE_COLORS = { screen: SCREEN_COLOR, guest: GUEST_COLOR, battery: BATTERY_COLOR };
+const DELETE_KEYS = ['Backspace', 'Delete'];
+const EMPTY_ROUTES = [];
 
 /** The wire back to the ads runs below the nodes instead of behind them. */
 function BackEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, labelStyle, labelBgStyle, style, markerEnd }) {
@@ -47,7 +49,7 @@ function freezePositions(workflow, nodes) {
  * n8n-style editor. The parent owns the workflow; every edit returns a whole new
  * workflow through onChange. Links are explicit, so branch-only steps never fall through.
  */
-export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, onChange, liveSteps, readOnly = false }) {
+export function WorkflowCanvas({ workflow, routes = EMPTY_ROUTES, selectedId, onSelect, onChange, liveSteps, readOnly = false, compact = false, onExpand }) {
   const rc = useRobotControlText();
   const { language } = useLanguage();
   const guestDemo = Boolean(workflow.guestDemo);
@@ -83,22 +85,21 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       'Quảng cáo': 'Ads',
       'Lặp lại': 'Repeat',
       'Pin yếu': 'Low battery',
-      'Sau khi dẫn đường quay lại tuyến': 'After guiding, return to route',
+      'Dẫn đường': 'Escort guest',
     };
     const localizedEdges = edges.map((edge) => edgeStyle({
       ...edge, label: edge.sourceHandle === 'timeout' ? rc('Timeout')
         : edge.sourceHandle === 'cancel' ? rc('Cancel')
-          : language === 'EN' && edge.data?.escort
-            ? 'After guiding, return to route'
-            : language === 'EN' && edgeLabelMapEn[edge.label]
-              ? edgeLabelMapEn[edge.label]
-              : edge.label,
+          : language === 'EN' && edgeLabelMapEn[edge.label]
+            ? edgeLabelMapEn[edge.label]
+            : edge.label,
     }));
     return { nodes: decorated, edges: localizedEdges };
   }, [workflow, routes, robotMode, guestDemo, readOnly, onChange, onSelect, rc, language]);
 
   const [nodes, setNodes] = useState(() => markSelected(graph.nodes, selectedId));
   const flow = useRef(null);
+  const diagramRef = useRef(null);
   const fitAfterLayout = useRef(false);
   useEffect(() => {
     setNodes(markSelected(graph.nodes, selectedId));
@@ -112,8 +113,9 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
     return node.type === 'step' && live ? { ...node, data: { ...node.data, live } } : node;
   }), [nodes, liveSteps]);
 
-  const [edges, setEdges] = useState(graph.edges);
-  useEffect(() => { setEdges(graph.edges); }, [graph]);
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState(() => new Set());
+  const edges = useMemo(() => graph.edges.map((edge) => ({ ...edge, selected: selectedEdgeIds.has(edge.id) })),
+    [graph.edges, selectedEdgeIds]);
 
   const commit = useCallback((edit) => onChange(edit(freezePositions(workflow, nodes))), [workflow, nodes, onChange]);
 
@@ -122,8 +124,39 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
   }, []);
 
   const onEdgesChange = useCallback((changes) => {
-    setEdges((current) => applyEdgeChanges(changes.filter((c) => c.type !== 'remove'), current));
+    const selection = changes.filter((change) => change.type === 'select');
+    if (!selection.length) return;
+    setSelectedEdgeIds((current) => {
+      const next = new Set(current);
+      selection.forEach(({ id, selected }) => { if (selected) next.add(id); else next.delete(id); });
+      return next;
+    });
   }, []);
+
+  const validConnection = ({ source, sourceHandle, target, targetHandle }) => {
+    if (source === target || !sourceHandle) return false;
+    if (sourceHandle === ESCORT_HANDLE) {
+      return (!targetHandle || targetHandle === 'ok') && canConnectEscort(workflow, source, target);
+    }
+    if (targetHandle === ESCORT_HANDLE) {
+      return sourceHandle === 'ok' && canConnectEscort(workflow, target, source);
+    }
+    return !targetHandle; // Other links must end at a node input.
+  };
+
+  const connectEdge = (drawn) => {
+    // A route's right port can also be dragged towards Escort guest.
+    const connection = drawn.targetHandle === ESCORT_HANDLE
+      ? { source: drawn.target, sourceHandle: ESCORT_HANDLE, target: drawn.source }
+      : drawn;
+    const next = connect(freezePositions(workflow, nodes), connection);
+    const edge = workflowToGraph(next).edges.find(({ source, sourceHandle, target }) =>
+      source === connection.source && sourceHandle === connection.sourceHandle && target === connection.target);
+    setSelectedEdgeIds(new Set(edge ? [edge.id] : []));
+    onSelect(null);
+    onChange(next);
+    diagramRef.current?.focus({ preventScroll: true });
+  };
 
   const addStep = (step) => {
     const last = nodes.filter((n) => n.type === 'step').reduce((max, n) => Math.max(max, n.position.y), 0);
@@ -133,6 +166,8 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
 
   const deleteSelection = ({ nodes: gone = [], edges: cut = [] }) => {
     // React Flow reports a deleted node's edges too. Commit both changes together.
+    if (!gone.length && !cut.length) return;
+    setSelectedEdgeIds(new Set());
     const removed = new Set(gone.map((node) => node.id));
     commit((wf) => gone.reduce((acc, node) => removeStep(acc, node.id),
       cut.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target))
@@ -141,7 +176,7 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
   };
   const selectedEdge = edges.find((edge) => edge.selected && edge.deletable !== false);
 
-  return <div className="relative h-full w-full bg-stone-50" aria-label={rc('Diagram')}>
+  return <div ref={diagramRef} tabIndex={-1} className="relative h-full w-full bg-stone-50 outline-none" aria-label={rc('Diagram')}>
     {!readOnly && (guestDemo ? (
       <div className="absolute left-3 top-3 z-10 flex gap-2">
         <button type="button"
@@ -162,6 +197,7 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       onAddBattery={() => { commit((wf) => setBatteryBranch(wf, true, createChargerStep())); onSelect(BATTERY); }}
       onEnableParallel={() => { commit((wf) => enableParallel(wf, createStep)); onSelect(null); }} />)}
     {!readOnly && selectedEdge && <button type="button"
+      aria-keyshortcuts="Delete Backspace" title="Delete"
       className="absolute right-3 top-3 z-10 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 shadow hover:bg-rose-50"
       onClick={() => { deleteSelection({ edges: [selectedEdge] }); onSelect(null); }}>
       {rc('Delete connection')}
@@ -171,12 +207,13 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       nodes={liveNodes}
       edges={edges}
       onEdgesChange={readOnly ? undefined : onEdgesChange}
-      isValidConnection={(c) => c.source !== c.target}
+      connectionMode={ConnectionMode.Loose}
+      isValidConnection={validConnection}
       nodeTypes={NODE_TYPES}
       edgeTypes={EDGE_TYPES}
       onNodesChange={onNodesChange}
       onNodeDragStop={readOnly ? undefined : (_, node) => onChange(setPosition(workflow, node.id, node.position))}
-      onConnect={readOnly ? undefined : (connection) => commit((wf) => connect(wf, connection))}
+      onConnect={readOnly ? undefined : connectEdge}
       onDelete={readOnly ? undefined : deleteSelection}
       onNodeClick={(_, node) => onSelect(['start', 'step', 'battery'].includes(node.type) ? node.id : null)}
       onEdgeClick={(_, edge) => onSelect(edge.data?.guestEntry ? GUEST_EVENT : null)}
@@ -184,15 +221,21 @@ export function WorkflowCanvas({ workflow, routes = [], selectedId, onSelect, on
       nodesDraggable={!readOnly}
       nodesConnectable={!readOnly}
       elementsSelectable={!readOnly}
-      deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
+      deleteKeyCode={readOnly ? null : DELETE_KEYS}
       fitView
       fitViewOptions={{ padding: 0.2 }}
       minZoom={0.2}
+      zoomOnScroll={!compact}
       proOptions={{ hideAttribution: true }}
     >
       <Background gap={20} color="#d6d3d1" />
-      <Controls showInteractive={false} />
-      <MiniMap pannable zoomable nodeStrokeWidth={3} />
+      <Controls showInteractive={false} showFitView={!onExpand}>
+        {onExpand && <ControlButton onClick={onExpand} aria-label={language === 'VI' ? 'Mở sơ đồ trong popup' : 'Expand workflow diagram'}
+          title={language === 'VI' ? 'Mở sơ đồ trong popup' : 'Expand workflow diagram'}>
+          <Maximize />
+        </ControlButton>}
+      </Controls>
+      {!compact && <MiniMap pannable zoomable nodeStrokeWidth={3} />}
     </ReactFlow>
   </div>;
 }

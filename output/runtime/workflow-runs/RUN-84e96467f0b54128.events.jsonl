@@ -1,3 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796535885.2070267}
-{"type": "STEP_STARTED", "message": "Tuan traa · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796535885.217477}
-{"type": "FAILED", "message": "Điểm tuyến ngoài map, chưa biết hoặc nằm trong vật cản/vùng cấm.", "step_index": 0, "round_index": 0, "at": 1796535885.2194655}

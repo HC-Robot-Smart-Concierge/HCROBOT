@@ -42,6 +42,7 @@ import {
   deleteRobotMaintenance,
   sendRobotControlCommand,
 } from '../../../services/operationsApi';
+import { fetchBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
 
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
@@ -132,6 +133,7 @@ export const AdminRobotManagementTab = ({
   });
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [piBattery, setPiBattery] = useState(null);
+  const [simulatedBattery, setSimulatedBattery] = useState(null);
 
   // Job History
   const [jobsData, setJobsData] = useState({ total: 0, completed: 0, running: 0, failed: 0, items: [] });
@@ -238,8 +240,18 @@ export const AdminRobotManagementTab = ({
         if (mounted) setPiBattery(null);
       }
     };
-    pollPi();
-    const timer = setInterval(pollPi, 5000);
+    // The Physical Map battery simulator overrides the shown level while it is on (15 min).
+    const pollSimulation = async () => {
+      try {
+        const state = await fetchBatterySimulation();
+        if (mounted) setSimulatedBattery(typeof state?.simulated_percent === 'number' ? state.simulated_percent : null);
+      } catch {
+        if (mounted) setSimulatedBattery(null);
+      }
+    };
+    const poll = () => { pollPi(); pollSimulation(); };
+    poll();
+    const timer = setInterval(poll, 5000);
     return () => {
       mounted = false;
       clearInterval(timer);
@@ -412,7 +424,8 @@ export const AdminRobotManagementTab = ({
     return found ? (isEN ? found.en : found.vi) : val;
   };
 
-  const liveBattery = typeof piBattery?.percent === 'number' ? Math.round(piBattery.percent) : (profile?.battery_level ?? 100);
+  const liveBattery = simulatedBattery !== null ? Math.round(simulatedBattery)
+    : typeof piBattery?.percent === 'number' ? Math.round(piBattery.percent) : (profile?.battery_level ?? 100);
 
   return (
     <div className="w-full h-full flex flex-col overflow-hidden" style={{ backgroundColor: '#F2EFE9', color: '#262626' }}>
@@ -497,6 +510,11 @@ export const AdminRobotManagementTab = ({
               <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
                 {liveBattery}%
               </span>
+              {simulatedBattery !== null && (
+                <span className="text-[11px] font-semibold" style={{ color: '#B45309' }}>
+                  {isEN ? 'Simulated' : 'Giả lập'}
+                </span>
+              )}
             </div>
           </div>
 

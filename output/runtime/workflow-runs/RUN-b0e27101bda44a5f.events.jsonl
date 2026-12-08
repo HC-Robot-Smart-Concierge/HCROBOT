@@ -1,7 +1,0 @@
-{"type": "STARTED", "message": null, "step_index": 0, "round_index": 0, "at": 1796065444.628661}
-{"type": "STEP_STARTED", "message": "Tuyến di chuyển mới · vòng 1 · Điểm trung gian", "step_index": 0, "round_index": 0, "at": 1796065444.6413517}
-{"type": "ROUTE_APPROACH", "message": "Nav2 đang đưa xe tới điểm đầu của tuyến.", "step_index": 0, "round_index": 0, "at": 1796065444.6457117}
-{"type": "EVENT_TRIGGERED", "message": "Pin 15% dưới 20%: bỏ dở tuyến.", "step_index": 0, "round_index": 0, "at": 1796065454.769807}
-{"type": "STEP_STARTED", "message": "Về trạm sạc gần nhất", "step_index": 100, "round_index": 0, "at": 1796065454.8019564}
-{"type": "STEP_COMPLETED", "message": null, "step_index": 100, "round_index": 0, "at": 1796065470.8396492}
-{"type": "COMPLETED", "message": "Dừng tuyến do pin yếu (15%).", "step_index": 101, "round_index": 0, "at": 1796065470.840861}

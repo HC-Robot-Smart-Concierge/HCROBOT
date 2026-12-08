@@ -23,10 +23,12 @@ function communicateActivityLabel(activity, language = 'VI') {
   switch (activity) {
     case 'DIRECTIONS':
     case 'GUIDANCE_CONFIRMATION':
-    case 'GUIDANCE_PENDING':
     case 'GUIDING':
     case 'GUIDANCE_STOPPING':
       return vi ? 'Đang dẫn đường' : 'Escorting guest';
+    case 'GUIDANCE_PENDING':
+    case 'GUIDANCE_ARRIVED':
+    case 'GUIDANCE_WAITING_RETURN':
     case 'GUIDANCE_RETURNING':
       return conversationActivityLabel(activity, language);
     case 'THINKING':
@@ -140,7 +142,8 @@ function StepNode({ data, selected }) {
     {outputs.map((out, i) => {
       const top = 24 + i * OUTPUT_ROW;
       const color = out.error ? ERROR_COLOR : OK_COLOR;
-      const label = out.error ? rc('Error') : out.handle === 'timeout' ? rc('Timeout') : out.handle === 'cancel' ? rc('Cancel') : out.label;
+      const label = out.error ? rc('Error') : out.handle === 'timeout' ? rc('Timeout') : out.handle === 'cancel' ? rc('Cancel')
+        : out.handle === 'escort' && !vi ? 'Escort guest' : out.label;
       return <React.Fragment key={out.handle}>
         {label && <span className="absolute right-3 text-[9px] font-semibold" style={{ top: top - 7, color }}>{label}</span>}
         <Handle type="source" id={out.handle} position={Position.Right} style={{ ...handleStyle(color), top }} />

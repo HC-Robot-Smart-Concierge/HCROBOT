@@ -28,7 +28,7 @@ export function StaffSettingsPage({ portal = 'room_service' }) {
   };
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-[#F2EFE9] font-sans" style={{ color: '#262626' }}>
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-[#FAF6EB] font-sans" style={{ color: '#252823' }}>
       <StaffPageHeader className="mb-4">
         <div>
           <h1>{t('adminSettings')}</h1>
@@ -38,17 +38,17 @@ export function StaffSettingsPage({ portal = 'room_service' }) {
 
       <div className="staff-page-container space-y-4">
         {/* System Display Language — same card as Admin > Settings > General */}
-        <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#BFBFBD' }}>
-          <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}>
-            <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+        <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
+          <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}>
+            <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
               {t('settingsSystemLang')}
             </h3>
-            <p className="text-xs mt-0.5" style={{ color: '#8C8C8C' }}>
+            <p className="text-xs mt-0.5" style={{ color: '#4E4A42' }}>
               {t('settingsSystemLangDesc')}
             </p>
           </div>
           <div className="p-5 text-xs">
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-3" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-3" style={{ color: '#4E4A42' }}>
               {t('settingsInterfaceLang')}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label={t('settingsInterfaceLang')}>
@@ -63,20 +63,20 @@ export function StaffSettingsPage({ portal = 'room_service' }) {
                     onClick={() => selectLanguage(opt.code)}
                     className="flex flex-col items-center gap-1.5 py-4 px-3 rounded-xl border transition-all cursor-pointer"
                     style={{
-                      backgroundColor: isActive ? '#F2EFE9' : '#FAF9F6',
-                      borderColor: isActive ? '#262626' : '#BFBFBD',
+                      backgroundColor: isActive ? '#FAF6EB' : '#FCFAF4',
+                      borderColor: isActive ? '#252823' : '#E2D8C8',
                       borderWidth: isActive ? '2px' : '1px',
                     }}
                   >
-                    <span className="text-sm font-mono font-bold" style={{ color: '#262626' }}>{opt.code}</span>
+                    <span className="text-sm font-mono font-bold" style={{ color: '#252823' }}>{opt.code}</span>
                     <div className="text-center">
-                      <p className="text-xs font-bold" style={{ color: '#262626' }}>{opt.name}</p>
-                      <p className="text-[10px]" style={{ color: '#8C8C8C' }}>{isEN ? opt.subEN : opt.subVI}</p>
+                      <p className="text-xs font-bold" style={{ color: '#252823' }}>{opt.name}</p>
+                      <p className="text-[10px]" style={{ color: '#4E4A42' }}>{isEN ? opt.subEN : opt.subVI}</p>
                     </div>
                     {isActive && (
                       <span
                         className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide mt-0.5"
-                        style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+                        style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
                       >
                         {t('settingsLangActive')}
                       </span>
@@ -85,7 +85,7 @@ export function StaffSettingsPage({ portal = 'room_service' }) {
                 );
               })}
             </div>
-            <p className="text-[11px] mt-3 text-center" style={{ color: '#8C8C8C' }}>
+            <p className="text-[11px] mt-3 text-center" style={{ color: '#4E4A42' }}>
               {t('settingsLangNotice')}
             </p>
           </div>

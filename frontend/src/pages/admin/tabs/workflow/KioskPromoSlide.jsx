@@ -74,7 +74,7 @@ export const KioskPromoSlide = ({ activeStep, waitsForGuest = isGuestWaitingAd(a
         {/* QR Code Action Footer */}
         <div className="mt-3 pt-3 border-t border-amber-200/70 flex items-center justify-between relative z-10">
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-white border border-stone-200 shadow-sm flex items-center justify-center text-stone-900 font-bold">
+            <div className="w-9 h-9 rounded-xl bg-white border border-[#E0D0B4] shadow-sm flex items-center justify-center text-stone-900 font-bold">
               <QrCode className="w-5 h-5 text-stone-800" />
             </div>
             <div>
@@ -84,7 +84,7 @@ export const KioskPromoSlide = ({ activeStep, waitsForGuest = isGuestWaitingAd(a
           </div>
           <button
             type="button"
-            className="px-3.5 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1"
+            className="px-3.5 py-1.5 rounded-xl bg-[#9E8055] hover:bg-[#86693F] text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1"
           >
             <span>Nhận ngay</span>
             <ArrowRight className="w-3.5 h-3.5" />

@@ -12,9 +12,9 @@ import { workflowStepLabel } from '../../../../utils/workflowExecution';
 import { ESCORT_SPEECH_DEFAULTS, WORKFLOW_FACE_EXPRESSIONS, escortSpeechDraft } from '../../../../utils/workflowSpeech';
 
 const FLOW_SELECT_CLASS =
-  'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs max-w-[260px]';
+  'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs max-w-[260px]';
 const FLOW_INPUT_CLASS =
-  'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs';
+  'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs';
 const LEGACY_WAYFINDING_SCREENS = new Set(['MAP_WAYFINDING', 'SHOW_QR_NAVIGATION', 'UI_QR_MAP', 'MAP']);
 
 // Chon buoc dich cho lien ket re nhanh: '' = buoc ke tiep theo thu tu, FLOW_END = ket thuc phien
@@ -101,16 +101,16 @@ export const WorkflowStepBlock = ({
     <div className="relative group select-none transition-all duration-200">
       {/* Main Block Container - Minimalist White Card with Subtle Left Accent */}
       <div
-        className="rounded-xl p-3.5 bg-white text-stone-900 shadow-2xs border border-stone-300 hover:border-stone-400 transition-all border-l-4"
+        className="rounded-xl p-3.5 bg-white text-stone-900 shadow-2xs border border-[#D3BF9C] hover:border-stone-400 transition-all border-l-4"
         style={{ borderLeftColor: theme.accent || '#334155' }}
       >
         {/* Block Header */}
-        <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-stone-200">
+        <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#E0D0B4]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-5 h-5 rounded-full bg-stone-800 text-white flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
               {index + 1}
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-stone-100 text-stone-800 border border-stone-300 flex items-center gap-1 shrink-0">
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-stone-100 text-stone-800 border border-[#D3BF9C] flex items-center gap-1 shrink-0">
               <Icon className="w-3 h-3 text-stone-700" />
               <span>{workflowStepLabel(step.type, language)}</span>
             </span>
@@ -141,7 +141,7 @@ export const WorkflowStepBlock = ({
             <button
               type="button"
               onClick={() => onRemove(index)}
-              className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
+              className="p-1 rounded-md text-stone-500 hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
               title={rc('Delete step')}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -154,7 +154,7 @@ export const WorkflowStepBlock = ({
           {step.type === 'WAIT' && <label className="space-y-1"><span className="block font-bold">{language === 'VI' ? 'Thời gian chờ (giây)' : 'Wait duration (seconds)'}</span><input aria-label={language === 'VI' ? 'Thời gian chờ' : 'Wait duration'} type="number" min="1" max="3600" value={params.duration_sec ?? 5} onChange={(e) => handleFieldChange('duration_sec', Number(e.target.value))} className={FLOW_INPUT_CLASS} /></label>}
           {step.type === 'FOLLOW_ROUTE' && <p className="text-stone-500">
             {language === 'VI'
-              ? 'Lưu workflow rồi vào Bản đồ vật lý → Thư viện workflow để chọn tuyến và số vòng cho từng map.'
+              ? 'Lưu workflow rồi vào Khu vực robot làm việc → Thư viện workflow để chọn tuyến và số vòng cho từng map.'
               : 'Save the workflow, then open Physical Map → Workflow Library to assign a route and lap count for each map.'}
           </p>}
           {step.type === 'MOVE' && (
@@ -171,7 +171,7 @@ export const WorkflowStepBlock = ({
                     id === 'CURRENT' ? 'Vị trí hiện tại của Robot' : (wp?.name || id)
                   );
                 }}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs min-w-[200px] max-w-[300px]"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs min-w-[200px] max-w-[300px]"
               >
                 <option value="CURRENT">{language === 'VI' ? 'Vị trí hiện tại của Robot' : 'Current robot position'}</option>
                 {effectiveWaypoints.map((wp) => (
@@ -195,7 +195,7 @@ export const WorkflowStepBlock = ({
                     if (wp.y !== undefined) handleFieldChange('target_y', wp.y);
                   }
                 }}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs min-w-[260px] max-w-[380px]"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs min-w-[260px] max-w-[380px]"
               >
                 {effectiveWaypoints.map((wp) => (
                   <option key={wp.id || wp.key} value={wp.id || wp.key}>
@@ -213,10 +213,10 @@ export const WorkflowStepBlock = ({
                   max="1.5"
                   value={params.speed ?? 0.35}
                   onChange={(e) => handleFieldChange('speed', parseFloat(e.target.value) || 0.35)}
-                  className="w-16 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                  className="w-16 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
                 />
                 <span>m/s</span>
-                <span className="text-[10px] text-stone-400 font-mono">
+                <span className="text-[10px] text-stone-500 font-mono">
                   (~{Math.min(100, Math.round(((params.speed ?? 0.35) / 0.005)))}%)
                 </span>
               </div>
@@ -229,12 +229,12 @@ export const WorkflowStepBlock = ({
                   max="120"
                   value={params.timeout_sec ?? 30}
                   onChange={(e) => handleFieldChange('timeout_sec', parseInt(e.target.value) || 30)}
-                  className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                  className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
                 />
                 <span>{vi ? 'giây' : 'sec'}</span>
               </div>
 
-              <div className="w-full flex items-center gap-2 pt-1.5 mt-1 border-t border-stone-200">
+              <div className="w-full flex items-center gap-2 pt-1.5 mt-1 border-t border-[#E0D0B4]">
                 <span className="font-semibold text-indigo-700 text-xs shrink-0 flex items-center gap-1">
                   <Megaphone className="w-3.5 h-3.5" />
                   {vi ? 'Loa quảng cáo:' : 'Broadcast speech:'}
@@ -244,11 +244,11 @@ export const WorkflowStepBlock = ({
                   placeholder={vi ? 'Nhập nội dung phát loa khi di chuyển (tùy chọn)...' : 'Optional voice announcement while moving...'}
                   value={params.broadcast_speech || ''}
                   onChange={(e) => handleFieldChange('broadcast_speech', e.target.value)}
-                  className="flex-1 bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
+                  className="flex-1 bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#D3BF9C] focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
                 />
               </div>
 
-              <div className="w-full flex flex-wrap items-center gap-2 pt-1.5 border-t border-stone-200">
+              <div className="w-full flex flex-wrap items-center gap-2 pt-1.5 border-t border-[#E0D0B4]">
                 <span className="font-semibold text-rose-700 text-xs shrink-0 flex items-center gap-1">
                   <Film className="w-3.5 h-3.5" />
                   {vi ? 'Chiếu màn hình khi đi:' : 'Screen while moving:'}
@@ -267,7 +267,7 @@ export const WorkflowStepBlock = ({
                       handleFieldChange('media_type', val === 'PROMO_VIDEO' ? 'VIDEO' : 'IMAGE');
                     }
                   }}
-                  className="bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-rose-600 focus:bg-white cursor-pointer shadow-2xs"
+                  className="bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-rose-600 focus:bg-white cursor-pointer shadow-2xs"
                 >
                   <option value="OFF">{vi ? 'Tắt (Hiện bản đồ di chuyển)' : 'Off (Show navigation map)'}</option>
                   <option value="PROMO_VIDEO">{vi ? 'Chiếu Video quảng cáo' : 'Play promotional video'}</option>
@@ -286,7 +286,7 @@ export const WorkflowStepBlock = ({
                       placeholder={vi ? 'URL video clip mp4 hoặc ảnh poster (chọn từ danh sách)...' : 'MP4 video or poster image URL (select from list)...'}
                       value={params.media_url || ''}
                       onChange={(e) => handleFieldChange('media_url', e.target.value)}
-                      className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-rose-600 focus:bg-white shadow-2xs"
+                      className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#D3BF9C] focus:outline-none focus:border-rose-600 focus:bg-white shadow-2xs"
                     />
                     <datalist id={`ad-media-list-${index}`}>
                       {availableAds.map((ad) => (
@@ -309,13 +309,13 @@ export const WorkflowStepBlock = ({
                 value={params.greeting_text || ''}
                 onChange={(e) => handleFieldChange('greeting_text', e.target.value)}
                 placeholder={vi ? 'Câu chào đón...' : 'Greeting text...'}
-                className="flex-1 min-w-[220px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="flex-1 min-w-[220px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>{vi ? 'biểu cảm' : 'expression'}</span>
               <select
                 value={params.face_expression || 'HAPPY_SMILE'}
                 onChange={(e) => handleFieldChange('face_expression', e.target.value)}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
                 <option value="HAPPY_SMILE">{vi ? 'Mỉm cười (Happy)' : 'Happy Smile'}</option>
                 <option value="LOOK_UP">{vi ? 'Đánh mắt lên (Look Up)' : 'Look Up'}</option>
@@ -339,13 +339,13 @@ export const WorkflowStepBlock = ({
                   handleFieldChange('speech_text', e.target.value);
                 }}
                 placeholder={vi ? 'Dạ em chào quý khách, em có thể hỗ trợ gì ạ?...' : 'Hello! How may I assist you today?...'}
-                className="flex-1 min-w-[260px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="flex-1 min-w-[260px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span className="font-semibold text-stone-700">{vi ? 'Kênh nhận' : 'Input'}</span>
               <select
                 value={params.input_source || 'BOTH'}
                 onChange={(e) => handleFieldChange('input_source', e.target.value)}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 cursor-pointer shadow-2xs"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 cursor-pointer shadow-2xs"
               >
                 <option value="BOTH">{vi ? 'Mic & Cảm ứng' : 'Voice & Touch'}</option>
                 <option value="VOICE">{vi ? 'Chỉ Mic giọng nói' : 'Voice only'}</option>
@@ -362,11 +362,11 @@ export const WorkflowStepBlock = ({
                   handleFieldChange('silence_timeout_sec', num);
                   handleFieldChange('timeout', num);
                 }}
-                className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>{vi ? 'giây im lặng' : 'sec of silence'}</span>
               {linkFields.some(({ key }) => key === ESCORT_HANDLE) && (
-                <fieldset className="grid w-full gap-2 rounded-lg border border-stone-300 p-2">
+                <fieldset className="grid w-full gap-2 rounded-lg border border-[#D3BF9C] p-2">
                   <legend className="px-1 font-bold text-stone-800">{vi ? 'Dẫn đường' : 'Escort guest'}</legend>
                   <p>{vi ? 'Nhập lời thoại tiếng Việt. Robot tự dịch và dùng giọng Anh khi dẫn khách bằng tiếng Anh.'
                     : 'Enter the lines in Vietnamese. The robot translates them and uses an English voice for English escorts.'}</p>
@@ -409,13 +409,13 @@ export const WorkflowStepBlock = ({
                   handleFieldChange('text', e.target.value);
                 }}
                 placeholder={vi ? 'Nội dung robot sẽ phát âm thanh...' : 'Text for the robot to speak...'}
-                className="flex-1 min-w-[260px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="flex-1 min-w-[260px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>{vi ? 'tốc độ' : 'speed'}</span>
               <select
                 value={params.voice_speed ?? 1.0}
                 onChange={(e) => handleFieldChange('voice_speed', parseFloat(e.target.value))}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
                 <option value="0.85">0.85x</option>
                 <option value="1.0">1.0x</option>
@@ -446,7 +446,7 @@ export const WorkflowStepBlock = ({
                   if (val === 'PROMO_VIDEO') handleFieldChange('media_type', 'VIDEO');
                   else if (val === 'PROMO_IMAGE') handleFieldChange('media_type', 'IMAGE');
                 }}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
                 {legacyWayfinding && <option value="" disabled>{vi ? 'Chọn một màn hình khác' : 'Select another screen'}</option>}
                 <option value="DINING_MENU">{vi ? 'Menu nhà hàng ẩm thực' : 'Restaurant Dining Menu'}</option>
@@ -478,7 +478,7 @@ export const WorkflowStepBlock = ({
                   value={params.display_banner || ''}
                   onChange={(e) => handleFieldChange('display_banner', e.target.value)}
                   placeholder={vi ? 'Tiêu đề banner...' : 'Banner title...'}
-                  className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                  className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
                 /></>}
               {!legacyWayfinding && !waitsForGuest && <>
                 <span>{vi ? 'thời lượng' : 'duration'}</span>
@@ -492,7 +492,7 @@ export const WorkflowStepBlock = ({
                     handleFieldChange('slide_duration_sec', num);
                     handleFieldChange('timeout', num);
                   }}
-                  className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                  className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
                 />
                 <span>{vi ? 'giây' : 'sec'}</span>
               </>}
@@ -502,7 +502,7 @@ export const WorkflowStepBlock = ({
                 params.media_type === 'VIDEO' ||
                 params.media_type === 'IMAGE' ||
                 Boolean(params.media_url)) && (
-                  <div className="w-full flex flex-wrap items-center gap-2 pt-1.5 mt-1 border-t border-stone-200">
+                  <div className="w-full flex flex-wrap items-center gap-2 pt-1.5 mt-1 border-t border-[#E0D0B4]">
                     <span className="font-semibold text-rose-700 text-xs shrink-0 flex items-center gap-1">
                       <Film className="w-3.5 h-3.5" />
                       {vi ? 'URL Media:' : 'Media URL:'}
@@ -521,7 +521,7 @@ export const WorkflowStepBlock = ({
                       placeholder={vi ? 'URL file video .mp4 hoặc ảnh poster (chọn từ danh sách)...' : 'MP4 video or poster image URL (select from list)...'}
                       value={params.media_url || ''}
                       onChange={(e) => handleFieldChange('media_url', e.target.value)}
-                      className="flex-1 min-w-[240px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-rose-600 focus:bg-white shadow-2xs"
+                      className="flex-1 min-w-[240px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#D3BF9C] focus:outline-none focus:border-rose-600 focus:bg-white shadow-2xs"
                     />
                     <datalist id={`ad-media-list-show-${index}`}>
                       {availableAds.map((ad) => (
@@ -538,7 +538,7 @@ export const WorkflowStepBlock = ({
                       placeholder={vi ? 'Phát giọng nói kèm theo khi chiếu (tùy chọn)...' : 'Optional voice-over while displaying...'}
                       value={params.speech_text || ''}
                       onChange={(e) => handleFieldChange('speech_text', e.target.value)}
-                      className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                      className="flex-1 min-w-[180px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-medium border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
                     />
                   </div>
                 )}
@@ -554,7 +554,7 @@ export const WorkflowStepBlock = ({
                   handleFieldChange('input_mode', e.target.value);
                   handleFieldChange('input_source', e.target.value);
                 }}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
                 <option value="VOICE_AND_TOUCH">{vi ? 'Mic & Cảm ứng' : 'Voice & Touch'}</option>
                 <option value="TOUCH_ONLY">{vi ? 'Chỉ cảm ứng' : 'Touch only'}</option>
@@ -571,7 +571,7 @@ export const WorkflowStepBlock = ({
                   handleFieldChange('timeout_sec', num);
                   handleFieldChange('timeout', num);
                 }}
-                className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>{vi ? 'giây' : 'sec'}</span>
               <span>{vi ? 'gợi ý' : 'hint'}</span>
@@ -580,7 +580,7 @@ export const WorkflowStepBlock = ({
                 value={params.prompt_hint || ''}
                 onChange={(e) => handleFieldChange('prompt_hint', e.target.value)}
                 placeholder={vi ? 'Câu nhắc khách hàng...' : 'Prompt hint for guest...'}
-                className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
           )}
@@ -600,7 +600,7 @@ export const WorkflowStepBlock = ({
                     handleFieldChange('recommend_category', e.target.value);
                     handleFieldChange('category', e.target.value);
                   }}
-                  className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                  className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
                 >
                   <option value="DINING_AND_SPA">{vi ? 'Ẩm thực & Spa' : 'Dining & Spa'}</option>
                   <option value="DINING">{vi ? 'Ẩm thực (Dining)' : 'Dining'}</option>
@@ -613,7 +613,7 @@ export const WorkflowStepBlock = ({
                 value={params.highlight_item || ''}
                 onChange={(e) => handleFieldChange('highlight_item', e.target.value)}
                 placeholder={vi ? 'Tên món hoặc tiện ích...' : 'Item or amenity name...'}
-                className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="flex-1 min-w-[200px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
           )}
@@ -628,7 +628,7 @@ export const WorkflowStepBlock = ({
                     : params.target_department || (params.service_type === 'CALL_STAFF' ? 'Front_Desk' : 'Room_Service')
                 }
                 onChange={(e) => handleFieldChange('target_department', e.target.value)}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
                 <option value="Room_Service">{vi ? 'Phục Vụ Phòng (Room Service)' : 'Room Service'}</option>
                 <option value="Food_and_Beverage">{vi ? 'Nhà Hàng & Bếp (Kitchen)' : 'Restaurant & Kitchen'}</option>
@@ -645,7 +645,7 @@ export const WorkflowStepBlock = ({
                 value={params.room_number || ''}
                 onChange={(e) => handleFieldChange('room_number', e.target.value)}
                 placeholder={vi ? 'Hỏi khách / PIN' : 'Ask guest / PIN'}
-                className="w-28 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="w-28 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>{vi ? 'ghi chú' : 'note'}</span>
               <input
@@ -653,7 +653,7 @@ export const WorkflowStepBlock = ({
                 value={params.note || ''}
                 onChange={(e) => handleFieldChange('note', e.target.value)}
                 placeholder={vi ? 'Khăn tắm, nước suối, taxi...' : 'Towels, water, taxi...'}
-                className="flex-1 min-w-[160px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="flex-1 min-w-[160px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
           )}
@@ -664,7 +664,7 @@ export const WorkflowStepBlock = ({
               <select
                 value={params.survey_type || '5_STAR_RATING'}
                 onChange={(e) => handleFieldChange('survey_type', e.target.value)}
-                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
+                className="bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs"
               >
                 <option value="5_STAR_RATING">{vi ? '5 Ngôi Sao (Rating)' : '5-Star Rating'}</option>
                 <option value="YES_NO">{vi ? 'Hài lòng / Không' : 'Satisfied / Not satisfied'}</option>
@@ -675,7 +675,7 @@ export const WorkflowStepBlock = ({
                 value={params.question_text || ''}
                 onChange={(e) => handleFieldChange('question_text', e.target.value)}
                 placeholder={vi ? 'Câu hỏi đánh giá...' : 'Feedback question...'}
-                className="flex-1 min-w-[220px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
+                className="flex-1 min-w-[220px] bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
             </>
           )}
@@ -694,7 +694,7 @@ export const WorkflowStepBlock = ({
               </div>
 
               {choiceOptions.map((option, i) => (
-                <div key={option.id} className="flex flex-wrap items-center gap-2 p-2 rounded-lg bg-stone-50 border border-stone-200">
+                <div key={option.id} className="flex flex-wrap items-center gap-2 p-2 rounded-lg bg-stone-50 border border-[#E0D0B4]">
                   <span className="font-mono font-bold text-[10px] text-stone-500">#{i + 1}</span>
                   <input
                     type="text"
@@ -726,7 +726,7 @@ export const WorkflowStepBlock = ({
                     type="button"
                     onClick={() => setChoiceOptions(choiceOptions.filter((_, idx) => idx !== i))}
                     disabled={choiceOptions.length <= 1}
-                    className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-20 cursor-pointer"
+                    className="p-1 rounded-md text-stone-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-20 cursor-pointer"
                     title={vi ? 'Xóa lựa chọn' : 'Delete option'}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -742,7 +742,7 @@ export const WorkflowStepBlock = ({
                     { id: `option-${Date.now().toString(36)}`, label: `${vi ? 'Lựa chọn' : 'Option'} ${choiceOptions.length + 1}`, keywords: [], next_step_id: '' },
                   ])
                 }
-                className="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-stone-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-[#D3BF9C] bg-white hover:bg-stone-100 text-stone-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 {vi ? 'Thêm lựa chọn' : 'Add option'}
@@ -778,8 +778,8 @@ export const WorkflowStepBlock = ({
         </div>}
 
         {isGuest && step.type !== 'CHOICE' && (
-          <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-stone-200 text-xs text-stone-600">
-            <CornerDownRight className="w-3.5 h-3.5 text-stone-400" />
+          <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-[#E0D0B4] text-xs text-stone-600">
+            <CornerDownRight className="w-3.5 h-3.5 text-stone-500" />
             <span className="font-semibold text-stone-700">{rc('After this step')}</span>
             <FlowTargetSelect
               value={params.next_step_id}
@@ -791,8 +791,8 @@ export const WorkflowStepBlock = ({
           </div>
         )}
         {!isGuest && linkFields.map((field) => (
-          <label key={field.key} className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-stone-200 text-xs text-stone-600">
-            <CornerDownRight className="w-3.5 h-3.5 text-stone-400" />
+          <label key={field.key} className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-[#E0D0B4] text-xs text-stone-600">
+            <CornerDownRight className="w-3.5 h-3.5 text-stone-500" />
             <span className="font-semibold text-stone-700">{field.label === 'Sau bước này' ? rc('After this step') : field.label}</span>
             <select value={field.value} onChange={(e) => onLinkChange(field.key, e.target.value)} className={FLOW_SELECT_CLASS}>
               {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

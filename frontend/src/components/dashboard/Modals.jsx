@@ -36,18 +36,18 @@ export const AssignStaffModal = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in font-sans">
-      <div className="bg-[#FAF8F5] w-full max-w-lg rounded-3xl shadow-2xl border border-[#E0DCD3] overflow-hidden">
+      <div className="bg-[#FCFAF4] w-full max-w-lg rounded-3xl shadow-2xl border border-[#E0D0B4] overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#EAE6DE] flex items-center justify-between bg-white/70">
+        <div className="px-6 py-4 border-b border-[#E8DCC6] flex items-center justify-between bg-white/70">
           <div>
-            <h3 className="text-sm font-bold text-[#1A1917]">Assign Task / Service</h3>
-            <p className="text-xs text-[#78716C]">
+            <h3 className="text-sm font-bold text-[#252823]">Assign Task / Service</h3>
+            <p className="text-xs text-[#4E4A42]">
               {task.id} • {task.title || task.room || 'Task'}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-stone-200 text-[#78716C] transition-colors"
+            className="p-1.5 rounded-full hover:bg-stone-200 text-[#4E4A42] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -78,7 +78,7 @@ export const AssignStaffModal = ({
 
           {/* Available HCRobot Units */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#78716C] mb-2.5 flex items-center gap-1.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#4E4A42] mb-2.5 flex items-center gap-1.5">
               <Bot className="w-4 h-4 text-sky-600" />
               <span>Autonomous HCRobot Units</span>
             </h4>
@@ -101,7 +101,7 @@ export const AssignStaffModal = ({
                     className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
                       isSelected
                         ? 'border-sky-600 bg-sky-50/50 shadow-sm'
-                        : 'border-[#E5E1D8] bg-white hover:bg-[#F5F2EB]'
+                        : 'border-[#E2D3B9] bg-white hover:bg-[#FAF6EB]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -109,7 +109,7 @@ export const AssignStaffModal = ({
                         🤖
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-[#1A1917]">{bot.name}</p>
+                        <p className="text-xs font-bold text-[#252823]">{bot.name}</p>
                         <p className="text-[10px] text-emerald-600 font-medium">{bot.status} • {bot.location}</p>
                       </div>
                     </div>
@@ -122,7 +122,7 @@ export const AssignStaffModal = ({
 
           {/* On-Duty Human Staff */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#78716C] mb-2.5 flex items-center gap-1.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#4E4A42] mb-2.5 flex items-center gap-1.5">
               <User className="w-4 h-4 text-stone-600" />
               <span>Available Staff Members</span>
             </h4>
@@ -144,8 +144,8 @@ export const AssignStaffModal = ({
                     }}
                     className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
                       isSelected
-                        ? 'border-[#18181B] bg-stone-100 shadow-sm'
-                        : 'border-[#E5E1D8] bg-white hover:bg-[#F5F2EB]'
+                        ? 'border-[#252823] bg-stone-100 shadow-sm'
+                        : 'border-[#E2D3B9] bg-white hover:bg-[#FAF6EB]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -153,11 +153,11 @@ export const AssignStaffModal = ({
                         {staff.name.slice(0, 2).toUpperCase()}
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-[#1A1917]">{staff.name}</p>
+                        <p className="text-xs font-bold text-[#252823]">{staff.name}</p>
                         <p className="text-[10px] text-stone-500 font-medium">{staff.location || 'On Shift'}</p>
                       </div>
                     </div>
-                    {isSelected && <Check className="w-4 h-4 text-[#18181B]" />}
+                    {isSelected && <Check className="w-4 h-4 text-[#252823]" />}
                   </div>
                 );
               })}
@@ -166,7 +166,7 @@ export const AssignStaffModal = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-stone-100/80 border-t border-[#EAE6DE] flex items-center justify-end gap-2.5">
+        <div className="px-6 py-4 bg-stone-100/80 border-t border-[#E8DCC6] flex items-center justify-end gap-2.5">
           <button
             onClick={onClose}
             className="px-4 py-2 rounded-full text-xs font-semibold text-stone-600 hover:bg-stone-200 transition-colors"
@@ -176,7 +176,7 @@ export const AssignStaffModal = ({
           <button
             onClick={handleConfirm}
             disabled={!selectedStaff && !selectedRobot}
-            className="px-5 py-2 rounded-full bg-[#18181B] disabled:opacity-40 hover:bg-black text-white text-xs font-bold transition-all shadow-sm"
+            className="px-5 py-2 rounded-full bg-[#9E8055] disabled:opacity-40 hover:bg-[#86693F] text-white text-xs font-bold transition-all shadow-sm"
           >
             Confirm Assignment
           </button>
@@ -209,13 +209,13 @@ export const NewDirectiveModal = ({ isOpen, onClose, onSubmit = () => {} }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in font-sans">
-      <div className="bg-[#FAF8F5] w-full max-w-lg rounded-3xl shadow-2xl border border-[#E0DCD3] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EAE6DE] flex items-center justify-between bg-white/70">
+      <div className="bg-[#FCFAF4] w-full max-w-lg rounded-3xl shadow-2xl border border-[#E0D0B4] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E8DCC6] flex items-center justify-between bg-white/70">
           <div>
-            <h3 className="text-sm font-bold text-[#1A1917]">Create New Directive / Task</h3>
-            <p className="text-xs text-[#78716C]">Dispatch work order across hotel operational units</p>
+            <h3 className="text-sm font-bold text-[#252823]">Create New Directive / Task</h3>
+            <p className="text-xs text-[#4E4A42]">Dispatch work order across hotel operational units</p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-stone-200 text-[#78716C]">
+          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-stone-200 text-[#4E4A42]">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -228,7 +228,7 @@ export const NewDirectiveModal = ({ isOpen, onClose, onSubmit = () => {} }) => {
             <select
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-white border border-[#E0DCD3] text-xs font-semibold text-stone-800 outline-none focus:border-stone-500"
+              className="w-full px-3 py-2 rounded-xl bg-white border border-[#E0D0B4] text-xs font-semibold text-stone-800 outline-none focus:border-stone-500"
             >
               <option value="Room Service">Room Service / F&B</option>
               <option value="Bell Services">Bell Services</option>
@@ -246,7 +246,7 @@ export const NewDirectiveModal = ({ isOpen, onClose, onSubmit = () => {} }) => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
-              className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E0DCD3] text-xs font-medium text-stone-800 outline-none focus:border-stone-500"
+              className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E0D0B4] text-xs font-medium text-stone-800 outline-none focus:border-stone-500"
             />
           </div>
 
@@ -259,7 +259,7 @@ export const NewDirectiveModal = ({ isOpen, onClose, onSubmit = () => {} }) => {
               placeholder="e.g. Room 412, Floor 5, Grand Ballroom"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E0DCD3] text-xs font-medium text-stone-800 outline-none focus:border-stone-500"
+              className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E0D0B4] text-xs font-medium text-stone-800 outline-none focus:border-stone-500"
             />
           </div>
 
@@ -272,7 +272,7 @@ export const NewDirectiveModal = ({ isOpen, onClose, onSubmit = () => {} }) => {
               placeholder="Add specific guest requests, special materials or robot delivery notes..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E0DCD3] text-xs font-medium text-stone-800 outline-none focus:border-stone-500 resize-none"
+              className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E0D0B4] text-xs font-medium text-stone-800 outline-none focus:border-stone-500 resize-none"
             />
           </div>
 
@@ -286,7 +286,7 @@ export const NewDirectiveModal = ({ isOpen, onClose, onSubmit = () => {} }) => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-full bg-[#18181B] hover:bg-black text-white text-xs font-bold transition-all shadow-sm"
+              className="px-5 py-2 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold transition-all shadow-sm"
             >
               Issue Directive
             </button>
@@ -303,18 +303,18 @@ export const InteractiveMapModal = ({ isOpen, onClose, title = 'Interactive Faci
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in font-sans">
-      <div className="bg-[#FAF8F5] w-full max-w-3xl rounded-3xl shadow-2xl border border-[#E0DCD3] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EAE6DE] flex items-center justify-between bg-white/80">
+      <div className="bg-[#FCFAF4] w-full max-w-3xl rounded-3xl shadow-2xl border border-[#E0D0B4] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E8DCC6] flex items-center justify-between bg-white/80">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
               <Layers className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#1A1917]">{title}</h3>
-              <p className="text-xs text-[#78716C]">Floor 5 & Active HCRobot Fleets Navigation Grid</p>
+              <h3 className="text-sm font-bold text-[#252823]">{title}</h3>
+              <p className="text-xs text-[#4E4A42]">Floor 5 & Active HCRobot Fleets Navigation Grid</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-stone-200 text-[#78716C]">
+          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-stone-200 text-[#4E4A42]">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -342,7 +342,7 @@ export const InteractiveMapModal = ({ isOpen, onClose, title = 'Interactive Faci
               {/* Floor rooms layout visualization */}
               <div className="grid grid-cols-4 gap-3 my-auto">
                 <div className="h-16 rounded-lg border border-stone-700 bg-stone-800/60 p-2 relative flex flex-col justify-between">
-                  <span className="text-[10px] text-stone-400 font-mono">Room 501</span>
+                  <span className="text-[10px] text-stone-500 font-mono">Room 501</span>
                   <span className="text-[9px] text-emerald-400">Cleaned</span>
                 </div>
                 <div className="h-16 rounded-lg border-2 border-red-500 bg-red-950/40 p-2 relative flex flex-col justify-between">
@@ -355,13 +355,13 @@ export const InteractiveMapModal = ({ isOpen, onClose, title = 'Interactive Faci
                   <span className="text-[9px] text-sky-400">HCRobot Deliv</span>
                 </div>
                 <div className="h-16 rounded-lg border border-stone-700 bg-stone-800/60 p-2 relative flex flex-col justify-between">
-                  <span className="text-[10px] text-stone-400 font-mono">Room 504</span>
-                  <span className="text-[9px] text-stone-400">Vacant</span>
+                  <span className="text-[10px] text-stone-500 font-mono">Room 504</span>
+                  <span className="text-[9px] text-stone-500">Vacant</span>
                 </div>
               </div>
 
               {/* Bot Position Tag */}
-              <div className="flex items-center justify-between text-xs text-stone-400">
+              <div className="flex items-center justify-between text-xs text-stone-500">
                 <div className="flex items-center gap-2">
                   <div className="px-2 py-0.5 rounded bg-sky-600 text-white font-mono text-[10px] flex items-center gap-1">
                     <Navigation className="w-3 h-3 animate-spin" />
@@ -377,10 +377,10 @@ export const InteractiveMapModal = ({ isOpen, onClose, title = 'Interactive Faci
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-stone-100 border-t border-[#EAE6DE] flex justify-end">
+        <div className="px-6 py-4 bg-stone-100 border-t border-[#E8DCC6] flex justify-end">
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-full bg-[#18181B] text-white text-xs font-bold hover:bg-black"
+            className="px-5 py-2 rounded-full bg-[#9E8055] text-white text-xs font-bold hover:bg-[#86693F]"
           >
             Close Map
           </button>

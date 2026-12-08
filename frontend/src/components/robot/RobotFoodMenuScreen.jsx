@@ -1106,22 +1106,22 @@ export const RobotFoodMenuScreen = ({
   };
 
   return (
-    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#F5F2EB] text-[#1A1917] select-none flex overflow-hidden font-sans z-30 overscroll-none touch-none">
+    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#FAF6EB] text-[#252823] select-none flex overflow-hidden font-sans z-30 overscroll-none touch-none">
       {/* CẢNH BÁO XOAY NGANG MÀN HÌNH KHI Ở CHẾ ĐỘ DỌC (PORTRAIT GUARD - GIỐNG ẢNH 1) */}
       <div className="robot-portrait-guard fixed inset-0 z-50 bg-stone-950 text-white items-center justify-center text-center p-8">
         <div>
-          <p className="text-xs font-bold tracking-[0.24em] uppercase text-stone-400">HCROBOT</p>
+          <p className="text-xs font-bold tracking-[0.24em] uppercase text-stone-500">HCROBOT</p>
           <h2 className="mt-3 text-2xl font-black">{isEn ? 'Please rotate your phone' : 'Vui lòng xoay ngang điện thoại'}</h2>
-          <p className="mt-2 text-sm text-stone-400">
+          <p className="mt-2 text-sm text-stone-500">
             {isEn ? 'The robot display is optimized for landscape mode.' : 'Ứng dụng Robot được thiết kế để sử dụng ở chế độ ngang.'}
           </p>
         </div>
       </div>
 
       {/* CỘT BÊN TRÁI (LEFT SIDEBAR): Tối ưu safe-area tai thỏ & chiều rộng vừa vặn cho landscape */}
-      <aside className="w-36 sm:w-40 shrink-0 bg-[#EFECE4] border-r border-[#E3DFD5] flex flex-col h-full select-none overscroll-contain touch-none pl-[max(0.75rem,env(safe-area-inset-left,0px))]">
+      <aside className="w-36 sm:w-40 shrink-0 bg-[#F7F3EA] border-r border-[#E0D0B4] flex flex-col h-full select-none overscroll-contain touch-none pl-[max(0.75rem,env(safe-area-inset-left,0px))]">
         {/* Tiêu đề Danh mục */}
-        <div className="h-11 sm:h-12 shrink-0 px-2 sm:px-3 border-b border-[#E3DFD5] flex items-center bg-white/40 touch-none">
+        <div className="h-11 sm:h-12 shrink-0 px-2 sm:px-3 border-b border-[#E0D0B4] flex items-center bg-white/40 touch-none">
           <span className="text-[10px] sm:text-[11px] font-black uppercase text-stone-700 tracking-wider truncate">
             {isEn ? 'Food Categories' : 'Danh Mục Món Ăn'}
           </span>
@@ -1145,7 +1145,7 @@ export const RobotFoodMenuScreen = ({
                 onClick={() => handleCategoryClick(cat.id)}
                 className={`w-full px-2.5 py-1.5 sm:py-2 rounded-xl text-left text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
                   isActive
-                    ? 'bg-[#1A1917] text-white shadow-sm'
+                    ? 'bg-[#9E8055] text-white shadow-sm'
                     : 'text-stone-700 hover:bg-white/70 hover:text-stone-900'
                 }`}
               >
@@ -1157,9 +1157,9 @@ export const RobotFoodMenuScreen = ({
       </aside>
 
       {/* CỘT CHÍNH (MAIN AREA): HÀNG TRÊN (TIÊU ĐỀ) + LƯỚI MÓN ĂN + HÀNG DƯỚI (TỔNG CỘNG) */}
-      <div className="flex-1 min-w-0 flex flex-col h-full bg-[#F5F2EB] overscroll-none touch-none">
+      <div className="flex-1 min-w-0 flex flex-col h-full bg-[#FAF6EB] overscroll-none touch-none">
         {/* HÀNG TRÊN: TIÊU ĐỀ + NÚT QUAY LẠI ROBOT */}
-        <header className="h-11 sm:h-12 shrink-0 border-b border-[#E3DFD5] px-3 sm:px-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] flex items-center justify-between bg-white/80 backdrop-blur-md touch-none">
+        <header className="h-11 sm:h-12 shrink-0 border-b border-[#E0D0B4] px-3 sm:px-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] flex items-center justify-between bg-white/80 backdrop-blur-md touch-none">
           <div className="flex items-center">
             <h1 className="text-xs sm:text-sm font-black text-stone-900 tracking-tight">
               {isEn ? 'Please choose your dishes' : 'Xin mời quý khách chọn món ăn'}
@@ -1169,19 +1169,19 @@ export const RobotFoodMenuScreen = ({
           <div className="flex items-center gap-2.5">
             {/* Search Box */}
             <div className="relative hidden lg:block w-48">
-              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-stone-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={isEn ? 'Search delicious dishes...' : 'Tìm món ngon...'}
-                className="w-full h-8 pl-8 pr-3 rounded-full bg-stone-100 border border-stone-300 text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-500"
+                className="w-full h-8 pl-8 pr-3 rounded-full bg-stone-100 border border-[#D3BF9C] text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-500"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 text-xs"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-700 text-xs"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1192,19 +1192,19 @@ export const RobotFoodMenuScreen = ({
             <button
               type="button"
               onClick={handleOpenRoomModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 text-[11px] font-bold text-stone-800 shadow-sm transition-all cursor-pointer active:scale-95 group"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-stone-50 border border-[#E0D0B4] hover:border-stone-400 text-[11px] font-bold text-stone-800 shadow-sm transition-all cursor-pointer active:scale-95 group"
               title={isEn ? 'Click to change delivery room number' : 'Bấm để thay đổi số phòng nhận món'}
             >
               <span className="w-2 h-2 rounded-full bg-stone-400" />
               <span>{deliveryRoom ? (isEn ? `Room ${deliveryRoom}` : `Phòng ${deliveryRoom}`) : (isEn ? 'No room' : 'Chưa có phòng')}</span>
-              <Edit3 className="w-3 h-3 text-stone-400 group-hover:text-stone-700 transition-colors ml-0.5" />
+              <Edit3 className="w-3 h-3 text-stone-500 group-hover:text-stone-700 transition-colors ml-0.5" />
             </button>
 
             {/* Nút Quay lại màn hình Robot */}
             <button
               type="button"
               onClick={onClose}
-              className="h-8 px-3.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm"
+              className="h-8 px-3.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm"
               title={isEn ? 'Back to Robot screen' : 'Quay lại giao diện Robot'}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -1227,7 +1227,7 @@ export const RobotFoodMenuScreen = ({
               <p className="text-sm font-bold text-stone-700">
                 {isEn ? 'No matching dishes found' : 'Không tìm thấy món ăn phù hợp'}
               </p>
-              <p className="text-xs text-stone-400 mt-1">
+              <p className="text-xs text-stone-500 mt-1">
                 {isEn ? 'Please try searching with a different keyword' : 'Vui lòng thử tìm với từ khóa khác'}
               </p>
               {searchQuery && (
@@ -1268,7 +1268,7 @@ export const RobotFoodMenuScreen = ({
                         return (
                           <div
                             key={item.id}
-                            className="bg-white rounded-2xl sm:rounded-3xl border border-[#E3DFD5] p-3 sm:p-3.5 shadow-xs hover:shadow-md transition-all flex items-center gap-3.5 sm:gap-4 group hover:border-stone-400 min-h-[116px] sm:min-h-[124px]"
+                            className="bg-white rounded-2xl sm:rounded-3xl border border-[#E0D0B4] p-3 sm:p-3.5 shadow-xs hover:shadow-md transition-all flex items-center gap-3.5 sm:gap-4 group hover:border-stone-400 min-h-[116px] sm:min-h-[124px]"
                           >
                             {/* Ảnh món ăn bên trái: To, rõ nét, bắt mắt */}
                             <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-2xl overflow-hidden bg-stone-100 shadow-xs">
@@ -1300,7 +1300,7 @@ export const RobotFoodMenuScreen = ({
                             </div>
 
                             {/* Cột giá tiền & Thao tác chọn món bên phải: Nút to dễ bấm trên màn hình cảm ứng */}
-                            <div className="flex flex-col items-end justify-between self-stretch py-1 shrink-0 pl-3 sm:pl-4 border-l border-stone-100 min-w-[105px] sm:min-w-[120px]">
+                            <div className="flex flex-col items-end justify-between self-stretch py-1 shrink-0 pl-3 sm:pl-4 border-l border-[#E8DCC6] min-w-[105px] sm:min-w-[120px]">
                               <span className="text-sm sm:text-base font-black text-stone-900 whitespace-nowrap">
                                 {formatCurrency(item.price)} đ
                               </span>
@@ -1309,13 +1309,13 @@ export const RobotFoodMenuScreen = ({
                                 <button
                                   type="button"
                                   onClick={() => addToCart(item)}
-                                  className="h-8 sm:h-8.5 px-3.5 sm:px-4 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer"
+                                  className="h-8 sm:h-8.5 px-3.5 sm:px-4 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer"
                                   title={isEn ? 'Add to order' : 'Thêm vào danh sách chọn'}
                                 >
                                   {isEn ? '+ Add' : '+ Thêm'}
                                 </button>
                               ) : (
-                                <div className="flex items-center gap-1 bg-stone-100 rounded-full p-1 border border-stone-200">
+                                <div className="flex items-center gap-1 bg-stone-100 rounded-full p-1 border border-[#E0D0B4]">
                                   <button
                                     type="button"
                                     onClick={() => removeFromCart(item.id)}
@@ -1330,7 +1330,7 @@ export const RobotFoodMenuScreen = ({
                                   <button
                                     type="button"
                                     onClick={() => addToCart(item)}
-                                    className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
+                                    className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
                                     title={isEn ? 'Add one more' : 'Thêm 1 món'}
                                   >
                                     +
@@ -1350,7 +1350,7 @@ export const RobotFoodMenuScreen = ({
         </main>
 
         {/* HÀNG CUỐI: TỔNG CỘNG: ... Đ & NÚT XEM LẠI MENU */}
-        <footer className="h-11 sm:h-12 shrink-0 bg-white border-t border-[#E3DFD5] px-4 sm:px-6 pr-[max(1rem,env(safe-area-inset-right,0px))] flex items-center justify-between shadow-lg z-10 touch-none pb-[env(safe-area-inset-bottom,0px)]">
+        <footer className="h-11 sm:h-12 shrink-0 bg-white border-t border-[#E0D0B4] px-4 sm:px-6 pr-[max(1rem,env(safe-area-inset-right,0px))] flex items-center justify-between shadow-lg z-10 touch-none pb-[env(safe-area-inset-bottom,0px)]">
           <div className="flex items-baseline gap-2">
             <span className="text-[10px] sm:text-xs font-bold text-stone-500 uppercase tracking-wider">
               {isEn ? 'Total:' : 'Tổng cộng:'}
@@ -1368,8 +1368,8 @@ export const RobotFoodMenuScreen = ({
               disabled={totalItemsCount === 0}
               className={`h-8 sm:h-9 px-3.5 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer active:scale-95 ${
                 totalItemsCount > 0
-                  ? 'bg-[#1A1917] hover:bg-stone-800 text-white shadow-stone-950/20'
-                  : 'bg-stone-200 text-stone-400 cursor-not-allowed'
+                  ? 'bg-[#9E8055] hover:bg-[#86693F] text-white shadow-stone-950/20'
+                  : 'bg-stone-200 text-stone-500 cursor-not-allowed'
               }`}
             >
               <ShoppingBag className="w-3.5 h-3.5" />
@@ -1393,11 +1393,11 @@ export const RobotFoodMenuScreen = ({
           onClick={() => setIsReviewModalOpen(false)}
         >
           <div
-            className="w-full max-w-md h-full bg-[#FAF8F5] border-l border-[#E3DFD5] shadow-2xl flex flex-col justify-between animate-in slide-in-from-right duration-200 overscroll-contain touch-none"
+            className="w-full max-w-md h-full bg-[#FCFAF4] border-l border-[#E0D0B4] shadow-2xl flex flex-col justify-between animate-in slide-in-from-right duration-200 overscroll-contain touch-none"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Modal */}
-            <div className="h-14 shrink-0 px-5 border-b border-[#E3DFD5] bg-white flex items-center justify-between touch-none">
+            <div className="h-14 shrink-0 px-5 border-b border-[#E0D0B4] bg-white flex items-center justify-between touch-none">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-stone-800" />
                 <h3 className="text-sm font-black text-stone-900 uppercase tracking-tight">
@@ -1417,7 +1417,7 @@ export const RobotFoodMenuScreen = ({
             {/* Danh sách các món trong giỏ (Chỉ lướt bên trong giỏ, không cuộn nền bên dưới) */}
             <div className="cart-drawer-scrollable flex-1 min-h-0 overflow-y-auto p-4 space-y-3 custom-scrollbar overscroll-contain touch-pan-y">
               {Object.values(cart).length === 0 ? (
-                <div className="h-40 flex items-center justify-center text-xs text-stone-400">
+                <div className="h-40 flex items-center justify-center text-xs text-stone-500">
                   {isEn ? 'No items selected yet.' : 'Chưa có món nào được chọn.'}
                 </div>
               ) : (
@@ -1426,7 +1426,7 @@ export const RobotFoodMenuScreen = ({
                   return (
                     <div
                       key={item.id}
-                      className="p-3 bg-white rounded-2xl border border-[#E3DFD5] flex items-center gap-3 shadow-xs"
+                      className="p-3 bg-white rounded-2xl border border-[#E0D0B4] flex items-center gap-3 shadow-xs"
                     >
                       <img
                         src={item.image_url}
@@ -1443,7 +1443,7 @@ export const RobotFoodMenuScreen = ({
                       </div>
 
                       {/* Bộ điều khiển số lượng */}
-                      <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-stone-200">
+                      <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-[#E0D0B4]">
                         <button
                           type="button"
                           onClick={() => removeFromCart(item.id)}
@@ -1466,7 +1466,7 @@ export const RobotFoodMenuScreen = ({
                       <button
                         type="button"
                         onClick={() => deleteFromCart(item.id)}
-                        className="text-stone-400 hover:text-red-600 p-1 transition-colors cursor-pointer"
+                        className="text-stone-500 hover:text-red-600 p-1 transition-colors cursor-pointer"
                         title={isEn ? 'Remove item' : 'Xóa món'}
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1478,9 +1478,9 @@ export const RobotFoodMenuScreen = ({
             </div>
 
             {/* Footer Modal: Tổng cộng & Nút Đặt Món */}
-            <div className="p-4 border-t border-[#E3DFD5] bg-white space-y-3 touch-none">
+            <div className="p-4 border-t border-[#E0D0B4] bg-white space-y-3 touch-none">
               {/* Phòng nhận món - Bấm vào để sửa */}
-              <div className="flex items-center justify-between text-xs py-2 px-3 bg-stone-50 rounded-2xl border border-stone-200">
+              <div className="flex items-center justify-between text-xs py-2 px-3 bg-stone-50 rounded-2xl border border-[#E0D0B4]">
                 <span className="text-stone-500 font-semibold flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-stone-400" />
                   <span>{isEn ? 'Deliver to room:' : 'Giao đến phòng:'}</span>
@@ -1492,7 +1492,7 @@ export const RobotFoodMenuScreen = ({
                   title={isEn ? 'Click to change room number' : 'Bấm để thay đổi số phòng nhận món'}
                 >
                   <span>{deliveryRoom ? (isEn ? `Room ${deliveryRoom}` : `Phòng ${deliveryRoom}`) : (isEn ? 'No room selected' : 'Chưa có phòng')}</span>
-                  <Edit3 className="w-3 h-3 text-stone-400" />
+                  <Edit3 className="w-3 h-3 text-stone-500" />
                 </button>
               </div>
 
@@ -1513,7 +1513,7 @@ export const RobotFoodMenuScreen = ({
                 type="button"
                 onClick={handleConfirmOrder}
                 disabled={totalItemsCount === 0 || isSubmitting}
-                className="w-full py-3.5 rounded-full bg-[#1A1917] hover:bg-stone-800 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider shadow-lg active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider shadow-lg active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
                   <span>{isEn ? 'Sending order...' : 'Đang gửi yêu cầu...'}</span>
@@ -1600,14 +1600,14 @@ export const RobotFoodMenuScreen = ({
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn overscroll-none touch-none"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="bg-white border border-[#E3DFD5] rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4">
+          <div className="bg-white border border-[#E0D0B4] rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
               {orderSuccessData.isMerged ? (
                 <>
-                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[11px] font-bold mb-1.5">
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#F7F3EA] text-stone-700 border border-[#E0D0B4] text-[11px] font-bold mb-1.5">
                     {isEn ? 'Merged Into Open Order' : 'Đã Tự Động Gộp Vào Đơn Hiện Tại'}
                   </span>
                   <h3 className="text-base font-black text-stone-900">
@@ -1655,7 +1655,7 @@ export const RobotFoodMenuScreen = ({
               )}
             </div>
 
-            <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#E3DFD5] text-xs flex flex-col gap-1.5 text-left">
+            <div className="p-3.5 bg-[#FCFAF4] rounded-2xl border border-[#E0D0B4] text-xs flex flex-col gap-1.5 text-left">
               <div className="flex justify-between font-bold items-center">
                 <span className="text-stone-500">{isEn ? 'Room folio charge:' : 'Ghi vào hóa đơn phòng:'}</span>
                 <span className="text-stone-900 text-sm">{formatCurrency(orderSuccessData.totalAmount)} đ</span>
@@ -1681,7 +1681,7 @@ export const RobotFoodMenuScreen = ({
                   setOrderSuccessData(null);
                   onClose();
                 }}
-                className="flex-1 py-2.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold transition-all cursor-pointer"
               >
                 {isEn ? 'Back to Robot' : 'Về Robot'}
               </button>

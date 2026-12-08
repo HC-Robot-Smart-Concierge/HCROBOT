@@ -31,6 +31,7 @@ export function PhysicalMapItemsPanel({
   onAddEndpoint,
   onSaveEndpoints,
   onNavigateToEndpoint,
+  endpointNavigationLock,
   onDeleteEndpoint,
   getEndpointTemplateInfo,
   // Zone / Room controls
@@ -55,15 +56,15 @@ export function PhysicalMapItemsPanel({
   const isWaypointsTab = activeTab !== 'ZONES';
 
   return (
-    <div className="space-y-3 text-xs text-[#262626]">
-      <div role="tablist" aria-label="Điểm mốc và Vùng" className="grid grid-cols-2 gap-1 rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-1">
+    <div className="space-y-3 text-xs text-[#252823]">
+      <div role="tablist" aria-label="Điểm mốc và Vùng" className="grid grid-cols-2 gap-1 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-1">
         <button
           type="button"
           role="tab"
           aria-selected={isWaypointsTab}
           onClick={() => onTabChange('WAYPOINTS')}
           className={`rounded-lg py-1.5 font-semibold transition-colors cursor-pointer ${
-            isWaypointsTab ? 'bg-[#262626] text-[#F2EFE9]' : 'text-[#6B6862] hover:bg-white/60 hover:text-[#262626]'
+            isWaypointsTab ? 'bg-[#9E8055] text-[#FAF6EB]' : 'text-[#EDE7DD] hover:bg-white/60 hover:text-[#252823]'
           }`}
         >
           Điểm mốc ({endpoints.length})
@@ -74,7 +75,7 @@ export function PhysicalMapItemsPanel({
           aria-selected={!isWaypointsTab}
           onClick={() => onTabChange('ZONES')}
           className={`rounded-lg py-1.5 font-semibold transition-colors cursor-pointer ${
-            !isWaypointsTab ? 'bg-[#262626] text-[#F2EFE9]' : 'text-[#6B6862] hover:bg-white/60 hover:text-[#262626]'
+            !isWaypointsTab ? 'bg-[#9E8055] text-[#FAF6EB]' : 'text-[#EDE7DD] hover:bg-white/60 hover:text-[#252823]'
           }`}
         >
           Vùng &amp; Phòng ({zones.length})
@@ -83,7 +84,7 @@ export function PhysicalMapItemsPanel({
 
       {isWaypointsTab ? (
         <div className="space-y-2.5">
-          <div className="rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-2.5 space-y-2">
+          <div className="rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5">
                 <button
@@ -96,7 +97,7 @@ export function PhysicalMapItemsPanel({
                 <button
                   type="button"
                   onClick={() => onAddEndpoint('PARK')}
-                  className="rounded-lg border border-[#D2CEC4] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#262626] hover:bg-[#F2EFE9] cursor-pointer"
+                  className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#252823] hover:bg-[#FAF6EB] cursor-pointer"
                 >
                   + Điểm đỗ
                 </button>
@@ -107,8 +108,8 @@ export function PhysicalMapItemsPanel({
                 disabled={isSavingEndpoints || !hasUnsavedEndpoints}
                 className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                   hasUnsavedEndpoints
-                    ? 'border-[#262626] bg-[#262626] text-[#F2EFE9] hover:bg-[#333333]'
-                    : 'border-[#BFBFBD] bg-white text-[#8C8C8C] cursor-not-allowed'
+                    ? 'border-[#9E8055] bg-[#9E8055] text-[#FAF6EB] hover:bg-[#86693F]'
+                    : 'border-[#D3BF9C] bg-white text-[#4E4A42] cursor-not-allowed'
                 }`}
               >
                 {isSavingEndpoints ? 'Đang lưu...' : 'Lưu'}
@@ -131,7 +132,7 @@ export function PhysicalMapItemsPanel({
                 value={guidePointName}
                 onChange={(event) => onGuidePointNameChange(event.target.value)}
                 maxLength={100}
-                className="min-w-0 flex-1 rounded-lg border border-[#BFBFBD] bg-white px-2.5 py-1.5 text-xs text-[#262626] placeholder:text-[#8C8C8C] focus:border-[#262626] focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1.5 text-xs text-[#252823] placeholder:text-[#4E4A42] focus:border-[#9E8055] focus:outline-none"
               />
               <button
                 type="submit"
@@ -149,7 +150,7 @@ export function PhysicalMapItemsPanel({
                   aria-label="Loại điểm mốc cần ghim"
                   value={addEndpointType}
                   onChange={(e) => onChangeAddEndpointType(e.target.value)}
-                  className="rounded border border-[#C3D0E5] bg-white px-1.5 py-0.5 text-[11px] text-[#262626] outline-none"
+                  className="rounded border border-[#C3D0E5] bg-white px-1.5 py-0.5 text-[11px] text-[#252823] outline-none"
                 >
                   <option value="CHARGER">Trạm sạc</option>
                   <option value="PARK">Điểm đỗ</option>
@@ -161,7 +162,7 @@ export function PhysicalMapItemsPanel({
 
           <div className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
             {endpoints.length === 0 && (
-              <p className="rounded-lg border border-dashed border-[#BFBFBD] bg-white/60 py-4 text-center text-[11px] text-[#6B6862]">
+              <p className="rounded-lg border border-dashed border-[#D3BF9C] bg-white/60 py-4 text-center text-[11px] text-[#4E4A42]">
                 Chưa có điểm mốc trên bản đồ này.
               </p>
             )}
@@ -173,25 +174,25 @@ export function PhysicalMapItemsPanel({
                 <div
                   key={ep.id}
                   onClick={() => onNavigateToEndpoint(ep)}
-                  title="Bấm để điều hướng tới điểm mốc"
+                  title={endpointNavigationLock ? 'Bấm để xem điểm mốc' : 'Bấm để điều hướng tới điểm mốc'}
                   className={`flex items-center justify-between gap-2 rounded-xl border p-2 transition-colors cursor-pointer ${
                     isNavTarget
                       ? 'border-[#355280] bg-[#EAEFF8]'
                       : isSelected
-                        ? 'border-[#262626] bg-[#E9E5DC]'
-                        : 'border-[#D6D2C9] bg-white hover:bg-[#F7F5F0]'
+                        ? 'border-[#9E8055] bg-[#F2ECE1]'
+                        : 'border-[#D3BF9C] bg-white hover:bg-[#FAF6EB]'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: tmpl.color || ep.color }} />
                     <div className="min-w-0">
-                      <span className="block truncate font-semibold text-[#262626]">
+                      <span className="block truncate font-semibold text-[#252823]">
                         {ep.name}
                         {isNavTarget && (
                           <span className="ml-1.5 rounded bg-[#355280] px-1.5 py-0.5 text-[9px] text-white">Đang tới</span>
                         )}
                       </span>
-                      <span className="block font-mono text-[10px] text-[#6B6862]">
+                      <span className="block font-mono text-[10px] text-[#4E4A42]">
                         ({Number(ep.x).toFixed(2)}, {Number(ep.y).toFixed(2)}) m
                       </span>
                     </div>
@@ -199,14 +200,16 @@ export function PhysicalMapItemsPanel({
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
+                      disabled={Boolean(endpointNavigationLock)}
+                      title={endpointNavigationLock || undefined}
                       onClick={(e) => {
                         e.stopPropagation();
                         onNavigateToEndpoint(ep);
                       }}
-                      className={`rounded-md border px-2 py-1 text-[10px] font-semibold cursor-pointer ${
+                      className={`rounded-md border px-2 py-1 text-[10px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                         isNavTarget
-                          ? 'border-[#262626] bg-[#262626] text-[#F2EFE9]'
-                          : 'border-[#D2CEC4] bg-[#F2EFE9] text-[#262626] hover:bg-[#E2DDD2]'
+                          ? 'border-[#9E8055] bg-[#9E8055] text-[#FAF6EB]'
+                          : 'border-[#D3BF9C] bg-[#FAF6EB] text-[#252823] hover:bg-[#ECE5D9]'
                       }`}
                     >
                       Tới
@@ -229,7 +232,7 @@ export function PhysicalMapItemsPanel({
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div className="rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-2.5 space-y-2">
+          <div className="rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               {zoneShapePicker}
               <button
@@ -238,8 +241,8 @@ export function PhysicalMapItemsPanel({
                 disabled={isSavingZones || !hasUnsavedMapZones || !isZoneSpeedValid}
                 className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                   hasUnsavedMapZones
-                    ? 'border-[#262626] bg-[#262626] text-[#F2EFE9] hover:bg-[#333333]'
-                    : 'border-[#BFBFBD] bg-white text-[#8C8C8C] cursor-not-allowed'
+                    ? 'border-[#9E8055] bg-[#9E8055] text-[#FAF6EB] hover:bg-[#86693F]'
+                    : 'border-[#D3BF9C] bg-white text-[#4E4A42] cursor-not-allowed'
                 }`}
               >
                 {isSavingZones ? 'Đang lưu...' : 'Lưu'}
@@ -259,7 +262,7 @@ export function PhysicalMapItemsPanel({
                 value={newRoomName}
                 maxLength={100}
                 onChange={(event) => onNewRoomNameChange(event.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-[#BFBFBD] bg-white px-2.5 py-1.5 text-xs text-[#262626] placeholder:text-[#8C8C8C] focus:border-[#262626] focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1.5 text-xs text-[#252823] placeholder:text-[#4E4A42] focus:border-[#9E8055] focus:outline-none"
               />
               <button
                 type="submit"
@@ -290,7 +293,7 @@ export function PhysicalMapItemsPanel({
               })}
             </div>
 
-            <p className="text-[10px] text-[#6B6862]">
+            <p className="text-[10px] text-[#4E4A42]">
               {zoneDrawShape === 'polygon'
                 ? 'Chấm các đỉnh trên bản đồ, bấm lại đỉnh đầu để khép hình.'
                 : 'Nhấn giữ và kéo trên bản đồ để tạo vùng.'}
@@ -299,7 +302,7 @@ export function PhysicalMapItemsPanel({
 
           <div className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
             {zones.length === 0 && (
-              <p className="rounded-lg border border-dashed border-[#BFBFBD] bg-white/60 py-4 text-center text-[11px] text-[#6B6862]">
+              <p className="rounded-lg border border-dashed border-[#D3BF9C] bg-white/60 py-4 text-center text-[11px] text-[#4E4A42]">
                 Chưa có vùng nào trên bản đồ này.
               </p>
             )}
@@ -312,14 +315,14 @@ export function PhysicalMapItemsPanel({
                   key={zone.id}
                   onClick={() => onSelectZone(zone)}
                   className={`flex items-center justify-between gap-2 rounded-xl border p-2 transition-colors cursor-pointer ${
-                    isSelected ? 'border-[#262626] bg-[#E9E5DC]' : 'border-[#D6D2C9] bg-white hover:bg-[#F7F5F0]'
+                    isSelected ? 'border-[#9E8055] bg-[#F2ECE1]' : 'border-[#D3BF9C] bg-white hover:bg-[#FAF6EB]'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                     <div className="min-w-0">
-                      <span className="block truncate font-semibold text-[#262626]">{zone.name}</span>
-                      <span className="block font-mono text-[10px] text-[#6B6862]">
+                      <span className="block truncate font-semibold text-[#252823]">{zone.name}</span>
+                      <span className="block font-mono text-[10px] text-[#4E4A42]">
                         {isPolygonZone(zone)
                           ? `Đa giác · ${zone.vertices.length} đỉnh`
                           : `${Number(zone.width).toFixed(1)}×${Number(zone.height).toFixed(1)}m`}
@@ -334,7 +337,7 @@ export function PhysicalMapItemsPanel({
                         e.stopPropagation();
                         onSelectZone(zone);
                       }}
-                      className="rounded-md border border-[#D2CEC4] bg-[#F2EFE9] px-2 py-1 text-[10px] font-semibold text-[#262626] hover:bg-[#E2DDD2] cursor-pointer"
+                      className="rounded-md border border-[#D3BF9C] bg-[#FAF6EB] px-2 py-1 text-[10px] font-semibold text-[#252823] hover:bg-[#ECE5D9] cursor-pointer"
                     >
                       Sửa
                     </button>

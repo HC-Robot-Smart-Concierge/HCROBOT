@@ -61,19 +61,19 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200">
-        <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#E0D0B4]">
+        <div className="flex items-center justify-between border-b border-[#E8DCC6] pb-3">
           <div className="flex items-center gap-2">
             <Star className="w-5 h-5 text-amber-500 fill-amber-500" />
             <h2 className="text-base font-bold text-stone-900">Đánh Giá & Phản Hồi Trải Nghiệm</h2>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-stone-400 hover:bg-stone-100">
+          <button onClick={onClose} className="p-1 rounded-lg text-stone-500 hover:bg-stone-100">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tab navigation */}
-        <div className="flex items-center gap-2 my-4 border-b border-stone-100 pb-2">
+        <div className="flex items-center gap-2 my-4 border-b border-[#E8DCC6] pb-2">
           <button
             onClick={() => setActiveTab('write')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -123,7 +123,7 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                  className="w-full px-3 py-1.5 border border-[#D3BF9C] rounded-lg text-xs"
                 >
                   <option value="Service">Dịch vụ chung</option>
                   <option value="Robot">Trợ lý Robot Kiosk</option>
@@ -138,7 +138,7 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
                   placeholder="Khách lưu trú"
-                  className="w-full px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                  className="w-full px-3 py-1.5 border border-[#D3BF9C] rounded-lg text-xs"
                 />
               </div>
             </div>
@@ -150,7 +150,7 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 placeholder="Ý kiến đóng góp giúp chúng tôi hoàn thiện chất lượng phục vụ..."
-                className="w-full px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                className="w-full px-3 py-1.5 border border-[#D3BF9C] rounded-lg text-xs"
               />
             </div>
 
@@ -183,12 +183,12 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
             </div>
 
             {feedbacks.length === 0 ? (
-              <div className="text-center py-8 text-xs text-stone-400">
+              <div className="text-center py-8 text-xs text-stone-500">
                 Chưa có đánh giá nào được lưu lại.
               </div>
             ) : (
               feedbacks.map((fb) => (
-                <div key={fb.id} className="p-3 bg-stone-50 rounded-xl border border-stone-200/80">
+                <div key={fb.id} className="p-3 bg-stone-50 rounded-xl border border-[#E0D0B4]/80">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1">
                       {[...Array(fb.rating || 5)].map((_, i) => (
@@ -198,16 +198,16 @@ export const FeedbackModal = ({ isOpen, onClose, onNotify = () => {}, sessionId 
                         {fb.guest_name || 'Khách'}
                       </span>
                       {fb.room_number && (
-                        <span className="text-[10px] text-stone-400">({fb.room_number})</span>
+                        <span className="text-[10px] text-stone-500">({fb.room_number})</span>
                       )}
                     </div>
                     <div className="flex items-center gap-2">
                       {fb.created_at && (
-                        <span className="text-[10px] font-mono text-stone-400">
+                        <span className="text-[10px] font-mono text-stone-500">
                           {formatDateTimeVN(fb.created_at, '')}
                         </span>
                       )}
-                      <span className="text-[10px] font-semibold text-stone-500 bg-white px-2 py-0.5 rounded border border-stone-200">
+                      <span className="text-[10px] font-semibold text-stone-500 bg-white px-2 py-0.5 rounded border border-[#E0D0B4]">
                         {fb.category || 'Service'}
                       </span>
                     </div>

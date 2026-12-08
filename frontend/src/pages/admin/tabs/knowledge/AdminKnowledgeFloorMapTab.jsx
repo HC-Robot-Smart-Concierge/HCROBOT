@@ -555,13 +555,13 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
   return (
     <div className="space-y-3">
       {/* Compact Status & Action Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#E0D0B4] rounded-xl px-3.5 py-2.5 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span
             className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
               hasCustomConfig
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-stone-100 text-stone-600 border-stone-200'
+                : 'bg-stone-100 text-stone-600 border-[#E0D0B4]'
             }`}
           >
             {isProjectDefault
@@ -587,7 +587,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
           <button
             onClick={handleSave}
             disabled={isSaving}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-stone-900 hover:bg-stone-800 transition cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#9E8055] hover:bg-[#86693F] transition cursor-pointer disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{isSaving ? 'Đang lưu...' : 'Lưu cấu hình'}</span>
@@ -600,7 +600,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         {/* Left Sidebar: Floors + Destinations on Selected Floor */}
         <div className="lg:col-span-4 space-y-3">
           {/* Card 1: Floors */}
-          <div className="bg-white border border-stone-200 rounded-xl p-3 space-y-2 shadow-2xs">
+          <div className="bg-white border border-[#E0D0B4] rounded-xl p-3 space-y-2 shadow-2xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-stone-700" />
@@ -610,7 +610,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
               </div>
               <button
                 onClick={() => setShowAddFloor((v) => !v)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#9E8055] text-white hover:bg-[#86693F] cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 <span>Thêm tầng</span>
@@ -618,7 +618,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
             </div>
 
             {showAddFloor && (
-              <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200 space-y-1.5">
+              <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E0D0B4] space-y-1.5">
                 <div className="grid grid-cols-3 gap-1.5">
                   <input
                     type="number"
@@ -627,14 +627,14 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                       setNewFloorForm((p) => ({ ...p, floor_number: Number(e.target.value) }))
                     }
                     placeholder="Số"
-                    className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                    className="px-2 py-1 rounded border border-[#D3BF9C] text-xs bg-white"
                   />
                   <input
                     type="text"
                     value={newFloorForm.level}
                     onChange={(e) => setNewFloorForm((p) => ({ ...p, level: e.target.value }))}
                     placeholder="Nhãn (Tầng 7)"
-                    className="col-span-2 px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                    className="col-span-2 px-2 py-1 rounded border border-[#D3BF9C] text-xs bg-white"
                   />
                 </div>
                 <input
@@ -642,7 +642,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                   value={newFloorForm.name}
                   onChange={(e) => setNewFloorForm((p) => ({ ...p, name: e.target.value }))}
                   placeholder="Mô tả tầng"
-                  className="w-full px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                  className="w-full px-2 py-1 rounded border border-[#D3BF9C] text-xs bg-white"
                 />
                 <div className="flex justify-end gap-1.5">
                   <button
@@ -672,7 +672,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     className={`px-2.5 py-1.5 rounded-lg border transition cursor-pointer flex items-center justify-between gap-2 ${
                       isSelected
                         ? 'bg-stone-900 text-white border-stone-900'
-                        : 'bg-white text-stone-800 border-stone-200 hover:bg-stone-50'
+                        : 'bg-white text-stone-800 border-[#E0D0B4] hover:bg-stone-50'
                     }`}
                   >
                     <div className="min-w-0">
@@ -742,7 +742,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
 
           {/* Card 2: Destinations on Selected Floor */}
           {selectedFloor && (
-            <div className="bg-white border border-stone-200 rounded-xl p-3 space-y-2 shadow-2xs">
+            <div className="bg-white border border-[#E0D0B4] rounded-xl p-3 space-y-2 shadow-2xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <Navigation className="w-4 h-4 text-stone-700" />
@@ -753,7 +753,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setShowAddDest((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#9E8055] text-white hover:bg-[#86693F] cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Thêm điểm</span>
@@ -761,13 +761,13 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
               </div>
 
               {showAddDest && (
-                <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200 space-y-1.5">
+                <div className="p-2.5 rounded-lg bg-stone-50 border border-[#E0D0B4] space-y-1.5">
                   <input
                     type="text"
                     value={newDestForm.name}
                     onChange={(e) => setNewDestForm((p) => ({ ...p, name: e.target.value }))}
                     placeholder="Tên điểm đến (VD: Khu vui chơi)"
-                    className="w-full px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                    className="w-full px-2 py-1 rounded border border-[#D3BF9C] text-xs bg-white"
                   />
                   <div className="grid grid-cols-2 gap-1.5">
                     <input
@@ -775,14 +775,14 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                       value={newDestForm.id}
                       onChange={(e) => setNewDestForm((p) => ({ ...p, id: e.target.value }))}
                       placeholder="Mã key (kids_club)"
-                      className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                      className="px-2 py-1 rounded border border-[#D3BF9C] text-xs bg-white"
                     />
                     <input
                       type="text"
                       value={newDestForm.time}
                       onChange={(e) => setNewDestForm((p) => ({ ...p, time: e.target.value }))}
                       placeholder="Thời gian (2 Phút)"
-                      className="px-2 py-1 rounded border border-stone-300 text-xs bg-white"
+                      className="px-2 py-1 rounded border border-[#D3BF9C] text-xs bg-white"
                     />
                   </div>
                   <div className="flex justify-end gap-1.5">
@@ -806,7 +806,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
               )}
 
               {floorDestinations.length === 0 ? (
-                <p className="text-xs text-stone-400 py-2">
+                <p className="text-xs text-stone-500 py-2">
                   Chưa có điểm đến nào trên tầng này.
                 </p>
               ) : (
@@ -821,7 +821,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                         className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 cursor-pointer ${
                           active
                             ? 'border-rose-500 bg-rose-50/70'
-                            : 'border-stone-200 hover:bg-stone-50'
+                            : 'border-[#E0D0B4] hover:bg-stone-50'
                         }`}
                       >
                         <div className="min-w-0">
@@ -852,7 +852,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
         {/* Right Workspace: Floor Metadata + Path & Marker Canvas */}
         <div className="lg:col-span-8">
           {selectedFloor && (
-            <div className="bg-white border border-stone-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+            <div className="bg-white border border-[#E0D0B4] rounded-xl p-3.5 space-y-2.5 shadow-2xs">
               {/* Row 1: Floor metadata + Upload button */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                 <div className="sm:col-span-2">
@@ -865,7 +865,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     onChange={(e) =>
                       handleUpdateFloorField('floor_number', Number(e.target.value))
                     }
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-[#D3BF9C] text-xs"
                   />
                 </div>
                 <div className="sm:col-span-3">
@@ -876,7 +876,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     type="text"
                     value={selectedFloor.level}
                     onChange={(e) => handleUpdateFloorField('level', e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-[#D3BF9C] text-xs"
                   />
                 </div>
                 <div className="sm:col-span-4">
@@ -887,7 +887,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     type="text"
                     value={selectedFloor.name}
                     onChange={(e) => handleUpdateFloorField('name', e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-[#D3BF9C] text-xs"
                   />
                 </div>
                 <div className="sm:col-span-3">
@@ -925,7 +925,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     <span className="font-mono text-[10px] text-emerald-700">
                       {selectedFloor.portrait_width}x{selectedFloor.portrait_height}px
                     </span>
-                    <div className="inline-flex rounded-lg border border-stone-200 overflow-hidden">
+                    <div className="inline-flex rounded-lg border border-[#E0D0B4] overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setViewPortrait(false)}
@@ -949,7 +949,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                           handleUpdateFloorField('portrait_rotation', e.target.value);
                           setViewPortrait(true);
                         }}
-                        className="px-1.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px]"
+                        className="px-1.5 py-1 rounded-lg border border-[#D3BF9C] bg-white text-[11px]"
                       >
                         <option value="cw">Phải (phía phải ảnh ngang nằm dưới)</option>
                         <option value="ccw">Trái (phía phải ảnh ngang nằm trên)</option>
@@ -990,7 +990,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
               </div>
 
               {/* Row 2: Tool Mode Selector */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8DCC6]">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
@@ -998,7 +998,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
                       pickMode === 'destination'
                         ? 'bg-rose-600 text-white border-rose-600'
-                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                        : 'bg-white text-stone-700 border-[#E0D0B4] hover:bg-stone-50'
                     }`}
                   >
                     <MapPin className="w-3 h-3" />
@@ -1012,7 +1012,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border disabled:opacity-40 ${
                       pickMode === 'dest_path'
                         ? 'bg-sky-600 text-white border-sky-600'
-                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                        : 'bg-white text-stone-700 border-[#E0D0B4] hover:bg-stone-50'
                     }`}
                   >
                     <Route className="w-3 h-3" />
@@ -1027,7 +1027,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
                       pickMode === 'elevator'
                         ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                        : 'bg-white text-stone-700 border-[#E0D0B4] hover:bg-stone-50'
                     }`}
                   >
                     <ArrowUpDown className="w-3 h-3" />
@@ -1042,7 +1042,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
                           pickMode === 'robot'
                             ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                            : 'bg-white text-stone-700 border-[#E0D0B4] hover:bg-stone-50'
                         }`}
                       >
                         <Bot className="w-3 h-3" />
@@ -1055,7 +1055,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
                           pickMode === 'leg1_path'
                             ? 'bg-teal-600 text-white border-teal-600'
-                            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                            : 'bg-white text-stone-700 border-[#E0D0B4] hover:bg-stone-50'
                         }`}
                       >
                         <Route className="w-3 h-3" />
@@ -1090,7 +1090,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
               </div>
 
               {/* Row 3: Interactive Canvas (Bounded height so it fits neatly on screen) */}
-              <div className="w-full flex justify-center bg-stone-100 rounded-xl border border-stone-200 p-2">
+              <div className="w-full flex justify-center bg-stone-100 rounded-xl border border-[#E0D0B4] p-2">
                 <div
                   ref={canvasRef}
                   onClick={handleCanvasClick}
@@ -1233,7 +1233,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
               </div>
 
               {selectedDest && (
-                <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3 space-y-2">
+                <div className="rounded-xl border border-[#E0D0B4] bg-stone-50/60 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-stone-800">Lời chỉ đường · {selectedDest.name}</span>
                     <span className="text-[10px] text-stone-500">
@@ -1268,9 +1268,9 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                     <div key={field} className="space-y-1">
                       <div className="text-[11px] font-semibold text-stone-600">{label}</div>
                       {hint && <div className="text-[10px] text-amber-700">{hint}</div>}
-                      <div className="text-[11px] text-stone-700 bg-white border border-stone-200 rounded-lg px-2.5 py-1.5">
+                      <div className="text-[11px] text-stone-700 bg-white border border-[#E0D0B4] rounded-lg px-2.5 py-1.5">
                         <span className="font-semibold text-emerald-700">Tự sinh từ đường vẽ: </span>
-                        {selectedDest[auto] || <span className="italic text-stone-400">bấm "Lưu cấu hình" để tạo</span>}
+                        {selectedDest[auto] || <span className="italic text-stone-500">bấm "Lưu cấu hình" để tạo</span>}
                       </div>
                       <textarea
                         rows={2}
@@ -1281,7 +1281,7 @@ export const AdminKnowledgeFloorMapTab = ({ onShowToast = () => {} }) => {
                           setDestinations((prev) => prev.map((d) => (d.id === selectedDest.id ? { ...d, [field]: v } : d)));
                         }}
                         placeholder="Để trống = dùng lời tự sinh ở trên (khuyên dùng để luôn khớp đường vẽ)"
-                        className="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-[11px] text-stone-900 focus:outline-none"
+                        className="w-full px-2.5 py-1.5 bg-white border border-[#D3BF9C] rounded-lg text-[11px] text-stone-900 focus:outline-none"
                       />
                     </div>
                   ))}

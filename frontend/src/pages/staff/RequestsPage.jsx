@@ -266,11 +266,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 1,
         label: st("Pending"),
-        badgeClass: 'bg-white text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-white text-[#252823] border-[#D3BF9C]',
         nextStatus: 'Cooking',
         nextActionName: st("Accept and cook"),
         nextIcon: ChefHat,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("The kitchen accepts and prepares the food"),
         roleBadge: st('Kitchen'),
       };
@@ -285,11 +285,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 2,
         label: st("Cooking"),
-        badgeClass: 'bg-white text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-white text-[#252823] border-[#D3BF9C]',
         nextStatus: 'Completed',
         nextActionName: st("Complete"),
         nextIcon: CheckCircle2,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("The kitchen is preparing the food"),
         roleBadge: st('Kitchen'),
       };
@@ -297,7 +297,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     return {
       step: 3,
       label: st("Done"),
-      badgeClass: 'bg-[#F2EFE9] text-[#8C8C8C] border-[#BFBFBD]',
+      badgeClass: 'bg-[#FAF6EB] text-[#4E4A42] border-[#D3BF9C]',
       nextStatus: null,
       nextActionName: null,
       nextIcon: null,
@@ -328,11 +328,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 1,
         label: st("Pending"),
-        badgeClass: 'bg-white text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-white text-[#252823] border-[#D3BF9C]',
         nextStatus: isKitchenStaff ? 'Cooking' : 'Sent to Kitchen',
         nextActionName: isKitchenStaff ? st("Accept and cook") : st("Send to kitchen"),
         nextIcon: ChefHat,
-        actionBtnClass: isKitchenStaff ? 'bg-[#262626] hover:bg-black text-white' : 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: isKitchenStaff ? 'bg-[#9E8055] hover:bg-[#86693F] text-white' : 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: isKitchenStaff ? st("The kitchen accepts and prepares the food") : st("Room Service reviews the order and sends it to the kitchen"),
         roleBadge: isKitchenStaff ? st('Kitchen') : st('Room Service'),
       };
@@ -346,11 +346,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 2,
         label: st("Sent to kitchen"),
-        badgeClass: 'bg-[#E9E5DC] text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-[#F2ECE1] text-[#252823] border-[#D3BF9C]',
         nextStatus: 'Cooking',
         nextActionName: st("Accept and cook"),
         nextIcon: ChefHat,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("The kitchen accepts and prepares the food"),
         roleBadge: st('Kitchen'),
       };
@@ -365,11 +365,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 3,
         label: st("In preparation"),
-        badgeClass: 'bg-white text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-white text-[#252823] border-[#D3BF9C]',
         nextStatus: 'Ready',
         nextActionName: st("Food ready"),
         nextIcon: Sparkles,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("Food ready; notify Room Service"),
         roleBadge: st('Kitchen'),
       };
@@ -383,11 +383,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 4,
         label: st("Food ready"),
-        badgeClass: 'bg-[#F2EFE9] text-[#8C8C8C] border-[#BFBFBD]',
+        badgeClass: 'bg-[#FAF6EB] text-[#4E4A42] border-[#D3BF9C]',
         nextStatus: 'Delivering',
         nextActionName: st("Collect and deliver"),
         nextIcon: Truck,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("Room Service collects food and utensils for delivery"),
         roleBadge: st('Room Service'),
       };
@@ -401,11 +401,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 5,
         label: st("Delivering to room"),
-        badgeClass: 'bg-[#E9E5DC] text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-[#F2ECE1] text-[#252823] border-[#D3BF9C]',
         nextStatus: 'Completed',
         nextActionName: st("Confirm delivery"),
         nextIcon: CheckCircle2,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("Food and items delivered to the room"),
         roleBadge: st('Room Service'),
       };
@@ -413,7 +413,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     return {
       step: 6,
       label: st("Completed"),
-      badgeClass: 'bg-[#F2EFE9] text-[#8C8C8C] border-[#BFBFBD]',
+      badgeClass: 'bg-[#FAF6EB] text-[#4E4A42] border-[#D3BF9C]',
       nextStatus: null,
       nextActionName: null,
       nextIcon: null,
@@ -442,11 +442,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 1,
         label: st("Pending"),
-        badgeClass: 'bg-white text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-white text-[#252823] border-[#D3BF9C]',
         nextStatus: 'In Progress',
         nextActionName: st("Accept request"),
         nextIcon: ConciergeBell,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("Room Service accepts and prepares the requested service"),
         roleBadge: st('Room Service'),
       };
@@ -464,11 +464,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 2,
         label: st("Preparing") || "Đang xử lý",
-        badgeClass: 'bg-[#E9E5DC] text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-[#F2ECE1] text-[#252823] border-[#D3BF9C]',
         nextStatus: 'Delivering',
         nextActionName: st("Deliver to room") || "Giao phòng",
         nextIcon: Truck,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("Ready for staff to deliver to the room"),
         roleBadge: st('Room Service'),
       };
@@ -482,11 +482,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
       return {
         step: 3,
         label: st("Delivering to room") || "Đang giao phòng",
-        badgeClass: 'bg-[#E9E5DC] text-[#262626] border-[#BFBFBD]',
+        badgeClass: 'bg-[#F2ECE1] text-[#252823] border-[#D3BF9C]',
         nextStatus: 'Completed',
         nextActionName: st("Confirm delivery") || "Hoàn thành",
         nextIcon: CheckCircle2,
-        actionBtnClass: 'bg-[#262626] hover:bg-black text-white',
+        actionBtnClass: 'bg-[#9E8055] hover:bg-[#86693F] text-white',
         deptNote: st("Delivery in progress. Confirm when delivered."),
         roleBadge: st('Room Service'),
       };
@@ -494,7 +494,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
     return {
       step: 4,
       label: st("Completed"),
-      badgeClass: 'bg-[#F2EFE9] text-[#8C8C8C] border-[#BFBFBD]',
+      badgeClass: 'bg-[#FAF6EB] text-[#4E4A42] border-[#D3BF9C]',
       nextStatus: null,
       nextActionName: null,
       nextIcon: null,
@@ -726,17 +726,17 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
   };
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FAF8F5] font-sans">
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FCFAF4] font-sans">
       <div className="staff-page-container max-w-7xl mx-auto space-y-6">
         {/* Header & New Request Button */}
         <StaffPageHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-[#1A1917]">
+              <h2 className="text-xl font-bold text-[#252823]">
                 {isExecutive ? st("Hotel service requests") : st("Service requests — {0}", st(staffDepartmentLabel(staffDept)))}
               </h2>
             </div>
-            <p className="text-xs text-[#78716C] mt-1">
+            <p className="text-xs text-[#4E4A42] mt-1">
               {isExecutive
                 ? st("Receive, coordinate and assign service requests across the hotel.")
                 : st("Requests sent by HCRobot to {0}. Staff can claim tasks directly.", st(staffDepartmentLabel(staffDept)))}
@@ -747,7 +747,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
             {isExecutive && (
               <button
                 onClick={() => setIsNewModalOpen(true)}
-                className="px-5 py-2 rounded-full bg-[#18181B] hover:bg-black text-white text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer"
               >
                 <span>{st("New request")}</span>
               </button>
@@ -802,14 +802,14 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
 
         {/* Requests List */}
         {isLoading ? (
-          <div className="py-20 text-center text-stone-400 flex flex-col items-center justify-center space-y-2">
+          <div className="py-20 text-center text-stone-500 flex flex-col items-center justify-center space-y-2">
             <RefreshCw className="w-8 h-8 animate-spin text-stone-700" />
             <p className="text-sm font-semibold text-stone-600">{t('opsLoading')}</p>
           </div>
         ) : (
           <div className="space-y-3.5">
             {paginatedRequests.length === 0 ? (
-              <div className="p-12 text-center bg-white rounded-2xl border border-[#E5E1D8] text-xs text-stone-500">
+              <div className="p-12 text-center bg-white rounded-2xl border border-[#E2D3B9] text-xs text-stone-500">
                 {t('opsEmptyDesc')}
               </div>
             ) : (
@@ -839,42 +839,42 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                 return (
                   <div
                     key={req.id}
-                    className={`bg-white rounded-2xl border border-[#BFBFBD] p-4 md:p-5 space-y-3.5 transition-all hover:bg-[#FAF9F6] ${
+                    className={`bg-white rounded-2xl border border-[#D3BF9C] p-4 md:p-5 space-y-3.5 transition-all hover:bg-[#FCFAF4] ${
                       isMultiStep
                         ? isKitchenOrder
                           ? stage.step === 3
-                            ? 'border-l-4 border-l-[#BFBFBD]'
+                            ? 'border-l-4 border-l-[#D3BF9C]'
                             : stage.step === 2
-                            ? 'border-l-4 border-l-[#262626]'
+                            ? 'border-l-4 border-l-[#252823]'
                             : ''
                           : (isDirectSvc ? stage.step === 4 : stage.step === 4)
-                          ? 'border-l-4 border-l-[#BFBFBD]'
+                          ? 'border-l-4 border-l-[#D3BF9C]'
                           : (isDirectSvc ? stage.step === 3 : stage.step === 5)
-                          ? 'border-l-4 border-l-[#262626]'
+                          ? 'border-l-4 border-l-[#252823]'
                           : isInProgress
-                          ? 'border-l-4 border-l-[#262626]'
+                          ? 'border-l-4 border-l-[#252823]'
                           : ''
                         : isInProgress
-                        ? 'border-l-4 border-l-[#262626]'
+                        ? 'border-l-4 border-l-[#252823]'
                         : ''
-                    } ${isCompleted ? 'border-l-4 border-l-[#BFBFBD]' : ''}`}
+                    } ${isCompleted ? 'border-l-4 border-l-[#D3BF9C]' : ''}`}
                   >
                     {/* Top Bar: ID, Location, Department & Status */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-mono text-xs font-bold text-[#1A1917]">{req.id}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-[#18181B] text-white text-[10px] font-bold">
+                        <span className="font-mono text-xs font-bold text-[#252823]">{req.id}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#252823] text-white text-[10px] font-bold">
                           {req.location}
                         </span>
-                        <span className="px-2 py-0.5 rounded-full bg-[#EFECE6] text-stone-800 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-[#F7F3EA] text-stone-800 text-[10px] font-bold">
                           {st(staffDepartmentLabel(req.department))}
                         </span>
                         {isFood && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD] text-[10px] font-bold flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded-full bg-[#FAF6EB] text-[#252823] border border-[#D3BF9C] text-[10px] font-bold flex items-center gap-1">
                             {st("Food order")} </span>
                         )}
                         {isDirectSvc && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD] text-[10px] font-bold flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded-full bg-[#FAF6EB] text-[#252823] border border-[#D3BF9C] text-[10px] font-bold flex items-center gap-1">
                             {st("Room service")} </span>
                         )}
                       </div>
@@ -888,7 +888,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                               {stage.label}
                             </span>
                             {stage.roleBadge && stage.step < currentSteps.length && (
-                              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold border border-stone-200">{st("Department:")} {stage.roleBadge}
+                              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold border border-[#E0D0B4]">{st("Department:")} {stage.roleBadge}
                               </span>
                             )}
                           </>
@@ -896,10 +896,10 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                               isPending
-                                ? 'bg-white text-[#262626] border border-[#BFBFBD]'
+                                ? 'bg-white text-[#252823] border border-[#D3BF9C]'
                                 : isCompleted
-                                ? 'bg-[#F2EFE9] text-[#8C8C8C] border border-[#BFBFBD]'
-                                : 'bg-[#262626] text-white'
+                                ? 'bg-[#FAF6EB] text-[#4E4A42] border border-[#D3BF9C]'
+                                : 'bg-[#9E8055] text-white'
                             }`}
                           >
                             {st(staffStatusLabel(req.status))}
@@ -909,16 +909,16 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                     </div>
 
                     {/* Request Title (Bold & Clean) */}
-                    <h4 className="text-sm font-bold text-[#262626] leading-snug">{lt(req.title)}</h4>
+                    <h4 className="text-sm font-bold text-[#252823] leading-snug">{lt(req.title)}</h4>
 
                     {/* Stepper Component: Visual Progress Bar */}
                     {isMultiStep && (
-                      <div className="py-2 px-3 bg-[#FAF8F5] rounded-xl border border-stone-200/80">
+                      <div className="py-2 px-3 bg-[#FCFAF4] rounded-xl border border-[#E0D0B4]/80">
                         <div className="flex items-center justify-between relative">
                           {/* Background connecting line */}
                           <div className="absolute left-3 right-3 top-3 h-0.5 bg-stone-200 z-0" />
                           <div
-                            className="absolute left-3 top-3 h-0.5 bg-[#262626] transition-all duration-300 z-0"
+                            className="absolute left-3 top-3 h-0.5 bg-[#9E8055] transition-all duration-300 z-0"
                             style={{
                               width: `${Math.min(
                                 100,
@@ -938,10 +938,10 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                                 <div
                                   className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
                                     isPast
-                                      ? 'bg-[#262626] text-white'
+                                      ? 'bg-[#9E8055] text-white'
                                       : isCurrent
-                                      ? 'bg-[#262626] text-white ring-4 ring-[#BFBFBD] ring-offset-1 font-black scale-110'
-                                      : 'bg-white text-stone-400 border border-stone-300'
+                                      ? 'bg-[#9E8055] text-white ring-4 ring-[#E2D8C8] ring-offset-1 font-black scale-110'
+                                      : 'bg-white text-stone-500 border border-[#D3BF9C]'
                                   }`}
                                 >
                                   {isPast ? <Check className="w-3 h-3 stroke-[3]" /> : s.step}
@@ -951,8 +951,8 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                                     isCurrent
                                       ? 'text-stone-950 font-bold'
                                       : isPast
-                                      ? 'text-[#262626]'
-                                      : 'text-stone-400'
+                                      ? 'text-[#252823]'
+                                      : 'text-stone-500'
                                   }`}
                                 >
                                   {s.title}
@@ -966,12 +966,12 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
 
                     {/* Ordered Items / Services Pill Preview */}
                     {isMultiStep && Array.isArray(req.items) && req.items.length > 0 && (
-                      <div className="p-2.5 rounded-xl bg-stone-50/80 border border-stone-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div className="p-2.5 rounded-xl bg-stone-50/80 border border-[#E0D0B4]/80 text-xs flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {isDirectSvc ? (
-                            <ConciergeBell className="w-3.5 h-3.5 text-[#8C8C8C] shrink-0" />
+                            <ConciergeBell className="w-3.5 h-3.5 text-[#4E4A42] shrink-0" />
                           ) : (
-                            <Utensils className="w-3.5 h-3.5 text-[#8C8C8C] shrink-0" />
+                            <Utensils className="w-3.5 h-3.5 text-[#4E4A42] shrink-0" />
                           )}
                           <span className="font-semibold text-stone-800 text-[11px]">
                             {isDirectSvc ? st("Requested services:") : st("Order items:")}
@@ -979,21 +979,21 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                           {req.items.map((it, idx) => (
                             <span
                               key={idx}
-                              className="bg-white px-2 py-0.5 rounded-md border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs"
+                              className="bg-white px-2 py-0.5 rounded-md border border-[#E0D0B4] text-stone-700 text-[11px] font-medium shadow-2xs"
                             >
                               {it.quantity || it.qty || 1}x {it.name || it.item_name}
                             </span>
                           ))}
                         </div>
                         {req.total_amount > 0 && (
-                          <span className="font-bold text-stone-900 bg-white text-[#262626] px-2.5 py-0.5 rounded-lg border border-[#BFBFBD] text-[11px]">{st("Total:")} {Number(req.total_amount).toLocaleString('vi-VN')} ₫
+                          <span className="font-bold text-stone-900 bg-white text-[#252823] px-2.5 py-0.5 rounded-lg border border-[#D3BF9C] text-[11px]">{st("Total:")} {Number(req.total_amount).toLocaleString('vi-VN')} ₫
                           </span>
                         )}
                       </div>
                     )}
 
                     {/* Guest & Phone Detail */}
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#4E4A42]">
                       <span className="font-semibold text-stone-900 flex items-center gap-1">
                         <User className="w-3.5 h-3.5 text-stone-500" />
                         <span>{req.guestName || req.guest_name || st("Hotel guest")}</span>
@@ -1002,19 +1002,19 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         <a
                           href={`tel:${req.guestPhone || req.guest_phone}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 bg-white text-[#262626] hover:bg-[#F2EFE9] border border-[#BFBFBD] px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer shadow-2xs"
+                          className="inline-flex items-center gap-1 bg-white text-[#252823] hover:bg-[#FAF6EB] border border-[#D3BF9C] px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer shadow-2xs"
                           title={st("Call the guest to confirm the order")}
                         >
-                          <Phone className="w-3 h-3 text-[#8C8C8C]" />
+                          <Phone className="w-3 h-3 text-[#4E4A42]" />
                           <span>{st("Phone:")} {req.guestPhone || req.guest_phone}</span>
                         </a>
                       )}
                       {(req.roomPhone || req.room_phone) && (
                         <span
-                          className="inline-flex items-center gap-1 bg-white text-[#262626] border border-[#BFBFBD] px-2 py-0.5 rounded text-[11px] font-mono font-medium shadow-2xs"
+                          className="inline-flex items-center gap-1 bg-white text-[#252823] border border-[#D3BF9C] px-2 py-0.5 rounded text-[11px] font-mono font-medium shadow-2xs"
                           title={st("Room extension")}
                         >
-                          <Phone className="w-3 h-3 text-[#8C8C8C]" />
+                          <Phone className="w-3 h-3 text-[#4E4A42]" />
                           <span>{req.roomPhone || req.room_phone}</span>
                         </span>
                       )}
@@ -1022,8 +1022,8 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                     </div>
 
                     {/* Bottom Action Bar: Compact & Responsive */}
-                    <div className="pt-2 border-t border-[#F5F2EB] flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[11px] text-[#78716C] font-medium hidden md:inline">
+                    <div className="pt-2 border-t border-[#FAF6EB] flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[11px] text-[#4E4A42] font-medium hidden md:inline">
                         {isMultiStep ? (
                           stage.deptNote
                         ) : isPending ? (
@@ -1052,39 +1052,39 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                           ) : (
                             /* Không thuộc quyền bộ phận hiện tại -> hiển thị chip trạng thái chờ trực quan */
                             isDirectSvc ? (
-                              <span className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 text-xs font-semibold border border-stone-200">{st("Waiting")} {stage.roleBadge}
+                              <span className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 text-xs font-semibold border border-[#E0D0B4]">{st("Waiting")} {stage.roleBadge}
                               </span>
                             ) : (
                               stage.step === 2 ? (
                                 <span
-                                  className="px-3 py-1.5 rounded-full bg-[#F2EFE9] text-[#262626] text-[11px] font-bold border border-[#BFBFBD] flex items-center gap-1.5 select-none shadow-2xs"
+                                  className="px-3 py-1.5 rounded-full bg-[#FAF6EB] text-[#252823] text-[11px] font-bold border border-[#D3BF9C] flex items-center gap-1.5 select-none shadow-2xs"
                                   title={st("This order has been sent to the kitchen. Kitchen staff must accept it.")}
                                 >
                                   <span>{st("Awaiting kitchen acceptance")}</span>
                                 </span>
                               ) : stage.step === 3 ? (
                                 <span
-                                  className="px-3 py-1.5 rounded-full bg-[#F2EFE9] text-[#262626] text-[11px] font-bold border border-[#BFBFBD] flex items-center gap-1.5 select-none shadow-2xs"
+                                  className="px-3 py-1.5 rounded-full bg-[#FAF6EB] text-[#252823] text-[11px] font-bold border border-[#D3BF9C] flex items-center gap-1.5 select-none shadow-2xs"
                                   title={st("The kitchen is preparing the food and will notify Room Service when it is ready.")}
                                 >
                                   <span>{st("Kitchen is cooking...")}</span>
                                 </span>
                               ) : stage.step === 4 ? (
                                 <span
-                                  className="px-3 py-1.5 rounded-full bg-[#F2EFE9] text-[#262626] text-[11px] font-bold border border-[#BFBFBD] flex items-center gap-1.5 select-none shadow-2xs"
+                                  className="px-3 py-1.5 rounded-full bg-[#FAF6EB] text-[#252823] text-[11px] font-bold border border-[#D3BF9C] flex items-center gap-1.5 select-none shadow-2xs"
                                   title={st("Food is ready for Room Service to collect and deliver.")}
                                 >
                                   <span>{st("Awaiting Room Service collection")}</span>
                                 </span>
                               ) : stage.step === 5 ? (
                                 <span
-                                  className="px-3 py-1.5 rounded-full bg-[#F2EFE9] text-[#262626] text-[11px] font-bold border border-[#BFBFBD] flex items-center gap-1.5 select-none shadow-2xs"
+                                  className="px-3 py-1.5 rounded-full bg-[#FAF6EB] text-[#252823] text-[11px] font-bold border border-[#D3BF9C] flex items-center gap-1.5 select-none shadow-2xs"
                                   title={st("Room Service is delivering the food to the guest.")}
                                 >
                                   <span>{st("Room Service is delivering")}</span>
                                 </span>
                               ) : (
-                                <span className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 text-xs font-semibold border border-stone-200">{st("Waiting")} {stage.roleBadge}
+                                <span className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 text-xs font-semibold border border-[#E0D0B4]">{st("Waiting")} {stage.roleBadge}
                                 </span>
                               )
                             )
@@ -1093,7 +1093,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
 
                         {/* Multi-step Completed indicator */}
                         {isMultiStep && !stage.nextStatus && (
-                          <span className="px-3 py-1 rounded-full bg-[#F2EFE9] text-[#8C8C8C] text-xs font-bold border border-[#BFBFBD] flex items-center gap-1">
+                          <span className="px-3 py-1 rounded-full bg-[#FAF6EB] text-[#4E4A42] text-xs font-bold border border-[#D3BF9C] flex items-center gap-1">
                             <span>{isDirectSvc ? st("Delivered") : st("Order completed")}</span>
                           </span>
                         )}
@@ -1102,7 +1102,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         {!isMultiStep && isPending && (
                           <button
                             onClick={() => handleClaim(req.id)}
-                            className="rounded-lg bg-[#262626] px-4 py-1.5 text-xs font-semibold text-white hover:bg-black"
+                            className="rounded-lg bg-[#9E8055] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#86693F]"
                           >
                             {st("Accept request")}
                           </button>
@@ -1112,7 +1112,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         {!isMultiStep && isInProgress && (
                           <button
                             onClick={() => handleMarkCompleted(req.id)}
-                            className="px-4 py-1.5 rounded-full bg-[#262626] hover:bg-black text-white text-xs font-bold transition-all shadow-sm cursor-pointer active:scale-95"
+                            className="px-4 py-1.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold transition-all shadow-sm cursor-pointer active:scale-95"
                           >
                             <span>{st("Complete task")}</span>
                           </button>
@@ -1121,7 +1121,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         {/* 5. Xem Chi Tiết button (always visible) */}
                         <button
                           onClick={() => setSelectedDetailReq(req)}
-                          className="px-4 py-1.5 rounded-full bg-[#FAF8F5] hover:bg-[#EFECE6] text-stone-900 border border-[#E0DCD3] text-xs font-bold transition-all shadow-sm cursor-pointer"
+                          className="px-4 py-1.5 rounded-full bg-[#FCFAF4] hover:bg-[#F7F3EA] text-stone-900 border border-[#E0D0B4] text-xs font-bold transition-all shadow-sm cursor-pointer"
                           title={st("View request details")}
                         >
                           <span>{st("View details")}</span>
@@ -1142,7 +1142,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
             totalItems={sortedRequests.length}
             pageSize={pageSize}
             onPageChange={setCurrentPage}
-            className="rounded-2xl border border-[#E5E1D8] shadow-sm bg-white"
+            className="rounded-2xl border border-[#E2D3B9] shadow-sm bg-white"
           />
         )}
       </div>
@@ -1170,25 +1170,25 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
 
         return (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="max-w-xl w-full bg-white p-6 rounded-3xl border border-stone-200 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div className="max-w-xl w-full bg-white p-6 rounded-3xl border border-[#E0D0B4] shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
               {/* Modal Header */}
-              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div className="flex items-center justify-between border-b border-[#E8DCC6] pb-3">
                 <div className="flex items-center gap-2.5">
                   <div
                     className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
                       isModalDirectSvc
-                        ? 'bg-[#F2EFE9] text-[#262626]'
+                        ? 'bg-[#FAF6EB] text-[#252823]'
                         : isModalFood
-                        ? 'bg-[#F2EFE9] text-[#262626]'
+                        ? 'bg-[#FAF6EB] text-[#252823]'
                         : isModalCompleted
-                        ? 'bg-[#F2EFE9] text-[#8C8C8C] border border-[#BFBFBD]'
+                        ? 'bg-[#FAF6EB] text-[#4E4A42] border border-[#D3BF9C]'
                         : 'bg-stone-100 text-stone-800'
                     }`}
                   >
                     {isModalDirectSvc ? (
-                      <ConciergeBell className="w-5 h-5 text-[#262626]" />
+                      <ConciergeBell className="w-5 h-5 text-[#252823]" />
                     ) : isModalFood ? (
-                      <ChefHat className="w-5 h-5 text-[#262626]" />
+                      <ChefHat className="w-5 h-5 text-[#252823]" />
                     ) : isModalCompleted ? (
                       <CheckCircle2 className="w-5 h-5" />
                     ) : (
@@ -1209,11 +1209,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                       <span>{st("Location:")} {selectedDetailReq.location}</span>
                       <span>{st("• Guest:")} {selectedDetailReq.guestName || selectedDetailReq.guest_name || st("Hotel guest")}</span>
                       {(selectedDetailReq.guestPhone || selectedDetailReq.guest_phone) && (
-                        <span className="bg-white text-[#262626] border border-[#BFBFBD] px-1.5 py-0.2 rounded text-[10px]">{st("Phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
+                        <span className="bg-white text-[#252823] border border-[#D3BF9C] px-1.5 py-0.2 rounded text-[10px]">{st("Phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
                         </span>
                       )}
                       {(selectedDetailReq.roomPhone || selectedDetailReq.room_phone) && (
-                        <span className="bg-white text-[#262626] border border-[#BFBFBD] px-1.5 py-0.2 rounded text-[10px] font-medium">
+                        <span className="bg-white text-[#252823] border border-[#D3BF9C] px-1.5 py-0.2 rounded text-[10px] font-medium">
                           {selectedDetailReq.roomPhone || selectedDetailReq.room_phone}
                         </span>
                       )}
@@ -1232,7 +1232,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
               <div className="space-y-4 text-xs">
                 {/* Badges Bar */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-full bg-[#E9E5DC] text-[#262626] font-bold text-[11px] border border-[#BFBFBD]">{st("Department:")} {st(staffDepartmentLabel(selectedDetailReq.department))}
+                  <span className="px-2.5 py-1 rounded-full bg-[#F2ECE1] text-[#252823] font-bold text-[11px] border border-[#D3BF9C]">{st("Department:")} {st(staffDepartmentLabel(selectedDetailReq.department))}
                   </span>
                   <span className="px-2.5 py-1 rounded-full bg-stone-900 text-white font-bold text-[11px] flex items-center gap-1">
                     {selectedDetailReq.location}
@@ -1246,7 +1246,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         {modalStage.label}
                       </span>
                       {modalStage.roleBadge && (
-                        <span className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 font-semibold text-[11px] border border-stone-200">{st("Department:")} {modalStage.roleBadge}
+                        <span className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 font-semibold text-[11px] border border-[#E0D0B4]">{st("Department:")} {modalStage.roleBadge}
                         </span>
                       )}
                     </>
@@ -1254,10 +1254,10 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                     <span
                       className={`px-2.5 py-1 rounded-full font-bold text-[11px] border ${
                         isModalCompleted
-                          ? 'bg-[#F2EFE9] text-[#8C8C8C] border-[#BFBFBD]'
+                          ? 'bg-[#FAF6EB] text-[#4E4A42] border-[#D3BF9C]'
                           : isModalPending
-                          ? 'bg-white text-[#262626] border-[#BFBFBD]'
-                          : 'bg-[#E9E5DC] text-[#262626] border-[#BFBFBD]'
+                          ? 'bg-white text-[#252823] border-[#D3BF9C]'
+                          : 'bg-[#F2ECE1] text-[#252823] border-[#D3BF9C]'
                       }`}
                     >
                       {st(staffStatusLabel(selectedDetailReq.status))}
@@ -1267,15 +1267,15 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
 
                 {/* Stepper for Direct Service or Food Orders */}
                 {isModalMultiStep && (
-                  <div className="py-2.5 px-3.5 bg-[#FAF8F5] rounded-2xl border border-stone-200">
+                  <div className="py-2.5 px-3.5 bg-[#FCFAF4] rounded-2xl border border-[#E0D0B4]">
                     <div className="text-[11px] font-bold text-stone-700 mb-2 flex items-center justify-between">
                       <span>{st("PROGRESS:")}</span>
-                      <span className="text-[#262626] font-extrabold">{modalStage.deptNote}</span>
+                      <span className="text-[#252823] font-extrabold">{modalStage.deptNote}</span>
                     </div>
                     <div className="flex items-center justify-between relative mt-1">
                       <div className="absolute left-3 right-3 top-3 h-0.5 bg-stone-200 z-0" />
                       <div
-                        className="absolute left-3 top-3 h-0.5 bg-[#262626] transition-all duration-300 z-0"
+                        className="absolute left-3 top-3 h-0.5 bg-[#9E8055] transition-all duration-300 z-0"
                         style={{
                           width: `${Math.min(
                             100,
@@ -1292,10 +1292,10 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                             <div
                               className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${
                                 isPast
-                                  ? 'bg-[#262626] text-white'
+                                  ? 'bg-[#9E8055] text-white'
                                   : isCurrent
-                                  ? 'bg-[#262626] text-white ring-4 ring-[#BFBFBD] ring-offset-1 font-black scale-110'
-                                  : 'bg-white text-stone-400 border border-stone-300'
+                                  ? 'bg-[#9E8055] text-white ring-4 ring-[#E2D8C8] ring-offset-1 font-black scale-110'
+                                  : 'bg-white text-stone-500 border border-[#D3BF9C]'
                               }`}
                             >
                               {isPast ? <Check className="w-3 h-3 stroke-[3]" /> : s.step}
@@ -1305,8 +1305,8 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                                 isCurrent
                                   ? 'text-stone-950 font-bold'
                                   : isPast
-                                  ? 'text-[#262626]'
-                                  : 'text-stone-400'
+                                  ? 'text-[#252823]'
+                                  : 'text-stone-500'
                               }`}
                             >
                               {s.title}
@@ -1320,12 +1320,12 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
 
                 {/* Ordered Items / Services Detailed Table */}
                 {isModalMultiStep && modalItems.length > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-white border border-stone-200 space-y-2 shadow-2xs">
-                    <div className="flex items-center justify-between font-bold text-stone-800 text-[11px] pb-1.5 border-b border-stone-100">
+                  <div className="p-3.5 rounded-2xl bg-white border border-[#E0D0B4] space-y-2 shadow-2xs">
+                    <div className="flex items-center justify-between font-bold text-stone-800 text-[11px] pb-1.5 border-b border-[#E8DCC6]">
                       <span>{isModalDirectSvc ? st("SERVICES / ITEMS") : st("FOOD ORDERED")}</span>
                       <span>{st("QUANTITY & UNIT PRICE")}</span>
                     </div>
-                    <div className="divide-y divide-stone-100">
+                    <div className="divide-y divide-[#E8DCC6]">
                       {modalItems.map((it, idx) => {
                         const q = it.quantity || it.qty || 1;
                         const p = it.price || 0;
@@ -1350,9 +1350,9 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                       })}
                     </div>
                     {selectedDetailReq.total_amount > 0 && (
-                      <div className="pt-2 border-t border-stone-200 flex items-center justify-between font-black text-xs text-stone-900">
+                      <div className="pt-2 border-t border-[#E0D0B4] flex items-center justify-between font-black text-xs text-stone-900">
                         <span>{st("TOTAL:")}</span>
-                        <span className="text-[#262626] text-sm">
+                        <span className="text-[#252823] text-sm">
                           {Number(selectedDetailReq.total_amount).toLocaleString('vi-VN')} ₫
                         </span>
                       </div>
@@ -1361,7 +1361,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                 )}
 
                 {/* Title & Content */}
-                <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#EAE6DE] space-y-2">
+                <div className="p-4 rounded-2xl bg-[#FCFAF4] border border-[#E8DCC6] space-y-2">
                   <h4 className="text-sm font-extrabold text-stone-900">
                     {lt(selectedDetailReq.title)}
                   </h4>
@@ -1375,11 +1375,11 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                           st("Hotel guest")}
                       </span>
                       {(selectedDetailReq.guestPhone || selectedDetailReq.guest_phone) && (
-                        <span className="bg-white text-[#262626] border border-[#BFBFBD] px-2 py-0.5 rounded text-[11px] font-mono">{st("Mobile phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
+                        <span className="bg-white text-[#252823] border border-[#D3BF9C] px-2 py-0.5 rounded text-[11px] font-mono">{st("Mobile phone:")} {selectedDetailReq.guestPhone || selectedDetailReq.guest_phone}
                         </span>
                       )}
                       {(selectedDetailReq.roomPhone || selectedDetailReq.room_phone) && (
-                        <span className="bg-white text-[#262626] border border-[#BFBFBD] px-2 py-0.5 rounded text-[11px] font-mono font-medium">{st("Extension:")} {selectedDetailReq.roomPhone || selectedDetailReq.room_phone}
+                        <span className="bg-white text-[#252823] border border-[#D3BF9C] px-2 py-0.5 rounded text-[11px] font-mono font-medium">{st("Extension:")} {selectedDetailReq.roomPhone || selectedDetailReq.room_phone}
                         </span>
                       )}
                     </div>
@@ -1393,7 +1393,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                 </div>
 
                 {/* Handler & Execution Information */}
-                <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
+                <div className="p-4 rounded-2xl bg-stone-50 border border-[#E0D0B4] space-y-2.5">
                   <div className="flex items-center gap-2 text-stone-900 font-bold text-xs">
                     <User className="w-4 h-4 text-stone-700" />
                     <span>{st("ASSIGNMENT DETAILS")}</span>
@@ -1414,7 +1414,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                     {selectedDetailReq.assigned_robot && (
                       <div>
                         <span className="text-stone-500 text-[11px] block">{st("Assigned robot:")}</span>
-                        <span className="font-medium text-[#262626] text-xs">
+                        <span className="font-medium text-[#252823] text-xs">
                           {selectedDetailReq.assigned_robot}
                         </span>
                       </div>
@@ -1423,7 +1423,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                 </div>
 
                 {isModalCompleted && (
-                  <div className="p-3 rounded-xl bg-stone-100 border border-stone-200 text-[11px] text-stone-600 flex items-center gap-2">
+                  <div className="p-3 rounded-xl bg-stone-100 border border-[#E0D0B4] text-[11px] text-stone-600 flex items-center gap-2">
                     <span className="text-sm"></span>
                     <span>
                       <strong>{st("Read-only record:")}</strong> {st("This completed request is saved in the audit log.")} </span>
@@ -1432,7 +1432,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
               </div>
 
               {/* Modal Footer with Direct Actions */}
-              <div className="flex items-center justify-between pt-3 border-t border-stone-100 gap-2">
+              <div className="flex items-center justify-between pt-3 border-t border-[#E8DCC6] gap-2">
                 <button
                   type="button"
                   onClick={() => setSelectedDetailReq(null)}
@@ -1454,7 +1454,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                         </button>
                       </div>
                     ) : (
-                      <span className="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-semibold border border-stone-200 flex items-center gap-1.5 shadow-2xs">{st("This step is handled by")} {modalStage.roleBadge} {st("staff")} </span>
+                      <span className="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-semibold border border-[#E0D0B4] flex items-center gap-1.5 shadow-2xs">{st("This step is handled by")} {modalStage.roleBadge} {st("staff")} </span>
                     )
                   )}
 
@@ -1463,7 +1463,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                     <button
                       type="button"
                       onClick={() => handleClaim(selectedDetailReq.id)}
-                      className="px-5 py-2 rounded-xl text-xs font-bold bg-[#18181B] hover:bg-black text-white transition-all cursor-pointer shadow-sm"
+                      className="px-5 py-2 rounded-xl text-xs font-bold bg-[#9E8055] hover:bg-[#86693F] text-white transition-all cursor-pointer shadow-sm"
                     >{st("Accept request")} </button>
                   )}
 
@@ -1471,7 +1471,7 @@ export const RequestsPage = ({ currentUser, onNotify = () => {}, onNavigate = ()
                     <button
                       type="button"
                       onClick={() => handleMarkCompleted(selectedDetailReq.id)}
-                      className="px-5 py-2 rounded-xl text-xs font-bold bg-[#262626] hover:bg-black text-white transition-all cursor-pointer shadow-sm"
+                      className="px-5 py-2 rounded-xl text-xs font-bold bg-[#9E8055] hover:bg-[#86693F] text-white transition-all cursor-pointer shadow-sm"
                     >{st("Complete task")} </button>
                   )}
                 </div>

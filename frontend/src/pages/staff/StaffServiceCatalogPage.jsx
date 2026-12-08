@@ -113,7 +113,7 @@ export function StaffServiceCatalogPage({ onNotify }) {
       primary={{ label: label('Gửi yêu cầu', 'Send request'), onClick: () => setDialog({ kind: 'send' }), disabled: !data || loading || busy }}>
       {error && <p className="text-red-700" role="alert">{error}</p>}
       {keys.length > 1 && (
-        <nav className="flex flex-wrap border-b border-stone-300" aria-label={label('Danh mục bộ phận', 'Department catalogs')}>
+        <nav className="flex flex-wrap border-b border-[#D3BF9C]" aria-label={label('Danh mục bộ phận', 'Department catalogs')}>
           {keys.map((key) => (
             <button key={key} type="button" aria-pressed={key === catalog} disabled={busy}
               className="border-b-2 border-transparent px-3 py-2.5 text-xs font-semibold text-stone-600 aria-pressed:border-stone-900 aria-pressed:text-stone-900"

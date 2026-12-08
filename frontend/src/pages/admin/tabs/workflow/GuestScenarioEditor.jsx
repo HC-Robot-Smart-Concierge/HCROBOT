@@ -7,7 +7,7 @@ import { FlowTargetSelect } from './WorkflowStepBlock';
 import { serializeGuestScenario } from './simulatorGuestJourneys';
 import { GUEST_ACTIONS, GUEST_ROLES, guestStepSettings } from './guestScenarioSteps';
 
-const inputClass = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm';
+const inputClass = 'w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 text-sm';
 const destinations = {
   spa: 'Spa', infinity_pool: 'Infinity pool', restaurant: 'Restaurant', gym: 'Gym',
   front_desk: 'Front Desk', parking_car: 'Car park', gift_shop: 'Gift shop',
@@ -132,7 +132,7 @@ export function GuestScenarioEditor({ scenario, initialCopy, language, onSave, o
   const languagePicker = (
     <label className="flex items-center gap-2 text-xs font-semibold">
       {rc('Content language')}
-      <select value={locale} onChange={(event) => setLocale(event.target.value)} className="rounded-lg border border-stone-300 bg-white px-2 py-1.5">
+      <select value={locale} onChange={(event) => setLocale(event.target.value)} className="rounded-lg border border-[#D3BF9C] bg-white px-2 py-1.5">
         <option value="en">English</option>
         <option value="vi">Tiếng Việt</option>
       </select>
@@ -235,7 +235,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
       </label>}
       {settings.action === 'choice' && <div className="space-y-2">
         {params.options.map((option, index) => (
-          <div key={option.id} className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2">
+          <div key={option.id} className="space-y-2 rounded-lg border border-[#E0D0B4] bg-stone-50 p-2">
             <label className="block space-y-1 font-semibold">
               <span>{rc('Option')} {index + 1}</span>
               <input className={inputClass} maxLength={2000} value={copy.choices[option.id][locale]}
@@ -254,7 +254,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
             </div>
           </div>
         ))}
-        <button type="button" disabled={params.options.length >= 20} className="rounded-md border border-stone-300 px-2 py-1.5 font-semibold disabled:opacity-40"
+        <button type="button" disabled={params.options.length >= 20} className="rounded-md border border-[#D3BF9C] px-2 py-1.5 font-semibold disabled:opacity-40"
           onClick={() => setOptions([...params.options, createOption()])}>{rc('Add option')}</button>
         <label className="block space-y-1 font-semibold">
           <span>{rc('Choice timeout in seconds (0 uses automatic reply)')}</span>
@@ -271,7 +271,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
           </label>
         ))}
       </div>}
-      <fieldset className="space-y-2 border-t border-stone-200 pt-3">
+      <fieldset className="space-y-2 border-t border-[#E0D0B4] pt-3">
         <legend className="sr-only">{rc('Conversation')}</legend>
         <label className="block space-y-1 font-semibold">
           <span>{rc('Conversation')}</span>
@@ -280,9 +280,9 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
           </select>
         </label>
         {lines.map((line, index) => (
-          <div key={index} className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2">
+          <div key={index} className="space-y-2 rounded-lg border border-[#E0D0B4] bg-stone-50 p-2">
             <div className="flex items-center justify-between gap-2">
-              <select className="rounded-md border border-stone-300 bg-white px-2 py-1"
+              <select className="rounded-md border border-[#D3BF9C] bg-white px-2 py-1"
                 aria-label={rc('Speaker')} value={line.actor} onChange={(event) => updateReply(index, { actor: event.target.value })}>
                 {['guest', 'staff'].map((id) => <option key={id} value={id}>{rc(GUEST_ROLES[id])}</option>)}
               </select>
@@ -299,7 +299,7 @@ function GuestStepFields({ step, targets, copy, locale, onText, onSetting, onPar
             </label>}
           </div>
         ))}
-        <button type="button" className="rounded-md border border-stone-300 px-2 py-1.5 font-semibold"
+        <button type="button" className="rounded-md border border-[#D3BF9C] px-2 py-1.5 font-semibold"
           onClick={() => onConversation(placement, [...lines, { actor: 'guest', text: { vi: '', en: '' } }])}>
           {rc('Add reply')}
         </button>

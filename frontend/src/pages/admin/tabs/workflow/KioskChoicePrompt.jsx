@@ -35,7 +35,7 @@ export const KioskChoicePrompt = ({
             type="button"
             disabled={disabled}
             onClick={() => onChoose(option.id)}
-            className="p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all shadow-sm bg-white border-stone-200 hover:border-amber-400 hover:bg-amber-50/60 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all shadow-sm bg-white border-[#E0D0B4] hover:border-amber-400 hover:bg-amber-50/60 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span className="block text-xs font-black text-stone-900 text-center">{option.label}</span>
             {option.label_en && <span className="text-[10px] text-stone-500 font-medium">{option.label_en}</span>}
@@ -50,7 +50,7 @@ export const KioskChoicePrompt = ({
       )}
 
       <div className="flex items-center justify-between gap-2 pt-1">
-        <span className="flex items-center gap-1.5 text-[11px] text-stone-500 bg-white/80 px-3 py-1.5 rounded-full border border-stone-200">
+        <span className="flex items-center gap-1.5 text-[11px] text-stone-500 bg-white/80 px-3 py-1.5 rounded-full border border-[#E0D0B4]">
           <Clock className="w-3.5 h-3.5 text-stone-600" />
           {remainingSec === null ? 'Chạm hoặc nói lựa chọn của quý khách' : `Tự chuyển tiếp sau ${Math.max(0, remainingSec)} giây`}
         </span>
@@ -58,7 +58,7 @@ export const KioskChoicePrompt = ({
           type="button"
           disabled={disabled}
           onClick={onCancel}
-          className="px-3 py-1.5 rounded-full border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          className="px-3 py-1.5 rounded-full border border-[#D3BF9C] bg-white hover:bg-stone-100 text-stone-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
         >
           <X className="w-3.5 h-3.5" />
           {params.cancel_label || 'Hủy'}

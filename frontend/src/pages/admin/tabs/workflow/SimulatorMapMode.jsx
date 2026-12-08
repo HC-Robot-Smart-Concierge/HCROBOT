@@ -4,7 +4,7 @@ import { Edit3, Navigation } from 'lucide-react';
 export function SimulatorMapMode({ mode, onChange, busy, language, showZones, onToggleZones }) {
   const vi = language === 'VI';
   return <div className="flex flex-wrap items-center gap-2">
-    <div role="group" aria-label={vi ? 'Chế độ sa bàn' : 'Map interaction mode'} className="flex rounded-lg border border-stone-300 bg-[#F2EFE9] p-0.5">
+    <div role="group" aria-label={vi ? 'Chế độ sa bàn' : 'Map interaction mode'} className="flex rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] p-0.5">
       {[
         ['CONTROL', Navigation, vi ? 'Điều khiển robot' : 'Robot control'],
         ['EDIT', Edit3, vi ? 'Sửa zone / endpoint' : 'Edit zones / endpoints'],

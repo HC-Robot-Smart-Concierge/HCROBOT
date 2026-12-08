@@ -672,7 +672,7 @@ export const CameraPreview = ({
         /* Nút xem Camera ở chế độ Thu nhỏ (Collapsed) */
         <button
           onClick={() => setIsMinimized(false)}
-          className={`absolute top-5 left-5 md:top-3 md:left-4 z-40 bg-stone-900/95 text-stone-200 px-3.5 py-1.5 rounded-full border border-stone-700/80 shadow-xl backdrop-blur-md flex items-center gap-2 text-xs font-semibold hover:bg-stone-800 transition-all cursor-pointer ${controlsClassName}`}
+          className={`absolute top-5 left-5 md:top-3 md:left-4 z-40 bg-stone-900/95 text-stone-200 px-3.5 py-1.5 rounded-full border border-stone-700/80 shadow-xl backdrop-blur-md flex items-center gap-2 text-xs font-semibold hover:bg-[#9E8055] transition-all cursor-pointer ${controlsClassName}`}
           title="Bấm để xem khung hình Camera & Cảm xúc"
         >
           <span className="flex items-center gap-1.5">
@@ -724,7 +724,7 @@ export const CameraPreview = ({
                 <span className="text-stone-200 text-[10px] font-mono font-bold tracking-wider">
                   CAMERA AI
                 </span>
-                <span className="text-[9px] font-mono text-stone-400">
+                <span className="text-[9px] font-mono text-stone-500">
                   {modelLoading
                     ? 'ĐANG TẢI...'
                     : pi5StreamError
@@ -744,7 +744,7 @@ export const CameraPreview = ({
                     setIsMinimized(true);
                     onClose?.();
                   }}
-                  className="text-stone-400 hover:text-white p-1 rounded-md hover:bg-stone-800 transition-colors cursor-pointer flex items-center justify-center"
+                  className="text-stone-400 hover:text-white p-1 rounded-md hover:bg-[#9E8055] transition-colors cursor-pointer flex items-center justify-center"
                   title="Đóng camera"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -775,7 +775,7 @@ export const CameraPreview = ({
                           e.stopPropagation();
                           setPi5StreamError(false);
                         }}
-                        className="mt-1 px-2.5 py-1 bg-stone-800 border border-stone-700 rounded text-[9px] hover:bg-stone-700 cursor-pointer text-stone-200"
+                        className="mt-1 px-2.5 py-1 bg-[#9E8055] border border-stone-700 rounded text-[9px] hover:bg-[#86693F] cursor-pointer text-stone-200"
                       >
                         Thử lại
                       </button>
@@ -805,7 +805,7 @@ export const CameraPreview = ({
               {/* HUD scan overlay */}
               {isCameraActive && (
                 <div className="absolute inset-0 pointer-events-none border border-stone-700/60 m-2 rounded-lg flex flex-col justify-between p-1.5">
-                  <div className="flex justify-between text-[8px] font-mono text-stone-400 font-bold">
+                  <div className="flex justify-between text-[8px] font-mono text-stone-500 font-bold">
                     <span>CẢM BIẾN</span>
                     <span>{isFaceDetected ? 'KHUÔN MẶT: ĐÃ KHÓA' : isPersonDetected ? 'KHÁCH: ĐÃ KHÓA' : 'ĐANG QUÉT...'}</span>
                   </div>
@@ -832,7 +832,7 @@ export const CameraPreview = ({
                     e.stopPropagation();
                     startCamera();
                   }}
-                  className="text-stone-300 hover:text-white transition-colors px-3 py-2 text-center text-xs font-semibold cursor-pointer bg-stone-800 hover:bg-stone-700 rounded-xl border border-stone-700 z-10"
+                  className="text-stone-300 hover:text-white transition-colors px-3 py-2 text-center text-xs font-semibold cursor-pointer bg-[#9E8055] hover:bg-[#86693F] rounded-xl border border-stone-700 z-10"
                 >
                   Bật Camera AI
                 </button>
@@ -842,7 +842,7 @@ export const CameraPreview = ({
             {/* Emotion Detection & Selection Control */}
             <div className="p-2.5 bg-stone-900/90 border-t border-stone-800 flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[10px]">
-                <span className="font-bold tracking-wide uppercase text-stone-400">
+                <span className="font-bold tracking-wide uppercase text-stone-500">
                   Cảm xúc từ Camera:
                 </span>
                 <span className="text-[9px] text-stone-500 font-medium">Chọn để thử</span>
@@ -858,7 +858,7 @@ export const CameraPreview = ({
                       className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-stone-700 text-white border-stone-500 shadow-sm'
-                          : 'bg-stone-800/80 text-stone-400 border-stone-700 hover:bg-stone-800 hover:text-stone-200'
+                          : 'bg-stone-800/80 text-stone-400 border-stone-700 hover:bg-[#9E8055] hover:text-stone-200'
                       }`}
                     >
                       {item.label}

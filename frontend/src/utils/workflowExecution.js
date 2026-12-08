@@ -125,7 +125,7 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
       ? LANE_TYPES.battery : LANE_TYPES.robot).has(s.type))) {
       return 'Xe thật hiện hỗ trợ Di chuyển, Đi theo tuyến và Chờ. Đặt bước giao tiếp ở làn màn hình, hoặc nối SPEAK và SHOW vào nhánh pin yếu.';
     }
-    if (driven.some((s) => s.type === 'MOVE' && !isChargerMove(s) && !s.params?.map_id)) return 'Bước MOVE cần gắn map. Hãy dùng bước Đi theo tuyến với tuyến lưu từ Physical Map.';
+    if (driven.some((s) => s.type === 'MOVE' && !isChargerMove(s) && !s.params?.map_id)) return 'Bước MOVE cần gắn map. Hãy dùng bước Đi theo tuyến với tuyến lưu từ Khu vực robot làm việc.';
   }
   if (config.execution_mode === 'SCREEN') {
     const steps = workflow.steps || [];

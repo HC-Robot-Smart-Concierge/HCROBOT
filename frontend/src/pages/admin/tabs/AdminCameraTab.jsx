@@ -565,9 +565,9 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       {showSettings && (
         <form
           onSubmit={handleApplyUrl}
-          className="flex items-center gap-3 p-3 bg-white/95 backdrop-blur-md rounded-xl border border-[#BFBFBD] shadow-lg animate-fadeIn shrink-0 z-30"
+          className="flex items-center gap-3 p-3 bg-white/95 backdrop-blur-md rounded-xl border border-[#D3BF9C] shadow-lg animate-fadeIn shrink-0 z-30"
         >
-          <label className="text-[11px] font-bold text-[#262626] whitespace-nowrap">
+          <label className="text-[11px] font-bold text-[#252823] whitespace-nowrap">
             {rc('Stream URL:')}
           </label>
           <input
@@ -575,16 +575,16 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             value={customUrl}
             onChange={(e) => setCustomUrl(e.target.value)}
             placeholder="/api/v1/operations/robot/camera/stream"
-            className="flex-1 px-3 py-1.5 bg-[#F2EFE9] border border-[#BFBFBD] rounded-lg text-xs font-mono text-[#262626] placeholder-[#8C8C8C] focus:outline-none focus:border-[#262626]"
+            className="flex-1 px-3 py-1.5 bg-[#FAF6EB] border border-[#D3BF9C] rounded-lg text-xs font-mono text-[#252823] placeholder-[#8A8173] focus:outline-none focus:border-[#9E8055]"
           />
           <button
             type="submit"
-            className="px-3.5 py-1.5 bg-[#262626] text-[#F2EFE9] rounded-lg text-xs font-bold hover:bg-black transition-all cursor-pointer"
+            className="px-3.5 py-1.5 bg-[#9E8055] text-[#FAF6EB] rounded-lg text-xs font-bold hover:bg-[#86693F] transition-all cursor-pointer"
           > {rc("Apply")} </button>
           <button
             type="button"
             onClick={() => setShowSettings(false)}
-            className="px-2.5 py-1.5 bg-stone-100 text-stone-700 rounded-lg text-xs font-bold hover:bg-stone-200 transition-all cursor-pointer border border-stone-300"
+            className="px-2.5 py-1.5 bg-stone-100 text-stone-700 rounded-lg text-xs font-bold hover:bg-stone-200 transition-all cursor-pointer border border-[#D3BF9C]"
           > {rc("Close")} </button>
         </form>
       )}
@@ -592,7 +592,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       {/* Maximized Camera Stream Viewport */}
       <div
         ref={containerRef}
-        className={`robot-camera-viewport relative flex-1 bg-black rounded-2xl overflow-hidden border border-[#BFBFBD] shadow-sm transition-all flex flex-col ${
+        className={`robot-camera-viewport relative flex-1 bg-black rounded-2xl overflow-hidden border border-[#D3BF9C] shadow-sm transition-all flex flex-col ${
           isFullscreen ? 'rounded-none' : ''
         }`}
       >
@@ -601,8 +601,8 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
           <span className="robot-camera-title">Camera FPV <small>Pi 5</small></span>
           {/* Left: Stream Status & Resolution Badges */}
           <div className="flex items-center gap-1.5">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md text-[10px] font-bold border bg-[#262626]/85 text-[#F2EFE9] border-white/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#F2EFE9] opacity-90" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md text-[10px] font-bold border bg-[#252823]/85 text-[#FAF6EB] border-white/20">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FAF6EB] opacity-90" />
               <span>
                 {isStreaming
                   ? streamError
@@ -612,7 +612,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
               </span>
             </div>
 
-            <div className="px-2.5 py-1 rounded-full bg-[#262626]/85 backdrop-blur-md text-white/80 text-[9px] font-mono font-bold border border-white/20">
+            <div className="px-2.5 py-1 rounded-full bg-[#252823]/85 backdrop-blur-md text-white/80 text-[9px] font-mono font-bold border border-white/20">
               PI5 1080p
             </div>
 
@@ -620,14 +620,14 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             <div
               className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border backdrop-blur-md transition-colors"
               style={{
-                backgroundColor: isConnected ? 'rgba(242, 239, 233, 0.9)' : 'rgba(38, 38, 38, 0.85)',
-                color: isConnected ? '#262626' : '#BFBFBD',
-                borderColor: isConnected ? '#BFBFBD' : 'rgba(255, 255, 255, 0.2)',
+                backgroundColor: isConnected ? 'rgba(250, 246, 235, 0.9)' : 'rgba(37, 40, 35, 0.85)',
+                color: isConnected ? '#252823' : '#E2D8C8',
+                borderColor: isConnected ? '#E2D8C8' : 'rgba(255, 255, 255, 0.2)',
               }}
             >
               <span
                 className="w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: isConnected ? '#262626' : '#8C8C8C' }}
+                style={{ backgroundColor: isConnected ? '#252823' : '#8A8173' }}
               />
               <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
             </div>
@@ -644,10 +644,10 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
                   startWebRTC();
                 }
               }}
-              className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#262626] text-[#F2EFE9] border-[#404040] hover:bg-[#333333]"
+              className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#9E8055] text-[#FAF6EB] border-[#3A3D36] hover:bg-[#86693F]"
               title={rc("Toggle stream mode")}
             >
-              <Circle className={`w-2 h-2 fill-current ${isConnected ? 'text-[#F2EFE9]' : 'text-[#8C8C8C]'}`} />
+              <Circle className={`w-2 h-2 fill-current ${isConnected ? 'text-[#FAF6EB]' : 'text-[#4E4A42]'}`} />
               <span>{isConnected ? 'LIVE' : 'OFFLINE'}</span>
             </button>
             <button
@@ -655,7 +655,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
               className={`p-1.5 rounded-lg backdrop-blur-md border transition-all cursor-pointer ${
                 showSettings
                   ? 'bg-white text-black border-white'
-                  : 'bg-[#262626]/85 text-white/80 hover:text-white border-white/20'
+                  : 'bg-[#252823]/85 text-white/80 hover:text-white border-white/20'
               }`}
               title={rc("Configure stream URL")}
             >
@@ -663,7 +663,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             </button>
             <button
               onClick={reloadStream}
-              className="p-1.5 rounded-lg bg-[#262626]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
+              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
               title={rc("Reconnect camera stream")}
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -671,14 +671,14 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             <button
               onClick={takeSnapshot}
               disabled={!isStreaming || streamError}
-              className="p-1.5 rounded-lg bg-[#262626]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
               title={rc("Take snapshot")}
             >
               <Camera className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={toggleStream}
-              className="p-1.5 rounded-lg bg-[#262626]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
+              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
               title={isStreaming ? rc("Pause stream") : rc("Resume stream")}
             >
               {isStreaming ? (
@@ -689,7 +689,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             </button>
             <button
               onClick={toggleFullscreen}
-              className="p-1.5 rounded-lg bg-[#262626]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
+              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
               title={isFullscreen ? rc("Exit fullscreen") : rc("Fullscreen")}
             >
               {isFullscreen ? (
@@ -740,7 +740,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
           <div className="robot-camera-empty absolute inset-0 flex flex-col items-center justify-center gap-4 bg-stone-950/95">
             <div className="w-16 h-16 rounded-2xl bg-stone-800 flex items-center justify-center">
               {streamError ? (
-                <SignalZero className="w-8 h-8 text-stone-400" />
+                <SignalZero className="w-8 h-8 text-stone-500" />
               ) : (
                 <VideoOff className="w-8 h-8 text-stone-500" />
               )}
@@ -751,7 +751,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
                   ? rc("Camera unavailable")
                   : rc("Camera stream paused")}
               </h3>
-              <p className="text-[11px] text-stone-400 max-w-xs">
+              <p className="text-[11px] text-stone-500 max-w-xs">
                 {streamError
                   ? rc("Check that the camera stream and its connection to Pi 5 are running.")
                   : rc("Press Play to resume the stream.")}
@@ -760,7 +760,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             {streamError && (
               <button
                 onClick={reloadStream}
-                className="flex items-center gap-2 px-4 py-2 bg-[#F2EFE9] text-[#262626] rounded-xl text-xs font-bold hover:bg-white transition-all cursor-pointer shadow-xs"
+                className="flex items-center gap-2 px-4 py-2 bg-[#FAF6EB] text-[#252823] rounded-xl text-xs font-bold hover:bg-white transition-all cursor-pointer shadow-xs"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span> {rc("Reconnect")} </span>
@@ -769,7 +769,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             {!isStreaming && !streamError && (
               <button
                 onClick={toggleStream}
-                className="flex items-center gap-2 px-4 py-2 bg-[#262626] text-[#F2EFE9] border border-[#BFBFBD] rounded-xl text-xs font-bold hover:bg-black transition-all cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2 bg-[#9E8055] text-[#FAF6EB] border border-[#D3BF9C] rounded-xl text-xs font-bold hover:bg-[#86693F] transition-all cursor-pointer"
               >
                 <Video className="w-3.5 h-3.5" />
                 <span> {rc("Resume Camera Stream")} </span>
@@ -800,23 +800,23 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   const cameraExtras = (
     <div className="robot-camera-extras">
       {/* Live Movement Logs Panel */}
-      <div className="robot-camera-logs rounded-xl border overflow-hidden transition-all text-xs" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
+      <div className="robot-camera-logs rounded-xl border overflow-hidden transition-all text-xs" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
         {/* Header */}
         <div className="flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-[11px] flex items-center gap-1.5" style={{ color: '#262626' }}>
+            <span className="font-bold text-[11px] flex items-center gap-1.5" style={{ color: '#252823' }}>
               <span
                 className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: activeMotion !== 'stop' ? '#262626' : '#8C8C8C' }}
+                style={{ backgroundColor: activeMotion !== 'stop' ? '#252823' : '#8A8173' }}
               />
               {rc('Movement log')}
             </span>
             <span
               className="px-2 py-0.5 rounded text-[10px] font-semibold font-mono border"
               style={{
-                backgroundColor: activeMotion !== 'stop' ? '#262626' : '#F2EFE9',
-                color: activeMotion !== 'stop' ? '#F2EFE9' : '#8C8C8C',
-                borderColor: activeMotion !== 'stop' ? '#262626' : '#BFBFBD',
+                backgroundColor: activeMotion !== 'stop' ? '#252823' : '#FAF6EB',
+                color: activeMotion !== 'stop' ? '#FAF6EB' : '#8A8173',
+                borderColor: activeMotion !== 'stop' ? '#252823' : '#E2D8C8',
               }}
             >
               {activeMotion !== 'stop'
@@ -828,8 +828,8 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             <button
               type="button"
               onClick={() => setMovementLogs([])}
-              className="p-1 rounded hover:bg-[#F2EFE9] transition-all cursor-pointer"
-              style={{ color: '#8C8C8C' }}
+              className="p-1 rounded hover:bg-[#FAF6EB] transition-all cursor-pointer"
+              style={{ color: '#4E4A42' }}
               title={rc('Clear log')}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -837,8 +837,8 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             <button
               type="button"
               onClick={() => setShowMoveLogs(!showMoveLogs)}
-              className="p-1 rounded hover:bg-[#F2EFE9] transition-all cursor-pointer"
-              style={{ color: '#8C8C8C' }}
+              className="p-1 rounded hover:bg-[#FAF6EB] transition-all cursor-pointer"
+              style={{ color: '#4E4A42' }}
               title={showMoveLogs ? rc('Collapse') : rc('Expand')}
             >
               {showMoveLogs ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -848,9 +848,9 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
 
         {/* Logs List */}
         {showMoveLogs && (
-          <div className="pt-2.5 mt-2.5 border-t max-h-40 overflow-y-auto space-y-1 font-mono text-[11px] custom-scrollbar" style={{ borderColor: '#E9E5DC' }}>
+          <div className="pt-2.5 mt-2.5 border-t max-h-40 overflow-y-auto space-y-1 font-mono text-[11px] custom-scrollbar" style={{ borderColor: '#E0D0B4' }}>
             {movementLogs.length === 0 ? (
-              <div className="text-center py-4 text-[10px]" style={{ color: '#8C8C8C' }}>
+              <div className="text-center py-4 text-[10px]" style={{ color: '#4E4A42' }}>
                 {rc('No movement commands yet')}
               </div>
             ) : (
@@ -859,13 +859,13 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
                   key={log.id}
                   className="flex items-center justify-between px-2.5 py-1 rounded-lg border"
                   style={{
-                    backgroundColor: '#FAF9F6',
-                    borderColor: '#E9E5DC',
-                    color: '#262626',
+                    backgroundColor: '#FCFAF4',
+                    borderColor: '#E0D0B4',
+                    color: '#252823',
                   }}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[10px] shrink-0" style={{ color: '#8C8C8C' }}>
+                    <span className="text-[10px] shrink-0" style={{ color: '#4E4A42' }}>
                       {log.time}
                     </span>
                     <span className="font-semibold truncate">{log.label}</span>
@@ -873,7 +873,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
                   {log.speed && log.type !== 'stop' && (
                     <span
                       className="text-[9px] px-1.5 py-0.5 rounded border shrink-0"
-                      style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                      style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                     >
                       {log.speed}%
                     </span>

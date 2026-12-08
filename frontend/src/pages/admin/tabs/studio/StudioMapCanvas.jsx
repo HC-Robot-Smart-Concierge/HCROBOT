@@ -23,7 +23,7 @@ export const StudioMapCanvas = ({
   return (
     <div
       className="col-span-8 lg:col-span-9 h-full relative overflow-hidden flex flex-col border-r"
-      style={{ borderColor: '#BFBFBD' }}
+      style={{ borderColor: '#D3BF9C' }}
     >
       <div className="w-full flex-1 relative overflow-hidden">
         <LidarCanvas
@@ -51,7 +51,7 @@ export const StudioMapCanvas = ({
           return (
             <div
               className="absolute bottom-4 left-4 z-20 p-3 rounded-xl border shadow-xl flex items-center gap-3 animate-fadeIn"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#262626' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#252823' }}
             >
               <div>
                 <div className="flex items-center gap-1.5">
@@ -65,11 +65,11 @@ export const StudioMapCanvas = ({
                   >
                     {tmpl.badge}
                   </span>
-                  <span className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <span className="text-xs font-bold" style={{ color: '#252823' }}>
                     {selectedWaypoint.name}
                   </span>
                 </div>
-                <div className="text-[10px] font-mono mt-0.5" style={{ color: '#8C8C8C' }}>
+                <div className="text-[10px] font-mono mt-0.5" style={{ color: '#4E4A42' }}>
                   {selectedWaypoint.floor} • X: {Number(selectedWaypoint.x).toFixed(2)}m, Y:{' '}
                   {Number(selectedWaypoint.y).toFixed(2)}m • Yaw:{' '}
                   {Number(selectedWaypoint.yaw || 0).toFixed(0)}°
@@ -86,7 +86,7 @@ export const StudioMapCanvas = ({
                   type="button"
                   onClick={() => onAddWaypointToWorkflow(selectedWaypoint)}
                   className="px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                   title="Nối điểm này vào Workflow"
                 >
                   + Nối vào Workflow
@@ -95,7 +95,7 @@ export const StudioMapCanvas = ({
                   type="button"
                   onClick={() => onOpenEditEndpointModal(selectedWaypoint)}
                   className="px-2 py-1 rounded text-xs font-bold border cursor-pointer hover:bg-stone-100"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                   title="Chỉnh sửa thông số Endpoint"
                 >
                   ✎ Sửa
@@ -104,7 +104,7 @@ export const StudioMapCanvas = ({
                   type="button"
                   onClick={() => onCanvasClickGoal(selectedWaypoint.x, selectedWaypoint.y)}
                   className="px-2 py-1 rounded text-xs font-bold border cursor-pointer hover:bg-stone-100"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                   title="Điều khiển robot đến điểm này"
                 >
                   Đến đây
@@ -113,7 +113,7 @@ export const StudioMapCanvas = ({
                   type="button"
                   onClick={() => onOpenDeleteConfirm(selectedWaypoint)}
                   className="px-2 py-1 rounded text-xs border cursor-pointer hover:text-red-700"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#4E4A42' }}
                   title="Xóa điểm mốc"
                 >
                   ✕
@@ -127,20 +127,20 @@ export const StudioMapCanvas = ({
       {/* Bottom Telemetry Mini Bar */}
       <div
         className="h-8 border-t px-4 shrink-0 flex items-center justify-between text-[11px] font-mono"
-        style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+        style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#4E4A42' }}
       >
         <div className="flex items-center gap-4">
           <span>
-            X: <strong style={{ color: '#262626' }}>{Number(robotPose.x).toFixed(2)}m</strong>
+            X: <strong style={{ color: '#252823' }}>{Number(robotPose.x).toFixed(2)}m</strong>
           </span>
           <span>
-            Y: <strong style={{ color: '#262626' }}>{Number(robotPose.y).toFixed(2)}m</strong>
+            Y: <strong style={{ color: '#252823' }}>{Number(robotPose.y).toFixed(2)}m</strong>
           </span>
           <span>
-            YAW: <strong style={{ color: '#262626' }}>{Number(robotPose.yaw).toFixed(0)}°</strong>
+            YAW: <strong style={{ color: '#252823' }}>{Number(robotPose.yaw).toFixed(0)}°</strong>
           </span>
           <span>
-            PIN: <strong style={{ color: '#262626' }}>{robotPose.battery}%</strong>
+            PIN: <strong style={{ color: '#252823' }}>{robotPose.battery}%</strong>
           </span>
         </div>
         <span>CHẾ ĐỘ TÍCH HỢP BẢN ĐỒ &amp; WORKFLOWS</span>

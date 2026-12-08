@@ -198,7 +198,7 @@ export const RobotQuickFeedbackModal = ({
             stopTimers();
             if (onCloseRef.current) onCloseRef.current();
           }}
-          className="absolute top-4 right-4 p-1.5 rounded-full text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+          className="absolute top-4 right-4 p-1.5 rounded-full text-stone-400 hover:text-white hover:bg-[#9E8055] transition-colors cursor-pointer"
           title={isEn ? 'Skip feedback' : 'Bỏ qua đánh giá'}
         >
           <X className="w-5 h-5" />
@@ -214,7 +214,7 @@ export const RobotQuickFeedbackModal = ({
                 ? (isEn ? 'Could Not Save Rating' : 'Chưa Lưu Được Đánh Giá')
                 : (isEn ? 'Thank You!' : 'Cảm Ơn Quý Khách!')}
             </h3>
-            <p className={`text-xs ${submitError ? 'text-red-300' : 'text-stone-400'}`}>
+            <p className={`text-xs ${submitError ? 'text-red-300' : 'text-stone-500'}`}>
               {submitError
                 ? (isEn
                     ? 'We could not save your rating. Please try again or contact hotel staff.'
@@ -228,7 +228,7 @@ export const RobotQuickFeedbackModal = ({
           <>
             {/* Thanh đếm ngược tiến trình */}
             <div className="space-y-1.5 text-left">
-              <div className="flex items-center justify-between text-[10px] font-mono font-bold text-stone-400 uppercase tracking-wider">
+              <div className="flex items-center justify-between text-[10px] font-mono font-bold text-stone-500 uppercase tracking-wider">
                 <span>{isEn ? 'Quick Survey' : 'Khảo sát nhanh'}</span>
                 <span>{isEn ? `Auto-close in ${countdown}s` : `Tự đóng sau ${countdown}s`}</span>
               </div>
@@ -245,7 +245,7 @@ export const RobotQuickFeedbackModal = ({
               <h3 className="text-base font-bold text-white tracking-tight">
                 {isEn ? 'Rate Our Service' : 'Chấm Điểm Dịch Vụ'}
               </h3>
-              <p className="text-xs text-stone-400">
+              <p className="text-xs text-stone-500">
                 {isEn ? 'Tap a star to submit your rating' : 'Chạm vào số sao quý khách muốn đánh giá'}
               </p>
             </div>

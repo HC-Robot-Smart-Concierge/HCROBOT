@@ -105,7 +105,7 @@ export function WorkflowGuestRequestPanel({
   }, [phase, ticket, preview]);
 
   const button = 'rounded-lg bg-stone-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer';
-  const field = 'mt-1 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm';
+  const field = 'mt-1 block w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 text-sm';
   const cancel = <button type="button" disabled={busy} onClick={onCancel} className="px-2 py-2 text-sm cursor-pointer">{label('Close', 'Đóng')}</button>;
   const needsRoom = guestRequestRequiresRoom(kind);
   const lobbyFallbackRoom = config.defaultLocation || (kind === 'concierge' ? 'Main Lobby Kiosk' : 'Lobby Desk');

@@ -60,7 +60,7 @@ export function AppDialogProvider({ children }) {
         aria-describedby={messageId}
         onCancel={(event) => { event.preventDefault(); settle(false); }}
         onKeyDown={(event) => event.stopPropagation()}
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[#DED9D0] bg-[#FAF8F5] p-0 text-[#262626] shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[#D3BF9C] bg-[#FCFAF4] p-0 text-[#252823] shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
       >
         {request && <div className="p-5 sm:p-6">
           <div className="flex items-start gap-3">
@@ -72,11 +72,11 @@ export function AppDialogProvider({ children }) {
               <p id={messageId} className="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-stone-700">{request.message}</p>
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-[#E9E5DC] pt-4">
-            {!isNotice && <button type="button" onClick={() => settle(false)} className="min-h-10 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-600">
+          <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-[#E2D3B9] pt-4">
+            {!isNotice && <button type="button" onClick={() => settle(false)} className="min-h-10 rounded-lg border border-[#D3BF9C] bg-white px-4 py-2 text-sm font-semibold hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-600">
               {isEN ? 'Cancel' : 'Hủy'}
             </button>}
-            <button type="button" onClick={() => settle(true)} className={`min-h-10 rounded-lg px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${isDelete ? 'bg-red-700 hover:bg-red-800 focus-visible:outline-red-700' : 'bg-[#262626] hover:bg-stone-700 focus-visible:outline-stone-700'}`}>
+            <button type="button" onClick={() => settle(true)} className={`min-h-10 rounded-lg px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${isDelete ? 'bg-red-700 hover:bg-red-800 focus-visible:outline-red-700' : 'bg-[#9E8055] hover:bg-stone-700 focus-visible:outline-stone-700'}`}>
               {actionLabel}
             </button>
           </div>

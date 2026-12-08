@@ -17,7 +17,7 @@ const normalizeRequest = (request) => ({
 });
 
 const isUrgent = (request) => String(request.priority || '').toUpperCase() === 'URGENT';
-const primaryButton = 'rounded-lg bg-[#262626] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-black disabled:opacity-50';
+const primaryButton = 'rounded-lg bg-[#9E8055] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#86693F] disabled:opacity-50';
 
 export function MaintenanceDashboard({ onNotify = () => {}, onNavigate }) {
   const { language, t } = useLanguage();
@@ -96,7 +96,7 @@ export function MaintenanceDashboard({ onNotify = () => {}, onNavigate }) {
     const isPending = status === 'Pending';
     const isInProgress = status === 'In Progress';
     return (
-      <article className="reception-panel rounded-2xl border border-[#E8E5E0] bg-white p-5">
+      <article className="reception-panel rounded-2xl border border-[#E2D3B9] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
@@ -108,10 +108,10 @@ export function MaintenanceDashboard({ onNotify = () => {}, onNavigate }) {
             {request.description && <p className="mt-1 whitespace-pre-line break-words text-xs text-stone-600">{request.description}</p>}
             <p className="mt-2 text-[11px] text-stone-500">{st(request.source || 'Received from HCRobot')}</p>
           </div>
-          <span className="rounded-full border border-[#BFBFBD] bg-[#F2EFE9] px-2.5 py-1 text-[10px] font-bold">{st(status)}</span>
+          <span className="rounded-full border border-[#D3BF9C] bg-[#FAF6EB] px-2.5 py-1 text-[10px] font-bold">{st(status)}</span>
         </div>
         {(isPending || isInProgress) && (
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#F0ECE6] pt-3">
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#E8DCC6] pt-3">
             <button type="button" className={staffDashboardButton} disabled={Boolean(updating)} onClick={() => updatePriority(request)}>
               {st(isUrgent(request) ? 'Clear urgent priority' : 'Mark urgent')}
             </button>

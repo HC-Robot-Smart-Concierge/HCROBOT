@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { fetchCurrentWorkflows, fetchWorkflowRuns, cancelWorkflowRun, stopWorkflow } from '../../../../services/workflowApi';
+import { fetchCurrentWorkflows, fetchWorkflowRunHistory, fetchWorkflowRuns, cancelWorkflowRun, stopWorkflow } from '../../../../services/workflowApi';
 import { currentWorkflowRunLog } from '../../../../utils/workflowRunLog';
 import { conversationActivityLabel, workflowDeviceLabel } from '../../../../utils/workflowLiveStatus';
 import { useLanguage } from '../../../../context/LanguageContext';
@@ -19,6 +19,94 @@ function localizeRunMessage(text, vi) {
       'The return route is still blocked after $1 seconds. Clear the route and try again.')
     .replace(/Robot đang bận lượt chạy khác\.?/i, 'Robot is busy with another run.')
     .replace(/Không thể bắt đầu lượt chạy\.?/i, 'Could not start the run.');
+}
+
+function WorkflowRunList({ runs, busy, onStop, history = false }) {
+  const rc = useRobotControlText();
+  const { language } = useLanguage();
+  const vi = language === 'VI';
+  const dateFormat = new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
+    dateStyle: 'medium', timeStyle: 'medium',
+  });
+
+  return <ol className={history ? 'space-y-2' : 'space-y-2 max-h-80 overflow-y-auto'}>
+    {runs.map((run) => <li key={run.id} className="rounded-lg border border-[#E0D0B4] p-3 text-xs space-y-1">
+      <div className="flex items-center justify-between gap-3">
+        <strong>{run.name} · {run.robot_id}</strong>
+        <span className={run.status === 'FAILED' ? 'text-rose-700' : 'text-stone-600'}>{rc(labels[run.status] || run.status)}</span>
+      </div>
+      <p className="text-stone-500">{run.id} · {run.has_looping_route
+        ? (vi ? 'Tuyến lặp vô hạn' : 'Continuous route')
+        : vi
+        ? `${run.completed_steps} bước hoàn tất · ${run.round_index} vòng hoàn tất`
+        : `${run.completed_steps} steps completed · ${run.round_index} rounds completed`}</p>
+      {history && run.created_at && <p className="text-stone-600">
+        {vi ? 'Tạo lúc' : 'Created'} <time dateTime={run.created_at}>
+          {dateFormat.format(new Date(run.created_at.replace(/(T[\d:.]+)$/, '$1Z')))}
+        </time>
+      </p>}
+      {run.status === 'RUNNING' && !run.has_looping_route && <p>{vi ? 'Đang xử lý bước' : 'Running step'} {run.current_step_index + 1}/{run.total_steps}</p>}
+      {run.error && <p className="text-rose-700">{localizeRunMessage(run.error, vi)}</p>}
+      {onStop && ['PENDING', 'RUNNING', 'CANCELLING'].includes(run.status) && <button type="button" disabled={busy === run.id || run.status === 'CANCELLING'} onClick={() => onStop(run.id)} className="rounded-lg border border-rose-300 px-3 py-1.5 text-rose-800 disabled:opacity-50">{rc(run.status === 'CANCELLING' ? 'Waiting for the robot to stop…' : 'Stop run')}</button>}
+      {run.events?.length > 0 && <details>
+        <summary className="cursor-pointer text-stone-500">{rc('Step log')}</summary>
+        <ol className="mt-2 space-y-1">{run.events.map((event, i) => <li key={i}>
+          {event.type} · {vi ? 'Vòng' : 'Round'} {event.round_index + 1} · {rc('Step')} {event.step_index + 1}{event.message ? ` · ${localizeRunMessage(event.message, vi)}` : ''}
+        </li>)}</ol>
+      </details>}
+    </li>)}
+  </ol>;
+}
+
+export function WorkflowRunHistory() {
+  const { language } = useLanguage();
+  const vi = language === 'VI';
+  const [cursors, setCursors] = useState([null]);
+  const [page, setPage] = useState(null);
+  const [error, setError] = useState(false);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const before = cursors.at(-1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchWorkflowRunHistory(before, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setPage(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError(true);
+    });
+    return () => controller.abort();
+  }, [before, refreshCount]);
+
+  const goTo = (nextCursors) => {
+    setPage(null);
+    setError(false);
+    setCursors(nextCursors);
+  };
+  const buttonClass = 'rounded-lg border border-[#D3BF9C] px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
+
+  return <section className="space-y-3 rounded-xl border border-[#D3BF9C] bg-white p-4">
+    <h3 className="text-sm font-bold text-stone-800">{vi ? 'Lịch sử chạy workflow trên robot' : 'Physical robot run history'}</h3>
+    {error ? <div className="flex flex-wrap items-center gap-2">
+      <p role="alert" className="text-xs text-rose-700">{vi ? 'Không tải được lịch sử chạy.' : 'Could not load run history.'}</p>
+      <button type="button" className={buttonClass} onClick={() => {
+        setError(false);
+        setRefreshCount((count) => count + 1);
+      }}>{vi ? 'Thử lại' : 'Retry'}</button>
+    </div> : !page ? (
+      <p role="status" className="text-xs text-stone-600">{vi ? 'Đang tải lịch sử chạy…' : 'Loading run history…'}</p>
+    ) : page.runs.length ? (
+      <WorkflowRunList runs={page.runs} history />
+    ) : <p className="text-xs text-stone-600">{vi ? 'Chưa có lượt chạy.' : 'No runs yet.'}</p>}
+    {(cursors.length > 1 || page?.next_before) && (
+      <nav aria-label={vi ? 'Phân trang lịch sử chạy' : 'Run history pages'} className="flex flex-wrap items-center gap-2">
+        <button type="button" className={buttonClass} disabled={cursors.length === 1}
+          onClick={() => goTo(cursors.slice(0, -1))}>{vi ? 'Trang trước' : 'Previous'}</button>
+        <span aria-live="polite" className="text-xs text-stone-600">{vi ? 'Trang' : 'Page'} {cursors.length}</span>
+        <button type="button" className={buttonClass} disabled={!page?.next_before}
+          onClick={() => goTo([...cursors, page.next_before])}>{vi ? 'Trang sau' : 'Next'}</button>
+      </nav>
+    )}
+  </section>;
 }
 
 export function WorkflowRunsPanel({ workflowId, runId, defaultTab = 'workflow' } = {}) {
@@ -93,10 +181,10 @@ export function WorkflowRunsPanel({ workflowId, runId, defaultTab = 'workflow' }
     .map((source) => ({ source, report: screenState?.[source] }))
     .filter(({ report }) => report?.workflow_id && (!workflowId || report.workflow_id === workflowId));
 
-  return <section className="rounded-xl border border-stone-300 bg-white p-4 space-y-3">
+  return <section className="rounded-xl border border-[#D3BF9C] bg-white p-4 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-bold text-stone-800">{vi ? 'Log chạy' : 'Run log'}</h3>
-      <div role="tablist" aria-label={vi ? 'Loại log chạy' : 'Run log tabs'} className="inline-flex rounded-lg border border-stone-300 bg-stone-100 p-0.5 text-xs font-semibold">
+      <div role="tablist" aria-label={vi ? 'Loại log chạy' : 'Run log tabs'} className="inline-flex rounded-lg border border-[#D3BF9C] bg-stone-100 p-0.5 text-xs font-semibold">
         {[
           ['screen', vi ? 'Màn hình' : 'Screen'],
           ['workflow', 'Workflow'],
@@ -110,10 +198,10 @@ export function WorkflowRunsPanel({ workflowId, runId, defaultTab = 'workflow' }
               aria-selected={isSelected}
               onClick={() => setActiveTab(key)}
               style={isSelected
-                ? { backgroundColor: '#262626', color: '#FFFFFF' }
-                : { backgroundColor: 'transparent', color: '#262626' }}
+                ? { backgroundColor: '#252823', color: '#FFFFFF' }
+                : { backgroundColor: 'transparent', color: '#252823' }}
               className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
-                isSelected ? 'bg-[#262626] !text-white shadow-2xs' : 'text-[#262626] hover:bg-white'
+                isSelected ? 'bg-[#9E8055] !text-white shadow-2xs' : 'text-[#252823] hover:bg-white'
               }`}
             >
               {label}
@@ -142,7 +230,7 @@ export function WorkflowRunsPanel({ workflowId, runId, defaultTab = 'workflow' }
             const activity = conversationActivityLabel(report.conversation_activity, language);
             const stopping = busy === `screen:${report.workflow_id}` || report.status === 'CANCELLING';
             return (
-              <li key={source} className="rounded-lg border border-stone-200 p-3 text-xs space-y-1">
+              <li key={source} className="rounded-lg border border-[#E0D0B4] p-3 text-xs space-y-1">
                 <div className="flex items-center justify-between gap-3">
                   <strong>{workflowDeviceLabel(source, language)} · {report.workflow_name || report.workflow_id}</strong>
                   <span className="text-emerald-700 font-semibold">{rc(labels[report.status] || report.status)}</span>
@@ -173,28 +261,7 @@ export function WorkflowRunsPanel({ workflowId, runId, defaultTab = 'workflow' }
         {!runs.length && !error && <p className="text-xs text-stone-500">{rc(runId ? 'Loading the new run…' : workflowId
           ? 'No runs yet. Start the workflow after saving the route and enabling the workflow.'
           : 'No runs yet. Set the execution mode to Physical robot and save the workflow.')}</p>}
-        <ol className="space-y-2 max-h-80 overflow-y-auto">
-          {runs.map((run) => <li key={run.id} className="rounded-lg border border-stone-200 p-3 text-xs space-y-1">
-            <div className="flex items-center justify-between gap-3">
-              <strong>{run.name} · {run.robot_id}</strong>
-              <span className={run.status === 'FAILED' ? 'text-rose-700' : 'text-stone-600'}>{rc(labels[run.status] || run.status)}</span>
-            </div>
-            <p className="text-stone-500">{run.id} · {run.has_looping_route
-              ? (vi ? 'Tuyến lặp vô hạn' : 'Continuous route')
-              : vi
-              ? `${run.completed_steps} bước hoàn tất · ${run.round_index} vòng hoàn tất`
-              : `${run.completed_steps} steps completed · ${run.round_index} rounds completed`}</p>
-            {run.status === 'RUNNING' && !run.has_looping_route && <p>{vi ? 'Đang xử lý bước' : 'Running step'} {run.current_step_index + 1}/{run.total_steps}</p>}
-            {run.error && <p className="text-rose-700">{localizeRunMessage(run.error, vi)}</p>}
-            {['PENDING', 'RUNNING', 'CANCELLING'].includes(run.status) && <button type="button" disabled={busy === run.id || run.status === 'CANCELLING'} onClick={() => stop(run.id)} className="rounded-lg border border-rose-300 px-3 py-1.5 text-rose-800 disabled:opacity-50">{rc(run.status === 'CANCELLING' ? 'Waiting for the robot to stop…' : 'Stop run')}</button>}
-            {run.events?.length > 0 && <details>
-              <summary className="cursor-pointer text-stone-500">{rc('Step log')}</summary>
-              <ol className="mt-2 space-y-1">{run.events.map((event, i) => <li key={i}>
-                {event.type} · {vi ? 'Vòng' : 'Round'} {event.round_index + 1} · {rc('Step')} {event.step_index + 1}{event.message ? ` · ${localizeRunMessage(event.message, vi)}` : ''}
-              </li>)}</ol>
-            </details>}
-          </li>)}
-        </ol>
+        <WorkflowRunList runs={runs} busy={busy} onStop={stop} />
       </div>
     )}
   </section>;

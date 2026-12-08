@@ -153,7 +153,7 @@ export const LidarCanvas = ({
       canvas.height = height;
 
       // 1. Light Gray Canvas Background
-      ctx.fillStyle = '#FCFAF7';
+      ctx.fillStyle = '#FCFAF4';
       ctx.fillRect(0, 0, width, height);
 
       const origin = worldToCanvas(0, 0, width, height);
@@ -180,7 +180,7 @@ export const LidarCanvas = ({
             ctx.fillStyle = 'rgba(238, 235, 225, 0.45)';
             ctx.fillRect(cellCanvas.px, cellCanvas.py - cellPx, cellPx + 0.6, cellPx + 0.6);
           } else {
-            ctx.fillStyle = '#18181B';
+            ctx.fillStyle = '#252823';
             ctx.fillRect(cellCanvas.px, cellCanvas.py - cellPx, cellPx + 0.8, cellPx + 0.8);
           }
         }
@@ -217,7 +217,7 @@ export const LidarCanvas = ({
         }
 
         // Major Coordinate Axes at Origin (0,0)
-        ctx.strokeStyle = 'rgba(38, 38, 38, 0.35)';
+        ctx.strokeStyle = 'rgba(37, 40, 35, 0.35)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(origin.px, 0);
@@ -227,7 +227,7 @@ export const LidarCanvas = ({
         ctx.stroke();
 
         // Meter labels along axes
-        ctx.fillStyle = '#8C8C8C';
+        ctx.fillStyle = '#8A8173';
         ctx.font = '10px Inter, monospace';
         for (let x = xMin; x <= xMax; x++) {
           if (x !== 0 && x % 2 === 0) {
@@ -245,25 +245,25 @@ export const LidarCanvas = ({
         // ROS 2 Coordinate Triad at Origin (0,0) - Minimalist Palette
         const axisLen = Math.max(scale * 0.6, 24);
 
-        // +X Axis (Forward / Primary Charcoal #262626)
-        ctx.strokeStyle = '#262626';
+        // +X Axis (Forward / Primary Charcoal #252823)
+        ctx.strokeStyle = '#252823';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(origin.px, origin.py);
         ctx.lineTo(origin.px + axisLen, origin.py);
         ctx.stroke();
-        ctx.fillStyle = '#262626';
+        ctx.fillStyle = '#252823';
         ctx.font = 'bold 9px Inter, sans-serif';
         ctx.fillText('+X', origin.px + axisLen + 3, origin.py + 3);
 
-        // +Y Axis (Left / Neutral Slate #8C8C8C)
-        ctx.strokeStyle = '#8C8C8C';
+        // +Y Axis (Left / Neutral Slate #8A8173)
+        ctx.strokeStyle = '#8A8173';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(origin.px, origin.py);
         ctx.lineTo(origin.px, origin.py - axisLen);
         ctx.stroke();
-        ctx.fillStyle = '#8C8C8C';
+        ctx.fillStyle = '#8A8173';
         ctx.fillText('+Y', origin.px - 6, origin.py - axisLen - 4);
       }
 
@@ -274,7 +274,7 @@ export const LidarCanvas = ({
       if (scanPoints && scanPoints.length > 0) {
         // Laser Rays
         if (showScanRays) {
-          ctx.strokeStyle = 'rgba(38, 38, 38, 0.12)';
+          ctx.strokeStyle = 'rgba(37, 40, 35, 0.12)';
           ctx.lineWidth = 1;
           scanPoints.forEach((pt) => {
             const ptCanvas = worldToCanvas(pt.x, pt.y, width, height);
@@ -288,12 +288,12 @@ export const LidarCanvas = ({
         // Laser Scan Point Cloud
         scanPoints.forEach((pt) => {
           const ptCanvas = worldToCanvas(pt.x, pt.y, width, height);
-          ctx.fillStyle = '#262626';
+          ctx.fillStyle = '#252823';
           ctx.beginPath();
           ctx.arc(ptCanvas.px, ptCanvas.py, 2.2, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = 'rgba(38, 38, 38, 0.18)';
+          ctx.fillStyle = 'rgba(37, 40, 35, 0.18)';
           ctx.beginPath();
           ctx.arc(ptCanvas.px, ptCanvas.py, 4.0, 0, Math.PI * 2);
           ctx.fill();
@@ -340,7 +340,7 @@ export const LidarCanvas = ({
           ctx.fillRect(topLeft.px, topLeft.py, wPx, hPx);
 
           // Border Dash & Stroke
-          ctx.strokeStyle = isSelected ? '#262626' : style.stroke;
+          ctx.strokeStyle = isSelected ? '#252823' : style.stroke;
           ctx.lineWidth = isSelected ? 2 : 1.2;
           ctx.setLineDash(isSelected ? [] : [5, 4]);
           ctx.strokeRect(topLeft.px, topLeft.py, wPx, hPx);
@@ -348,7 +348,7 @@ export const LidarCanvas = ({
 
           // Selection Outline Overlay
           if (isSelected) {
-            ctx.strokeStyle = '#262626';
+            ctx.strokeStyle = '#252823';
             ctx.lineWidth = 1;
             ctx.strokeRect(topLeft.px - 3, topLeft.py - 3, wPx + 6, hPx + 6);
           }
@@ -371,7 +371,7 @@ export const LidarCanvas = ({
         const moveSteps = workflowSteps.filter((s) => s.type === 'MOVE');
         if (moveSteps.length > 0) {
           ctx.save();
-          ctx.strokeStyle = '#8C8C8C';
+          ctx.strokeStyle = '#8A8173';
           ctx.lineWidth = 2;
           ctx.setLineDash([5, 4]);
 
@@ -419,13 +419,13 @@ export const LidarCanvas = ({
 
           // Halo ring for active/selected waypoint
           if (isHighlighted) {
-            ctx.strokeStyle = '#262626';
+            ctx.strokeStyle = '#252823';
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(wpPos.px, wpPos.py, 14, 0, Math.PI * 2);
             ctx.stroke();
 
-            ctx.fillStyle = 'rgba(38, 38, 38, 0.12)';
+            ctx.fillStyle = 'rgba(37, 40, 35, 0.12)';
             ctx.beginPath();
             ctx.arc(wpPos.px, wpPos.py, 14, 0, Math.PI * 2);
             ctx.fill();
@@ -456,7 +456,7 @@ export const LidarCanvas = ({
           }
 
           // Label badge with Name
-          ctx.fillStyle = isHighlighted ? '#18181B' : '#262626';
+          ctx.fillStyle = isHighlighted ? '#252823' : '#252823';
           ctx.font = isHighlighted ? 'bold 12px Inter, sans-serif' : 'bold 11px Inter, sans-serif';
           ctx.fillText(wp.name, wpPos.px + 10, wpPos.py + 4);
         });
@@ -465,7 +465,7 @@ export const LidarCanvas = ({
       // 8. Selected Goal Crosshair Ring
       if (selectedGoal) {
         const goalCanvas = worldToCanvas(selectedGoal.x, selectedGoal.y, width, height);
-        ctx.strokeStyle = '#18181B';
+        ctx.strokeStyle = '#252823';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(goalCanvas.px, goalCanvas.py, 10, 0, Math.PI * 2);
@@ -488,7 +488,7 @@ export const LidarCanvas = ({
       ctx.arc(robotCanvasPos.px, robotCanvasPos.py, 14, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = '#18181B';
+      ctx.fillStyle = '#252823';
       ctx.beginPath();
       ctx.arc(robotCanvasPos.px, robotCanvasPos.py, 6, 0, Math.PI * 2);
       ctx.fill();
@@ -497,7 +497,7 @@ export const LidarCanvas = ({
       const headX = robotCanvasPos.px + headLen * Math.cos(radYaw);
       const headY = robotCanvasPos.py - headLen * Math.sin(radYaw);
 
-      ctx.strokeStyle = '#18181B';
+      ctx.strokeStyle = '#252823';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(robotCanvasPos.px, robotCanvasPos.py);
@@ -530,32 +530,32 @@ export const LidarCanvas = ({
   };
 
   return (
-    <div className="relative w-full h-full bg-[#FAF8F5] rounded-2xl overflow-hidden border border-[#E5E1D8] shadow-sm flex flex-col">
+    <div className="relative w-full h-full bg-[#FCFAF4] rounded-2xl overflow-hidden border border-[#E2D3B9] shadow-sm flex flex-col">
       {/* Top Toolbar Controls */}
-      <div className="absolute top-4 left-4 z-10 flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl border border-[#E5E1D8] text-stone-900 text-xs shadow-md">
+      <div className="absolute top-4 left-4 z-10 flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl border border-[#E2D3B9] text-stone-900 text-xs shadow-md">
         <button
           onClick={() => setScale((prev) => Math.min(prev * 1.2, 200.0))}
-          className="p-1.5 hover:bg-[#EFECE6] rounded-lg transition-colors cursor-pointer text-stone-800"
+          className="p-1.5 hover:bg-[#F7F3EA] rounded-lg transition-colors cursor-pointer text-stone-800"
           title="Zoom In"
         >
           <ZoomIn className="w-4 h-4" />
         </button>
         <button
           onClick={() => setScale((prev) => Math.max(prev * 0.8, 15.0))}
-          className="p-1.5 hover:bg-[#EFECE6] rounded-lg transition-colors cursor-pointer text-stone-800"
+          className="p-1.5 hover:bg-[#F7F3EA] rounded-lg transition-colors cursor-pointer text-stone-800"
           title="Zoom Out"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
         <button
           onClick={resetView}
-          className="p-1.5 hover:bg-[#EFECE6] rounded-lg transition-colors cursor-pointer text-stone-800"
+          className="p-1.5 hover:bg-[#F7F3EA] rounded-lg transition-colors cursor-pointer text-stone-800"
           title="Reset View"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
 
-        <div className="h-4 w-px bg-[#DDD8CE] my-auto mx-1" />
+        <div className="h-4 w-px bg-[#E5DCCD] my-auto mx-1" />
 
         {/* Dynamic Physical Scale Ruler (1 Meter) */}
         <div className="flex items-center gap-1.5 pl-1 font-mono text-[11px] text-stone-700 select-none" title="Thước đo tỉ lệ thực tế 1 mét">
@@ -566,13 +566,13 @@ export const LidarCanvas = ({
 
       {/* Selected Target HUD or Pin Mode HUD */}
       {isPinMode ? (
-        <div className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-[#262626] text-[#F2EFE9] border border-[#262626] px-3.5 py-2 rounded-xl text-xs font-bold shadow-md">
-          <Crosshair className="w-4 h-4 text-[#F2EFE9]" />
+        <div className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-[#9E8055] text-[#FAF6EB] border border-[#9E8055] px-3.5 py-2 rounded-xl text-xs font-bold shadow-md">
+          <Crosshair className="w-4 h-4 text-[#FAF6EB]" />
           <span>CHẾ ĐỘ GHIM WAYPOINT: Click trên bản đồ để chọn tọa độ</span>
         </div>
       ) : selectedGoal && (
-        <div className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-white/95 border border-[#BFBFBD] backdrop-blur-md px-3.5 py-2 rounded-xl text-[#262626] text-xs shadow-md animate-fadeIn">
-          <Crosshair className="w-4 h-4 text-[#262626] animate-spin" />
+        <div className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-white/95 border border-[#D3BF9C] backdrop-blur-md px-3.5 py-2 rounded-xl text-[#252823] text-xs shadow-md animate-fadeIn">
+          <Crosshair className="w-4 h-4 text-[#252823] animate-spin" />
           <span>
             MỤC TIÊU: <strong>X={selectedGoal.x}m</strong>, <strong>Y={selectedGoal.y}m</strong>
           </span>
@@ -591,17 +591,17 @@ export const LidarCanvas = ({
       />
 
       {/* Bottom Minimal Legend */}
-      <div className="absolute bottom-3 left-4 z-10 flex items-center gap-4 bg-white/95 backdrop-blur-md px-4 py-1.5 rounded-lg border border-[#BFBFBD] text-[11px] text-[#262626] shadow-xs">
+      <div className="absolute bottom-3 left-4 z-10 flex items-center gap-4 bg-white/95 backdrop-blur-md px-4 py-1.5 rounded-lg border border-[#D3BF9C] text-[11px] text-[#252823] shadow-xs">
         <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-[#262626]" />
+          <div className="w-2.5 h-2.5 rounded-full bg-[#9E8055]" />
           <span>Laser Point Cloud</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded bg-[#E9E5DC] border border-[#BFBFBD]" />
+          <div className="w-2.5 h-2.5 rounded bg-[#F2ECE1] border border-[#D3BF9C]" />
           <span>Bản Đồ SLAM</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 border border-[#8C8C8C] bg-[#F2EFE9]" />
+          <div className="w-2.5 h-2.5 border border-[#8A8173] bg-[#FAF6EB]" />
           <span>Lưới Ô Vuông (1m Grid)</span>
         </div>
       </div>

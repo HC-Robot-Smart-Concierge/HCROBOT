@@ -7,7 +7,7 @@ import { useLanguage } from '../../../../context/LanguageContext';
 
 const WEEK_DAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const inputClass = 'w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs focus:outline-none focus:border-stone-800';
+const inputClass = 'w-full px-3 py-2 rounded-lg border border-[#D3BF9C] bg-white text-xs focus:outline-none focus:border-stone-800';
 const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
@@ -105,7 +105,7 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="inline-flex items-center rounded-lg border border-stone-300 bg-white focus-within:border-stone-800">
+      <div className="inline-flex items-center rounded-lg border border-[#D3BF9C] bg-white focus-within:border-stone-800">
         <input
           type="text"
           inputMode="numeric"
@@ -129,16 +129,16 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
           aria-label={vi ? `Chọn ${ariaLabel}` : `Select ${ariaLabel}`}
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="px-2 py-2 text-stone-500 hover:text-stone-900 border-l border-stone-200 focus:outline-none cursor-pointer"
+          className="px-2 py-2 text-stone-500 hover:text-stone-900 border-l border-[#E0D0B4] focus:outline-none cursor-pointer"
         >
           <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
 
       {open && (
-        <div className="absolute left-0 top-full mt-1 z-30 w-36 rounded-xl border border-stone-200 bg-white shadow-lg p-1.5 grid grid-cols-2 gap-1">
+        <div className="absolute left-0 top-full mt-1 z-30 w-36 rounded-xl border border-[#E0D0B4] bg-white shadow-lg p-1.5 grid grid-cols-2 gap-1">
           <div ref={hourListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pr-0.5">
-            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">{vi ? 'Giờ' : 'Hour'}</p>
+            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-500 uppercase">{vi ? 'Giờ' : 'Hour'}</p>
             {HOURS_24.map((h) => (
               <button
                 key={h}
@@ -153,8 +153,8 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
               </button>
             ))}
           </div>
-          <div ref={minuteListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pl-0.5 border-l border-stone-100">
-            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-400 uppercase">{vi ? 'Phút' : 'Min'}</p>
+          <div ref={minuteListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pl-0.5 border-l border-[#E8DCC6]">
+            <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-500 uppercase">{vi ? 'Phút' : 'Min'}</p>
             {MINUTES_60.map((m) => (
               <button
                 key={m}
@@ -215,13 +215,13 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
         : 'Screen-mode workflows run automatically on schedule when the Robot screen is open and idle. Physical robot runs start on schedule when Navigation is ready.'}</p>}
       <div className="flex items-center justify-between gap-2">
         <h5 className="font-bold text-xs text-stone-700">{vi ? 'Lịch lặp theo tuần' : 'Weekly schedule'}</h5>
-        <button type="button" disabled={schedules.length >= 20} onClick={() => update([...schedules, { time: '08:00', days: [0, 1, 2, 3, 4], timezone: systemTimezone, enabled: true }])} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-2 rounded-lg border border-stone-300 hover:bg-stone-50 disabled:opacity-40">
+        <button type="button" disabled={schedules.length >= 20} onClick={() => update([...schedules, { time: '08:00', days: [0, 1, 2, 3, 4], timezone: systemTimezone, enabled: true }])} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-2 rounded-lg border border-[#D3BF9C] hover:bg-stone-50 disabled:opacity-40">
           <Plus className="w-3 h-3" /> {vi ? 'Thêm lịch' : 'Add schedule'}
         </button>
       </div>
       {!schedules.length && <p className="text-xs text-stone-500">{vi ? 'Chưa có lịch. Thêm giờ và chọn các ngày muốn chạy.' : 'No schedules yet. Add a time and select days to run.'}</p>}
       {schedules.map((schedule, index) => (
-        <div key={index} className="rounded-lg border border-stone-200 p-3 space-y-3 bg-stone-50/60">
+        <div key={index} className="rounded-lg border border-[#E0D0B4] p-3 space-y-3 bg-stone-50/60">
           <div className="flex flex-wrap items-end gap-3">
             <div className="text-xs font-semibold space-y-1">
               <span className="block">{vi ? 'Giờ chạy' : 'Run time'}</span>
@@ -247,11 +247,11 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
             <button type="button" aria-label={vi ? `Xóa lịch ${index + 1}` : `Delete schedule ${index + 1}`} onClick={() => update(schedules.filter((_, i) => i !== index))} className="p-2 rounded-lg text-rose-700 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label={vi ? `Ngày chạy lịch ${index + 1}` : `Schedule ${index + 1} days`}>
-            {weekDays.map((day, value) => <button type="button" key={day} aria-pressed={schedule.days.includes(value)} onClick={() => updateSchedule(index, { days: schedule.days.includes(value) ? schedule.days.filter((d) => d !== value) : [...schedule.days, value].sort() })} className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${schedule.days.includes(value) ? 'bg-stone-800 text-white border-stone-800' : 'bg-white text-stone-600 border-stone-300'}`}>{day}</button>)}
+            {weekDays.map((day, value) => <button type="button" key={day} aria-pressed={schedule.days.includes(value)} onClick={() => updateSchedule(index, { days: schedule.days.includes(value) ? schedule.days.filter((d) => d !== value) : [...schedule.days, value].sort() })} className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${schedule.days.includes(value) ? 'bg-stone-800 text-white border-stone-800' : 'bg-white text-stone-600 border-[#D3BF9C]'}`}>{day}</button>)}
           </div>
         </div>
       ))}
-      <div className="border-t border-stone-200 pt-3 text-xs space-y-2" aria-live="polite">
+      <div className="border-t border-[#E0D0B4] pt-3 text-xs space-y-2" aria-live="polite">
         <p className="font-bold text-stone-700">
           {systemTimezone === 'Asia/Ho_Chi_Minh'
             ? (vi ? '5 lần kích hoạt dự kiến · hiển thị theo giờ Việt Nam' : 'Next 5 scheduled runs · shown in Vietnam time')

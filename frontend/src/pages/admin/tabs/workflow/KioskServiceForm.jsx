@@ -61,12 +61,12 @@ export const KioskServiceForm = ({ activeStep }) => {
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 pt-1 text-left">
-            <div className="p-3 rounded-xl bg-white border border-stone-200 shadow-sm">
-              <span className="text-[10px] font-bold text-stone-400 uppercase block">Mã phiếu điện tử</span>
+            <div className="p-3 rounded-xl bg-white border border-[#E0D0B4] shadow-sm">
+              <span className="text-[10px] font-bold text-stone-500 uppercase block">Mã phiếu điện tử</span>
               <span className="text-xs font-mono font-black text-amber-700">#REQ-{roomNumber}-RS</span>
             </div>
-            <div className="p-3 rounded-xl bg-white border border-stone-200 shadow-sm">
-              <span className="text-[10px] font-bold text-stone-400 uppercase block">Thời gian phục vụ dự kiến</span>
+            <div className="p-3 rounded-xl bg-white border border-[#E0D0B4] shadow-sm">
+              <span className="text-[10px] font-bold text-stone-500 uppercase block">Thời gian phục vụ dự kiến</span>
               <span className="text-xs font-extrabold text-emerald-700 flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-emerald-600" /> 5 - 10 phút
               </span>
@@ -114,7 +114,7 @@ export const KioskServiceForm = ({ activeStep }) => {
               className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer shadow-sm ${
                 isSelected
                   ? 'bg-gradient-to-br from-amber-50 to-orange-50/50 border-amber-500 ring-2 ring-amber-200 shadow-md scale-[1.01]'
-                  : 'bg-white border-stone-200 hover:border-amber-300 hover:bg-stone-50/70'
+                  : 'bg-white border-[#E0D0B4] hover:border-amber-300 hover:bg-stone-50/70'
               }`}
             >
               <div className="flex items-center justify-between mb-1.5">
@@ -123,7 +123,7 @@ export const KioskServiceForm = ({ activeStep }) => {
                 }`}>
                   <SIcon className="w-3.5 h-3.5" />
                 </div>
-                <span className="text-[10px] font-bold text-stone-400 flex items-center gap-1">
+                <span className="text-[10px] font-bold text-stone-500 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-amber-600" /> {s.time}
                 </span>
               </div>
@@ -139,13 +139,13 @@ export const KioskServiceForm = ({ activeStep }) => {
       </div>
 
       {/* Guest Note & Instructions */}
-      <div className="p-3 rounded-2xl bg-white border border-stone-200/90 shadow-sm space-y-1.5">
+      <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4]/90 shadow-sm space-y-1.5">
         <div className="flex items-center justify-between text-[11px] font-bold text-stone-700">
           <span className="flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-500" />
             Ghi chú từ khách hàng:
           </span>
-          <span className="text-stone-400 text-[10px] font-normal">Nói qua micro hoặc chạm màn hình</span>
+          <span className="text-stone-500 text-[10px] font-normal">Nói qua micro hoặc chạm màn hình</span>
         </div>
         <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80 text-xs text-stone-800 font-semibold">
           "Thêm 2 chai nước suối khoáng & 1 bộ khăn tắm lớn"

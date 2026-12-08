@@ -165,22 +165,22 @@ export default function PhysicalMapPopup({
       tabIndex={-1}
       onPointerDownCapture={() => onFocus?.()}
       style={style}
-      className="hc-cream-popup absolute top-3 right-14 flex max-h-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[#BFBFBD] bg-[#F2EFE9]/95 text-[#262626] shadow-2xl backdrop-blur-xl outline-none"
+      className="hc-cream-popup absolute top-3 right-14 flex max-h-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[#D3BF9C] bg-[#FAF6EB]/95 text-[#252823] shadow-2xl backdrop-blur-xl outline-none"
     >
       <div
         onPointerDown={startDrag}
         onDoubleClick={toggleMaximize}
         title="Kéo để di chuyển • Nhấp đúp để mở rộng/thu gọn"
-        className="flex shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[#BFBFBD]/80 px-4 py-3 active:cursor-grabbing"
+        className="flex shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[#D3BF9C]/80 px-4 py-3 active:cursor-grabbing"
       >
-        <h2 id="physical-map-popup-title" className="truncate text-sm font-bold text-[#262626]">{title}</h2>
+        <h2 id="physical-map-popup-title" className="truncate text-sm font-bold text-[#252823]">{title}</h2>
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={toggleMaximize}
             title={isMaximized ? 'Thu nhỏ popup' : 'Phóng to popup'}
             aria-label={isMaximized ? 'Thu nhỏ popup' : 'Phóng to popup'}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#8C8C8C] transition-colors hover:bg-[#E9E5DC] hover:text-[#262626]"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#4E4A42] transition-colors hover:bg-[#F2ECE1] hover:text-[#252823]"
           >
             {isMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
@@ -192,7 +192,7 @@ export default function PhysicalMapPopup({
             }}
             title="Đóng popup (Esc)"
             aria-label="Đóng popup"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#8C8C8C] transition-colors hover:bg-[#E9E5DC] hover:text-[#262626]"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#4E4A42] transition-colors hover:bg-[#F2ECE1] hover:text-[#252823]"
           >
             <X className="h-4 w-4" />
           </button>

@@ -502,39 +502,39 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
     const l = level.toUpperCase();
     if (l === 'CRITICAL' || l === 'ERROR') {
       return {
-        backgroundColor: '#262626',
-        color: '#F2EFE9',
-        borderColor: '#262626',
+        backgroundColor: '#252823',
+        color: '#FAF6EB',
+        borderColor: '#252823',
       };
     }
     if (l === 'WARNING') {
       return {
-        backgroundColor: '#E9E5DC',
-        color: '#262626',
-        borderColor: '#BFBFBD',
+        backgroundColor: '#F2ECE1',
+        color: '#252823',
+        borderColor: '#D3BF9C',
       };
     }
     return {
       backgroundColor: '#FFFFFF',
-      color: '#8C8C8C',
-      borderColor: '#BFBFBD',
+      color: '#4E4A42',
+      borderColor: '#D3BF9C',
     };
   };
 
   return (
-    <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
+    <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#252823' }}>
       <ToastNotification message={toastMessage} onClose={dismissToast} />
 
       {/* Header Bar - aligns seamlessly with sidebar brand box line */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {t('logsTabTitle')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {t('logsTabSubtitle')}
           </p>
         </div>
@@ -542,22 +542,22 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => handleExportLogs('csv')}
-            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#E9E5DC]/80"
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#F2ECE1]/80"
             style={{
-              backgroundColor: '#E9E5DC',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              backgroundColor: '#F2ECE1',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
           >
             {t('logsExportCsv')}
           </button>
           <button
             onClick={() => handleExportLogs('json')}
-            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#E9E5DC]/80"
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#F2ECE1]/80"
             style={{
-              backgroundColor: '#E9E5DC',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              backgroundColor: '#F2ECE1',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
           >
             {t('logsExportJson')}
@@ -570,39 +570,39 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
       {/* 4 Metric Cards (Single Compact Row) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-          <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('logsMetricTotal')}</div>
+        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+          <div className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>{t('logsMetricTotal')}</div>
           <div className="flex items-baseline gap-1.5 my-1">
-            <span className="text-2xl font-bold" style={{ color: '#262626' }}>
+            <span className="text-2xl font-bold" style={{ color: '#252823' }}>
               {statistics.total || totalLogs}
             </span>
-            <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('logsMetricEvents')}</span>
+            <span className="text-xs" style={{ color: '#4E4A42' }}>{t('logsMetricEvents')}</span>
           </div>
-          <div className="text-[10px] font-medium" style={{ color: '#8C8C8C' }}></div>
+          <div className="text-[10px] font-medium" style={{ color: '#4E4A42' }}></div>
         </div>
 
-        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-          <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('logsMetricWarning')}</div>
+        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+          <div className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>{t('logsMetricWarning')}</div>
           <div className="flex items-baseline gap-1.5 my-1">
-            <span className="text-2xl font-bold" style={{ color: '#262626' }}>{statistics.warnings || 0}</span>
-            <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('logsMetricToReview')}</span>
+            <span className="text-2xl font-bold" style={{ color: '#252823' }}>{statistics.warnings || 0}</span>
+            <span className="text-xs" style={{ color: '#4E4A42' }}>{t('logsMetricToReview')}</span>
           </div>
-          <div className="text-[10px] font-medium" style={{ color: '#8C8C8C' }}></div>
+          <div className="text-[10px] font-medium" style={{ color: '#4E4A42' }}></div>
         </div>
 
-        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-          <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('logsMetricErrors')}</div>
+        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+          <div className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>{t('logsMetricErrors')}</div>
           <div className="flex items-baseline gap-1.5 my-1">
-            <span className="text-2xl font-bold" style={{ color: '#262626' }}>{(statistics.errors || 0) + (statistics.critical || 0)}</span>
-            <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('logsMetricErrorsUnit')}</span>
+            <span className="text-2xl font-bold" style={{ color: '#252823' }}>{(statistics.errors || 0) + (statistics.critical || 0)}</span>
+            <span className="text-xs" style={{ color: '#4E4A42' }}>{t('logsMetricErrorsUnit')}</span>
           </div>
-          <div className="text-[10px] font-medium" style={{ color: '#8C8C8C' }}></div>
+          <div className="text-[10px] font-medium" style={{ color: '#4E4A42' }}></div>
         </div>
 
-        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-          <div className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>{t('logsMetricTraceStatus')}</div>
+        <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+          <div className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>{t('logsMetricTraceStatus')}</div>
           <div className="flex items-baseline gap-1.5 my-1">
-            <span className="text-2xl font-bold" style={{ color: '#262626' }}>{isLiveStreaming ? t('logsMetricLiveAuto') : t('logsMetricManual')}</span>
+            <span className="text-2xl font-bold" style={{ color: '#252823' }}>{isLiveStreaming ? t('logsMetricLiveAuto') : t('logsMetricManual')}</span>
           </div>
         </div>
       </div>
@@ -712,7 +712,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
             className="rounded-xl border overflow-hidden shadow-none"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
+              borderColor: '#D3BF9C',
             }}
           >
             <div className="overflow-x-auto">
@@ -721,9 +721,9 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
                   <tr
                     className="border-b text-[11px] font-semibold uppercase tracking-wider"
                     style={{
-                      backgroundColor: '#E9E5DC',
-                      borderColor: '#BFBFBD',
-                      color: '#262626',
+                      backgroundColor: '#F2ECE1',
+                      borderColor: '#D3BF9C',
+                      color: '#252823',
                     }}
                   >
                     <th className="py-2 px-3 w-28">{t('logsColTime')}</th>
@@ -734,16 +734,16 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
                     <th className="py-2 px-3 w-32 text-right">{t('logsColAction')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
+                <tbody className="divide-y text-xs" style={{ borderColor: '#E0D0B4' }}>
                   {isLoading && logs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
+                      <td colSpan={6} className="py-6 text-center" style={{ color: '#4E4A42' }}>
                         {t('logsLoading')}
                       </td>
                     </tr>
                   ) : logs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
+                      <td colSpan={6} className="py-6 text-center" style={{ color: '#4E4A42' }}>
                         {t('logsEmpty')}
                       </td>
                     </tr>
@@ -753,10 +753,10 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
                       return (
                         <tr
                           key={item.id}
-                          className="hover:bg-[#F2EFE9]/50 transition-colors"
-                          style={{ borderColor: '#E9E5DC' }}
+                          className="hover:bg-[#FAF6EB]/50 transition-colors"
+                          style={{ borderColor: '#E0D0B4' }}
                         >
-                          <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
+                          <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#4E4A42' }}>
                             {formatTimestamp(item.timestamp)}
                           </td>
                           <td className="py-2 px-3 text-center">
@@ -767,13 +767,13 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
                               {item.level}
                             </span>
                           </td>
-                          <td className="py-2 px-3 font-semibold text-[11px]" style={{ color: '#262626' }}>
+                          <td className="py-2 px-3 font-semibold text-[11px]" style={{ color: '#252823' }}>
                             {item.category}
                           </td>
-                          <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
+                          <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#4E4A42' }}>
                             {item.actor_id || item.actor_type || 'N/A'}
                           </td>
-                          <td className="py-2 px-3 font-medium text-[11px]" style={{ color: '#262626' }}>
+                          <td className="py-2 px-3 font-medium text-[11px]" style={{ color: '#252823' }}>
                             {formatLogMessage(item.message)}
                           </td>
                           <td className="py-2 px-3 text-right space-x-1.5">
@@ -782,9 +782,9 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
                                 onClick={() => handleOpenTrace(item.correlation_id)}
                                 className="text-[11px] font-bold px-2 py-0.5 rounded border cursor-pointer hover:bg-stone-200"
                                 style={{
-                                  backgroundColor: '#E9E5DC',
-                                  borderColor: '#BFBFBD',
-                                  color: '#262626',
+                                  backgroundColor: '#F2ECE1',
+                                  borderColor: '#D3BF9C',
+                                  color: '#252823',
                                 }}
                                 title={t('logsActionTrace')}
                               >
@@ -795,9 +795,9 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
                               onClick={() => setSelectedLog(item)}
                               className="text-[11px] font-bold px-2 py-0.5 rounded border cursor-pointer hover:bg-stone-200"
                               style={{
-                                backgroundColor: '#E9E5DC',
-                                borderColor: '#BFBFBD',
-                                color: '#262626',
+                                backgroundColor: '#F2ECE1',
+                                borderColor: '#D3BF9C',
+                                color: '#252823',
                               }}
                             >
                               {t('logsActionView')}
@@ -849,20 +849,20 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
             className="max-w-xl w-full p-4 rounded-xl border shadow-xl space-y-3"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
+              borderColor: '#D3BF9C',
             }}
           >
-            <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#BFBFBD' }}>
-              <h3 className="text-xs font-bold" style={{ color: '#262626' }}>
+            <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#D3BF9C' }}>
+              <h3 className="text-xs font-bold" style={{ color: '#252823' }}>
                 {t('logsDetailTitle')} #{selectedLog.id}
               </h3>
               <button
                 onClick={() => setSelectedLog(null)}
                 className="text-xs font-bold px-2 py-0.5 rounded border cursor-pointer"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
+                  backgroundColor: '#F2ECE1',
+                  borderColor: '#D3BF9C',
+                  color: '#252823',
                 }}
               >
                 {t('logsDetailClose')}
@@ -870,38 +870,38 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="p-2.5 rounded border space-y-1" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
-                <div className="font-semibold text-xs" style={{ color: '#262626' }}>
+              <div className="p-2.5 rounded border space-y-1" style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}>
+                <div className="font-semibold text-xs" style={{ color: '#252823' }}>
                   {formatLogMessage(selectedLog.message)}
                 </div>
-                <div className="text-[10px] font-mono" style={{ color: '#8C8C8C' }}>
+                <div className="text-[10px] font-mono" style={{ color: '#4E4A42' }}>
                   {t('logsDetailTime')} {selectedLog.timestamp}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-                  <span style={{ color: '#8C8C8C' }}>{t('logsDetailLevel')} </span>
-                  <span className="font-bold" style={{ color: '#262626' }}>{selectedLog.level}</span>
+                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+                  <span style={{ color: '#4E4A42' }}>{t('logsDetailLevel')} </span>
+                  <span className="font-bold" style={{ color: '#252823' }}>{selectedLog.level}</span>
                 </div>
-                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-                  <span style={{ color: '#8C8C8C' }}>{t('logsDetailCategory')} </span>
-                  <span className="font-bold" style={{ color: '#262626' }}>{selectedLog.category}</span>
+                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+                  <span style={{ color: '#4E4A42' }}>{t('logsDetailCategory')} </span>
+                  <span className="font-bold" style={{ color: '#252823' }}>{selectedLog.category}</span>
                 </div>
-                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-                  <span style={{ color: '#8C8C8C' }}>{t('logsDetailActor')} </span>
-                  <span className="font-mono font-bold" style={{ color: '#262626' }}>
+                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+                  <span style={{ color: '#4E4A42' }}>{t('logsDetailActor')} </span>
+                  <span className="font-mono font-bold" style={{ color: '#252823' }}>
                     {selectedLog.actor_id || selectedLog.actor_type || 'N/A'}
                   </span>
                 </div>
-                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
-                  <span style={{ color: '#8C8C8C' }}>{t('logsDetailModule')} </span>
-                  <span className="font-mono font-bold" style={{ color: '#262626' }}>{selectedLog.module || 'core'}</span>
+                <div className="p-2 rounded border" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
+                  <span style={{ color: '#4E4A42' }}>{t('logsDetailModule')} </span>
+                  <span className="font-mono font-bold" style={{ color: '#252823' }}>{selectedLog.module || 'core'}</span>
                 </div>
               </div>
 
               {selectedLog.correlation_id && (
-                <div className="p-2 rounded border flex items-center justify-between" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
+                <div className="p-2 rounded border flex items-center justify-between" style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}>
                   <div>
                     <span className="text-[10px] font-bold text-stone-500 block">{t('logsDetailCorrelation')}</span>
                     <span className="font-mono text-xs font-bold text-stone-800">{selectedLog.correlation_id}</span>
@@ -912,7 +912,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
                       setSelectedLog(null);
                       handleOpenTrace(corr);
                     }}
-                    className="px-2.5 py-1 rounded bg-[#262626] text-white text-[11px] font-bold cursor-pointer"
+                    className="px-2.5 py-1 rounded bg-[#9E8055] text-white text-[11px] font-bold cursor-pointer"
                   >
                     {t('logsDetailViewFullTrace')}
                   </button>
@@ -921,13 +921,13 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
               {selectedLog.metadata && (
                 <div>
-                  <div className="text-[10px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>{t('logsDetailMetadata')}</div>
+                  <div className="text-[10px] font-semibold mb-1" style={{ color: '#4E4A42' }}>{t('logsDetailMetadata')}</div>
                   <pre
                     className="p-2.5 rounded border text-[11px] font-mono overflow-x-auto max-h-40"
                     style={{
-                      backgroundColor: '#E9E5DC',
-                      borderColor: '#BFBFBD',
-                      color: '#262626',
+                      backgroundColor: '#F2ECE1',
+                      borderColor: '#D3BF9C',
+                      color: '#252823',
                     }}
                   >
                     {JSON.stringify(selectedLog.metadata, null, 2)}
@@ -936,14 +936,14 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
               )}
             </div>
 
-            <div className="flex justify-end pt-2 border-t" style={{ borderColor: '#BFBFBD' }}>
+            <div className="flex justify-end pt-2 border-t" style={{ borderColor: '#D3BF9C' }}>
               <button
                 onClick={() => setSelectedLog(null)}
                 className="px-3 py-1.5 rounded text-xs font-semibold border cursor-pointer"
                 style={{
-                  backgroundColor: '#262626',
-                  borderColor: '#262626',
-                  color: '#F2EFE9',
+                  backgroundColor: '#252823',
+                  borderColor: '#252823',
+                  color: '#FAF6EB',
                 }}
               >
                 {t('logsDetailDone')}
@@ -956,7 +956,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       {/* MODAL: TRANSACTION TRACE TIMELINE */}
       {activeTrace && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-2xl w-full bg-white p-6 rounded-2xl border border-stone-200 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col">
+          <div className="max-w-2xl w-full bg-white p-6 rounded-2xl border border-[#E0D0B4] shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
                 <h3 className="text-sm font-bold text-stone-900">
@@ -976,17 +976,17 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
 
             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-1 text-xs">
               {isTraceLoading ? (
-                <div className="py-10 text-center text-stone-400">{t('logsTraceLoading')}</div>
+                <div className="py-10 text-center text-stone-500">{t('logsTraceLoading')}</div>
               ) : activeTrace.timeline?.length === 0 ? (
-                <div className="py-10 text-center text-stone-400">{t('logsTraceEmpty')}</div>
+                <div className="py-10 text-center text-stone-500">{t('logsTraceEmpty')}</div>
               ) : (
                 activeTrace.timeline?.map((step, idx) => (
-                  <div key={step.id || idx} className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-1">
+                  <div key={step.id || idx} className="p-3 bg-stone-50 rounded-xl border border-[#E0D0B4] space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[10px] text-indigo-600 font-bold">
                         {t('logsTraceStep')} {idx + 1} • {step.event_type || step.category}
                       </span>
-                      <span className="font-mono text-[10px] text-stone-400">
+                      <span className="font-mono text-[10px] text-stone-500">
                         {step.timestamp}
                       </span>
                     </div>

@@ -71,19 +71,19 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
   };
 
   return (
-    <div className="w-full min-h-full flex flex-col pb-6 font-sans select-none" style={{ color: '#262626' }}>
+    <div className="w-full min-h-full flex flex-col pb-6 font-sans select-none" style={{ color: '#252823' }}>
       <ToastNotification message={toastMessage} onClose={dismissToast} />
 
       {/* 1. Header Section - seamlessly aligned with sidebar brand header */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {t('settingsTitle')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {t('settingsSubtitle')}
           </p>
         </div>
@@ -91,7 +91,7 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
         {/* Settings Sub-Tab Switcher */}
         <div
           className="flex items-center p-0.5 rounded-xl border shrink-0"
-          style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+          style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
         >
           {SUB_TABS.map((tab) => {
             const isActive = activeSubTab === tab.id;
@@ -102,8 +102,8 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
                 onClick={() => setActiveSubTab(tab.id)}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
                 style={{
-                  backgroundColor: isActive ? '#262626' : 'transparent',
-                  color: isActive ? '#FFFFFF' : '#8C8C8C',
+                  backgroundColor: isActive ? '#252823' : 'transparent',
+                  color: isActive ? '#FFFFFF' : '#8A8173',
                 }}
               >
                 {t(tab.labelKey)}
@@ -128,15 +128,15 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
 
         {/* 3. Bottom Action Bar (General section only) */}
         {activeSubTab === 'general' && (
-          <div className="pt-4 border-t flex items-center justify-end gap-2.5" style={{ borderColor: '#BFBFBD' }}>
+          <div className="pt-4 border-t flex items-center justify-end gap-2.5" style={{ borderColor: '#D3BF9C' }}>
             <button
               type="button"
               onClick={handleDiscard}
-              className="px-4 py-2 rounded-xl border font-semibold text-xs transition-all cursor-pointer hover:bg-[#E9E5DC]"
+              className="px-4 py-2 rounded-xl border font-semibold text-xs transition-all cursor-pointer hover:bg-[#F2ECE1]"
               style={{
                 backgroundColor: '#FFFFFF',
-                borderColor: '#BFBFBD',
-                color: '#262626',
+                borderColor: '#D3BF9C',
+                color: '#252823',
               }}
             >
               {t('settingsDiscard')}
@@ -148,8 +148,8 @@ export const AdminSettingsTab = ({ currentUser = {} }) => {
               disabled={isSaving}
               className="px-5 py-2 rounded-xl font-semibold text-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 hover:opacity-90"
               style={{
-                backgroundColor: '#262626',
-                color: '#F2EFE9',
+                backgroundColor: '#252823',
+                color: '#FAF6EB',
               }}
             >
               <Save className="w-3.5 h-3.5" />

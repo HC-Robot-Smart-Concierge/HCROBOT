@@ -36,12 +36,12 @@ export const GeneralSection = ({ settings, setSettings }) => {
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
       {/* Card 1: Hotel Profile */}
-      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#BFBFBD' }}>
-        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}>
-          <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
+        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}>
+          <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
             {t('settingsHotelProfile')}
           </h3>
-          <p className="text-xs mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-xs mt-0.5" style={{ color: '#4E4A42' }}>
             {t('settingsHotelProfileDesc')}
           </p>
         </div>
@@ -49,7 +49,7 @@ export const GeneralSection = ({ settings, setSettings }) => {
         <div className="p-5 space-y-4 text-xs">
           {/* Hotel Name */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#4E4A42' }}>
               {t('settingsHotelName')}
             </label>
             <input
@@ -58,13 +58,13 @@ export const GeneralSection = ({ settings, setSettings }) => {
               onChange={(e) => setSettings({ ...settings, hotelName: e.target.value })}
               placeholder={isEN ? 'Aurora Grand Hotel' : 'Khách sạn Aurora Grand'}
               className="w-full px-3.5 py-2.5 border rounded-xl font-semibold focus:outline-none transition-all"
-              style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
 
           {/* Address */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#4E4A42' }}>
               {t('settingsAddress')}
             </label>
             <input
@@ -73,13 +73,13 @@ export const GeneralSection = ({ settings, setSettings }) => {
               onChange={(e) => setSettings({ ...settings, address: e.target.value })}
               placeholder={isEN ? DEFAULT_HOTEL_ADDRESS : DEFAULT_HOTEL_ADDRESS_VI}
               className="w-full px-3.5 py-2.5 border rounded-xl font-medium focus:outline-none transition-all"
-              style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
 
           {/* Timezone */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#4E4A42' }}>
               {t('settingsTimezone')}
             </label>
             <div className="relative">
@@ -87,7 +87,7 @@ export const GeneralSection = ({ settings, setSettings }) => {
                 value={selectedTz}
                 onChange={(e) => setSettings({ ...settings, systemTimezone: e.target.value })}
                 className="w-full appearance-none px-3.5 py-2.5 border rounded-xl font-semibold focus:outline-none transition-all cursor-pointer pr-10"
-                style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 <option value="Asia/Ho_Chi_Minh">
                   {isEN ? 'UTC+07:00 Asia/Ho_Chi_Minh (Vietnam Standard Time)' : 'UTC+07:00 Asia/Ho_Chi_Minh (Giờ chuẩn Việt Nam)'}
@@ -105,15 +105,15 @@ export const GeneralSection = ({ settings, setSettings }) => {
                   {isEN ? 'UTC-05:00 America/New_York (Eastern Time)' : 'UTC-05:00 America/New_York (Giờ miền Đông Mỹ)'}
                 </option>
               </select>
-              <ChevronDown className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#8C8C8C' }} />
+              <ChevronDown className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#4E4A42' }} />
             </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: '#737373' }}>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: '#4E4A42' }}>
               <span className="inline-flex items-center gap-1.5 font-medium">
-                <Clock className="w-3.5 h-3.5" style={{ color: '#525252' }} />
+                <Clock className="w-3.5 h-3.5" style={{ color: '#5A544A' }} />
                 {isEN ? 'Current system time:' : 'Giờ hiện tại theo múi giờ đã chọn:'}
-                <strong className="font-mono font-bold" style={{ color: '#262626' }}>{previewTime}</strong>
+                <strong className="font-mono font-bold" style={{ color: '#252823' }}>{previewTime}</strong>
               </span>
-              <span style={{ color: '#8C8C8C' }}>
+              <span style={{ color: '#4E4A42' }}>
                 {isEN
                   ? 'Applies to timestamps, reports, logs, and schedules across all portals.'
                   : 'Áp dụng cho thời gian hiển thị, báo cáo, nhật ký và lịch trình trên toàn hệ thống.'}
@@ -124,17 +124,17 @@ export const GeneralSection = ({ settings, setSettings }) => {
       </div>
 
       {/* Card 2: System Display Language */}
-      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#BFBFBD' }}>
-        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}>
-          <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
+        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}>
+          <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
             {t('settingsSystemLang')}
           </h3>
-          <p className="text-xs mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-xs mt-0.5" style={{ color: '#4E4A42' }}>
             {t('settingsSystemLangDesc')}
           </p>
         </div>
         <div className="p-5 text-xs">
-          <label className="block text-[11px] font-bold uppercase tracking-wider mb-3" style={{ color: '#8C8C8C' }}>
+          <label className="block text-[11px] font-bold uppercase tracking-wider mb-3" style={{ color: '#4E4A42' }}>
             {t('settingsInterfaceLang')}
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -146,22 +146,22 @@ export const GeneralSection = ({ settings, setSettings }) => {
               }}
               className="flex flex-col items-center gap-1.5 py-4 px-3 rounded-xl border transition-all cursor-pointer"
               style={{
-                backgroundColor: language === 'EN' ? '#F2EFE9' : '#FAF9F6',
-                borderColor: language === 'EN' ? '#262626' : '#BFBFBD',
+                backgroundColor: language === 'EN' ? '#FAF6EB' : '#FCFAF4',
+                borderColor: language === 'EN' ? '#252823' : '#E2D8C8',
                 borderWidth: language === 'EN' ? '2px' : '1px',
               }}
             >
-              <span className="text-sm font-mono font-bold" style={{ color: '#262626' }}>EN</span>
+              <span className="text-sm font-mono font-bold" style={{ color: '#252823' }}>EN</span>
               <div className="text-center">
-                <p className="text-xs font-bold" style={{ color: '#262626' }}>English</p>
-                <p className="text-[10px]" style={{ color: '#8C8C8C' }}>
+                <p className="text-xs font-bold" style={{ color: '#252823' }}>English</p>
+                <p className="text-[10px]" style={{ color: '#4E4A42' }}>
                   {isEN ? 'United States' : 'Tiếng Anh quốc tế'}
                 </p>
               </div>
               {language === 'EN' && (
                 <span
                   className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide mt-0.5"
-                  style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+                  style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
                 >
                   {t('settingsLangActive')}
                 </span>
@@ -176,29 +176,29 @@ export const GeneralSection = ({ settings, setSettings }) => {
               }}
               className="flex flex-col items-center gap-1.5 py-4 px-3 rounded-xl border transition-all cursor-pointer"
               style={{
-                backgroundColor: language === 'VI' ? '#F2EFE9' : '#FAF9F6',
-                borderColor: language === 'VI' ? '#262626' : '#BFBFBD',
+                backgroundColor: language === 'VI' ? '#FAF6EB' : '#FCFAF4',
+                borderColor: language === 'VI' ? '#252823' : '#E2D8C8',
                 borderWidth: language === 'VI' ? '2px' : '1px',
               }}
             >
-              <span className="text-sm font-mono font-bold" style={{ color: '#262626' }}>VI</span>
+              <span className="text-sm font-mono font-bold" style={{ color: '#252823' }}>VI</span>
               <div className="text-center">
-                <p className="text-xs font-bold" style={{ color: '#262626' }}>Tiếng Việt</p>
-                <p className="text-[10px]" style={{ color: '#8C8C8C' }}>
+                <p className="text-xs font-bold" style={{ color: '#252823' }}>Tiếng Việt</p>
+                <p className="text-[10px]" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Vietnamese' : 'Việt Nam'}
                 </p>
               </div>
               {language === 'VI' && (
                 <span
                   className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide mt-0.5"
-                  style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+                  style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
                 >
                   {t('settingsLangActive')}
                 </span>
               )}
             </button>
           </div>
-          <p className="text-[11px] mt-3 text-center" style={{ color: '#8C8C8C' }}>
+          <p className="text-[11px] mt-3 text-center" style={{ color: '#4E4A42' }}>
             {t('settingsLangNotice')}
           </p>
         </div>

@@ -30,9 +30,9 @@ export const KioskStaffAlert = ({ activeStep }) => {
           </div>
 
           {/* Assigned Staff Card */}
-          <div className="p-3 rounded-2xl bg-white border border-stone-200/90 shadow-sm flex items-center justify-between text-left">
+          <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4]/90 shadow-sm flex items-center justify-between text-left">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-stone-100 border border-stone-300 flex items-center justify-center text-lg shadow-sm">
+              <div className="w-10 h-10 rounded-xl bg-stone-100 border border-[#D3BF9C] flex items-center justify-center text-lg shadow-sm">
                 <UserCheck className="w-5 h-5 text-stone-700" />
               </div>
               <div>
@@ -82,7 +82,7 @@ export const KioskStaffAlert = ({ activeStep }) => {
         <strong className="text-stone-900 font-extrabold">{params.room_number || 'SẢNH CHÍNH'}</strong>
       </div>
 
-      <div className="p-2.5 rounded-xl bg-white border border-stone-200 text-xs text-stone-800 font-medium">
+      <div className="p-2.5 rounded-xl bg-white border border-[#E0D0B4] text-xs text-stone-800 font-medium">
         Lý do: <em>"{params.note || 'Khách cần trợ giúp trực tiếp tại quầy'}"</em>
       </div>
 

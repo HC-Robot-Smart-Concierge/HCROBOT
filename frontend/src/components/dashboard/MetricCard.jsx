@@ -16,16 +16,16 @@ export const MetricCard = ({
   // 1. Dark variant
   if (variant === 'dark') {
     return (
-      <div className={`p-5 rounded-2xl bg-[#141413] text-white shadow-sm flex flex-col justify-between min-h-[110px] relative overflow-hidden ${className}`}>
+      <div className={`p-5 rounded-2xl bg-[#252823] text-white shadow-sm flex flex-col justify-between min-h-[110px] relative overflow-hidden ${className}`}>
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold tracking-wider text-stone-300 uppercase">
             {title}
           </span>
-          {Icon && <Icon className="w-4 h-4 text-stone-400" />}
+          {Icon && <Icon className="w-4 h-4 text-stone-500" />}
         </div>
         <div className="mt-3">
           <div className="text-3xl font-extrabold tracking-tight">{value}</div>
-          {subText && <p className="text-[11px] text-stone-400 mt-0.5">{subText}</p>}
+          {subText && <p className="text-[11px] text-stone-500 mt-0.5">{subText}</p>}
         </div>
       </div>
     );
@@ -71,20 +71,20 @@ export const MetricCard = ({
   if (variant === 'progress') {
     const percentage = Math.min(100, Math.round((progressValue / (progressTotal || 1)) * 100));
     return (
-      <div className={`p-5 rounded-2xl bg-white/80 border border-[#E5E1D8] shadow-sm flex flex-col justify-between min-h-[110px] ${className}`}>
+      <div className={`p-5 rounded-2xl bg-white/80 border border-[#E2D3B9] shadow-sm flex flex-col justify-between min-h-[110px] ${className}`}>
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold tracking-wider text-[#78716C] uppercase">
+          <span className="text-[11px] font-bold tracking-wider text-[#4E4A42] uppercase">
             {title}
           </span>
-          {Icon && <Icon className="w-4 h-4 text-[#A8A29E]" />}
+          {Icon && <Icon className="w-4 h-4 text-[#4E4A42]" />}
         </div>
         <div className="mt-3">
-          <div className="text-2xl font-extrabold text-[#1A1917] tracking-tight">
-            {progressValue} <span className="text-sm font-medium text-[#78716C]">/ {progressTotal}</span>
+          <div className="text-2xl font-extrabold text-[#252823] tracking-tight">
+            {progressValue} <span className="text-sm font-medium text-[#4E4A42]">/ {progressTotal}</span>
           </div>
-          <div className="w-full bg-[#EFECE6] h-1.5 rounded-full mt-2 overflow-hidden">
+          <div className="w-full bg-[#F7F3EA] h-1.5 rounded-full mt-2 overflow-hidden">
             <div
-              className="bg-[#18181B] h-full rounded-full transition-all duration-500"
+              className="bg-[#252823] h-full rounded-full transition-all duration-500"
               style={{ width: `${percentage}%` }}
             />
           </div>
@@ -108,20 +108,20 @@ export const MetricCard = ({
       .join(' ');
 
     return (
-      <div className={`p-5 rounded-2xl bg-white/80 border border-[#E5E1D8] shadow-sm flex flex-col justify-between min-h-[110px] ${className}`}>
+      <div className={`p-5 rounded-2xl bg-white/80 border border-[#E2D3B9] shadow-sm flex flex-col justify-between min-h-[110px] ${className}`}>
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold tracking-wider text-[#78716C] uppercase">
+          <span className="text-[11px] font-bold tracking-wider text-[#4E4A42] uppercase">
             {title}
           </span>
-          {Icon && <Icon className="w-4 h-4 text-[#A8A29E]" />}
+          {Icon && <Icon className="w-4 h-4 text-[#4E4A42]" />}
         </div>
         <div className="mt-2 flex items-end justify-between">
           <div>
-            <div className="text-2xl font-extrabold text-[#1A1917] tracking-tight">{value}</div>
-            {subText && <span className="text-xs font-semibold text-[#78716C]">{subText}</span>}
+            <div className="text-2xl font-extrabold text-[#252823] tracking-tight">{value}</div>
+            {subText && <span className="text-xs font-semibold text-[#4E4A42]">{subText}</span>}
           </div>
           <div className="w-24 h-8">
-            <svg viewBox="0 0 120 30" className="w-full h-full stroke-[#78716C] fill-none stroke-2">
+            <svg viewBox="0 0 120 30" className="w-full h-full stroke-[#7A7164] fill-none stroke-2">
               <polyline points={svgPoints} strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
@@ -132,15 +132,15 @@ export const MetricCard = ({
 
   // Default light card
   return (
-    <div className={`p-5 rounded-2xl bg-white/80 border border-[#E5E1D8] shadow-sm flex flex-col justify-between min-h-[110px] ${className}`}>
+    <div className={`p-5 rounded-2xl bg-white/80 border border-[#E2D3B9] shadow-sm flex flex-col justify-between min-h-[110px] ${className}`}>
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold tracking-wider text-[#78716C] uppercase">
+        <span className="text-[11px] font-bold tracking-wider text-[#4E4A42] uppercase">
           {title}
         </span>
-        {Icon && <Icon className="w-4 h-4 text-[#A8A29E]" />}
+        {Icon && <Icon className="w-4 h-4 text-[#4E4A42]" />}
       </div>
       <div className="mt-3 flex items-baseline gap-2">
-        <div className="text-3xl font-extrabold text-[#1A1917] tracking-tight">{value}</div>
+        <div className="text-3xl font-extrabold text-[#252823] tracking-tight">{value}</div>
         {delta && (
           <span
             className={`text-xs font-bold ${
@@ -148,13 +148,13 @@ export const MetricCard = ({
                 ? 'text-emerald-600'
                 : deltaType === 'negative'
                 ? 'text-red-500'
-                : 'text-[#78716C]'
+                : 'text-[#4E4A42]'
             }`}
           >
             {delta}
           </span>
         )}
-        {subText && <span className="text-xs font-medium text-[#78716C]">{subText}</span>}
+        {subText && <span className="text-xs font-medium text-[#4E4A42]">{subText}</span>}
       </div>
     </div>
   );

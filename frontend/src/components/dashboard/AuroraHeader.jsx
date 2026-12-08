@@ -60,7 +60,7 @@ export const AuroraHeader = ({
       return { Icon: CookingPot, color: 'bg-amber-50 text-amber-600 border border-amber-100' };
     }
     if (type.includes('bell')) {
-      return { Icon: Briefcase, color: 'bg-stone-100 text-zinc-700 border border-stone-200' };
+      return { Icon: Briefcase, color: 'bg-stone-100 text-zinc-700 border border-[#E0D0B4]' };
     }
     if (type.includes('maint')) {
       return { Icon: Wrench, color: 'bg-orange-50 text-orange-600 border border-orange-100' };
@@ -75,8 +75,8 @@ export const AuroraHeader = ({
 
   return (
     <header
-      className={`w-full flex items-center justify-between px-4 md:px-8 select-none shrink-0 sticky top-0 z-30 font-sans mobile-safe-header pt-10 md:pt-2.5 pb-2.5 border-b border-[#EAE6DE]/70 bg-[#FAF8F5]/95 backdrop-blur-md ${
-        referenceLayout ? 'bg-[#FCFAF7]' : ''
+      className={`w-full flex items-center justify-between px-4 md:px-8 select-none shrink-0 sticky top-0 z-30 font-sans mobile-safe-header pt-10 md:pt-2.5 pb-2.5 border-b border-[#E8DCC6]/70 bg-[#FCFAF4]/95 backdrop-blur-md ${
+        referenceLayout ? 'bg-[#FCFAF4]' : ''
       }`}
     >
       {/* Hotel & System Breadcrumb */}
@@ -87,12 +87,12 @@ export const AuroraHeader = ({
           className="w-7 h-7 object-contain shrink-0 drop-shadow-xs"
         />
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[#1A1917] text-xs font-semibold truncate">
+          <div className="flex items-center gap-1.5 text-[#252823] text-xs font-semibold truncate">
             <span className="truncate">{displayHotelName}</span>
-            <span className="text-[#A8A29E] shrink-0">|</span>
+            <span className="text-[#4E4A42] shrink-0">|</span>
             <span className="font-bold tracking-wide shrink-0">{systemName}</span>
           </div>
-          <p className="text-[10px] md:text-[11px] font-medium text-[#78716C] truncate">{subtitle}</p>
+          <p className="text-[10px] md:text-[11px] font-medium text-[#4E4A42] truncate">{subtitle}</p>
         </div>
       </div>
 
@@ -103,13 +103,13 @@ export const AuroraHeader = ({
           type="button"
           onClick={() => setIsOpen(!isOpen)}
           title="Xem thông báo bộ phận"
-          className={`relative w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200/80 flex items-center justify-center transition-colors border border-stone-200/60 cursor-pointer ${
+          className={`relative w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200/80 flex items-center justify-center transition-colors border border-[#E0D0B4]/60 cursor-pointer ${
             isOpen ? 'bg-stone-200/90 ring-2 ring-stone-300' : ''
           }`}
         >
           <Bell className="w-5 h-5 text-zinc-700" />
           {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[#F8F7F4] animate-pulse">
+            <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[#FAF6EB] animate-pulse">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}
@@ -124,7 +124,7 @@ export const AuroraHeader = ({
             }
           }}
           title="Hồ sơ nhân viên & Cài đặt"
-          className="md:hidden flex items-center justify-center w-10 h-10 rounded-full border border-stone-200/90 overflow-hidden bg-zinc-900 text-white text-xs font-semibold shrink-0 hover:ring-2 hover:ring-stone-400 transition-all cursor-pointer shadow-xs active:scale-95"
+          className="md:hidden flex items-center justify-center w-10 h-10 rounded-full border border-[#E0D0B4]/90 overflow-hidden bg-zinc-900 text-white text-xs font-semibold shrink-0 hover:ring-2 hover:ring-stone-400 transition-all cursor-pointer shadow-xs active:scale-95"
         >
           {currentUser?.avatar_url || currentUser?.avatar ? (
             <img
@@ -139,9 +139,9 @@ export const AuroraHeader = ({
 
         {/* 3. Interactive Notification Popover / Dropdown */}
         {isOpen && (
-          <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[400px] bg-white rounded-2xl shadow-xl shadow-zinc-900/10 border border-stone-200/80 overflow-hidden z-50 flex flex-col animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[400px] bg-white rounded-2xl shadow-xl shadow-zinc-900/10 border border-[#E0D0B4]/80 overflow-hidden z-50 flex flex-col animate-in fade-in slide-in-from-top-2 duration-150">
             {/* Header: Tách thành 2 hàng rõ ràng khắc phục triệt để lỗi vỡ chữ */}
-            <div className="p-4 border-b border-stone-100 bg-white/90 backdrop-blur-md sticky top-0 z-10">
+            <div className="p-4 border-b border-[#E8DCC6] bg-white/90 backdrop-blur-md sticky top-0 z-10">
               {/* Hàng 1 (Tiêu đề + Nút thao tác) */}
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0 flex-1 mr-1 overflow-hidden">
@@ -179,7 +179,7 @@ export const AuroraHeader = ({
             </div>
 
             {/* Notifications List */}
-            <div className="max-h-[60vh] sm:max-h-[420px] overflow-y-auto divide-y divide-stone-100 custom-scrollbar">
+            <div className="max-h-[60vh] sm:max-h-[420px] overflow-y-auto divide-y divide-[#E8DCC6] custom-scrollbar">
               {recentNotifications.length === 0 ? (
                 <div className="py-12 px-6 text-center text-zinc-400 text-xs">
                   <Bell className="w-8 h-8 mx-auto text-zinc-300 mb-2" />
@@ -250,14 +250,14 @@ export const AuroraHeader = ({
             </div>
 
             {/* Popover Footer: View all in Notification Center */}
-            <div className="p-3 bg-stone-50/50 border-t border-stone-100">
+            <div className="p-3 bg-stone-50/50 border-t border-[#E8DCC6]">
               <button
                 type="button"
                 onClick={() => {
                   setIsOpen(false);
                   onOpenNotificationsPage();
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-stone-100 text-zinc-800 text-xs font-semibold border border-stone-200/80 shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-stone-100 text-zinc-800 text-xs font-semibold border border-[#E0D0B4]/80 shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
                 <span>View all in Notification Center</span>
                 <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />

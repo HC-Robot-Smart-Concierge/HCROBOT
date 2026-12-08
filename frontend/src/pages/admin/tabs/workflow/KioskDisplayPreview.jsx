@@ -63,7 +63,7 @@ export const KioskDisplayPreview = ({
   if (!activeStep) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-stone-500 text-xs">
-        <Bot className="w-8 h-8 mb-2 text-stone-400" />
+        <Bot className="w-8 h-8 mb-2 text-stone-500" />
         <span className="font-bold text-stone-700">Robot đang ở chế độ chờ (Idle Standby)</span>
         <span className="text-[11px] mt-1 text-stone-500">
           Nhấn nút Chạy thử kịch bản để bắt đầu chu trình!
@@ -123,7 +123,7 @@ export const KioskDisplayPreview = ({
             className={`px-4 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-60 ${
               isFeedbackSaved && activeRating >= 4
                 ? 'bg-emerald-600 text-white border-emerald-700'
-                : 'bg-white text-stone-900 border-stone-300 hover:border-emerald-500 hover:bg-emerald-50'
+                : 'bg-white text-stone-900 border-[#D3BF9C] hover:border-emerald-500 hover:bg-emerald-50'
             }`}
           >
             Hài lòng (5 sao)
@@ -135,7 +135,7 @@ export const KioskDisplayPreview = ({
             className={`px-4 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-60 ${
               isFeedbackSaved && activeRating <= 3
                 ? 'bg-amber-600 text-white border-amber-700'
-                : 'bg-white text-stone-900 border-stone-300 hover:border-amber-500 hover:bg-amber-50'
+                : 'bg-white text-stone-900 border-[#D3BF9C] hover:border-amber-500 hover:bg-amber-50'
             }`}
           >
             Chưa hài lòng (2 sao)
@@ -165,7 +165,7 @@ export const KioskDisplayPreview = ({
       )}
 
       {isSubmittingFeedback && (
-        <span className="text-[11px] font-semibold text-stone-700 bg-stone-100 px-3 py-1 rounded-full border border-stone-300">
+        <span className="text-[11px] font-semibold text-stone-700 bg-stone-100 px-3 py-1 rounded-full border border-[#D3BF9C]">
           Đang lưu đánh giá lên hệ thống...
         </span>
       )}
@@ -187,7 +187,7 @@ export const KioskDisplayPreview = ({
           </p>
         </div>
       ) : canRateFeedback && !feedbackError ? (
-        <span className="text-[11px] font-semibold text-stone-700 bg-stone-100 px-3 py-1 rounded-full border border-stone-300">
+        <span className="text-[11px] font-semibold text-stone-700 bg-stone-100 px-3 py-1 rounded-full border border-[#D3BF9C]">
           Chạm vào số sao để gửi đánh giá
         </span>
       ) : null}
@@ -201,7 +201,7 @@ export const KioskDisplayPreview = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 bg-gradient-to-br from-stone-50 via-white to-amber-50/40 rounded-2xl border border-stone-200/90 shadow-inner overflow-y-auto select-none">
+    <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 bg-gradient-to-br from-stone-50 via-white to-amber-50/40 rounded-2xl border border-[#E0D0B4]/90 shadow-inner overflow-y-auto select-none">
 
       {/* 0. CHOICE: KHÁCH CHỌN NHÁNH TIẾP THEO */}
       {activeStep.type === 'CHOICE' && (
@@ -293,7 +293,7 @@ export const KioskDisplayPreview = ({
                   className={`p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all shadow-sm ${
                     selectedLanguage === 'vi'
                       ? 'bg-gradient-to-b from-amber-50 to-orange-50/60 border-amber-500 shadow-md shadow-amber-200/50 scale-[1.02]'
-                      : 'bg-white border-stone-200 hover:border-amber-300 hover:bg-stone-50/80'
+                      : 'bg-white border-[#E0D0B4] hover:border-amber-300 hover:bg-stone-50/80'
                   }`}
                 >
                   <div className="w-10 h-8 rounded-lg bg-red-600 text-yellow-300 font-black text-xs flex items-center justify-center border border-red-700 shadow-xs">
@@ -316,7 +316,7 @@ export const KioskDisplayPreview = ({
                   className={`p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all shadow-sm ${
                     selectedLanguage === 'en'
                       ? 'bg-gradient-to-b from-amber-50 to-orange-50/60 border-amber-500 shadow-md shadow-amber-200/50 scale-[1.02]'
-                      : 'bg-white border-stone-200 hover:border-amber-300 hover:bg-stone-50/80'
+                      : 'bg-white border-[#E0D0B4] hover:border-amber-300 hover:bg-stone-50/80'
                   }`}
                 >
                   <div className="w-10 h-8 rounded-lg bg-blue-700 text-white font-black text-xs flex items-center justify-center border border-blue-800 shadow-xs">
@@ -354,7 +354,7 @@ export const KioskDisplayPreview = ({
                     <p className="text-[10px] text-stone-500">Chạm để xem thông tin chi tiết từng dịch vụ</p>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-stone-100 text-stone-600 border border-stone-200">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-stone-100 text-stone-600 border border-[#E0D0B4]">
                   TIỆN ÍCH LOBBY
                 </span>
               </div>
@@ -362,7 +362,7 @@ export const KioskDisplayPreview = ({
               {/* 4 Crisp Luminous Cards Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {/* Amenity 1 */}
-                <div className="p-3 rounded-2xl bg-white border border-stone-200/90 shadow-sm hover:shadow-md hover:border-amber-400 transition-all flex flex-col items-center text-center cursor-pointer group">
+                <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4]/90 shadow-sm hover:shadow-md hover:border-amber-400 transition-all flex flex-col items-center text-center cursor-pointer group">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-50 to-orange-100 text-amber-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                     <Bed className="w-5 h-5" />
                   </div>
@@ -374,7 +374,7 @@ export const KioskDisplayPreview = ({
                 </div>
 
                 {/* Amenity 2 */}
-                <div className="p-3 rounded-2xl bg-white border border-stone-200/90 shadow-sm hover:shadow-md hover:border-rose-400 transition-all flex flex-col items-center text-center cursor-pointer group">
+                <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4]/90 shadow-sm hover:shadow-md hover:border-rose-400 transition-all flex flex-col items-center text-center cursor-pointer group">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-50 to-pink-100 text-rose-600 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                     <Sparkles className="w-5 h-5" />
                   </div>
@@ -386,7 +386,7 @@ export const KioskDisplayPreview = ({
                 </div>
 
                 {/* Amenity 3 */}
-                <div className="p-3 rounded-2xl bg-white border border-stone-200/90 shadow-sm hover:shadow-md hover:border-cyan-400 transition-all flex flex-col items-center text-center cursor-pointer group">
+                <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4]/90 shadow-sm hover:shadow-md hover:border-cyan-400 transition-all flex flex-col items-center text-center cursor-pointer group">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-50 to-blue-100 text-cyan-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                     <Waves className="w-5 h-5" />
                   </div>
@@ -398,7 +398,7 @@ export const KioskDisplayPreview = ({
                 </div>
 
                 {/* Amenity 4 */}
-                <div className="p-3 rounded-2xl bg-white border border-stone-200/90 shadow-sm hover:shadow-md hover:border-emerald-400 transition-all flex flex-col items-center text-center cursor-pointer group">
+                <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4]/90 shadow-sm hover:shadow-md hover:border-emerald-400 transition-all flex flex-col items-center text-center cursor-pointer group">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-100 text-emerald-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                     <Coffee className="w-5 h-5" />
                   </div>
@@ -423,7 +423,7 @@ export const KioskDisplayPreview = ({
                 <Sparkles className="w-3 h-3" />
                 AI CONCIERGE GỢI Ý THÔNG MINH
               </span>
-              <span className="text-[10px] text-stone-400 font-medium">Dành riêng cho quý khách</span>
+              <span className="text-[10px] text-stone-500 font-medium">Dành riêng cho quý khách</span>
             </div>
 
             <div className="text-sm font-black text-stone-900 flex items-center gap-2">
@@ -484,7 +484,7 @@ export const KioskDisplayPreview = ({
               </p>
             </div>
           ) : (
-            <div className="flex items-center gap-2 text-[11px] text-stone-600 bg-white/90 px-3.5 py-1.5 rounded-full border border-stone-200 shadow-2xs">
+            <div className="flex items-center gap-2 text-[11px] text-stone-600 bg-white/90 px-3.5 py-1.5 rounded-full border border-[#E0D0B4] shadow-2xs">
               <Clock className="w-3.5 h-3.5 text-sky-600 animate-spin duration-3000" />
               <span>
                 Không nhận tiếng nói trong <strong>{silenceRemaining ?? (params.silence_timeout_sec || 30)}s</strong> sẽ tự động sang bước tiếp theo
@@ -513,7 +513,7 @@ export const KioskDisplayPreview = ({
           <div className="relative w-20 h-20 flex items-center justify-center">
             <div className="absolute inset-0 rounded-full bg-stone-300/30 animate-ping opacity-60" />
             <div className="absolute inset-2 rounded-full bg-stone-200/50 animate-pulse" />
-            <div className="w-14 h-14 rounded-full bg-[#262626] text-[#F2EFE9] flex items-center justify-center shadow-lg text-xl font-bold">
+            <div className="w-14 h-14 rounded-full bg-[#9E8055] text-[#FAF6EB] flex items-center justify-center shadow-lg text-xl font-bold">
               <Mic className="w-6 h-6" />
             </div>
           </div>
@@ -521,7 +521,7 @@ export const KioskDisplayPreview = ({
           <div className="text-center space-y-1">
             <h4 className="text-sm font-black text-stone-900 flex items-center justify-center gap-1.5">
               <span>Đang Lắng Nghe Qua Micro Máy Tính</span>
-              <span className="w-2 h-2 rounded-full bg-[#262626] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-[#9E8055] animate-pulse" />
             </h4>
             <p className="text-xs text-stone-600 max-w-md mx-auto">
               {params.prompt_hint || 'Quý khách vui lòng nói yêu cầu hoặc chạm màn hình để chọn...'}
@@ -531,7 +531,7 @@ export const KioskDisplayPreview = ({
           {/* Real-time Laptop Speech Transcript Display */}
           {transcript && transcript.trim() ? (
             <div className="w-full max-w-md p-3.5 rounded-2xl bg-white border border-slate-200 shadow-md text-left animate-in zoom-in-95">
-              <span className="text-[10px] font-black uppercase text-[#262626] flex items-center gap-1">
+              <span className="text-[10px] font-black uppercase text-[#252823] flex items-center gap-1">
                 <Volume2 className="w-3.5 h-3.5" />
                 Nội dung vừa nhận diện từ giọng nói:
               </span>
@@ -540,7 +540,7 @@ export const KioskDisplayPreview = ({
               </p>
             </div>
           ) : (
-            <div className="flex items-center gap-2 text-[11px] text-stone-500 bg-white/80 px-3 py-1.5 rounded-full border border-stone-200">
+            <div className="flex items-center gap-2 text-[11px] text-stone-500 bg-white/80 px-3 py-1.5 rounded-full border border-[#E0D0B4]">
               <Clock className="w-3.5 h-3.5 text-stone-600" />
               <span>Chờ phản hồi trong {params.timeout || params.timeout_sec || 15} giây</span>
             </div>
@@ -551,7 +551,7 @@ export const KioskDisplayPreview = ({
             <button
               type="button"
               onClick={onNextStep}
-              className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
             >
               <span>Tiếp tục bước kế tiếp</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -568,7 +568,7 @@ export const KioskDisplayPreview = ({
           return (
             <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-300 shadow-sm space-y-2.5 animate-in fade-in duration-300">
               <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-[#262626] flex items-center gap-1.5 font-extrabold">
+                <span className="text-[#252823] flex items-center gap-1.5 font-extrabold">
                   <Send className="w-4 h-4 text-amber-700" />
                   BƯỚC TẠO YÊU CẦU ({deptLabel})
                 </span>
@@ -610,7 +610,7 @@ export const KioskDisplayPreview = ({
           return (
             <div className="p-4 rounded-2xl bg-white border border-emerald-300 shadow-md space-y-2.5 animate-in fade-in duration-300">
               <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-[#262626] flex items-center gap-1.5 font-extrabold">
+                <span className="text-[#252823] flex items-center gap-1.5 font-extrabold">
                   <Send className="w-4 h-4 text-emerald-700" />
                   PHIẾU DỊCH VỤ #{requestState.ticket.code}
                 </span>
@@ -625,7 +625,7 @@ export const KioskDisplayPreview = ({
                 </strong>
               </div>
               {params.note && (
-                <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 font-medium">
+                <div className="p-2.5 rounded-xl bg-stone-50 border border-[#E0D0B4] text-xs text-stone-800 font-medium">
                   Ghi chú: <em>"{params.note}"</em>
                 </div>
               )}
@@ -638,18 +638,18 @@ export const KioskDisplayPreview = ({
         }
 
         return (
-          <div className="p-4 rounded-2xl bg-white border border-stone-300 shadow-md space-y-2 animate-in fade-in duration-300">
+          <div className="p-4 rounded-2xl bg-white border border-[#D3BF9C] shadow-md space-y-2 animate-in fade-in duration-300">
             <div className="flex items-center justify-between text-xs font-bold text-stone-800">
               <span className="flex items-center gap-1.5">
                 <Send className="w-4 h-4" />
                 ĐANG GỬI YÊU CẦU ĐẾN {deptLabel}...
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700 border border-stone-200">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700 border border-[#E0D0B4]">
                 ĐANG XỬ LÝ
               </span>
             </div>
             {params.note && (
-              <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 font-medium">
+              <div className="p-2.5 rounded-xl bg-stone-50 border border-[#E0D0B4] text-xs text-stone-800 font-medium">
                 Ghi chú: <em>"{params.note}"</em>
               </div>
             )}

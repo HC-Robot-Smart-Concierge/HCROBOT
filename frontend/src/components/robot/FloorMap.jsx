@@ -1483,7 +1483,7 @@ export const FloorMap = ({
   };
 
   return (
-    <div className={`relative bg-[#F5F2EB] rounded-2xl md:rounded-3xl overflow-hidden border border-[#E3DFD5] shadow-xl flex flex-col ${className || 'w-[720px] h-[558px] shrink-0'}`}>
+    <div className={`relative bg-[#FAF6EB] rounded-2xl md:rounded-3xl overflow-hidden border border-[#E0D0B4] shadow-xl flex flex-col ${className || 'w-[720px] h-[558px] shrink-0'}`}>
       
       {/* 1. Thanh tiêu đề nổi (Floating Header Bar): Theme xám nhạt đồng bộ hệ thống, phân tách rõ 1 là Bản Đồ, 2 là Mã QR */}
       <div className="absolute top-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between pointer-events-none gap-2">
@@ -1492,13 +1492,13 @@ export const FloorMap = ({
           <button
             type="button"
             onClick={() => setIsDestSelectorOpen((prev) => !prev)}
-            className="flex items-center gap-1.5 sm:gap-2 bg-white/95 hover:bg-stone-50 text-stone-900 px-3 py-1.5 rounded-full border border-[#E3DFD5] hover:border-stone-400 shadow-xs cursor-pointer active:scale-95 transition-all min-w-0"
+            className="flex items-center gap-1.5 sm:gap-2 bg-white/95 hover:bg-stone-50 text-stone-900 px-3 py-1.5 rounded-full border border-[#E0D0B4] hover:border-stone-400 shadow-xs cursor-pointer active:scale-95 transition-all min-w-0"
             title={isEn ? 'Tap to switch facility or destination' : 'Nhấn để đổi cơ sở vật chất / điểm đến'}
           >
             <span className="font-extrabold text-xs text-stone-900 truncate max-w-[130px] sm:max-w-[190px]">
               {currentDest.name}
             </span>
-            <span className="text-[10px] font-mono font-semibold text-stone-700 bg-[#EFECE4] px-1.5 py-0.5 rounded border border-[#E3DFD5] shrink-0 uppercase">
+            <span className="text-[10px] font-mono font-semibold text-stone-700 bg-[#F7F3EA] px-1.5 py-0.5 rounded border border-[#E0D0B4] shrink-0 uppercase">
               {currentDest.floorLevel}
             </span>
             <ChevronDown
@@ -1516,10 +1516,10 @@ export const FloorMap = ({
                 className="fixed inset-0 z-40"
                 onClick={() => setIsDestSelectorOpen(false)}
               />
-              <div className="absolute top-full left-0 mt-1.5 z-50 w-64 max-h-[280px] overflow-y-auto no-scrollbar rounded-2xl bg-white/95 backdrop-blur-xl border border-[#E3DFD5] shadow-2xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 px-2.5 py-1 border-b border-[#E3DFD5] flex items-center justify-between">
+              <div className="absolute top-full left-0 mt-1.5 z-50 w-64 max-h-[280px] overflow-y-auto no-scrollbar rounded-2xl bg-white/95 backdrop-blur-xl border border-[#E0D0B4] shadow-2xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 px-2.5 py-1 border-b border-[#E0D0B4] flex items-center justify-between">
                   <span>{isEn ? 'Select destination' : 'Chọn cơ sở vật chất'}</span>
-                  <span className="text-[9px] font-mono text-stone-400">
+                  <span className="text-[9px] font-mono text-stone-500">
                     {destinationChoices.length} {isEn ? 'PLACES' : 'ĐIỂM ĐẾN'}
                   </span>
                 </div>
@@ -1538,8 +1538,8 @@ export const FloorMap = ({
                       }}
                       className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between text-xs font-bold transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-[#1A1917] text-white shadow-xs'
-                          : 'text-stone-800 hover:bg-[#EFECE4]/80 hover:text-stone-950'
+                          ? 'bg-[#9E8055] text-white shadow-xs'
+                          : 'text-stone-800 hover:bg-[#F7F3EA]/80 hover:text-stone-950'
                       }`}
                     >
                       <span className="truncate pr-2">{isEn && fac.nameEn ? fac.nameEn : fac.name}</span>
@@ -1547,7 +1547,7 @@ export const FloorMap = ({
                         className={`text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded shrink-0 ${
                           isSelected
                             ? 'bg-stone-800 text-stone-200 border border-stone-700'
-                            : 'bg-[#EFECE4] text-stone-600 border border-[#E3DFD5]'
+                            : 'bg-[#F7F3EA] text-stone-600 border border-[#E0D0B4]'
                         }`}
                       >
                         {isEn && fac.floorEn ? fac.floorEn : fac.floor}
@@ -1563,7 +1563,7 @@ export const FloorMap = ({
         {/* Nhóm điều khiển: Bản Đồ / Mã QR, Icon chuyển Chặng & Icon Đã Nhớ */}
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto shrink-0">
           {/* Bộ chuyển 2 chế độ: Bản Đồ / Mã QR */}
-          <div className="flex items-center bg-[#EFECE4]/90 backdrop-blur-md p-0.5 rounded-full border border-[#E3DFD5] shadow-xs gap-0.5">
+          <div className="flex items-center bg-[#F7F3EA]/90 backdrop-blur-md p-0.5 rounded-full border border-[#E0D0B4] shadow-xs gap-0.5">
             <button
               type="button"
               onClick={() => {
@@ -1605,7 +1605,7 @@ export const FloorMap = ({
 
           {/* Thay nút chặng 1, 2 bằng cụm icon số tròn nhỏ gọn (1) -> (2) */}
           {activeMode === 'map' && currentDest.isDifferentFloor && (
-            <div className="flex items-center bg-[#EFECE4]/90 backdrop-blur-md p-0.5 px-1 rounded-full border border-[#E3DFD5] shadow-xs gap-1">
+            <div className="flex items-center bg-[#F7F3EA]/90 backdrop-blur-md p-0.5 px-1 rounded-full border border-[#E0D0B4] shadow-xs gap-1">
               <button
                 type="button"
                 onClick={() => {
@@ -1624,7 +1624,7 @@ export const FloorMap = ({
                 1
               </button>
 
-              <ArrowRight className="w-3 h-3 text-stone-400 shrink-0" />
+              <ArrowRight className="w-3 h-3 text-stone-500 shrink-0" />
 
               <button
                 type="button"
@@ -1654,7 +1654,7 @@ export const FloorMap = ({
                 if (onCloseQrModal) onCloseQrModal();
                 onClose();
               }}
-              className="w-8 h-8 rounded-full bg-stone-900 hover:bg-black text-white flex items-center justify-center shadow-md active:scale-95 cursor-pointer transition-all border border-stone-800"
+              className="w-8 h-8 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white flex items-center justify-center shadow-md active:scale-95 cursor-pointer transition-all border border-stone-800"
               title={isEn ? 'Got it (Close)' : 'Đã nhớ (Đóng)'}
               aria-label={isEn ? 'Got it' : 'Đã nhớ'}
             >
@@ -1667,7 +1667,7 @@ export const FloorMap = ({
       {/* 2. CHẾ ĐỘ 1: BẢN ĐỒ (activeMode === 'map') */}
       {activeMode === 'map' && (
         <div 
-          className="w-full h-full flex-1 relative bg-[#F8F6F1] overflow-hidden flex items-center justify-center select-none touch-none"
+          className="w-full h-full flex-1 relative bg-[#FAF6EB] overflow-hidden flex items-center justify-center select-none touch-none"
           onMouseEnter={() => setIsHovering(true)}
           onMouseLeave={() => setIsHovering(false)}
           onPointerDown={handlePointerDown}
@@ -1684,8 +1684,8 @@ export const FloorMap = ({
             }}
           >
             {isWaitingFloorLayout ? (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 bg-[#FAF8F5] text-stone-600 select-none">
-                <div className="w-7 h-7 rounded-full border-2 border-stone-300 border-t-stone-800 animate-spin" />
+              <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 bg-[#FCFAF4] text-stone-600 select-none">
+                <div className="w-7 h-7 rounded-full border-2 border-[#D3BF9C] border-t-stone-800 animate-spin" />
                 <span className="text-xs font-semibold tracking-wide">
                   {isEn ? 'Loading floor map...' : 'Đang tải sơ đồ bản đồ...'}
                 </span>
@@ -1801,7 +1801,7 @@ export const FloorMap = ({
               type="button"
               onPointerDown={(event) => event.stopPropagation()}
               onClick={onOpenQrModal}
-              className="absolute right-3 top-12 z-20 flex flex-col items-center gap-1 rounded-xl border border-stone-200 bg-white p-2 text-xs font-semibold text-stone-700 shadow-md"
+              className="absolute right-3 top-12 z-20 flex flex-col items-center gap-1 rounded-xl border border-[#E0D0B4] bg-white p-2 text-xs font-semibold text-stone-700 shadow-md"
               aria-label={isEn ? 'Enlarge directions QR code' : 'Phóng to mã QR chỉ đường'}
             >
               <QRCodeSVG value={qrMapUrl} size={96} level="M" marginSize={2} />
@@ -1813,10 +1813,10 @@ export const FloorMap = ({
 
       {/* 3. CHẾ ĐỘ 2: MÃ QR (activeMode === 'qr') - Tối ưu bố cục ngang cho màn hình Landscape/Kiosk */}
       {activeMode === 'qr' && (
-        <div className="w-full h-full flex-1 flex items-center justify-center p-3 sm:p-4 bg-[#F5F2EB] text-stone-900 relative select-none animate-fadeIn pt-14 pb-2">
-          <div className="bg-white border border-[#E3DFD5] rounded-3xl p-4 sm:p-5 shadow-xl flex flex-row items-center gap-5 sm:gap-6 max-w-[560px] w-auto">
+        <div className="w-full h-full flex-1 flex items-center justify-center p-3 sm:p-4 bg-[#FAF6EB] text-stone-900 relative select-none animate-fadeIn pt-14 pb-2">
+          <div className="bg-white border border-[#E0D0B4] rounded-3xl p-4 sm:p-5 shadow-xl flex flex-row items-center gap-5 sm:gap-6 max-w-[560px] w-auto">
             {/* Cột trái: Mã QR sắc nét, kích thước chuẩn vừa vặn không bị tràn */}
-            <div className="p-2.5 bg-white rounded-2xl shadow-xs border-2 border-[#E3DFD5] flex items-center justify-center shrink-0">
+            <div className="p-2.5 bg-white rounded-2xl shadow-xs border-2 border-[#E0D0B4] flex items-center justify-center shrink-0">
               <QRCodeSVG
                 value={qrMapUrl}
                 size={135}
@@ -1836,19 +1836,19 @@ export const FloorMap = ({
                 <h3 className="font-extrabold text-sm sm:text-base text-stone-900 truncate">
                   {currentDest.name}
                 </h3>
-                <span className="text-[10px] font-mono font-semibold text-stone-700 bg-[#EFECE4] px-1.5 py-0.5 rounded border border-[#E3DFD5] uppercase shrink-0">
+                <span className="text-[10px] font-mono font-semibold text-stone-700 bg-[#F7F3EA] px-1.5 py-0.5 rounded border border-[#E0D0B4] uppercase shrink-0">
                   {currentDest.floorLevel}
                 </span>
               </div>
 
               <div className="flex items-center gap-2 text-xs text-stone-500">
                 <span className="flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-stone-400" />
+                  <Clock className="w-3.5 h-3.5 text-stone-500" />
                   <span>{currentDest.time}</span>
                 </span>
                 <span className="text-stone-300">·</span>
                 <span className="flex items-center gap-1">
-                  <Footprints className="w-3.5 h-3.5 text-stone-400" />
+                  <Footprints className="w-3.5 h-3.5 text-stone-500" />
                   <span>{currentDest.distance}</span>
                 </span>
               </div>
@@ -1865,8 +1865,8 @@ export const FloorMap = ({
                   onClick={() => handleSelectNetworkIp(networkHosts.lanIp)}
                   className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                     preferredHostIp === networkHosts.lanIp
-                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
-                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
+                      ? 'bg-[#9E8055] text-[#FCFAF4] border-[#9E8055]'
+                      : 'bg-[#FCFAF4] text-stone-600 border-[#E0D0B4] hover:bg-[#F7F3EA]'
                   }`}
                   title={isEn ? `Scan over local Wi-Fi (${networkHosts.lanIp})` : `Quét qua Wi-Fi nội bộ (${networkHosts.lanIp})`}
                 >
@@ -1877,8 +1877,8 @@ export const FloorMap = ({
                   onClick={() => handleSelectNetworkIp(networkHosts.tailscaleIp)}
                   className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
                     preferredHostIp === networkHosts.tailscaleIp
-                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
-                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
+                      ? 'bg-[#9E8055] text-[#FCFAF4] border-[#9E8055]'
+                      : 'bg-[#FCFAF4] text-stone-600 border-[#E0D0B4] hover:bg-[#F7F3EA]'
                   }`}
                   title={isEn ? `Scan over Tailscale (${networkHosts.tailscaleIp})` : `Quét qua Tailscale (${networkHosts.tailscaleIp})`}
                 >
@@ -1887,7 +1887,7 @@ export const FloorMap = ({
               </div>
 
               {qrCountdown !== null && qrCountdown >= 0 && (
-                <div className="px-2 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[10px] font-mono mt-0.5">
+                <div className="px-2 py-0.5 rounded-full bg-[#F7F3EA] text-stone-700 border border-[#E0D0B4] text-[10px] font-mono mt-0.5">
                   {isEn ? `Auto-closes in ${qrCountdown}s` : `Tự động đóng sau ${qrCountdown}s`}
                 </div>
               )}
@@ -1901,7 +1901,7 @@ export const FloorMap = ({
                       try { onCloseQrModal(); } catch (e) { }
                     }
                   }}
-                  className="w-full py-2 px-3 rounded-xl bg-[#EFECE4] hover:bg-stone-200 text-stone-800 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-[#E3DFD5] active:scale-95"
+                  className="w-full py-2 px-3 rounded-xl bg-[#F7F3EA] hover:bg-stone-200 text-stone-800 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-[#E0D0B4] active:scale-95"
                 >
                   <MapIcon className="w-3.5 h-3.5 text-stone-700" />
                   <span>{isEn ? 'View Map' : 'Xem Bản Đồ'}</span>

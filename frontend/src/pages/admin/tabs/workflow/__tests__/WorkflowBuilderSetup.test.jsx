@@ -123,12 +123,12 @@ describe('Workflow builder selected-step layout', () => {
     expect(html).toContain('Sơ đồ');
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('Cấu hình bước 1');
-    expect(html).toContain('Bản đồ vật lý → Thư viện workflow');
+    expect(html).toContain('Khu vực robot làm việc → Thư viện workflow');
     expect(html).not.toContain('aria-label="Tuyến đường của bước"');
     expect(html).not.toContain('aria-label="Số vòng của bước đi theo tuyến"');
     expect(html).not.toContain('value="SECOND_STEP_TEXT"');
     expect(html).toContain('Cần hoàn thiện');
-    expect(html).toContain('Lưu workflow, rồi gán tuyến trong Bản đồ vật lý trước khi chạy.');
+    expect(html).toContain('Lưu workflow, rồi gán tuyến trong Khu vực robot làm việc trước khi chạy.');
   });
   it('renders the empty state without accessing a missing step', () => {
     const html = renderBuilder({ id: 'new', name: 'New', steps: [] });

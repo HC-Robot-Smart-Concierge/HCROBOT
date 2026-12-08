@@ -815,7 +815,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
   // Simple Markdown renderer for preview
   const renderMarkdownPreview = (text) => {
-    if (!text) return <p className="text-stone-400 italic">{isEN ? 'No document content.' : 'Chưa có nội dung văn bản.'}</p>;
+    if (!text) return <p className="text-stone-500 italic">{isEN ? 'No document content.' : 'Chưa có nội dung văn bản.'}</p>;
     const lines = text.split('\n');
     const tables = new Map(extractMarkdownTables(text).map((table) => [table.startLine, table]));
     let tableEnd = -1;
@@ -825,13 +825,13 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           const table = tables.get(i);
           if (table) {
             tableEnd = table.endLine;
-            return <div key={i} className="overflow-x-auto rounded-lg border border-stone-200">
+            return <div key={i} className="overflow-x-auto rounded-lg border border-[#E0D0B4]">
               <table className="w-full border-collapse text-left">
                 <thead className="bg-stone-100"><tr>{table.headers.map((cell, index) =>
-                  <th key={index} scope="col" className="min-w-24 border-b border-stone-200 px-3 py-2">{cell}</th>
+                  <th key={index} scope="col" className="min-w-24 border-b border-[#E0D0B4] px-3 py-2">{cell}</th>
                 )}</tr></thead>
                 <tbody>{table.rows.map((row, rowIndex) =>
-                  <tr key={rowIndex} className="border-b border-stone-100">{row.map((cell, cellIndex) =>
+                  <tr key={rowIndex} className="border-b border-[#E8DCC6]">{row.map((cell, cellIndex) =>
                     <td key={cellIndex} className="whitespace-pre-wrap align-top px-3 py-2">{cell}</td>
                   )}</tr>
                 )}</tbody>
@@ -863,7 +863,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
   };
 
   return (
-    <div className="w-full flex flex-col min-h-full pb-8 font-sans select-none" style={{ color: '#262626' }}>
+    <div className="w-full flex flex-col min-h-full pb-8 font-sans select-none" style={{ color: '#252823' }}>
       <ToastNotification message={actionMessage} onClose={dismissToast} />
       {isServiceCatalog && showCatalogRequests && (
         <CatalogRequestHistory english={isEN} onClose={() => setShowCatalogRequests(false)}
@@ -882,11 +882,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {/* TOP HEADER BAR */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         {/* Title and Subtitle */}
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {isServiceCatalog ? t('adminSubServiceCatalog') : currentTab === 'sources'
               ? t('knowledgeSourcesTitle')
               : currentTab === 'scenarios'
@@ -895,7 +895,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               ? (isEN ? 'Floor Maps & QR Wayfinding' : 'Sơ Đồ Tầng & Chỉ Đường QR')
               : isEN ? 'AI Persona & Voice Tone Settings' : 'Cấu hình Nhân dạng & Giọng điệu AI'}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {isServiceCatalog
               ? (isEN ? 'View and edit the hotel’s service catalogs.' : 'Xem và chỉnh sửa danh mục dịch vụ của khách sạn.')
               : currentTab === 'sources'
@@ -917,11 +917,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           {isServiceCatalog && <>
             <RefreshButton onClick={loadServiceCatalog} loading={isLoadingCatalog} />
             <button type="button" onClick={() => setShowCatalogRequests(true)}
-              className="rounded-lg border border-[#BFBFBD] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#E9E5DC]">
+              className="rounded-lg border border-[#D3BF9C] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#F2ECE1]">
               {isEN ? 'Change requests' : 'Phiếu thay đổi'}
             </button>
             <button type="button" onClick={handleSyncCatalogKnowledge} disabled={isSyncingCatalog || isSavingSource}
-              className="flex items-center gap-1.5 rounded-lg border border-[#BFBFBD] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#E9E5DC] disabled:opacity-60">
+              className="flex items-center gap-1.5 rounded-lg border border-[#D3BF9C] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#F2ECE1] disabled:opacity-60">
               <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isSyncingCatalog ? 'animate-spin' : ''}`} />
               {isSyncingCatalog
                 ? (isEN ? 'Syncing AI knowledge…' : 'Đang đồng bộ tri thức AI…')
@@ -933,11 +933,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 onClick={handleSyncObsidian}
                 disabled={isLoadingRAG}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  color: '#262626',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  color: '#252823',
+                  borderColor: '#D3BF9C',
                 }}
                 title={t('knowledgeBtnSyncVaultTooltip')}
               >
@@ -948,11 +948,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 onClick={handleSyncBilingual}
                 disabled={isSyncingBilingual}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  color: '#262626',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  color: '#252823',
+                  borderColor: '#D3BF9C',
                 }}
                 title={t('knowledgeBtnSyncBilingualTooltip')}
               >
@@ -962,11 +962,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
               <button
                 onClick={() => setIsShowMdGuide(true)}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  color: '#262626',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  color: '#252823',
+                  borderColor: '#D3BF9C',
                 }}
                 title={t('knowledgeBtnMdGuideTooltip')}
               >
@@ -976,11 +976,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
               <button
                 onClick={handleOpenCreateSourceModal}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  color: '#262626',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  color: '#252823',
+                  borderColor: '#D3BF9C',
                 }}
                 title={t('knowledgeBtnNewDocTooltip')}
               >
@@ -995,11 +995,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 onClick={handleGenerateAllAudio}
                 disabled={isSyncingAllAudio || isLoadingScenarios}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  color: '#262626',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  color: '#252823',
+                  borderColor: '#D3BF9C',
                 }}
                 title={isEN ? 'Prepare audio for all Fast-Path responses' : 'Chuẩn bị âm thanh cho các câu trả lời Fast-Path'}
               >
@@ -1010,11 +1010,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 onClick={handleReloadCache}
                 disabled={isLoadingScenarios}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  color: '#262626',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  color: '#252823',
+                  borderColor: '#D3BF9C',
                 }}
                 title={t('knowledgeBtnReloadCacheTooltip')}
               >
@@ -1024,11 +1024,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
               <button
                 onClick={handleOpenCreateModal}
-                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+                className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  color: '#262626',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  color: '#252823',
+                  borderColor: '#D3BF9C',
                 }}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1039,11 +1039,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
           {!isServiceCatalog && <button
             onClick={handleOpenVoiceModal}
-            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80"
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80"
             style={{
-              backgroundColor: '#E9E5DC',
-              color: '#262626',
-              borderColor: '#BFBFBD',
+              backgroundColor: '#F2ECE1',
+              color: '#252823',
+              borderColor: '#D3BF9C',
             }}
             title={t('knowledgeBtnSpeechRateTooltip')}
           >
@@ -1063,16 +1063,16 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div
               className="p-3.5 rounded-xl border flex flex-col justify-between"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                   {t('knowledgeCardTotalFiles')}
                 </span>
-                <FileText className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+                <FileText className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
               </div>
               <div className="flex items-baseline gap-1.5 mt-1.5">
-                <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                   {sources.length}
                 </span>
               </div>
@@ -1080,34 +1080,34 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
             <div
               className="p-3.5 rounded-xl border flex flex-col justify-between"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                   {t('knowledgeCardStorageSize')}
                 </span>
-                <Folder className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+                <Folder className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
               </div>
               <div className="flex items-baseline gap-1.5 mt-1.5">
-                <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                   {sources.reduce((acc, c) => acc + (Number(c.file_size_kb) || 0), 0).toFixed(1)}
                 </span>
-                <span className="text-xs" style={{ color: '#8C8C8C' }}>KB</span>
+                <span className="text-xs" style={{ color: '#4E4A42' }}>KB</span>
               </div>
             </div>
 
             <div
               className="p-3.5 rounded-xl border flex flex-col justify-between"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                   {t('knowledgeCardAiHealth')}
                 </span>
-                <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+                <CheckCircle2 className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
               </div>
               <div className="flex items-baseline gap-1.5 mt-1.5">
-                <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+                <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                   {stats.rag_health_percent || 100}%
                 </span>
               </div>
@@ -1115,16 +1115,16 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
             <div
               className="p-3.5 rounded-xl border flex flex-col justify-between"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                   {t('knowledgeCardAiMemory')}
                 </span>
-                <Sparkles className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+                <Sparkles className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
               </div>
               <div className="flex items-baseline gap-1.5 mt-1.5">
-                <span className="text-lg font-bold truncate" style={{ color: '#262626' }}>
+                <span className="text-lg font-bold truncate" style={{ color: '#252823' }}>
                   {stats.last_synced === 'Vừa đồng bộ'
                     ? (isEN ? 'Just synced' : 'Vừa đồng bộ')
                     : stats.last_synced === 'Just now'
@@ -1138,14 +1138,14 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           {/* UPLOAD NEW KNOWLEDGE FILE CARD */}
           <div
             className="p-5 rounded-2xl border bg-white shadow-none space-y-4"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3" style={{ borderColor: '#E0D0B4' }}>
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#252823' }}>
                   {t('knowledgeUploadCardTitle')}
                 </h3>
-                <p className="text-[11px] mt-0.5" style={{ color: '#8C8C8C' }}>
+                <p className="text-[11px] mt-0.5" style={{ color: '#4E4A42' }}>
                   {t('knowledgeUploadCardSub')}
                 </p>
               </div>
@@ -1154,9 +1154,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                 <span
                   className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border"
                   style={{
-                    backgroundColor: '#F2EFE9',
-                    color: '#262626',
-                    borderColor: '#BFBFBD',
+                    backgroundColor: '#FAF6EB',
+                    color: '#252823',
+                    borderColor: '#D3BF9C',
                   }}
                 >
                   {t('knowledgeDropzoneSelected')
@@ -1182,8 +1182,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   onClick={() => fileInputRef.current?.click()}
                   className={`md:col-span-2 p-4 rounded-xl border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-1.5 ${
                     isDragOver || selectedUploadFile
-                      ? 'border-[#262626] bg-[#F2EFE9]/70'
-                      : 'border-[#BFBFBD] hover:border-[#8C8C8C] bg-[#FAF9F6]'
+                      ? 'border-[#9E8055] bg-[#FAF6EB]/70'
+                      : 'border-[#D3BF9C] hover:border-[#8A8173] bg-[#FCFAF4]'
                   }`}
                 >
                   <input
@@ -1199,16 +1199,16 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   />
 
                   {selectedUploadFile ? (
-                    <div className="flex items-center gap-2 text-xs font-bold" style={{ color: '#262626' }}>
-                      <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: '#262626' }} />
+                    <div className="flex items-center gap-2 text-xs font-bold" style={{ color: '#252823' }}>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: '#252823' }} />
                       <span>
                         {selectedUploadFile.name} ({(selectedUploadFile.size / 1024).toFixed(1)} KB) {t('knowledgeDropzoneReselect')}
                       </span>
                     </div>
                   ) : (
                     <>
-                      <UploadCloud className="w-6 h-6" style={{ color: '#8C8C8C' }} />
-                      <div className="text-xs font-bold" style={{ color: '#262626' }}>
+                      <UploadCloud className="w-6 h-6" style={{ color: '#4E4A42' }} />
+                      <div className="text-xs font-bold" style={{ color: '#252823' }}>
                         {t('knowledgeDropzonePrompt')}
                       </div>
                     </>
@@ -1218,17 +1218,17 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                 {/* Category & Action Button */}
                 <div
                   className="flex flex-col justify-between gap-3 p-3 rounded-xl border"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
                 >
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#262626' }}>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#252823' }}>
                       {t('knowledgeLabelCategory')}
                     </label>
                     <select
                       value={uploadCategory}
                       onChange={(e) => setUploadCategory(e.target.value)}
                       className="w-full px-3 py-2 bg-white border rounded-lg text-xs font-semibold focus:outline-none cursor-pointer"
-                      style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                      style={{ borderColor: '#D3BF9C', color: '#252823' }}
                     >
                       <option value="facilities">{t('knowledgeOptFacilities')}</option>
                       <option value="dining">{t('knowledgeOptDining')}</option>
@@ -1243,8 +1243,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     disabled={isUploading || !selectedUploadFile}
                     className="w-full py-2.5 px-4 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
                     style={{
-                      backgroundColor: '#262626',
-                      color: '#F2EFE9',
+                      backgroundColor: '#252823',
+                      color: '#FAF6EB',
                     }}
                   >
                     {isUploading ? (
@@ -1271,7 +1271,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             </p>
           )}
           {isServiceCatalog && catalogSyncWarning && (
-            <p role="alert" className="rounded-lg border border-[#BFBFBD] bg-white px-4 py-3 text-xs text-rose-800">
+            <p role="alert" className="rounded-lg border border-[#D3BF9C] bg-white px-4 py-3 text-xs text-rose-800">
               {catalogSyncWarning === 'saved_pending'
                 ? (isEN ? 'Changes saved. AI knowledge has not updated yet. Select Sync AI knowledge to retry.'
                   : 'Đã lưu thay đổi. Tri thức AI chưa cập nhật. Bấm Đồng bộ tri thức AI để thử lại.')
@@ -1283,10 +1283,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           {/* ACTIVE SOURCE FILES TABLE */}
           <div
             className="rounded-xl border overflow-hidden shadow-none bg-white"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="py-3 px-4 border-b flex items-center justify-between" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
-              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+            <div className="py-3 px-4 border-b flex items-center justify-between" style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}>
+              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#252823' }}>
                 {isServiceCatalog
                   ? (isEN ? `Catalog documents (${visibleSources.length})` : `Tài liệu danh mục (${visibleSources.length})`)
                   : t('knowledgeActiveFilesTitle').replace('{count}', visibleSources.length)}
@@ -1299,9 +1299,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <tr
                     className="border-b text-[11px] font-semibold uppercase tracking-wider"
                     style={{
-                      backgroundColor: '#E9E5DC',
-                      borderColor: '#BFBFBD',
-                      color: '#262626',
+                      backgroundColor: '#F2ECE1',
+                      borderColor: '#D3BF9C',
+                      color: '#252823',
                     }}
                   >
                     <th className="py-2.5 px-4">{t('knowledgeColFilename')}</th>
@@ -1312,10 +1312,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     <th className="py-2.5 px-4 text-right w-48 whitespace-nowrap">{t('knowledgeColActions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
+                <tbody className="divide-y text-xs" style={{ borderColor: '#E0D0B4' }}>
                   {visibleSources.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-xs" style={{ color: '#8C8C8C' }}>
+                      <td colSpan={6} className="py-8 text-center text-xs" style={{ color: '#4E4A42' }}>
                         {t('knowledgeEmptySources')}
                       </td>
                     </tr>
@@ -1323,19 +1323,19 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     visibleSources.map((src) => (
                       <tr
                         key={src.filename}
-                        className="transition-colors hover:bg-[#F2EFE9]/40"
-                        style={{ borderBottom: '1px solid #E9E5DC' }}
+                        className="transition-colors hover:bg-[#FAF6EB]/40"
+                        style={{ borderBottom: '1px solid #F2ECE1' }}
                       >
-                        <td className="py-2.5 px-4 font-mono font-bold text-xs" style={{ color: '#262626' }}>
+                        <td className="py-2.5 px-4 font-mono font-bold text-xs" style={{ color: '#252823' }}>
                           <div className="flex items-center gap-2">
-                            <FileCode className="w-3.5 h-3.5 shrink-0" style={{ color: '#8C8C8C' }} />
+                            <FileCode className="w-3.5 h-3.5 shrink-0" style={{ color: '#4E4A42' }} />
                             <span className="truncate max-w-md">{src.filename}</span>
                             <span
                               className="px-1.5 py-0.5 rounded text-[10px] font-sans font-medium border shrink-0"
                               style={{
-                                backgroundColor: '#F2EFE9',
-                                color: '#262626',
-                                borderColor: '#BFBFBD',
+                                backgroundColor: '#FAF6EB',
+                                color: '#252823',
+                                borderColor: '#D3BF9C',
                               }}
                             >
                               {(src.language === 'vi' || src.filename.includes('_vi'))
@@ -1351,27 +1351,27 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                           <span
                             className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold border uppercase inline-block"
                             style={{
-                              backgroundColor: '#F2EFE9',
-                              color: '#262626',
-                              borderColor: '#BFBFBD',
+                              backgroundColor: '#FAF6EB',
+                              color: '#252823',
+                              borderColor: '#D3BF9C',
                             }}
                           >
                             {src.file_type || src.format || 'MD'}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[11px]" style={{ color: '#262626' }}>
+                        <td className="py-2.5 px-3 text-center font-mono text-[11px]" style={{ color: '#252823' }}>
                           {src.file_size_kb || 0} KB
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[10px]" style={{ color: '#8C8C8C' }}>
+                        <td className="py-2.5 px-3 text-center font-mono text-[10px]" style={{ color: '#4E4A42' }}>
                           {src.last_modified || '2026-10-20 07:11'}
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <span
                             className="px-2 py-0.5 rounded text-[10px] font-semibold border inline-flex items-center justify-center whitespace-nowrap"
                             style={{
-                              backgroundColor: '#E9E5DC',
-                              color: '#262626',
-                              borderColor: '#BFBFBD',
+                              backgroundColor: '#F2ECE1',
+                              color: '#252823',
+                              borderColor: '#D3BF9C',
                             }}
                           >
                             {t('knowledgeStatusAvailable')}
@@ -1382,11 +1382,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                             <button
                               type="button"
                               onClick={() => handleOpenSourceEditor(src, 'preview')}
-                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] transition-all whitespace-nowrap"
+                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#FAF6EB] transition-all whitespace-nowrap"
                               style={{
                                 backgroundColor: '#FFFFFF',
-                                borderColor: '#BFBFBD',
-                                color: '#262626',
+                                borderColor: '#D3BF9C',
+                                color: '#252823',
                               }}
                             >
                               {t('knowledgeBtnView')}
@@ -1394,11 +1394,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                             {!src.readOnly && <button
                               type="button"
                               onClick={() => handleOpenSourceEditor(src, 'table')}
-                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] transition-all whitespace-nowrap"
+                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#FAF6EB] transition-all whitespace-nowrap"
                               style={{
                                 backgroundColor: '#FFFFFF',
-                                borderColor: '#BFBFBD',
-                                color: '#262626',
+                                borderColor: '#D3BF9C',
+                                color: '#252823',
                               }}
                             >
                               {t('knowledgeBtnEdit')}
@@ -1406,11 +1406,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                             {!src.isCatalog && <button
                               type="button"
                               onClick={() => handleDeleteSourceFile(src.filename)}
-                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] hover:text-[#262626] transition-all whitespace-nowrap"
+                              className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#FAF6EB] hover:text-[#252823] transition-all whitespace-nowrap"
                               style={{
                                 backgroundColor: '#FFFFFF',
-                                borderColor: '#BFBFBD',
-                                color: '#8C8C8C',
+                                borderColor: '#D3BF9C',
+                                color: '#4E4A42',
                               }}
                               title={t('knowledgeDeleteFileTooltip')}
                             >
@@ -1466,7 +1466,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
           {/* SCENARIOS TABLE */}
           <div
             className="rounded-xl border overflow-hidden shadow-none bg-white"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -1474,9 +1474,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <tr
                     className="border-b text-[11px] font-semibold uppercase tracking-wider"
                     style={{
-                      backgroundColor: '#E9E5DC',
-                      borderColor: '#BFBFBD',
-                      color: '#262626',
+                      backgroundColor: '#F2ECE1',
+                      borderColor: '#D3BF9C',
+                      color: '#252823',
                     }}
                   >
                     <th className="py-2.5 px-4 w-52">{t('knowledgeColTitleCat')}</th>
@@ -1488,10 +1488,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     <th className="py-2.5 px-4 text-right w-28">{t('knowledgeColActions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
+                <tbody className="divide-y text-xs" style={{ borderColor: '#E0D0B4' }}>
                   {displayScenarios.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs" style={{ color: '#8C8C8C' }}>
+                      <td colSpan={7} className="py-8 text-center text-xs" style={{ color: '#4E4A42' }}>
                         {isLoadingScenarios ? t('knowledgeLoadingScenarios') : t('knowledgeEmptyScenarios')}
                       </td>
                     </tr>
@@ -1502,12 +1502,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       return (
                         <tr
                           key={item.id}
-                          className="transition-colors hover:bg-[#F2EFE9]/40"
-                          style={{ borderBottom: '1px solid #E9E5DC' }}
+                          className="transition-colors hover:bg-[#FAF6EB]/40"
+                          style={{ borderBottom: '1px solid #F2ECE1' }}
                         >
                           {/* Title & Category */}
                           <td className="py-2.5 px-4">
-                            <div className="font-bold text-xs" style={{ color: '#262626' }}>
+                            <div className="font-bold text-xs" style={{ color: '#252823' }}>
                               {item.title}
                             </div>
                             <div className="mt-1">
@@ -1531,7 +1531,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                 <span
                                   key={idx}
                                   title={kw}
-                                  className="max-w-full truncate rounded border border-[#BFBFBD] bg-[#F2EFE9] px-1.5 py-0.5 font-mono text-[10px] text-[#262626]"
+                                  className="max-w-full truncate rounded border border-[#D3BF9C] bg-[#FAF6EB] px-1.5 py-0.5 font-mono text-[10px] text-[#252823]"
                                 >
                                   {kw}
                                 </span>
@@ -1550,7 +1550,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                               {item.response_vi}
                             </p>
                             {item.response_en && (
-                              <p className="line-clamp-1 text-stone-400 text-[11px] italic mt-0.5">
+                              <p className="line-clamp-1 text-stone-500 text-[11px] italic mt-0.5">
                                 EN: {item.response_en}
                               </p>
                             )}
@@ -1568,7 +1568,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                     <button
                                       type="button"
                                       onClick={() => handlePlayAudio(item.audio_url_vi)}
-                                      className="p-1 rounded text-stone-600 hover:text-emerald-700 hover:bg-emerald-50 border border-stone-200 cursor-pointer transition-colors"
+                                      className="p-1 rounded text-stone-600 hover:text-emerald-700 hover:bg-emerald-50 border border-[#E0D0B4] cursor-pointer transition-colors"
                                       title={isEN ? 'Play Vietnamese audio' : 'Nghe giọng Tiếng Việt'}
                                     >
                                       {playingAudioUrl === item.audio_url_vi ? (
@@ -1593,7 +1593,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                       <button
                                         type="button"
                                         onClick={() => handlePlayAudio(item.audio_url_en)}
-                                        className="p-1 rounded text-stone-600 hover:text-sky-700 hover:bg-sky-50 border border-stone-200 cursor-pointer transition-colors"
+                                        className="p-1 rounded text-stone-600 hover:text-sky-700 hover:bg-sky-50 border border-[#E0D0B4] cursor-pointer transition-colors"
                                         title={isEN ? 'Play English audio (Jenny/Guy)' : 'Nghe giọng Tiếng Anh (Jenny/Guy)'}
                                       >
                                         {playingAudioUrl === item.audio_url_en ? (
@@ -1662,7 +1662,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
 
                               {/* Eye Expression Badge */}
                               {item.action_payload?.eye_expression && item.action_payload.eye_expression !== 'none' ? (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-stone-100 text-stone-700 border border-stone-300 inline-flex items-center gap-1">
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-stone-100 text-stone-700 border border-[#D3BF9C] inline-flex items-center gap-1">
                                   <span>{t('knowledgeEyesPrefix')}</span>
                                   <span>
                                     {item.action_payload.eye_expression === 'look_up' && t('knowledgeEyeLookUp')}
@@ -1680,7 +1680,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                   </span>
                                 </span>
                               ) : !item.action_type || item.action_type === 'none' ? (
-                                <span className="text-stone-400 text-[11px]">—</span>
+                                <span className="text-stone-500 text-[11px]">—</span>
                               ) : null}
                             </div>
                           </td>
@@ -1693,11 +1693,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                   <Zap className="w-3 h-3" /> Fast &lt;1ms
                                 </span>
                               ) : (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-stone-100 text-stone-600 border border-stone-200">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-stone-100 text-stone-600 border border-[#E0D0B4]">
                                   Standard RAG
                                 </span>
                               )}
-                              <span className={`text-[10px] font-bold ${item.is_active ? 'text-emerald-600' : 'text-stone-400'}`}>
+                              <span className={`text-[10px] font-bold ${item.is_active ? 'text-emerald-600' : 'text-stone-500'}`}>
                                 {item.is_active ? t('knowledgeStatusActive') : t('knowledgeStatusInactive')}
                               </span>
                             </div>
@@ -1716,8 +1716,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                 className="p-1 rounded text-xs font-medium border cursor-pointer hover:bg-stone-100 transition-all"
                                 style={{
                                   backgroundColor: '#FFFFFF',
-                                  borderColor: '#BFBFBD',
-                                  color: '#262626',
+                                  borderColor: '#D3BF9C',
+                                  color: '#252823',
                                 }}
                                 title={t('knowledgeEditScenarioTooltip')}
                               >
@@ -1728,8 +1728,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                 className="p-1 rounded text-xs font-medium border cursor-pointer hover:bg-red-50 hover:border-red-300 hover:text-red-700 transition-all"
                                 style={{
                                   backgroundColor: '#FFFFFF',
-                                  borderColor: '#BFBFBD',
-                                  color: '#8C8C8C',
+                                  borderColor: '#D3BF9C',
+                                  color: '#4E4A42',
                                 }}
                                 title={t('knowledgeDeleteScenarioTooltip')}
                               >
@@ -1786,11 +1786,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             }`}
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
+              borderColor: '#D3BF9C',
             }}
           >
             {/* Modal Header */}
-            <div className="flex flex-wrap items-center justify-between border-b pb-3 gap-3" style={{ borderColor: '#BFBFBD' }}>
+            <div className="flex flex-wrap items-center justify-between border-b pb-3 gap-3" style={{ borderColor: '#D3BF9C' }}>
               <div className="flex items-center gap-2.5 flex-1 min-w-0">
                 {editingSourceFile.isNew ? (
                   <div className="flex-1 max-w-sm">
@@ -1803,13 +1803,13 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       onChange={(e) => setNewSourceFileName(e.target.value)}
                       placeholder={t('knowledgeModalNewFilePlaceholder')}
                       className="w-full px-2.5 py-1 bg-white border rounded-lg text-xs font-mono font-bold text-stone-900 focus:outline-none shadow-2xs"
-                      style={{ borderColor: '#BFBFBD' }}
+                      style={{ borderColor: '#D3BF9C' }}
                     />
                   </div>
                 ) : (
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold truncate" style={{ color: '#262626' }}>
+                      <h3 className="text-sm font-bold truncate" style={{ color: '#252823' }}>
                         {editingSourceFile.readOnly
                           ? (isEN ? `View document · ${editingSourceFile.filename}` : `Xem tài liệu · ${editingSourceFile.filename}`)
                           : t('knowledgeModalEditFileTitle').replace('{filename}', editingSourceFile.filename)}
@@ -1817,9 +1817,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       <span
                         className="px-1.5 py-0.5 rounded text-[10px] font-sans font-medium border shrink-0"
                         style={{
-                          backgroundColor: '#F2EFE9',
-                          color: '#262626',
-                          borderColor: '#BFBFBD',
+                          backgroundColor: '#FAF6EB',
+                          color: '#252823',
+                          borderColor: '#D3BF9C',
                         }}
                       >
                         {(editingSourceFile.language === 'vi' || editingSourceFile.filename?.includes('_vi'))
@@ -1827,7 +1827,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                           : t('knowledgeBadgeEN')}
                       </span>
                     </div>
-                    <p className="text-[10px] truncate" style={{ color: '#8C8C8C' }}>
+                    <p className="text-[10px] truncate" style={{ color: '#4E4A42' }}>
                       {editingSourceFile.isCatalog
                         ? (editingSourceFile.readOnly
                             ? (isEN ? 'This document shows the robot’s current settings.' : 'Tài liệu hiển thị cấu hình hiện tại của robot.')
@@ -1862,11 +1862,11 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                       <button
                         type="button"
                         onClick={() => handleOpenSourceEditor(targetFile, editorModeTab)}
-                        className="px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2EFE9] flex items-center gap-1.5 transition-colors"
-                        style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                        className="px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#FAF6EB] flex items-center gap-1.5 transition-colors"
+                        style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                         title={isVI ? t('knowledgeSwitchToPairEN') : t('knowledgeSwitchToPairVI')}
                       >
-                        <Languages className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+                        <Languages className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
                         <span className="hidden sm:inline">
                           {isVI ? t('knowledgeSwitchToPairEN') : t('knowledgeSwitchToPairVI')}
                         </span>
@@ -1875,14 +1875,14 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   })()
                 )}
 
-                <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg border" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
+                <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg border" style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}>
                   <button
                     type="button"
                     onClick={() => setEditorModeTab('table')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       editorModeTab === 'table'
-                        ? 'bg-[#262626] text-[#F2EFE9] shadow-xs'
-                        : 'text-[#8C8C8C] hover:text-[#262626]'
+                        ? 'bg-[#9E8055] text-[#FAF6EB] shadow-xs'
+                        : 'text-[#4E4A42] hover:text-[#252823]'
                     }`}
                   >
                     <TableIcon className="w-3.5 h-3.5" />
@@ -1893,8 +1893,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     onClick={() => setEditorModeTab('edit')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       editorModeTab === 'edit'
-                        ? 'bg-[#262626] text-[#F2EFE9] shadow-xs'
-                        : 'text-[#8C8C8C] hover:text-[#262626]'
+                        ? 'bg-[#9E8055] text-[#FAF6EB] shadow-xs'
+                        : 'text-[#4E4A42] hover:text-[#252823]'
                     }`}
                   >
                     <FileCode className="w-3.5 h-3.5" />
@@ -1905,8 +1905,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     onClick={() => setEditorModeTab('preview')}
                     className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                       editorModeTab === 'preview'
-                        ? 'bg-[#262626] text-[#F2EFE9] shadow-xs'
-                        : 'text-[#8C8C8C] hover:text-[#262626]'
+                        ? 'bg-[#9E8055] text-[#FAF6EB] shadow-xs'
+                        : 'text-[#4E4A42] hover:text-[#252823]'
                     }`}
                   >
                     <Eye className="w-3.5 h-3.5" />
@@ -1947,7 +1947,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             </div>
 
             {/* Editor / Table / Preview Content Area */}
-            <div className="flex-1 min-h-[min(380px,45vh)] overflow-hidden flex flex-col border rounded-xl p-3 bg-stone-50" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex-1 min-h-[min(380px,45vh)] overflow-hidden flex flex-col border rounded-xl p-3 bg-stone-50" style={{ borderColor: '#E0D0B4' }}>
               {editorModeTab === 'table' ? (
                 <KnowledgeTableEditor
                   key={editingSourceFile.filename}
@@ -1965,10 +1965,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   readOnly={editingSourceFile.readOnly || (editingSourceFile.isCatalog && isSavingSource)}
                   aria-label={t('knowledgeModalTabEdit')}
                   placeholder={t('knowledgeModalPlaceholderMarkdown')}
-                  className="w-full h-full min-h-[360px] font-mono text-xs p-3 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all resize-y leading-relaxed text-stone-900"
+                  className="w-full h-full min-h-[360px] font-mono text-xs p-3 bg-white border border-[#E0D0B4] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all resize-y leading-relaxed text-stone-900"
                 />
               ) : (
-                <div className="flex-1 overflow-y-auto p-4 bg-white rounded-lg border border-stone-200 min-h-[360px] custom-scrollbar">
+                <div className="flex-1 overflow-y-auto p-4 bg-white rounded-lg border border-[#E0D0B4] min-h-[360px] custom-scrollbar">
                   {renderMarkdownPreview(sourceMarkdownContent)}
                 </div>
               )}
@@ -1977,7 +1977,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
             {sourceSaveError && <p role="alert" className="text-xs text-rose-800">{sourceSaveError}</p>}
 
             {/* Modal Footer */}
-            <div className="pt-3 border-t flex flex-wrap gap-2 items-center justify-between" style={{ borderColor: '#E9E5DC' }}>
+            <div className="pt-3 border-t flex flex-wrap gap-2 items-center justify-between" style={{ borderColor: '#E0D0B4' }}>
               <div className="text-[11px] text-stone-500">
                 {t('knowledgeModalLengthCount')
                   .replace('{chars}', sourceMarkdownContent.length)
@@ -1990,7 +1990,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   onClick={() => setEditingSourceFile(null)}
                   disabled={isSavingSource && editingSourceFile.isCatalog}
                   className="px-4 py-2 rounded-lg border text-xs font-semibold hover:bg-stone-100 transition-colors cursor-pointer"
-                  style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', color: '#252823' }}
                 >
                   {t('knowledgeModalBtnCancel')}
                 </button>
@@ -2000,8 +2000,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   disabled={isSavingSource || (editingSourceFile.isCatalog && isSyncingCatalog)}
                   className="px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
                   style={{
-                    backgroundColor: '#262626',
-                    color: '#F2EFE9',
+                    backgroundColor: '#252823',
+                    color: '#FAF6EB',
                   }}
                 >
                   {isSavingSource ? (
@@ -2031,10 +2031,10 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
           <div
             className="w-full max-w-xl rounded-2xl border shadow-2xl p-5 space-y-4 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto custom-scrollbar"
-            style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}
           >
-            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: '#E9E5DC' }}>
-              <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: '#E0D0B4' }}>
+              <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
                 {editingId ? t('knowledgeModalEditScenarioTitle') : t('knowledgeModalAddScenarioTitle')}
               </h3>
               <button
@@ -2057,7 +2057,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   placeholder={t('knowledgePlaceholderScenarioTitle')}
-                  className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 font-semibold focus:outline-none"
+                  className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 font-semibold focus:outline-none"
                 />
               </div>
 
@@ -2069,7 +2069,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <select
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 font-bold focus:outline-none cursor-pointer"
+                    className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 font-bold focus:outline-none cursor-pointer"
                   >
                     <option value="facility">{getCategoryLabel('facility', isEN)} (facility)</option>
                     <option value="faq">{getCategoryLabel('faq', isEN)} (faq)</option>
@@ -2089,7 +2089,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     max="100"
                     value={formData.priority}
                     onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 font-bold focus:outline-none"
+                    className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 font-bold focus:outline-none"
                   />
                 </div>
               </div>
@@ -2105,7 +2105,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     spellCheck={false}
                     value={formData.match_keywords}
                     onChange={(e) => setFormData({ ...formData, match_keywords: e.target.value })}
-                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-[11px] text-stone-900"
+                    className="w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 font-mono text-[11px] text-stone-900"
                   />
                 ) : (
                   <input
@@ -2114,7 +2114,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     value={formData.match_keywords}
                     onChange={(e) => setFormData({ ...formData, match_keywords: e.target.value })}
                     placeholder={t('knowledgePlaceholderKeywords')}
-                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-[11px] text-stone-900"
+                    className="w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 font-mono text-[11px] text-stone-900"
                   />
                 )}
               </div>
@@ -2129,7 +2129,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   value={formData.response_vi}
                   onChange={(e) => setFormData({ ...formData, response_vi: e.target.value })}
                   placeholder={t('knowledgePlaceholderResponseVi')}
-                  className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none leading-relaxed"
+                  className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 focus:outline-none leading-relaxed"
                 />
               </div>
 
@@ -2142,7 +2142,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   value={formData.response_en}
                   onChange={(e) => setFormData({ ...formData, response_en: e.target.value })}
                   placeholder={t('knowledgePlaceholderResponseEn')}
-                  className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none leading-relaxed text-[11px]"
+                  className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 focus:outline-none leading-relaxed text-[11px]"
                 />
               </div>
 
@@ -2154,7 +2154,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <select
                     value={formData.action_type}
                     onChange={(e) => setFormData({ ...formData, action_type: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 font-bold focus:outline-none cursor-pointer"
+                    className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 font-bold focus:outline-none cursor-pointer"
                   >
                     <option value="none">{t('knowledgeActionNone')}</option>
                     <option value="show_map">{t('knowledgeActionShowMap')}</option>
@@ -2172,7 +2172,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <select
                     value={formData.eye_expression || 'none'}
                     onChange={(e) => setFormData({ ...formData, eye_expression: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 font-bold focus:outline-none cursor-pointer"
+                    className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 font-bold focus:outline-none cursor-pointer"
                   >
                     <option value="none">{t('knowledgeEyeNone')}</option>
                     <option value="look_up">{t('knowledgeEyeLookUp')}</option>
@@ -2199,7 +2199,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <select
                     value={formData.destination_key}
                     onChange={(e) => setFormData({ ...formData, destination_key: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900 text-[11px] focus:outline-none"
+                    className="w-full px-3 py-2 bg-white border border-[#D3BF9C] rounded-lg text-stone-900 text-[11px] focus:outline-none"
                   >
                     <option value="">— Chọn điểm đến trên Sơ đồ tầng —</option>
                     {formData.destination_key && !mapDestinations[formData.destination_key] && (
@@ -2238,12 +2238,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               </div>
 
               {/* Modal Actions */}
-              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#E9E5DC' }}>
+              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#E0D0B4' }}>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 rounded-lg border text-xs font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
-                  style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', color: '#252823' }}
                 >
                   {t('knowledgeModalBtnCancel')}
                 </button>
@@ -2252,8 +2252,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   disabled={isSubmitting}
                   className="px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                   style={{
-                    backgroundColor: '#262626',
-                    color: '#F2EFE9',
+                    backgroundColor: '#252823',
+                    color: '#FAF6EB',
                   }}
                 >
                   {isSubmitting ? t('knowledgeBtnSavingScenario') : editingId ? t('knowledgeBtnSaveScenario') : t('knowledgeBtnCreateScenario')}
@@ -2271,18 +2271,18 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
           <div
             className="w-full max-w-md rounded-2xl border shadow-2xl p-5 space-y-4 animate-in zoom-in-95"
-            style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}
           >
-            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: '#E0D0B4' }}>
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-700">
                   <Volume2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+                  <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
                     {t('knowledgeVoiceModalTitle')}
                   </h3>
-                  <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                  <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                     {t('knowledgeVoiceModalSub')}
                   </p>
                 </div>
@@ -2308,7 +2308,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   </span>
                 </div>
 
-                <div className="p-3 bg-white rounded-xl border space-y-3" style={{ borderColor: '#E9E5DC' }}>
+                <div className="p-3 bg-white rounded-xl border space-y-3" style={{ borderColor: '#E0D0B4' }}>
                   <input
                     type="range"
                     min="0.5"
@@ -2334,7 +2334,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                         className={`py-1 text-[10px] font-bold rounded-lg border transition-all cursor-pointer ${
                           Math.abs(tempRate - opt.val) < 0.01
                             ? 'bg-amber-500 text-stone-950 border-amber-400 shadow-sm'
-                            : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'
+                            : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-[#E0D0B4]'
                         }`}
                       >
                         {opt.label}
@@ -2354,7 +2354,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     value={tempVoice}
                     onChange={(e) => setTempVoice(e.target.value)}
                     className="flex-1 px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer bg-white"
-                    style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', color: '#252823' }}
                   >
                     <option value="vi-VN-HoaiMyNeural">Hoài My (Nữ - Truyền cảm, êm ấm)</option>
                     <option value="vi-VN-NamMinhNeural">Nam Minh (Nam - Trầm ấm, chững chạc)</option>
@@ -2381,7 +2381,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     value={tempEnVoice}
                     onChange={(e) => setTempEnVoice(e.target.value)}
                     className="flex-1 px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer bg-white"
-                    style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', color: '#252823' }}
                   >
                     <option value="en-US-JennyNeural">Jenny (Female - Warm & Professional)</option>
                     <option value="en-US-GuyNeural">Guy (Male - Clear & Confident)</option>
@@ -2400,12 +2400,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               </div>
             </div>
 
-            <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#E9E5DC' }}>
+            <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#E0D0B4' }}>
               <button
                 type="button"
                 onClick={handleCloseVoiceModal}
                 className="px-4 py-2 rounded-lg border text-xs font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
-                style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ borderColor: '#D3BF9C', color: '#252823' }}
               >
                 {t('knowledgeModalBtnCancel')}
               </button>
@@ -2415,8 +2415,8 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                 disabled={isSavingVoice}
                 className="px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
                 style={{
-                  backgroundColor: '#262626',
-                  color: '#F2EFE9',
+                  backgroundColor: '#252823',
+                  color: '#FAF6EB',
                 }}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -2432,7 +2432,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {/* ========================================================================= */}
       {deleteConfirmTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-stone-200 shadow-2xl p-6 space-y-4">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-[#E0D0B4] shadow-2xl p-6 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center text-red-600 shrink-0">
                 <Trash2 className="w-5 h-5" />
@@ -2455,12 +2455,12 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                 : t('knowledgeConfirmDeleteScenarioDesc').replace('{title}', deleteConfirmTarget.title)}
             </p>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8DCC6]">
               <button
                 type="button"
                 disabled={isDeleting}
                 onClick={() => setDeleteConfirmTarget(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100 border border-stone-200 transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100 border border-[#E0D0B4] transition-colors cursor-pointer"
               >
                 {t('knowledgeBtnCancelDelete')}
               </button>
@@ -2489,9 +2489,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {/* ========================================================================= */}
       {isShowMdGuide && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border border-stone-200 shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border border-[#E0D0B4] shadow-2xl overflow-hidden">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b flex items-center justify-between bg-stone-50 shrink-0" style={{ borderColor: '#E9E5DC' }}>
+            <div className="px-6 py-4 border-b flex items-center justify-between bg-stone-50 shrink-0" style={{ borderColor: '#E0D0B4' }}>
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
                   <BookOpen className="w-5 h-5" />
@@ -2510,7 +2510,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               <button
                 type="button"
                 onClick={() => setIsShowMdGuide(false)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-200 transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg text-stone-500 hover:text-stone-700 hover:bg-stone-200 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2540,7 +2540,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   <span>{isEN ? '2. The 5 Core Components of an Ideal Knowledge File' : '2. Năm Thành Phần Cốt Lõi Của Một File Tri Thức Chuẩn'}</span>
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 space-y-1.5">
+                  <div className="p-3.5 rounded-xl border border-[#E0D0B4] bg-stone-50 space-y-1.5">
                     <div className="font-bold text-stone-900 flex items-center gap-1.5">
                       <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px]">1</span>
                       <span>YAML Frontmatter (Metadata)</span>
@@ -2552,7 +2552,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 space-y-1.5">
+                  <div className="p-3.5 rounded-xl border border-[#E0D0B4] bg-stone-50 space-y-1.5">
                     <div className="font-bold text-stone-900 flex items-center gap-1.5">
                       <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px]">2</span>
                       <span>{isEN ? 'Header Hierarchy (#, ##, ###)' : 'Phân Cấp Tiêu Đề (#, ##, ###)'}</span>
@@ -2564,7 +2564,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 space-y-1.5">
+                  <div className="p-3.5 rounded-xl border border-[#E0D0B4] bg-stone-50 space-y-1.5">
                     <div className="font-bold text-stone-900 flex items-center gap-1.5">
                       <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px]">3</span>
                       <span>{isEN ? 'Markdown Tables (| Col 1 | Col 2 |)' : 'Bảng Biểu Markdown (Tables)'}</span>
@@ -2576,7 +2576,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 space-y-1.5">
+                  <div className="p-3.5 rounded-xl border border-[#E0D0B4] bg-stone-50 space-y-1.5">
                     <div className="font-bold text-stone-900 flex items-center gap-1.5">
                       <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px]">4</span>
                       <span>{isEN ? 'Bilingual Suffixes (_vi.md & _en.md)' : 'Đuôi File Song Ngữ (_vi.md & _en.md)'}</span>
@@ -2663,12 +2663,12 @@ Tài liệu cung cấp thông tin tra cứu cho Robot Concierge và khách lưu 
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-3 border-t bg-stone-50 flex items-center justify-end shrink-0" style={{ borderColor: '#E9E5DC' }}>
+            <div className="px-6 py-3 border-t bg-stone-50 flex items-center justify-end shrink-0" style={{ borderColor: '#E0D0B4' }}>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleCopyStarterTemplate}
-                  className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-stone-100 flex items-center gap-1.5 bg-white text-stone-700 border-stone-300"
+                  className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-stone-100 flex items-center gap-1.5 bg-white text-stone-700 border-[#D3BF9C]"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>{t('knowledgeBtnCopyTemplate')}</span>
@@ -2676,7 +2676,7 @@ Tài liệu cung cấp thông tin tra cứu cho Robot Concierge và khách lưu 
                 <button
                   type="button"
                   onClick={() => setIsShowMdGuide(false)}
-                  className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-stone-900 hover:bg-stone-800 transition-colors cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[#9E8055] hover:bg-[#86693F] transition-colors cursor-pointer"
                 >
                   {isEN ? 'Close Guide' : 'Đóng Hướng Dẫn'}
                 </button>

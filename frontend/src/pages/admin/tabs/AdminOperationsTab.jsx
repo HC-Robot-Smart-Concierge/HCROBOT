@@ -251,28 +251,28 @@ export const AdminOperationsTab = ({
   ];
 
   return (
-    <div className="w-full min-h-full flex flex-col pb-4" style={{ color: '#262626' }}>
+    <div className="w-full min-h-full flex flex-col pb-4" style={{ color: '#252823' }}>
       {/* Header Bar - seamlessly aligned with sidebar brand header */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {t('opsTitle')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {t('opsSubtitle')}
           </p>
         </div>
 
         <button
           onClick={() => setIsCreateModalOpen(true)}
-          className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 hover:bg-[#262626]/90 flex items-center gap-1.5"
+          className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 hover:bg-[#252823]/90 flex items-center gap-1.5"
           style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#262626',
+            backgroundColor: '#252823',
+            color: '#FAF6EB',
+            borderColor: '#252823',
           }}
         >
           <PlusCircle className="w-3.5 h-3.5" />
@@ -322,15 +322,15 @@ export const AdminOperationsTab = ({
 
         {/* Cards List */}
         {isLoading ? (
-          <div className="py-20 text-center text-stone-400 flex flex-col items-center justify-center space-y-2">
+          <div className="py-20 text-center text-stone-500 flex flex-col items-center justify-center space-y-2">
             <RefreshCw className="w-8 h-8 animate-spin text-stone-700" />
             <p className="text-sm font-semibold">{t('opsLoading')}</p>
           </div>
         ) : paginatedTasks.length === 0 ? (
-          <div className="py-16 text-center bg-white rounded-2xl border border-dashed border-stone-300 text-stone-400 space-y-2">
+          <div className="py-16 text-center bg-white rounded-2xl border border-dashed border-[#D3BF9C] text-stone-500 space-y-2">
             <Building2 className="w-10 h-10 mx-auto text-stone-300" />
             <p className="text-sm font-bold text-stone-700">{t('opsEmptyTitle')}</p>
-            <p className="text-xs text-stone-400">{t('opsEmptyDesc')}</p>
+            <p className="text-xs text-stone-500">{t('opsEmptyDesc')}</p>
           </div>
         ) : (
           <div className="space-y-3.5">
@@ -343,13 +343,13 @@ export const AdminOperationsTab = ({
               return (
                 <div
                   key={task.id}
-                  className="bg-white rounded-2xl border border-stone-200/90 shadow-sm hover:shadow-md transition-all p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  className="bg-white rounded-2xl border border-[#E0D0B4]/90 shadow-sm hover:shadow-md transition-all p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
                   {/* Left Meta & Content */}
                   <div className="space-y-2.5 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {/* ID Badge */}
-                      <span className="font-mono text-xs font-extrabold text-stone-900 bg-stone-100 px-2 py-0.5 rounded-md border border-stone-200">
+                      <span className="font-mono text-xs font-extrabold text-stone-900 bg-stone-100 px-2 py-0.5 rounded-md border border-[#E0D0B4]">
                         {task.id}
                       </span>
 
@@ -359,13 +359,13 @@ export const AdminOperationsTab = ({
                       </span>
 
                       {/* Location / Room */}
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EFECE6] text-stone-800 border border-[#DDD8CE]">
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F7F3EA] text-stone-800 border border-[#D3BF9C]">
                         {task.location}
                       </span>
 
                       {/* Robot Indicator */}
                       {task.assigned_robot && (
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 flex items-center gap-1">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-[#E0D0B4] flex items-center gap-1">
                           <Bot className="w-3 h-3 text-stone-600" />
                           {task.assigned_robot}
                         </span>
@@ -384,7 +384,7 @@ export const AdminOperationsTab = ({
                     </div>
 
                     {/* Source & Assigned Staff info */}
-                    <div className="flex items-center gap-4 text-[11px] text-stone-400">
+                    <div className="flex items-center gap-4 text-[11px] text-stone-500">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {task.time}
@@ -413,7 +413,7 @@ export const AdminOperationsTab = ({
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : isInProgress
                             ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                            : 'bg-stone-100 text-stone-700 border border-stone-200'
+                            : 'bg-stone-100 text-stone-700 border border-[#E0D0B4]'
                         }`}
                       >
                         {task.status === 'Completed' ? t('completed') : task.status === 'In Progress' ? t('inProgress') : task.status === 'Pending' ? t('pending') : task.status}
@@ -423,7 +423,7 @@ export const AdminOperationsTab = ({
                     {/* Detail button */}
                     <button
                       onClick={() => handleOpenTaskDetail(task)}
-                      className="px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs hover:border-stone-300"
+                      className="px-3 py-1.5 rounded-xl border border-[#E0D0B4] bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs hover:border-[#D3BF9C]"
                     >
                       <Eye className="w-3.5 h-3.5 text-stone-500" />
                       <span>{t('details')}</span>
@@ -441,7 +441,7 @@ export const AdminOperationsTab = ({
           totalItems={tasks.length}
           pageSize={pageSize}
           onPageChange={setCurrentPage}
-          className="rounded-2xl border border-stone-200 shadow-sm mt-4 bg-white"
+          className="rounded-2xl border border-[#E0D0B4] shadow-sm mt-4 bg-white"
         />
       </div>
       </div>
@@ -449,8 +449,8 @@ export const AdminOperationsTab = ({
       {/* MODAL: TASK DETAIL (READ-ONLY FOR ADMIN) */}
       {selectedTask && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-lg w-full bg-white p-6 rounded-3xl border border-stone-200 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+          <div className="max-w-lg w-full bg-white p-6 rounded-3xl border border-[#E0D0B4] shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-[#E8DCC6] pb-3">
               <div>
                 <h3 className="text-base font-black text-stone-900 tracking-tight flex items-center gap-2">
                   <span>{t('opsModalTaskDetailTitle').replace('{id}', selectedTask.id)}</span>
@@ -473,7 +473,7 @@ export const AdminOperationsTab = ({
             </div>
 
             <div className="space-y-3.5 text-xs">
-              <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 space-y-1.5">
+              <div className="p-3.5 bg-stone-50 rounded-2xl border border-[#E0D0B4] space-y-1.5">
                 <div className="font-extrabold text-stone-900 text-sm">{selectedTask.title}</div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500">
                   <span>{t('opsModalSource')}: <strong>{selectedTask.source}</strong></span>
@@ -484,7 +484,7 @@ export const AdminOperationsTab = ({
 
               {/* Status & Location Display */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="p-3 bg-stone-50 rounded-xl border border-[#E0D0B4]">
                   <span className="block text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">
                     {t('opsModalCurrentStatus')}
                   </span>
@@ -493,7 +493,7 @@ export const AdminOperationsTab = ({
                   </span>
                 </div>
 
-                <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="p-3 bg-stone-50 rounded-xl border border-[#E0D0B4]">
                   <span className="block text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">
                     {t('opsModalRoomLocation')}
                   </span>
@@ -504,7 +504,7 @@ export const AdminOperationsTab = ({
               </div>
 
               {/* Assigned Staff Display */}
-              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+              <div className="p-3 bg-stone-50 rounded-xl border border-[#E0D0B4]">
                 <span className="block text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">
                   {t('opsModalAssignedStaff')}
                 </span>
@@ -516,7 +516,7 @@ export const AdminOperationsTab = ({
 
               {/* Assigned Robot Display */}
               {selectedTask.assigned_robot && (
-                <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="p-3 bg-stone-50 rounded-xl border border-[#E0D0B4]">
                   <span className="block text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">
                     {t('opsModalAssignedRobot')}
                   </span>
@@ -529,7 +529,7 @@ export const AdminOperationsTab = ({
 
               {/* Note Display */}
               {selectedTask.notes && (
-                <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="p-3 bg-stone-50 rounded-xl border border-[#E0D0B4]">
                   <span className="block text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1">
                     {t('opsModalGuestNotes')}
                   </span>
@@ -539,11 +539,11 @@ export const AdminOperationsTab = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-end pt-3 border-t border-stone-100">
+              <div className="flex items-center justify-end pt-3 border-t border-[#E8DCC6]">
                 <button
                   type="button"
                   onClick={() => setSelectedTask(null)}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-stone-900 hover:bg-stone-800 text-white transition-all cursor-pointer shadow-sm"
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#9E8055] hover:bg-[#86693F] text-white transition-all cursor-pointer shadow-sm"
                 >
                   {t('opsModalClose')}
                 </button>
@@ -556,8 +556,8 @@ export const AdminOperationsTab = ({
       {/* MODAL: DISPATCH NEW TASK POPUP */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-xl w-full bg-white p-6 rounded-3xl border border-stone-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+          <div className="max-w-xl w-full bg-white p-6 rounded-3xl border border-[#E0D0B4] shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-[#E8DCC6] pb-3">
               <h3 className="text-base font-black text-stone-900 tracking-tight flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-indigo-600" />
                 <span>{t('opsCreateDispatchTitle')}</span>
@@ -586,7 +586,7 @@ export const AdminOperationsTab = ({
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border text-center cursor-pointer ${
                           dispatchForm.department === d
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                            : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
+                            : 'bg-stone-50 text-stone-700 border-[#E0D0B4] hover:bg-stone-100'
                         }`}
                       >
                         {d}
@@ -607,7 +607,7 @@ export const AdminOperationsTab = ({
                   value={dispatchForm.title}
                   onChange={(e) => setDispatchForm({ ...dispatchForm, title: e.target.value })}
                   placeholder={t('opsDispatchTitlePlaceholder')}
-                  className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  className="w-full px-3.5 py-2 bg-stone-50 border border-[#E0D0B4] rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
 
@@ -623,7 +623,7 @@ export const AdminOperationsTab = ({
                     value={dispatchForm.room_number}
                     onChange={(e) => setDispatchForm({ ...dispatchForm, room_number: e.target.value })}
                     placeholder={t('opsDispatchRoomPlaceholder')}
-                    className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    className="w-full px-3.5 py-2 bg-stone-50 border border-[#E0D0B4] rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
                 </div>
                 <div>
@@ -635,7 +635,7 @@ export const AdminOperationsTab = ({
                     value={dispatchForm.guest_name}
                     onChange={(e) => setDispatchForm({ ...dispatchForm, guest_name: e.target.value })}
                     placeholder={t('opsDispatchGuestPlaceholder')}
-                    className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    className="w-full px-3.5 py-2 bg-stone-50 border border-[#E0D0B4] rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
                 </div>
               </div>
@@ -650,7 +650,7 @@ export const AdminOperationsTab = ({
                   onChange={(e) =>
                     setDispatchForm({ ...dispatchForm, assigned_robot_code: e.target.value })
                   }
-                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                  className="w-full px-3 py-2 bg-stone-50 border border-[#E0D0B4] rounded-xl text-xs text-stone-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                 >
                   <option value="RC-001">{t('opsDispatchRobotOpt1')}</option>
                   <option value="Bot Unit Alpha">{t('opsDispatchRobotOpt2')}</option>
@@ -668,12 +668,12 @@ export const AdminOperationsTab = ({
                   value={dispatchForm.description}
                   onChange={(e) => setDispatchForm({ ...dispatchForm, description: e.target.value })}
                   placeholder={t('opsDispatchNotesPlaceholder')}
-                  className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  className="w-full px-3.5 py-2 bg-stone-50 border border-[#E0D0B4] rounded-xl text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8DCC6]">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}

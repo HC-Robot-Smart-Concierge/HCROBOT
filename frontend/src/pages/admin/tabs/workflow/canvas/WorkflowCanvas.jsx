@@ -189,7 +189,7 @@ export function WorkflowCanvas({ workflow, routes = EMPTY_ROUTES, selectedId, on
           onChange({ ...workflow, steps: workflow.steps.map((step) => ({
             ...step, params: { ...step.params, ui_position: undefined },
           })) });
-        }} className="flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-bold shadow">
+        }} className="flex items-center gap-1.5 rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 text-xs font-bold shadow">
           <LayoutGrid className="h-3.5 w-3.5" />{rc('Auto arrange')}
         </button>
       </div>
@@ -228,7 +228,7 @@ export function WorkflowCanvas({ workflow, routes = EMPTY_ROUTES, selectedId, on
       zoomOnScroll={!compact}
       proOptions={{ hideAttribution: true }}
     >
-      <Background gap={20} color="#d6d3d1" />
+      <Background gap={20} color="#E5DCCD" />
       <Controls showInteractive={false} showFitView={!onExpand}>
         {onExpand && <ControlButton onClick={onExpand} aria-label={language === 'VI' ? 'Mở sơ đồ trong popup' : 'Expand workflow diagram'}
           title={language === 'VI' ? 'Mở sơ đồ trong popup' : 'Expand workflow diagram'}>

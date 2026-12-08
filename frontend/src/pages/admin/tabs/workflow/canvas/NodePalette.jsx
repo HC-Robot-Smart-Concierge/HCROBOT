@@ -34,10 +34,10 @@ export function NodePalette({ robotMode, hasBatteryBranch, hasParallel = false, 
   const pick = (action) => { action(); setOpen(false); };
   return <div className="absolute left-3 top-3 z-10">
     <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-      className="flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-2 text-xs font-bold text-white shadow hover:bg-black">
+      className="flex items-center gap-1.5 rounded-lg bg-[#9E8055] px-3 py-2 text-xs font-bold text-white shadow hover:bg-[#86693F]">
       {open ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}{vi ? 'Thêm node' : 'Add node'}
     </button>
-    {open && <div role="menu" className="mt-2 w-72 max-h-[60vh] overflow-y-auto rounded-xl border border-stone-300 bg-white p-2 shadow-xl space-y-1">
+    {open && <div role="menu" className="mt-2 w-72 max-h-[60vh] overflow-y-auto rounded-xl border border-[#D3BF9C] bg-white p-2 shadow-xl space-y-1">
       {robotMode && <>
         <p className="px-2 pt-1 text-[10px] font-bold uppercase tracking-wide text-stone-500">{vi ? 'Xe thật' : 'Physical robot'}</p>
         {!hasParallel && onEnableParallel && <button type="button" role="menuitem" onClick={() => pick(onEnableParallel)}

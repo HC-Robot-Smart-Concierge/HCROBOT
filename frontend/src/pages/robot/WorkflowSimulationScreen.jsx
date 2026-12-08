@@ -16,7 +16,7 @@ function RecommendationScreen({ step, english, items }) {
 
   const suggestions = items.length > 0 ? items : [highlight].filter(Boolean);
   return (
-    <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-4 shadow-lg">
+    <section className="w-full max-w-md rounded-2xl border border-[#E0D0B4] bg-white p-4 shadow-lg">
       <h1 className="text-lg font-bold">{english ? 'Suggested services' : 'Gợi ý dịch vụ'}</h1>
       <ul className="mt-3 space-y-2">
         {suggestions.map((item, index) => <li key={index} className="rounded-lg bg-stone-100 p-3">{item}</li>)}
@@ -139,7 +139,7 @@ export default function WorkflowSimulationScreen() {
   const errorText = language === 'EN' ? 'Reconnecting to Simulator…' : 'Đang kết nối lại với Simulator…';
 
   return (
-    <main className="grid h-[100dvh] place-items-center overflow-auto bg-[#F5F2EB] p-3 text-stone-950 sm:p-5">
+    <main className="grid h-[100dvh] place-items-center overflow-auto bg-[#FAF6EB] p-3 text-stone-950 sm:p-5">
       {soundError && <p role="status" className="fixed bottom-16 right-4 z-[60] max-w-60 rounded-xl bg-white px-3 py-2 text-sm shadow">
         {english ? 'This browser could not play the selected voice.' : 'Trình duyệt chưa phát được giọng nói cho ngôn ngữ này.'}
       </p>}

@@ -192,11 +192,11 @@ const menuItems = [
 ];
 
 return (
-  <div className="w-full h-screen overflow-hidden text-[#262626] flex font-sans select-none" style={{ background: '#F2EFE9', '--admin-header-height': '4rem', '--admin-header-border': '#BFBFBD' }}>
+  <div className="w-full h-screen overflow-hidden text-[#252823] flex font-sans select-none" style={{ background: '#FAF6EB', '--admin-header-height': '4rem', '--admin-header-border': '#D3BF9C' }}>
 
     {/* SIDEBAR */}
     <aside className="h-full flex flex-col justify-between shrink-0 border-r z-30 transition-[width] duration-200 motion-reduce:transition-none"
-      style={{ width: isSidebarCollapsed ? '3.5rem' : '14rem', background: '#E9E5DC', borderColor: '#BFBFBD' }}>
+      style={{ width: isSidebarCollapsed ? '3.5rem' : '14rem', background: '#F2ECE1', borderColor: '#D3BF9C' }}>
 
       {/* Brand */}
       <div>
@@ -208,10 +208,10 @@ return (
               className="w-8 h-8 object-contain shrink-0 drop-shadow-xs"
             />
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-black tracking-tight truncate" style={{ color: '#262626' }}>
+              <div className="text-sm font-black tracking-tight truncate" style={{ color: '#252823' }}>
                 HC-ROBOT
               </div>
-              <div className="text-[10px] font-semibold tracking-widest truncate" style={{ color: '#8C8C8C' }}>
+              <div className="text-[10px] font-semibold tracking-widest truncate" style={{ color: '#4E4A42' }}>
                 {t('adminBrandSubtitle')}
               </div>
             </div>
@@ -239,24 +239,24 @@ return (
                   onClick={() => handleSelectTab(item.id)}
                   className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
                   style={{
-                    background: isActive ? '#262626' : 'transparent',
-                    color: isActive ? '#FFFFFF' : '#8C8C8C',
+                    background: isActive ? '#252823' : 'transparent',
+                    color: isActive ? '#FFFFFF' : '#8A8173',
                   }}
-                  onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = '#BFBFBD'; e.currentTarget.style.color = '#262626'; } }}
-                  onMouseLeave={e => { if (!isActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8C8C8C'; } }}
+                  onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = '#E2D8C8'; e.currentTarget.style.color = '#252823'; } }}
+                  onMouseLeave={e => { if (!isActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8A8173'; } }}
                 >
                   {item.label}
                 </button>
 
                 {/* Robot Control sub-items */}
                 {item.id === 'Robot Control' && activeMenu === 'Robot Control' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#262626' }}>
+                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
                     <button
                       onClick={() => setRobotSubTab('lidar')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: ['lidar', 'teleop_odom', 'camera'].includes(robotSubTab) ? '#262626' : 'transparent',
-                        color: ['lidar', 'teleop_odom', 'camera'].includes(robotSubTab) ? '#FFFFFF' : '#8C8C8C',
+                        background: ['lidar', 'teleop_odom', 'camera'].includes(robotSubTab) ? '#252823' : 'transparent',
+                        color: ['lidar', 'teleop_odom', 'camera'].includes(robotSubTab) ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubControlCamera')}
@@ -265,8 +265,8 @@ return (
                       onClick={() => setRobotSubTab('phone_camera')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: robotSubTab === 'phone_camera' ? '#262626' : 'transparent',
-                        color: robotSubTab === 'phone_camera' ? '#FFFFFF' : '#8C8C8C',
+                        background: robotSubTab === 'phone_camera' ? '#252823' : 'transparent',
+                        color: robotSubTab === 'phone_camera' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubPhoneCamera')}
@@ -275,8 +275,8 @@ return (
                       onClick={() => setRobotSubTab('physical_map')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: robotSubTab === 'physical_map' ? '#262626' : 'transparent',
-                        color: robotSubTab === 'physical_map' ? '#FFFFFF' : '#8C8C8C',
+                        background: robotSubTab === 'physical_map' ? '#252823' : 'transparent',
+                        color: robotSubTab === 'physical_map' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubPhysicalMap')}
@@ -285,8 +285,8 @@ return (
                       onClick={() => setRobotSubTab('workflows')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: robotSubTab === 'workflows' ? '#262626' : 'transparent',
-                        color: robotSubTab === 'workflows' ? '#FFFFFF' : '#8C8C8C',
+                        background: robotSubTab === 'workflows' ? '#252823' : 'transparent',
+                        color: robotSubTab === 'workflows' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubWorkflow')}
@@ -296,13 +296,13 @@ return (
 
                 {/* Manage Robot sub-items */}
                 {item.id === 'Manage Robot' && activeMenu === 'Manage Robot' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#262626' }}>
+                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
                     <button
                       onClick={() => setManageRobotSubTab('robot_profile')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: ['robot_profile', 'profile'].includes(manageRobotSubTab) ? '#262626' : 'transparent',
-                        color: ['robot_profile', 'profile'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8C8C8C',
+                        background: ['robot_profile', 'profile'].includes(manageRobotSubTab) ? '#252823' : 'transparent',
+                        color: ['robot_profile', 'profile'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubRobotProfile')}
@@ -311,8 +311,8 @@ return (
                       onClick={() => setManageRobotSubTab('robot_jobs')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: ['robot_jobs', 'history'].includes(manageRobotSubTab) ? '#262626' : 'transparent',
-                        color: ['robot_jobs', 'history'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8C8C8C',
+                        background: ['robot_jobs', 'history'].includes(manageRobotSubTab) ? '#252823' : 'transparent',
+                        color: ['robot_jobs', 'history'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubRobotJobs')}
@@ -321,8 +321,8 @@ return (
                       onClick={() => setManageRobotSubTab('robot_maintenance')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: ['robot_maintenance', 'maintenance'].includes(manageRobotSubTab) ? '#262626' : 'transparent',
-                        color: ['robot_maintenance', 'maintenance'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8C8C8C',
+                        background: ['robot_maintenance', 'maintenance'].includes(manageRobotSubTab) ? '#252823' : 'transparent',
+                        color: ['robot_maintenance', 'maintenance'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubRobotMaintenance')}
@@ -332,13 +332,13 @@ return (
 
                 {/* Knowledge sub-items */}
                 {item.id === 'Knowledge' && activeMenu === 'Knowledge' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#262626' }}>
+                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
                     <button
                       onClick={() => handleSelectKnowledgeView('sources')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: knowledgeSubTab === 'sources' || knowledgeSubTab === 'vault' ? '#262626' : 'transparent',
-                        color: knowledgeSubTab === 'sources' || knowledgeSubTab === 'vault' ? '#FFFFFF' : '#8C8C8C',
+                        background: knowledgeSubTab === 'sources' || knowledgeSubTab === 'vault' ? '#252823' : 'transparent',
+                        color: knowledgeSubTab === 'sources' || knowledgeSubTab === 'vault' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubKnowledgeVault')}
@@ -347,7 +347,7 @@ return (
                       type="button"
                       onClick={() => handleSelectKnowledgeView('service_catalog')}
                       aria-current={knowledgeSubTab === 'service_catalog' || undefined}
-                      className={`w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer ${knowledgeSubTab === 'service_catalog' ? 'bg-[#262626] text-white' : 'text-[#8C8C8C]'}`}
+                      className={`w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer ${knowledgeSubTab === 'service_catalog' ? 'bg-[#9E8055] text-white' : 'text-[#EDE7DD]'}`}
                     >
                       {t('adminSubServiceCatalog')}
                     </button>
@@ -355,8 +355,8 @@ return (
                       onClick={() => handleSelectKnowledgeView('scenarios')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: knowledgeSubTab === 'scenarios' ? '#262626' : 'transparent',
-                        color: knowledgeSubTab === 'scenarios' ? '#FFFFFF' : '#8C8C8C',
+                        background: knowledgeSubTab === 'scenarios' ? '#252823' : 'transparent',
+                        color: knowledgeSubTab === 'scenarios' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubFastPath')}
@@ -365,8 +365,8 @@ return (
                       onClick={() => handleSelectKnowledgeView('persona')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: knowledgeSubTab === 'persona' ? '#262626' : 'transparent',
-                        color: knowledgeSubTab === 'persona' ? '#FFFFFF' : '#8C8C8C',
+                        background: knowledgeSubTab === 'persona' ? '#252823' : 'transparent',
+                        color: knowledgeSubTab === 'persona' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubPersona')}
@@ -375,8 +375,8 @@ return (
                       onClick={() => handleSelectKnowledgeView('floor_maps')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: knowledgeSubTab === 'floor_maps' ? '#262626' : 'transparent',
-                        color: knowledgeSubTab === 'floor_maps' ? '#FFFFFF' : '#8C8C8C',
+                        background: knowledgeSubTab === 'floor_maps' ? '#252823' : 'transparent',
+                        color: knowledgeSubTab === 'floor_maps' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('adminSubFloorMaps')}
@@ -386,13 +386,13 @@ return (
 
                 {/* Logs sub-items */}
                 {item.id === 'Logs' && activeMenu === 'Logs' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#262626' }}>
+                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
                     <button
                       onClick={() => setLogsSubTab('operational')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: logsSubTab === 'operational' ? '#262626' : 'transparent',
-                        color: logsSubTab === 'operational' ? '#FFFFFF' : '#8C8C8C',
+                        background: logsSubTab === 'operational' ? '#252823' : 'transparent',
+                        color: logsSubTab === 'operational' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('logsTabOperational')}
@@ -401,8 +401,8 @@ return (
                       onClick={() => setLogsSubTab('audit')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: logsSubTab === 'audit' ? '#262626' : 'transparent',
-                        color: logsSubTab === 'audit' ? '#FFFFFF' : '#8C8C8C',
+                        background: logsSubTab === 'audit' ? '#252823' : 'transparent',
+                        color: logsSubTab === 'audit' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('logsTabAudit')}
@@ -411,8 +411,8 @@ return (
                       onClick={() => setLogsSubTab('conversations')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{
-                        background: logsSubTab === 'conversations' ? '#262626' : 'transparent',
-                        color: logsSubTab === 'conversations' ? '#FFFFFF' : '#8C8C8C',
+                        background: logsSubTab === 'conversations' ? '#252823' : 'transparent',
+                        color: logsSubTab === 'conversations' ? '#FFFFFF' : '#8A8173',
                       }}
                     >
                       {t('logsTabAiChat')}
@@ -426,17 +426,17 @@ return (
       </div>
 
       {/* Bottom Sidebar: Notifications, Settings & Admin Profile */}
-      <div id="admin-sidebar-actions" hidden={isSidebarCollapsed} className="p-3 border-t space-y-1.5 relative" style={{ borderColor: '#BFBFBD' }}>
+      <div id="admin-sidebar-actions" hidden={isSidebarCollapsed} className="p-3 border-t space-y-1.5 relative" style={{ borderColor: '#D3BF9C' }}>
         {/* Notifications Nav Item (Full Tab synchronized with Department Roles) */}
         <button
           onClick={() => handleSelectTab('Notifications')}
           className="w-full text-left flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
           style={{
-            background: activeMenu === 'Notifications' ? '#262626' : 'transparent',
-            color: activeMenu === 'Notifications' ? '#FFFFFF' : '#8C8C8C',
+            background: activeMenu === 'Notifications' ? '#252823' : 'transparent',
+            color: activeMenu === 'Notifications' ? '#FFFFFF' : '#8A8173',
           }}
-          onMouseEnter={e => { if (activeMenu !== 'Notifications') { e.currentTarget.style.background = '#BFBFBD'; e.currentTarget.style.color = '#262626'; } }}
-          onMouseLeave={e => { if (activeMenu !== 'Notifications') { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8C8C8C'; } }}
+          onMouseEnter={e => { if (activeMenu !== 'Notifications') { e.currentTarget.style.background = '#E2D8C8'; e.currentTarget.style.color = '#252823'; } }}
+          onMouseLeave={e => { if (activeMenu !== 'Notifications') { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8A8173'; } }}
         >
           <div className="flex items-center gap-2">
             <Bell className="w-3.5 h-3.5 shrink-0" />
@@ -446,8 +446,8 @@ return (
             <span
               className="px-1.5 py-0.2 rounded-full text-[10px] font-bold"
               style={{
-                backgroundColor: activeMenu === 'Notifications' ? '#FFFFFF' : '#262626',
-                color: activeMenu === 'Notifications' ? '#262626' : '#F2EFE9',
+                backgroundColor: activeMenu === 'Notifications' ? '#FFFFFF' : '#252823',
+                color: activeMenu === 'Notifications' ? '#252823' : '#FAF6EB',
               }}
             >
               {unreadCount > 99 ? '99+' : unreadCount}
@@ -460,11 +460,11 @@ return (
           onClick={() => handleSelectTab('Settings')}
           className="w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
           style={{
-            background: activeMenu === 'Settings' ? '#262626' : 'transparent',
-            color: activeMenu === 'Settings' ? '#FFFFFF' : '#8C8C8C',
+            background: activeMenu === 'Settings' ? '#252823' : 'transparent',
+            color: activeMenu === 'Settings' ? '#FFFFFF' : '#8A8173',
           }}
-          onMouseEnter={e => { if (activeMenu !== 'Settings') { e.currentTarget.style.background = '#BFBFBD'; e.currentTarget.style.color = '#262626'; } }}
-          onMouseLeave={e => { if (activeMenu !== 'Settings') { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8C8C8C'; } }}
+          onMouseEnter={e => { if (activeMenu !== 'Settings') { e.currentTarget.style.background = '#E2D8C8'; e.currentTarget.style.color = '#252823'; } }}
+          onMouseLeave={e => { if (activeMenu !== 'Settings') { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8A8173'; } }}
         >
           <Settings className="w-3.5 h-3.5 shrink-0" />
           <span>{t('adminSettings')}</span>
@@ -473,23 +473,23 @@ return (
         {/* User Profile Card with Logout */}
         <div
           className="p-2 rounded-xl border flex items-center justify-between gap-1.5 shadow-sm mt-1"
-          style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+          style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
         >
           {/* User Avatar & Info */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div
               className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-              style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+              style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
             >
               {currentUser?.full_name ? currentUser.full_name.charAt(0).toUpperCase() : 'A'}
             </div>
             <div className="min-w-0 leading-tight">
-              <div className="text-xs font-bold truncate" style={{ color: '#262626' }}>
+              <div className="text-xs font-bold truncate" style={{ color: '#252823' }}>
                 {language === 'EN' && currentUser?.full_name === 'Bộ phận Quản trị'
                   ? 'Operations Admin'
                   : (currentUser?.full_name || t('adminRoleAdmin'))}
               </div>
-              <div className="text-[10px] font-medium truncate" style={{ color: '#8C8C8C' }}>
+              <div className="text-[10px] font-medium truncate" style={{ color: '#4E4A42' }}>
                 {language === 'EN' && (currentUser?.role === 'Admin' || currentUser?.role === 'Operations Admin')
                   ? 'Operations Admin'
                   : (currentUser?.role === 'Admin' ? t('adminRoleAdmin') : currentUser?.role || t('adminRoleAdmin'))}
@@ -501,8 +501,8 @@ return (
           <button
             onClick={onLogout}
             title={t('adminLogout')}
-            className="p-1.5 rounded-lg border hover:bg-[#E9E5DC] transition-all cursor-pointer shrink-0"
-            style={{ borderColor: '#BFBFBD', color: '#8C8C8C', backgroundColor: '#F2EFE9' }}
+            className="p-1.5 rounded-lg border hover:bg-[#F2ECE1] transition-all cursor-pointer shrink-0"
+            style={{ borderColor: '#D3BF9C', color: '#4E4A42', backgroundColor: '#FAF6EB' }}
           >
             <LogOut className="w-3.5 h-3.5" />
           </button>

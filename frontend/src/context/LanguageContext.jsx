@@ -904,7 +904,7 @@ const translations = {
     adminSubControlCamera: 'Điều khiển & Camera',
     adminSubPhoneCamera: 'Camera AI & Biểu cảm (Pi 5)',
     adminSubControlOdom: 'Điều Khiển & SLAM Odometry',
-    adminSubPhysicalMap: 'Bản đồ vật lý',
+    adminSubPhysicalMap: 'Khu vực robot làm việc',
     adminSubWorkflow: 'Quản Lý Quy Trình',
     adminSubRobotProfile: 'Hồ Sơ & Trạng Thái RC-001',
     adminSubRobotJobs: 'Lịch Sử Job Thực Tế',

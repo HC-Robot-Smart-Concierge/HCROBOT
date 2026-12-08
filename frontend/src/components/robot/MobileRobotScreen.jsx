@@ -83,7 +83,7 @@ const MobileCinemaSubtitle = ({
           }`}
         />
         {sentences.length > 1 && (
-          <span className="text-[9px] font-mono text-stone-400">
+          <span className="text-[9px] font-mono text-stone-500">
             {currentIndex + 1}/{sentences.length}
           </span>
         )}
@@ -122,7 +122,7 @@ const MobileCinemaSubtitle = ({
               e.stopPropagation();
               onClose();
             }}
-            className="w-6 h-6 rounded-full hover:bg-stone-800 text-stone-400 hover:text-stone-200 flex items-center justify-center transition-all cursor-pointer active:scale-95"
+            className="w-6 h-6 rounded-full hover:bg-[#9E8055] text-stone-400 hover:text-stone-200 flex items-center justify-center transition-all cursor-pointer active:scale-95"
             title={isEn ? 'Hide subtitle' : 'Ẩn phụ đề'}
             aria-label={isEn ? 'Close' : 'Đóng'}
           >
@@ -285,18 +285,18 @@ export const MobileRobotScreen = ({
       onPointerDown={() => {
         if (typeof onPrime === 'function') onPrime();
       }}
-      className="robot-mobile-ui absolute inset-0 z-20 bg-[#F5F2EB] text-stone-950"
+      className="robot-mobile-ui absolute inset-0 z-20 bg-[#FAF6EB] text-stone-950"
     >
       <div className="robot-portrait-guard absolute inset-0 z-50 bg-stone-950 text-white items-center justify-center text-center p-8">
         <div>
-          <p className="text-xs font-bold tracking-[0.24em] uppercase text-stone-400">HCROBOT</p>
+          <p className="text-xs font-bold tracking-[0.24em] uppercase text-stone-500">HCROBOT</p>
           <h2 className="mt-3 text-2xl font-black">{isEn ? 'Please rotate your phone' : 'Vui lòng xoay ngang điện thoại'}</h2>
-          <p className="mt-2 text-sm text-stone-400">{isEn ? 'The robot display is optimized for landscape mode.' : 'Ứng dụng Robot được thiết kế để sử dụng ở chế độ ngang.'}</p>
+          <p className="mt-2 text-sm text-stone-500">{isEn ? 'The robot display is optimized for landscape mode.' : 'Ứng dụng Robot được thiết kế để sử dụng ở chế độ ngang.'}</p>
         </div>
       </div>
 
       {workflowDisplay && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-auto bg-[#F5F2EB] p-3 sm:p-5">
+        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-auto bg-[#FAF6EB] p-3 sm:p-5">
           <div className="max-h-full w-full max-w-3xl overflow-auto rounded-2xl bg-white shadow-xl">
             {workflowDisplay}
           </div>
@@ -304,7 +304,7 @@ export const MobileRobotScreen = ({
       )}
 
       <div className="robot-landscape-content h-full w-full flex flex-col">
-        <header className="h-11 shrink-0 flex items-center justify-between gap-3 border-b border-stone-200/50 px-4 robot-safe-x bg-[#F5F2EB]/95 backdrop-blur-sm relative z-50">
+        <header className="h-11 shrink-0 flex items-center justify-between gap-3 border-b border-[#E0D0B4]/50 px-4 robot-safe-x bg-[#FAF6EB]/95 backdrop-blur-sm relative z-50">
           {/* Top-Left Branding chuẩn Desktop theme xám */}
           <div onClick={handleSecretTap} className="flex items-center gap-2 min-w-0 cursor-default select-none" title="Chạm 5 lần để đăng xuất">
             <strong className="text-xs font-black tracking-widest text-stone-600 uppercase">HCROBOT</strong>
@@ -314,7 +314,7 @@ export const MobileRobotScreen = ({
 
           <div className="flex items-center gap-2">
             {activeRoomNumber && (
-              <span className="h-7 px-2.5 rounded-full bg-stone-200/90 text-stone-800 text-xs font-mono font-bold border border-stone-300 shadow-2xs flex items-center justify-center animate-fadeIn select-none">
+              <span className="h-7 px-2.5 rounded-full bg-stone-200/90 text-stone-800 text-xs font-mono font-bold border border-[#D3BF9C] shadow-2xs flex items-center justify-center animate-fadeIn select-none">
                 {activeRoomNumber}
               </span>
             )}
@@ -329,7 +329,7 @@ export const MobileRobotScreen = ({
                 }}
                 title={isEn ? `Exit session for room ${activeRoomNumber}` : `Thoát phiên phòng ${activeRoomNumber}`}
                 aria-label={isEn ? "Exit session" : "Thoát phiên"}
-                className="h-7 px-2.5 rounded-full border border-stone-700/80 bg-stone-900/90 hover:bg-stone-800 text-stone-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95 touch-manipulation animate-fadeIn"
+                className="h-7 px-2.5 rounded-full border border-stone-700/80 bg-stone-900/90 hover:bg-[#9E8055] text-stone-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95 touch-manipulation animate-fadeIn"
               >
                 <LogOut className="w-3.5 h-3.5 text-stone-300 shrink-0" />
                 <span className="text-[11px] font-semibold">{isEn ? "Exit" : "Thoát phiên"}</span>
@@ -348,7 +348,7 @@ export const MobileRobotScreen = ({
                 onPointerDown={(e) => e.stopPropagation()}
                 className={`w-7 h-7 rounded-full border flex items-center justify-center active:scale-95 shadow-sm cursor-pointer transition-all touch-manipulation ${isLangMenuOpen
                     ? 'bg-stone-900 text-white border-stone-900'
-                    : 'bg-stone-900/90 hover:bg-stone-800 text-stone-300 hover:text-white border-stone-700/80'
+                    : 'bg-stone-900/90 hover:bg-[#9E8055] text-stone-300 hover:text-white border-stone-700/80'
                   }`}
                 title={isEn ? 'Switch Language' : 'Chọn ngôn ngữ'}
                 aria-label={isEn ? 'Switch Language' : 'Chọn ngôn ngữ'}
@@ -366,7 +366,7 @@ export const MobileRobotScreen = ({
               }}
               className={`w-7 h-7 rounded-full border flex items-center justify-center active:scale-95 shadow-sm cursor-pointer transition-all touch-manipulation ${isUtilitiesMenuOpen || isNavigating
                   ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
-                  : 'bg-stone-900/90 hover:bg-stone-800 text-stone-300 hover:text-white border-stone-700/80'
+                  : 'bg-stone-900/90 hover:bg-[#9E8055] text-stone-300 hover:text-white border-stone-700/80'
                 }`}
               title={isEn ? 'Fast Menu' : 'Menu nhanh & Tiện ích'}
               aria-label={isEn ? 'Fast Menu' : 'Menu nhanh & Tiện ích'}
@@ -390,13 +390,13 @@ export const MobileRobotScreen = ({
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
               className="w-full max-w-xs sm:max-w-sm rounded-3xl shadow-2xl p-4 sm:p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150 border text-stone-900"
-              style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+              style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
             >
               {/* Header Modal */}
-              <div className="flex items-center justify-between pb-2.5 border-b border-stone-200">
+              <div className="flex items-center justify-between pb-2.5 border-b border-[#E0D0B4]">
                 <div className="flex items-center gap-2">
                   <Globe className="w-4 h-4 text-stone-800" />
-                  <h2 className="text-sm font-bold tracking-wide" style={{ color: '#262626' }}>
+                  <h2 className="text-sm font-bold tracking-wide" style={{ color: '#252823' }}>
                     {isEn ? 'Language' : 'Ngôn ngữ'}
                   </h2>
                 </div>
@@ -423,7 +423,7 @@ export const MobileRobotScreen = ({
                   className={`w-full p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between active:scale-[0.98] ${
                     !isEn
                       ? 'bg-black border-black text-white shadow-md'
-                      : 'bg-stone-100 hover:bg-stone-200 border-stone-300 text-stone-900'
+                      : 'bg-stone-100 hover:bg-stone-200 border-[#D3BF9C] text-stone-900'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -438,7 +438,7 @@ export const MobileRobotScreen = ({
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
                     </div>
                   ) : (
-                    <div className="w-6 h-6 rounded-full border border-stone-300 shrink-0" />
+                    <div className="w-6 h-6 rounded-full border border-[#D3BF9C] shrink-0" />
                   )}
                 </button>
 
@@ -452,7 +452,7 @@ export const MobileRobotScreen = ({
                   className={`w-full p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between active:scale-[0.98] ${
                     isEn
                       ? 'bg-black border-black text-white shadow-md'
-                      : 'bg-stone-100 hover:bg-stone-200 border-stone-300 text-stone-900'
+                      : 'bg-stone-100 hover:bg-stone-200 border-[#D3BF9C] text-stone-900'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -470,7 +470,7 @@ export const MobileRobotScreen = ({
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
                     </div>
                   ) : (
-                    <div className="w-6 h-6 rounded-full border border-stone-300 shrink-0" />
+                    <div className="w-6 h-6 rounded-full border border-[#D3BF9C] shrink-0" />
                   )}
                 </button>
               </div>
@@ -481,20 +481,20 @@ export const MobileRobotScreen = ({
         {/* Full-Screen Utilities Menu (Phương án 2: Kiosk Landscape Grid với Mini Robot Face Header - Theme Xám Trắng) */}
         {isUtilitiesMenuOpen && (
           <div
-            className="fixed inset-0 z-50 bg-[#F5F2EB] backdrop-blur-2xl flex flex-col justify-between p-3.5 sm:p-5 robot-safe-x animate-fadeIn text-[#1A1917] select-none overflow-hidden"
+            className="fixed inset-0 z-50 bg-[#FAF6EB] backdrop-blur-2xl flex flex-col justify-between p-3.5 sm:p-5 robot-safe-x animate-fadeIn text-[#252823] select-none overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-label={isEn ? 'Utilities Menu' : 'Danh mục tiện ích'}
           >
             {/* Header: Tiêu đề Danh mục + Voice Status + Nút Đóng lớn */}
-            <div className="flex items-center justify-between pb-3 border-b border-[#E3DFD5] shrink-0">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E0D0B4] shrink-0">
               {/* Bên trái: Tiêu đề Danh mục & Trạng thái Voice */}
               <div className="flex flex-col text-left min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-stone-900 truncate">
                     {isEn ? 'Utilities Menu' : 'Danh mục tiện ích'}
                   </span>
-                  <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-stone-200 text-stone-700 border border-stone-300 shrink-0">
+                  <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-stone-200 text-stone-700 border border-[#D3BF9C] shrink-0">
                     HCROBOT
                   </span>
                 </div>
@@ -538,7 +538,7 @@ export const MobileRobotScreen = ({
                 onClick={() => {
                   setIsUtilitiesMenuOpen(false);
                 }}
-                className="h-9 px-4 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white border border-[#1A1917] text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm shrink-0"
+                className="h-9 px-4 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white border border-[#9E8055] text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm shrink-0"
                 title={isEn ? 'Close menu' : 'Đóng menu'}
                 aria-label={isEn ? 'Close' : 'Đóng'}
               >
@@ -558,9 +558,9 @@ export const MobileRobotScreen = ({
                       onOpenFacilities();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Building className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -571,7 +571,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Infinity Pool, Spa, Gym, Sky Bar' : 'Hồ bơi vô cực, Spa, phòng tập, quầy bar'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -582,9 +582,9 @@ export const MobileRobotScreen = ({
                     setIsMapManualOpen(true);
                     setIsUtilitiesMenuOpen(false);
                   }}
-                  className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                  className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                  <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                     <MapIcon className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -595,7 +595,7 @@ export const MobileRobotScreen = ({
                       {isEn ? '2D Wayfinding & Floor selector' : 'Chỉ đường 2D & đổi tầng'}
                     </p>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </button>
 
                 {/* 3. Thực đơn chọn món */}
@@ -606,9 +606,9 @@ export const MobileRobotScreen = ({
                       onOpenFoodMenu();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Utensils className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -619,7 +619,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Order culinary & drinks to room' : 'Gọi món ăn & đồ uống lên phòng'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -631,9 +631,9 @@ export const MobileRobotScreen = ({
                       onOpenRoomService();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <ConciergeBell className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -644,7 +644,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Towels, extra bedding, in-room spa massage' : 'Thêm khăn tắm, gối chăn, massage tại phòng'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -656,9 +656,9 @@ export const MobileRobotScreen = ({
                       onOpenBellman();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Luggage className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -669,7 +669,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Bring, store & retrieve bags, room moves' : 'Mang, gửi giữ hành lý & chuyển đồ sang phòng mới'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -681,9 +681,9 @@ export const MobileRobotScreen = ({
                       onOpenMaintenance();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Wrench className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -694,7 +694,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'AC, plumbing, electrical, door locks & facilities' : 'Điều hòa, điện nước, khóa phòng & sự cố'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -706,9 +706,9 @@ export const MobileRobotScreen = ({
                       onOpenTaxiBooking();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Car className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -719,7 +719,7 @@ export const MobileRobotScreen = ({
                         {isEn ? '4 - 7 seater cars, hotlines & airport shuttle' : 'Xe 4 - 7 chỗ, tổng đài & đưa đón sân bay'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -731,9 +731,9 @@ export const MobileRobotScreen = ({
                       onOpenOrderStatus();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Clock className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -744,7 +744,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Check kitchen cooking progress' : 'Tra cứu tình trạng chế biến'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -756,9 +756,9 @@ export const MobileRobotScreen = ({
                       onOpenServiceStatus();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Sparkles className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -769,7 +769,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Check room cleaning & amenities progress' : 'Tra cứu dọn phòng, khăn tắm, massage'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -781,9 +781,9 @@ export const MobileRobotScreen = ({
                       onOpenMaintenanceStatus();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <Clock className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -794,7 +794,7 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Check room repair progress' : 'Tra cứu tiến độ xử lý sự cố thiết bị'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
 
@@ -806,9 +806,9 @@ export const MobileRobotScreen = ({
                       onCallStaff();
                       setIsUtilitiesMenuOpen(false);
                     }}
-                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E3DFD5] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
+                    className="p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-stone-50 active:scale-[0.98] border border-[#E0D0B4] hover:border-stone-400 transition-all cursor-pointer flex items-center gap-3.5 group text-left shadow-xs hover:shadow-md min-h-[64px]"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#1A1917] group-hover:text-white group-hover:scale-105 transition-all">
+                    <div className="w-11 h-11 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0 group-hover:bg-[#9E8055] group-hover:text-white group-hover:scale-105 transition-all">
                       <PhoneCall className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -819,14 +819,14 @@ export const MobileRobotScreen = ({
                         {isEn ? 'Direct video call assistance' : 'Kết nối hỗ trợ trực tiếp'}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-stone-500 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 )}
               </div>
             </div>
 
             {/* Footer: Thông tin khách sạn & gợi ý chạm */}
-            <div className="pt-2 border-t border-[#E3DFD5] flex items-center justify-between text-[10px] text-stone-600 shrink-0">
+            <div className="pt-2 border-t border-[#E0D0B4] flex items-center justify-between text-[10px] text-stone-600 shrink-0">
               <span className="font-bold text-stone-700">
                 {isEn ? 'Aurora Grand Hotel · 5-Star Concierge' : 'Aurora Grand Hotel · Dịch vụ 5 sao'}
               </span>
@@ -838,9 +838,9 @@ export const MobileRobotScreen = ({
         )}
 
         {isNavigating ? (
-          <main className="flex-1 min-h-0 w-full h-full p-2 bg-[#F5F2EB] select-none relative overflow-hidden flex flex-col">
+          <main className="flex-1 min-h-0 w-full h-full p-2 bg-[#FAF6EB] select-none relative overflow-hidden flex flex-col">
             {/* Bản đồ Wayfinding toàn màn hình 100% diện tích, to rõ tối đa trên điện thoại xoay ngang */}
-            <div className="w-full h-full relative rounded-2xl overflow-hidden border border-[#E3DFD5] shadow-sm bg-white">
+            <div className="w-full h-full relative rounded-2xl overflow-hidden border border-[#E0D0B4] shadow-sm bg-white">
               <FloorMap
                 destinationKey={navigationDestinationKey}
                 language={language}
@@ -874,7 +874,7 @@ export const MobileRobotScreen = ({
                 <button
                   type="button"
                   onClick={handleDismissMap}
-                  className="pointer-events-auto h-8 px-3.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white border border-stone-700/80 shadow-xl text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 flex items-center gap-1.5"
+                  className="pointer-events-auto h-8 px-3.5 rounded-2xl bg-[#9E8055] hover:bg-[#86693F] text-white border border-stone-700/80 shadow-xl text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 flex items-center gap-1.5"
                   title={isEn ? 'Close Map' : 'Đóng bản đồ'}
                   aria-label={isEn ? 'Close' : 'Đóng'}
                 >
@@ -968,7 +968,7 @@ export const MobileRobotScreen = ({
                       if (onPrime) onPrime();
                       if (onStartTalk) onStartTalk();
                     }}
-                    className="px-4 py-1.5 bg-stone-900/90 hover:bg-stone-800 backdrop-blur-xl border border-stone-700/80 rounded-full shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 transition-all text-stone-200 hover:text-white group outline-none touch-manipulation"
+                    className="px-4 py-1.5 bg-stone-900/90 hover:bg-[#9E8055] backdrop-blur-xl border border-stone-700/80 rounded-full shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 transition-all text-stone-200 hover:text-white group outline-none touch-manipulation"
                     title={isEn ? 'Touch or speak' : 'Chạm hoặc nói'}
                   >
                     <Mic className="w-3.5 h-3.5 text-stone-300 group-hover:text-white" />

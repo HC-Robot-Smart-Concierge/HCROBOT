@@ -331,24 +331,24 @@ export const AdminVideoCallsTab = () => {
     if (status === 'failed') {
       return {
         label: tr('Lưu thất bại', 'Failed'),
-        style: { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' },
+        style: { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' },
       };
     }
     if (status === 'saving') {
       return {
         label: tr('Đang lưu', 'Processing'),
-        style: { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' },
+        style: { backgroundColor: '#F2ECE1', color: '#252823', borderColor: '#D3BF9C' },
       };
     }
     if (status === 'ready') {
       return {
         label: tr('Có thể xem', 'Available'),
-        style: { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' },
+        style: { backgroundColor: '#F2ECE1', color: '#252823', borderColor: '#D3BF9C' },
       };
     }
     return {
       label: tr('Không có bản ghi', 'No Recording'),
-      style: { backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' },
+      style: { backgroundColor: '#FFFFFF', color: '#4E4A42', borderColor: '#D3BF9C' },
     };
   };
 
@@ -357,19 +357,19 @@ export const AdminVideoCallsTab = () => {
   );
 
   return (
-    <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
+    <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#252823' }}>
       <ToastNotification message={toastMessage} onClose={dismissToast} />
 
       {/* Header Bar - aligns seamlessly with System Logs & Audit Trail */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {tr('Cuộc Gọi Video & Bản Ghi Cuộc Gọi', 'Video Calls & Call Recordings')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {tr(
               'Giám sát phiên gọi hỗ trợ trực tiếp từ Kiosk, nhân viên lễ tân và lịch sử bản ghi cuộc gọi',
               'Direct tracking of live kiosk support sessions, front desk calls, and archived call recordings'
@@ -383,11 +383,11 @@ export const AdminVideoCallsTab = () => {
             onClick={handleSyncRecordings}
             disabled={isSyncing || isLoading}
             title={tr('Đồng bộ danh sách bản ghi cuộc gọi', 'Synchronize call recordings')}
-            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#E9E5DC]/80 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#F2ECE1]/80 disabled:opacity-50"
             style={{
-              backgroundColor: '#E9E5DC',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              backgroundColor: '#F2ECE1',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
           >
             {isSyncing ? tr('Đang đồng bộ...', 'Syncing...') : tr('Đồng bộ bản ghi', 'Sync Recordings')}
@@ -403,16 +403,16 @@ export const AdminVideoCallsTab = () => {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div
             className="p-3 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
-            <div className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+            <div className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
               {tr('TỔNG CUỘC GỌI', 'TOTAL CALL SESSIONS')}
             </div>
             <div className="flex items-baseline gap-1.5 my-1">
-              <span className="text-2xl font-bold" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold" style={{ color: '#252823' }}>
                 {metrics.total_calls}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>
                 {tr('phiên gọi', 'sessions')}
               </span>
             </div>
@@ -420,16 +420,16 @@ export const AdminVideoCallsTab = () => {
 
           <div
             className="p-3 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
-            <div className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+            <div className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
               {tr('BẢN GHI SẴN SÀNG', 'AVAILABLE RECORDINGS')}
             </div>
             <div className="flex items-baseline gap-1.5 my-1">
-              <span className="text-2xl font-bold" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold" style={{ color: '#252823' }}>
                 {metrics.ready_recordings}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>
                 {tr('có thể xem', 'playable')}
               </span>
             </div>
@@ -437,16 +437,16 @@ export const AdminVideoCallsTab = () => {
 
           <div
             className="p-3 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
-            <div className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+            <div className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
               {tr('ĐANG XỬ LÝ LƯU', 'PROCESSING ARCHIVE')}
             </div>
             <div className="flex items-baseline gap-1.5 my-1">
-              <span className="text-2xl font-bold" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold" style={{ color: '#252823' }}>
                 {metrics.saving_recordings}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>
                 {tr('đang lưu', 'in queue')}
               </span>
             </div>
@@ -454,16 +454,16 @@ export const AdminVideoCallsTab = () => {
 
           <div
             className="p-3 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
-            <div className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+            <div className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
               {tr('LƯU THẤT BẠI', 'RECORDING ERRORS')}
             </div>
             <div className="flex items-baseline gap-1.5 my-1">
-              <span className="text-2xl font-bold" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold" style={{ color: '#252823' }}>
                 {metrics.failed_recordings}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>
                 {tr('lỗi', 'errors')}
               </span>
             </div>
@@ -507,7 +507,7 @@ export const AdminVideoCallsTab = () => {
           className="rounded-xl border overflow-hidden shadow-none"
           style={{
             backgroundColor: '#FFFFFF',
-            borderColor: '#BFBFBD',
+            borderColor: '#D3BF9C',
           }}
         >
           <div className="overflow-x-auto">
@@ -516,9 +516,9 @@ export const AdminVideoCallsTab = () => {
                 <tr
                   className="border-b text-[11px] font-semibold uppercase tracking-wider"
                   style={{
-                    backgroundColor: '#E9E5DC',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    backgroundColor: '#F2ECE1',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 >
                   <th className="py-2.5 px-3.5">{tr('Mã phiên / Ticket', 'Session / Ticket')}</th>
@@ -529,17 +529,17 @@ export const AdminVideoCallsTab = () => {
                   <th className="py-2.5 px-3.5 text-right">{tr('Thao tác', 'Action')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
+              <tbody className="divide-y text-xs" style={{ borderColor: '#E0D0B4' }}>
                 {isLoading ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center" style={{ color: '#8C8C8C' }}>
+                    <td colSpan={6} className="py-10 text-center" style={{ color: '#4E4A42' }}>
                       {tr('Đang tải lịch sử cuộc gọi...', 'Loading video call sessions...')}
                     </td>
                   </tr>
                 ) : error ? (
                   <tr>
                     <td colSpan={6} className="py-10 text-center space-y-2">
-                      <p style={{ color: '#262626' }}>
+                      <p style={{ color: '#252823' }}>
                         {tr(
                           'Không thể tải danh sách cuộc gọi. Vui lòng kiểm tra kết nối máy chủ.',
                           'Unable to load video call sessions. Please check the server connection.'
@@ -549,7 +549,7 @@ export const AdminVideoCallsTab = () => {
                         type="button"
                         onClick={loadData}
                         className="px-3 py-1 rounded border text-xs font-semibold cursor-pointer"
-                        style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                        style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                       >
                         {tr('Thử lại', 'Retry')}
                       </button>
@@ -557,7 +557,7 @@ export const AdminVideoCallsTab = () => {
                   </tr>
                 ) : paginatedSessions.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center" style={{ color: '#8C8C8C' }}>
+                    <td colSpan={6} className="py-10 text-center" style={{ color: '#4E4A42' }}>
                       {tr(
                         'Không có phiên gọi hoặc bản ghi nào khớp với bộ lọc.',
                         'No call sessions or recordings match the selected filters.'
@@ -574,23 +574,23 @@ export const AdminVideoCallsTab = () => {
                     return (
                       <tr
                         key={session.id || session.session_code}
-                        className="hover:bg-[#F2EFE9]/50 transition-colors"
-                        style={{ borderColor: '#E9E5DC' }}
+                        className="hover:bg-[#FAF6EB]/50 transition-colors"
+                        style={{ borderColor: '#E0D0B4' }}
                       >
-                        <td className="py-2.5 px-3.5 font-mono text-[11px]" style={{ color: '#262626' }}>
+                        <td className="py-2.5 px-3.5 font-mono text-[11px]" style={{ color: '#252823' }}>
                           <div className="font-semibold">{session.session_code || session.id}</div>
                           {session.linked_request_id && (
-                            <div className="text-[10px] font-sans" style={{ color: '#8C8C8C' }}>
+                            <div className="text-[10px] font-sans" style={{ color: '#4E4A42' }}>
                               Ticket: <span className="font-mono">{session.linked_request_id}</span>
                             </div>
                           )}
                         </td>
 
-                        <td className="py-2.5 px-3.5 font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <td className="py-2.5 px-3.5 font-mono text-[11px]" style={{ color: '#4E4A42' }}>
                           {formatTimestamp(session.created_at)}
                         </td>
 
-                        <td className="py-2.5 px-3.5 font-medium text-[11px]" style={{ color: '#262626' }}>
+                        <td className="py-2.5 px-3.5 font-medium text-[11px]" style={{ color: '#252823' }}>
                           {typeof session.recording_duration === 'number' && session.recording_duration > 0
                             ? `${session.recording_duration}s`
                             : hasUrl
@@ -603,8 +603,8 @@ export const AdminVideoCallsTab = () => {
                             className="px-2 py-0.5 rounded text-[10px] font-semibold border"
                             style={{
                               backgroundColor: '#FFFFFF',
-                              color: '#262626',
-                              borderColor: '#BFBFBD',
+                              color: '#252823',
+                              borderColor: '#D3BF9C',
                             }}
                           >
                             {formatCallStatus(session.status)}
@@ -622,7 +622,7 @@ export const AdminVideoCallsTab = () => {
 
                         <td className="py-2.5 px-3.5 text-right">
                           {!hasUrl && !hasMessages && effectiveStatus !== 'failed' ? (
-                            <span className="text-xs" style={{ color: '#8C8C8C' }}>—</span>
+                            <span className="text-xs" style={{ color: '#4E4A42' }}>—</span>
                           ) : (
                             <div className="inline-flex items-center justify-end gap-1.5">
                               {hasUrl && (
@@ -633,9 +633,9 @@ export const AdminVideoCallsTab = () => {
                                     title={tr('Phát bản ghi cuộc gọi', 'Play call recording')}
                                     className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded border cursor-pointer hover:bg-stone-200 transition-colors"
                                     style={{
-                                      backgroundColor: '#E9E5DC',
-                                      borderColor: '#BFBFBD',
-                                      color: '#262626',
+                                      backgroundColor: '#F2ECE1',
+                                      borderColor: '#D3BF9C',
+                                      color: '#252823',
                                     }}
                                   >
                                     <Play className="w-3 h-3 fill-current" />
@@ -649,8 +649,8 @@ export const AdminVideoCallsTab = () => {
                                     className="p-1 rounded border hover:bg-stone-200 transition-colors"
                                     style={{
                                       backgroundColor: '#FFFFFF',
-                                      borderColor: '#BFBFBD',
-                                      color: '#262626',
+                                      borderColor: '#D3BF9C',
+                                      color: '#252823',
                                     }}
                                   >
                                     <ExternalLink className="w-3 h-3" />
@@ -664,9 +664,9 @@ export const AdminVideoCallsTab = () => {
                                   title={tr('Xem nội dung hội thoại', 'View call transcript')}
                                   className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded border cursor-pointer hover:bg-stone-200 transition-colors"
                                   style={{
-                                    backgroundColor: '#E9E5DC',
-                                    borderColor: '#BFBFBD',
-                                    color: '#262626',
+                                    backgroundColor: '#F2ECE1',
+                                    borderColor: '#D3BF9C',
+                                    color: '#252823',
                                   }}
                                 >
                                   <MessageSquareText className="w-3 h-3" />
@@ -683,9 +683,9 @@ export const AdminVideoCallsTab = () => {
                                   title={tr('Đồng bộ lại bản ghi', 'Retry recording sync')}
                                   className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded border cursor-pointer hover:bg-stone-200 transition-colors disabled:opacity-50"
                                   style={{
-                                    backgroundColor: '#E9E5DC',
-                                    borderColor: '#BFBFBD',
-                                    color: '#262626',
+                                    backgroundColor: '#F2ECE1',
+                                    borderColor: '#D3BF9C',
+                                    color: '#252823',
                                   }}
                                 >
                                   <RotateCw className="w-3 h-3" />
@@ -886,17 +886,17 @@ export const AdminVideoCallsTab = () => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div
             className="bg-white rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden shadow-2xl border flex flex-col"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
             <div
               className="px-5 py-3.5 border-b flex items-center justify-between"
-              style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+              style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
             >
               <div>
-                <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+                <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
                   {tr('Nội dung hội thoại', 'Call Transcript')} — {transcriptSession.session_code || transcriptSession.id}
                 </h3>
-                <p className="text-xs" style={{ color: '#8C8C8C' }}>
+                <p className="text-xs" style={{ color: '#4E4A42' }}>
                   {Array.isArray(transcriptSession.messages) ? transcriptSession.messages.length : 0}{' '}
                   {tr('lượt nói', 'messages')}
                 </p>
@@ -905,12 +905,12 @@ export const AdminVideoCallsTab = () => {
                 type="button"
                 onClick={() => setTranscriptSession(null)}
                 className="p-1.5 rounded-lg hover:bg-stone-200 transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                style={{ color: '#252823' }}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 overflow-y-auto space-y-3 flex-1" style={{ backgroundColor: '#FAF9F6' }}>
+            <div className="p-5 overflow-y-auto space-y-3 flex-1" style={{ backgroundColor: '#FCFAF4' }}>
               {(transcriptSession.messages || []).map((msg, i) => {
                 const isStaff = String(msg.speaker || '').toLowerCase() === 'staff';
                 const mainText = msg.translated_text || msg.text || msg.raw_transcript || '';
@@ -920,23 +920,23 @@ export const AdminVideoCallsTab = () => {
                     key={i}
                     className="p-3 rounded-xl border"
                     style={{
-                      backgroundColor: isStaff ? '#E9E5DC' : '#FFFFFF',
-                      borderColor: '#BFBFBD',
+                      backgroundColor: isStaff ? '#F2ECE1' : '#FFFFFF',
+                      borderColor: '#D3BF9C',
                     }}
                   >
                     <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
-                      <span style={{ color: '#262626' }}>
+                      <span style={{ color: '#252823' }}>
                         {msg.speaker_name || (isStaff ? tr('Nhân viên hỗ trợ', 'Support Staff') : tr('Khách', 'Guest'))}
                       </span>
                       {msg.source_lang && msg.target_lang && msg.needs_translation && (
-                        <span className="uppercase" style={{ color: '#8C8C8C' }}>
+                        <span className="uppercase" style={{ color: '#4E4A42' }}>
                           {msg.source_lang} {'->'} {msg.target_lang}
                         </span>
                       )}
                     </div>
-                    <p className="text-sm font-medium" style={{ color: '#262626' }}>{mainText}</p>
+                    <p className="text-sm font-medium" style={{ color: '#252823' }}>{mainText}</p>
                     {rawText && rawText !== mainText && (
-                      <p className="text-xs italic mt-1" style={{ color: '#8C8C8C' }}>"{rawText}"</p>
+                      <p className="text-xs italic mt-1" style={{ color: '#4E4A42' }}>"{rawText}"</p>
                     )}
                   </div>
                 );

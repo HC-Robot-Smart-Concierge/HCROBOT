@@ -180,6 +180,15 @@ export async function fetchWorkflowRuns(signal) {
   return res.json();
 }
 
+export async function fetchWorkflowRunHistory(before, signal) {
+  const query = before ? `?${new URLSearchParams({ before })}` : '';
+  const res = await fetch(`${API_BASE}/workflows/runs/history${query}`, {
+    signal, headers: getAuthHeaders(), cache: 'no-store',
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'Không tải được lịch sử chạy workflow');
+  return res.json();
+}
+
 export async function reportBatterySpeechDone(runId, presentationId) {
   const response = await fetch(`${API_BASE}/workflows/runs/${encodeURIComponent(runId)}/battery-speech-done`, {
     method: 'POST',

@@ -62,8 +62,6 @@ import {
   Download,
   Menu,
   X,
-  Lock,
-  Unlock,
 } from 'lucide-react';
 
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
@@ -78,13 +76,13 @@ const ROSBRIDGE_DEFAULT_URL = getRosbridgeUrl();
 
 // Trạng thái nguồn Pi 5 do robot/scripts/pi_power_monitor.py phân loại.
 const PI_POWER_BADGES = {
-  OK: { label: 'Stable', className: 'bg-[#E9E5DC] text-[#262626]' },
-  LOW_VOLTAGE: { label: 'Low voltage', className: 'bg-[#262626] text-[#F2EFE9]' },
-  UNDERVOLTAGE: { label: 'Undervoltage', className: 'bg-[#262626] text-[#F2EFE9]' },
-  UNDERVOLTAGE_OCCURRED: { label: 'Past undervoltage', className: 'bg-[#E9E5DC] text-[#262626]' },
-  THROTTLED: { label: 'Throttled', className: 'bg-[#262626] text-[#F2EFE9]' },
-  UNAVAILABLE: { label: 'Unavailable', className: 'bg-[#F2EFE9] text-[#8C8C8C]' },
-  OFFLINE: { label: 'Pi offline', className: 'bg-[#F2EFE9] text-[#8C8C8C]' },
+  OK: { label: 'Stable', className: 'bg-[#F2ECE1] text-[#252823]' },
+  LOW_VOLTAGE: { label: 'Low voltage', className: 'bg-[#9E8055] text-[#FAF6EB]' },
+  UNDERVOLTAGE: { label: 'Undervoltage', className: 'bg-[#9E8055] text-[#FAF6EB]' },
+  UNDERVOLTAGE_OCCURRED: { label: 'Past undervoltage', className: 'bg-[#F2ECE1] text-[#252823]' },
+  THROTTLED: { label: 'Throttled', className: 'bg-[#9E8055] text-[#FAF6EB]' },
+  UNAVAILABLE: { label: 'Unavailable', className: 'bg-[#FAF6EB] text-[#4E4A42]' },
+  OFFLINE: { label: 'Pi offline', className: 'bg-[#FAF6EB] text-[#4E4A42]' },
 };
 
 const formatPowerValue = (value, digits, unit) => (
@@ -158,7 +156,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [mapMode, setMapMode] = useState('MAPPING');
   const [isRos2RuntimeBusy, setIsRos2RuntimeBusy] = useState(false);
   const [sensorHealth, setSensorHealth] = useState(null);
-  const [hasLiveRosMap, setHasLiveRosMap] = useState(false);
 
   // Frontier Exploration (Quet full phong tu dong bang SLAM)
   const [isExploring, setIsExploring] = useState(false);
@@ -202,25 +199,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [isMenuDropdownOpen, setIsMenuDropdownOpen] = useState(false);
   const menuDropdownRef = useRef(null);
 
-  const mapStats = useMemo(() => {
-    let occupied = 0;
-    let free = 0;
-    for (const cell of gridData) {
-      if (cell >= 65) occupied += 1;
-      else if (cell === 0) free += 1;
-    }
-    return { occupied, free, known: occupied + free };
-  }, [gridData]);
-
   const lidarLive = Boolean(sensorHealth?.lidar_live && scanPoints.length > 0);
   const odometryMotionSeen = Boolean(sensorHealth?.encoder_motion_detected);
-  const mapHasContent = mapStats.occupied > 0 || mapStats.free > 0;
+  const mapHasContent = useMemo(() => gridData.some((cell) => cell === 0 || cell >= 65), [gridData]);
   const mappingReadyToSave = true; // Luôn cho phép lưu map tự do bất kỳ lúc nào
 
   const piPowerBadge = PI_POWER_BADGES[piPower ? piPower.status : 'OFFLINE'] || PI_POWER_BADGES.UNAVAILABLE;
   const piVoltageLow = piPower?.status === 'UNDERVOLTAGE' || piPower?.status === 'LOW_VOLTAGE';
   const piBatteryPercent = typeof piBattery?.percent === 'number' ? piBattery.percent : null;
-  const piBatteryBarColor = 'bg-[#262626]';
+  const piBatteryBarColor = 'bg-[#9E8055]';
   const piPowerNotes = [];
   if (!piPower) {
     piPowerNotes.push(rc("Pi 5 is unreachable (port 8000)."));
@@ -449,7 +436,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     const unsubMap = client.subscribe(ROS_TOPICS.MAP, ROS_MSG_TYPES.OCCUPANCY_GRID, (msg) => {
       const parsed = parseOccupancyGrid(msg);
       if (parsed) {
-        setHasLiveRosMap(true);
         setGridData(parsed.gridData);
         setGridMetadata(parsed.metadata);
       }
@@ -618,7 +604,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       setGridData(new Array(200 * 200).fill(-1));
       setScanPoints([]);
       setSensorHealth(null);
-      setHasLiveRosMap(false);
       // Yêu cầu Pi mở lại motor/luồng đọc RPLiDAR nếu chưa live. ROS bridge sau đó
       // vẫn tự kiểm tra dữ liệu thực; phản hồi SUCCESS ở đây không được xem là đủ.
       await ensurePiLidarReady({
@@ -1221,7 +1206,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       });
       setGridData(new Array(200 * 200).fill(-1));
       setScanPoints([]);
-      setHasLiveRosMap(false);
       // The Web offers to save after it receives a verified result.
       setNavNotification('Đã nhận dữ liệu LiDAR. Đang yêu cầu backend khởi động ROS 2 trong Ubuntu WSL…');
       pauseRosbridgeReconnect(rosClientRef.current);
@@ -1417,13 +1401,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const isRealHardwareActive = telemetry.source === 'REAL_RPLIDAR_HARDWARE';
 
   return (
-    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#F2EFE9', color: '#262626' }}>
+    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#FAF6EB', color: '#252823' }}>
       <header className="robot-page-heading">
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {rc('Robot Control')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {rc('Control & SLAM')} · {rc('Live Camera')}
           </p>
         </div>
@@ -1431,15 +1415,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       {/* Status Banner — Dedicated ROS 2 Connection */}
       <div
         className="robot-status-bar w-full border-b px-5 py-2 flex items-center justify-between text-xs font-mono"
-        style={{ background: '#E9E5DC', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+        style={{ background: '#F2ECE1', borderColor: '#D3BF9C', color: '#4E4A42' }}
       >
         <div className="flex items-center gap-3">
           <span
             className="font-bold px-2.5 py-1 rounded-md border text-[10px] flex items-center gap-1.5"
             style={
               isWsConnected
-                ? { background: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                : { background: '#F2EFE9', color: '#8C8C8C', borderColor: '#BFBFBD' }
+                ? { background: '#252823', color: '#FAF6EB', borderColor: '#252823' }
+                : { background: '#FAF6EB', color: '#4E4A42', borderColor: '#D3BF9C' }
             }
           >
             <span>
@@ -1454,8 +1438,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               className="text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block"
               style={
                 lidarLive
-                  ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                  : { backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }
+                  ? { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }
+                  : { backgroundColor: '#FFFFFF', color: '#4E4A42', borderColor: '#D3BF9C' }
               }
             >
               {lidarLive ? `LIDAR LIVE: ${scanPoints.length} PTS` : rc('LIDAR: NO SCAN')}
@@ -1467,57 +1451,22 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               className="text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block"
               style={
                 odometryMotionSeen
-                  ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                  : { backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }
+                  ? { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }
+                  : { backgroundColor: '#FFFFFF', color: '#4E4A42', borderColor: '#D3BF9C' }
               }
             >
               {odometryMotionSeen ? rc('ODOM: MOTION DETECTED') : rc('ODOM: STATIONARY')}
             </span>
           )}
-
-          <span style={{ color: '#8C8C8C' }}>
-            MAP {hasLiveRosMap ? 'LIVE' : rc('NOT LIVE')}:{' '}
-            <strong style={{ color: '#262626' }}>
-              {mapStats.known} {rc('cells')}
-            </strong>
-          </span>
         </div>
 
         <div className="flex items-center gap-2 relative" ref={menuDropdownRef}>
-          {/* Nút Khóa Bản Đồ Gốc (Freeze / Lock Base Map) */}
-          <button
-            type="button"
-            onClick={handleToggleLockMap}
-            className="px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer"
-            style={
-              isMapLocked
-                ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                : { backgroundColor: '#FFFFFF', color: '#262626', borderColor: '#BFBFBD' }
-            }
-            title={
-              mapMode === 'NAVIGATION'
-                ? rc('Navigation uses the saved static map. LaserScan is used for localization and obstacle avoidance.')
-                : isMapLocked
-                ? rc('The base map is locked and new scans are paused. Click to resume scanning.')
-                : rc('Lock the base map to prevent SLAM from adding duplicate walls while moving.')
-            }
-          >
-            {isMapLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-            <span>
-              {mapMode === 'NAVIGATION'
-                ? rc('NAVIGATION · STATIC MAP')
-                : isMapLocked
-                ? rc('MAPPING PAUSED')
-                : rc('MAPPING · SCANNING')}
-            </span>
-          </button>
-
           {/* Nút Dừng Khẩn Cấp (E-STOP) nhanh trên thanh công cụ */}
           <button
             type="button"
             onClick={handleEmergencyStop}
             className="px-3 py-1 text-[11px] font-bold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer hover:opacity-90"
-            style={{ backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }}
+            style={{ backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }}
             title={rc('EMERGENCY STOP: stop all wheel motion and autonomous navigation immediately')}
           >
             <span>E-STOP</span>
@@ -1527,11 +1476,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           <button
             type="button"
             onClick={() => setIsMenuDropdownOpen((prev) => !prev)}
-            className="px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer hover:bg-[#F2EFE9]"
-            style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+            aria-expanded={isMenuDropdownOpen}
+            aria-busy={isRos2RuntimeBusy}
+            className="px-2.5 py-1 text-[11px] font-semibold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer hover:bg-[#FAF6EB]"
+            style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             title={rc('Robot commands and map actions')}
           >
-            <Menu className="w-3.5 h-3.5" />
+            {isRos2RuntimeBusy ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Menu className="w-3.5 h-3.5" />
+            )}
             <span>{rc('COMMANDS')}</span>
             <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isMenuDropdownOpen ? 'rotate-180' : ''}`} />
           </button>
@@ -1540,7 +1495,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           {isMenuDropdownOpen && (
             <div
               className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border shadow-xl py-1.5 z-50 flex flex-col font-sans"
-              style={{ background: '#FFFFFF', borderColor: '#BFBFBD' }}
+              style={{ background: '#FFFFFF', borderColor: '#D3BF9C' }}
             >
               <button
                 type="button"
@@ -1549,11 +1504,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleStartMappingFromWeb();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] disabled:opacity-50 transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] disabled:opacity-50 transition-colors cursor-pointer"
+                style={{ color: '#252823' }}
               >
                 <span className="font-bold">{rc('1. Start Mapping')}</span>
-                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                   {rc('Start WSL2, SLAM Toolbox and Foxglove')}
                 </span>
               </button>
@@ -1565,16 +1520,16 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleStartNavigationFromWeb();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] disabled:opacity-50 transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] disabled:opacity-50 transition-colors cursor-pointer"
+                style={{ color: '#252823' }}
               >
                 <span className="font-bold">{rc('3. Start Navigation')}</span>
-                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                   {rc('Load static map:')} {selectedMapId || rc('not selected')}
                 </span>
               </button>
 
-              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
+              <div className="h-px my-1" style={{ backgroundColor: '#F2ECE1' }} />
 
               {/* Quét Full Phòng SLAM / Dừng Quét */}
               {isExploring ? (
@@ -1584,11 +1539,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     handleStopExplore();
                     setIsMenuDropdownOpen(false);
                   }}
-                  className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
-                  style={{ color: '#262626' }}
+                  className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] transition-colors cursor-pointer"
+                  style={{ color: '#252823' }}
                 >
                   <span className="font-bold">{rc('Stop Exploration')}</span>
-                  <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                     {rc('The robot is exploring (SLAM + Nav2) · click to stop')}
                   </span>
                 </button>
@@ -1599,17 +1554,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     setIsExploreModalOpen(true);
                     setIsMenuDropdownOpen(false);
                   }}
-                  className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
-                  style={{ color: '#262626' }}
+                  className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] transition-colors cursor-pointer"
+                  style={{ color: '#252823' }}
                 >
                   <span className="font-bold">{rc('Scan Entire Room (SLAM)')}</span>
-                  <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                     {rc('Autonomously navigate and scan the room')}
                   </span>
                 </button>
               )}
 
-              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
+              <div className="h-px my-1" style={{ backgroundColor: '#F2ECE1' }} />
 
               {/* Khóa Bản Đồ Gốc / Tiếp Tục Quét */}
               <button
@@ -1618,18 +1573,18 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleToggleLockMap();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] transition-colors cursor-pointer"
+                style={{ color: '#252823' }}
               >
                 <span className="font-bold">{isMapLocked ? rc('Resume Mapping') : rc('Lock Base Map')}</span>
-                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                   {isMapLocked
                     ? rc('Resume scanning to extend the map')
                     : rc('Keep one fixed base map without duplicate walls')}
                 </span>
               </button>
 
-              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
+              <div className="h-px my-1" style={{ backgroundColor: '#F2ECE1' }} />
 
               {/* Lưu Bản Đồ */}
               <button
@@ -1638,11 +1593,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleOpenSaveMapModal();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] transition-colors cursor-pointer"
+                style={{ color: '#252823' }}
               >
                 <span className="font-bold">{rc('2. Save, Lock & Navigate')}</span>
-                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                   {rc('Save YAML/PGM, lock the map and start Navigation')}
                 </span>
               </button>
@@ -1654,19 +1609,19 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleOpenSavedMapsModal();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] transition-colors cursor-pointer"
+                style={{ color: '#252823' }}
               >
                 <span className="font-bold">{rc('Saved Maps')}</span>
-                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                   {rc('Browse and load saved maps')}
                 </span>
               </button>
 
               {/* Nạp nhanh bản đồ nếu có trong danh sách */}
               {savedMapsList.length > 0 && (
-                <div className="px-3 py-1.5 border-y flex flex-col gap-1 text-[11px] my-1" style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}>
-                  <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
+                <div className="px-3 py-1.5 border-y flex flex-col gap-1 text-[11px] my-1" style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}>
+                  <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: '#4E4A42' }}>
                     {rc('Quick-load map:')}
                   </span>
                   <select
@@ -1676,7 +1631,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       setIsMenuDropdownOpen(false);
                     }}
                     className="w-full py-1 px-1.5 rounded border text-[11px] font-semibold bg-white outline-none cursor-pointer"
-                    style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', color: '#252823' }}
                   >
                     {savedMapsList.map((m) => (
                       <option key={m.map_id} value={m.map_id}>
@@ -1687,7 +1642,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 </div>
               )}
 
-              <div className="h-px my-1" style={{ backgroundColor: '#E9E5DC' }} />
+              <div className="h-px my-1" style={{ backgroundColor: '#F2ECE1' }} />
 
               {/* Xóa Bản Đồ (Reset) */}
               <button
@@ -1696,11 +1651,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleResetGridMap();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] transition-colors cursor-pointer"
+                style={{ color: '#252823' }}
               >
                 <span className="font-bold">{rc('Reset Map')}</span>
-                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                   {rc('Clear the SLAM grid and return the robot to (0,0)')}
                 </span>
               </button>
@@ -1712,11 +1667,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   handleReconnect();
                   setIsMenuDropdownOpen(false);
                 }}
-                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#F2EFE9] transition-colors cursor-pointer"
-                style={{ color: '#262626' }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold flex flex-col hover:bg-[#FAF6EB] transition-colors cursor-pointer"
+                style={{ color: '#252823' }}
               >
                 <span className="font-bold">{rc('Reconnect')}</span>
-                <span className="text-[10px] font-normal" style={{ color: '#8C8C8C' }}>
+                <span className="text-[10px] font-normal" style={{ color: '#4E4A42' }}>
                   {rc('Reconnect to Rosbridge')}
                 </span>
               </button>
@@ -1730,7 +1685,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         <div
           role="alert"
           className="absolute top-14 left-1/2 -translate-x-1/2 z-50 max-w-xl px-4 py-2.5 rounded-lg shadow-lg border flex items-start gap-2 text-xs font-bold pointer-events-auto"
-          style={{ background: '#262626', borderColor: '#BFBFBD', color: '#F2EFE9' }}
+          style={{ background: '#252823', borderColor: '#D3BF9C', color: '#FAF6EB' }}
         >
           <span className="leading-relaxed">{exploreError}</span>
           <button onClick={() => setExploreError('')} className="ml-2 opacity-70 hover:opacity-100 font-bold text-xs cursor-pointer">✕</button>
@@ -1741,7 +1696,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       {navNotification && !exploreError && (
         <div
           className="absolute top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg shadow-md border flex items-center gap-2 text-xs font-semibold pointer-events-auto"
-          style={{ background: '#262626', borderColor: '#BFBFBD', color: '#F2EFE9' }}
+          style={{ background: '#252823', borderColor: '#D3BF9C', color: '#FAF6EB' }}
         >
           <span>{navNotification}</span>
           <button onClick={() => setNavNotification('')} className="ml-2 opacity-70 hover:opacity-100 font-bold text-xs cursor-pointer">✕</button>
@@ -1766,72 +1721,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           <main className="robot-workspace">
             <div className="robot-workspace-main">
               <section id="robot-slam-panel" role="tabpanel" aria-labelledby="robot-slam-tab" hidden={activeView !== 'slam'} className="robot-slam-view">
-                {/* SLAM Workflow Bar (Monochrome, no icons) */}
-                <div
-                  className="shrink-0 rounded-xl border bg-white px-3 py-2 flex items-center gap-2 text-[11px]"
-                  style={{ borderColor: '#BFBFBD' }}
-                >
-                  <button
-                    type="button"
-                    disabled={isRos2RuntimeBusy}
-                    onClick={handleStartMappingFromWeb}
-                    className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-50 cursor-pointer transition-colors hover:bg-[#E9E5DC]"
-                    style={
-                      mapMode === 'MAPPING'
-                        ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                        : { backgroundColor: '#F2EFE9', color: '#262626', borderColor: '#BFBFBD' }
-                    }
-                  >
-                    {rc('1. SCAN MAP')}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isRos2RuntimeBusy}
-                    onClick={handleOpenSaveMapModal}
-                    className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-40 cursor-pointer transition-colors hover:bg-[#E9E5DC]"
-                    style={{ backgroundColor: '#FFFFFF', color: '#262626', borderColor: '#BFBFBD' }}
-                    title={rc('Save the current map and switch to Navigation')}
-                  >
-                    {rc('2. SAVE TO SUPABASE')}
-                  </button>
-
-                  <select
-                    value={selectedMapId}
-                    onChange={(e) => setSelectedMapId(e.target.value)}
-                    className="min-w-0 flex-1 px-2.5 py-1.5 rounded-lg border font-semibold outline-none cursor-pointer"
-                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
-                    title={rc('Map for Navigation')}
-                  >
-                    {savedMapsList.length === 0 && <option value={DEFAULT_PHYSICAL_MAP_ID}>{DEFAULT_PHYSICAL_MAP_ID}</option>}
-                    {savedMapsList.map((mapItem) => (
-                      <option key={mapItem.map_id || mapItem.name} value={mapItem.map_id || mapItem.name}>
-                        {mapItem.name || mapItem.map_id}
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    type="button"
-                    disabled={isRos2RuntimeBusy}
-                    onClick={() => handleStartNavigationFromWeb()}
-                    className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-50 cursor-pointer transition-colors hover:bg-[#E9E5DC]"
-                    style={
-                      mapMode === 'NAVIGATION'
-                        ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                        : { backgroundColor: '#F2EFE9', color: '#262626', borderColor: '#BFBFBD' }
-                    }
-                  >
-                    3. NAVIGATION
-                  </button>
-
-                  {isRos2RuntimeBusy && <RefreshCw className="w-4 h-4 animate-spin shrink-0" style={{ color: '#262626' }} />}
-                </div>
-
                 {mapMode === 'MAPPING' && lidarLive && !odometryMotionSeen && (
                   <div
                     className="shrink-0 rounded-lg border px-3 py-2 text-[11px] font-medium"
-                    style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                   >
                     {rc('LiDAR is scanning while stationary. Encoders must report motion to extend the map. If the robot has moved and this message remains, stop scanning and check encoders/odometry before saving.')}
                   </div>
@@ -1846,8 +1739,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   />
                   {/* Floating Status HUD khi dang tu hanh quet full phong */}
                   {isExploring && (
-                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 bg-[#1C1C1C] border border-[#404040] rounded-full shadow-2xl text-[#F2EFE9] text-xs font-semibold pointer-events-auto">
-                      <span className="w-2 h-2 rounded-full bg-[#F2EFE9] animate-pulse shrink-0" />
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 bg-[#252823] border border-[#3A3D36] rounded-full shadow-2xl text-[#FAF6EB] text-xs font-semibold pointer-events-auto">
+                      <span className="w-2 h-2 rounded-full bg-[#FAF6EB] animate-pulse shrink-0" />
                       <span className="font-mono font-bold">{rc('AUTONOMOUS SLAM:')}</span>
                       <span>
                         {exploreResult?.state === 'BLOCKED'
@@ -1855,7 +1748,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                           : rc('The robot is scanning the entire room...')}
                       </span>
                       {exploredCount > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#262626] border border-[#404040] text-[10px] font-mono">
+                        <span className="px-2 py-0.5 rounded-full bg-[#9E8055] border border-[#3A3D36] text-[10px] font-mono">
                           {exploredCount} {rc('locations')}
                         </span>
                       )}
@@ -1863,7 +1756,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         <button
                           type="button"
                           onClick={handleStopExplore}
-                          className="ml-1.5 px-3 py-1 rounded-full border border-[#F2EFE9] hover:bg-[#404040] text-[#F2EFE9] font-bold text-[11px] cursor-pointer transition-colors"
+                          className="ml-1.5 px-3 py-1 rounded-full border border-[#FAF6EB] hover:bg-[#3A3D36] text-[#FAF6EB] font-bold text-[11px] cursor-pointer transition-colors"
                         >
                           {rc('Switch to manual mapping')}
                         </button>
@@ -1871,7 +1764,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       <button
                         type="button"
                         onClick={handleEmergencyStop}
-                        className="ml-1.5 px-3 py-1 rounded-full bg-[#F2EFE9] hover:bg-white text-[#262626] font-bold text-[11px] cursor-pointer transition-colors"
+                        className="ml-1.5 px-3 py-1 rounded-full bg-[#FAF6EB] hover:bg-white text-[#252823] font-bold text-[11px] cursor-pointer transition-colors"
                         title={rc('Stop all autonomous navigation and motors immediately')}
                       >
                         {rc('Emergency Stop')}
@@ -1901,12 +1794,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
             <aside className="robot-workspace-sidebar">
               {/* Card 1: Telemetry & Odometry */}
-              <div className="robot-telemetry border rounded-xl p-3 flex flex-col gap-2" style={{ background: '#FFFFFF', borderColor: '#BFBFBD' }}>
-                <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: '#BFBFBD' }}>
-                  <span className="text-[9px] font-bold tracking-widest uppercase" style={{ color: '#262626' }}>
+              <div className="robot-telemetry border rounded-xl p-3 flex flex-col gap-2" style={{ background: '#FFFFFF', borderColor: '#D3BF9C' }}>
+                <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: '#D3BF9C' }}>
+                  <span className="text-[9px] font-bold tracking-widest uppercase" style={{ color: '#252823' }}>
                     {rc('Telemetry & Odometry')}
                   </span>
-                  <span className="text-[8.5px] font-mono font-bold px-1.5 py-0.2 rounded border" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[8.5px] font-mono font-bold px-1.5 py-0.2 rounded border" style={{ color: '#4E4A42' }}>
                     {telemetry.source}
                   </span>
                 </div>
@@ -1915,25 +1808,25 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 <div className="grid grid-cols-5 gap-1 text-center font-mono">
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">X</div>
-                    <div className="text-[11px] font-black text-[#262626]">{telemetry.x}m</div>
+                    <div className="text-[11px] font-black text-[#252823]">{telemetry.x}m</div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">Y</div>
-                    <div className="text-[11px] font-black text-[#262626]">{telemetry.y}m</div>
+                    <div className="text-[11px] font-black text-[#252823]">{telemetry.y}m</div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">YAW</div>
-                    <div className="text-[11px] font-black text-[#262626]">{telemetry.yaw}°</div>
+                    <div className="text-[11px] font-black text-[#252823]">{telemetry.yaw}°</div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">Vx</div>
-                    <div className="text-[10px] font-bold text-[#262626]">
+                    <div className="text-[10px] font-bold text-[#252823]">
                       {telemetry.linearVelocity} <span className="text-[7px]">m/s</span>
                     </div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">Wz</div>
-                    <div className="text-[10px] font-bold text-[#262626]">
+                    <div className="text-[10px] font-bold text-[#252823]">
                       {telemetry.angularVelocity} <span className="text-[7px]">r/s</span>
                     </div>
                   </div>
@@ -1942,34 +1835,34 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 {/* Real-time LiDAR Obstacle Clearances */}
                 <div className="p-1.5 rounded-lg border flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[8.5px]">
-                    <span className="font-bold uppercase font-sans" style={{ color: '#262626' }}>
+                    <span className="font-bold uppercase font-sans" style={{ color: '#252823' }}>
                       {rc('Obstacle distance (LiDAR)')}
                     </span>
                     <span
                       className="font-bold px-1.5 py-0.5 rounded text-[8px] border"
                       style={
                         safetyInfo.front_cm && safetyInfo.front_cm < 35
-                          ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                          : { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' }
+                          ? { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }
+                          : { backgroundColor: '#F2ECE1', color: '#252823', borderColor: '#D3BF9C' }
                       }
                     >
                       {safetyInfo.front_cm && safetyInfo.front_cm < 35 ? rc('DANGER (<35cm)') : rc('Safe')}
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
-                    <div className="py-0.5 rounded border text-[#262626]">
+                    <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Front')}</div>
                       <div className="font-bold">{safetyInfo.front_cm !== null && safetyInfo.front_cm !== undefined ? `${safetyInfo.front_cm}cm` : '---'}</div>
                     </div>
-                    <div className="py-0.5 rounded border text-[#262626]">
+                    <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Rear')}</div>
                       <div className="font-bold">{safetyInfo.rear_cm !== null && safetyInfo.rear_cm !== undefined ? `${safetyInfo.rear_cm}cm` : '---'}</div>
                     </div>
-                    <div className="py-0.5 rounded border text-[#262626]">
+                    <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Left')}</div>
                       <div className="font-bold">{safetyInfo.left_cm !== null && safetyInfo.left_cm !== undefined ? `${safetyInfo.left_cm}cm` : '---'}</div>
                     </div>
-                    <div className="py-0.5 rounded border text-[#262626]">
+                    <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Right')}</div>
                       <div className="font-bold">{safetyInfo.right_cm !== null && safetyInfo.right_cm !== undefined ? `${safetyInfo.right_cm}cm` : '---'}</div>
                     </div>
@@ -1981,35 +1874,35 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <div className="flex items-center justify-between text-[8.5px]">
                     <span
                       className="font-bold tracking-wider uppercase font-sans"
-                      style={{ color: '#262626' }}
+                      style={{ color: '#252823' }}
                       title={rc("Measured after Pi's USB-C input. A power bank maintains 5V until cutoff, so this reading cannot determine battery percentage.")}
                     >
                       {rc('Pi 5 Power (PMIC)')}
                     </span>
-                    <span className={`font-bold px-1.5 py-0.5 rounded text-[8px] border border-[#BFBFBD] ${piPowerBadge.className}`}>
+                    <span className={`font-bold px-1.5 py-0.5 rounded text-[8px] border border-[#D3BF9C] ${piPowerBadge.className}`}>
                       {rc(piPowerBadge.label)}
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
-                    <div className="py-0.5 rounded border text-[#262626]">
+                    <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Input voltage')}</div>
                       <div className="font-bold">{formatPowerValue(piPower?.ext5v_v, 2, 'V')}</div>
                     </div>
                     <div
-                      className="py-0.5 rounded border text-[#262626]"
+                      className="py-0.5 rounded border text-[#252823]"
                       title={rc('Total PMIC rails, excluding USB devices (LiDAR, ESP32, camera).')}
                     >
                       <div className="text-[7px] font-sans">{rc('Power')}</div>
                       <div className="font-bold">{formatPowerValue(piPower?.pmic_power_w, 2, 'W')}</div>
                     </div>
                     <div
-                      className="py-0.5 rounded border text-[#262626]"
+                      className="py-0.5 rounded border text-[#252823]"
                       title={rc('PMIC power divided by input voltage. Actual current is higher due to USB devices.')}
                     >
                       <div className="text-[7px] font-sans">{rc('Current ≈')}</div>
                       <div className="font-bold">{formatPowerValue(piPower?.est_current_a, 2, 'A')}</div>
                     </div>
-                    <div className="py-0.5 rounded border text-[#262626]">
+                    <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('CPU temp')}</div>
                       <div className="font-bold">{formatPowerValue(piPower?.cpu_temp_c, 0, '°C')}</div>
                     </div>
@@ -2018,29 +1911,29 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <div className="flex items-center gap-2 pt-0.5">
                     <span
                       className="text-[8.5px] font-bold tracking-wider font-sans"
-                      style={{ color: '#8C8C8C' }}
+                      style={{ color: '#4E4A42' }}
                       title={rc('Estimate: starting charge minus elapsed runtime divided by minutes per 1%. Use EDIT to enter the charge shown on the power bank.')}
                     >
                       {rc('Battery ≈')}
                     </span>
-                    <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ backgroundColor: '#E9E5DC' }}>
+                    <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ backgroundColor: '#F2ECE1' }}>
                       <div className={`h-full transition-all duration-300 ${piBatteryBarColor}`} style={{ width: `${piBatteryPercent ?? 0}%` }} />
                     </div>
-                    <span className="text-[9px] font-mono font-bold text-[#262626]">
+                    <span className="text-[9px] font-mono font-bold text-[#252823]">
                       {piBatteryPercent !== null ? `${Math.round(piBatteryPercent)}%` : '---'}
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsBatteryEditOpen((open) => !open)}
                       disabled={!piBattery?.available}
-                      className="text-[7.5px] font-bold px-1.5 py-0.5 rounded border bg-white hover:bg-[#F2EFE9] disabled:opacity-40 font-sans"
-                      style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                      className="text-[7.5px] font-bold px-1.5 py-0.5 rounded border bg-white hover:bg-[#FAF6EB] disabled:opacity-40 font-sans"
+                      style={{ borderColor: '#D3BF9C', color: '#252823' }}
                     >
                       {rc('EDIT')}
                     </button>
                   </div>
                   {piBattery?.available && (
-                    <div className="text-[7.5px] leading-snug font-sans" style={{ color: '#8C8C8C' }}>
+                    <div className="text-[7.5px] leading-snug font-sans" style={{ color: '#4E4A42' }}>
                       {rc('Powered for')} {formatDuration(piBattery.session_min, rc)} {rc('· remaining ~')} {formatDuration(piBattery.remaining_min, rc)}
                       {' · '}{piBattery.minutes_per_percent} {rc('min/1%')}{' '}
                       {piBattery.anchor_source === 'assumed' && rc(' · assumes a full battery at startup')}
@@ -2048,7 +1941,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   )}
                   {isBatteryEditOpen && (
                     <div className="flex flex-wrap items-center gap-1 text-[8px] font-sans">
-                      <span style={{ color: '#8C8C8C' }}>{rc('Power bank %')}</span>
+                      <span style={{ color: '#4E4A42' }}>{rc('Power bank %')}</span>
                       <input
                         type="number"
                         min="0"
@@ -2058,9 +1951,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         placeholder={piBatteryPercent !== null ? String(Math.round(piBatteryPercent)) : ''}
                         onChange={(e) => setBatteryInputPercent(e.target.value)}
                         className="w-12 px-1 py-0.5 rounded border bg-white font-mono text-[9px]"
-                        style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                        style={{ borderColor: '#D3BF9C', color: '#252823' }}
                       />
-                      <span style={{ color: '#8C8C8C' }}>{rc('min/1%')}</span>
+                      <span style={{ color: '#4E4A42' }}>{rc('min/1%')}</span>
                       <input
                         type="number"
                         min="0.5"
@@ -2070,21 +1963,21 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         placeholder={String(piBattery?.minutes_per_percent ?? '')}
                         onChange={(e) => setBatteryInputRate(e.target.value)}
                         className="w-12 px-1 py-0.5 rounded border bg-white font-mono text-[9px]"
-                        style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                        style={{ borderColor: '#D3BF9C', color: '#252823' }}
                       />
                       <button
                         type="button"
                         onClick={handleSyncBattery}
                         disabled={isSyncingBattery}
                         className="px-1.5 py-0.5 rounded font-bold disabled:opacity-50"
-                        style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+                        style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
                       >
                         {isSyncingBattery ? '...' : rc('SAVE')}
                       </button>
                     </div>
                   )}
                   {piPowerNotes.length > 0 && (
-                    <div className="text-[7.5px] leading-snug font-sans" style={{ color: '#8C8C8C' }}>
+                    <div className="text-[7.5px] leading-snug font-sans" style={{ color: '#4E4A42' }}>
                       {piPowerNotes.join(' · ')}
                     </div>
                   )}
@@ -2140,9 +2033,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   onClick={handleEmergencyStop}
                   className="mt-3.5 w-full py-2.5 text-[11px] font-bold rounded-xl transition-all active:scale-[0.98] cursor-pointer uppercase tracking-wider flex items-center justify-center gap-2 border hover:opacity-90"
                   style={{
-                    backgroundColor: '#262626',
-                    color: '#F2EFE9',
-                    borderColor: '#262626',
+                    backgroundColor: '#252823',
+                    color: '#FAF6EB',
+                    borderColor: '#252823',
                   }}
                   title={rc('EMERGENCY STOP: stop all wheel motion, mapping and autonomous navigation immediately')}
                 >
@@ -2157,21 +2050,21 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <span className="font-mono font-bold px-1 rounded border text-[7.5px]">CPR 330</span>
                 </summary>
                 <div className="grid grid-cols-2 gap-1 text-[8px] font-mono">
-                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
-                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M1 (Front left):')}</span>
-                    <span className="font-bold text-[#262626]">{encoders.m1?.rpm || 0} RPM · {encoders.m1?.ticks || 0} tick</span>
+                  <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M1 (Front left):')}</span>
+                    <span className="font-bold text-[#252823]">{encoders.m1?.rpm || 0} RPM · {encoders.m1?.ticks || 0} tick</span>
                   </div>
-                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
-                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M3 (Front right):')}</span>
-                    <span className="font-bold text-[#262626]">{encoders.m3?.rpm || 0} RPM · {encoders.m3?.ticks || 0} tick</span>
+                  <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M3 (Front right):')}</span>
+                    <span className="font-bold text-[#252823]">{encoders.m3?.rpm || 0} RPM · {encoders.m3?.ticks || 0} tick</span>
                   </div>
-                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
-                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M2 (Rear left):')}</span>
-                    <span className="font-bold text-[#262626]">{encoders.m2?.rpm || 0} RPM · {encoders.m2?.ticks || 0} tick</span>
+                  <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M2 (Rear left):')}</span>
+                    <span className="font-bold text-[#252823]">{encoders.m2?.rpm || 0} RPM · {encoders.m2?.ticks || 0} tick</span>
                   </div>
-                  <div className="px-1.5 py-1 rounded border bg-[#FAF9F6] border-[#E9E5DC] flex justify-between items-center">
-                    <span className="font-sans" style={{ color: '#8C8C8C' }}>{rc('M4 (Rear right):')}</span>
-                    <span className="font-bold text-[#262626]">{encoders.m4?.rpm || 0} RPM · {encoders.m4?.ticks || 0} tick</span>
+                  <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
+                    <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M4 (Rear right):')}</span>
+                    <span className="font-bold text-[#252823]">{encoders.m4?.rpm || 0} RPM · {encoders.m4?.ticks || 0} tick</span>
                   </div>
                 </div>
               </details>
@@ -2185,12 +2078,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div
             className="max-w-md w-full rounded-2xl border p-6 space-y-4 shadow-xl"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD'}}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C'}}
           >
-            <div className="flex items-center justify-between border-b pb-3"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex items-center justify-between border-b pb-3"style={{ borderColor: '#D3BF9C'}}>
               <div className="flex items-center gap-2">
                 <Save className="w-4 h-4 text-blue-600"/>
-                <h3 className="text-sm font-bold"style={{ color: '#262626'}}>
+                <h3 className="text-sm font-bold"style={{ color: '#252823'}}>
                   {rc('Save Map to Supabase')}
                 </h3>
               </div>
@@ -2198,7 +2091,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 type="button"
                 onClick={closeSaveMapModal}
                 disabled={isSavingMap}
-                className="text-stone-400 hover:text-stone-700 text-lg cursor-pointer"
+                className="text-stone-500 hover:text-stone-700 text-lg cursor-pointer"
               > {rc("×")} </button>
             </div>
 
@@ -2209,7 +2102,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 : info.tone === 'warning'
                 ? 'border-amber-200 bg-amber-50 text-amber-800'
-                : 'border-stone-200 bg-stone-50 text-stone-700';
+                : 'border-[#E0D0B4] bg-stone-50 text-stone-700';
               return (
                 <div className={`p-3 rounded-lg border text-xs leading-relaxed ${tone}`}>
                   <span className="font-bold block mb-0.5">{info.title}</span>
@@ -2223,7 +2116,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
             <form onSubmit={handleSaveMap} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold mb-1"style={{ color: '#8C8C8C'}}> {rc("MAP NAME (UNIQUE IDENTIFIER)")} </label>
+                <label className="block text-[11px] font-semibold mb-1"style={{ color: '#4E4A42'}}> {rc("MAP NAME (UNIQUE IDENTIFIER)")} </label>
                 <input
                   type="text"
                   required
@@ -2232,7 +2125,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   disabled={isSavingMap || Boolean(pendingCloudMap)}
                   placeholder="VD: tang_1_sanh, phong_hop_a, phong_lab..."
                   className="w-full px-3 py-2 rounded-lg text-xs border focus:outline-none font-mono"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626'}}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823'}}
                 />
               </div>
 
@@ -2244,19 +2137,19 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               </div>
               {cloudSaveError && <p role="alert" className="text-xs text-red-700">{cloudSaveError}</p>}
 
-              <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#BFBFBD'}}>
+              <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#D3BF9C'}}>
                 <button
                   type="button"
                   onClick={closeSaveMapModal}
                   disabled={isSavingMap}
                   className="px-4 py-2 rounded-lg text-xs font-semibold border cursor-pointer"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626'}}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823'}}
                 > {rc("Cancel")} </button>
                 <button
                   type="submit"
                   disabled={isSavingMap}
                   className="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF'}}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF'}}
                 >
                   <Save className="w-3.5 h-3.5"/>
                   <span>{rc(pendingCloudMap
@@ -2274,17 +2167,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div
             className="max-w-2xl w-full rounded-2xl border p-6 space-y-4 shadow-xl max-h-[85vh] flex flex-col"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD'}}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C'}}
           >
-            <div className="flex items-center justify-between border-b pb-3 shrink-0"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex items-center justify-between border-b pb-3 shrink-0"style={{ borderColor: '#D3BF9C'}}>
               <div className="flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-amber-600"/>
-                <h3 className="text-sm font-bold"style={{ color: '#262626'}}> {rc("Saved Maps on Robot")} </h3>
+                <h3 className="text-sm font-bold"style={{ color: '#252823'}}> {rc("Saved Maps on Robot")} </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsSavedMapsModalOpen(false)}
-                className="text-stone-400 hover:text-stone-700 text-lg cursor-pointer"
+                className="text-stone-500 hover:text-stone-700 text-lg cursor-pointer"
               > {rc("×")} </button>
             </div>
 
@@ -2301,7 +2194,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <div
                     key={mapItem.name}
                     className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 hover:bg-stone-50 transition-all"
-                    style={{ borderColor: '#E3DFD5', backgroundColor: '#FAF8F5'}}
+                    style={{ borderColor: '#ECE5D9', backgroundColor: '#FCFAF4'}}
                   >
                     <div className="flex flex-col gap-0.5">
                       <div className="flex items-center gap-2">
@@ -2332,7 +2225,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       <button
                         onClick={() => handleLoadSavedMap(mapItem)}
                         className="px-2.5 py-1 text-[11px] font-bold rounded-lg border bg-white hover:bg-stone-100 text-stone-800 cursor-pointer shadow-xs"
-                        style={{ borderColor: '#BFBFBD'}}
+                        style={{ borderColor: '#D3BF9C'}}
                         title={rc("Load this map into SLAM")}
                       > {rc("Load Map")} </button>
                       {mapItem.can_publish && (
@@ -2340,7 +2233,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                           type="button"
                           disabled={Boolean(publishingSavedMap || deletingSavedMap)}
                           onClick={() => handlePublishSavedMap(mapItem)}
-                          className="rounded-lg border border-stone-300 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                          className="rounded-lg border border-[#D3BF9C] px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
                         >{rc(publishingSavedMap === mapItem.local_map_id ? 'Uploading to Supabase…' : 'Upload to Supabase')}</button>
                       )}
                       <button
@@ -2359,12 +2252,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               )}
             </div>
 
-            <div className="flex justify-end pt-3 border-t shrink-0"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex justify-end pt-3 border-t shrink-0"style={{ borderColor: '#D3BF9C'}}>
               <button
                 type="button"
                 onClick={() => setIsSavedMapsModalOpen(false)}
                 className="px-4 py-2 rounded-lg text-xs font-semibold border cursor-pointer"
-                style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626'}}
+                style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823'}}
               > {rc("Close")} </button>
             </div>
           </div>
@@ -2376,9 +2269,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div
             className="w-full max-w-md rounded-xl shadow-2xl p-6 flex flex-col gap-4 border"
-            style={{ backgroundColor: '#FAF8F5', borderColor: '#BFBFBD'}}
+            style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C'}}
           >
-            <div className="flex items-center justify-between pb-3 border-b"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex items-center justify-between pb-3 border-b"style={{ borderColor: '#D3BF9C'}}>
               <div className="flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-emerald-600"/>
                 <h3 className="text-base font-bold text-stone-900"> {rc("Scan Entire Room (Autonomous SLAM)")} </h3>
@@ -2386,7 +2279,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <button
                 type="button"
                 onClick={() => setIsExploreModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
+                className="text-stone-500 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
               >
                 ✕
               </button>
@@ -2409,12 +2302,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <span>{rc('When automatic scanning completes, you can name and save the map. If scanning stops early, you can continue driving manually.')}</span>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#D3BF9C'}}>
               <button
                 type="button"
                 onClick={() => setIsExploreModalOpen(false)}
                 className="px-4 py-2 rounded-lg text-xs font-semibold border cursor-pointer bg-white text-stone-700 hover:bg-stone-100"
-                style={{ borderColor: '#BFBFBD'}}
+                style={{ borderColor: '#D3BF9C'}}
               > {rc("Cancel")} </button>
               <button
                 type="button"
@@ -2434,9 +2327,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div
             className="w-full max-w-3xl max-h-[85vh] rounded-xl shadow-2xl p-6 flex flex-col gap-4 border"
-            style={{ backgroundColor: '#FAF8F5', borderColor: '#BFBFBD'}}
+            style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C'}}
           >
-            <div className="flex items-center justify-between pb-3 border-b shrink-0"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex items-center justify-between pb-3 border-b shrink-0"style={{ borderColor: '#D3BF9C'}}>
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-purple-600"/>
                 <h3 className="text-base font-bold text-stone-900"> {rc("Automatic Workflow Manager")} </h3>
@@ -2444,7 +2337,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <button
                 type="button"
                 onClick={() => setIsWorkflowModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
+                className="text-stone-500 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
               >
                 ✕
               </button>
@@ -2452,7 +2345,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-y-auto">
               {/* Column 1: Saved Workflows */}
-              <div className="flex flex-col gap-2 border-r pr-3"style={{ borderColor: '#E5E4E2'}}>
+              <div className="flex flex-col gap-2 border-r pr-3"style={{ borderColor: '#E0D0B4'}}>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-stone-700 uppercase tracking-wide"> {rc("Saved workflows (")} {workflowList.length})</span>
                   <button
@@ -2464,13 +2357,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
                 <div className="space-y-2 overflow-y-auto max-h-[360px] pr-1">
                   {workflowList.length === 0 ? (
-                    <div className="text-xs text-stone-400 italic text-center py-8"> {rc("No workflows yet")} </div>
+                    <div className="text-xs text-stone-500 italic text-center py-8"> {rc("No workflows yet")} </div>
                   ) : (
                     workflowList.map((wf) => (
                       <div
                         key={wf.id}
                         className="p-3 bg-white rounded-lg border flex flex-col gap-2 shadow-xs"
-                        style={{ borderColor: '#BFBFBD'}}
+                        style={{ borderColor: '#D3BF9C'}}
                       >
                         <div className="flex items-start justify-between">
                           <div>
@@ -2521,7 +2414,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                       value={newWorkflow.name}
                       onChange={(e) => setNewWorkflow({ ...newWorkflow, name: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded border text-xs bg-white text-stone-800"
-                      style={{ borderColor: '#BFBFBD'}}
+                      style={{ borderColor: '#D3BF9C'}}
                       placeholder={rc("E.g. Main lobby patrol")}
                     />
                   </div>
@@ -2547,7 +2440,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
                     <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
                       {newWorkflow.steps.map((st, idx) => (
-                        <div key={idx} className="p-2 bg-white rounded border text-xs space-y-1"style={{ borderColor: '#E5E4E2'}}>
+                        <div key={idx} className="p-2 bg-white rounded border text-xs space-y-1"style={{ borderColor: '#E0D0B4'}}>
                           <div className="flex items-center gap-1 justify-between">
                             <span className="font-bold text-[10px] text-purple-700">#{idx + 1}</span>
                             <input
@@ -2627,12 +2520,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               </div>
             </div>
 
-            <div className="flex justify-end pt-3 border-t shrink-0"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex justify-end pt-3 border-t shrink-0"style={{ borderColor: '#D3BF9C'}}>
               <button
                 type="button"
                 onClick={() => setIsWorkflowModalOpen(false)}
                 className="px-4 py-2 rounded-lg text-xs font-semibold border cursor-pointer bg-white text-stone-700 hover:bg-stone-100"
-                style={{ borderColor: '#BFBFBD'}}
+                style={{ borderColor: '#D3BF9C'}}
               > {rc("Close")} </button>
             </div>
           </div>
@@ -2644,9 +2537,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div
             className="w-full max-w-md rounded-xl shadow-2xl p-6 flex flex-col gap-4 border"
-            style={{ backgroundColor: '#FAF8F5', borderColor: '#BFBFBD'}}
+            style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C'}}
           >
-            <div className="flex items-center justify-between pb-3 border-b"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex items-center justify-between pb-3 border-b"style={{ borderColor: '#D3BF9C'}}>
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-teal-600"/>
                 <h3 className="text-base font-bold text-stone-900"> {rc("Static Map Overlay")} </h3>
@@ -2654,7 +2547,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <button
                 type="button"
                 onClick={() => setIsOverlayModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
+                className="text-stone-500 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
               >
                 ✕
               </button>
@@ -2674,12 +2567,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   value={overlayMapName}
                   onChange={(e) => setOverlayMapName(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border text-xs bg-white text-stone-800 outline-none focus:border-teal-500"
-                  style={{ borderColor: '#BFBFBD'}}
+                  style={{ borderColor: '#D3BF9C'}}
                   placeholder="floor_plan_overlay"
                 />
               </div>
 
-              <div className="flex items-center justify-between p-2.5 bg-white rounded border text-xs"style={{ borderColor: '#BFBFBD'}}>
+              <div className="flex items-center justify-between p-2.5 bg-white rounded border text-xs"style={{ borderColor: '#D3BF9C'}}>
                 <span className="font-semibold text-stone-700"> {rc("Status:")} </span>
                 <span className={`font-bold px-2 py-0.5 rounded text-[11px] ${overlayActive ? 'bg-teal-100 text-teal-800': 'bg-stone-100 text-stone-600'}`}>
                   {overlayActive ? rc("ACTIVE"): rc("INACTIVE")}
@@ -2700,13 +2593,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               )}
             </div>
 
-            <div className="flex flex-col gap-2 pt-3 border-t"style={{ borderColor: '#BFBFBD'}}>
+            <div className="flex flex-col gap-2 pt-3 border-t"style={{ borderColor: '#D3BF9C'}}>
               <div className="flex justify-between gap-2">
                 <button
                   type="button"
                   onClick={handleGenerateOverlayTemplate}
                   className="px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer bg-white text-stone-700 hover:bg-stone-100 flex items-center gap-1"
-                  style={{ borderColor: '#BFBFBD'}}
+                  style={{ borderColor: '#D3BF9C'}}
                   title={rc("Create a sample JSON file on Pi 5")}
                 >
                   <FileText className="w-3.5 h-3.5 text-stone-500"/>

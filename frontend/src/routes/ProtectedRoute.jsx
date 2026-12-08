@@ -6,9 +6,9 @@ import { useLanguage } from '../context/LanguageContext';
 export const PageLoadingScreen = () => {
   const { language } = useLanguage();
   return (
-    <div className="w-screen h-screen flex items-center justify-center bg-[#F2EFE9]">
+    <div className="w-screen h-screen flex items-center justify-center bg-[#FAF6EB]">
       <div className="flex flex-col items-center gap-3">
-        <div className="w-8 h-8 border-3 border-stone-300 border-t-[#262626] rounded-full animate-spin" />
+        <div className="w-8 h-8 border-3 border-[#D3BF9C] border-t-[#252823] rounded-full animate-spin" />
         <span className="text-xs text-stone-600 font-semibold tracking-wider uppercase">
           {language === 'VI' ? 'Đang tải...' : 'Loading...'}
         </span>

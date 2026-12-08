@@ -93,15 +93,15 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
       {/* Admin Account & Password Management (Connected directly to PostgreSQL Auth API) */}
-      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#BFBFBD' }}>
+      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
         <div
           className="px-5 py-4 border-b"
-          style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+          style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
         >
-          <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+          <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
             {isEN ? 'Admin Account & Password Management' : 'Tài Khoản Quản Trị & Đổi Mật Khẩu'}
           </h3>
-          <p className="text-xs mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-xs mt-0.5" style={{ color: '#4E4A42' }}>
             {isEN
               ? 'Update the administrator profile and sign-in credentials.'
               : 'Cập nhật thông tin quản trị viên và thông tin đăng nhập.'}
@@ -113,14 +113,14 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
           <form
             onSubmit={handleUpdateProfileSubmit}
             className="space-y-4 pr-0 lg:pr-5 border-b lg:border-b-0 lg:border-r pb-5 lg:pb-0"
-            style={{ borderColor: '#E9E5DC' }}
+            style={{ borderColor: '#E0D0B4' }}
           >
-            <div className="font-bold text-xs uppercase tracking-wider" style={{ color: '#262626' }}>
+            <div className="font-bold text-xs uppercase tracking-wider" style={{ color: '#252823' }}>
               {isEN ? 'Administrator Profile' : 'Thông Tin Hồ Sơ Quản Trị'}
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+              <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                 {isEN ? 'FULL NAME' : 'HỌ VÀ TÊN'}
               </label>
               <input
@@ -128,13 +128,13 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="w-full px-3.5 py-2 border rounded-xl font-semibold focus:outline-none"
-                style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   EMAIL
                 </label>
                 <input
@@ -142,11 +142,11 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full px-3.5 py-2 border rounded-xl font-medium focus:outline-none"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'PHONE NUMBER' : 'SỐ ĐIỆN THOẠI'}
                 </label>
                 <input
@@ -157,7 +157,7 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
                   onKeyDown={(e) => handleNumericKeyDown(e, { allowPlus: true })}
                   onChange={(e) => setPhone(sanitizePhoneNumber(e.target.value, 15))}
                   className="w-full px-3.5 py-2 border rounded-xl font-medium focus:outline-none"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
             </div>
@@ -166,7 +166,7 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
               type="submit"
               disabled={isUpdatingProfile}
               className="px-4 py-2 rounded-xl font-semibold text-xs cursor-pointer transition-all hover:opacity-90"
-              style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+              style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
             >
               {isUpdatingProfile
                 ? (isEN ? 'Updating...' : 'Đang cập nhật...')
@@ -176,12 +176,12 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
 
           {/* Right Form: Change Password */}
           <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
-            <div className="font-bold text-xs uppercase tracking-wider" style={{ color: '#262626' }}>
+            <div className="font-bold text-xs uppercase tracking-wider" style={{ color: '#252823' }}>
               {isEN ? 'Change Login Password' : 'Đổi Mật Khẩu Đăng Nhập'}
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+              <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                 {isEN ? 'CURRENT PASSWORD' : 'MẬT KHẨU HIỆN TẠI'}
               </label>
               <input
@@ -191,13 +191,13 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder={isEN ? 'Enter current password...' : 'Nhập mật khẩu hiện tại...'}
                 className="w-full px-3.5 py-2 border rounded-xl focus:outline-none"
-                style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'NEW PASSWORD' : 'MẬT KHẨU MỚI'}
                 </label>
                 <input
@@ -207,11 +207,11 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder={isEN ? 'At least 6 characters...' : 'Tối thiểu 6 ký tự...'}
                   className="w-full px-3.5 py-2 border rounded-xl focus:outline-none"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'CONFIRM PASSWORD' : 'XÁC NHẬN MẬT KHẨU'}
                 </label>
                 <input
@@ -221,7 +221,7 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder={isEN ? 'Re-enter new password...' : 'Nhập lại mật khẩu mới...'}
                   className="w-full px-3.5 py-2 border rounded-xl focus:outline-none"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
             </div>
@@ -229,8 +229,8 @@ export const SecuritySection = ({ showToast, currentUser = {} }) => {
             <button
               type="submit"
               disabled={isChangingPassword}
-              className="px-4 py-2 rounded-xl border font-semibold text-xs cursor-pointer transition-all hover:bg-[#E9E5DC]"
-              style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+              className="px-4 py-2 rounded-xl border font-semibold text-xs cursor-pointer transition-all hover:bg-[#F2ECE1]"
+              style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
             >
               {isChangingPassword
                 ? (isEN ? 'Updating...' : 'Đang cập nhật...')

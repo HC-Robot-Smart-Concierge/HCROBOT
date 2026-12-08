@@ -268,21 +268,21 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
     return (
       <article
         key={order.id}
-        className="rounded-xl bg-white px-5 py-4 border border-[#BFBFBD] transition-all"
+        className="rounded-xl bg-white px-5 py-4 border border-[#D3BF9C] transition-all"
       >
         {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[11px] font-bold text-[#1A1917] bg-[#F4F3F0] px-2 py-0.5 rounded border border-[#E2DFD9]">
+            <span className="font-mono text-[11px] font-bold text-[#252823] bg-[#FAF6EB] px-2 py-0.5 rounded border border-[#E2D3B9]">
               #{order.id}
             </span>
-            <span className="rounded bg-[#262626] text-white px-2 py-0.5 text-[11px] font-bold">{st("Room")}{' '}{order.room || st("Guest")}
+            <span className="rounded bg-[#9E8055] text-white px-2 py-0.5 text-[11px] font-bold">{st("Room")}{' '}{order.room || st("Guest")}
             </span>
             <span className="text-[11px] text-[#777] font-medium">
               • {formatTimeAgo(order.created_at || order.orderedAt, st('Just now'), language)}
             </span>
             {((order.note || '').includes('Gộp thêm') || order.is_merged) && (
-              <span className="rounded-full bg-stone-100 text-stone-700 border border-stone-300 px-2.5 py-0.5 text-[10px] font-bold">{st("Combined delivery")}</span>
+              <span className="rounded-full bg-stone-100 text-stone-700 border border-[#D3BF9C] px-2.5 py-0.5 text-[10px] font-bold">{st("Combined delivery")}</span>
             )}
           </div>
 
@@ -306,9 +306,9 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
         </div>
 
         {/* Guest Info & Direct Contact */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2 border-t border-[#EFECE6] text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2 border-t border-[#E8DCC6] text-[11px]">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-[#3F3B38] inline-flex items-center gap-1">
+            <span className="font-semibold text-[#3A3D36] inline-flex items-center gap-1">
               <User className="w-3.5 h-3.5 text-[#777]" />
               <span>{order.guestName || order.guest_name || st("Hotel guest")}</span>
             </span>
@@ -317,7 +317,7 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
               <a
                 href={`tel:${order.guestPhone || order.guest_phone}`}
                 onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 bg-stone-100 hover:bg-stone-100 text-stone-700 border border-stone-300 px-2 py-0.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 bg-stone-100 hover:bg-stone-100 text-stone-700 border border-[#D3BF9C] px-2 py-0.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer"
                 title={st("Call the guest")}
               >
                 <Phone className="w-3 h-3 text-stone-700" />
@@ -326,7 +326,7 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
             )}
 
             <span
-              className="inline-flex items-center gap-1 bg-[#FAF9F6] text-[#403D39] border border-[#E2DFD9] px-2 py-0.5 rounded text-[11px] font-mono font-medium"
+              className="inline-flex items-center gap-1 bg-[#FCFAF4] text-[#3A3D36] border border-[#E2D3B9] px-2 py-0.5 rounded text-[11px] font-mono font-medium"
               title={st("Room phone extension")}
             >
               <PhoneCall className="w-3 h-3 text-[#777]" />
@@ -334,7 +334,7 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
             </span>
           </div>
 
-          <span className="text-[10px] text-[#8C8C8C] font-medium">{st("Staff will contact the guest")}</span>
+          <span className="text-[10px] text-[#4E4A42] font-medium">{st("Staff will contact the guest")}</span>
         </div>
 
         {/* Dish List */}
@@ -364,15 +364,15 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
               return groupedItems.map((it, idx) => (
                 <div
                   key={idx}
-                  className="flex items-start justify-between gap-3 p-2.5 rounded-lg border border-[#EFECE6] bg-[#FAF9F6]"
+                  className="flex items-start justify-between gap-3 p-2.5 rounded-lg border border-[#E8DCC6] bg-[#FCFAF4]"
                 >
                   <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                    <span className="w-6 h-6 rounded font-mono text-[11px] font-bold flex items-center justify-center shrink-0 bg-[#EFECE6] text-[#262626]">
+                    <span className="w-6 h-6 rounded font-mono text-[11px] font-bold flex items-center justify-center shrink-0 bg-[#F7F3EA] text-[#252823]">
                       {it.qty}x
                     </span>
 
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-[12px] font-bold text-[#2B2927]">
+                      <h4 className="text-[12px] font-bold text-[#252823]">
                         {it.name}
                       </h4>
                       {it.note && (
@@ -386,8 +386,8 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
             }
 
             return (
-              <div className="p-2.5 rounded-lg bg-[#FAF9F6] border border-[#EFECE6] flex items-center justify-between">
-                <span className="text-[12px] font-semibold text-[#2B2927]">
+              <div className="p-2.5 rounded-lg bg-[#FCFAF4] border border-[#E8DCC6] flex items-center justify-between">
+                <span className="text-[12px] font-semibold text-[#252823]">
                   {order.name || st("Meal and drinks")}
                 </span>
                 <span className="text-[12px] font-bold text-[#555]">
@@ -409,7 +409,7 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
         </div>
 
         {/* Footer Actions */}
-        <div className="mt-4 pt-3 border-t border-[#E9E5DC] flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-4 pt-3 border-t border-[#E2D3B9] flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] text-[#777] flex items-center gap-1">
             <Timer className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -427,14 +427,14 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => handleOpenRejectModal(order)}
-                  className="rounded-lg border border-[#DDD] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#555] hover:bg-[#F7F5F2] cursor-pointer"
+                  className="rounded-lg border border-[#DDD] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#555] hover:bg-[#FAF6EB] cursor-pointer"
                 >
                   {t('reject') || st("Decline")}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleStartCooking(order)}
-                  className="rounded-lg bg-[#262626] px-4 py-1.5 text-[11px] font-bold text-white hover:bg-[#404040] cursor-pointer inline-flex items-center gap-1.5"
+                  className="rounded-lg bg-[#9E8055] px-4 py-1.5 text-[11px] font-bold text-white hover:bg-[#86693F] cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Flame className="w-3.5 h-3.5" />
                   <span>{st("Accept and prepare")}</span>
@@ -446,7 +446,7 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
               <button
                 type="button"
                 onClick={() => handleCompleteOrder(order)}
-                className="rounded-lg bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white hover:bg-stone-800 cursor-pointer inline-flex items-center gap-1.5"
+                className="rounded-lg bg-[#9E8055] px-4 py-1.5 text-[11px] font-bold text-white hover:bg-[#86693F] cursor-pointer inline-flex items-center gap-1.5"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{st("Complete")}</span>
@@ -454,7 +454,7 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
             )}
 
             {isCompleted && (
-              <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300 inline-flex items-center gap-1">
+              <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-[#D3BF9C] inline-flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{st("Completed")}</span>
               </span>

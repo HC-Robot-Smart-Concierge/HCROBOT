@@ -1008,19 +1008,19 @@ export const AdminPhoneCameraTab = () => {
   return (
     <div
       ref={containerRef}
-      className="w-full h-full flex flex-col overflow-hidden text-[#262626] font-sans select-none"
-      style={{ backgroundColor: '#F2EFE9' }}
+      className="w-full h-full flex flex-col overflow-hidden text-[#252823] font-sans select-none"
+      style={{ backgroundColor: '#FAF6EB' }}
     >
       {/* Header Bar - aligned seamlessly with all other Admin tabs */}
       <div
         className="min-h-16 px-5 py-2 border-b flex flex-wrap items-center justify-between gap-3 shrink-0"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {tr('Phân Tích Khuôn Mặt & Biểu Cảm AI', 'AI Face & Emotion Analytics')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {feedSource === 'pi5_tailscale'
               ? tr(
                   `Nhận diện khuôn mặt và cảm xúc thời gian thực từ Camera Pi 5 (${controlIp}:${pi5Port})`,
@@ -1036,7 +1036,7 @@ export const AdminPhoneCameraTab = () => {
         <div className="flex items-center gap-2 flex-wrap">
           <div
             className="flex items-center rounded-lg border p-0.5 text-xs"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
           >
             <button
               type="button"
@@ -1044,8 +1044,8 @@ export const AdminPhoneCameraTab = () => {
               className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-xs"
               style={
                 feedSource === 'pi5_tailscale'
-                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
-                  : { backgroundColor: 'transparent', color: '#525252' }
+                  ? { backgroundColor: '#252823', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#5A544A' }
               }
             >
               Pi 5 Camera
@@ -1056,8 +1056,8 @@ export const AdminPhoneCameraTab = () => {
               className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-xs"
               style={
                 feedSource === 'local_webcam'
-                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
-                  : { backgroundColor: 'transparent', color: '#525252' }
+                  ? { backgroundColor: '#252823', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#5A544A' }
               }
             >
               {tr('Webcam thử nghiệm', 'Webcam Test')}
@@ -1066,9 +1066,9 @@ export const AdminPhoneCameraTab = () => {
 
           <div
             className="flex items-center rounded-lg border p-0.5 text-xs"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
           >
-            <span className="px-2 text-[11px] font-medium" style={{ color: '#8C8C8C' }}>
+            <span className="px-2 text-[11px] font-medium" style={{ color: '#4E4A42' }}>
               {tr('Xoay:', 'Rotate:')}
             </span>
             {[0, 90, 180, 270].map((deg) => (
@@ -1079,8 +1079,8 @@ export const AdminPhoneCameraTab = () => {
                 className="px-2 py-1 rounded font-semibold transition-all cursor-pointer text-[11px]"
                 style={
                   videoRotation === deg
-                    ? { backgroundColor: '#262626', color: '#FFFFFF' }
-                    : { backgroundColor: 'transparent', color: '#525252' }
+                    ? { backgroundColor: '#252823', color: '#FFFFFF' }
+                    : { backgroundColor: 'transparent', color: '#5A544A' }
                 }
                 title={tr(`Xoay khung hình ${deg}°`, `Rotate frame ${deg}°`)}
               >
@@ -1091,7 +1091,7 @@ export const AdminPhoneCameraTab = () => {
 
           <div
             className="flex items-center rounded-lg border p-0.5 text-xs"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
           >
             <button
               type="button"
@@ -1102,8 +1102,8 @@ export const AdminPhoneCameraTab = () => {
               className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-[11px]"
               style={
                 fitMode === 'contain'
-                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
-                  : { backgroundColor: 'transparent', color: '#525252' }
+                  ? { backgroundColor: '#252823', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#5A544A' }
               }
             >
               {tr('Vừa khung', 'Fit')}
@@ -1117,8 +1117,8 @@ export const AdminPhoneCameraTab = () => {
               className="px-2.5 py-1 rounded font-semibold transition-all cursor-pointer text-[11px]"
               style={
                 fitMode === 'cover'
-                  ? { backgroundColor: '#262626', color: '#FFFFFF' }
-                  : { backgroundColor: 'transparent', color: '#525252' }
+                  ? { backgroundColor: '#252823', color: '#FFFFFF' }
+                  : { backgroundColor: 'transparent', color: '#5A544A' }
               }
             >
               {tr('Tràn khung', 'Fill')}
@@ -1131,8 +1131,8 @@ export const AdminPhoneCameraTab = () => {
               if (feedSource === 'pi5_tailscale') connectPi5WebRTC();
               else if (feedSource === 'local_webcam') connectLocalWebcam();
             }}
-            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#E9E5DC]/80"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#F2ECE1]/80"
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
             title={tr('Kết nối lại luồng camera', 'Reconnect stream')}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1141,8 +1141,8 @@ export const AdminPhoneCameraTab = () => {
           <button
             type="button"
             onClick={handleTakeSnapshot}
-            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#E9E5DC]/80"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#F2ECE1]/80"
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
             title={tr('Chụp ảnh khung hình', 'Capture snapshot')}
           >
             <Camera className="w-3.5 h-3.5" />
@@ -1151,8 +1151,8 @@ export const AdminPhoneCameraTab = () => {
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#E9E5DC]/80"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#F2ECE1]/80"
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
             title={isFullscreen ? tr('Thoát toàn màn hình', 'Exit fullscreen') : tr('Toàn màn hình', 'Fullscreen')}
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -1166,7 +1166,7 @@ export const AdminPhoneCameraTab = () => {
           {/* Left Column: Video Viewport + Overlaid Canvas */}
           <div
             className="lg:col-span-6 flex flex-col border rounded-xl overflow-hidden relative bg-white"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
             <div className="flex-1 min-h-[380px] w-full relative flex items-center justify-center bg-stone-950 overflow-hidden p-2">
               <div
@@ -1223,7 +1223,7 @@ export const AdminPhoneCameraTab = () => {
               </div>
 
               {!hasRemoteVideo && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-stone-400 gap-2.5 select-none bg-stone-950/95">
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-stone-500 gap-2.5 select-none bg-stone-950/95">
                   <VideoOff className="w-10 h-10 text-stone-600" />
                   <div>
                     <h3 className="text-sm font-semibold text-stone-200">
@@ -1231,7 +1231,7 @@ export const AdminPhoneCameraTab = () => {
                         ? tr('Đang chờ luồng hình ảnh từ Camera Pi 5...', 'Waiting for Pi 5 camera stream...')
                         : tr('Webcam thử nghiệm đang chờ (640x480)', 'Webcam test standby (640x480)')}
                     </h3>
-                    <p className="text-xs text-stone-400 mt-1">
+                    <p className="text-xs text-stone-500 mt-1">
                       {feedSource === 'pi5_tailscale'
                         ? tr(
                             `Đang kết nối WebRTC tới http://${controlIp}:${pi5Port}`,
@@ -1249,7 +1249,7 @@ export const AdminPhoneCameraTab = () => {
               <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
                 <span
                   className="px-2.5 py-1 rounded text-[10px] font-mono font-semibold border"
-                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: '#D3BF9C', color: '#252823' }}
                 >
                   {resolveFeedBadgeText(feedSource, controlIp)}
                 </span>
@@ -1268,12 +1268,12 @@ export const AdminPhoneCameraTab = () => {
               {hasRemoteVideo && isFaceDetected && (
                 <div
                   className="absolute bottom-3 left-3 border px-3 py-1.5 rounded-lg flex items-center gap-2 pointer-events-none"
-                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: '#BFBFBD' }}
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: '#D3BF9C' }}
                 >
-                  <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                  <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#252823' }}>
                     {activeDisplayEmotion}
                   </span>
-                  <span className="text-[11px] font-mono" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[11px] font-mono" style={{ color: '#4E4A42' }}>
                     {tr('Cười', 'Smile')}: {Math.round(smileScore * 100)}% · {tr('Nhíu mày', 'Frown')}: {Math.round(frownScore * 100)}%
                   </span>
                 </div>
@@ -1282,28 +1282,28 @@ export const AdminPhoneCameraTab = () => {
 
             <div
               className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-t text-[11px] shrink-0"
-              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#525252' }}
+              style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#5A544A' }}
             >
               <div className="flex items-center gap-3 flex-wrap">
                 <span>
                   {tr('Trạng thái:', 'Status:')}{' '}
-                  <strong className="uppercase" style={{ color: '#262626' }}>{connectionStatus}</strong>
+                  <strong className="uppercase" style={{ color: '#252823' }}>{connectionStatus}</strong>
                 </span>
                 <span>
                   AI:{' '}
-                  <strong style={{ color: '#262626' }}>
+                  <strong style={{ color: '#252823' }}>
                     {visionModelReady ? tr('Sẵn sàng', 'Ready') : tr('Đang khởi tạo', 'Initializing')}
                   </strong>
                 </span>
                 <span>
                   {tr('Độ phân giải:', 'Resolution:')}{' '}
-                  <strong className="font-mono" style={{ color: '#262626' }}>
+                  <strong className="font-mono" style={{ color: '#252823' }}>
                     {activeResolution ? `${activeResolution.width}x${activeResolution.height}` : '640x480'}
                   </strong>
                 </span>
                 <span>
                   {tr('Góc xoay:', 'Rotation:')}{' '}
-                  <strong className="font-mono" style={{ color: '#262626' }}>{videoRotation}°</strong>
+                  <strong className="font-mono" style={{ color: '#252823' }}>{videoRotation}°</strong>
                 </span>
               </div>
 
@@ -1316,11 +1316,11 @@ export const AdminPhoneCameraTab = () => {
                     onChange={(e) => setControlIp(e.target.value)}
                     placeholder="100.93.152.7"
                     className="border rounded px-2 py-0.5 text-[11px] font-mono w-28 outline-none"
-                    style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                   />
                 </label>
               ) : (
-                <span className="font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
+                <span className="font-mono text-[11px]" style={{ color: '#4E4A42' }}>
                   640x480 @ 15fps (4:3)
                 </span>
               )}
@@ -1332,10 +1332,10 @@ export const AdminPhoneCameraTab = () => {
             {/* 1. AI Expression Analytics Card */}
             <div
               className="border rounded-xl p-3.5 bg-white flex flex-col gap-3 shrink-0"
-              style={{ borderColor: '#BFBFBD' }}
+              style={{ borderColor: '#D3BF9C' }}
             >
-              <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E9E5DC' }}>
-                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+              <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E0D0B4' }}>
+                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#252823' }}>
                   {tr('Phân Tích Biểu Cảm AI', 'AI Expression Analytics')}
                 </h3>
                 <div className="flex items-center gap-1.5">
@@ -1345,8 +1345,8 @@ export const AdminPhoneCameraTab = () => {
                     className="px-2.5 py-0.5 rounded text-[11px] font-semibold cursor-pointer transition-all border"
                     style={
                       showMeshDiagnostics
-                        ? { backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }
-                        : { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' }
+                        ? { backgroundColor: '#252823', color: '#FFFFFF', borderColor: '#252823' }
+                        : { backgroundColor: '#F2ECE1', color: '#252823', borderColor: '#D3BF9C' }
                     }
                   >
                     {showMeshDiagnostics ? tr('Ẩn chi tiết Mesh', 'Hide Mesh') : tr('Chi tiết Mesh', 'Mesh Details')}
@@ -1357,8 +1357,8 @@ export const AdminPhoneCameraTab = () => {
                     className="px-2.5 py-0.5 rounded text-[11px] font-semibold cursor-pointer transition-all border"
                     style={
                       isAiEmotionActive
-                        ? { backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }
-                        : { backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }
+                        ? { backgroundColor: '#252823', color: '#FFFFFF', borderColor: '#252823' }
+                        : { backgroundColor: '#FFFFFF', color: '#4E4A42', borderColor: '#D3BF9C' }
                     }
                   >
                     {isAiEmotionActive ? 'AI ON' : 'AI OFF'}
@@ -1369,19 +1369,19 @@ export const AdminPhoneCameraTab = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <div
                   className="p-3 rounded-lg border flex items-center justify-between"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                 >
                   <div className="flex flex-col">
-                    <span className="text-[10px] uppercase font-semibold" style={{ color: '#8C8C8C' }}>
+                    <span className="text-[10px] uppercase font-semibold" style={{ color: '#4E4A42' }}>
                       {tr('Biểu cảm hiện tại', 'Current Expression')}
                     </span>
-                    <span className="text-base font-bold uppercase mt-0.5" style={{ color: '#262626' }}>
+                    <span className="text-base font-bold uppercase mt-0.5" style={{ color: '#252823' }}>
                       {activeDisplayEmotion}
                     </span>
                   </div>
                   <span
                     className="text-[10px] px-2 py-0.5 rounded font-semibold border"
-                    style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                   >
                     {overrideEmotion ? tr('Thủ công', 'Override') : tr('Tự động AI', 'Live AI')}
                   </span>
@@ -1390,25 +1390,25 @@ export const AdminPhoneCameraTab = () => {
                 {/* Monochrome Gauges for Smile & Frown */}
                 <div
                   className="p-3 rounded-lg border flex flex-col justify-center gap-2"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                 >
                   <div>
                     <div className="flex justify-between text-[11px] mb-1">
-                      <span className="font-medium" style={{ color: '#525252' }}>
+                      <span className="font-medium" style={{ color: '#5A544A' }}>
                         {tr('Độ tươi cười (Smile)', 'Smile')}
                       </span>
-                      <span className="font-mono font-bold" style={{ color: '#262626' }}>
+                      <span className="font-mono font-bold" style={{ color: '#252823' }}>
                         {Math.round(smileScore * 100)}%
                       </span>
                     </div>
                     <div
                       className="w-full h-1.5 rounded-full overflow-hidden border"
-                      style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+                      style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
                     >
                       <div
                         className="h-full transition-all duration-300"
                         style={{
-                          backgroundColor: '#262626',
+                          backgroundColor: '#252823',
                           width: `${Math.min(100, Math.round(smileScore * 100))}%`,
                         }}
                       />
@@ -1417,21 +1417,21 @@ export const AdminPhoneCameraTab = () => {
 
                   <div>
                     <div className="flex justify-between text-[11px] mb-1">
-                      <span className="font-medium" style={{ color: '#525252' }}>
+                      <span className="font-medium" style={{ color: '#5A544A' }}>
                         {tr('Độ cau mày (Frown)', 'Frown')}
                       </span>
-                      <span className="font-mono font-bold" style={{ color: '#262626' }}>
+                      <span className="font-mono font-bold" style={{ color: '#252823' }}>
                         {Math.round(frownScore * 100)}%
                       </span>
                     </div>
                     <div
                       className="w-full h-1.5 rounded-full overflow-hidden border"
-                      style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+                      style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
                     >
                       <div
                         className="h-full transition-all duration-300"
                         style={{
-                          backgroundColor: '#262626',
+                          backgroundColor: '#252823',
                           width: `${Math.min(100, Math.round(frownScore * 100))}%`,
                         }}
                       />
@@ -1441,8 +1441,8 @@ export const AdminPhoneCameraTab = () => {
               </div>
 
               {/* Test Robot Expression Override Buttons */}
-              <div className="pt-2 border-t space-y-1.5" style={{ borderColor: '#E9E5DC' }}>
-                <span className="text-[10px] block uppercase font-semibold" style={{ color: '#8C8C8C' }}>
+              <div className="pt-2 border-t space-y-1.5" style={{ borderColor: '#E0D0B4' }}>
+                <span className="text-[10px] block uppercase font-semibold" style={{ color: '#4E4A42' }}>
                   {tr('Thử nghiệm biểu cảm mắt Robot:', 'Test / Override Robot Expression:')}
                 </span>
                 <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
@@ -1463,8 +1463,8 @@ export const AdminPhoneCameraTab = () => {
                       className="py-1 rounded text-[10px] font-semibold transition-all cursor-pointer border text-center"
                       style={
                         overrideEmotion === mode.id
-                          ? { backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }
-                          : { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' }
+                          ? { backgroundColor: '#252823', color: '#FFFFFF', borderColor: '#252823' }
+                          : { backgroundColor: '#F2ECE1', color: '#252823', borderColor: '#D3BF9C' }
                       }
                     >
                       {mode.label}
@@ -1477,10 +1477,10 @@ export const AdminPhoneCameraTab = () => {
             {/* 2. Guest Profile & Demographics Card */}
             <div
               className="border rounded-xl p-3.5 bg-white flex flex-col gap-3 shrink-0"
-              style={{ borderColor: '#BFBFBD' }}
+              style={{ borderColor: '#D3BF9C' }}
             >
-              <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E9E5DC' }}>
-                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+              <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E0D0B4' }}>
+                <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#252823' }}>
                   {tr('Hồ Sơ Khách & Nhân Khẩu Học', 'Guest Profile & Demographics')}
                 </h3>
                 <div className="flex items-center gap-1.5">
@@ -1488,15 +1488,15 @@ export const AdminPhoneCameraTab = () => {
                     className="text-[10px] px-2 py-0.5 rounded font-semibold border"
                     style={
                       isFaceDetected
-                        ? { backgroundColor: '#262626', borderColor: '#262626', color: '#F2EFE9' }
-                        : { backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#8C8C8C' }
+                        ? { backgroundColor: '#252823', borderColor: '#252823', color: '#FAF6EB' }
+                        : { backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#4E4A42' }
                     }
                   >
                     {isFaceDetected ? tr('Đang nhận diện', 'Detected') : tr('Chưa có khuôn mặt', 'No Face')}
                   </span>
                   <span
                     className="text-[10px] px-2 py-0.5 rounded font-mono font-semibold border"
-                    style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                   >
                     {tr('Độ tin cậy:', 'Confidence:')} {isFaceDetected ? `${demographicsConfidence}%` : '--'}
                   </span>
@@ -1506,23 +1506,23 @@ export const AdminPhoneCameraTab = () => {
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div
                   className="p-2.5 rounded-lg border flex flex-col justify-between"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                 >
-                  <span className="text-[10px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[10px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                     {tr('Giới tính', 'Gender')}
                   </span>
-                  <span className="text-sm font-bold mt-0.5" style={{ color: '#262626' }}>
+                  <span className="text-sm font-bold mt-0.5" style={{ color: '#252823' }}>
                     {activeGender === 'female' ? tr('Nữ', 'Female') : tr('Nam', 'Male')}
                   </span>
                 </div>
                 <div
                   className="p-2.5 rounded-lg border flex flex-col justify-between"
-                  style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                  style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                 >
-                  <span className="text-[10px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[10px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                     {tr('Nhóm tuổi', 'Age Group')}
                   </span>
-                  <span className="text-sm font-bold mt-0.5" style={{ color: '#262626' }}>
+                  <span className="text-sm font-bold mt-0.5" style={{ color: '#252823' }}>
                     {activeAgeGroup === 'child'
                       ? tr('Trẻ em', 'Child')
                       : activeAgeGroup === 'young_adult'
@@ -1536,7 +1536,7 @@ export const AdminPhoneCameraTab = () => {
 
               {/* Recommended Services */}
               <div className="space-y-2 pt-0.5">
-                <span className="block text-[10px] uppercase font-semibold" style={{ color: '#8C8C8C' }}>
+                <span className="block text-[10px] uppercase font-semibold" style={{ color: '#4E4A42' }}>
                   {tr('Dịch vụ đề xuất theo hồ sơ khách', 'Recommended Hotel Services')}
                 </span>
                 <div className="space-y-2">
@@ -1544,32 +1544,32 @@ export const AdminPhoneCameraTab = () => {
                     <div
                       key={idx}
                       className="p-2.5 rounded-lg border flex flex-col gap-1 text-xs transition-colors"
-                      style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                      style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs leading-tight" style={{ color: '#262626' }}>
+                        <span className="font-bold text-xs leading-tight" style={{ color: '#252823' }}>
                           {rec.name}
                         </span>
                         <span
                           className="text-[10px] px-2 py-0.5 rounded font-semibold border shrink-0"
-                          style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                          style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                         >
                           {rec.tag}
                         </span>
                       </div>
-                      <div className="text-[11px]" style={{ color: '#525252' }}>
+                      <div className="text-[11px]" style={{ color: '#5A544A' }}>
                         {rec.location}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t" style={{ borderColor: '#E9E5DC' }}>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t" style={{ borderColor: '#E0D0B4' }}>
                         <span
                           className="text-[10px] font-mono px-1.5 py-0.5 rounded border"
-                          style={{ backgroundColor: '#FFFFFF', color: '#262626', borderColor: '#BFBFBD' }}
+                          style={{ backgroundColor: '#FFFFFF', color: '#252823', borderColor: '#D3BF9C' }}
                         >
                           Fast-Path: "{rec.fastPathQuery}"
                         </span>
                         <span
                           className="text-[10px] font-mono px-1.5 py-0.5 rounded border"
-                          style={{ backgroundColor: '#FFFFFF', color: '#8C8C8C', borderColor: '#BFBFBD' }}
+                          style={{ backgroundColor: '#FFFFFF', color: '#4E4A42', borderColor: '#D3BF9C' }}
                         >
                           POI: {rec.poiKey.toUpperCase()}
                         </span>
@@ -1584,13 +1584,13 @@ export const AdminPhoneCameraTab = () => {
             {showMeshDiagnostics && (
               <div
                 className="border rounded-xl p-3.5 bg-white flex flex-col gap-2.5 shrink-0"
-                style={{ borderColor: '#BFBFBD' }}
+                style={{ borderColor: '#D3BF9C' }}
               >
-                <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E9E5DC' }}>
-                  <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#262626' }}>
+                <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#E0D0B4' }}>
+                  <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: '#252823' }}>
                     {tr('Chỉ Số Chi Tiết Khuôn Mặt (Blendshapes)', 'Facial Mesh & Blendshapes')}
                   </h3>
-                  <span className="text-[10px] font-mono font-semibold" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[10px] font-mono font-semibold" style={{ color: '#4E4A42' }}>
                     6 PTS
                   </span>
                 </div>
@@ -1598,66 +1598,66 @@ export const AdminPhoneCameraTab = () => {
                 <div className="space-y-2 text-xs">
                   <div
                     className="p-2.5 rounded-lg border space-y-1.5"
-                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                    style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                   >
-                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#262626' }}>
+                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#252823' }}>
                       <span>{tr('Khóe miệng cười (Trái / Phải)', 'Mouth Corners (Smile L/R)')}</span>
                       <span className="font-mono">
                         {Math.round(blendshapeMetrics.smileLeft * 100)}% | {Math.round(blendshapeMetrics.smileRight * 100)}%
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#E9E5DC' }}>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#F2ECE1' }}>
                       <div
                         className="h-full transition-all duration-200"
-                        style={{ backgroundColor: '#262626', width: `${Math.round(blendshapeMetrics.smileLeft * 50)}%` }}
+                        style={{ backgroundColor: '#252823', width: `${Math.round(blendshapeMetrics.smileLeft * 50)}%` }}
                       />
                       <div
                         className="h-full transition-all duration-200"
-                        style={{ backgroundColor: '#525252', width: `${Math.round(blendshapeMetrics.smileRight * 50)}%` }}
+                        style={{ backgroundColor: '#5A544A', width: `${Math.round(blendshapeMetrics.smileRight * 50)}%` }}
                       />
                     </div>
                   </div>
 
                   <div
                     className="p-2.5 rounded-lg border space-y-1.5"
-                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                    style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                   >
-                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#262626' }}>
+                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#252823' }}>
                       <span>{tr('Hạ chân mày (Trái / Phải)', 'Brow Depression (L/R)')}</span>
                       <span className="font-mono">
                         {Math.round(blendshapeMetrics.browDownLeft * 100)}% | {Math.round(blendshapeMetrics.browDownRight * 100)}%
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#E9E5DC' }}>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#F2ECE1' }}>
                       <div
                         className="h-full transition-all duration-200"
-                        style={{ backgroundColor: '#262626', width: `${Math.round(blendshapeMetrics.browDownLeft * 50)}%` }}
+                        style={{ backgroundColor: '#252823', width: `${Math.round(blendshapeMetrics.browDownLeft * 50)}%` }}
                       />
                       <div
                         className="h-full transition-all duration-200"
-                        style={{ backgroundColor: '#525252', width: `${Math.round(blendshapeMetrics.browDownRight * 50)}%` }}
+                        style={{ backgroundColor: '#5A544A', width: `${Math.round(blendshapeMetrics.browDownRight * 50)}%` }}
                       />
                     </div>
                   </div>
 
                   <div
                     className="p-2.5 rounded-lg border space-y-1.5"
-                    style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                    style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                   >
-                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#262626' }}>
+                    <div className="text-[11px] font-semibold flex items-center justify-between" style={{ color: '#252823' }}>
                       <span>{tr('Trễ khóe miệng (Trái / Phải)', 'Mouth Frown (L/R)')}</span>
                       <span className="font-mono">
                         {Math.round(blendshapeMetrics.mouthFrownLeft * 100)}% | {Math.round(blendshapeMetrics.mouthFrownRight * 100)}%
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#E9E5DC' }}>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden flex gap-0.5" style={{ backgroundColor: '#F2ECE1' }}>
                       <div
                         className="h-full transition-all duration-200"
-                        style={{ backgroundColor: '#262626', width: `${Math.round(blendshapeMetrics.mouthFrownLeft * 50)}%` }}
+                        style={{ backgroundColor: '#252823', width: `${Math.round(blendshapeMetrics.mouthFrownLeft * 50)}%` }}
                       />
                       <div
                         className="h-full transition-all duration-200"
-                        style={{ backgroundColor: '#525252', width: `${Math.round(blendshapeMetrics.mouthFrownRight * 50)}%` }}
+                        style={{ backgroundColor: '#5A544A', width: `${Math.round(blendshapeMetrics.mouthFrownRight * 50)}%` }}
                       />
                     </div>
                   </div>
@@ -1665,23 +1665,23 @@ export const AdminPhoneCameraTab = () => {
                   <div className="grid grid-cols-2 gap-2 text-[11px]">
                     <div
                       className="p-2 rounded-lg border flex flex-col justify-between"
-                      style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                      style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                     >
-                      <span className="font-semibold" style={{ color: '#8C8C8C' }}>
+                      <span className="font-semibold" style={{ color: '#4E4A42' }}>
                         {tr('Độ nheo mắt', 'Eye Squint')}
                       </span>
-                      <span className="text-xs font-mono font-bold mt-0.5" style={{ color: '#262626' }}>
+                      <span className="text-xs font-mono font-bold mt-0.5" style={{ color: '#252823' }}>
                         {Math.round(blendshapeMetrics.eyeSquint * 100)}%
                       </span>
                     </div>
                     <div
                       className="p-2 rounded-lg border flex flex-col justify-between"
-                      style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD' }}
+                      style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}
                     >
-                      <span className="font-semibold" style={{ color: '#8C8C8C' }}>
+                      <span className="font-semibold" style={{ color: '#4E4A42' }}>
                         {tr('Độ mở hàm', 'Jaw Open')}
                       </span>
-                      <span className="text-xs font-mono font-bold mt-0.5" style={{ color: '#262626' }}>
+                      <span className="text-xs font-mono font-bold mt-0.5" style={{ color: '#252823' }}>
                         {Math.round(blendshapeMetrics.jawOpen * 100)}%
                       </span>
                     </div>
@@ -1698,17 +1698,17 @@ export const AdminPhoneCameraTab = () => {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div
             className="border rounded-2xl p-5 max-w-xl w-full flex flex-col gap-3 shadow-2xl bg-white"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E9E5DC' }}>
-              <span className="text-xs font-bold uppercase" style={{ color: '#262626' }}>
+            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E0D0B4' }}>
+              <span className="text-xs font-bold uppercase" style={{ color: '#252823' }}>
                 {tr('Ảnh chụp khung hình', 'Captured Snapshot')}
               </span>
               <button
                 type="button"
                 onClick={() => setSnapshotUrl(null)}
                 className="text-xs font-semibold cursor-pointer transition-colors"
-                style={{ color: '#8C8C8C' }}
+                style={{ color: '#4E4A42' }}
               >
                 {tr('Đóng', 'Close')}
               </button>
@@ -1717,14 +1717,14 @@ export const AdminPhoneCameraTab = () => {
               src={snapshotUrl}
               alt="Snapshot"
               className="rounded-xl w-full object-contain max-h-[400px] border"
-              style={{ borderColor: '#BFBFBD' }}
+              style={{ borderColor: '#D3BF9C' }}
             />
-            <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: '#E0D0B4' }}>
               <a
                 href={snapshotUrl}
                 download={`kiosk-snapshot-${Date.now()}.jpg`}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all"
-                style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
               >
                 {tr('Tải ảnh về', 'Download')}
               </a>

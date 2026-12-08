@@ -279,7 +279,7 @@ export const RoomPinModal = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150 select-none overscroll-contain">
       <div
-        className={`relative w-full max-w-[340px] sm:max-w-sm max-h-[92vh] overflow-y-auto p-5 sm:p-6 rounded-3xl bg-white border border-[#E3DFD5] shadow-2xl text-stone-900 transition-all ${
+        className={`relative w-full max-w-[340px] sm:max-w-sm max-h-[92vh] overflow-y-auto p-5 sm:p-6 rounded-3xl bg-white border border-[#E0D0B4] shadow-2xl text-stone-900 transition-all ${
           isShaking ? 'animate-shake' : ''
         } ${isSuccess ? 'border-emerald-500/60' : ''}`}
       >
@@ -308,7 +308,7 @@ export const RoomPinModal = ({
                 {t('Chào mừng', 'Welcome')} {successInfo?.guest_name || t('quý khách', 'guest')}! {t('Đã xác nhận phòng', 'Verified room')} {successInfo?.room_number || selectedRoom}.
               </p>
             </div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 border border-stone-200 text-[11px] font-semibold text-stone-700">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 border border-[#E0D0B4] text-[11px] font-semibold text-stone-700">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
               <span>{t('Đang gửi yêu cầu...', 'Sending request...')}</span>
             </div>
@@ -316,7 +316,7 @@ export const RoomPinModal = ({
         ) : isForgotPinView ? (
           /* 2. FALLBACK: QUÊN MÃ PIN PHÒNG -> HƯỚNG DẪN RA LỄ TÂN */
           <div className="space-y-4 py-2 text-center">
-            <div className="w-12 h-12 rounded-2xl mx-auto bg-stone-100 border border-stone-200 text-stone-700 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl mx-auto bg-stone-100 border border-[#E0D0B4] text-stone-700 flex items-center justify-center">
               <ShieldCheck className="w-6 h-6" />
             </div>
 
@@ -338,7 +338,7 @@ export const RoomPinModal = ({
                   }
                   onClose();
                 }}
-                className="w-full py-2.5 px-4 rounded-2xl bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 px-4 rounded-2xl bg-[#9E8055] hover:bg-[#86693F] text-white font-bold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <span>{t('Chỉ đường đến Quầy Lễ Tân', 'Directions to Reception')}</span>
               </button>
@@ -365,7 +365,7 @@ export const RoomPinModal = ({
             </div>
 
             {/* Tab chuyển tầng 3 và tầng 4 */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-stone-100 border border-stone-200 rounded-xl">
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-stone-100 border border-[#E0D0B4] rounded-xl">
               <button
                 type="button"
                 onClick={() => setRoomFloorTab('3')}
@@ -410,8 +410,8 @@ export const RoomPinModal = ({
                     }}
                     className={`py-2 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:scale-95 ${
                       isSelected
-                        ? 'bg-[#1A1917] text-white shadow-sm'
-                        : 'bg-stone-50 hover:bg-stone-100 text-stone-900 border border-stone-200/80'
+                        ? 'bg-[#9E8055] text-white shadow-sm'
+                        : 'bg-stone-50 hover:bg-stone-100 text-stone-900 border border-[#E0D0B4]/80'
                     }`}
                   >
                     {rNum}
@@ -430,7 +430,7 @@ export const RoomPinModal = ({
               </h3>
 
               {/* Thanh hiển thị phòng đang chọn kèm nút đổi phòng */}
-              <div className="mt-2 w-full flex items-center justify-between px-3 py-1.5 rounded-2xl bg-stone-50 border border-stone-200">
+              <div className="mt-2 w-full flex items-center justify-between px-3 py-1.5 rounded-2xl bg-stone-50 border border-[#E0D0B4]">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   <span className="text-xs font-bold text-stone-900">
@@ -482,7 +482,7 @@ export const RoomPinModal = ({
                     className={`w-3.5 h-3.5 rounded-full transition-all duration-150 ${
                       isFilled
                         ? 'bg-stone-900 ring-2 ring-stone-900/20 scale-105'
-                        : 'bg-stone-200 border border-stone-300'
+                        : 'bg-stone-200 border border-[#D3BF9C]'
                     }`}
                   />
                 );
@@ -497,7 +497,7 @@ export const RoomPinModal = ({
                   type="button"
                   onClick={() => handleKeyPress(String(num))}
                   disabled={isLoading || isSuccess || lockoutRemaining > 0}
-                  className="h-11 rounded-2xl bg-stone-50 hover:bg-stone-100 active:bg-stone-200 border border-stone-200/90 text-lg font-bold text-stone-900 shadow-2xs active:scale-95 transition-all flex items-center justify-center select-none cursor-pointer"
+                  className="h-11 rounded-2xl bg-stone-50 hover:bg-stone-100 active:bg-stone-200 border border-[#E0D0B4]/90 text-lg font-bold text-stone-900 shadow-2xs active:scale-95 transition-all flex items-center justify-center select-none cursor-pointer"
                 >
                   {num}
                 </button>
@@ -507,7 +507,7 @@ export const RoomPinModal = ({
                 type="button"
                 onClick={handleClear}
                 disabled={isLoading || isSuccess || pin.length === 0 || lockoutRemaining > 0}
-                className="h-11 rounded-2xl bg-stone-100/70 hover:bg-stone-100 border border-stone-200/50 text-[11px] font-bold text-stone-500 hover:text-stone-800 uppercase tracking-wider active:scale-95 transition-all flex items-center justify-center select-none disabled:opacity-30 cursor-pointer"
+                className="h-11 rounded-2xl bg-stone-100/70 hover:bg-stone-100 border border-[#E0D0B4]/50 text-[11px] font-bold text-stone-500 hover:text-stone-800 uppercase tracking-wider active:scale-95 transition-all flex items-center justify-center select-none disabled:opacity-30 cursor-pointer"
               >
                 {t('Xóa', 'Clear')}
               </button>
@@ -516,7 +516,7 @@ export const RoomPinModal = ({
                 type="button"
                 onClick={() => handleKeyPress('0')}
                 disabled={isLoading || isSuccess || lockoutRemaining > 0}
-                className="h-11 rounded-2xl bg-stone-50 hover:bg-stone-100 active:bg-stone-200 border border-stone-200/90 text-lg font-bold text-stone-900 shadow-2xs active:scale-95 transition-all flex items-center justify-center select-none cursor-pointer"
+                className="h-11 rounded-2xl bg-stone-50 hover:bg-stone-100 active:bg-stone-200 border border-[#E0D0B4]/90 text-lg font-bold text-stone-900 shadow-2xs active:scale-95 transition-all flex items-center justify-center select-none cursor-pointer"
               >
                 0
               </button>
@@ -525,7 +525,7 @@ export const RoomPinModal = ({
                 type="button"
                 onClick={handleDelete}
                 disabled={isLoading || isSuccess || pin.length === 0 || lockoutRemaining > 0}
-                className="h-11 rounded-2xl bg-stone-100/70 hover:bg-stone-100 border border-stone-200/50 text-stone-600 hover:text-stone-900 active:scale-95 transition-all flex items-center justify-center select-none disabled:opacity-30 cursor-pointer"
+                className="h-11 rounded-2xl bg-stone-100/70 hover:bg-stone-100 border border-[#E0D0B4]/50 text-stone-600 hover:text-stone-900 active:scale-95 transition-all flex items-center justify-center select-none disabled:opacity-30 cursor-pointer"
                 title={t('Xóa lùi', 'Backspace')}
               >
                 <Delete className="w-4 h-4" />

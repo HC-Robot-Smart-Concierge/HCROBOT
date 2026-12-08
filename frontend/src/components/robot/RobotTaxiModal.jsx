@@ -379,12 +379,12 @@ export const RobotTaxiModal = ({
         role="dialog"
         aria-modal="true"
         aria-label={headerTitle}
-        className="w-full max-w-xl max-h-[calc(100dvh-1.5rem)] overflow-hidden rounded-3xl border border-[#E3DFD5] bg-[#FAF8F5] text-[#1A1917] shadow-2xl flex flex-col"
+        className="w-full max-w-xl max-h-[calc(100dvh-1.5rem)] overflow-hidden rounded-3xl border border-[#E0D0B4] bg-[#FCFAF4] text-[#252823] shadow-2xl flex flex-col"
       >
         {/* Header đồng bộ chuẩn Kiosk Light Theme với các bảng yêu cầu dịch vụ khác */}
-        <header className="px-4 sm:px-5 py-3.5 bg-white border-b border-[#E3DFD5] flex items-center justify-between gap-3 shrink-0">
+        <header className="px-4 sm:px-5 py-3.5 bg-white border-b border-[#E0D0B4] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-800 flex items-center justify-center shrink-0">
               <Car className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -399,7 +399,7 @@ export const RobotTaxiModal = ({
 
           <div className="flex items-center gap-2 shrink-0">
             {activeRoomNumber && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5F2EB] border border-[#E3DFD5] text-[11px] font-bold text-stone-800 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF6EB] border border-[#E0D0B4] text-[11px] font-bold text-stone-800 whitespace-nowrap">
                 <Building className="w-3 h-3 text-stone-500 shrink-0" />
                 <span>{t('Phòng', 'Room')} {activeRoomNumber}</span>
               </span>
@@ -435,9 +435,9 @@ export const RobotTaxiModal = ({
                   setMode('self_booking');
                   say(getTaxiSelfBookingAnnouncement(isEn));
                 }}
-                className="p-4 rounded-2xl bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all text-left cursor-pointer active:scale-[0.99] group flex flex-col justify-between gap-3"
+                className="p-4 rounded-2xl bg-white hover:bg-stone-50 border border-[#E0D0B4] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all text-left cursor-pointer active:scale-[0.99] group flex flex-col justify-between gap-3"
               >
-                <div className="w-10 h-10 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 group-hover:bg-[#1A1917] group-hover:text-white flex items-center justify-center transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-800 group-hover:bg-[#9E8055] group-hover:text-white flex items-center justify-center transition-colors">
                   <Phone className="w-4 h-4" />
                 </div>
                 <div>
@@ -453,9 +453,9 @@ export const RobotTaxiModal = ({
               <button
                 type="button"
                 onClick={() => beginAssistance()}
-                className="p-4 rounded-2xl bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all text-left cursor-pointer active:scale-[0.99] group flex flex-col justify-between gap-3"
+                className="p-4 rounded-2xl bg-white hover:bg-stone-50 border border-[#E0D0B4] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all text-left cursor-pointer active:scale-[0.99] group flex flex-col justify-between gap-3"
               >
-                <div className="w-10 h-10 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-800 group-hover:bg-[#1A1917] group-hover:text-white flex items-center justify-center transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-800 group-hover:bg-[#9E8055] group-hover:text-white flex items-center justify-center transition-colors">
                   <UserCheck className="w-4 h-4" />
                 </div>
                 <div>
@@ -481,15 +481,15 @@ export const RobotTaxiModal = ({
                     <a
                       key={partner.id}
                       href={`tel:${partner.hotline.replace(/\s+/g, '')}`}
-                      className="rounded-2xl p-3.5 bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-2 group"
+                      className="rounded-2xl p-3.5 bg-white hover:bg-stone-50 border border-[#E0D0B4] hover:border-stone-400 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-2 group"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <div className="w-8 h-8 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 group-hover:bg-[#1A1917] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                          <div className="w-8 h-8 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 group-hover:bg-[#9E8055] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
                             <Phone className="w-3.5 h-3.5" />
                           </div>
                           {partner.shortCode && (
-                            <span className="px-2 py-0.5 rounded-md bg-[#F5F2EB] border border-[#E3DFD5] text-[10px] font-mono font-bold text-stone-700">
+                            <span className="px-2 py-0.5 rounded-md bg-[#FAF6EB] border border-[#E0D0B4] text-[10px] font-mono font-bold text-stone-700">
                               {t('Tổng đài', 'Short dial')} {partner.shortCode}
                             </span>
                           )}
@@ -504,11 +504,11 @@ export const RobotTaxiModal = ({
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                      <div className="pt-2 border-t border-[#E8DCC6] flex items-center justify-between gap-2">
                         <span className="text-xs sm:text-sm font-mono font-black text-stone-900 tracking-tight">
                           {partner.hotline}
                         </span>
-                        <span className="h-7 px-2.5 rounded-lg bg-[#1A1917] group-hover:bg-stone-800 text-white text-[10px] font-bold inline-flex items-center justify-center shrink-0">
+                        <span className="h-7 px-2.5 rounded-lg bg-[#9E8055] group-hover:bg-[#86693F] text-white text-[10px] font-bold inline-flex items-center justify-center shrink-0">
                           {t('Gọi ngay', 'Call')}
                         </span>
                       </div>
@@ -531,7 +531,7 @@ export const RobotTaxiModal = ({
               {voiceGuidance && (
                 <div
                   aria-live="polite"
-                  className="p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs"
+                  className="p-3 rounded-2xl bg-white border border-[#E0D0B4] shadow-2xs"
                 >
                   <p className="text-xs sm:text-[13px] font-medium text-stone-800 leading-relaxed">
                     {isSubmitting ? t('Đang gửi yêu cầu...', 'Sending your request...') : voiceGuidance}
@@ -557,7 +557,7 @@ export const RobotTaxiModal = ({
                             setStage('confirm');
                             say(askConfirm(next));
                           }}
-                          className="rounded-xl border border-[#E3DFD5] bg-white hover:bg-stone-100 hover:border-stone-400 px-3 py-2.5 text-xs font-bold text-stone-900 shadow-2xs transition-all cursor-pointer active:scale-95"
+                          className="rounded-xl border border-[#E0D0B4] bg-white hover:bg-stone-100 hover:border-stone-400 px-3 py-2.5 text-xs font-bold text-stone-900 shadow-2xs transition-all cursor-pointer active:scale-95"
                         >
                           {taxiVehicleLabel(vType, isEn)}
                         </button>
@@ -566,7 +566,7 @@ export const RobotTaxiModal = ({
                   </div>
 
                   {/* Nhập tay số khách hoặc loại xe (dự phòng khi ồn) */}
-                  <div className="p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs">
+                  <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4] shadow-2xs">
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
                       {t('Hoặc nhập số khách bằng bàn phím', 'Or type passenger count with keyboard')}
                     </label>
@@ -585,12 +585,12 @@ export const RobotTaxiModal = ({
                         maxLength={200}
                         disabled={isSubmitting}
                         placeholder={t('Ví dụ: 5 người hoặc xe 7 chỗ', 'e.g. 5 passengers or 7-seater')}
-                        className="min-w-0 flex-1 rounded-xl px-3 py-2 bg-[#FAF8F5] border border-[#E3DFD5] focus:border-stone-500 outline-none text-xs text-stone-900 placeholder:text-stone-400"
+                        className="min-w-0 flex-1 rounded-xl px-3 py-2 bg-[#FCFAF4] border border-[#E0D0B4] focus:border-stone-500 outline-none text-xs text-stone-900 placeholder:text-stone-500"
                       />
                       <button
                         type="submit"
                         disabled={!typedRequirements.trim() || isSubmitting}
-                        className="px-3.5 py-2 rounded-xl bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold disabled:bg-stone-300 disabled:text-stone-500 transition-colors cursor-pointer shrink-0"
+                        className="px-3.5 py-2 rounded-xl bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold disabled:bg-stone-300 disabled:text-stone-500 transition-colors cursor-pointer shrink-0"
                       >
                         {t('Tiếp tục', 'Continue')}
                       </button>
@@ -602,10 +602,10 @@ export const RobotTaxiModal = ({
               {stage === 'confirm' && (
                 <div className="space-y-3">
                   {/* Tóm tắt nhu cầu đặt xe */}
-                  <div className="p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs flex flex-wrap items-center justify-between gap-2">
+                  <div className="p-3 rounded-2xl bg-white border border-[#E0D0B4] shadow-2xs flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       {requirements.partySize && (
-                        <span className="px-2.5 py-1 rounded-xl bg-[#F5F2EB] border border-[#E3DFD5] text-xs font-bold text-stone-900 inline-flex items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-xl bg-[#FAF6EB] border border-[#E0D0B4] text-xs font-bold text-stone-900 inline-flex items-center gap-1.5">
                           <Users className="w-3.5 h-3.5 text-stone-600" />
                           <span>
                             {requirements.partySize}{' '}
@@ -614,13 +614,13 @@ export const RobotTaxiModal = ({
                         </span>
                       )}
                       {requirements.vehicleType && (
-                        <span className="px-2.5 py-1 rounded-xl bg-[#F5F2EB] border border-[#E3DFD5] text-xs font-bold text-stone-900 inline-flex items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-xl bg-[#FAF6EB] border border-[#E0D0B4] text-xs font-bold text-stone-900 inline-flex items-center gap-1.5">
                           <Car className="w-3.5 h-3.5 text-stone-600" />
                           <span>{taxiVehicleLabel(requirements.vehicleType, isEn)}</span>
                         </span>
                       )}
                       {!requirements.partySize && !requirements.vehicleType && (
-                        <span className="px-2.5 py-1 rounded-xl bg-[#F5F2EB] border border-[#E3DFD5] text-xs font-semibold text-stone-700">
+                        <span className="px-2.5 py-1 rounded-xl bg-[#FAF6EB] border border-[#E0D0B4] text-xs font-semibold text-stone-700">
                           {t('Nhân viên tư vấn loại xe phù hợp', 'Staff will advise a suitable car')}
                         </span>
                       )}
@@ -634,7 +634,7 @@ export const RobotTaxiModal = ({
                         setStage('requirements');
                         say(askRequirements());
                       }}
-                      className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 cursor-pointer active:scale-95 transition-colors shrink-0"
+                      className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-[#D3BF9C] cursor-pointer active:scale-95 transition-colors shrink-0"
                     >
                       {t('Đổi số khách / xe', 'Change')}
                     </button>
@@ -652,7 +652,7 @@ export const RobotTaxiModal = ({
                       disabled={isSubmitting}
                       onChange={(e) => setTypedNote(e.target.value)}
                       placeholder={t('Ví dụ: Có 2 vali lớn, cần xe lúc 7 giờ sáng...', 'e.g. 2 large suitcases, needed at 7:00 AM...')}
-                      className="w-full rounded-2xl p-3 bg-white border border-[#E3DFD5] focus:border-stone-500 outline-none text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 shadow-2xs"
+                      className="w-full rounded-2xl p-3 bg-white border border-[#E0D0B4] focus:border-stone-500 outline-none text-xs sm:text-sm text-stone-900 placeholder:text-stone-500 shadow-2xs"
                     />
                   </div>
                 </div>
@@ -670,7 +670,7 @@ export const RobotTaxiModal = ({
           {/* 3. XÁC NHẬN GỬI THÀNH CÔNG */}
           {mode === 'concierge_confirmed' && confirmedTicket && (
             <div className="py-3 px-2 text-center space-y-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-900 flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-900 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div className="space-y-1">
@@ -684,7 +684,7 @@ export const RobotTaxiModal = ({
                   )}
                 </p>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#E3DFD5] text-xs font-mono font-bold text-stone-900 shadow-2xs">
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#E0D0B4] text-xs font-mono font-bold text-stone-900 shadow-2xs">
                 <span className="text-stone-500 font-sans font-semibold">{t('Mã phiếu:', 'Ticket:')}</span>
                 <span>{confirmedTicket.ticket_code || confirmedTicket.id}</span>
               </div>
@@ -692,7 +692,7 @@ export const RobotTaxiModal = ({
                 <button
                   type="button"
                   onClick={() => onClose?.()}
-                  className="px-6 py-2.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold shadow-sm cursor-pointer active:scale-95 transition-all"
+                  className="px-6 py-2.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold shadow-sm cursor-pointer active:scale-95 transition-all"
                 >
                   {t('Hoàn tất', 'Done')} ({countdown}s)
                 </button>
@@ -703,14 +703,14 @@ export const RobotTaxiModal = ({
 
         {/* Footer cho Self-Booking */}
         {mode === 'self_booking' && (
-          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E3DFD5] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E0D0B4] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <span className="text-[11px] text-stone-500">
               {getTaxiSelfBookingNotice(isEn)}
             </span>
             <button
               type="button"
               onClick={() => onClose?.('self_booking_manual')}
-              className="px-4 py-2 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shrink-0"
+              className="px-4 py-2 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold cursor-pointer active:scale-95 transition-all shrink-0"
             >
               {t('Đóng', 'Close')} ({countdown}s)
             </button>
@@ -719,12 +719,12 @@ export const RobotTaxiModal = ({
 
         {/* Footer cho Nhờ Nhân Viên Đặt Xe */}
         {mode === 'concierge_booking' && stage === 'confirm' && (
-          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E3DFD5] flex items-center justify-end gap-2 shrink-0">
+          <footer className="px-4 sm:px-5 py-3 bg-white border-t border-[#E0D0B4] flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => void submitRequest(requirements, typedNote)}
-              className="flex items-center gap-1.5 rounded-2xl px-5 py-2.5 bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold shadow-md disabled:bg-stone-300 cursor-pointer active:scale-95 transition-all shrink-0"
+              className="flex items-center gap-1.5 rounded-2xl px-5 py-2.5 bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold shadow-md disabled:bg-stone-300 cursor-pointer active:scale-95 transition-all shrink-0"
             >
               {isSubmitting ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />

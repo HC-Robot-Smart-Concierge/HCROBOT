@@ -618,10 +618,10 @@ export const RobotRoomServiceScreen = ({
   };
 
   return (
-    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#F5F2EB] text-[#1A1917] select-none flex overflow-hidden font-sans z-30 overscroll-none touch-none">
+    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#FAF6EB] text-[#252823] select-none flex overflow-hidden font-sans z-30 overscroll-none touch-none">
       {/* SIDEBAR DANH MỤC DỊCH VỤ */}
-      <aside className="w-[calc(10rem+env(safe-area-inset-left,0px))] sm:w-[calc(11.5rem+env(safe-area-inset-left,0px))] shrink-0 bg-[#EFECE4] border-r border-[#E3DFD5] flex flex-col h-full select-none overscroll-contain touch-none pl-[max(0.75rem,env(safe-area-inset-left,0px))]">
-        <div className="h-11 sm:h-12 shrink-0 px-2 sm:px-3 border-b border-[#E3DFD5] flex items-center bg-white/40 touch-none">
+      <aside className="w-[calc(10rem+env(safe-area-inset-left,0px))] sm:w-[calc(11.5rem+env(safe-area-inset-left,0px))] shrink-0 bg-[#F7F3EA] border-r border-[#E0D0B4] flex flex-col h-full select-none overscroll-contain touch-none pl-[max(0.75rem,env(safe-area-inset-left,0px))]">
+        <div className="h-11 sm:h-12 shrink-0 px-2 sm:px-3 border-b border-[#E0D0B4] flex items-center bg-white/40 touch-none">
           <span className="text-[10px] sm:text-[11px] font-black uppercase text-stone-700 tracking-wider truncate">
             {isEn ? 'Room Services' : 'Dịch Vụ Phòng'}
           </span>
@@ -643,7 +643,7 @@ export const RobotRoomServiceScreen = ({
                 onClick={() => handleCategoryClick(cat.id)}
                 className={`w-full px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl text-left text-[11px] font-bold flex items-center gap-2 transition-all cursor-pointer active:scale-95 ${
                   isActive
-                    ? 'bg-[#1A1917] text-white shadow-sm'
+                    ? 'bg-[#9E8055] text-white shadow-sm'
                     : 'text-stone-700 hover:bg-white/70 hover:text-stone-900'
                 }`}
               >
@@ -656,9 +656,9 @@ export const RobotRoomServiceScreen = ({
       </aside>
 
       {/* KHU VỰC CHÍNH: HEADER + DANH SÁCH DỊCH VỤ NẰM NGANG THEO DANH MỤC + FOOTER */}
-      <div className="flex-1 min-w-0 flex flex-col h-full bg-[#F5F2EB] overscroll-none touch-none">
+      <div className="flex-1 min-w-0 flex flex-col h-full bg-[#FAF6EB] overscroll-none touch-none">
         {/* Header trên */}
-        <header className="h-11 sm:h-12 shrink-0 border-b border-[#E3DFD5] px-3 sm:px-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] flex items-center justify-between gap-2 bg-white/80 backdrop-blur-md touch-none">
+        <header className="h-11 sm:h-12 shrink-0 border-b border-[#E0D0B4] px-3 sm:px-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] flex items-center justify-between gap-2 bg-white/80 backdrop-blur-md touch-none">
           <div className="min-w-0 flex-1 flex items-center">
             <h1 className="text-xs sm:text-sm font-black text-stone-900 tracking-tight truncate">
               {isEn ? 'In-Room Amenities & Services' : 'Tiện Ích & Dịch Vụ Phục Vụ Tại Phòng'}
@@ -674,19 +674,19 @@ export const RobotRoomServiceScreen = ({
                 setIsPinModalSelectingRoom(true);
                 setIsPinModalOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 text-[11px] font-bold text-stone-800 shadow-sm transition-all cursor-pointer active:scale-95 group shrink-0 whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-stone-50 border border-[#E0D0B4] hover:border-stone-400 text-[11px] font-bold text-stone-800 shadow-sm transition-all cursor-pointer active:scale-95 group shrink-0 whitespace-nowrap"
               title={isEn ? 'Tap to select or change your room' : 'Bấm để chọn hoặc đổi số phòng'}
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${targetRoom ? 'bg-emerald-500' : 'bg-stone-400'}`} />
               <span>{targetRoom ? (isEn ? `Room ${targetRoom}` : `Phòng ${targetRoom}`) : (isEn ? 'Select Room' : 'Chọn số phòng')}</span>
-              <Edit3 className="w-3 h-3 text-stone-400 group-hover:text-stone-700 transition-colors ml-0.5 shrink-0" />
+              <Edit3 className="w-3 h-3 text-stone-500 group-hover:text-stone-700 transition-colors ml-0.5 shrink-0" />
             </button>
 
             {/* 2. Nút Quay lại màn hình Robot (giống màn hình chọn món ăn) */}
             <button
               type="button"
               onClick={onClose}
-              className="h-8 px-3.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm shrink-0 whitespace-nowrap"
+              className="h-8 px-3.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm shrink-0 whitespace-nowrap"
               title={isEn ? 'Back to Robot' : 'Quay lại giao diện Robot'}
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
@@ -730,7 +730,7 @@ export const RobotRoomServiceScreen = ({
                       return (
                         <div
                           key={item.id}
-                          className="bg-white rounded-2xl sm:rounded-3xl border border-[#E3DFD5] p-3 sm:p-3.5 shadow-xs hover:shadow-md transition-all flex items-center gap-3.5 sm:gap-4 group hover:border-stone-400 min-h-[116px] sm:min-h-[124px]"
+                          className="bg-white rounded-2xl sm:rounded-3xl border border-[#E0D0B4] p-3 sm:p-3.5 shadow-xs hover:shadow-md transition-all flex items-center gap-3.5 sm:gap-4 group hover:border-stone-400 min-h-[116px] sm:min-h-[124px]"
                         >
                           {/* Ảnh dịch vụ bên trái */}
                           <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-2xl overflow-hidden bg-stone-100 shadow-xs">
@@ -755,7 +755,7 @@ export const RobotRoomServiceScreen = ({
                             <p className="text-xs sm:text-[13px] text-stone-600 line-clamp-2 mt-1 leading-relaxed">
                               {localizedItem.description}
                             </p>
-                            <div className="mt-1.5 flex items-center gap-3 text-[10px] sm:text-[11px] text-stone-400 font-medium">
+                            <div className="mt-1.5 flex items-center gap-3 text-[10px] sm:text-[11px] text-stone-500 font-medium">
                               <span className="truncate">{isEn ? 'Unit:' : 'Quy cách:'} {localizedItem.unit}</span>
                               {item.prep_time ? (
                                 <span className="flex items-center gap-1 shrink-0 text-stone-500">
@@ -767,7 +767,7 @@ export const RobotRoomServiceScreen = ({
                           </div>
 
                           {/* Cột giá tiền & Thao tác bên phải */}
-                          <div className="flex flex-col items-end justify-between self-stretch py-1 shrink-0 pl-3 sm:pl-4 border-l border-stone-100 min-w-[105px] sm:min-w-[120px]">
+                          <div className="flex flex-col items-end justify-between self-stretch py-1 shrink-0 pl-3 sm:pl-4 border-l border-[#E8DCC6] min-w-[105px] sm:min-w-[120px]">
                             <span
                               className={`text-sm sm:text-base font-black whitespace-nowrap ${
                                 item.price === 0 ? 'text-emerald-700' : 'text-stone-900'
@@ -780,13 +780,13 @@ export const RobotRoomServiceScreen = ({
                               <button
                                 type="button"
                                 onClick={() => handleAddToCart(item)}
-                                className="h-8 sm:h-8.5 px-3.5 sm:px-4 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                                className="h-8 sm:h-8.5 px-3.5 sm:px-4 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                                 title={isEn ? 'Add to request list' : 'Thêm vào danh sách yêu cầu'}
                               >
                                 {isEn ? '+ Request' : '+ Yêu cầu'}
                               </button>
                             ) : (
-                              <div className="flex items-center gap-1 bg-stone-100 rounded-full p-1 border border-stone-200">
+                              <div className="flex items-center gap-1 bg-stone-100 rounded-full p-1 border border-[#E0D0B4]">
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveFromCart(item.id)}
@@ -801,7 +801,7 @@ export const RobotRoomServiceScreen = ({
                                 <button
                                   type="button"
                                   onClick={() => handleAddToCart(item)}
-                                  className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
+                                  className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white font-bold text-sm flex items-center justify-center shadow-xs cursor-pointer active:scale-95"
                                   title={isEn ? 'Increase quantity' : 'Thêm 1 dịch vụ'}
                                 >
                                   +
@@ -820,7 +820,7 @@ export const RobotRoomServiceScreen = ({
         </main>
 
         {/* HÀNG CUỐI: TỔNG CỘNG & NÚT XEM LẠI YÊU CẦU */}
-        <footer className="h-11 sm:h-12 shrink-0 bg-white border-t border-[#E3DFD5] px-4 sm:px-6 pr-[max(1rem,env(safe-area-inset-right,0px))] flex items-center justify-between gap-2 shadow-lg z-10 touch-none pb-[env(safe-area-inset-bottom,0px)]">
+        <footer className="h-11 sm:h-12 shrink-0 bg-white border-t border-[#E0D0B4] px-4 sm:px-6 pr-[max(1rem,env(safe-area-inset-right,0px))] flex items-center justify-between gap-2 shadow-lg z-10 touch-none pb-[env(safe-area-inset-bottom,0px)]">
           <div className="flex items-baseline gap-2 min-w-0">
             <span className="text-[10px] sm:text-xs font-bold text-stone-500 uppercase tracking-wider shrink-0">
               {isEn ? 'Total:' : 'Tổng cộng:'}
@@ -837,8 +837,8 @@ export const RobotRoomServiceScreen = ({
               disabled={totalItemsCount === 0}
               className={`h-8 sm:h-9 px-3.5 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
                 totalItemsCount > 0
-                  ? 'bg-[#1A1917] hover:bg-stone-800 text-white shadow-stone-950/20'
-                  : 'bg-stone-200 text-stone-400 cursor-not-allowed'
+                  ? 'bg-[#9E8055] hover:bg-[#86693F] text-white shadow-stone-950/20'
+                  : 'bg-stone-200 text-stone-500 cursor-not-allowed'
               }`}
             >
               <ConciergeBell className="w-3.5 h-3.5 shrink-0" />
@@ -862,11 +862,11 @@ export const RobotRoomServiceScreen = ({
           onClick={() => setIsReviewModalOpen(false)}
         >
           <div
-            className="w-full max-w-[380px] sm:max-w-md h-full max-h-[100dvh] bg-[#FAF8F5] border-l border-[#E3DFD5] text-[#1A1917] shadow-2xl flex flex-col justify-between animate-in slide-in-from-right duration-200 overscroll-contain touch-none"
+            className="w-full max-w-[380px] sm:max-w-md h-full max-h-[100dvh] bg-[#FCFAF4] border-l border-[#E0D0B4] text-[#252823] shadow-2xl flex flex-col justify-between animate-in slide-in-from-right duration-200 overscroll-contain touch-none"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Drawer */}
-            <div className="h-12 sm:h-14 shrink-0 px-4 sm:px-5 pr-[max(1rem,env(safe-area-inset-right,0px))] border-b border-[#E3DFD5] bg-white flex items-center justify-between gap-2 touch-none">
+            <div className="h-12 sm:h-14 shrink-0 px-4 sm:px-5 pr-[max(1rem,env(safe-area-inset-right,0px))] border-b border-[#E0D0B4] bg-white flex items-center justify-between gap-2 touch-none">
               <div className="flex items-center gap-2 min-w-0">
                 <ConciergeBell className="w-4 h-4 text-stone-700 shrink-0" />
                 <h3 className="text-sm sm:text-base font-extrabold text-stone-900 truncate">
@@ -886,7 +886,7 @@ export const RobotRoomServiceScreen = ({
             {/* Danh sách dịch vụ bên trong drawer (chỉ cuộn vùng này) */}
             <div className="room-service-drawer-scrollable flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] space-y-2.5 custom-scrollbar overscroll-contain touch-pan-y">
               {/* Vị trí phục vụ - Chọn số phòng nhận dịch vụ */}
-              <div className="flex justify-between items-center gap-2 text-xs p-2.5 sm:p-3 bg-white rounded-2xl border border-[#E3DFD5] shadow-2xs">
+              <div className="flex justify-between items-center gap-2 text-xs p-2.5 sm:p-3 bg-white rounded-2xl border border-[#E0D0B4] shadow-2xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className={`w-2 h-2 rounded-full shrink-0 ${targetRoom ? 'bg-emerald-500' : 'bg-stone-400'}`} />
                   <span className="text-stone-600 font-medium truncate">{isEn ? 'Deliver to room:' : 'Phục vụ tới phòng:'}</span>
@@ -898,7 +898,7 @@ export const RobotRoomServiceScreen = ({
                     setIsPinModalSelectingRoom(true);
                     setIsPinModalOpen(true);
                   }}
-                  className="font-bold text-stone-900 hover:text-stone-700 flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-200 shadow-2xs cursor-pointer transition-colors active:scale-95 shrink-0 whitespace-nowrap"
+                  className="font-bold text-stone-900 hover:text-stone-700 flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-stone-50 hover:bg-stone-100 border border-[#E0D0B4] shadow-2xs cursor-pointer transition-colors active:scale-95 shrink-0 whitespace-nowrap"
                   title={isEn ? 'Tap to select or change room' : 'Bấm để chọn hoặc đổi số phòng'}
                 >
                   <span>{targetRoom ? (isEn ? `Room ${targetRoom}` : `Phòng ${targetRoom}`) : (isEn ? 'Not selected' : 'Chưa chọn phòng')}</span>
@@ -907,7 +907,7 @@ export const RobotRoomServiceScreen = ({
               </div>
 
               {Object.values(cart).length === 0 ? (
-                <div className="h-32 flex items-center justify-center text-xs text-stone-400 bg-white rounded-2xl border border-[#E3DFD5]">
+                <div className="h-32 flex items-center justify-center text-xs text-stone-500 bg-white rounded-2xl border border-[#E0D0B4]">
                   {isEn ? 'No services selected yet.' : 'Chưa có dịch vụ nào được chọn.'}
                 </div>
               ) : (
@@ -917,7 +917,7 @@ export const RobotRoomServiceScreen = ({
                     return (
                       <div
                         key={item.id}
-                        className="p-3 rounded-2xl bg-white border border-[#E3DFD5] flex items-center justify-between gap-2.5 text-xs shadow-2xs"
+                        className="p-3 rounded-2xl bg-white border border-[#E0D0B4] flex items-center justify-between gap-2.5 text-xs shadow-2xs"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="font-bold text-stone-900 truncate">{localizedCartItem.name}</p>
@@ -927,7 +927,7 @@ export const RobotRoomServiceScreen = ({
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-stone-200 shrink-0">
+                        <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1 border border-[#E0D0B4] shrink-0">
                           <button
                             type="button"
                             onClick={() => handleRemoveFromCart(item.id)}
@@ -942,7 +942,7 @@ export const RobotRoomServiceScreen = ({
                           <button
                             type="button"
                             onClick={() => handleAddToCart(item)}
-                            className="w-6 h-6 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
+                            className="w-6 h-6 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white font-bold text-xs flex items-center justify-center cursor-pointer shadow-xs"
                             title={isEn ? 'Increase quantity' : 'Tăng số lượng'}
                           >
                             +
@@ -956,8 +956,8 @@ export const RobotRoomServiceScreen = ({
             </div>
 
             {/* Footer Drawer: Thông báo thanh toán & Nút Xác Nhận */}
-            <div className="shrink-0 p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] border-t border-[#E3DFD5] bg-white space-y-2.5 touch-none">
-              <div className="p-2.5 sm:p-3 rounded-2xl bg-[#EFECE4]/60 border border-[#E3DFD5] text-[11px] text-stone-700 space-y-0.5">
+            <div className="shrink-0 p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] border-t border-[#E0D0B4] bg-white space-y-2.5 touch-none">
+              <div className="p-2.5 sm:p-3 rounded-2xl bg-[#F7F3EA]/60 border border-[#E0D0B4] text-[11px] text-stone-700 space-y-0.5">
                 <div className="flex justify-between font-extrabold text-xs text-stone-900 gap-2">
                   <span>{isEn ? 'Estimated charge:' : 'Tổng chi phí phát sinh:'}</span>
                   <span className="shrink-0">{formatCurrency(totalPrice)}</span>
@@ -987,7 +987,7 @@ export const RobotRoomServiceScreen = ({
                   type="button"
                   disabled={totalItemsCount === 0 || isSubmitting}
                   onClick={handleConfirmSubmit}
-                  className="flex-1 py-2.5 px-3 rounded-2xl bg-[#1A1917] hover:bg-stone-800 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="flex-1 py-2.5 px-3 rounded-2xl bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   {isSubmitting ? (
                     <span>{isEn ? 'Sending...' : 'Đang gửi...'}</span>
@@ -1079,7 +1079,7 @@ export const RobotRoomServiceScreen = ({
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="bg-white border border-[#E3DFD5] text-stone-900 rounded-3xl p-5 sm:p-6 max-w-sm w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain touch-pan-y shadow-2xl text-center space-y-4 custom-scrollbar">
+          <div className="bg-white border border-[#E0D0B4] text-stone-900 rounded-3xl p-5 sm:p-6 max-w-sm w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain touch-pan-y shadow-2xl text-center space-y-4 custom-scrollbar">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" />
             </div>
@@ -1087,7 +1087,7 @@ export const RobotRoomServiceScreen = ({
             <div>
               {successData.isMerged ? (
                 <>
-                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[11px] font-bold mb-1.5">
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#F7F3EA] text-stone-700 border border-[#E0D0B4] text-[11px] font-bold mb-1.5">
                     {isEn ? 'Merged Into Open Request' : 'Đã Tự Động Gộp Vào Yêu Cầu Hiện Tại'}
                   </span>
                   <h3 className="text-base font-extrabold text-stone-900">
@@ -1134,7 +1134,7 @@ export const RobotRoomServiceScreen = ({
               )}
             </div>
 
-            <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#E3DFD5] text-xs flex flex-col gap-1 text-left">
+            <div className="p-3.5 bg-[#FCFAF4] rounded-2xl border border-[#E0D0B4] text-xs flex flex-col gap-1 text-left">
               <div className="flex justify-between font-bold">
                 <span className="text-stone-500">{isEn ? 'Room folio charge:' : 'Ghi vào hóa đơn phòng:'}</span>
                 <span className="text-stone-900">{formatCurrency(successData.totalAmount)}</span>
@@ -1160,7 +1160,7 @@ export const RobotRoomServiceScreen = ({
                   setSuccessData(null);
                   onClose();
                 }}
-                className="flex-1 py-2.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold transition-all cursor-pointer"
               >
                 {isEn ? 'Back to Robot' : 'Về Robot'}
               </button>

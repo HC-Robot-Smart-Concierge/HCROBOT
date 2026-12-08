@@ -68,9 +68,9 @@ const statusBadge = (status, isEn) => {
     return { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: isEn ? 'Completed' : 'Đã hoàn tất' };
   }
   if (s === 'in progress' || s === 'assigned') {
-    return { cls: 'bg-stone-100 text-stone-800 border-stone-300', label: isEn ? 'On the way' : 'Đang xử lý' };
+    return { cls: 'bg-stone-100 text-stone-800 border-[#D3BF9C]', label: isEn ? 'On the way' : 'Đang xử lý' };
   }
-  return { cls: 'bg-[#F5F2EB] text-stone-600 border-[#E3DFD5]', label: isEn ? 'Pending' : 'Chờ tiếp nhận' };
+  return { cls: 'bg-[#FAF6EB] text-stone-600 border-[#E0D0B4]', label: isEn ? 'Pending' : 'Chờ tiếp nhận' };
 };
 
 export const RobotBellmanMenuScreen = ({
@@ -251,10 +251,10 @@ export const RobotBellmanMenuScreen = ({
   const roomText = targetRoom ? `${isEn ? 'Room' : 'Phòng'} ${targetRoom}` : isEn ? 'Select Room' : 'Chọn số phòng';
 
   return (
-    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#F5F2EB] text-[#1A1917] select-none flex overflow-hidden font-sans z-50 overscroll-none touch-none">
+    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] bg-[#FAF6EB] text-[#252823] select-none flex overflow-hidden font-sans z-50 overscroll-none touch-none">
       {/* 1. LEFT SIDEBAR: NHÓM DỊCH VỤ & THOÁT VỀ ROBOT */}
-      <aside className="w-[calc(10rem+env(safe-area-inset-left,0px))] sm:w-[calc(11.5rem+env(safe-area-inset-left,0px))] shrink-0 bg-[#EFECE4] border-r border-[#E3DFD5] flex flex-col h-full pl-[max(0.75rem,env(safe-area-inset-left,0px))]">
-        <div className="h-12 sm:h-14 px-3 border-b border-[#E3DFD5] flex items-center shrink-0">
+      <aside className="w-[calc(10rem+env(safe-area-inset-left,0px))] sm:w-[calc(11.5rem+env(safe-area-inset-left,0px))] shrink-0 bg-[#F7F3EA] border-r border-[#E0D0B4] flex flex-col h-full pl-[max(0.75rem,env(safe-area-inset-left,0px))]">
+        <div className="h-12 sm:h-14 px-3 border-b border-[#E0D0B4] flex items-center shrink-0">
           <h2 className="text-xs sm:text-sm font-black text-stone-900 truncate">{isEn ? 'Luggage' : 'Hành Lý'}</h2>
         </div>
 
@@ -268,7 +268,7 @@ export const RobotBellmanMenuScreen = ({
                 type="button"
                 onClick={() => setActiveGroup(group.id)}
                 aria-pressed={isActive}
-                className={`w-full p-2.5 rounded-xl text-left flex items-center gap-2.5 transition-all cursor-pointer ${isActive ? 'bg-[#1A1917] text-white shadow-xs font-bold' : 'hover:bg-[#E5E1D8] text-stone-700 font-medium'
+                className={`w-full p-2.5 rounded-xl text-left flex items-center gap-2.5 transition-all cursor-pointer ${isActive ? 'bg-[#9E8055] text-white shadow-xs font-bold' : 'hover:bg-[#F2ECE1] text-stone-700 font-medium'
                   }`}
               >
                 <GroupIcon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-stone-500'}`} />
@@ -280,8 +280,8 @@ export const RobotBellmanMenuScreen = ({
       </aside>
 
       {/* 2. MAIN AREA: HEADER + LƯỚI DỊCH VỤ */}
-      <main className="flex-1 flex flex-col h-full min-w-0 bg-[#F5F2EB]">
-        <header className="h-12 sm:h-14 px-3 sm:px-5 pr-[max(0.75rem,env(safe-area-inset-right,0px))] border-b border-[#E3DFD5] flex items-center justify-between shrink-0 gap-2">
+      <main className="flex-1 flex flex-col h-full min-w-0 bg-[#FAF6EB]">
+        <header className="h-12 sm:h-14 px-3 sm:px-5 pr-[max(0.75rem,env(safe-area-inset-right,0px))] border-b border-[#E0D0B4] flex items-center justify-between shrink-0 gap-2">
           <h1 className="text-xs sm:text-sm font-black text-stone-900 truncate min-w-0">
             {isEn ? 'Luggage & Bell Services' : 'Hỗ Trợ Hành Lý & Chuyển Phòng'}
           </h1>
@@ -290,18 +290,18 @@ export const RobotBellmanMenuScreen = ({
             <button
               type="button"
               onClick={() => setIsRoomPickerOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-stone-50 border border-[#E3DFD5] hover:border-stone-400 text-[11px] font-bold text-stone-800 shadow-sm transition-all cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-stone-50 border border-[#E0D0B4] hover:border-stone-400 text-[11px] font-bold text-stone-800 shadow-sm transition-all cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
               title={isEn ? 'Tap to select or change your room' : 'Chạm để chọn hoặc đổi số phòng'}
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${targetRoom ? 'bg-emerald-500' : 'bg-stone-400'}`} />
               <span>{roomText}</span>
-              <Edit3 className="w-3 h-3 text-stone-400 shrink-0" />
+              <Edit3 className="w-3 h-3 text-stone-500 shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={onClose}
-              className="h-8 px-3.5 rounded-full bg-[#1A1917] hover:bg-stone-800 text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm shrink-0 whitespace-nowrap"
+              className="h-8 px-3.5 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm shrink-0 whitespace-nowrap"
               title={isEn ? 'Back to Robot' : 'Quay lại giao diện Robot'}
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
@@ -324,10 +324,10 @@ export const RobotBellmanMenuScreen = ({
                 <div
                   key={service.key}
                   onClick={() => handleSelect(service)}
-                  className="bg-white rounded-2xl border border-[#E3DFD5] hover:border-stone-400 shadow-2xs hover:shadow-md p-3 sm:p-3.5 flex flex-col justify-between transition-all group cursor-pointer active:scale-[0.99] min-h-[140px]"
+                  className="bg-white rounded-2xl border border-[#E0D0B4] hover:border-stone-400 shadow-2xs hover:shadow-md p-3 sm:p-3.5 flex flex-col justify-between transition-all group cursor-pointer active:scale-[0.99] min-h-[140px]"
                 >
                   <div>
-                    <div className="w-8 h-8 rounded-xl bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center group-hover:bg-[#1A1917] group-hover:text-white transition-colors">
+                    <div className="w-8 h-8 rounded-xl bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center group-hover:bg-[#9E8055] group-hover:text-white transition-colors">
                       <ServiceIcon className="w-4 h-4" />
                     </div>
                     <h3 className="text-xs sm:text-[13px] font-bold text-stone-900 mt-2 line-clamp-1">
@@ -337,14 +337,14 @@ export const RobotBellmanMenuScreen = ({
                       {isEn ? service.descEn : service.descVi}
                     </p>
                   </div>
-                  <div className="mt-3 pt-2 border-t border-stone-100 flex justify-end">
+                  <div className="mt-3 pt-2 border-t border-[#E8DCC6] flex justify-end">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleSelect(service);
                       }}
-                      className="h-7 px-3 rounded-lg bg-[#1A1917] hover:bg-stone-800 text-white text-[11px] font-bold cursor-pointer transition-all active:scale-95"
+                      className="h-7 px-3 rounded-lg bg-[#9E8055] hover:bg-[#86693F] text-white text-[11px] font-bold cursor-pointer transition-all active:scale-95"
                     >
                       {isEn ? 'Request' : 'Yêu cầu'}
                     </button>
@@ -363,11 +363,11 @@ export const RobotBellmanMenuScreen = ({
           onClick={() => setSelected(null)}
         >
           <div
-            className="w-full max-w-[380px] sm:max-w-md h-full max-h-[100dvh] bg-[#FAF8F5] border-l border-[#E3DFD5] text-[#1A1917] shadow-2xl flex flex-col justify-between animate-in slide-in-from-right duration-200 overscroll-contain touch-none"
+            className="w-full max-w-[380px] sm:max-w-md h-full max-h-[100dvh] bg-[#FCFAF4] border-l border-[#E0D0B4] text-[#252823] shadow-2xl flex flex-col justify-between animate-in slide-in-from-right duration-200 overscroll-contain touch-none"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Drawer */}
-            <div className="h-12 sm:h-14 shrink-0 px-4 sm:px-5 pr-[max(1rem,env(safe-area-inset-right,0px))] border-b border-[#E3DFD5] bg-white flex items-center justify-between gap-2 touch-none">
+            <div className="h-12 sm:h-14 shrink-0 px-4 sm:px-5 pr-[max(1rem,env(safe-area-inset-right,0px))] border-b border-[#E0D0B4] bg-white flex items-center justify-between gap-2 touch-none">
               <h3 className="text-xs sm:text-sm font-bold text-stone-900 truncate">
                 {isEn ? selected.nameEn : selected.nameVi}
               </h3>
@@ -384,7 +384,7 @@ export const RobotBellmanMenuScreen = ({
             {/* Thân Drawer cuộn bên trong */}
             <div className="bellman-drawer-scrollable flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] space-y-3 custom-scrollbar overscroll-contain touch-pan-y">
 
-              <div className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-2xl bg-white border border-[#E3DFD5] shadow-2xs">
+              <div className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-2xl bg-white border border-[#E0D0B4] shadow-2xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <Building className="w-4 h-4 text-stone-500 shrink-0" />
                   <span className="text-xs font-semibold text-stone-700 shrink-0">{isEn ? 'Room:' : 'Phòng:'}</span>
@@ -395,7 +395,7 @@ export const RobotBellmanMenuScreen = ({
                 <button
                   type="button"
                   onClick={() => setIsRoomPickerOpen(true)}
-                  className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 cursor-pointer active:scale-95 flex items-center gap-1 shrink-0 whitespace-nowrap"
+                  className="text-xs font-bold text-stone-800 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-[#D3BF9C] cursor-pointer active:scale-95 flex items-center gap-1 shrink-0 whitespace-nowrap"
                 >
                   <span>{targetRoom ? (isEn ? 'Change' : 'Đổi phòng') : isEn ? 'Select' : 'Chọn phòng'}</span>
                   <Edit3 className="w-3 h-3 text-stone-500 shrink-0" />
@@ -414,8 +414,8 @@ export const RobotBellmanMenuScreen = ({
                       onClick={() => setBagCount(count)}
                       aria-pressed={bagCount === count}
                       className={`py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${bagCount === count
-                        ? 'bg-[#1A1917] text-white border-[#1A1917]'
-                        : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                        ? 'bg-[#9E8055] text-white border-[#9E8055]'
+                        : 'bg-white text-stone-700 border-[#E0D0B4] hover:bg-stone-100'
                         }`}
                     >
                       {count}
@@ -436,8 +436,8 @@ export const RobotBellmanMenuScreen = ({
                       onClick={() => setTimePref(option.id)}
                       aria-pressed={timePref === option.id}
                       className={`py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${timePref === option.id
-                        ? 'bg-[#1A1917] text-white border-[#1A1917]'
-                        : 'bg-white text-stone-700 border-[#E3DFD5] hover:bg-stone-100'
+                        ? 'bg-[#9E8055] text-white border-[#9E8055]'
+                        : 'bg-white text-stone-700 border-[#E0D0B4] hover:bg-stone-100'
                         }`}
                     >
                       {isEn ? option.en : option.vi}
@@ -455,7 +455,7 @@ export const RobotBellmanMenuScreen = ({
             </div>
 
             {/* Footer Drawer */}
-            <div className="shrink-0 p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] border-t border-[#E3DFD5] bg-white flex items-center gap-2 touch-none">
+            <div className="shrink-0 p-3 sm:p-4 pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] border-t border-[#E0D0B4] bg-white flex items-center gap-2 touch-none">
               <button
                 type="button"
                 onClick={() => setSelected(null)}
@@ -467,7 +467,7 @@ export const RobotBellmanMenuScreen = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleConfirmSubmit}
-                className="flex-1 py-2.5 px-3 rounded-2xl bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md disabled:bg-stone-300 transition-all active:scale-95 whitespace-nowrap"
+                className="flex-1 py-2.5 px-3 rounded-2xl bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md disabled:bg-stone-300 transition-all active:scale-95 whitespace-nowrap"
               >
                 {isSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Send className="w-3.5 h-3.5 shrink-0" />}
                 <span>{isEn ? 'Send Request' : 'Gửi yêu cầu'}</span>
@@ -484,12 +484,12 @@ export const RobotBellmanMenuScreen = ({
           onClick={() => setIsStatusModalOpen(false)}
         >
           <div
-            className="w-full max-w-sm sm:max-w-md max-h-[calc(100dvh-1.5rem)] bg-white border border-[#E3DFD5] text-stone-900 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3"
+            className="w-full max-w-sm sm:max-w-md max-h-[calc(100dvh-1.5rem)] bg-white border border-[#E0D0B4] text-stone-900 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E3DFD5] pb-2.5">
+            <div className="flex items-center justify-between border-b border-[#E0D0B4] pb-2.5">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#EFECE4] border border-[#E3DFD5] text-stone-700 flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-[#F7F3EA] border border-[#E0D0B4] text-stone-700 flex items-center justify-center shrink-0">
                   <Clock className="w-3.5 h-3.5" />
                 </div>
                 <h3 className="text-xs sm:text-sm font-bold text-stone-900">
@@ -524,12 +524,12 @@ export const RobotBellmanMenuScreen = ({
             <div className="min-h-0 overflow-y-auto space-y-2 custom-scrollbar pr-1">
               {isLoadingStatus ? (
                 <div className="p-8 text-center text-xs text-stone-500">
-                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-stone-400" />
+                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-stone-500" />
                   <p>{isEn ? 'Checking with the Bell team...' : 'Đang kiểm tra với bộ phận Hành lý...'}</p>
                 </div>
               ) : !statusData?.requests?.length ? (
-                <div className="p-8 text-center text-xs text-stone-500 bg-[#FAF8F5] rounded-2xl border border-[#E3DFD5]">
-                  <Luggage className="w-6 h-6 text-stone-400 mx-auto mb-2" />
+                <div className="p-8 text-center text-xs text-stone-500 bg-[#FCFAF4] rounded-2xl border border-[#E0D0B4]">
+                  <Luggage className="w-6 h-6 text-stone-500 mx-auto mb-2" />
                   <p className="font-semibold text-stone-700">
                     {isEn ? `No luggage requests for Room ${targetRoom}` : `Phòng ${targetRoom} chưa có yêu cầu hỗ trợ hành lý nào`}
                   </p>
@@ -538,7 +538,7 @@ export const RobotBellmanMenuScreen = ({
                 statusData.requests.map((req) => {
                   const badge = statusBadge(req.status, isEn);
                   return (
-                    <article key={req.id || req.ticket_code} className="p-3 rounded-2xl border border-[#E3DFD5] bg-[#FAF8F5] space-y-1">
+                    <article key={req.id || req.ticket_code} className="p-3 rounded-2xl border border-[#E0D0B4] bg-[#FCFAF4] space-y-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <span className="text-[10px] font-mono font-bold text-stone-500">#{req.ticket_code}</span>
@@ -566,7 +566,7 @@ export const RobotBellmanMenuScreen = ({
             <button
               type="button"
               onClick={() => setIsStatusModalOpen(false)}
-              className="w-full py-2.5 rounded-xl bg-[#1A1917] hover:bg-stone-800 text-white text-xs font-bold cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold cursor-pointer"
             >
               {isEn ? 'Back to Menu' : 'Quay lại danh mục'}
             </button>
@@ -598,7 +598,7 @@ export const RobotBellmanMenuScreen = ({
       {/* 6. THÔNG BÁO GỬI THÀNH CÔNG / ĐÃ CÓ YÊU CẦU */}
       {successTicket && (
         <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xs w-full p-5 text-center border border-[#E3DFD5] shadow-2xl space-y-3">
+          <div className="bg-white rounded-3xl max-w-xs w-full p-5 text-center border border-[#E0D0B4] shadow-2xl space-y-3">
             <div className="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" />
             </div>
@@ -624,7 +624,7 @@ export const RobotBellmanMenuScreen = ({
                   setSuccessTicket(null);
                   handleOpenStatusModal();
                 }}
-                className="flex-1 py-2 rounded-xl bg-[#1A1917] hover:bg-stone-800 text-white font-bold text-xs cursor-pointer"
+                className="flex-1 py-2 rounded-xl bg-[#9E8055] hover:bg-[#86693F] text-white font-bold text-xs cursor-pointer"
               >
                 {isEn ? 'View status' : 'Xem tiến độ'}
               </button>

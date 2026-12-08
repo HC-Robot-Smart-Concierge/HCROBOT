@@ -30,12 +30,12 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
   };
 
   return (
-    <div className="w-full h-full min-h-screen bg-[#DDD6C6] flex flex-col justify-between font-sans select-none overflow-y-auto custom-scrollbar px-4 md:px-6 mobile-safe-header pt-10 pb-6 text-[#1A1917]">
+    <div className="w-full h-full min-h-screen bg-[#F7F3EA] flex flex-col justify-between font-sans select-none overflow-y-auto custom-scrollbar px-4 md:px-6 mobile-safe-header pt-10 pb-6 text-[#252823]">
       {/* Top Header */}
       <div className="max-w-md w-full mx-auto flex items-center justify-between py-2">
         <button
           onClick={onBackToHome}
-          className="px-3.5 py-1.5 rounded-full bg-[#F5F2EB] hover:bg-[#EAE4D7] border border-[#CFC8B7] text-xs font-bold text-[#1A1917] transition-all cursor-pointer shadow-xs"
+          className="px-3.5 py-1.5 rounded-full bg-[#FAF6EB] hover:bg-[#F2ECE1] border border-[#C4AB82] text-xs font-bold text-[#252823] transition-all cursor-pointer shadow-xs"
         >
           ← Trang Chủ
         </button>
@@ -47,10 +47,10 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
 
       {/* Main Login Card Container */}
       <div className="max-w-md w-full mx-auto my-auto py-4">
-        <div className="bg-[#F5F2EB] rounded-3xl border border-[#CFC8B7] shadow-xl p-5 md:p-8 space-y-5">
+        <div className="bg-white rounded-3xl border border-[#C4AB82] shadow-xl p-5 md:p-8 space-y-5">
           {/* Brand Header */}
           <div className="text-center space-y-1.5">
-            <h2 className="text-xl font-black text-[#1A1917] tracking-tight">
+            <h2 className="text-xl font-black text-[#252823] tracking-tight">
               Đăng Nhập Hệ Thống
             </h2>
             <p className="text-xs text-stone-600 font-medium">
@@ -77,7 +77,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
-                className="w-full px-4 py-2.5 rounded-2xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
+                className="w-full px-4 py-2.5 rounded-2xl bg-[#FCFAF4] border border-[#E0D0B4] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
               />
             </div>
 
@@ -92,12 +92,12 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full pl-4 pr-11 py-2.5 rounded-2xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
+                  className="w-full pl-4 pr-11 py-2.5 rounded-2xl bg-[#FCFAF4] border border-[#E0D0B4] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer transition-colors"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-700 p-1 cursor-pointer transition-colors"
                   title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                 >
                   {showPassword ? (
@@ -112,7 +112,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3 rounded-2xl bg-[#18181B] hover:bg-black text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-60 mt-2"
+              className="w-full py-3 rounded-2xl bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-60 mt-2"
             >
               {isLoading ? 'Đang xác thực...' : 'Đăng Nhập Hệ Thống'}
             </button>

@@ -107,7 +107,7 @@ import { simulatorGoalViolation, isSimulatorRouteClear, planSimulatorRoute, buil
 // Kich thuoc ViewBox co so (om sat map 490x315 voi le 3px de anh map to toi da)
 const BASE_VB_WIDTH = LOBBY_SVG_WIDTH + 6;
 const BASE_VB_HEIGHT = LOBBY_SVG_HEIGHT + 6;
-const MAP_SAVE_BUTTON = 'shrink-0 whitespace-nowrap rounded-lg border border-[#262626] bg-[#262626] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#383838] disabled:cursor-not-allowed disabled:border-stone-200 disabled:bg-stone-100 disabled:text-stone-500';
+const MAP_SAVE_BUTTON = 'shrink-0 whitespace-nowrap rounded-lg border border-[#9E8055] bg-[#9E8055] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#86693F] disabled:cursor-not-allowed disabled:border-[#E0D0B4] disabled:bg-stone-100 disabled:text-stone-500';
 
 export const WorkflowSimulatorStudio = ({
   workflows = [],
@@ -1797,11 +1797,11 @@ export const WorkflowSimulatorStudio = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden select-none" style={{ backgroundColor: '#F2EFE9' }}>
+    <div className="flex flex-col h-full w-full overflow-hidden select-none" style={{ backgroundColor: '#FAF6EB' }}>
       {/* THANH DIEU KHIEN CHINH - Gọn gàng, phân nhóm trực quan chuẩn UX */}
       <div
         className="relative z-20 min-h-14 px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"
-        style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+        style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
       >
         {/* NHOM 1: CHON KICH BAN VA QUAN LY LOP BAN DO */}
         <div className="flex items-center gap-2 min-w-0">
@@ -1814,10 +1814,10 @@ export const WorkflowSimulatorStudio = ({
                 setIsMapMenuOpen(false);
               }}
               className={`h-8 px-3 rounded-lg border text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer ${isWorkflowMenuOpen
-                  ? 'bg-[#262626] text-white border-[#262626]'
-                  : 'text-[#262626] hover:bg-[#FAF8F5]'
+                  ? 'bg-[#9E8055] text-white border-[#9E8055]'
+                  : 'text-[#252823] hover:bg-[#FCFAF4]'
                 }`}
-              style={!isWorkflowMenuOpen ? { backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' } : {}}
+              style={!isWorkflowMenuOpen ? { backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' } : {}}
               title={activeWorkflow ? workflowName(activeWorkflow, language) : rc('Select workflow')}
             >
               <span className="max-w-44 truncate">
@@ -1830,17 +1830,17 @@ export const WorkflowSimulatorStudio = ({
             {isWorkflowMenuOpen && (
               <div
                 className="absolute top-full left-0 mt-1.5 w-80 sm:w-96 rounded-xl border shadow-2xl p-2.5 z-50 text-xs space-y-1.5 animate-fadeIn"
-                style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               >
-                <div className="flex items-center justify-between pb-2 border-b px-1" style={{ borderColor: '#E9E5DC' }}>
-                  <span className="font-bold text-xs uppercase tracking-wider text-[#8C8C8C]">
+                <div className="flex items-center justify-between pb-2 border-b px-1" style={{ borderColor: '#E0D0B4' }}>
+                  <span className="font-bold text-xs uppercase tracking-wider text-[#4E4A42]">
                     {rc('Scenario list')} ({availableWorkflows.length})
                   </span>
                   <button
                     type="button"
                     onClick={() => setIsWorkflowMenuOpen(false)}
                     aria-label={rc('Close')}
-                    className="p-1 rounded hover:bg-[#F2EFE9] text-[#8C8C8C] hover:text-[#262626] cursor-pointer"
+                    className="p-1 rounded hover:bg-[#FAF6EB] text-[#4E4A42] hover:text-[#252823] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1860,13 +1860,13 @@ export const WorkflowSimulatorStudio = ({
                           setIsWorkflowMenuOpen(false);
                         }}
                         className={`w-full text-left p-2 rounded-lg border flex items-center justify-between gap-2.5 transition-all cursor-pointer ${isSelected
-                            ? 'bg-[#262626] text-white border-[#262626] shadow-xs'
-                            : 'hover:bg-[#F2EFE9] border-transparent hover:border-[#E9E5DC] text-[#262626]'
+                            ? 'bg-[#9E8055] text-white border-[#9E8055] shadow-xs'
+                            : 'hover:bg-[#FAF6EB] border-transparent hover:border-[#E2D3B9] text-[#252823]'
                           }`}
                       >
                         <div className="flex items-start gap-2 min-w-0">
                           <span
-                            className={`w-5 h-5 rounded-md flex items-center justify-center font-mono font-bold text-[10px] shrink-0 mt-0.5 ${isSelected ? 'bg-white/20 text-white' : 'bg-[#E9E5DC] text-[#262626]'
+                            className={`w-5 h-5 rounded-md flex items-center justify-center font-mono font-bold text-[10px] shrink-0 mt-0.5 ${isSelected ? 'bg-white/20 text-white' : 'bg-[#F2ECE1] text-[#252823]'
                               }`}
                           >
                             {idx + 1}
@@ -1876,7 +1876,7 @@ export const WorkflowSimulatorStudio = ({
                               {workflowName(wf, language)}
                             </div>
                             <div
-                              className={`text-[10px] mt-0.5 truncate ${isSelected ? 'text-white/70' : 'text-[#8C8C8C]'
+                              className={`text-[10px] mt-0.5 truncate ${isSelected ? 'text-white/70' : 'text-[#4E4A42]'
                                 }`}
                             >
                               {(language === 'EN' ? wf.description_en || wf.description : wf.description) || rc('No description')}
@@ -1885,7 +1885,7 @@ export const WorkflowSimulatorStudio = ({
                         </div>
 
                         <span
-                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 font-bold ${isSelected ? 'bg-white/20 text-white' : 'bg-[#E9E5DC] text-[#262626]'
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 font-bold ${isSelected ? 'bg-white/20 text-white' : 'bg-[#F2ECE1] text-[#252823]'
                             }`}
                         >
                           {stepCountLabel(wf.steps?.length || 0)}
@@ -1907,10 +1907,10 @@ export const WorkflowSimulatorStudio = ({
                 setIsWorkflowMenuOpen(false);
               }}
               className={`h-8 px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 shadow-xs transition-all cursor-pointer ${isMapMenuOpen || selectedZone || selectedEndpoint
-                  ? 'bg-[#262626] text-white border-[#262626]'
-                  : 'text-[#262626] hover:bg-[#FAF8F5]'
+                  ? 'bg-[#9E8055] text-white border-[#9E8055]'
+                  : 'text-[#252823] hover:bg-[#FCFAF4]'
                 }`}
-              style={!(isMapMenuOpen || selectedZone || selectedEndpoint) ? { backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' } : {}}
+              style={!(isMapMenuOpen || selectedZone || selectedEndpoint) ? { backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' } : {}}
               title={`${rc('Map layers')} · ${zones.length} ${rc('Zones')} · ${endpoints.length} ${rc('Waypoints')}`}
             >
               <Layers className="w-4 h-4" />
@@ -1924,29 +1924,29 @@ export const WorkflowSimulatorStudio = ({
             {isMapMenuOpen && (
               <div
                 className="absolute top-full left-0 mt-1.5 w-80 rounded-xl border shadow-2xl p-3 z-50 text-xs space-y-3 animate-fadeIn"
-                style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 {/* Header */}
-                <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E9E5DC' }}>
+                <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E0D0B4' }}>
                   <div className="flex items-center gap-1.5 font-bold text-xs">
-                    <Layers className="w-4 h-4 text-[#262626]" />
+                    <Layers className="w-4 h-4 text-[#252823]" />
                     <span>{rc("Map layers")}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsMapMenuOpen(false)}
-                    className="p-1 rounded hover:bg-[#F2EFE9] text-[#8C8C8C] hover:text-[#262626] cursor-pointer"
+                    className="p-1 rounded hover:bg-[#FAF6EB] text-[#4E4A42] hover:text-[#252823] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
                 {/* Tabs chuyển đổi giữa Vùng và Điểm đích (Text thuần túy) */}
-                <div className="flex p-0.5 rounded-lg border bg-[#F2EFE9]" style={{ borderColor: '#E9E5DC' }}>
+                <div className="flex p-0.5 rounded-lg border bg-[#FAF6EB]" style={{ borderColor: '#E0D0B4' }}>
                   <button
                     type="button"
                     onClick={() => setMapMenuTab('ZONES')}
-                    className={`flex-1 py-1 px-2 rounded-md font-bold text-[11px] transition-all flex items-center justify-center cursor-pointer ${mapMenuTab === 'ZONES' ? 'bg-[#262626] text-white shadow-xs' : 'text-[#8C8C8C] hover:text-[#262626]'
+                    className={`flex-1 py-1 px-2 rounded-md font-bold text-[11px] transition-all flex items-center justify-center cursor-pointer ${mapMenuTab === 'ZONES' ? 'bg-[#9E8055] text-white shadow-xs' : 'text-[#EDE7DD] hover:text-[#252823]'
                       }`}
                   >
                     <span>{rc("Zones")} ({zones.length})</span>
@@ -1954,7 +1954,7 @@ export const WorkflowSimulatorStudio = ({
                   <button
                     type="button"
                     onClick={() => setMapMenuTab('ENDPOINTS')}
-                    className={`flex-1 py-1 px-2 rounded-md font-bold text-[11px] transition-all flex items-center justify-center cursor-pointer ${mapMenuTab === 'ENDPOINTS' ? 'bg-[#262626] text-white shadow-xs' : 'text-[#8C8C8C] hover:text-[#262626]'
+                    className={`flex-1 py-1 px-2 rounded-md font-bold text-[11px] transition-all flex items-center justify-center cursor-pointer ${mapMenuTab === 'ENDPOINTS' ? 'bg-[#9E8055] text-white shadow-xs' : 'text-[#EDE7DD] hover:text-[#252823]'
                       }`}
                   >
                     <span>{rc("Waypoints")} ({endpoints.length})</span>
@@ -1969,12 +1969,12 @@ export const WorkflowSimulatorStudio = ({
                       <button
                         type="button"
                         onClick={() => setShowZones((prev) => !prev)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between font-semibold hover:bg-[#F2EFE9] cursor-pointer transition-colors text-left text-xs"
-                        style={{ borderColor: '#E9E5DC' }}
+                        className="w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between font-semibold hover:bg-[#FAF6EB] cursor-pointer transition-colors text-left text-xs"
+                        style={{ borderColor: '#E0D0B4' }}
                       >
-                        <span className="text-[#262626]">{rc("Show zones")}</span>
+                        <span className="text-[#252823]">{rc("Show zones")}</span>
                         <span
-                          className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded ${showZones ? 'bg-emerald-100 text-emerald-800' : 'bg-[#E9E5DC] text-[#8C8C8C]'
+                          className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded ${showZones ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F2ECE1] text-[#4E4A42]'
                             }`}
                         >
                           {showZones ? rc("On") : rc("Off")}
@@ -1985,9 +1985,9 @@ export const WorkflowSimulatorStudio = ({
                     </div>
 
                     {/* Thêm Vùng mới */}
-                    <div className="pt-1.5 border-t space-y-1" style={{ borderColor: '#E9E5DC' }}>
+                    <div className="pt-1.5 border-t space-y-1" style={{ borderColor: '#E0D0B4' }}>
                       {/* Selector hình vẽ: Chữ nhật / Đa giác */}
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C8C8C]">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#4E4A42]">
                         Hình vẽ:
                       </div>
                       <div className="flex gap-1 mb-1">
@@ -1998,8 +1998,8 @@ export const WorkflowSimulatorStudio = ({
                             aria-pressed={zoneDrawShape === shape}
                             onClick={() => { setZoneDrawShape(shape); setZoneDraft(null); setZoneDrawType(null); }}
                             className={`flex-1 py-1 px-2 rounded border text-[10px] font-bold cursor-pointer transition-colors ${zoneDrawShape === shape
-                                ? 'border-[#262626] bg-[#262626] text-white'
-                                : 'border-[#BFBFBD] bg-[#F2EFE9] text-[#8C8C8C] hover:text-[#262626]'
+                                ? 'border-[#9E8055] bg-[#9E8055] text-white'
+                                : 'border-[#D3BF9C] bg-[#FAF6EB] text-[#4E4A42] hover:text-[#252823]'
                               }`}
                           >
                             {label}
@@ -2007,7 +2007,7 @@ export const WorkflowSimulatorStudio = ({
                         ))}
                       </div>
 
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C8C8C]">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#4E4A42]">
                         + Thêm vùng chức năng:
                       </div>
                       <div className="space-y-0.5">
@@ -2045,8 +2045,8 @@ export const WorkflowSimulatorStudio = ({
                               <button
                                 type="button"
                                 onClick={() => { setZoneDrawType(null); setZoneDraft(null); }}
-                                className="w-full py-1 rounded-lg border text-xs text-[#8C8C8C] hover:text-[#262626] hover:bg-[#F2EFE9] cursor-pointer"
-                                style={{ borderColor: '#BFBFBD' }}
+                                className="w-full py-1 rounded-lg border text-xs text-[#4E4A42] hover:text-[#252823] hover:bg-[#FAF6EB] cursor-pointer"
+                                style={{ borderColor: '#D3BF9C' }}
                               >
                                 Hủy vẽ
                               </button>
@@ -2084,7 +2084,7 @@ export const WorkflowSimulatorStudio = ({
                     </div>
 
                     {/* Lưu & Đặt lại Vùng (Pure Text CTA) */}
-                    <div className="pt-2 border-t flex items-center gap-2" style={{ borderColor: '#E9E5DC' }}>
+                    <div className="pt-2 border-t flex items-center gap-2" style={{ borderColor: '#E0D0B4' }}>
                       <button
                         type="button"
                         onClick={() => {
@@ -2094,7 +2094,7 @@ export const WorkflowSimulatorStudio = ({
                         disabled={isSavingMap || !hasUnsavedZones}
                         className={`flex-1 h-7.5 px-2 rounded-lg font-bold text-xs flex items-center justify-center shadow-xs transition-all ${hasUnsavedZones
                             ? 'bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer animate-pulse'
-                            : 'bg-[#F2EFE9] text-[#8C8C8C] cursor-not-allowed border border-[#E9E5DC]'
+                            : 'bg-[#FAF6EB] text-[#4E4A42] cursor-not-allowed border border-[#E2D3B9]'
                           }`}
                       >
                         <span>{isSavingZones ? rc("Saving…") : rc("Save zones")}</span>
@@ -2106,8 +2106,8 @@ export const WorkflowSimulatorStudio = ({
                           handleResetDefaultZones();
                           setIsMapMenuOpen(false);
                         }}
-                        className="h-7.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center text-[#8C8C8C] hover:text-[#262626] hover:bg-[#F2EFE9] cursor-pointer"
-                        style={{ borderColor: '#BFBFBD' }}
+                        className="h-7.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center text-[#4E4A42] hover:text-[#252823] hover:bg-[#FAF6EB] cursor-pointer"
+                        style={{ borderColor: '#D3BF9C' }}
                         title={rc("Restore default zones")}
                       >
                         <span>{rc("Reset")}</span>
@@ -2121,16 +2121,16 @@ export const WorkflowSimulatorStudio = ({
                   <fieldset disabled={!isMapEditing} className="space-y-2.5 disabled:opacity-45">
                     {/* Thêm Endpoint Mới */}
                     <div className="space-y-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#8C8C8C]">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#4E4A42]">
                         {rc("Add a waypoint")}
                       </div>
                       <div className="space-y-0.5">
                         <button
                           type="button"
                           onClick={() => handleAddEndpoint('WAYPOINT')}
-                          className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-[#F2EFE9] text-[#262626] font-semibold cursor-pointer transition-colors"
+                          className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-[#FAF6EB] text-[#252823] font-semibold cursor-pointer transition-colors"
                         >
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#262626] shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#9E8055] shrink-0" />
                           <span>{rc("Waypoint")}</span>
                         </button>
                         <button
@@ -2144,7 +2144,7 @@ export const WorkflowSimulatorStudio = ({
                         <button
                           type="button"
                           onClick={() => handleAddEndpoint('PARK')}
-                          className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-[#E9E5DC] text-stone-800 font-semibold cursor-pointer transition-colors"
+                          className="w-full text-left px-2 py-1.5 rounded-lg flex items-center gap-2 hover:bg-[#F2ECE1] text-stone-800 font-semibold cursor-pointer transition-colors"
                         >
                           <span className="w-2.5 h-2.5 rounded-full bg-[#71717A] shrink-0" />
                           <span>{rc("Parking point")}</span>
@@ -2153,7 +2153,7 @@ export const WorkflowSimulatorStudio = ({
                     </div>
 
                     {/* Lưu & Đặt lại Endpoints (Pure Text CTA) */}
-                    <div className="pt-2 border-t flex items-center gap-2" style={{ borderColor: '#E9E5DC' }}>
+                    <div className="pt-2 border-t flex items-center gap-2" style={{ borderColor: '#E0D0B4' }}>
                       <button
                         type="button"
                         onClick={() => {
@@ -2162,8 +2162,8 @@ export const WorkflowSimulatorStudio = ({
                         }}
                         disabled={isSavingMap || !hasUnsavedEndpoints}
                         className={`flex-1 h-7.5 px-2 rounded-lg font-bold text-xs flex items-center justify-center shadow-xs transition-all ${hasUnsavedEndpoints
-                            ? 'bg-[#262626] hover:bg-[#383838] text-[#F2EFE9] cursor-pointer'
-                            : 'bg-[#F2EFE9] text-[#8C8C8C] cursor-not-allowed border border-[#E9E5DC]'
+                            ? 'bg-[#9E8055] hover:bg-[#86693F] text-[#FAF6EB] cursor-pointer'
+                            : 'bg-[#FAF6EB] text-[#4E4A42] cursor-not-allowed border border-[#E2D3B9]'
                           }`}
                       >
                         <span>{isSavingEndpoints ? rc("Saving…") : rc("Save waypoints")}</span>
@@ -2176,8 +2176,8 @@ export const WorkflowSimulatorStudio = ({
                           handleResetDefaultEndpoints();
                           setIsMapMenuOpen(false);
                         }}
-                        className="h-7.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center text-[#8C8C8C] hover:text-[#262626] hover:bg-[#F2EFE9] cursor-pointer"
-                        style={{ borderColor: '#BFBFBD' }}
+                        className="h-7.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center text-[#4E4A42] hover:text-[#252823] hover:bg-[#FAF6EB] cursor-pointer"
+                        style={{ borderColor: '#D3BF9C' }}
                         title={rc("Restore default waypoints")}
                       >
                         <span>{rc("Reset")}</span>
@@ -2193,7 +2193,7 @@ export const WorkflowSimulatorStudio = ({
         {/* NHOM 2: BỘ ĐIỀU KHIỂN CHẠY & TIẾN TRÌNH WORKFLOW HỢP NHẤT TRÊN THANH CÔNG CỤ */}
         <div className="order-last xl:order-none w-full xl:w-auto xl:flex-1 flex flex-wrap sm:flex-nowrap items-center justify-center gap-2 min-w-0">
           {/* Cụm Nút Playback Controls: ĐỒNG BỘ 4 NÚT CÙNG TỈ LỆ VÀ KÍCH THƯỚC (32x32px) */}
-          <div className="flex items-center gap-1 bg-[#F2EFE9] p-1 rounded-xl border shrink-0" style={{ borderColor: '#BFBFBD' }}>
+          <div className="flex items-center gap-1 bg-[#FAF6EB] p-1 rounded-xl border shrink-0" style={{ borderColor: '#D3BF9C' }}>
             {/* 1. Nút Chạy / Tạm dừng */}
             <button
               type="button"
@@ -2221,8 +2221,8 @@ export const WorkflowSimulatorStudio = ({
             <button
               type="button"
               onClick={isPlaying ? handleNextStep : handleStartSim}
-              className="h-8 w-8 rounded-lg text-white flex items-center justify-center shadow-xs cursor-pointer hover:bg-[#363636] transition-colors"
-              style={{ backgroundColor: '#262626' }}
+              className="h-8 w-8 rounded-lg text-white flex items-center justify-center shadow-xs cursor-pointer hover:bg-[#3A3D36] transition-colors"
+              style={{ backgroundColor: '#252823' }}
               title={rc(isPlaying ? 'Next step' : 'Run simulation')}
             >
               <SkipForward className="w-3.5 h-3.5" />
@@ -2242,8 +2242,8 @@ export const WorkflowSimulatorStudio = ({
             <button
               type="button"
               onClick={handleReset}
-              className="h-8 w-8 rounded-lg border bg-white hover:bg-[#FAF8F5] text-[#262626] shadow-xs flex items-center justify-center cursor-pointer transition-colors"
-              style={{ borderColor: '#BFBFBD' }}
+              className="h-8 w-8 rounded-lg border bg-white hover:bg-[#FCFAF4] text-[#252823] shadow-xs flex items-center justify-center cursor-pointer transition-colors"
+              style={{ borderColor: '#D3BF9C' }}
               title={rc('Reset robot position')}
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -2252,8 +2252,8 @@ export const WorkflowSimulatorStudio = ({
 
           {/* DÃY TIẾN TRÌNH STEPPER VÀ TRẠNG THÁI REALTIME */}
           <div
-            className="flex items-center gap-2 px-2.5 py-1 rounded-xl border bg-[#F2EFE9] shadow-xs min-w-0"
-            style={{ borderColor: '#BFBFBD' }}
+            className="flex items-center gap-2 px-2.5 py-1 rounded-xl border bg-[#FAF6EB] shadow-xs min-w-0"
+            style={{ borderColor: '#D3BF9C' }}
           >
             {/* Dãy Stepper các bước ngang (Horizontal Steps) */}
             <div className="flex items-center gap-1 min-w-0 overflow-x-auto py-0.5">
@@ -2273,12 +2273,12 @@ export const WorkflowSimulatorStudio = ({
                       setIsMapMenuOpen(false);
                     }}
                     className={`h-7 min-w-7 shrink-0 px-1.5 rounded-lg flex items-center justify-center text-[10.5px] font-mono font-bold transition-all cursor-pointer ${isActive
-                        ? 'bg-[#262626] text-white shadow-xs ring-2 ring-emerald-500/60 animate-pulse'
+                        ? 'bg-[#9E8055] text-white shadow-xs ring-2 ring-emerald-500/60 animate-pulse'
                         : isPast
-                          ? 'bg-[#BFBFBD] text-[#262626]'
-                          : 'border hover:bg-[#E9E5DC] text-[#8C8C8C] hover:text-[#262626]'
+                          ? 'bg-[#E2D8C8] text-[#252823]'
+                          : 'border hover:bg-[#F2ECE1] text-[#4E4A42] hover:text-[#252823]'
                       }`}
-                    style={!isActive && !isPast ? { backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' } : {}}
+                    style={!isActive && !isPast ? { backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' } : {}}
                     title={`${rc('Step')} ${idx + 1} · ${st.title || stDetail.shortChip}`}
                   >
                     {idx + 1}
@@ -2288,7 +2288,7 @@ export const WorkflowSimulatorStudio = ({
             </div>
 
             {/* Vách ngăn mỏng */}
-            <div className="w-px h-5 bg-[#BFBFBD] shrink-0" />
+            <div className="w-px h-5 bg-[#E2D8C8] shrink-0" />
 
             {/* Chip Trạng thái & Tiến độ bước thời gian thực */}
             <div className="flex flex-col justify-center min-w-0 shrink-0 max-w-[35vw]">
@@ -2296,22 +2296,22 @@ export const WorkflowSimulatorStudio = ({
                 <span
                   className="px-1.5 py-0.2 rounded text-[9.5px] font-mono font-bold tracking-wider shrink-0"
                   style={{
-                    backgroundColor: isPlaying ? '#262626' : '#E9E5DC',
-                    color: isPlaying ? '#FFFFFF' : '#262626',
-                    border: '1px solid #BFBFBD',
+                    backgroundColor: isPlaying ? '#252823' : '#F2ECE1',
+                    color: isPlaying ? '#FFFFFF' : '#252823',
+                    border: '1px solid #D3BF9C',
                   }}
                 >
                   {isPlaying && activeStep ? `${currentStepIndex + 1}/${steps.length} ${workflowStepLabel(activeStep.type, language)}` : rc('Ready')}
                 </span>
                 <span
                   className="font-bold text-[11px] truncate max-w-[120px] sm:max-w-[200px]"
-                  style={{ color: '#262626' }}
+                  style={{ color: '#252823' }}
                   title={activeStep ? (activeStep.title || activeDetail.shortChip) : rc('Robot ready')}
                 >
                   {activeStep ? (activeStep.title || activeDetail.shortChip) : rc('Robot ready')}
                 </span>
                 {isPlaying && (
-                  <span className="font-mono font-bold text-[11px] text-[#262626] shrink-0">
+                  <span className="font-mono font-bold text-[11px] text-[#252823] shrink-0">
                     {stepProgress}%
                   </span>
                 )}
@@ -2319,9 +2319,9 @@ export const WorkflowSimulatorStudio = ({
 
               {/* Progress Bar mảnh chạy theo tiến độ */}
               {isPlaying && (
-                <div className="w-full h-1 rounded-full bg-[#E9E5DC] overflow-hidden mt-0.5 border border-[#BFBFBD]/50">
+                <div className="w-full h-1 rounded-full bg-[#F2ECE1] overflow-hidden mt-0.5 border border-[#D3BF9C]/50">
                   <div
-                    className="h-full bg-[#262626] transition-all duration-150 rounded-full"
+                    className="h-full bg-[#9E8055] transition-all duration-150 rounded-full"
                     style={{ width: `${stepProgress}%` }}
                   />
                 </div>
@@ -2337,9 +2337,9 @@ export const WorkflowSimulatorStudio = ({
                   setIsWorkflowMenuOpen(false);
                   setIsMapMenuOpen(false);
                 }}
-                className={`h-7 w-7 rounded-lg border flex items-center justify-center shadow-2xs transition-all cursor-pointer ${isStepsMenuOpen ? 'bg-[#262626] text-white border-[#262626]' : 'text-[#262626] hover:bg-[#FAF8F5]'
+                className={`h-7 w-7 rounded-lg border flex items-center justify-center shadow-2xs transition-all cursor-pointer ${isStepsMenuOpen ? 'bg-[#9E8055] text-white border-[#9E8055]' : 'text-[#252823] hover:bg-[#FCFAF4]'
                   }`}
-                style={!isStepsMenuOpen ? { backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' } : {}}
+                style={!isStepsMenuOpen ? { backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' } : {}}
                 title={rc('Workflow progress')}
               >
                 <ListOrdered className="w-3.5 h-3.5" />
@@ -2349,19 +2349,19 @@ export const WorkflowSimulatorStudio = ({
               {isStepsMenuOpen && (
                 <div
                   className="absolute top-full left-1/2 -translate-x-1/2 sm:left-auto sm:right-0 sm:translate-x-0 mt-2 w-80 sm:w-96 rounded-xl border shadow-2xl p-3 z-50 text-xs space-y-2 animate-fadeIn"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                 >
                   {/* Header Popover */}
-                  <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E9E5DC' }}>
-                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#262626]">
-                      <ListOrdered className="w-4 h-4 text-[#262626]" />
+                  <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E0D0B4' }}>
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#252823]">
+                      <ListOrdered className="w-4 h-4 text-[#252823]" />
                       <span>{rc('Workflow progress')}</span>
-                      <span className="font-mono text-[10px] text-[#8C8C8C]">({stepCountLabel(steps.length)})</span>
+                      <span className="font-mono text-[10px] text-[#4E4A42]">({stepCountLabel(steps.length)})</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setIsStepsMenuOpen(false)}
-                      className="p-1 rounded hover:bg-[#F2EFE9] text-[#8C8C8C] hover:text-[#262626] cursor-pointer"
+                      className="p-1 rounded hover:bg-[#FAF6EB] text-[#4E4A42] hover:text-[#252823] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -2379,18 +2379,18 @@ export const WorkflowSimulatorStudio = ({
                           key={st.step_id || idx}
                           className="p-2 rounded-lg border transition-all flex flex-col gap-1.5 select-none"
                           style={{
-                            backgroundColor: isActive ? '#FFFFFF' : isPast ? '#E9E5DC' : '#F2EFE9',
-                            borderColor: isActive ? '#262626' : '#BFBFBD',
+                            backgroundColor: isActive ? '#FFFFFF' : isPast ? '#F2ECE1' : '#FAF6EB',
+                            borderColor: isActive ? '#252823' : '#E2D8C8',
                           }}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex-1 flex items-center gap-2 min-w-0">
                               <span
                                 className={`w-5 h-5 rounded-md flex items-center justify-center font-mono font-bold text-[10px] shrink-0 ${isActive
-                                    ? 'bg-[#262626] text-white'
+                                    ? 'bg-[#9E8055] text-white'
                                     : isPast
-                                      ? 'bg-[#BFBFBD] text-[#262626]'
-                                      : 'bg-[#E9E5DC] text-[#262626]'
+                                      ? 'bg-[#E2D8C8] text-[#252823]'
+                                      : 'bg-[#F2ECE1] text-[#252823]'
                                   }`}
                               >
                                 {idx + 1}
@@ -2398,7 +2398,7 @@ export const WorkflowSimulatorStudio = ({
                               {/* Nhãn loại bước rộng cố định để tiêu đề các bước thẳng một cột */}
                               <span
                                 className="w-[78px] px-1 py-0.5 rounded text-[9px] text-center truncate font-mono font-bold tracking-wider border shrink-0"
-                                style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                                style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                                 title={workflowStepLabel(st.type, language)}
                               >
                                 {workflowStepLabel(st.type, language)}
@@ -2413,8 +2413,8 @@ export const WorkflowSimulatorStudio = ({
                               <button
                                 type="button"
                                 onClick={() => setEditingStepIdx(editingStepIdx === idx ? null : idx)}
-                                className="p-1 rounded border transition-colors cursor-pointer shrink-0 hover:bg-[#FAF8F5]"
-                                style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                                className="p-1 rounded border transition-colors cursor-pointer shrink-0 hover:bg-[#FCFAF4]"
+                                style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                                 title={editingStepIdx === idx ? rc("Close") : rc("Change waypoints")}
                               >
                                 <Edit3 className="w-3 h-3" />
@@ -2426,14 +2426,14 @@ export const WorkflowSimulatorStudio = ({
                           {editingStepIdx === idx && st.type === 'MOVE' && (
                             <div
                               className="mt-1 pt-2 border-t space-y-2 p-2 rounded-lg"
-                              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                              style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                             >
                               <div className="flex items-center justify-between text-[10px] font-bold">
                                 <span>{rc("Change waypoints")}</span>
                                 <button
                                   type="button"
                                   onClick={() => setEditingStepIdx(null)}
-                                  className="p-0.5 rounded hover:bg-[#FAF8F5] cursor-pointer text-[#262626] transition-colors"
+                                  className="p-0.5 rounded hover:bg-[#FCFAF4] cursor-pointer text-[#252823] transition-colors"
                                   title={rc("Done")}
                                 >
                                   <Check className="w-3.5 h-3.5 text-emerald-700" />
@@ -2441,7 +2441,7 @@ export const WorkflowSimulatorStudio = ({
                               </div>
 
                               <div className="space-y-0.5">
-                                <label className="block text-[9px] font-bold uppercase text-[#8C8C8C]">
+                                <label className="block text-[9px] font-bold uppercase text-[#4E4A42]">
                                   {rc("Start waypoint")}
                                 </label>
                                 <select
@@ -2454,7 +2454,7 @@ export const WorkflowSimulatorStudio = ({
                                     )
                                   }
                                   className="w-full px-2 py-1 rounded text-[10px] font-semibold border focus:outline-none cursor-pointer"
-                                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                                 >
                                   <option value="CURRENT">{rc("Current robot position")}</option>
                                   {endpoints.map((wp) => (
@@ -2466,7 +2466,7 @@ export const WorkflowSimulatorStudio = ({
                               </div>
 
                               <div className="space-y-0.5">
-                                <label className="block text-[9px] font-bold uppercase text-[#8C8C8C]">
+                                <label className="block text-[9px] font-bold uppercase text-[#4E4A42]">
                                   {rc("Destination waypoint")}
                                 </label>
                                 <select
@@ -2479,7 +2479,7 @@ export const WorkflowSimulatorStudio = ({
                                     )
                                   }
                                   className="w-full px-2 py-1 rounded text-[10px] font-semibold border focus:outline-none cursor-pointer"
-                                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                                 >
                                   <option value="" disabled>{rc('Destination')}</option>
                                   {endpoints.map((wp) => (
@@ -2491,7 +2491,7 @@ export const WorkflowSimulatorStudio = ({
                               </div>
 
                               {/* Phát loa quảng cáo khi di chuyển */}
-                              <div className="space-y-0.5 pt-1 border-t" style={{ borderColor: '#BFBFBD' }}>
+                              <div className="space-y-0.5 pt-1 border-t" style={{ borderColor: '#D3BF9C' }}>
                                 <label className="block text-[9px] font-bold uppercase text-[#4F46E5] flex items-center gap-1">
                                   <Megaphone className="w-2.5 h-2.5" />
                                   <span>{rc("Announcement while moving")}</span>
@@ -2502,7 +2502,7 @@ export const WorkflowSimulatorStudio = ({
                                   onChange={(e) => handleUpdateMoveStepBroadcast(idx, e.target.value)}
                                   placeholder={rc("Enter an announcement…")}
                                   className="w-full px-2 py-1 rounded text-[10px] font-medium border focus:outline-none"
-                                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                                 />
                               </div>
                             </div>
@@ -2522,8 +2522,8 @@ export const WorkflowSimulatorStudio = ({
           {!isGuestDemo && <button
             type="button"
             onClick={handleDispatchToRobot}
-            className="h-8 w-8 rounded-lg text-white flex items-center justify-center shadow-xs transition-all cursor-pointer shrink-0 hover:bg-[#363636]"
-            style={{ backgroundColor: '#262626' }}
+            className="h-8 w-8 rounded-lg text-white flex items-center justify-center shadow-xs transition-all cursor-pointer shrink-0 hover:bg-[#3A3D36]"
+            style={{ backgroundColor: '#252823' }}
             title={rc('Send workflow to robot')}
           >
             <Send className="w-3.5 h-3.5" />
@@ -2534,8 +2534,8 @@ export const WorkflowSimulatorStudio = ({
             <button
               type="button"
               onClick={() => { if (canLeaveMapEdits()) onClose(); }}
-              className="h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer shadow-xs hover:bg-[#FAF8F5]"
-              style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+              className="h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer shadow-xs hover:bg-[#FCFAF4]"
+              style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
               title={rc('Close simulator')}
             >
               <X className="w-4 h-4" />
@@ -2544,7 +2544,7 @@ export const WorkflowSimulatorStudio = ({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-300 px-3 py-1.5 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D3BF9C] px-3 py-1.5 shrink-0">
         <SimulatorMapMode mode={interactionMode} onChange={handleInteractionModeChange}
           busy={mapLoadStatus !== 'saved' || isPlaying || Boolean(currentPath && !currentPath.preview)} language={language} showZones={showZones}
           onToggleZones={() => setShowZones((value) => !value)} />
@@ -2561,7 +2561,7 @@ export const WorkflowSimulatorStudio = ({
               </button>
             )}
             <button type="button" disabled={isSavingMap} onClick={handleDiscardMapEdits}
-              className="whitespace-nowrap rounded-lg border border-stone-300 px-2.5 py-1 text-xs font-semibold hover:bg-stone-200 disabled:opacity-50">
+              className="whitespace-nowrap rounded-lg border border-[#D3BF9C] px-2.5 py-1 text-xs font-semibold hover:bg-stone-200 disabled:opacity-50">
               {language === 'VI' ? 'Bỏ thay đổi' : 'Discard changes'}
             </button>
           </div>
@@ -2585,17 +2585,17 @@ export const WorkflowSimulatorStudio = ({
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <main
           className="flex-1 w-full h-full relative p-0 sm:p-1 flex items-center justify-center overflow-hidden"
-          style={{ backgroundColor: '#F2EFE9' }}
+          style={{ backgroundColor: '#FAF6EB' }}
         >
           {/* HUD Tieu de Sanh Khach San o goc tren ben trai */}
           <div className="absolute top-3 left-4 z-10 select-none pointer-events-none flex items-center gap-2">
             <span
               className="font-mono font-bold text-xs px-2 py-0.5 rounded-md border shadow-2xs"
-              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#1c1917' }}
+              style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
             >
               {rc('Ground floor')}
             </span>
-            <span className="font-mono text-[11px] font-medium" style={{ color: '#78716c' }}>
+            <span className="font-mono text-[11px] font-medium" style={{ color: '#4E4A42' }}>
               {rc('Hotel lobby')} · {LOBBY_WIDTH.toFixed(2)} m × {LOBBY_HEIGHT.toFixed(2)} m
             </span>
           </div>
@@ -2604,7 +2604,7 @@ export const WorkflowSimulatorStudio = ({
           {zoneDrawType && (
             <div
               className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl border shadow-2xl flex items-center gap-3 animate-fadeIn text-xs max-w-[90%] select-none"
-              style={{ backgroundColor: '#262626', borderColor: '#BFBFBD', color: '#F2EFE9' }}
+              style={{ backgroundColor: '#252823', borderColor: '#D3BF9C', color: '#FAF6EB' }}
             >
               <div className="flex items-center gap-2">
                 <span
@@ -2662,7 +2662,7 @@ export const WorkflowSimulatorStudio = ({
           <div className="absolute top-3 right-4 z-10 flex flex-col items-end gap-1.5 select-none pointer-events-none">
             <div
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border shadow-xs text-xs font-medium backdrop-blur-xs"
-              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
             >
               {isMapEditing ? (
                 <span title={rc("Map editing mode")}>
@@ -2670,12 +2670,12 @@ export const WorkflowSimulatorStudio = ({
                 </span>
               ) : (
                 <span title={rc("Click the map to navigate")}>
-                  <Navigation className="w-3.5 h-3.5 text-[#8C8C8C]" />
+                  <Navigation className="w-3.5 h-3.5 text-[#4E4A42]" />
                 </span>
               )}
               <span
                 className="font-mono font-bold px-1.5 py-0.5 rounded border text-[11px]"
-                style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                 title={rc("Current robot position")}
               >
                 {robotPose.x}m, {robotPose.y}m · {linearSpeed.toFixed(2)} m/s
@@ -2713,7 +2713,7 @@ export const WorkflowSimulatorStudio = ({
               ) : (
                 <span
                   className="px-1.5 py-0.5 rounded font-mono text-[9.5px] border font-bold"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#4E4A42' }}
                   title={rc('Robot is in the unrestricted area')}
                 >
                   {rc('Unrestricted')}
@@ -2765,7 +2765,7 @@ export const WorkflowSimulatorStudio = ({
           {!guestScene && activeStep?.type === 'CHOICE' && (
             <div
               className="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 w-[min(520px,92%)] rounded-2xl border shadow-2xl p-3 bg-white/95 backdrop-blur-xs"
-              style={{ borderColor: '#BFBFBD' }}
+              style={{ borderColor: '#D3BF9C' }}
             >
               <KioskChoicePrompt
                 step={activeStep}
@@ -2780,13 +2780,13 @@ export const WorkflowSimulatorStudio = ({
           {/* FLOATING ZOOM CONTROLS (PHÓNG TO / THU NHỎ / RESET ZOOM TRÊN BẢN ĐỒ) */}
           <div
             className="absolute bottom-4 right-4 z-20 flex items-center gap-1 p-1 rounded-xl border shadow-lg backdrop-blur-xs select-none"
-            style={{ backgroundColor: 'rgba(255, 255, 255, 0.95)', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: 'rgba(255, 255, 255, 0.95)', borderColor: '#D3BF9C' }}
           >
             <button
               type="button"
               onClick={handleZoomOut}
               disabled={zoomScale <= 0.75}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#262626] hover:bg-[#F2EFE9] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#252823] hover:bg-[#FAF6EB] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
               title={rc("Zoom out")}
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -2795,7 +2795,7 @@ export const WorkflowSimulatorStudio = ({
             <button
               type="button"
               onClick={handleResetZoom}
-              className="h-7 px-2 rounded-lg font-mono font-bold text-[11px] text-[#262626] hover:bg-[#F2EFE9] cursor-pointer transition-colors"
+              className="h-7 px-2 rounded-lg font-mono font-bold text-[11px] text-[#252823] hover:bg-[#FAF6EB] cursor-pointer transition-colors"
               title={rc("Reset zoom")}
             >
               {Math.round(zoomScale * 100)}%
@@ -2805,18 +2805,18 @@ export const WorkflowSimulatorStudio = ({
               type="button"
               onClick={handleZoomIn}
               disabled={zoomScale >= 2.5}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#262626] hover:bg-[#F2EFE9] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#252823] hover:bg-[#FAF6EB] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
               title={rc("Zoom in")}
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
 
-            <div className="w-px h-4 bg-[#BFBFBD] mx-0.5" />
+            <div className="w-px h-4 bg-[#E2D8C8] mx-0.5" />
 
             <button
               type="button"
               onClick={handleResetZoom}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#262626] hover:bg-[#F2EFE9] cursor-pointer transition-colors"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#252823] hover:bg-[#FAF6EB] cursor-pointer transition-colors"
               title={rc("Fit map to view")}
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -2855,7 +2855,7 @@ export const WorkflowSimulatorStudio = ({
               </pattern>
             </defs>
 
-            <rect x="0" y="0" width="560" height="385" fill="#F4F2ED" />
+            <rect x="0" y="0" width="560" height="385" fill="#F7F3EA" />
 
 
             <LobbyFloorPlan />
@@ -3017,7 +3017,7 @@ export const WorkflowSimulatorStudio = ({
                               height="6"
                               rx="1"
                               fill="#FFFFFF"
-                              stroke="#262626"
+                              stroke="#252823"
                               strokeWidth="1.2"
                               className={`pointer-events-none ${handle.cursor}`}
                             />
@@ -3188,7 +3188,7 @@ export const WorkflowSimulatorStudio = ({
               const showLabel = isSelected || isDraggingThis || isHovered;
 
               const tmpl = getEndpointTemplateInfo(ep.type);
-              const epColor = tmpl.color || '#262626';
+              const epColor = tmpl.color || '#252823';
 
               // Ten diem moc do nguoi dung dat (Ty le nho gon, tinh te)
               const nameText = ep.name || rc('Waypoint');
@@ -3271,8 +3271,8 @@ export const WorkflowSimulatorStudio = ({
                         width={badgeWidth}
                         height="7.6"
                         rx="1.8"
-                        fill={isSelected ? '#18181B' : '#FFFFFF'}
-                        stroke={isSelected ? epColor : '#BFBFBD'}
+                        fill={isSelected ? '#252823' : '#FFFFFF'}
+                        stroke={isSelected ? epColor : '#E2D8C8'}
                         strokeWidth={isSelected ? '0.9' : '0.6'}
                         filter="drop-shadow(0 1px 2px rgba(0,0,0,0.14))"
                       />
@@ -3291,7 +3291,7 @@ export const WorkflowSimulatorStudio = ({
                         x="1.5"
                         y="1.1"
                         textAnchor="middle"
-                        fill={isSelected ? '#FFFFFF' : '#18181B'}
+                        fill={isSelected ? '#FFFFFF' : '#252823'}
                         className="text-[3.6px] font-semibold tracking-tight truncate pointer-events-none"
                         fontFamily="sans-serif"
                       >
@@ -3452,12 +3452,12 @@ export const WorkflowSimulatorStudio = ({
                           height="11"
                           rx="2.5"
                           fill="#FFFFFF"
-                          stroke="#BFBFBD"
+                          stroke="#E2D8C8"
                           strokeWidth="0.8"
                           filter="drop-shadow(0 1px 3px rgba(0,0,0,0.12))"
                         />
                         {/* Mui ten tro xuong robot */}
-                        <polygon points="-2,5.5 2,5.5 0,8.5" fill="#FFFFFF" stroke="#BFBFBD" strokeWidth="0.8" />
+                        <polygon points="-2,5.5 2,5.5 0,8.5" fill="#FFFFFF" stroke="#E2D8C8" strokeWidth="0.8" />
                         <line x1="-1.8" y1="5.5" x2="1.8" y2="5.5" stroke="#FFFFFF" strokeWidth="1.2" />
 
                         {/* Dot trang thai nho */}
@@ -3475,7 +3475,7 @@ export const WorkflowSimulatorStudio = ({
                           y="1.8"
                           textAnchor="middle"
                           className="text-[5.5px] font-bold tracking-wider uppercase"
-                          fill="#262626"
+                          fill="#252823"
                           fontFamily="sans-serif"
                         >
                           {statusText}
@@ -3487,8 +3487,8 @@ export const WorkflowSimulatorStudio = ({
                   {/* Robot hinh chu nhat mau xam don gian, toi gian ky thuat (Kich thuoc nho gon hon) */}
                   <g transform={`rotate(${svgAngle})`}>
                     {/* 2 Banh xe mau xam den o 2 ben hong xe */}
-                    <rect x="-5" y="-8.5" width="10" height="2.2" rx="0.5" fill="#18181b" />
-                    <rect x="-5" y="6.3" width="10" height="2.2" rx="0.5" fill="#18181b" />
+                    <rect x="-5" y="-8.5" width="10" height="2.2" rx="0.5" fill="#252823" />
+                    <rect x="-5" y="6.3" width="10" height="2.2" rx="0.5" fill="#252823" />
 
                     {/* Than xe hinh chu nhat mau xam toi gian */}
                     <rect
@@ -3519,7 +3519,7 @@ export const WorkflowSimulatorStudio = ({
           {isMapEditing && selectedZone && (
             <div
               className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center flex-nowrap whitespace-nowrap gap-2 px-3.5 py-1.5 rounded-xl border shadow-2xl backdrop-blur-md animate-fadeIn text-xs max-w-[95%] overflow-x-auto select-none"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             >
               {/* 1. Loai Vung Dropdown */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -3541,7 +3541,7 @@ export const WorkflowSimulatorStudio = ({
                   onChange={(e) => handleUpdateSelectedZone('type', e.target.value)}
                   disabled={isSavingMap}
                   className="px-2 py-1 rounded-lg font-bold text-[11px] border focus:outline-none cursor-pointer"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                 >
                   <option value="KEEP_OUT">{rc("Keep-out zone")}</option>
                   <option value="SPEED_ZONE">{rc("Speed-limit zone")}</option>
@@ -3558,14 +3558,14 @@ export const WorkflowSimulatorStudio = ({
                   disabled={isSavingMap}
                   placeholder={rc('Zone name')}
                   className="w-36 sm:w-44 px-2 py-1 rounded-lg text-xs font-semibold border focus:outline-none"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
 
               {/* 3. Neu la Speed Zone: Cho sua van toc toi da */}
               {(selectedZone.type === 'SPEED_ZONE' || selectedZone.type === 'SLOW_SPEED') && (
                 <div className="flex items-center gap-1 text-[11px] font-mono shrink-0">
-                  <span className="text-[#8C8C8C]">{rc("Maximum")}</span>
+                  <span className="text-[#4E4A42]">{rc("Maximum")}</span>
                   <input
                     type="number"
                     step="0.05"
@@ -3575,9 +3575,9 @@ export const WorkflowSimulatorStudio = ({
                     onChange={(e) => handleUpdateSelectedZone('speed_limit', parseFloat(e.target.value) || 0.2)}
                     disabled={isSavingMap}
                     className="w-14 px-1.5 py-1 rounded-lg text-xs font-bold text-center border focus:outline-none"
-                    style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#D97706' }}
+                    style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#D97706' }}
                   />
-                  <span className="text-[#8C8C8C]">m/s</span>
+                  <span className="text-[#4E4A42]">m/s</span>
                 </div>
               )}
 
@@ -3585,23 +3585,23 @@ export const WorkflowSimulatorStudio = ({
               {isPolygonZone(selectedZone) ? (
                 <div
                   className="flex items-center gap-2 px-2 py-1 rounded-lg font-mono text-[11px] border shrink-0"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#E9E5DC', color: '#262626' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#E0D0B4', color: '#252823' }}
                 >
                   <span className="font-bold text-[#0891B2]">{rc("Polygon")} · {rc("{0} vertices", [selectedZone.vertices.length])}</span>
                   {selectedZoneVertex !== null ? (
                     <span className="font-bold text-amber-700">{rc('Vertex {0} selected', [selectedZoneVertex + 1])}</span>
                   ) : (
-                    <span className="text-[#8C8C8C] text-[10px]">{rc("Select a vertex to move or delete it. Select an edge to add one.")}</span>
+                    <span className="text-[#4E4A42] text-[10px]">{rc("Select a vertex to move or delete it. Select an edge to add one.")}</span>
                   )}
                 </div>
               ) : (
                 <div
                   className="flex items-center gap-1.5 px-2 py-1 rounded-lg font-mono text-[10.5px] border shrink-0"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#E9E5DC', color: '#262626' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#E0D0B4', color: '#252823' }}
                 >
-                  <span className="text-[#8C8C8C]">{rc("Centre")}</span>
+                  <span className="text-[#4E4A42]">{rc("Centre")}</span>
                   <span className="font-bold">({Number(selectedZone.x).toFixed(1)}m, {Number(selectedZone.y).toFixed(1)}m)</span>
-                  <span className="text-[#8C8C8C] ml-1">KT:</span>
+                  <span className="text-[#4E4A42] ml-1">KT:</span>
                   <input
                     type="number"
                     step="0.1"
@@ -3611,10 +3611,10 @@ export const WorkflowSimulatorStudio = ({
                     onChange={(e) => handleUpdateSelectedZone('width', Math.max(0.3, parseFloat(e.target.value) || 0.4))}
                     disabled={isSavingMap}
                     className="w-12 px-1 py-0.5 rounded text-center font-bold border focus:outline-none"
-                    style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                     title={rc("Zone width (m)")}
                   />
-                  <span className="text-[#8C8C8C]">×</span>
+                  <span className="text-[#4E4A42]">×</span>
                   <input
                     type="number"
                     step="0.1"
@@ -3624,10 +3624,10 @@ export const WorkflowSimulatorStudio = ({
                     onChange={(e) => handleUpdateSelectedZone('height', Math.max(0.3, parseFloat(e.target.value) || 0.4))}
                     disabled={isSavingMap}
                     className="w-12 px-1 py-0.5 rounded text-center font-bold border focus:outline-none"
-                    style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                    style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                     title={rc("Zone height (m)")}
                   />
-                  <span className="text-[#8C8C8C]">m</span>
+                  <span className="text-[#4E4A42]">m</span>
                 </div>
               )}
 
@@ -3659,7 +3659,7 @@ export const WorkflowSimulatorStudio = ({
                       onNotify(`Đã đặt lại vị trí mặc định cho "${def.name}".`, 'info');
                     }
                   }}
-                  className="p-1.5 rounded-lg border text-[#8C8C8C] hover:text-[#262626] hover:bg-[#F2EFE9] border-[#BFBFBD] cursor-pointer transition-colors shrink-0"
+                  className="p-1.5 rounded-lg border text-[#4E4A42] hover:text-[#252823] hover:bg-[#FAF6EB] border-[#D3BF9C] cursor-pointer transition-colors shrink-0"
                   title={rc("Restore the default zone position")}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -3693,7 +3693,7 @@ export const WorkflowSimulatorStudio = ({
                   setSelectedZone(null);
                   setIsZoneEditMode(false);
                 }}
-                className="p-1.5 rounded-lg border text-[#8C8C8C] hover:text-[#262626] hover:bg-[#F2EFE9] border-transparent hover:border-[#BFBFBD] cursor-pointer transition-colors shrink-0"
+                className="p-1.5 rounded-lg border text-[#4E4A42] hover:text-[#252823] hover:bg-[#FAF6EB] border-transparent hover:border-[#D3BF9C] cursor-pointer transition-colors shrink-0"
                 title={rc("Close")}
               >
                 <X className="w-3.5 h-3.5" />
@@ -3705,7 +3705,7 @@ export const WorkflowSimulatorStudio = ({
           {isMapEditing && selectedEndpoint && (
             <div
               className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center flex-nowrap whitespace-nowrap gap-2 px-3.5 py-1.5 rounded-xl border shadow-2xl backdrop-blur-md animate-fadeIn text-xs max-w-[95%] overflow-x-auto select-none"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             >
               {/* 1. Loai Endpoint Dropdown (3 Loai Chuan: WAYPOINT, CHARGER, PARK) */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -3718,7 +3718,7 @@ export const WorkflowSimulatorStudio = ({
                   onChange={(e) => handleUpdateSelectedEndpoint('type', e.target.value)}
                   disabled={isSavingMap}
                   className="px-2 py-1 rounded-lg font-bold text-[11px] border focus:outline-none cursor-pointer"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                 >
                   {OTTO_ENDPOINT_TEMPLATES.map((tmpl) => (
                     <option key={tmpl.type} value={tmpl.type}>
@@ -3737,16 +3737,16 @@ export const WorkflowSimulatorStudio = ({
                   disabled={isSavingMap}
                   placeholder={rc("Waypoint name")}
                   className="w-40 sm:w-56 px-2 py-1 rounded-lg text-xs font-semibold border focus:outline-none"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
 
               {/* 3. Thong so toa do realtime */}
               <div
                 className="flex items-center gap-1 px-2 py-1 rounded-lg font-mono text-[10.5px] border shrink-0"
-                style={{ backgroundColor: '#F2EFE9', borderColor: '#E9E5DC', color: '#262626' }}
+                style={{ backgroundColor: '#FAF6EB', borderColor: '#E0D0B4', color: '#252823' }}
               >
-                <span className="text-[#8C8C8C]">{rc("Coordinates")}</span>
+                <span className="text-[#4E4A42]">{rc("Coordinates")}</span>
                 <span className="font-bold">
                   ({Number(selectedEndpoint.x).toFixed(2)}m, {Number(selectedEndpoint.y).toFixed(2)}m)
                 </span>
@@ -3778,7 +3778,7 @@ export const WorkflowSimulatorStudio = ({
                   setSelectedEndpoint(null);
                   setIsEndpointEditMode(false);
                 }}
-                className="p-1.5 rounded-lg border text-[#8C8C8C] hover:text-[#262626] hover:bg-[#F2EFE9] border-transparent hover:border-[#BFBFBD] cursor-pointer transition-colors shrink-0"
+                className="p-1.5 rounded-lg border text-[#4E4A42] hover:text-[#252823] hover:bg-[#FAF6EB] border-transparent hover:border-[#D3BF9C] cursor-pointer transition-colors shrink-0"
                 title={rc("Close")}
               >
                 <X className="w-3.5 h-3.5" />

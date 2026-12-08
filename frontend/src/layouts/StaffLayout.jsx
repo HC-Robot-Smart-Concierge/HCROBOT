@@ -127,7 +127,7 @@ export const StaffLayout = () => {
   };
 
   return (
-    <div className="w-full h-screen overflow-hidden bg-[#FAF8F5] text-[#1A1917] flex flex-col font-sans select-none relative">
+    <div className="w-full h-screen overflow-hidden bg-[#FCFAF4] text-[#252823] flex flex-col font-sans select-none relative">
       {/* Toast Notification */}
       <ToastNotification message={toastMessage} onClose={dismissNotification} />
 

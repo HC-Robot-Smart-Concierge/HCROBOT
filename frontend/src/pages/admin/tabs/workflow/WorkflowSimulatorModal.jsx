@@ -170,7 +170,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto select-none">
-      <div className="max-w-5xl w-full rounded-2xl border shadow-2xl flex flex-col max-h-[92vh] overflow-hidden bg-[#18181B] text-white border-stone-700">
+      <div className="max-w-5xl w-full rounded-2xl border shadow-2xl flex flex-col max-h-[92vh] overflow-hidden bg-[#252823] text-white border-stone-700">
         {/* Header */}
         <div className="px-5 py-3 border-b border-stone-700 flex items-center justify-between bg-[#27272A]">
           <div>
@@ -178,7 +178,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
               <Layers className="w-4 h-4 text-stone-300" />
               <span>Giả Lập Thực Thi Robot: {workflow.name}</span>
             </h3>
-            <span className="text-[10px] text-stone-400 font-mono">
+            <span className="text-[10px] text-stone-500 font-mono">
               UNIT RC-001 • {steps.length} Steps
             </span>
           </div>
@@ -211,7 +211,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
                   className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition-colors ${
                     execSpeed === spd
                       ? 'bg-amber-500 text-stone-900 shadow-sm'
-                      : 'text-stone-400 hover:text-white'
+                      : 'text-stone-500 hover:text-white'
                   }`}
                 >
                   {spd}x
@@ -231,7 +231,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1 rounded-lg text-xs font-bold border border-stone-600 bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer ml-2"
+              className="px-3 py-1 rounded-lg text-xs font-bold border border-stone-600 bg-[#9E8055] hover:bg-[#86693F] text-stone-200 cursor-pointer ml-2"
             >
               Đóng
             </button>
@@ -256,7 +256,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
                       isActive
                         ? 'bg-amber-500/20 border-amber-400 ring-2 ring-amber-400 text-amber-200 shadow-lg scale-[1.01]'
                         : isDone
-                        ? 'bg-stone-800/60 border-stone-700 text-stone-400'
+                        ? 'bg-stone-800/60 border-stone-700 text-stone-500'
                         : 'bg-stone-800/30 border-stone-800 text-stone-500'
                     }`}
                   >

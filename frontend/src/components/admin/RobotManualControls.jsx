@@ -33,8 +33,8 @@ export const RobotManualControls = ({
     <div className="robot-manual-controls w-full flex flex-col items-center gap-3 select-none">
       {/* Row 1: Speed Label & Percentage */}
       <div className="w-full flex items-center justify-between text-xs">
-        <span style={{ color: '#8C8C8C' }}>{rc('Drive speed')}</span>
-        <strong className="font-mono font-bold" style={{ color: '#262626' }}>
+        <span style={{ color: '#4E4A42' }}>{rc('Drive speed')}</span>
+        <strong className="font-mono font-bold" style={{ color: '#252823' }}>
           {displaySpeed}%
         </strong>
       </div>
@@ -57,8 +57,8 @@ export const RobotManualControls = ({
             onSpeedChange(Number(e.currentTarget.value));
             onSpeedDraftChange(null);
           }}
-          className="w-full h-1.5 rounded-lg appearance-none cursor-pointer accent-[#262626]"
-          style={{ backgroundColor: '#E9E5DC' }}
+          className="w-full h-1.5 rounded-lg appearance-none cursor-pointer accent-[#252823]"
+          style={{ backgroundColor: '#F2ECE1' }}
           title={rc('Drag to adjust motor speed (20% - 100%)')}
         />
       </div>
@@ -79,9 +79,9 @@ export const RobotManualControls = ({
               onClick={() => onSpeedChange(lvl.val)}
               className="py-1.5 rounded-lg font-mono text-[11px] font-semibold border transition-all cursor-pointer"
               style={{
-                backgroundColor: isSelected ? '#262626' : '#FAF9F6',
-                color: isSelected ? '#F2EFE9' : '#262626',
-                borderColor: isSelected ? '#262626' : '#BFBFBD',
+                backgroundColor: isSelected ? '#252823' : '#FCFAF4',
+                color: isSelected ? '#FAF6EB' : '#252823',
+                borderColor: isSelected ? '#252823' : '#E2D8C8',
               }}
               title={lvl.title}
             >
@@ -107,9 +107,9 @@ export const RobotManualControls = ({
           onTouchCancel={onStop}
           className="absolute top-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
-            backgroundColor: isForwardActive ? '#262626' : '#FAF9F6',
-            color: isForwardActive ? '#F2EFE9' : '#262626',
-            borderColor: isForwardActive ? '#262626' : '#BFBFBD',
+            backgroundColor: isForwardActive ? '#252823' : '#FCFAF4',
+            color: isForwardActive ? '#FAF6EB' : '#252823',
+            borderColor: isForwardActive ? '#252823' : '#E2D8C8',
           }}
           title={rc('Forward (W / Up arrow)')}
         >
@@ -131,9 +131,9 @@ export const RobotManualControls = ({
           onTouchCancel={onStop}
           className="absolute left-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
-            backgroundColor: isLeftActive ? '#262626' : '#FAF9F6',
-            color: isLeftActive ? '#F2EFE9' : '#262626',
-            borderColor: isLeftActive ? '#262626' : '#BFBFBD',
+            backgroundColor: isLeftActive ? '#252823' : '#FCFAF4',
+            color: isLeftActive ? '#FAF6EB' : '#252823',
+            borderColor: isLeftActive ? '#252823' : '#E2D8C8',
           }}
           title={rc('Turn Left (A / Left arrow)')}
         >
@@ -147,9 +147,9 @@ export const RobotManualControls = ({
           onClick={onStop}
           className="w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border z-10"
           style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#262626',
+            backgroundColor: '#252823',
+            color: '#FAF6EB',
+            borderColor: '#252823',
           }}
           title={rc('Stop (Space / X)')}
         >
@@ -171,9 +171,9 @@ export const RobotManualControls = ({
           onTouchCancel={onStop}
           className="absolute right-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
-            backgroundColor: isRightActive ? '#262626' : '#FAF9F6',
-            color: isRightActive ? '#F2EFE9' : '#262626',
-            borderColor: isRightActive ? '#262626' : '#BFBFBD',
+            backgroundColor: isRightActive ? '#252823' : '#FCFAF4',
+            color: isRightActive ? '#FAF6EB' : '#252823',
+            borderColor: isRightActive ? '#252823' : '#E2D8C8',
           }}
           title={rc('Turn Right (D / Right arrow)')}
         >
@@ -195,9 +195,9 @@ export const RobotManualControls = ({
           onTouchCancel={onStop}
           className="absolute bottom-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
-            backgroundColor: isBackwardActive ? '#262626' : '#FAF9F6',
-            color: isBackwardActive ? '#F2EFE9' : '#262626',
-            borderColor: isBackwardActive ? '#262626' : '#BFBFBD',
+            backgroundColor: isBackwardActive ? '#252823' : '#FCFAF4',
+            color: isBackwardActive ? '#FAF6EB' : '#252823',
+            borderColor: isBackwardActive ? '#252823' : '#E2D8C8',
           }}
           title={rc('Backward (S / Down arrow)')}
         >
@@ -206,7 +206,7 @@ export const RobotManualControls = ({
         </button>
       </div>
 
-      <p className="text-[10px]" style={{ color: '#8C8C8C' }}>
+      <p className="text-[10px]" style={{ color: '#4E4A42' }}>
         {rc('Hold to move · Release to stop')}
       </p>
     </div>

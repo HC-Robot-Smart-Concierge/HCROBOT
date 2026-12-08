@@ -7,7 +7,7 @@ export function WorkflowStepNavigator({ steps, statuses, activeIndex, panel, onP
   const { language } = useLanguage();
   const vi = language === 'VI';
   const incomplete = statuses.filter((status) => !status.ready).length;
-  return <aside aria-label={vi ? 'Danh sách bước workflow' : 'Workflow steps list'} className="shrink-0 md:w-72 lg:w-80 border-b md:border-b-0 md:border-r border-stone-300 bg-[#EDE9E1] flex flex-col min-h-0 max-h-[35vh] md:max-h-none">
+  return <aside aria-label={vi ? 'Danh sách bước workflow' : 'Workflow steps list'} className="shrink-0 md:w-72 lg:w-80 border-b md:border-b-0 md:border-r border-[#D3BF9C] bg-[#F2ECE1] flex flex-col min-h-0 max-h-[35vh] md:max-h-none">
     <div className="p-3 space-y-2 shrink-0">
       {[
         ['workflow', vi ? 'Thông tin workflow' : 'Workflow information', Settings2],
@@ -24,7 +24,7 @@ export function WorkflowStepNavigator({ steps, statuses, activeIndex, panel, onP
         const active = panel === 'steps' && index === activeIndex;
         const label = stepTypeLabel(step.type, language);
         const desc = stepTypeDescription(step.type, language);
-        return <li key={step.step_id}><button type="button" aria-pressed={active} title={`${desc || step.type}\n${status.summary}${status.issues.length ? `\n${status.issues.join(' ')}` : ''}`} onClick={() => onStepSelect(step.step_id)} className={`w-full text-left rounded-xl border p-3 flex items-start gap-2 transition-colors ${active ? 'bg-white border-cyan-700 ring-1 ring-cyan-700 shadow-sm' : 'bg-white/50 border-stone-300 hover:bg-white'}`}>
+        return <li key={step.step_id}><button type="button" aria-pressed={active} title={`${desc || step.type}\n${status.summary}${status.issues.length ? `\n${status.issues.join(' ')}` : ''}`} onClick={() => onStepSelect(step.step_id)} className={`w-full text-left rounded-xl border p-3 flex items-start gap-2 transition-colors ${active ? 'bg-white border-cyan-700 ring-1 ring-cyan-700 shadow-sm' : 'bg-white/50 border-[#D3BF9C] hover:bg-white'}`}>
           <span className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-bold ${active ? 'bg-cyan-800 text-white' : 'bg-stone-200 text-stone-700'}`}>{index + 1}</span>
           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold text-stone-900">{step.title || label}</span><span className="block truncate text-[11px] text-stone-500 mt-1">{status.summary}</span><span className={`flex items-center gap-1 text-[10px] font-semibold mt-1.5 ${status.ready ? 'text-emerald-700' : 'text-amber-800'}`}>{status.ready ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}{status.ready ? (vi ? 'Đã cấu hình' : 'Configured') : (vi ? 'Cần cấu hình' : 'Needs setup')}</span></span>
           {active && <ChevronRight className="w-4 h-4 shrink-0 text-cyan-800 mt-1" />}

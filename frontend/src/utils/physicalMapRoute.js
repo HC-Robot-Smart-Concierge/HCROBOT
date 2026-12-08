@@ -174,13 +174,13 @@ export function expandWorkflowRoutes(workflow, routes, { mapId, preferredMapId }
     const maps = new Set(routes.map((route) => route.execution_config?.route?.map_id).filter(Boolean));
     const readyMaps = [...maps].filter((id) => !unconfiguredRouteSteps(workflow, routes, id).length);
     mapId = readyMaps.includes(preferredMapId) ? preferredMapId : readyMaps.length === 1 ? readyMaps[0] : null;
-    if (!mapId) throw new Error('Mở Physical Map và chọn bản đồ có đủ tuyến trước khi mô phỏng.');
+    if (!mapId) throw new Error('Mở Khu vực robot làm việc và chọn bản đồ có đủ tuyến trước khi mô phỏng.');
   }
   const steps = (workflow.steps || []).flatMap((step) => {
     if (step.type !== 'FOLLOW_ROUTE') return [step];
     const binding = routeBindingForMap(step, routes, mapId);
     const route = routes.find((r) => r.id === binding.route_id && r.is_active);
-    if (!route?.execution_config?.route) throw new Error('Tuyến chưa được gán hoặc không còn khả dụng. Cấu hình tuyến trên Physical Map.');
+    if (!route?.execution_config?.route) throw new Error('Tuyến chưa được gán hoặc không còn khả dụng. Cấu hình tuyến trong Khu vực robot làm việc.');
     if (mapId && route.execution_config.route.map_id !== mapId) throw new Error('Tuyến phải thuộc bản đồ đang mở.');
     const count = binding.repeat_forever === true ? 1 : binding.repeat_count ?? 1; // preview shows one lap
     if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error('Số vòng của tuyến phải từ 1 đến 100.');

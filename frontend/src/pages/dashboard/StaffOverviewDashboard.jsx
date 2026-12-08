@@ -156,7 +156,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
     const status = staffStatusLabel(request.status || 'Pending');
     const canAccept = ['pending', 'unassigned', 'waiting'].includes(String(request.status || 'pending').toLowerCase());
     return (
-      <article className="reception-panel rounded-2xl border border-stone-200 bg-white p-5">
+      <article className="reception-panel rounded-2xl border border-[#E0D0B4] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold text-stone-600">{request.ticket_code || request.id} · {st(staffDepartmentLabel(request.department))}</p>
@@ -164,10 +164,10 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
             <p className="mt-1 text-xs text-stone-600">{request.location || request.room_number}</p>
             {request.notes && <p className="mt-1 text-xs">{request.notes}</p>}
           </div>
-          <span className="rounded-full border border-[#BFBFBD] bg-[#F2EFE9] px-2.5 py-1 text-[10px] font-bold">{st(status)}</span>
+          <span className="rounded-full border border-[#D3BF9C] bg-[#FAF6EB] px-2.5 py-1 text-[10px] font-bold">{st(status)}</span>
         </div>
-        {isOpenStaffRequest(request) && <div className="mt-3 flex justify-end border-t border-[#F0ECE6] pt-3">
-          <button type="button" className="rounded-lg bg-[#262626] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-black"
+        {isOpenStaffRequest(request) && <div className="mt-3 flex justify-end border-t border-[#E8DCC6] pt-3">
+          <button type="button" className="rounded-lg bg-[#9E8055] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#86693F]"
             onClick={() => handleUpdateStatus(request.id, canAccept ? 'In Progress' : 'Completed')}>
             {st(canAccept ? 'Accept request' : 'Complete task')}
           </button>
@@ -177,13 +177,13 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
   };
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FCFAF7] font-sans">
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FCFAF4] font-sans">
       <div className="staff-page-container max-w-7xl mx-auto space-y-8">
         {/* Title & Refresh Bar */}
         <StaffPageHeader>
           <div>
-            <h2 className="text-xl font-bold text-[#1A1917]">{st("Operations Overview")}</h2>
-            <p className="text-xs text-[#78716C] mt-1">{st("Review service requests, support calls and robot status.")}</p>
+            <h2 className="text-xl font-bold text-[#252823]">{st("Operations Overview")}</h2>
+            <p className="text-xs text-[#4E4A42] mt-1">{st("Review service requests, support calls and robot status.")}</p>
           </div>
         </StaffPageHeader>
 
@@ -202,31 +202,31 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
         {/* ========================================================================= */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#211F1D] flex items-center gap-2">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#252823] flex items-center gap-2">
               <span>{st("Support calls")}</span>
             </h3>
           </div>
 
           {/* Call Stats Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Calls today")}</span>
+            <div className="p-4 rounded-2xl bg-white border border-[#E2D3B9] shadow-sm space-y-1">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4E4A42]">{st("Calls today")}</span>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-xl font-bold text-[#1A1917]">{st("18 calls")}</span>
+                <span className="text-xl font-bold text-[#252823]">{st("18 calls")}</span>
                 <span className="text-[10px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full">{st("+12% from yesterday")}</span>
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Average call duration")}</span>
+            <div className="p-4 rounded-2xl bg-white border border-[#E2D3B9] shadow-sm space-y-1">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4E4A42]">{st("Average call duration")}</span>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-xl font-bold text-[#1A1917]">{st("2 min 10 sec")}</span>
+                <span className="text-xl font-bold text-[#252823]">{st("2 min 10 sec")}</span>
                 <span className="text-[10px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">{st("On target")}</span>
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#78716C]">{st("Successful connection rate")}</span>
+            <div className="p-4 rounded-2xl bg-white border border-[#E2D3B9] shadow-sm space-y-1">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4E4A42]">{st("Successful connection rate")}</span>
               <div className="flex items-baseline justify-between pt-1">
                 <span className="text-xl font-bold text-stone-700">98.5%</span>
                 <span className="text-[10px] font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-full">{st("Operating normally")}</span>
@@ -239,7 +239,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
             {supportCalls.map((call) => (
               <div
                 key={call.id}
-                className="p-5 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-3 flex flex-col justify-between"
+                className="p-5 rounded-2xl bg-white border border-[#E2D3B9] shadow-sm space-y-3 flex flex-col justify-between"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -260,12 +260,12 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
                     <p className="text-xs font-medium text-stone-600">{call.guestName}</p>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#EAE6DE] text-xs text-stone-700 leading-relaxed italic">
+                  <div className="p-3 rounded-xl bg-[#FCFAF4] border border-[#E8DCC6] text-xs text-stone-700 leading-relaxed italic">
                     "{call.transcript}"
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#F0ECE6] flex items-center justify-between text-[11px] text-[#78716C]">
+                <div className="pt-2 border-t border-[#E8DCC6] flex items-center justify-between text-[11px] text-[#4E4A42]">
                   <span>{call.time}</span>
                   <span className="font-semibold text-stone-800">{call.duration}</span>
                 </div>
@@ -279,7 +279,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
         {/* ========================================================================= */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#211F1D] flex items-center gap-2">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#252823] flex items-center gap-2">
               <span>{st("Robot fleet status")}</span>
             </h3>
           </div>
@@ -293,9 +293,9 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
               return (
                 <div
                   key={unit.id || unit.unit_code}
-                  className="p-5 rounded-2xl bg-white border border-[#E8E5E0] shadow-sm space-y-4"
+                  className="p-5 rounded-2xl bg-white border border-[#E2D3B9] shadow-sm space-y-4"
                 >
-                  <div className="flex items-center justify-between pb-3 border-b border-[#F0ECE6]">
+                  <div className="flex items-center justify-between pb-3 border-b border-[#E8DCC6]">
                     <div className="flex items-center gap-2">
                       <div className="w-3 h-3 rounded-full bg-stone-800 animate-pulse" />
                       <h4 className="text-sm font-bold text-stone-900">{unit.unit_code || unit.id}</h4>

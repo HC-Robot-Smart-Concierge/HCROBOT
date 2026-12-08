@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 
-const control = 'min-h-[30px] max-w-full rounded-lg border border-[#BFBFBD] bg-white text-xs text-[#262626] focus-within:border-[#626262]';
+const control = 'min-h-[30px] max-w-full rounded-lg border border-[#D3BF9C] bg-white text-xs text-[#252823] focus-within:border-[#6F675B]';
 
 export function FilterBar({ search, label, children }) {
   return (
-    <div className="flex flex-col items-stretch gap-2.5 rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-2.5 lg:flex-row lg:items-center lg:justify-between">
+    <div className="flex flex-col items-stretch gap-2.5 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-2.5 lg:flex-row lg:items-center lg:justify-between">
       {search && <div className="w-full shrink-0 lg:w-72 xl:w-80">{search}</div>}
       {React.Children.toArray(children).length > 0 && (
         <div className={`flex min-w-0 flex-wrap items-center gap-2 ${search ? 'lg:justify-end' : ''}`}
@@ -54,7 +54,7 @@ export function FilterSelect({ label, children, ...props }) {
 export function FilterButton({ active, children, ...props }) {
   return (
     <button type="button" aria-pressed={active} {...props}
-      className={`${control} inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 font-semibold transition-colors aria-pressed:border-[#262626] aria-pressed:bg-[#262626] aria-pressed:text-white hover:bg-[#F2EFE9] aria-pressed:hover:bg-[#262626] disabled:cursor-default disabled:opacity-50`}>
+      className={`${control} inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 font-semibold transition-colors aria-pressed:border-[#252823] aria-pressed:bg-[#9E8055] aria-pressed:text-white hover:bg-[#FAF6EB] aria-pressed:hover:bg-[#9E8055] disabled:cursor-default disabled:opacity-50`}>
       {children}
     </button>
   );
@@ -166,8 +166,8 @@ export function FilterMultiSelect({
         onClick={() => setOpen((prev) => !prev)}
         className={`min-h-[30px] max-w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors ${
           hasSelection
-            ? 'border-[#262626] bg-[#262626] text-white'
-            : 'border-[#BFBFBD] bg-white text-[#262626] hover:bg-[#F2EFE9]'
+            ? 'border-[#9E8055] bg-[#9E8055] text-white'
+            : 'border-[#D3BF9C] bg-white text-[#252823] hover:bg-[#FAF6EB]'
         }`}
       >
         <span className="truncate max-w-[180px]">{displayText}</span>
@@ -178,7 +178,7 @@ export function FilterMultiSelect({
         <div
           role="listbox"
           aria-multiselectable="true"
-          className="absolute right-0 mt-1.5 min-w-[215px] max-w-[280px] max-h-64 overflow-y-auto rounded-xl border border-[#BFBFBD] bg-white p-1.5 shadow-lg z-30"
+          className="absolute right-0 mt-1.5 min-w-[215px] max-w-[280px] max-h-64 overflow-y-auto rounded-xl border border-[#D3BF9C] bg-white p-1.5 shadow-lg z-30"
         >
           <button
             type="button"
@@ -187,14 +187,14 @@ export function FilterMultiSelect({
               setOpen(false);
             }}
             className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold cursor-pointer transition-colors ${
-              !hasSelection ? 'bg-[#F2EFE9] text-[#262626]' : 'text-[#262626] hover:bg-[#FAF8F5]'
+              !hasSelection ? 'bg-[#FAF6EB] text-[#252823]' : 'text-[#252823] hover:bg-[#FCFAF4]'
             }`}
           >
             <span className="truncate">{allLabel}</span>
-            {!hasSelection && <Check size={13} className="shrink-0 text-[#262626]" />}
+            {!hasSelection && <Check size={13} className="shrink-0 text-[#252823]" />}
           </button>
 
-          <div className="my-1 border-t border-[#E9E5DC]" />
+          <div className="my-1 border-t border-[#E2D3B9]" />
 
           {options.map((opt) => {
             const checked = selected.includes(opt.value);
@@ -205,12 +205,12 @@ export function FilterMultiSelect({
                 role="option"
                 aria-selected={checked}
                 onClick={() => toggleOption(opt.value)}
-                className="w-full flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#262626] hover:bg-[#F2EFE9] cursor-pointer transition-colors"
+                className="w-full flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#252823] hover:bg-[#FAF6EB] cursor-pointer transition-colors"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <span
                     className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                      checked ? 'border-[#262626] bg-[#262626] text-white' : 'border-[#BFBFBD] bg-white'
+                      checked ? 'border-[#9E8055] bg-[#9E8055] text-white' : 'border-[#D3BF9C] bg-white'
                     }`}
                   >
                     {checked && <Check size={10} strokeWidth={3} />}
@@ -234,7 +234,7 @@ export function FilterClearButton({ onClick, children }) {
     <button
       type="button"
       onClick={onClick}
-      className="min-h-[30px] rounded-lg border border-[#BFBFBD] bg-[#FAF8F5] px-2.5 py-1.5 text-xs font-semibold text-[#262626] inline-flex items-center gap-1 cursor-pointer hover:bg-white hover:border-[#262626] transition-colors"
+      className="min-h-[30px] rounded-lg border border-[#D3BF9C] bg-[#FCFAF4] px-2.5 py-1.5 text-xs font-semibold text-[#252823] inline-flex items-center gap-1 cursor-pointer hover:bg-white hover:border-[#9E8055] transition-colors"
     >
       <X size={13} aria-hidden="true" />
       <span>{children}</span>

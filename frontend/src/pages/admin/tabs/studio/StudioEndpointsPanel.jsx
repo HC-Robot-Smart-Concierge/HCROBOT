@@ -19,29 +19,29 @@ export const StudioEndpointsPanel = ({
     <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-2.5 flex flex-col">
       {/* Header & Add Button */}
       <div className="flex items-center justify-between shrink-0">
-        <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
+        <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: '#4E4A42' }}>
           ENDPOINTS TRÊN BẢN ĐỒ ({waypoints.length})
         </span>
         <button
           type="button"
           onClick={() => onOpenAddEndpointModal()}
           className="px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors shadow-sm"
-          style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+          style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
         >
           + Thêm Endpoint
         </button>
       </div>
 
       {/* Template Filter Pills */}
-      <div className="flex flex-wrap gap-1 shrink-0 pb-1 border-b" style={{ borderColor: '#E9E5DC' }}>
+      <div className="flex flex-wrap gap-1 shrink-0 pb-1 border-b" style={{ borderColor: '#E0D0B4' }}>
         <button
           type="button"
           onClick={() => setTemplateFilter('ALL')}
           className="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer"
           style={{
-            backgroundColor: templateFilter === 'ALL' ? '#262626' : '#FFFFFF',
-            color: templateFilter === 'ALL' ? '#FFFFFF' : '#8C8C8C',
-            borderColor: '#BFBFBD',
+            backgroundColor: templateFilter === 'ALL' ? '#252823' : '#FFFFFF',
+            color: templateFilter === 'ALL' ? '#FFFFFF' : '#8A8173',
+            borderColor: '#D3BF9C',
           }}
         >
           Tất cả ({waypoints.length})
@@ -81,7 +81,7 @@ export const StudioEndpointsPanel = ({
                 className="p-2.5 rounded-xl border text-xs space-y-1.5 transition-colors cursor-pointer hover:bg-stone-50"
                 style={{
                   backgroundColor: isSelected || highlightedWpId === wp.id ? '#F5F3FF' : '#FFFFFF',
-                  borderColor: isSelected || highlightedWpId === wp.id ? tmpl.color : '#BFBFBD',
+                  borderColor: isSelected || highlightedWpId === wp.id ? tmpl.color : '#E2D8C8',
                 }}
                 onClick={() => onSelectWaypointFromMap(wp)}
                 onMouseEnter={() => setHighlightedWpId(wp.id)}
@@ -99,7 +99,7 @@ export const StudioEndpointsPanel = ({
                     >
                       {tmpl.badge}
                     </span>
-                    <span className="font-bold text-xs truncate" style={{ color: '#262626' }}>
+                    <span className="font-bold text-xs truncate" style={{ color: '#252823' }}>
                       {wp.name}
                     </span>
                   </div>
@@ -110,7 +110,7 @@ export const StudioEndpointsPanel = ({
                       type="button"
                       onClick={() => onOpenEditEndpointModal(wp)}
                       className="px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer hover:bg-stone-100"
-                      style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                      style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                       title="Chỉnh sửa Endpoint"
                     >
                       ✎ Sửa
@@ -119,7 +119,7 @@ export const StudioEndpointsPanel = ({
                       type="button"
                       onClick={() => onAddWaypointToWorkflow(wp)}
                       className="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer"
-                      style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                      style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                       title="Nối điểm này vào Workflow"
                     >
                       + Nối
@@ -128,7 +128,7 @@ export const StudioEndpointsPanel = ({
                       type="button"
                       onClick={() => onCanvasClickGoal(wp.x, wp.y)}
                       className="px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer hover:bg-stone-100"
-                      style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                      style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                       title="Điều khiển robot đến điểm này"
                     >
                       Đến
@@ -137,7 +137,7 @@ export const StudioEndpointsPanel = ({
                       type="button"
                       onClick={() => onOpenDeleteConfirm(wp)}
                       className="px-1.5 py-0.5 rounded text-[10px] border cursor-pointer hover:text-red-700 hover:bg-red-50"
-                      style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                      style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#4E4A42' }}
                       title="Xóa điểm mốc"
                     >
                       ✕
@@ -146,7 +146,7 @@ export const StudioEndpointsPanel = ({
                 </div>
 
                 {/* Coordinates & Tasks */}
-                <div className="text-[10px] font-mono flex items-center justify-between" style={{ color: '#8C8C8C' }}>
+                <div className="text-[10px] font-mono flex items-center justify-between" style={{ color: '#4E4A42' }}>
                   <span>
                     {wp.floor} • X: {Number(wp.x).toFixed(2)}m, Y: {Number(wp.y).toFixed(2)}m
                   </span>

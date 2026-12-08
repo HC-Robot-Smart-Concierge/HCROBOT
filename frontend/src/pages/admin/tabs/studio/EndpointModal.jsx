@@ -17,14 +17,14 @@ export const EndpointModal = ({
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
       <div
         className="max-w-md w-full rounded-2xl border p-6 space-y-4 shadow-2xl animate-fadeIn"
-        style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+        style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
       >
-        <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#BFBFBD' }}>
+        <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#D3BF9C' }}>
           <div>
-            <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+            <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
               {mode === 'EDIT' ? 'Chỉnh Sửa Endpoint (Otto Motors)' : 'Thêm Mới Endpoint (Otto Motors)'}
             </h3>
-            <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+            <p className="text-[11px]" style={{ color: '#4E4A42' }}>
               Định nghĩa điểm đích chức năng và cấu hình tác vụ thực thi cho Robot
             </p>
           </div>
@@ -32,7 +32,7 @@ export const EndpointModal = ({
             type="button"
             onClick={onClose}
             className="text-xs font-bold px-2 py-1 rounded border cursor-pointer hover:bg-stone-100"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
           >
             Đóng
           </button>
@@ -41,7 +41,7 @@ export const EndpointModal = ({
         <form onSubmit={onSave} className="space-y-3">
           {/* Tên Endpoint */}
           <div>
-            <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
               TÊN ENDPOINT *
             </label>
             <input
@@ -51,20 +51,20 @@ export const EndpointModal = ({
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               placeholder="VD: Quầy Lễ Tân, Trạm Sạc Fast Charger, Bàn VIP 02..."
               className="w-full px-3 py-2 rounded-lg text-xs border focus:outline-none"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
 
           {/* Mẫu Endpoint chuẩn Otto */}
           <div>
-            <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
               MẪU ENDPOINT (ENDPOINT TEMPLATE) *
             </label>
             <select
               value={formData.type}
               onChange={(e) => setFormData({ ...formData, type: e.target.value })}
               className="w-full px-3 py-2 rounded-lg text-xs font-bold border focus:outline-none"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             >
               {OTTO_ENDPOINT_TEMPLATES.map((tmpl) => (
                 <option key={tmpl.type} value={tmpl.type}>
@@ -80,14 +80,14 @@ export const EndpointModal = ({
           {/* Tầng & Tác vụ */}
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+              <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                 TẦNG
               </label>
               <select
                 value={formData.floor}
                 onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg text-xs border focus:outline-none"
-                style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 <option value="Tầng 1">Tầng 1</option>
                 <option value="Tầng 2">Tầng 2</option>
@@ -98,12 +98,12 @@ export const EndpointModal = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+              <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                 TÁC VỤ MẶC ĐỊNH (TASKS)
               </label>
               <div
                 className="px-2.5 py-2 rounded-lg text-xs font-mono font-bold truncate border"
-                style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                 title={getEndpointTemplateInfo(formData.type).defaultTasks}
               >
                 {getEndpointTemplateInfo(formData.type).defaultTasks}
@@ -112,9 +112,9 @@ export const EndpointModal = ({
           </div>
 
           {/* Tọa độ Không Gian X, Y, Yaw */}
-          <div className="p-3 rounded-lg border space-y-2" style={{ backgroundColor: '#FAF8F5', borderColor: '#BFBFBD' }}>
+          <div className="p-3 rounded-lg border space-y-2" style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C' }}>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
+              <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#4E4A42' }}>
                 TỌA ĐỘ KHÔNG GIAN THỰC TẾ:
               </span>
               <button
@@ -128,7 +128,7 @@ export const EndpointModal = ({
                   });
                 }}
                 className="text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer hover:bg-stone-200"
-                style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 Lấy vị trí hiện tại Robot
               </button>
@@ -144,7 +144,7 @@ export const EndpointModal = ({
                   value={formData.x}
                   onChange={(e) => setFormData({ ...formData, x: parseFloat(e.target.value) || 0 })}
                   className="w-full px-2 py-1.5 rounded text-xs font-mono border focus:outline-none"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
 
@@ -157,7 +157,7 @@ export const EndpointModal = ({
                   value={formData.y}
                   onChange={(e) => setFormData({ ...formData, y: parseFloat(e.target.value) || 0 })}
                   className="w-full px-2 py-1.5 rounded text-xs font-mono border focus:outline-none"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
 
@@ -171,7 +171,7 @@ export const EndpointModal = ({
                   value={formData.yaw}
                   onChange={(e) => setFormData({ ...formData, yaw: parseFloat(e.target.value) || 0 })}
                   className="w-full px-2 py-1.5 rounded text-xs font-mono border focus:outline-none"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                 />
               </div>
             </div>
@@ -179,7 +179,7 @@ export const EndpointModal = ({
 
           {/* Mô tả / Ghi chú */}
           <div>
-            <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
               MÔ TẢ CHI TIẾT
             </label>
             <textarea
@@ -188,12 +188,12 @@ export const EndpointModal = ({
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               placeholder="Ghi chú thêm về quy trình phục vụ hoặc đặc điểm vị trí..."
               className="w-full px-3 py-1.5 rounded-lg text-xs border focus:outline-none"
-              style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
 
           {/* Actions Footer */}
-          <div className="flex items-center justify-between pt-3 border-t" style={{ borderColor: '#BFBFBD' }}>
+          <div className="flex items-center justify-between pt-3 border-t" style={{ borderColor: '#D3BF9C' }}>
             {mode === 'EDIT' ? (
               <button
                 type="button"
@@ -213,14 +213,14 @@ export const EndpointModal = ({
                 type="button"
                 onClick={onClose}
                 className="px-4 py-2 rounded-lg text-xs font-semibold border cursor-pointer hover:bg-stone-100"
-                style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors shadow-sm"
-                style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
               >
                 {mode === 'EDIT' ? 'Cập Nhật Endpoint' : 'Lưu Endpoint'}
               </button>

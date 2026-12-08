@@ -223,15 +223,15 @@ export const MessengerVideoCallModal = ({
 
     const draw = () => {
       if (!ctx) return;
-      ctx.fillStyle = '#1e1e1e';
+      ctx.fillStyle = '#252823';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = '#2d2d2d';
+      ctx.fillStyle = '#252823';
       ctx.beginPath();
       ctx.arc(320, 240, 90, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = '#444444';
+      ctx.strokeStyle = '#4E4A42';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
@@ -355,7 +355,7 @@ export const MessengerVideoCallModal = ({
 
       const drawFrame = () => {
         if (!ctx) return;
-        ctx.fillStyle = '#121212';
+        ctx.fillStyle = '#252823';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         // 1. Vẽ video Khách (nền chính) từ WebRTC hoặc fallback video_frame
@@ -385,7 +385,7 @@ export const MessengerVideoCallModal = ({
           const pipX = canvas.width - pipW - 24;
           const pipY = canvas.height - pipH - 24;
           ctx.save();
-          ctx.fillStyle = '#141413';
+          ctx.fillStyle = '#252823';
           ctx.fillRect(pipX - 2, pipY - 2, pipW + 4, pipH + 4);
           ctx.drawImage(localEl, pipX, pipY, pipW, pipH);
           ctx.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -2758,13 +2758,13 @@ export const MessengerVideoCallModal = ({
       ref={modalContainerRef}
       onClick={primeAudioContext}
       onTouchStart={primeAudioContext}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/85 backdrop-blur-sm transition-all duration-300 p-0 lg:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#252823]/85 backdrop-blur-sm transition-all duration-300 p-0 lg:p-6"
     >
       {/* Thẻ audio cố định để giải phóng autoplay trên iOS Safari / Chrome */}
       <audio ref={persistentAudioRef} playsInline autoPlay={false} style={{ display: 'none' }} />
 
       {/* Video Call Modal Window */}
-      <div className="relative w-full h-full lg:h-[620px] lg:max-w-4xl bg-[#1A1A1A] rounded-none lg:rounded-3xl overflow-hidden shadow-2xl border-0 lg:border lg:border-stone-800 flex flex-col">
+      <div className="relative w-full h-full lg:h-[620px] lg:max-w-4xl bg-[#252823] rounded-none lg:rounded-3xl overflow-hidden shadow-2xl border-0 lg:border lg:border-stone-800 flex flex-col">
         {/* TOP BAR (GOOGLE MEET MINIMALIST HEADER - LANDSCAPE FRIENDLY) */}
         <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-3 sm:px-5 py-1.5 sm:py-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] bg-gradient-to-b from-black/75 via-black/30 to-transparent robot-safe-x">
           <div className="flex items-center gap-2 min-w-0">
@@ -2774,7 +2774,7 @@ export const MessengerVideoCallModal = ({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {callStatus === 'connected' && (
               <div
-                className="flex items-center gap-1 p-0.5 rounded-full bg-[#141413] border border-white/20"
+                className="flex items-center gap-1 p-0.5 rounded-full bg-[#252823] border border-white/20"
                 role="group"
                 aria-label="Chọn ngôn ngữ giao tiếp"
               >
@@ -2785,7 +2785,7 @@ export const MessengerVideoCallModal = ({
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
                     translateMode === 'bypass'
                       ? 'bg-emerald-500 text-stone-950 shadow-sm'
-                      : 'text-white/80 hover:text-white hover:bg-[#262523]'
+                      : 'text-white/80 hover:text-white hover:bg-[#9E8055]'
                   }`}
                   title="Tiếng Việt (không dịch)"
                   aria-label="Chọn Tiếng Việt"
@@ -2798,7 +2798,7 @@ export const MessengerVideoCallModal = ({
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
                     translateMode === 'auto'
                       ? 'bg-amber-400 text-stone-950 shadow-sm'
-                      : 'text-white/80 hover:text-white hover:bg-[#262523]'
+                      : 'text-white/80 hover:text-white hover:bg-[#9E8055]'
                   }`}
                   title="Tiếng Anh (tự động dịch Việt - Anh)"
                   aria-label="Chọn Tiếng Anh"
@@ -2822,7 +2822,7 @@ export const MessengerVideoCallModal = ({
 
             <button
               onClick={toggleFullscreen}
-              className="w-8 h-8 rounded-full bg-[#141413] hover:bg-[#262523] text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
               title={role === 'guest' && translateMode === 'auto' ? 'Fullscreen' : 'Toàn màn hình'}
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" /> : <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />}
@@ -2870,7 +2870,7 @@ export const MessengerVideoCallModal = ({
         )}
 
         {/* MAIN VIDEO SCREEN */}
-        <div className="relative flex-1 bg-[#121212] flex items-center justify-center overflow-hidden">
+        <div className="relative flex-1 bg-[#252823] flex items-center justify-center overflow-hidden">
           <video
             ref={remoteVideoRef}
             autoPlay
@@ -2892,7 +2892,7 @@ export const MessengerVideoCallModal = ({
           )}
 
           {callStatus !== 'connected' && callStatus !== 'ended' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 text-center z-10 bg-[#121212]/95">
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-4 sm:p-6 text-center z-10 bg-[#252823]/95">
               <div className="relative mb-3 sm:mb-5">
                 <div className="w-12 h-12 rounded-full border-3 border-stone-700 border-t-emerald-400 animate-spin" />
               </div>
@@ -2915,7 +2915,7 @@ export const MessengerVideoCallModal = ({
           )}
 
           {callStatus === 'ended' && (
-            <div className="absolute inset-0 z-30 bg-[#121212]/95 flex flex-col items-center justify-center p-4 sm:p-6 text-center animate-fadeIn">
+            <div className="absolute inset-0 z-30 bg-[#252823]/95 flex flex-col items-center justify-center p-4 sm:p-6 text-center animate-fadeIn">
               <div className="w-12 h-12 rounded-full bg-stone-800 border border-stone-700 flex items-center justify-center text-stone-300 mb-3 shadow-lg">
                 <PhoneOff className="w-5 h-5 text-red-400" />
               </div>
@@ -2991,9 +2991,9 @@ export const MessengerVideoCallModal = ({
           )}
 
           {/* PICTURE-IN-PICTURE: LOCAL SELF VIDEO (LANDSCAPE-OPTIMIZED) */}
-          <div className="absolute bottom-16 sm:bottom-20 right-3 sm:right-4 w-28 h-20 sm:w-36 sm:h-24 lg:w-44 lg:h-32 rounded-2xl overflow-hidden bg-[#141413] border border-white/20 shadow-2xl z-20 transition-all">
+          <div className="absolute bottom-16 sm:bottom-20 right-3 sm:right-4 w-28 h-20 sm:w-36 sm:h-24 lg:w-44 lg:h-32 rounded-2xl overflow-hidden bg-[#252823] border border-white/20 shadow-2xl z-20 transition-all">
             {hasNoCamera ? (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#202124] to-[#141414] p-2 text-center select-none">
+              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#202124] to-[#252823] p-2 text-center select-none">
                 <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#3c4043] flex items-center justify-center mb-1.5 shadow-inner">
                   <Mic className={`w-5 h-5 ${isMicMuted ? 'text-red-400' : 'text-emerald-400 animate-pulse'}`} />
                 </div>
@@ -3002,7 +3002,7 @@ export const MessengerVideoCallModal = ({
                     ? (translateMode === 'auto' ? 'Guest Kiosk' : 'Màn hình khách')
                     : 'Nhân viên'}
                 </span>
-                <span className="text-[9px] text-stone-400 leading-tight">
+                <span className="text-[9px] text-stone-500 leading-tight">
                   {isMicMuted
                     ? (role === 'guest' && translateMode === 'auto' ? 'Mic muted' : 'Đã tắt micro')
                     : (role === 'guest' && translateMode === 'auto' ? 'Mic active' : 'Đang bật micro')}
@@ -3019,7 +3019,7 @@ export const MessengerVideoCallModal = ({
                   className={`w-full h-full object-cover ${isVideoDisabled ? 'hidden' : 'block'}`}
                 />
                 {isVideoDisabled && (
-                  <div className="w-full h-full flex items-center justify-center bg-[#141413]">
+                  <div className="w-full h-full flex items-center justify-center bg-[#252823]">
                     <VideoOff className="w-5 h-5 text-white" />
                   </div>
                 )}
@@ -3030,7 +3030,7 @@ export const MessengerVideoCallModal = ({
 
         {/* BOTTOM ACTION CONTROLS BAR (AURORA BLACK/WHITE DOCK - LANDSCAPE COMPACT) */}
         <div className="p-2 sm:p-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/80 via-black/35 to-transparent flex items-center justify-center z-30 shrink-0 robot-safe-x">
-          <div className="flex items-center gap-2 sm:gap-2.5 bg-[#141413]/90 backdrop-blur-md px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full border border-white/20 shadow-2xl">
+          <div className="flex items-center gap-2 sm:gap-2.5 bg-[#252823]/90 backdrop-blur-md px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full border border-white/20 shadow-2xl">
             {/* 1. MUTE MIC BUTTON */}
             <button
               type="button"
@@ -3039,8 +3039,8 @@ export const MessengerVideoCallModal = ({
               aria-label={isMicMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute microphone' : 'Bật micro') : (role === 'guest' && translateMode === 'auto' ? 'Mute microphone' : 'Tắt micro')}
               className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                 isMicMuted
-                  ? 'bg-[#141413] border-red-500 text-red-400'
-                  : 'bg-[#141413] hover:bg-[#262523] border-white/25 text-white'
+                  ? 'bg-[#252823] border-red-500 text-red-400'
+                  : 'bg-[#9E8055] hover:bg-[#86693F] border-white/25 text-white'
               }`}
             >
               {isMicMuted ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5 text-white" />}
@@ -3055,8 +3055,8 @@ export const MessengerVideoCallModal = ({
                 aria-label={isVideoDisabled ? 'Bật camera' : 'Tắt camera'}
                 className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                   isVideoDisabled
-                    ? 'bg-[#141413] border-red-500 text-red-400'
-                    : 'bg-[#141413] hover:bg-[#262523] border-white/25 text-white'
+                    ? 'bg-[#252823] border-red-500 text-red-400'
+                    : 'bg-[#9E8055] hover:bg-[#86693F] border-white/25 text-white'
                 }`}
               >
                 {isVideoDisabled ? <VideoOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Video className="w-4 h-4 sm:w-5 sm:h-5 text-white" />}
@@ -3071,8 +3071,8 @@ export const MessengerVideoCallModal = ({
               aria-label={isSpeakerMuted ? (role === 'guest' && translateMode === 'auto' ? 'Unmute speaker' : 'Bật loa') : (role === 'guest' && translateMode === 'auto' ? 'Mute speaker' : 'Tắt loa')}
               className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 border ${
                 isSpeakerMuted
-                  ? 'bg-[#141413] border-red-500 text-red-400'
-                  : 'bg-[#141413] hover:bg-[#262523] border-white/25 text-white'
+                  ? 'bg-[#252823] border-red-500 text-red-400'
+                  : 'bg-[#9E8055] hover:bg-[#86693F] border-white/25 text-white'
               }`}
             >
               {isSpeakerMuted ? <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" /> : <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-white" />}

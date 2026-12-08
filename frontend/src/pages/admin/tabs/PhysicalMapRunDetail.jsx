@@ -44,16 +44,16 @@ export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes }) 
     document.getElementById(`${id}-${next}`)?.focus();
   };
 
-  return <section aria-labelledby={`${id}-heading`} className="rounded-xl border border-stone-300 bg-white p-4">
+  return <section aria-labelledby={`${id}-heading`} className="rounded-xl border border-[#D3BF9C] bg-white p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 id={`${id}-heading`} className="text-sm font-bold text-stone-800">Run Detail</h3>
-      <div role="tablist" aria-labelledby={`${id}-heading`} className="inline-flex rounded-lg border border-stone-300 bg-stone-100 p-0.5 text-xs font-semibold">
+      <div role="tablist" aria-labelledby={`${id}-heading`} className="inline-flex rounded-lg border border-[#D3BF9C] bg-stone-100 p-0.5 text-xs font-semibold">
         {tabs.map(([key, label]) => {
           const selected = activeTab === key;
           return <button key={key} id={`${id}-${key}`} type="button" role="tab" aria-selected={selected}
             aria-controls={`${id}-panel`} tabIndex={selected ? 0 : -1}
             onClick={() => setActiveTab(key)} onKeyDown={(event) => handleTabKey(event, key)}
-            className={`rounded-md px-2.5 py-1 ${selected ? 'bg-[#262626] text-[#FFFFFF] shadow-sm' : 'text-[#262626] hover:bg-white'}`}>
+            className={`rounded-md px-2.5 py-1 ${selected ? 'bg-[#9E8055] text-[#FFFFFF] shadow-sm' : 'text-[#252823] hover:bg-white'}`}>
             {label}
           </button>;
         })}
@@ -63,7 +63,7 @@ export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes }) 
       {activeTab === 'workflow' ? (
         <div className="mt-3 space-y-2">
           <h4 className="break-words text-xs font-semibold text-stone-800">{workflow.name}</h4>
-          {Array.isArray(workflow.steps) ? <div className="h-64 overflow-hidden rounded-lg border border-stone-200">
+          {Array.isArray(workflow.steps) ? <div className="h-64 overflow-hidden rounded-lg border border-[#E0D0B4]">
             <WorkflowCanvas workflow={workflow} routes={routes} onSelect={noop} onChange={noop} readOnly compact
               onExpand={expandDiagram} liveSteps={liveSteps} />
           </div> : <p className="text-xs text-stone-600">{vi ? 'Chưa có sơ đồ workflow.' : 'Workflow diagram unavailable.'}</p>}
@@ -78,12 +78,12 @@ export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes }) 
         event.stopPropagation();
         closeDiagram();
       }}
-      className="m-auto h-[85dvh] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-6xl overflow-hidden rounded-2xl border border-stone-300 bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-black/50">
+      className="m-auto h-[85dvh] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-6xl overflow-hidden rounded-2xl border border-[#D3BF9C] bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-black/50">
       <div className="flex h-full flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 px-4 py-3">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E0D0B4] px-4 py-3">
           <h3 id={`${id}-diagram-title`} className="min-w-0 break-words text-sm font-bold">{workflow.name}</h3>
           <button type="button" onClick={closeDiagram}
-            className="flex shrink-0 items-center gap-1.5 rounded-md border border-stone-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-stone-100">
+            className="flex shrink-0 items-center gap-1.5 rounded-md border border-[#D3BF9C] px-2.5 py-1.5 text-xs font-semibold hover:bg-stone-100">
             <X className="h-4 w-4" aria-hidden="true" />{vi ? 'Đóng' : 'Close'}
           </button>
         </header>

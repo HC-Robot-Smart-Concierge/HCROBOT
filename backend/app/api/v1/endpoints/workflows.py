@@ -3,7 +3,7 @@ import logging
 import uuid
 from typing import List, Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.models.workflow import RobotWorkflow
@@ -373,6 +373,18 @@ from app.services.notification_manager import notification_manager
 async def recent_workflow_runs(workflow_id: Optional[str] = None):
     from app.services.workflow_runtime import workflow_runtime
     return await workflow_runtime.list_runs(workflow_id)
+
+
+@router.get("/runs/history", summary="Lịch sử lượt chạy xe thật có phân trang", dependencies=[Depends(require_admin)])
+async def workflow_run_history(
+    before: Optional[str] = Query(default=None, min_length=1, max_length=50),
+    limit: int = Query(default=20, ge=1, le=50),
+):
+    from app.services.workflow_runtime import workflow_runtime
+    page = await workflow_runtime.run_history(before, limit)
+    if page is None:
+        raise HTTPException(404, "Không tìm thấy lượt chạy dùng để phân trang.")
+    return page
 
 
 @router.get("/runs/current", summary="Workflow hiện tại trên xe và màn hình robot")

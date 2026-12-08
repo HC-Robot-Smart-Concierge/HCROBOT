@@ -105,7 +105,7 @@ export const RobotFace = ({
           viewBox="0 0 200 200" 
           width={spinnerSize} 
           height={spinnerSize} 
-          className="animate-spin text-[#4A4A4A]"
+          className="animate-spin text-[#4E4A42]"
           style={{ animationDuration: '1.1s' }}
         >
           {Array.from({ length: dotsCount }).map((_, i) => {
@@ -129,9 +129,9 @@ export const RobotFace = ({
     );
   }
 
-  // 3. Màu sắc: Trạng thái Lắng nghe dùng xám nhạt #A0A0A0 nháy chậm; Happy và Speaking giữ nét đậm #4A4A4A để biểu cảm rõ ràng
+  // 3. Màu sắc: Trạng thái Lắng nghe dùng xám nhạt #B3A897 nháy chậm; Happy và Speaking giữ nét đậm #4E4A42 để biểu cảm rõ ràng
   const isSlowPulsing = isListening;
-  const color = isSlowPulsing ? '#A0A0A0' : '#4A4A4A';
+  const color = isSlowPulsing ? '#B3A897' : '#4E4A42';
   const showSmileMouth = (isListening || isHappy) && !isSpeaking;
   const sizeClass = isMiniSize
     ? 'w-8 h-8 sm:w-9 sm:h-9'
@@ -314,7 +314,7 @@ export const RobotFace = ({
             <g data-testid="robot-eyes-wink">
               {/* Mắt trái mở sáng cùng điểm phản quang */}
               <rect x="213" y="310" width="96" height="380" rx="32" ry="32" fill={color} />
-              <circle cx="246" cy="390" r="18" fill="#F5F2EB" opacity="0.9" />
+              <circle cx="246" cy="390" r="18" fill="#FAF6EB" opacity="0.9" />
               {/* Mắt phải nháy tinh nghịch */}
               <path d="M 645 535 Q 739 420 833 535" fill="none" stroke={color} strokeWidth="54" strokeLinecap="round" />
             </g>
@@ -359,7 +359,7 @@ export const RobotFace = ({
                     cx={261 + glintOffset.dx}
                     cy={385 + glintOffset.dy}
                     r="15"
-                    fill="#F5F2EB"
+                    fill="#FAF6EB"
                     opacity="0.85"
                   />
                 )}
@@ -388,7 +388,7 @@ export const RobotFace = ({
                     cx={739 + glintOffset.dx}
                     cy={385 + glintOffset.dy}
                     r="15"
-                    fill="#F5F2EB"
+                    fill="#FAF6EB"
                     opacity="0.85"
                   />
                 )}

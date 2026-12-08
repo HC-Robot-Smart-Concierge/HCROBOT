@@ -9,12 +9,12 @@ export const NotificationsSection = ({ settings, setSettings }) => {
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
       {/* Card 1: System & Hardware Alerts */}
-      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#BFBFBD' }}>
-        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}>
-          <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
+        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}>
+          <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
             {isEN ? 'System & Hardware Alerts' : 'Cảnh Báo Hệ Thống & Phần Cứng'}
           </h3>
-          <p className="text-xs mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-xs mt-0.5" style={{ color: '#4E4A42' }}>
             {isEN
               ? 'Configure notifications for robot fleet health and connectivity issues.'
               : 'Cấu hình thông báo khi robot gặp sự cố phần cứng hoặc mất kết nối.'}
@@ -24,7 +24,7 @@ export const NotificationsSection = ({ settings, setSettings }) => {
         <div className="p-5 space-y-4 text-xs">
           {/* Primary Email */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#4E4A42' }}>
               {isEN ? 'PRIMARY ADMIN EMAIL FOR ALERTS' : 'EMAIL QUẢN TRỊ NHẬN CẢNH BÁO'}
             </label>
             <input
@@ -33,20 +33,20 @@ export const NotificationsSection = ({ settings, setSettings }) => {
               onChange={(e) => setSettings({ ...settings, primaryAlertEmail: e.target.value })}
               placeholder="admin@aurora.hotel"
               className="w-full px-3.5 py-2.5 border rounded-xl font-semibold focus:outline-none transition-all"
-              style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
 
           {/* Critical Hardware Errors Toggle */}
           <div
             className="p-4 rounded-xl border flex items-center justify-between"
-            style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+            style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
           >
             <div className="space-y-0.5 pr-4">
-              <p className="font-bold" style={{ color: '#262626' }}>
+              <p className="font-bold" style={{ color: '#252823' }}>
                 {isEN ? 'Critical Hardware Errors' : 'Sự cố phần cứng nghiêm trọng'}
               </p>
-              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+              <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                 {isEN
                   ? 'Notifies when a robot requires immediate physical maintenance.'
                   : 'Thông báo ngay lập tức khi robot cần kiểm tra kỹ thuật hoặc bảo trì phần cứng.'}
@@ -60,20 +60,20 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                 onChange={(e) => setSettings({ ...settings, criticalHardwareErrors: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#262626]"></div>
+              <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#D3BF9C] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#9E8055]"></div>
             </label>
           </div>
 
           {/* Low Battery Warning Toggle */}
           <div
             className="p-4 rounded-xl border flex items-center justify-between"
-            style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+            style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
           >
             <div className="space-y-0.5 pr-4">
-              <p className="font-bold" style={{ color: '#262626' }}>
+              <p className="font-bold" style={{ color: '#252823' }}>
                 {isEN ? 'Low Battery Warning (< 15%)' : 'Cảnh báo pin yếu (< 15%)'}
               </p>
-              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+              <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                 {isEN
                   ? 'Sends an alert if a robot fails to return to the charging dock.'
                   : 'Gửi cảnh báo khi dung lượng pin thấp mà robot chưa thể tự về trạm sạc.'}
@@ -87,20 +87,20 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                 onChange={(e) => setSettings({ ...settings, lowBatteryWarning: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#262626]"></div>
+              <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#D3BF9C] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#9E8055]"></div>
             </label>
           </div>
 
           {/* Connectivity Loss Toggle */}
           <div
             className="p-4 rounded-xl border flex items-center justify-between"
-            style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+            style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
           >
             <div className="space-y-0.5 pr-4">
-              <p className="font-bold" style={{ color: '#262626' }}>
+              <p className="font-bold" style={{ color: '#252823' }}>
                 {isEN ? 'Connectivity Loss' : 'Mất kết nối mạng'}
               </p>
-              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+              <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                 {isEN
                   ? 'Alerts if a robot drops offline for more than 5 minutes.'
                   : 'Cảnh báo khi robot ngắt kết nối khỏi hệ thống quá 5 phút.'}
@@ -114,19 +114,19 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                 onChange={(e) => setSettings({ ...settings, connectivityLoss: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#262626]"></div>
+              <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#D3BF9C] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#9E8055]"></div>
             </label>
           </div>
         </div>
       </div>
 
       {/* Card 2: Human Handoff Routing */}
-      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#BFBFBD' }}>
-        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}>
-          <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+      <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
+        <div className="px-5 py-4 border-b" style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}>
+          <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
             {isEN ? 'Human Handoff Routing' : 'Điều Phối Chuyển Tiếp Nhân Sự'}
           </h3>
-          <p className="text-xs mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-xs mt-0.5" style={{ color: '#4E4A42' }}>
             {isEN
               ? 'Determine how staff members are notified when a robot escalates a guest request.'
               : 'Cấu hình kênh thông báo tới nhân viên trực ca khi robot chuyển tiếp yêu cầu hỗ trợ của khách.'}
@@ -135,13 +135,13 @@ export const NotificationsSection = ({ settings, setSettings }) => {
 
         <div className="p-5 space-y-4 text-xs">
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: '#4E4A42' }}>
               {isEN ? 'ACTIVE NOTIFICATION CHANNELS' : 'KÊNH THÔNG BÁO ĐANG KÍCH HOẠT'}
             </label>
             <div className="space-y-2">
               <label
-                className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer hover:bg-[#F2EFE9]/60 transition-colors"
-                style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+                className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer hover:bg-[#FAF6EB]/60 transition-colors"
+                style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
               >
                 <input
                   type="checkbox"
@@ -152,9 +152,9 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                       activeChannels: { ...settings.activeChannels, inAppConsole: e.target.checked },
                     })
                   }
-                  className="w-4 h-4 rounded accent-[#262626] cursor-pointer"
+                  className="w-4 h-4 rounded accent-[#252823] cursor-pointer"
                 />
-                <span className="font-semibold" style={{ color: '#262626' }}>
+                <span className="font-semibold" style={{ color: '#252823' }}>
                   {isEN
                     ? 'In-App Console Alerts (Desktop / Tablet)'
                     : 'Thông báo trực tiếp trên ứng dụng vận hành (Máy tính / Máy tính bảng)'}
@@ -162,8 +162,8 @@ export const NotificationsSection = ({ settings, setSettings }) => {
               </label>
 
               <label
-                className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer hover:bg-[#F2EFE9]/60 transition-colors"
-                style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+                className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer hover:bg-[#FAF6EB]/60 transition-colors"
+                style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
               >
                 <input
                   type="checkbox"
@@ -174,9 +174,9 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                       activeChannels: { ...settings.activeChannels, smsAlerts: e.target.checked },
                     })
                   }
-                  className="w-4 h-4 rounded accent-[#262626] cursor-pointer"
+                  className="w-4 h-4 rounded accent-[#252823] cursor-pointer"
                 />
-                <span className="font-semibold" style={{ color: '#262626' }}>
+                <span className="font-semibold" style={{ color: '#252823' }}>
                   {isEN
                     ? 'SMS Alerts (For Urgent Requests)'
                     : 'Tin nhắn SMS khẩn cấp (Cho yêu cầu ưu tiên cao)'}
@@ -184,8 +184,8 @@ export const NotificationsSection = ({ settings, setSettings }) => {
               </label>
 
               <label
-                className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer hover:bg-[#F2EFE9]/60 transition-colors"
-                style={{ backgroundColor: '#FAF9F6', borderColor: '#E9E5DC' }}
+                className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer hover:bg-[#FAF6EB]/60 transition-colors"
+                style={{ backgroundColor: '#FCFAF4', borderColor: '#E0D0B4' }}
               >
                 <input
                   type="checkbox"
@@ -196,9 +196,9 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                       activeChannels: { ...settings.activeChannels, emailDigest: e.target.checked },
                     })
                   }
-                  className="w-4 h-4 rounded accent-[#262626] cursor-pointer"
+                  className="w-4 h-4 rounded accent-[#252823] cursor-pointer"
                 />
-                <span className="font-semibold" style={{ color: '#262626' }}>
+                <span className="font-semibold" style={{ color: '#252823' }}>
                   {isEN
                     ? 'Email Digest (Daily Operations Summary)'
                     : 'Báo cáo tổng hợp qua Email (Tóm tắt vận hành cuối ngày)'}
@@ -209,7 +209,7 @@ export const NotificationsSection = ({ settings, setSettings }) => {
 
           {/* Escalation Timeout */}
           <div className="pt-1">
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#8C8C8C' }}>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: '#4E4A42' }}>
               {isEN ? 'ESCALATION TIMEOUT' : 'THỜI GIAN CHỜ CHUYỂN TIẾP'}
             </label>
             <div className="relative">
@@ -217,7 +217,7 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                 value={settings.escalationTimeout}
                 onChange={(e) => setSettings({ ...settings, escalationTimeout: e.target.value })}
                 className="w-full appearance-none px-3.5 py-2.5 border rounded-xl font-semibold focus:outline-none transition-all cursor-pointer pr-10"
-                style={{ backgroundColor: '#FAF9F6', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 <option value="Alert Manager after 5 minutes of no response">
                   {isEN
@@ -235,7 +235,7 @@ export const NotificationsSection = ({ settings, setSettings }) => {
                     : 'Thông báo tới toàn bộ nhân sự trực ca sau 8 phút'}
                 </option>
               </select>
-              <ChevronDown className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#8C8C8C' }} />
+              <ChevronDown className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#4E4A42' }} />
             </div>
           </div>
         </div>

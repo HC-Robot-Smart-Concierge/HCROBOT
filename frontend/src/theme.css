@@ -4,21 +4,25 @@
  * ==========================================================================
  * Bảng màu chuẩn hóa dựa trên bảng màu Warm Minimalist / Brutalist Luxury:
  * 
- * 1. #F2EFE9: Nền chính (Canvas Background / Soft Cream)
- * 2. #E9E5DC: Nền thứ cấp (Stone Surface / Card Surface / Muted Container)
- * 3. #BFBFBD: Đường viền & Phân cách (Silver Gray / Borders / Dividers)
- * 4. #8C8C8C: Chữ phụ & Icon (Slate Gray / Secondary Text / Inactive Elements)
- * 5. #262626: Chữ chính & Nút tối (Carbon Charcoal / Primary Text & Dark Contrast)
+ * 1. #FAF6EB: Nền chính (Canvas Background / Soft Cream)
+ * 2. #F2ECE1: Nền thứ cấp (Stone Surface / Card Surface / Muted Container)
+ * 3. #E2D8C8: Đường viền & Phân cách (Silver Gray / Borders / Dividers)
+ * 4. #8A8173: Chữ phụ & Icon (Slate Gray / Secondary Text / Inactive Elements)
+ * 5. #252823: Chữ chính & Nút tối (Carbon Charcoal / Primary Text & Dark Contrast)
  * ==========================================================================
  */
 
 :root {
   /* 1. Core 5-Color Palette Variables */
-  --palette-cream: #F2EFE9;
-  --palette-stone: #E9E5DC;
-  --palette-silver: #BFBFBD;
-  --palette-slate: #8C8C8C;
-  --palette-charcoal: #262626;
+  --palette-cream: #FAF6EB;
+  --palette-stone: #F2ECE1;
+  --palette-silver: #D3BF9C;
+  --palette-slate: #4E4A42;
+  --palette-charcoal: #252823;
+  --palette-white: #FFFFFF;
+  --palette-gold: #9E8055;
+  --palette-gold-dark: #86693F;
+  --palette-gold-light: #F4EDE1;
 
   /* 2. Semantic Surfaces & Backgrounds */
   --hc-bg-canvas: var(--palette-cream);
@@ -30,26 +34,37 @@
   --hc-bg-dark: var(--palette-charcoal);
 
   /* 3. Borders & Dividers */
-  --hc-border-subtle: var(--palette-stone);
+  --hc-border-subtle: #E0D0B4;
   --hc-border-default: var(--palette-silver);
   --hc-border-strong: var(--palette-slate);
-  --hc-border-focus: var(--palette-charcoal);
+  --hc-border-focus: var(--palette-gold);
 
   /* 4. Typography Colors */
   --hc-text-primary: var(--palette-charcoal);
   --hc-text-secondary: var(--palette-slate);
-  --hc-text-muted: var(--palette-silver);
+  --hc-text-muted: #5E574C;
   --hc-text-inverse: var(--palette-cream);
 
   /* 5. Signature Buttons */
-  --hc-btn-primary-bg: var(--palette-charcoal);
-  --hc-btn-primary-text: var(--palette-cream);
-  --hc-btn-primary-hover: #333333;
+  --hc-btn-primary-bg: var(--palette-gold);
+  --hc-btn-primary-text: var(--palette-white);
+  --hc-btn-primary-hover: var(--palette-gold-dark);
+  --hc-accent: var(--palette-gold);
 
   --hc-btn-home-bg: var(--palette-stone);
   --hc-btn-home-hover: var(--palette-silver);
   --hc-btn-home-border: var(--palette-silver);
 }
+
+::selection {
+  background-color: var(--palette-gold-light);
+  color: var(--palette-charcoal);
+}
+
+/* Gold accent utilities */
+.bg-palette-gold { background-color: var(--palette-gold) !important; }
+.text-palette-gold { color: var(--palette-gold) !important; }
+.border-palette-gold { border-color: var(--palette-gold) !important; }
 
 /* ==========================================================================
    PALETTE UTILITY CLASSES (DÙNG TRỰC TIẾP TRONG JSX/HTML)
@@ -99,7 +114,7 @@
 /* 2. Header & Top Bar */
 .hc-header {
   width: 100%;
-  background-color: rgba(242, 239, 233, 0.95); /* #F2EFE9 with 95% opacity */
+  background-color: rgba(250, 246, 235, 0.95); /* #FAF6EB with 95% opacity */
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--hc-border-default);
@@ -181,23 +196,23 @@
   transform: scale(0.98);
 }
 
-/* Nút chính Charcoal #262626 */
+/* Nút chính Muted Gold #9E8055 */
 .hc-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0.5rem 1rem;
   border-radius: 0.75rem;
-  background-color: var(--palette-charcoal);
-  color: var(--palette-cream);
+  background-color: var(--hc-btn-primary-bg);
+  color: var(--hc-btn-primary-text);
   font-size: 0.75rem;
   font-weight: 700;
-  border: 1px solid var(--palette-charcoal);
+  border: 1px solid var(--hc-btn-primary-bg);
   transition: all 0.15s ease-in-out;
   cursor: pointer;
 }
 .hc-btn-primary:hover {
-  background-color: #383838;
+  background-color: var(--hc-btn-primary-hover);
 }
 .hc-btn-primary:active {
   transform: scale(0.98);
@@ -328,7 +343,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background-color: rgba(38, 38, 38, 0.75); /* #262626 with 75% opacity */
+  background-color: rgba(37, 40, 35, 0.75); /* #252823 with 75% opacity */
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
@@ -345,7 +360,7 @@
   padding: 1.75rem;
   max-width: 28rem;
   width: 100%;
-  box-shadow: 0 25px 50px -12px rgba(38, 38, 38, 0.25);
+  box-shadow: 0 25px 50px -12px rgba(37, 40, 35, 0.25);
   position: relative;
 }
 
@@ -405,7 +420,7 @@
   color: var(--palette-charcoal) !important;
 }
 .hc-cream-popup :is([class*="text-slate-400"], [class*="text-slate-500"]) {
-  color: #6B6862 !important;
+  color: #4E4A42 !important;
 }
 .hc-cream-popup :is([class*="text-cyan-100"], [class*="text-cyan-200"], [class*="text-cyan-300"], [class*="text-cyan-400"], [class*="text-blue-100"], [class*="text-blue-200"], [class*="text-blue-300"]) {
   color: var(--palette-charcoal) !important;

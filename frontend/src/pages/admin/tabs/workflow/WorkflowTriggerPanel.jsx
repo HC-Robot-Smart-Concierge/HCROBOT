@@ -37,12 +37,12 @@ export function WorkflowTriggerPanel({ workflow, onWorkflowMetaChange }) {
   const value = triggerValue(workflow.trigger_type);
 
   return (
-    <section className="space-y-4 rounded-xl border border-stone-300 bg-white p-4" aria-label={vi ? 'Cấu hình node kích hoạt' : 'Trigger node configuration'}>
+    <section className="space-y-4 rounded-xl border border-[#D3BF9C] bg-white p-4" aria-label={vi ? 'Cấu hình node kích hoạt' : 'Trigger node configuration'}>
       <h4 className="flex items-center gap-2 text-base font-bold text-stone-900"><Zap className="h-4 w-4" />Trigger</h4>
       <label className="block space-y-1 text-xs font-bold text-stone-700">
         <span>{vi ? 'Cách khởi chạy' : 'Start method'}</span>
         <select value={value} onChange={(event) => onWorkflowMetaChange('trigger_type', event.target.value)}
-          className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2">
+          className="w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2">
           {Object.entries(triggers).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
           {!Object.hasOwn(triggers, value) && <option value={value}>{vi ? `Giữ thiết lập cũ (${value})` : `Keep legacy setting (${value})`}</option>}
         </select>

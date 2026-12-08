@@ -67,7 +67,7 @@ export function exportServiceBillsToExcel(bills = [], filename = 'hoa-don-dich-v
         <style>
           table { border-collapse: collapse; font-family: Arial, sans-serif; font-size: 12px; }
           th, td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
-          th { background-color: #1c1917; color: #ffffff; font-weight: bold; text-align: left; }
+          th { background-color: #252823; color: #ffffff; font-weight: bold; text-align: left; }
           .summary-row td { background-color: #fef3c7; font-weight: bold; }
         </style>
       </head>

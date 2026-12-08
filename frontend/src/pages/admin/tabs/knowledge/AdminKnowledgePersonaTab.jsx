@@ -154,7 +154,7 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
 
   if (isLoading) {
     return (
-      <div className="p-8 text-center text-xs font-mono" style={{ color: '#8C8C8C' }}>
+      <div className="p-8 text-center text-xs font-mono" style={{ color: '#4E4A42' }}>
         {isEN ? 'Loading AI Persona settings...' : 'Đang tải cấu hình nhân dạng AI...'}
       </div>
     );
@@ -165,20 +165,20 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
       {/* Top Action Header */}
       <div
         className="p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs"
-        style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+        style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
       >
         <div className="flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: '#262626', color: '#FFFFFF' }}
+            style={{ background: '#252823', color: '#FFFFFF' }}
           >
             <Bot className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+            <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
               {isEN ? 'AI Persona & Conversational Tone' : 'Nhân Dạng & Phong Cách Nói Chuyện Của Robot'}
             </h3>
-            <p className="text-xs mt-0.5" style={{ color: '#555555' }}>
+            <p className="text-xs mt-0.5" style={{ color: '#5A544A' }}>
               {isEN
                 ? 'Customize robot name, hotel branding, forms of address, and real-time speech empathy scripts.'
                 : 'Tùy biến tên robot, tên khách sạn, đại từ xưng hô, câu mời quét QR và kịch bản thấu cảm phát thanh.'}
@@ -192,7 +192,7 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
             onClick={handleReset}
             disabled={isResetting}
             className="px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:opacity-80 active:scale-95"
-            style={{ background: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            style={{ background: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
             title={isEN ? 'Restore Defaults' : 'Khôi phục mặc định'}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -204,9 +204,9 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
             onClick={() => setShowLivePreview((prev) => !prev)}
             className="px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 hover:opacity-80 active:scale-95"
             style={{
-              background: showLivePreview ? '#262626' : '#E9E5DC',
-              borderColor: '#BFBFBD',
-              color: showLivePreview ? '#FFFFFF' : '#262626',
+              background: showLivePreview ? '#252823' : '#F2ECE1',
+              borderColor: '#D3BF9C',
+              color: showLivePreview ? '#FFFFFF' : '#252823',
             }}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -218,7 +218,7 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
             onClick={handleSave}
             disabled={isSaving}
             className="px-4 py-1.5 rounded-xl font-bold text-xs cursor-pointer transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
-            style={{ background: '#262626', color: '#FFFFFF' }}
+            style={{ background: '#252823', color: '#FFFFFF' }}
           >
             <Save className="w-3.5 h-3.5 text-white" />
             <span>{isSaving ? (isEN ? 'Saving...' : 'Đang lưu...') : isEN ? 'Save Persona' : 'Lưu Cấu Hình'}</span>
@@ -230,28 +230,28 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
       {showLivePreview && (
         <div
           className="p-4 rounded-2xl border space-y-3 font-mono text-xs shadow-inner"
-          style={{ background: '#E9E5DC', borderColor: '#BFBFBD' }}
+          style={{ background: '#F2ECE1', borderColor: '#D3BF9C' }}
         >
-          <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#BFBFBD' }}>
-            <span className="font-bold flex items-center gap-1.5" style={{ color: '#262626' }}>
+          <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: '#D3BF9C' }}>
+            <span className="font-bold flex items-center gap-1.5" style={{ color: '#252823' }}>
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
               {isEN ? 'Real-Time Generated System Prompt Preview' : 'Xem Trước Prompt Chỉ Thị Hệ Thống Sinh Ra'}
             </span>
-            <span className="text-[10px]" style={{ color: '#555555' }}>
+            <span className="text-[10px]" style={{ color: '#5A544A' }}>
               {isEN ? 'Dynamic In-Memory Hot-Reload' : 'Nạp tức thì vào RAM'}
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] leading-relaxed">
-            <div className="p-3 bg-white/70 rounded-xl border" style={{ borderColor: '#BFBFBD' }}>
+            <div className="p-3 bg-white/70 rounded-xl border" style={{ borderColor: '#D3BF9C' }}>
               <strong className="block mb-1 text-emerald-800">Tiếng Việt (vi-VN):</strong>
-              <pre className="whitespace-pre-wrap font-mono text-[10.5px]" style={{ color: '#262626' }}>
+              <pre className="whitespace-pre-wrap font-mono text-[10.5px]" style={{ color: '#252823' }}>
                 {previewVi}
               </pre>
             </div>
-            <div className="p-3 bg-white/70 rounded-xl border" style={{ borderColor: '#BFBFBD' }}>
+            <div className="p-3 bg-white/70 rounded-xl border" style={{ borderColor: '#D3BF9C' }}>
               <strong className="block mb-1 text-blue-800">English (en-US):</strong>
-              <pre className="whitespace-pre-wrap font-mono text-[10.5px]" style={{ color: '#262626' }}>
+              <pre className="whitespace-pre-wrap font-mono text-[10.5px]" style={{ color: '#252823' }}>
                 {previewEn}
               </pre>
             </div>
@@ -264,18 +264,18 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
         {/* CARD 1: BRANDING & IDENTITY */}
         <div
           className="p-4 rounded-2xl border space-y-3 shadow-xs"
-          style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+          style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
         >
-          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#BFBFBD' }}>
-            <Building className="w-4 h-4" style={{ color: '#262626' }} />
-            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#262626' }}>
+          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#D3BF9C' }}>
+            <Building className="w-4 h-4" style={{ color: '#252823' }} />
+            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#252823' }}>
               {isEN ? '1. Branding & Identity' : '1. Định Danh & Thương Hiệu Khách Sạn'}
             </h4>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'Robot Name' : 'Tên Robot'}
               </label>
               <input
@@ -284,12 +284,12 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
                 onChange={(e) => handleChange('bot_name', e.target.value)}
                 placeholder="Rora"
                 className="w-full px-3 py-2 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-stone-400"
-                style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'Hotel / Facility Name' : 'Tên Khách Sạn / Cơ Sở'}
               </label>
               <input
@@ -298,21 +298,21 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
                 onChange={(e) => handleChange('hotel_name', e.target.value)}
                 placeholder="Aurora Grand Hotel"
                 className="w-full px-3 py-2 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-stone-400"
-                style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'Star Rating' : 'Hạng Sao'}
               </label>
               <select
                 value={formData.star_rating}
                 onChange={(e) => handleChange('star_rating', Number(e.target.value))}
                 className="w-full px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer"
-                style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 {[3, 4, 5, 6, 7].map((stars) => (
                   <option key={stars} value={stars}>
@@ -323,14 +323,14 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'Tone Style' : 'Phong Cách Giao Tiếp'}
               </label>
               <select
                 value={formData.tone_style}
                 onChange={(e) => handleChange('tone_style', e.target.value)}
                 className="w-full px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer"
-                style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               >
                 <option value="luxury">{isEN ? 'Luxury 5-Star (Warm & Polite)' : 'Trang trọng 5 sao (Lễ phép, ấm áp)'}</option>
                 <option value="warm">{isEN ? 'Friendly & Cheerful' : 'Thân thiện, vui vẻ (Cởi mở)'}</option>
@@ -343,18 +343,18 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
         {/* CARD 2: PRONOUNS & ADDRESSING */}
         <div
           className="p-4 rounded-2xl border space-y-3 shadow-xs"
-          style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+          style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
         >
-          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#BFBFBD' }}>
-            <MessageSquare className="w-4 h-4" style={{ color: '#262626' }} />
-            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#262626' }}>
+          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#D3BF9C' }}>
+            <MessageSquare className="w-4 h-4" style={{ color: '#252823' }} />
+            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#252823' }}>
               {isEN ? '2. Form of Address (Vietnamese)' : '2. Đại Từ Xưng Hô (Tiếng Việt)'}
             </h4>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'Robot Pronoun (Self)' : 'Cách Robot tự xưng'}
               </label>
               <input
@@ -363,12 +363,12 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
                 onChange={(e) => handleChange('pronoun_bot_vi', e.target.value)}
                 placeholder="em hoặc Rora"
                 className="w-full px-3 py-2 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-stone-400"
-                style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'Guest Pronoun' : 'Cách Robot gọi khách'}
               </label>
               <input
@@ -377,13 +377,13 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
                 onChange={(e) => handleChange('pronoun_guest_vi', e.target.value)}
                 placeholder="quý khách hoặc anh/chị"
                 className="w-full px-3 py-2 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-stone-400"
-                style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+                style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
               />
             </div>
           </div>
 
           <div className="pt-1">
-            <span className="text-[11px] block leading-relaxed" style={{ color: '#555555' }}>
+            <span className="text-[11px] block leading-relaxed" style={{ color: '#5A544A' }}>
               {isEN
                 ? 'These pronouns are automatically applied to the system instructions to maintain natural, polite Vietnamese speech.'
                 : 'Các đại từ này được tự động chèn vào chỉ thị hội thoại tiếng Việt để duy trì lối giao tiếp tự nhiên và lễ phép.'}
@@ -394,17 +394,17 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
         {/* CARD 3: BEHAVIORAL CALLS TO ACTION */}
         <div
           className="p-4 rounded-2xl border space-y-3 shadow-xs"
-          style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+          style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
         >
-          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#BFBFBD' }}>
-            <Sparkles className="w-4 h-4" style={{ color: '#262626' }} />
-            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#262626' }}>
+          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#D3BF9C' }}>
+            <Sparkles className="w-4 h-4" style={{ color: '#252823' }} />
+            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#252823' }}>
               {isEN ? '3. Wayfinding QR Call-to-Action' : '3. Câu Mời Quét Mã QR Khi Chỉ Đường'}
             </h4>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+            <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
               {isEN ? 'QR Invitation (Vietnamese)' : 'Câu mời quét mã QR (Tiếng Việt)'}
             </label>
             <textarea
@@ -412,12 +412,12 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
               value={formData.qr_cta_vi}
               onChange={(e) => handleChange('qr_cta_vi', e.target.value)}
               className="w-full p-2.5 border rounded-xl text-xs outline-none leading-relaxed"
-              style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+            <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
               {isEN ? 'QR Invitation (English)' : 'Câu mời quét mã QR (Tiếng Anh)'}
             </label>
             <textarea
@@ -425,7 +425,7 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
               value={formData.qr_cta_en}
               onChange={(e) => handleChange('qr_cta_en', e.target.value)}
               className="w-full p-2.5 border rounded-xl text-xs outline-none leading-relaxed"
-              style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
         </div>
@@ -433,17 +433,17 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
         {/* CARD 4: EMPATHY & OUT OF SCOPE SCRIPTS */}
         <div
           className="p-4 rounded-2xl border space-y-3 shadow-xs"
-          style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+          style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
         >
-          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#BFBFBD' }}>
-            <HeartHandshake className="w-4 h-4" style={{ color: '#262626' }} />
-            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#262626' }}>
+          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#D3BF9C' }}>
+            <HeartHandshake className="w-4 h-4" style={{ color: '#252823' }} />
+            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#252823' }}>
               {isEN ? '4. Emotional Empathy & Refusal Script' : '4. Kịch Bản Thấu Cảm & Câu Từ Chối'}
             </h4>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+            <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
               {isEN ? 'Unhappy Customer Empathy Directive (VI)' : 'Chỉ thị xoa dịu khi khách khó chịu (Tiếng Việt)'}
             </label>
             <textarea
@@ -451,12 +451,12 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
               value={formData.unhappy_empathy_vi}
               onChange={(e) => handleChange('unhappy_empathy_vi', e.target.value)}
               className="w-full p-2.5 border rounded-xl text-xs outline-none leading-relaxed"
-              style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+            <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
               {isEN ? 'Out-of-Scope Rejection Template (VI)' : 'Câu từ chối khi hỏi ngoài phạm vi (Tiếng Việt)'}
             </label>
             <textarea
@@ -464,7 +464,7 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
               value={formData.out_of_scope_vi}
               onChange={(e) => handleChange('out_of_scope_vi', e.target.value)}
               className="w-full p-2.5 border rounded-xl text-xs outline-none leading-relaxed"
-              style={{ background: '#FFFFFF', borderColor: '#BFBFBD', color: '#262626' }}
+              style={{ background: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
             />
           </div>
         </div>
@@ -472,11 +472,11 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
         {/* CARD 5: TTS VOICE & AUDIO SETTINGS (Unified under Persona) */}
         <div
           className="lg:col-span-2 p-4 rounded-2xl border space-y-3 shadow-xs"
-          style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+          style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
         >
-          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#BFBFBD' }}>
-            <Volume2 className="w-4 h-4" style={{ color: '#262626' }} />
-            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#262626' }}>
+          <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: '#D3BF9C' }}>
+            <Volume2 className="w-4 h-4" style={{ color: '#252823' }} />
+            <h4 className="text-xs font-bold uppercase tracking-wider font-mono" style={{ color: '#252823' }}>
               {isEN ? '5. Robot Speech Synthesis & Voices' : '5. Cấu Hình Tốc Độ Đọc & Giọng Nói Của Robot'}
             </h4>
           </div>
@@ -484,10 +484,10 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <div className="flex justify-between items-center mb-1">
-                <label className="text-xs font-semibold" style={{ color: '#262626' }}>
+                <label className="text-xs font-semibold" style={{ color: '#252823' }}>
                   {isEN ? 'Speech Rate' : 'Tốc độ phát giọng nói'}
                 </label>
-                <span className="text-xs font-mono font-bold" style={{ color: '#262626' }}>
+                <span className="text-xs font-mono font-bold" style={{ color: '#252823' }}>
                   {voiceSettings.speech_rate}x
                 </span>
               </div>
@@ -505,7 +505,7 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
                 }
                 className="w-full cursor-pointer accent-stone-900"
               />
-              <div className="flex justify-between text-[10px] font-mono mt-1" style={{ color: '#8C8C8C' }}>
+              <div className="flex justify-between text-[10px] font-mono mt-1" style={{ color: '#4E4A42' }}>
                 <span>{isEN ? '0.5x (Slow)' : '0.5x (Chậm)'}</span>
                 <span>{isEN ? '1.0x (Normal)' : '1.0x (Chuẩn)'}</span>
                 <span>{isEN ? '2.0x (Fast)' : '2.0x (Nhanh)'}</span>
@@ -513,19 +513,19 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'Vietnamese Voice (TTS)' : 'Giọng đọc Tiếng Việt'}
               </label>
-              <div className="w-full px-3 py-2 border rounded-xl text-xs bg-white" style={{ borderColor: '#BFBFBD' }}>
+              <div className="w-full px-3 py-2 border rounded-xl text-xs bg-white" style={{ borderColor: '#D3BF9C' }}>
                 {isEN ? 'Hoài My · Female · Fixed' : 'Hoài My · Nữ · Cố định'}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: '#262626' }}>
+              <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
                 {isEN ? 'English Voice (TTS)' : 'Giọng đọc Tiếng Anh'}
               </label>
-              <div className="w-full px-3 py-2 border rounded-xl text-xs bg-white" style={{ borderColor: '#BFBFBD' }}>
+              <div className="w-full px-3 py-2 border rounded-xl text-xs bg-white" style={{ borderColor: '#D3BF9C' }}>
                 {isEN ? 'Jenny · Female · Fixed' : 'Jenny · Nữ · Cố định'}
               </div>
             </div>

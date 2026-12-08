@@ -428,20 +428,20 @@ export const AdminRobotManagementTab = ({
     : typeof piBattery?.percent === 'number' ? Math.round(piBattery.percent) : (profile?.battery_level ?? 100);
 
   return (
-    <div className="w-full h-full flex flex-col overflow-hidden" style={{ backgroundColor: '#F2EFE9', color: '#262626' }}>
+    <div className="w-full h-full flex flex-col overflow-hidden" style={{ backgroundColor: '#FAF6EB', color: '#252823' }}>
       <ToastNotification message={toast?.msg} onClose={dismissToast} isError={toast?.isError} />
 
       {/* Header */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-3 shrink-0"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight truncate">
             {profile?.id || 'RC-001'}
             {profile?.code && profile.code !== profile.id ? ` (${profile.code})` : ''} — {profile?.name || 'Aurora Concierge Unit 01'}
           </h2>
-          <p className="text-[11px] truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[11px] truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {isEN
               ? 'Single-robot profile, live operating status, real job history & maintenance schedule'
               : 'Quản lý hồ sơ RC-001, trạng thái vận hành, lịch sử Job thực tế và lịch bảo trì định kỳ'}
@@ -454,7 +454,7 @@ export const AdminRobotManagementTab = ({
       </div>
 
       {/* Mobile Sub-view Switcher */}
-      <div className="md:hidden px-4 py-2 border-b flex gap-1.5" style={{ borderColor: '#BFBFBD', backgroundColor: '#E9E5DC' }}>
+      <div className="md:hidden px-4 py-2 border-b flex gap-1.5" style={{ borderColor: '#D3BF9C', backgroundColor: '#F2ECE1' }}>
         {[
           { id: 'profile', label: isEN ? 'Profile' : 'Hồ sơ' },
           { id: 'history', label: isEN ? 'Jobs' : 'Lịch sử Job' },
@@ -466,8 +466,8 @@ export const AdminRobotManagementTab = ({
             onClick={() => handleSelectView(tab.id)}
             className="flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
             style={{
-              backgroundColor: activeView === tab.id ? '#262626' : '#FFFFFF',
-              color: activeView === tab.id ? '#FFFFFF' : '#262626',
+              backgroundColor: activeView === tab.id ? '#252823' : '#FFFFFF',
+              color: activeView === tab.id ? '#FFFFFF' : '#252823',
             }}
           >
             {tab.label}
@@ -481,16 +481,16 @@ export const AdminRobotManagementTab = ({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
               </span>
-              <MapPin className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <MapPin className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {profile?.status || 'IDLE'}
               </span>
             </div>
@@ -498,16 +498,16 @@ export const AdminRobotManagementTab = ({
 
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'Battery Level' : 'Mức Pin Hiện Tại'}
               </span>
-              <BatteryCharging className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <BatteryCharging className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {liveBattery}%
               </span>
               {simulatedBattery !== null && (
@@ -520,16 +520,16 @@ export const AdminRobotManagementTab = ({
 
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'Executed Jobs' : 'Tổng Job Đã Chạy'}
               </span>
-              <History className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <History className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {jobsData.total}
               </span>
             </div>
@@ -537,16 +537,16 @@ export const AdminRobotManagementTab = ({
 
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'Maintenance Queue' : 'Lịch Bảo Trì'}
               </span>
-              <Wrench className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <Wrench className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {maintData.scheduled + maintData.in_progress + maintData.overdue}
               </span>
             </div>
@@ -560,14 +560,14 @@ export const AdminRobotManagementTab = ({
           <form
             onSubmit={handleSaveProfile}
             className="rounded-xl border bg-white p-5 space-y-4"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: '#E0D0B4' }}>
               <div>
                 <h3 className="text-sm font-bold">
                   {isEN ? 'RC-001 Profile & Hardware Configuration' : 'Thông tin Hồ sơ & Trạng thái Robot RC-001'}
                 </h3>
-                <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                   {isEN ? `Last heartbeat: ${formatDateTime(profile?.last_heartbeat)}` : `Cập nhật cuối: ${formatDateTime(profile?.last_heartbeat)}`}
                   {profile?.hardware_status ? ` · LiDAR: ${profile.hardware_status}` : ''}
                 </p>
@@ -576,16 +576,16 @@ export const AdminRobotManagementTab = ({
                 <button
                   type="button"
                   onClick={() => handleQuickAction('dock', 'CHARGING', 'Trạm Sạc Robot Sảnh')}
-                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#E9E5DC]"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2ECE1]"
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}
                 >
                   {isEN ? 'Send to Dock / Charging' : 'Về trạm sạc'}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleQuickAction('stop', 'IDLE', null)}
-                  className="px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer bg-stone-900 text-white hover:bg-black"
-                  style={{ borderColor: '#262626' }}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer bg-[#9E8055] text-white hover:bg-[#86693F]"
+                  style={{ borderColor: '#252823' }}
                 >
                   {isEN ? 'Emergency Stop -> IDLE' : 'Dừng & Đặt IDLE'}
                 </button>
@@ -594,20 +594,20 @@ export const AdminRobotManagementTab = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Robot ID / Code' : 'Mã định danh Robot'}
                 </label>
                 <input
                   type="text"
                   value={profile?.code && profile.code !== profile.id ? `${profile.id} (${profile.code})` : (profile?.id || 'RC-001')}
                   disabled
-                  className="w-full px-3 py-2 rounded-lg border font-mono font-bold bg-[#F2EFE9]"
-                  style={{ borderColor: '#BFBFBD', color: '#525252' }}
+                  className="w-full px-3 py-2 rounded-lg border font-mono font-bold bg-[#FAF6EB]"
+                  style={{ borderColor: '#D3BF9C', color: '#5A544A' }}
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Display Name' : 'Tên hiển thị'}
                 </label>
                 <input
@@ -615,13 +615,13 @@ export const AdminRobotManagementTab = ({
                   value={profileForm.name}
                   onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Model Type' : 'Dòng thiết bị / Model'}
                 </label>
                 <input
@@ -629,12 +629,12 @@ export const AdminRobotManagementTab = ({
                   value={profileForm.model_type}
                   onChange={(e) => setProfileForm({ ...profileForm, model_type: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Serial Number' : 'Số Serial'}
                 </label>
                 <input
@@ -642,12 +642,12 @@ export const AdminRobotManagementTab = ({
                   value={profileForm.serial_number}
                   onChange={(e) => setProfileForm({ ...profileForm, serial_number: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border font-mono"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Firmware Version' : 'Phiên bản Firmware'}
                 </label>
                 <input
@@ -655,12 +655,12 @@ export const AdminRobotManagementTab = ({
                   value={profileForm.firmware_version}
                   onChange={(e) => setProfileForm({ ...profileForm, firmware_version: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border font-mono"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Raspberry Pi 5 IP' : 'Địa chỉ IP Pi 5'}
                 </label>
                 <input
@@ -668,19 +668,19 @@ export const AdminRobotManagementTab = ({
                   value={profileForm.ip_address}
                   onChange={(e) => setProfileForm({ ...profileForm, ip_address: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border font-mono"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
                 </label>
                 <select
                   value={profileForm.status}
                   onChange={(e) => setProfileForm({ ...profileForm, status: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border font-bold bg-white"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 >
                   {ROBOT_STATUS_OPTIONS.map((st) => (
                     <option key={st} value={st}>{st}</option>
@@ -689,7 +689,7 @@ export const AdminRobotManagementTab = ({
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Current Location' : 'Vị trí hiện tại'}
                 </label>
                 <input
@@ -697,13 +697,13 @@ export const AdminRobotManagementTab = ({
                   value={profileForm.current_location}
                   onChange={(e) => setProfileForm({ ...profileForm, current_location: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Battery (%)' : 'Pin (%)'}
                   </label>
                   <input
@@ -713,18 +713,18 @@ export const AdminRobotManagementTab = ({
                     value={profileForm.battery_level}
                     onChange={(e) => setProfileForm({ ...profileForm, battery_level: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border font-bold"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Connection' : 'Kết nối'}
                   </label>
                   <button
                     type="button"
                     onClick={() => setProfileForm({ ...profileForm, is_online: !profileForm.is_online })}
                     className={`w-full px-3 py-2 rounded-lg border font-bold cursor-pointer ${
-                      profileForm.is_online ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-stone-100 text-stone-600 border-stone-300'
+                      profileForm.is_online ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-stone-100 text-stone-600 border-[#D3BF9C]'
                     }`}
                   >
                     {profileForm.is_online ? 'Online' : 'Offline'}
@@ -734,7 +734,7 @@ export const AdminRobotManagementTab = ({
             </div>
 
             <div className="text-xs">
-              <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+              <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                 {isEN ? 'Technical Notes' : 'Ghi chú kỹ thuật & Vận hành'}
               </label>
               <textarea
@@ -742,7 +742,7 @@ export const AdminRobotManagementTab = ({
                 value={profileForm.notes}
                 onChange={(e) => setProfileForm({ ...profileForm, notes: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border"
-                style={{ borderColor: '#BFBFBD' }}
+                style={{ borderColor: '#D3BF9C' }}
                 placeholder={isEN ? 'Hardware notes, calibration details...' : 'Thông số phần cứng, ghi chú vận hành...'}
               />
             </div>
@@ -751,7 +751,7 @@ export const AdminRobotManagementTab = ({
               <button
                 type="submit"
                 disabled={isSavingProfile}
-                className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer text-white bg-[#262626] hover:bg-black disabled:opacity-60"
+                className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer text-white bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{isSavingProfile ? (isEN ? 'Saving...' : 'Đang lưu...') : (isEN ? 'Save Profile & Status' : 'Lưu Hồ sơ & Trạng thái')}</span>
@@ -764,12 +764,12 @@ export const AdminRobotManagementTab = ({
             VIEW 2: REAL ROBOT JOB EXECUTION HISTORY
            ============================================================ */}
         {activeView === 'history' && (
-          <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#BFBFBD' }}>
+          <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#D3BF9C' }}>
             <div>
               <h3 className="text-sm font-bold">
                 {isEN ? 'Real Job Execution History (RC-001)' : 'Lịch sử Job Chạy Thực Tế của Robot RC-001'}
               </h3>
-              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+              <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                 {isEN
                   ? 'Automatically recorded whenever workflows or missions are dispatched to RC-001.'
                   : 'Tự động ghi nhận mỗi lần phát lệnh quy trình (Workflow) hoặc nhiệm vụ tới RC-001.'}
@@ -818,7 +818,7 @@ export const AdminRobotManagementTab = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="text-[10px] font-bold uppercase border-b" style={{ borderColor: '#E9E5DC', color: '#8C8C8C' }}>
+                  <tr className="text-[10px] font-bold uppercase border-b" style={{ borderColor: '#E0D0B4', color: '#4E4A42' }}>
                     <th className="py-2.5 px-2">Job Code</th>
                     <th className="py-2.5 px-2">{isEN ? 'Workflow / Task' : 'Nhiệm vụ / Kịch bản'}</th>
                     <th className="py-2.5 px-2">{isEN ? 'Trigger' : 'Nguồn'}</th>
@@ -828,20 +828,20 @@ export const AdminRobotManagementTab = ({
                     <th className="py-2.5 px-2 text-right">{isEN ? 'Details' : 'Chi tiết'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y" style={{ borderColor: '#E9E5DC' }}>
+                <tbody className="divide-y" style={{ borderColor: '#E0D0B4' }}>
                   {jobsData.items.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs" style={{ color: '#8C8C8C' }}>
+                      <td colSpan={7} className="py-8 text-center text-xs" style={{ color: '#4E4A42' }}>
                         {isEN ? 'No job execution records yet. Dispatch a workflow to record one.' : 'Chưa có bản ghi Job nào. Hãy phát lệnh một kịch bản ở mục Quản lý Quy trình.'}
                       </td>
                     </tr>
                   ) : (
                     jobsData.items.map((job) => (
-                      <tr key={job.id} className="hover:bg-[#F2EFE9]/60">
+                      <tr key={job.id} className="hover:bg-[#FAF6EB]/60">
                         <td className="py-2.5 px-2 font-mono font-bold whitespace-nowrap">{job.job_code}</td>
                         <td className="py-2.5 px-2 font-medium max-w-[260px] truncate">{job.title}</td>
                         <td className="py-2.5 px-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono border bg-[#F2EFE9]" style={{ borderColor: '#BFBFBD' }}>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-mono border bg-[#FAF6EB]" style={{ borderColor: '#D3BF9C' }}>
                             {job.trigger_type}
                           </span>
                         </td>
@@ -861,7 +861,7 @@ export const AdminRobotManagementTab = ({
                             {job.status}
                           </span>
                         </td>
-                        <td className="py-2.5 px-2 text-[11px] whitespace-nowrap" style={{ color: '#8C8C8C' }}>
+                        <td className="py-2.5 px-2 text-[11px] whitespace-nowrap" style={{ color: '#4E4A42' }}>
                           {formatDateTime(job.started_at || job.created_at)}
                         </td>
                         <td className="py-2.5 px-2 text-right">
@@ -869,8 +869,8 @@ export const AdminRobotManagementTab = ({
                             type="button"
                             onClick={() => handleViewJobDetail(job.id)}
                             disabled={isLoadingJobDetail}
-                            className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer hover:bg-[#E9E5DC] inline-flex items-center gap-1"
-                            style={{ borderColor: '#BFBFBD' }}
+                            className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer hover:bg-[#F2ECE1] inline-flex items-center gap-1"
+                            style={{ borderColor: '#D3BF9C' }}
                           >
                             <Eye className="w-3 h-3" />
                             <span>{isEN ? 'View' : 'Xem'}</span>
@@ -889,12 +889,12 @@ export const AdminRobotManagementTab = ({
             VIEW 3: ROBOT MAINTENANCE SCHEDULES
            ============================================================ */}
         {activeView === 'maintenance' && (
-          <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#BFBFBD' }}>
+          <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#D3BF9C' }}>
             <div>
               <h3 className="text-sm font-bold">
                 {isEN ? 'Robot Hardware & Software Maintenance Schedule' : 'Lịch Bảo Trì & Kiểm Tra Định Kỳ RC-001'}
               </h3>
-              <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+              <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                 {isEN
                   ? 'Track preventive checks, calibration & repairs; recurring items auto-schedule upon completion.'
                   : 'Theo dõi lịch kiểm tra LiDAR, hiệu chỉnh pin, cơ khí; tự động lên lịch kỳ tiếp theo khi hoàn tất.'}
@@ -937,7 +937,7 @@ export const AdminRobotManagementTab = ({
               <button
                 type="button"
                 onClick={openCreateMaintModal}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#262626] text-white hover:bg-black cursor-pointer inline-flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#9E8055] text-white hover:bg-[#86693F] cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{isEN ? 'Schedule Maintenance' : 'Thêm lịch bảo trì'}</span>
@@ -946,7 +946,7 @@ export const AdminRobotManagementTab = ({
 
             <div className="space-y-2.5">
               {maintData.items.length === 0 ? (
-                <div className="py-10 text-center text-xs rounded-xl border border-dashed" style={{ borderColor: '#BFBFBD', color: '#8C8C8C' }}>
+                <div className="py-10 text-center text-xs rounded-xl border border-dashed" style={{ borderColor: '#D3BF9C', color: '#4E4A42' }}>
                   {isEN ? 'No maintenance schedules found.' : 'Chưa có lịch bảo trì nào khớp bộ lọc.'}
                 </div>
               ) : (
@@ -958,7 +958,7 @@ export const AdminRobotManagementTab = ({
                       key={item.id}
                       className="p-3.5 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3"
                       style={{
-                        borderColor: isOverdue ? '#FCA5A5' : '#BFBFBD',
+                        borderColor: isOverdue ? '#FCA5A5' : '#E2D8C8',
                         backgroundColor: isOverdue ? '#FEF2F2' : '#FFFFFF',
                       }}
                     >
@@ -972,29 +972,29 @@ export const AdminRobotManagementTab = ({
                                 ? 'bg-red-100 text-red-700 border-red-300'
                                 : item.status === 'In Progress'
                                 ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-[#F2EFE9] text-[#262626] border-[#BFBFBD]'
+                                : 'bg-[#FAF6EB] text-[#252823] border-[#D3BF9C]'
                             }`}
                           >
                             {isOverdue && <AlertTriangle className="w-3 h-3 inline mr-1" />}
                             {item.status}
                           </span>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold border bg-[#E9E5DC]" style={{ borderColor: '#BFBFBD' }}>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold border bg-[#F2ECE1]" style={{ borderColor: '#D3BF9C' }}>
                             {getComponentLabel(item.component)}
                           </span>
-                          <span className="text-[10px] font-mono" style={{ color: '#8C8C8C' }}>
+                          <span className="text-[10px] font-mono" style={{ color: '#4E4A42' }}>
                             {getMaintTypeLabel(item.maintenance_type)} · {item.priority}
                           </span>
                           {item.interval_days && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-stone-100 border border-stone-200">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-stone-100 border border-[#E0D0B4]">
                               {isEN ? `Every ${item.interval_days}d` : `Chu kỳ ${item.interval_days} ngày`}
                             </span>
                           )}
                         </div>
                         <div className="text-xs font-bold">{item.title}</div>
                         {item.notes && (
-                          <div className="text-[11px]" style={{ color: '#525252' }}>{item.notes}</div>
+                          <div className="text-[11px]" style={{ color: '#5A544A' }}>{item.notes}</div>
                         )}
-                        <div className="flex flex-wrap items-center gap-3 text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="flex flex-wrap items-center gap-3 text-[11px]" style={{ color: '#4E4A42' }}>
                           <span className="inline-flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             {isEN ? 'Scheduled:' : 'Dự kiến:'} {formatDateTime(item.scheduled_date)}
@@ -1013,8 +1013,8 @@ export const AdminRobotManagementTab = ({
                           <button
                             type="button"
                             onClick={() => handleQuickMaintStatus(item, 'In Progress')}
-                            className="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer hover:bg-[#E9E5DC] inline-flex items-center gap-1"
-                            style={{ borderColor: '#BFBFBD', backgroundColor: '#FFFFFF' }}
+                            className="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer hover:bg-[#F2ECE1] inline-flex items-center gap-1"
+                            style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
                           >
                             <Play className="w-3 h-3" />
                             <span>{isEN ? 'Start' : 'Bắt đầu'}</span>
@@ -1024,7 +1024,7 @@ export const AdminRobotManagementTab = ({
                           <button
                             type="button"
                             onClick={() => handleQuickMaintStatus(item, 'Completed')}
-                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer bg-[#262626] text-white hover:bg-black inline-flex items-center gap-1"
+                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer bg-[#9E8055] text-white hover:bg-[#86693F] inline-flex items-center gap-1"
                           >
                             <CheckCircle2 className="w-3 h-3" />
                             <span>{isEN ? 'Complete' : 'Hoàn thành'}</span>
@@ -1033,8 +1033,8 @@ export const AdminRobotManagementTab = ({
                         <button
                           type="button"
                           onClick={() => openEditMaintModal(item)}
-                          className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#E9E5DC]"
-                          style={{ borderColor: '#BFBFBD', backgroundColor: '#FFFFFF' }}
+                          className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2ECE1]"
+                          style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
                           title={isEN ? 'Edit' : 'Sửa'}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -1043,7 +1043,7 @@ export const AdminRobotManagementTab = ({
                           type="button"
                           onClick={() => handleDeleteMaint(item)}
                           className="p-1.5 rounded-lg border cursor-pointer hover:bg-red-50 hover:text-red-700"
-                          style={{ borderColor: '#BFBFBD', backgroundColor: '#FFFFFF', color: '#8C8C8C' }}
+                          style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF', color: '#4E4A42' }}
                           title={isEN ? 'Delete' : 'Xóa'}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1061,10 +1061,10 @@ export const AdminRobotManagementTab = ({
       {/* Job Detail Modal */}
       {selectedJob && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden" style={{ borderColor: '#BFBFBD' }}>
-            <div className="px-5 py-3.5 border-b flex items-center justify-between" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
+          <div className="bg-white rounded-2xl border w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
+            <div className="px-5 py-3.5 border-b flex items-center justify-between" style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}>
               <div>
-                <div className="text-xs font-mono font-bold" style={{ color: '#8C8C8C' }}>{selectedJob.job_code}</div>
+                <div className="text-xs font-mono font-bold" style={{ color: '#4E4A42' }}>{selectedJob.job_code}</div>
                 <h4 className="text-sm font-bold">{selectedJob.title}</h4>
               </div>
               <button type="button" onClick={() => setSelectedJob(null)} className="p-1.5 rounded-lg hover:bg-black/5 cursor-pointer">
@@ -1073,12 +1073,12 @@ export const AdminRobotManagementTab = ({
             </div>
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
               <div>
-                <h5 className="text-[11px] font-bold uppercase mb-2" style={{ color: '#8C8C8C' }}>
+                <h5 className="text-[11px] font-bold uppercase mb-2" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Executed Steps' : 'Các bước đã thực thi'} ({selectedJob.job_steps?.length || 0})
                 </h5>
                 <div className="space-y-1.5">
                   {(selectedJob.job_steps || []).map((st) => (
-                    <div key={st.id} className="px-3 py-2 rounded-lg border flex items-center justify-between" style={{ borderColor: '#E9E5DC' }}>
+                    <div key={st.id} className="px-3 py-2 rounded-lg border flex items-center justify-between" style={{ borderColor: '#E0D0B4' }}>
                       <span className="font-mono font-bold">#{st.step_index + 1} · {st.step_type}</span>
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">{st.status}</span>
                     </div>
@@ -1086,13 +1086,13 @@ export const AdminRobotManagementTab = ({
                 </div>
               </div>
               <div>
-                <h5 className="text-[11px] font-bold uppercase mb-2" style={{ color: '#8C8C8C' }}>
+                <h5 className="text-[11px] font-bold uppercase mb-2" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Execution Events' : 'Nhật ký sự kiện Job'} ({selectedJob.job_events?.length || 0})
                 </h5>
                 <div className="space-y-1.5">
                   {(selectedJob.job_events || []).map((ev) => (
-                    <div key={ev.id} className="px-3 py-2 rounded-lg border bg-[#F2EFE9]/50" style={{ borderColor: '#E9E5DC' }}>
-                      <div className="flex items-center justify-between text-[10px] font-mono" style={{ color: '#8C8C8C' }}>
+                    <div key={ev.id} className="px-3 py-2 rounded-lg border bg-[#FAF6EB]/50" style={{ borderColor: '#E0D0B4' }}>
+                      <div className="flex items-center justify-between text-[10px] font-mono" style={{ color: '#4E4A42' }}>
                         <span>{ev.event_type} ({ev.severity})</span>
                         <span>{formatDateTime(ev.created_at)}</span>
                       </div>
@@ -1112,9 +1112,9 @@ export const AdminRobotManagementTab = ({
           <form
             onSubmit={handleSaveMaintenance}
             className="bg-white rounded-2xl border w-full max-w-lg overflow-hidden"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="px-5 py-3.5 border-b flex items-center justify-between" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
+            <div className="px-5 py-3.5 border-b flex items-center justify-between" style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}>
               <h4 className="text-sm font-bold">
                 {editingMaint
                   ? (isEN ? 'Edit Robot Maintenance Schedule' : 'Cập nhật Lịch Bảo Trì RC-001')
@@ -1126,7 +1126,7 @@ export const AdminRobotManagementTab = ({
             </div>
             <div className="p-5 space-y-3 text-xs">
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Title' : 'Nội dung / Tiêu đề'} *
                 </label>
                 <input
@@ -1134,7 +1134,7 @@ export const AdminRobotManagementTab = ({
                   value={maintForm.title}
                   onChange={(e) => setMaintForm({ ...maintForm, title: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border font-semibold"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                   placeholder={isEN ? 'e.g. Clean RPLIDAR optical window' : 'VD: Vệ sinh cảm biến RPLIDAR A1'}
                   required
                 />
@@ -1142,14 +1142,14 @@ export const AdminRobotManagementTab = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Component' : 'Bộ phận'}
                   </label>
                   <select
                     value={maintForm.component}
                     onChange={(e) => setMaintForm({ ...maintForm, component: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border bg-white"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                   >
                     {COMPONENT_OPTIONS.map((c) => (
                       <option key={c.value} value={c.value}>{isEN ? c.en : c.vi}</option>
@@ -1157,14 +1157,14 @@ export const AdminRobotManagementTab = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Maintenance Type' : 'Loại bảo trì'}
                   </label>
                   <select
                     value={maintForm.maintenance_type}
                     onChange={(e) => setMaintForm({ ...maintForm, maintenance_type: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border bg-white"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                   >
                     {MAINTENANCE_TYPE_OPTIONS.map((m) => (
                       <option key={m.value} value={m.value}>{isEN ? m.en : m.vi}</option>
@@ -1175,7 +1175,7 @@ export const AdminRobotManagementTab = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Scheduled Date' : 'Ngày giờ dự kiến'} *
                   </label>
                   <input
@@ -1183,12 +1183,12 @@ export const AdminRobotManagementTab = ({
                     value={maintForm.scheduled_date}
                     onChange={(e) => setMaintForm({ ...maintForm, scheduled_date: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Repeat Interval (days)' : 'Chu kỳ lặp (ngày)'}
                   </label>
                   <input
@@ -1198,7 +1198,7 @@ export const AdminRobotManagementTab = ({
                     value={maintForm.interval_days}
                     onChange={(e) => setMaintForm({ ...maintForm, interval_days: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                     placeholder="30"
                   />
                 </div>
@@ -1206,14 +1206,14 @@ export const AdminRobotManagementTab = ({
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Priority' : 'Độ ưu tiên'}
                   </label>
                   <select
                     value={maintForm.priority}
                     onChange={(e) => setMaintForm({ ...maintForm, priority: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border bg-white"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                   >
                     <option value="Low">Low</option>
                     <option value="Normal">Normal</option>
@@ -1222,14 +1222,14 @@ export const AdminRobotManagementTab = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Status' : 'Trạng thái'}
                   </label>
                   <select
                     value={maintForm.status}
                     onChange={(e) => setMaintForm({ ...maintForm, status: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border bg-white"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                   >
                     <option value="Scheduled">Scheduled</option>
                     <option value="In Progress">In Progress</option>
@@ -1238,7 +1238,7 @@ export const AdminRobotManagementTab = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Technician' : 'Kỹ thuật viên'}
                   </label>
                   <input
@@ -1246,14 +1246,14 @@ export const AdminRobotManagementTab = ({
                     value={maintForm.assigned_technician}
                     onChange={(e) => setMaintForm({ ...maintForm, assigned_technician: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border"
-                    style={{ borderColor: '#BFBFBD' }}
+                    style={{ borderColor: '#D3BF9C' }}
                     placeholder={isEN ? 'Optional' : 'Tùy chọn'}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Notes' : 'Ghi chú kiểm tra'}
                 </label>
                 <textarea
@@ -1261,23 +1261,23 @@ export const AdminRobotManagementTab = ({
                   value={maintForm.notes}
                   onChange={(e) => setMaintForm({ ...maintForm, notes: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border"
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 />
               </div>
             </div>
-            <div className="px-5 py-3 border-t flex justify-end gap-2" style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}>
+            <div className="px-5 py-3 border-t flex justify-end gap-2" style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}>
               <button
                 type="button"
                 onClick={() => setIsMaintModalOpen(false)}
                 className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer bg-white"
-                style={{ borderColor: '#BFBFBD' }}
+                style={{ borderColor: '#D3BF9C' }}
               >
                 {isEN ? 'Cancel' : 'Hủy'}
               </button>
               <button
                 type="submit"
                 disabled={isSavingMaint}
-                className="px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer text-white bg-[#262626] hover:bg-black disabled:opacity-60"
+                className="px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer text-white bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-60"
               >
                 {isSavingMaint ? (isEN ? 'Saving...' : 'Đang lưu...') : (isEN ? 'Save' : 'Lưu')}
               </button>

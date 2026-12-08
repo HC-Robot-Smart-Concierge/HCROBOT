@@ -63,7 +63,7 @@ export const EmotionAssistanceModal = ({
     >
       <div
         className="relative w-full max-w-[360px] sm:max-w-md border rounded-3xl shadow-2xl overflow-hidden p-5 sm:p-6 flex flex-col gap-4 text-stone-900"
-        style={{ background: '#FAF8F5', borderColor: '#BFBFBD' }}
+        style={{ background: '#FCFAF4', borderColor: '#D3BF9C' }}
       >
         {/* Nut Dong nhanh goc phai */}
         <button
@@ -80,7 +80,7 @@ export const EmotionAssistanceModal = ({
         <div className="flex items-center gap-3 pr-8">
           <div
             className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-xs"
-            style={{ background: '#262626', color: '#FFFFFF' }}
+            style={{ background: '#252823', color: '#FFFFFF' }}
           >
             <ConciergeBell className="w-6 h-6 text-white" />
           </div>
@@ -88,11 +88,11 @@ export const EmotionAssistanceModal = ({
             <h3
               id="assistance-modal-title"
               className="text-base sm:text-lg font-bold tracking-tight leading-snug"
-              style={{ color: '#262626' }}
+              style={{ color: '#252823' }}
             >
               {isEn ? 'Need Staff Assistance?' : 'Quý Khách Cần Hỗ Trợ?'}
             </h3>
-            <p className="text-xs font-normal leading-relaxed mt-0.5" style={{ color: '#555555' }}>
+            <p className="text-xs font-normal leading-relaxed mt-0.5" style={{ color: '#5A544A' }}>
               {isEn
                 ? 'Rora noticed you might be experiencing trouble. Would you like to connect with our support staff?'
                 : 'Rora nhận thấy quý khách có thể đang gặp bất tiện. Quý khách có cần kết nối trực tiếp với nhân viên hỗ trợ không ạ?'}
@@ -107,7 +107,7 @@ export const EmotionAssistanceModal = ({
             type="button"
             onClick={handleConfirm}
             className="w-full p-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-between transition-all shadow-md active:scale-[0.99] cursor-pointer"
-            style={{ background: '#262626', color: '#FFFFFF' }}
+            style={{ background: '#252823', color: '#FFFFFF' }}
           >
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-xl bg-stone-800 text-white flex items-center justify-center">
@@ -130,7 +130,7 @@ export const EmotionAssistanceModal = ({
             type="button"
             onClick={handleDismiss}
             className="w-full p-3 rounded-2xl font-medium text-xs sm:text-sm flex items-center justify-between border transition-all cursor-pointer"
-            style={{ background: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+            style={{ background: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
           >
             <div className="flex items-center gap-2.5">
               <div className="w-6 h-6 rounded-lg bg-stone-300/80 text-stone-800 flex items-center justify-center">
@@ -138,7 +138,7 @@ export const EmotionAssistanceModal = ({
               </div>
               <span className="font-semibold">{isEn ? 'No, I am fine. Thank you' : 'Không, tôi tự xử lý được. Cảm ơn'}</span>
             </div>
-            <span className="text-[11px] font-mono" style={{ color: '#555555' }}>
+            <span className="text-[11px] font-mono" style={{ color: '#5A544A' }}>
               {countdown}s
             </span>
           </button>
@@ -147,7 +147,7 @@ export const EmotionAssistanceModal = ({
         {/* Footer Hint */}
         <div
           className="pt-2 border-t flex items-center justify-between text-[10px] font-mono"
-          style={{ borderColor: '#BFBFBD', color: '#8C8C8C' }}
+          style={{ borderColor: '#D3BF9C', color: '#4E4A42' }}
         >
           <span>{isEn ? 'Voice recognition enabled' : 'Quý khách có thể nói "Có" hoặc "Không"'}</span>
           <span>{countdown}s</span>

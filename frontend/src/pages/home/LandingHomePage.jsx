@@ -307,71 +307,71 @@ export const LandingHomePage = ({
       <header
         className={`fixed top-0 left-0 right-0 z-30 mobile-safe-header pt-8 md:pt-0 transition-all duration-300 ${
           isScrolled
-            ? 'bg-[#F2EFE9]/85 backdrop-blur-md border-b border-[#E3DFD5]'
+            ? 'bg-[#FAF6EB]/85 backdrop-blur-md border-b border-[#D3BF9C]'
             : 'bg-transparent border-b border-transparent'
         }`}
       >
         <div className="max-w-6xl mx-auto px-4 md:px-10 h-14 md:h-16 flex items-center justify-end">
           {/* Header Action Links: Chữ thuần túy phân cách bằng | */}
-          <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-medium text-[#2C2925] whitespace-nowrap">
+          <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-medium text-[#252823] whitespace-nowrap">
             <div className="flex items-center gap-1" role="group" aria-label="Language switch">
               <button
                 type="button"
                 onClick={() => setLanguage('VI')}
                 className={`transition-colors cursor-pointer ${
-                  language === 'VI' ? 'text-[#1A1917] font-bold' : 'text-stone-500 hover:text-[#1A1917]'
+                  language === 'VI' ? 'text-[#252823] font-bold' : 'text-stone-500 hover:text-[#252823]'
                 }`}
               >
                 VI
               </button>
-              <span className="text-stone-400/70 select-none">/</span>
+              <span className="text-stone-500/70 select-none">/</span>
               <button
                 type="button"
                 onClick={() => setLanguage('EN')}
                 className={`transition-colors cursor-pointer ${
-                  language === 'EN' ? 'text-[#1A1917] font-bold' : 'text-stone-500 hover:text-[#1A1917]'
+                  language === 'EN' ? 'text-[#252823] font-bold' : 'text-stone-500 hover:text-[#252823]'
                 }`}
               >
                 EN
               </button>
             </div>
 
-            <span className="text-stone-400/70 select-none">|</span>
+            <span className="text-stone-500/70 select-none">|</span>
 
             <button
               type="button"
               onClick={scrollToAbout}
-              className="hover:text-[#1A1917] transition-colors cursor-pointer"
+              className="hover:text-[#252823] transition-colors cursor-pointer"
             >
               {copy.aboutNav}
             </button>
 
-            <span className="text-stone-400/70 select-none">|</span>
+            <span className="text-stone-500/70 select-none">|</span>
 
             <button
               type="button"
               onClick={scrollToPolicy}
-              className="hover:text-[#1A1917] transition-colors cursor-pointer"
+              className="hover:text-[#252823] transition-colors cursor-pointer"
             >
               {copy.policyNav}
             </button>
 
-            <span className="text-stone-400/70 select-none">|</span>
+            <span className="text-stone-500/70 select-none">|</span>
 
             <button
               type="button"
               onClick={handleDownloadApp}
-              className="hover:text-[#1A1917] transition-colors cursor-pointer"
+              className="hover:text-[#252823] transition-colors cursor-pointer"
             >
               {isStandalone ? copy.appInstalledNav : copy.downloadAppNav}
             </button>
 
-            <span className="text-stone-400/70 select-none">|</span>
+            <span className="text-stone-500/70 select-none">|</span>
 
             <button
               type="button"
               onClick={currentUser ? (isRobot ? onNavigateToRobotDisplay : onNavigateToLogin) : onNavigateToLogin}
-              className="hover:text-[#1A1917] font-semibold transition-colors cursor-pointer"
+              className="hover:text-[#252823] font-semibold transition-colors cursor-pointer"
             >
               {currentUser ? (currentUser.full_name || currentUser.name) : copy.loginNav}
             </button>
@@ -380,7 +380,7 @@ export const LandingHomePage = ({
       </header>
 
       {/* 2. Full-Screen Video Hero Section (Stacked cleanly on mobile PWA, side-by-side on desktop) */}
-      <section className="relative w-full min-h-screen flex flex-col justify-start md:justify-between overflow-hidden bg-[#DDD6C6] pt-20 pb-8 md:py-0">
+      <section className="relative w-full min-h-screen flex flex-col justify-start md:justify-between overflow-hidden bg-[#FAF6EB] pt-20 pb-8 md:py-0">
         <div
           className="order-2 md:order-none relative w-full my-2 md:my-0 md:absolute md:inset-0 flex items-center justify-center md:justify-end md:pr-[4%] pointer-events-none select-none"
         >
@@ -407,6 +407,8 @@ export const LandingHomePage = ({
               onCanPlay={applySlowPlayback}
               onPlay={applySlowPlayback}
               className="w-full h-full object-contain"
+              // Lift the video's beige backdrop to ivory; the page background #FAF6EB matches it.
+              style={{ filter: 'brightness(1.15) saturate(0.6)' }}
             />
           </div>
         </div>
@@ -423,17 +425,17 @@ export const LandingHomePage = ({
               <p className="text-[11px] font-bold tracking-[0.2em] uppercase text-stone-700">
                 {copy.heroEyebrow}
               </p>
-              <h2 className="text-4xl sm:text-5xl font-black tracking-tight text-[#1A1917] leading-[1.02]">
+              <h2 className="text-4xl sm:text-5xl font-black tracking-tight text-[#252823] leading-[1.02]">
                 HC-ROBOT
               </h2>
-              <p className="text-xs sm:text-sm text-[#3A3631] leading-relaxed font-medium">
+              <p className="text-xs sm:text-sm text-[#3A3D36] leading-relaxed font-medium">
                 {copy.heroSubtitle}
               </p>
               <div className="pt-1">
                 <button
                   type="button"
                   onClick={scrollToAbout}
-                  className="text-xs font-bold text-[#1A1917] border-b border-[#1A1917]/40 pb-0.5 hover:border-[#1A1917] transition-colors cursor-pointer bg-transparent"
+                  className="text-xs font-bold text-[#252823] border-b border-[#252823]/40 pb-0.5 hover:border-[#9E8055] transition-colors cursor-pointer bg-transparent"
                 >
                   {copy.learnMoreBtn}
                 </button>
@@ -443,7 +445,7 @@ export const LandingHomePage = ({
             <div className="grid grid-cols-2 gap-x-8 gap-y-3 max-w-[280px] mt-6 md:mt-10">
               {copy.specs.map((spec) => (
                 <div key={spec.label} className="space-y-0.5">
-                  <div className="text-base sm:text-lg font-extrabold tracking-tight text-[#1A1917]">
+                  <div className="text-base sm:text-lg font-extrabold tracking-tight text-[#252823]">
                     {spec.value}
                   </div>
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-600">
@@ -455,15 +457,15 @@ export const LandingHomePage = ({
           </div>
         </div>
 
-        {/* Seamless bottom edge blend into #DDD6C6 */}
+        {/* Seamless bottom edge blend into #FAF6EB */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-[#DDD6C6] z-[5]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-[#FAF6EB] z-[5]"
         />
       </section>
 
       {/* 3. About Section (Split: Text Left, Photo Right) */}
-      <main className="w-full bg-[#DDD6C6]">
+      <main className="w-full bg-[#FAF6EB] border-t border-[#D3BF9C]">
         <div
           id="about"
           className="max-w-7xl mx-auto px-6 md:px-12 pt-24 pb-24 md:pt-44 md:pb-40 grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-12 items-center scroll-mt-16"
@@ -472,16 +474,16 @@ export const LandingHomePage = ({
             <h3 className="hc-heading-section">
               {copy.aboutTitle}
             </h3>
-            <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1A1917] leading-snug">
+            <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#252823] leading-snug">
               {copy.aboutHeading}
             </h4>
-            <p className="hc-text-body text-sm leading-relaxed text-[#4A4640]">
+            <p className="hc-text-body text-sm leading-relaxed text-[#4E4A42]">
               {copy.aboutBody}
             </p>
           </div>
 
           <div className="md:col-span-6 md:col-start-7">
-            <div className="overflow-hidden border border-[#E3DFD5] bg-white shadow-aurora-lg">
+            <div className="overflow-hidden border border-[#E0D0B4] bg-white shadow-aurora-lg">
               <img
                 src="/images/robot/hc-robot-prototype.jpg"
                 alt={copy.aboutPhotoAlt}
@@ -494,7 +496,7 @@ export const LandingHomePage = ({
         {/* Story & Context Row (Split: Photo Left, Story Right) */}
         <div className="max-w-7xl mx-auto px-6 md:px-12 pb-24 md:pb-40 grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-12 items-center">
           <div className="md:col-span-6 order-2 md:order-1">
-            <div className="overflow-hidden border border-[#E3DFD5] bg-white shadow-aurora-lg">
+            <div className="overflow-hidden border border-[#E0D0B4] bg-white shadow-aurora-lg">
               <img
                 src="/images/robot/hc-robot-stage1.png"
                 alt={copy.storyPhotoAlt}
@@ -508,18 +510,18 @@ export const LandingHomePage = ({
               <h3 className="hc-heading-section">
                 {copy.storyEyebrow}
               </h3>
-              <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1A1917] leading-snug">
+              <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#252823] leading-snug">
                 {copy.storyHeading}
               </h4>
             </div>
 
             <div className="space-y-4">
               {copy.storyItems.map((section) => (
-                <div key={section.title} className="space-y-1.5 border-l-2 border-[#1A1917]/20 pl-3.5">
-                  <h5 className="text-xs font-extrabold uppercase tracking-wider text-[#1A1917]">
+                <div key={section.title} className="space-y-1.5 border-l-2 border-[#9E8055]/70 pl-3.5">
+                  <h5 className="text-xs font-extrabold uppercase tracking-wider text-[#252823]">
                     {section.title}
                   </h5>
-                  <ul className="space-y-1 text-xs leading-relaxed text-[#4A4640]">
+                  <ul className="space-y-1 text-xs leading-relaxed text-[#4E4A42]">
                     {section.points.map((point) => (
                       <li key={point}>{point}</li>
                     ))}
@@ -532,12 +534,12 @@ export const LandingHomePage = ({
 
         {/* 4. Minimalist Core Capabilities (4-column) */}
         <section className="max-w-7xl mx-auto px-6 md:px-12 pb-24 md:pb-40">
-          <div className="pt-8 md:pt-10 space-y-10">
+          <div className="pt-8 md:pt-10 space-y-10 border-t border-[#D3BF9C]">
             <div className="space-y-2 text-left">
               <h3 className="hc-heading-section">
                 {copy.pillarsEyebrow}
               </h3>
-              <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1A1917]">
+              <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#252823]">
                 {copy.pillarsHeading}
               </h4>
             </div>
@@ -546,15 +548,15 @@ export const LandingHomePage = ({
               {copy.pillars.map((pillar) => (
                 <div
                   key={pillar.index}
-                  className="border-t border-[#1A1917]/20 pt-4 space-y-2 text-left"
+                  className="rounded-2xl border border-[#D3BF9C] border-t-2 border-t-[#9E8055] bg-white/80 p-5 space-y-2 text-left shadow-aurora"
                 >
                   <span className="text-[11px] font-mono font-bold text-stone-600 tracking-wider">
                     {pillar.index}
                   </span>
-                  <h5 className="text-sm font-extrabold tracking-tight text-[#1A1917]">
+                  <h5 className="text-sm font-extrabold tracking-tight text-[#252823]">
                     {pillar.title}
                   </h5>
-                  <p className="text-xs leading-relaxed text-[#4A4640]">
+                  <p className="text-xs leading-relaxed text-[#4E4A42]">
                     {pillar.desc}
                   </p>
                 </div>
@@ -565,12 +567,12 @@ export const LandingHomePage = ({
 
         {/* 5. Minimalist Policy & Copyright Section */}
         <section id="policy" className="max-w-7xl mx-auto px-6 md:px-12 pb-24 md:pb-32 scroll-mt-16">
-          <div className="pt-8 md:pt-10 space-y-8">
+          <div className="pt-8 md:pt-10 space-y-8 border-t border-[#D3BF9C]">
             <div className="space-y-2 text-left">
               <h3 className="hc-heading-section">
                 {copy.policyEyebrow}
               </h3>
-              <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1A1917]">
+              <h4 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#252823]">
                 {copy.policyHeading}
               </h4>
             </div>
@@ -579,12 +581,12 @@ export const LandingHomePage = ({
               {copy.policies.map((item) => (
                 <div
                   key={item.title}
-                  className="border-t border-[#1A1917]/20 pt-4 space-y-2 text-left"
+                  className="rounded-2xl border border-[#D3BF9C] border-t-2 border-t-[#9E8055] bg-white/80 p-5 space-y-2 text-left shadow-aurora"
                 >
-                  <h5 className="text-sm font-extrabold tracking-tight text-[#1A1917]">
+                  <h5 className="text-sm font-extrabold tracking-tight text-[#252823]">
                     {item.title}
                   </h5>
-                  <p className="text-xs leading-relaxed text-[#4A4640]">
+                  <p className="text-xs leading-relaxed text-[#4E4A42]">
                     {item.desc}
                   </p>
                 </div>
@@ -609,7 +611,7 @@ export const LandingHomePage = ({
           <button
             type="button"
             onClick={scrollToTop}
-            className="text-[11px] font-bold text-stone-700 hover:text-[#1A1917] transition-colors cursor-pointer bg-transparent shrink-0"
+            className="text-[11px] font-bold text-stone-700 hover:text-[#252823] transition-colors cursor-pointer bg-transparent shrink-0"
           >
             ↑ {copy.backToTop}
           </button>
@@ -628,14 +630,14 @@ export const LandingHomePage = ({
               Đóng
             </button>
 
-            <div className="border-b border-[#EAE6DE] pb-3 flex items-center gap-3">
+            <div className="border-b border-[#E8DCC6] pb-3 flex items-center gap-3">
               <img
                 src="/hc-robot-logo.png"
                 alt="HC-Robot Logo"
                 className="w-10 h-10 object-contain shrink-0 drop-shadow-xs"
               />
               <div>
-                <h3 className="text-base font-extrabold text-[#1A1917]">Đăng Nhập Tài Khoản Robot</h3>
+                <h3 className="text-base font-extrabold text-[#252823]">Đăng Nhập Tài Khoản Robot</h3>
                 <p className="text-[11px] text-stone-500">Khởi chạy phiên làm việc Kiosk trên thân Robot</p>
               </div>
             </div>
@@ -657,8 +659,8 @@ export const LandingHomePage = ({
                     onClick={() => setRobotUsername('robot_01')}
                     className={`py-2.5 px-3 rounded-2xl border text-xs font-bold transition-all cursor-pointer ${
                       robotUsername === 'robot_01'
-                        ? 'bg-[#18181B] text-white border-black shadow-md'
-                        : 'bg-[#FAF8F5] text-stone-700 border-[#DDD8CE] hover:bg-[#F2EFE9]'
+                        ? 'bg-[#252823] text-white border-black shadow-md'
+                        : 'bg-[#FCFAF4] text-stone-700 border-[#D3BF9C] hover:bg-[#FAF6EB]'
                     }`}
                   >
                     robot_01 (Unit 01)
@@ -669,8 +671,8 @@ export const LandingHomePage = ({
                     onClick={() => setRobotUsername('robot_02')}
                     className={`py-2.5 px-3 rounded-2xl border text-xs font-bold transition-all cursor-pointer ${
                       robotUsername === 'robot_02'
-                        ? 'bg-[#18181B] text-white border-black shadow-md'
-                        : 'bg-[#FAF8F5] text-stone-700 border-[#DDD8CE] hover:bg-[#F2EFE9]'
+                        ? 'bg-[#252823] text-white border-black shadow-md'
+                        : 'bg-[#FCFAF4] text-stone-700 border-[#D3BF9C] hover:bg-[#FAF6EB]'
                     }`}
                   >
                     robot_02 (Unit 02)
@@ -691,7 +693,7 @@ export const LandingHomePage = ({
                   className="hc-input text-xs"
                 />
                 <p className="text-[11px] text-stone-500 mt-1.5">
-                  Mật khẩu khởi tạo tài khoản Robot: <code className="text-stone-800 font-bold bg-stone-100 px-1.5 py-0.5 rounded border border-stone-300">123456</code>
+                  Mật khẩu khởi tạo tài khoản Robot: <code className="text-stone-800 font-bold bg-stone-100 px-1.5 py-0.5 rounded border border-[#D3BF9C]">123456</code>
                 </p>
               </div>
 
@@ -699,14 +701,14 @@ export const LandingHomePage = ({
                 <button
                   type="button"
                   onClick={() => setShowRobotModal(false)}
-                  className="flex-1 py-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#EAE6DE] text-stone-700 font-bold text-xs transition-colors cursor-pointer border border-[#DDD8CE]"
+                  className="flex-1 py-3 rounded-2xl bg-[#FCFAF4] hover:bg-[#F7F3EA] text-stone-700 font-bold text-xs transition-colors cursor-pointer border border-[#D3BF9C]"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="flex-1 py-3 rounded-2xl bg-[#E5E1D8] hover:bg-[#DCD7CB] text-stone-900 border border-[#CFCABF] font-bold text-xs transition-all cursor-pointer disabled:opacity-60"
+                  className="flex-1 py-3 rounded-2xl bg-[#F2ECE1] hover:bg-[#E5DCCD] text-stone-900 border border-[#C4AB82] font-bold text-xs transition-all cursor-pointer disabled:opacity-60"
                 >
                   {isLoading ? 'Đang đăng nhập...' : 'Xác Nhận Đăng Nhập'}
                 </button>
@@ -727,13 +729,13 @@ export const LandingHomePage = ({
               {copy.pwaModalClose}
             </button>
 
-            <div className="border-b border-[#EAE6DE] pb-3 flex items-center gap-3">
+            <div className="border-b border-[#E8DCC6] pb-3 flex items-center gap-3">
               <img
                 src="/hc-robot-logo.png"
                 alt="HC-Robot Logo"
                 className="w-9 h-9 object-contain shrink-0"
               />
-              <h3 className="text-base font-extrabold text-[#1A1917]">{copy.pwaModalTitle}</h3>
+              <h3 className="text-base font-extrabold text-[#252823]">{copy.pwaModalTitle}</h3>
             </div>
 
             {isStandalone ? (
@@ -752,7 +754,7 @@ export const LandingHomePage = ({
             <button
               type="button"
               onClick={() => setShowPwaGuideModal(false)}
-              className="w-full py-2.5 rounded-2xl bg-[#18181B] text-white font-bold text-xs transition-opacity hover:opacity-90 cursor-pointer"
+              className="w-full py-2.5 rounded-2xl bg-[#252823] text-white font-bold text-xs transition-opacity hover:opacity-90 cursor-pointer"
             >
               {copy.pwaModalClose}
             </button>

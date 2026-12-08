@@ -66,7 +66,7 @@ export function simulatorRobotStatus({ step, language = 'EN', isMoving, manualNa
     if (step?.type === 'MOVE' && params.broadcast_speech) {
       return status('MOVE_SPEAK', 'Moving · speaking', 'Di chuyển · phát lời thoại', language, '#6366F1', true);
     }
-    return status('NAV', 'Navigating', 'Đang di chuyển', language, '#262626', true);
+    return status('NAV', 'Navigating', 'Đang di chuyển', language, '#252823', true);
   }
   if (step?.type === 'SHOW') return simulatorShowStatus(params, language);
   const actions = {

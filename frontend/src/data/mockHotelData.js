@@ -266,7 +266,7 @@ export const INITIAL_MAINTENANCE_DATA = {
   staffAvailability: [
     { id: 'ER', name: 'Elena Rossi', role: 'Shift Leader', status: 'Available', statusClass: 'text-emerald-600' },
     { id: 'JD', name: 'James D.', role: 'HVAC Tech', status: 'Busy (R305)', statusClass: 'text-amber-600' },
-    { id: 'MK', name: 'Michael K.', role: 'General', status: 'Off Shift', statusClass: 'text-stone-400' },
+    { id: 'MK', name: 'Michael K.', role: 'General', status: 'Off Shift', statusClass: 'text-stone-500' },
   ],
   facilityMap: {
     zone: 'Zone Status',

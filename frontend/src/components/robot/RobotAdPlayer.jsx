@@ -129,7 +129,7 @@ export const RobotAdPlayer = ({
         onUserInteract();
         onClose();
       } : undefined}
-      className={`fixed inset-0 z-50 bg-[#0F0E0E] flex items-center justify-center select-none animate-in fade-in duration-300 ${onClose ? 'cursor-pointer' : ''}`}
+      className={`fixed inset-0 z-50 bg-[#252823] flex items-center justify-center select-none animate-in fade-in duration-300 ${onClose ? 'cursor-pointer' : ''}`}
       title={onClose ? 'Chạm vào màn hình để bắt đầu tương tác' : undefined}
     >
       {onStop && <button type="button" onClick={onStop}

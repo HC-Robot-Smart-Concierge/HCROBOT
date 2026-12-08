@@ -207,19 +207,19 @@ export const AdminNotificationsTab = ({
   };
 
   return (
-    <div className="w-full min-h-full flex flex-col pb-6 font-sans select-none" style={{ color: '#262626' }}>
+    <div className="w-full min-h-full flex flex-col pb-6 font-sans select-none" style={{ color: '#252823' }}>
       <ToastNotification message={toastMessage} onClose={dismissToast} />
 
       {/* Top Header Bar */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {isEN ? 'Notifications & Alerts' : 'Thông Báo & Cảnh Báo Hệ Thống'}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {isEN
               ? 'Live coordination updates, guest escalations, and robot system alerts across all hotel departments'
               : 'Theo dõi thời gian thực thông báo điều phối, cảnh báo khách hàng và trạng thái Robot trên toàn khách sạn'}
@@ -231,11 +231,11 @@ export const AdminNotificationsTab = ({
             type="button"
             onClick={handleMarkAll}
             disabled={metrics.unread === 0}
-            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#E9E5DC]/80 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 hover:bg-[#F2ECE1]/80 disabled:opacity-50 disabled:cursor-not-allowed"
             style={{
-              backgroundColor: '#E9E5DC',
-              color: '#262626',
-              borderColor: '#BFBFBD',
+              backgroundColor: '#F2ECE1',
+              color: '#252823',
+              borderColor: '#D3BF9C',
             }}
           >
             <CheckCheck className="w-3.5 h-3.5" />
@@ -252,16 +252,16 @@ export const AdminNotificationsTab = ({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'TOTAL NOTIFICATIONS' : 'TỔNG THÔNG BÁO'}
               </span>
-              <Bell className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <Bell className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {metrics.total}
               </span>
             </div>
@@ -269,16 +269,16 @@ export const AdminNotificationsTab = ({
 
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'UNREAD' : 'CHƯA ĐỌC'}
               </span>
-              <Inbox className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <Inbox className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {metrics.unread}
               </span>
             </div>
@@ -286,16 +286,16 @@ export const AdminNotificationsTab = ({
 
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'ALERTS & ESCALATIONS' : 'CẢNH BÁO & KHẨN CẤP'}
               </span>
-              <AlertTriangle className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <AlertTriangle className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {metrics.alerts}
               </span>
             </div>
@@ -303,16 +303,16 @@ export const AdminNotificationsTab = ({
 
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
                 {isEN ? 'ROBOT & SYSTEM' : 'ROBOT & HỆ THỐNG'}
               </span>
-              <Bot className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <Bot className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {metrics.robotEvents}
               </span>
             </div>
@@ -361,18 +361,18 @@ export const AdminNotificationsTab = ({
         {filtered.length === 0 ? (
           <div
             className="bg-white rounded-2xl p-12 text-center border space-y-2"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
             <div
               className="w-11 h-11 rounded-xl border flex items-center justify-center mx-auto mb-2"
-              style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+              style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#4E4A42' }}
             >
               <Inbox className="w-5 h-5" />
             </div>
-            <p className="font-bold text-sm" style={{ color: '#262626' }}>
+            <p className="font-bold text-sm" style={{ color: '#252823' }}>
               {isEN ? 'No notifications in this view.' : 'Không có thông báo nào trong mục này.'}
             </p>
-            <p className="text-xs max-w-sm mx-auto" style={{ color: '#8C8C8C' }}>
+            <p className="text-xs max-w-sm mx-auto" style={{ color: '#4E4A42' }}>
               {isEN
                 ? 'New service dispatches, guest escalations, and robot alerts will appear here automatically in real time.'
                 : 'Các thông báo điều phối dịch vụ, cảnh báo khách hàng và trạng thái Robot sẽ tự động hiển thị tại đây theo thời gian thực.'}
@@ -381,9 +381,9 @@ export const AdminNotificationsTab = ({
         ) : (
           <div
             className="rounded-xl border overflow-hidden bg-white"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="divide-y" style={{ borderColor: '#E9E5DC' }}>
+            <div className="divide-y" style={{ borderColor: '#E0D0B4' }}>
               {paginated.map((notif) => {
                 const Icon = pickMonochromeIcon(notif);
                 const isUnread = !notif.is_read && notif.isRead !== true;
@@ -393,14 +393,14 @@ export const AdminNotificationsTab = ({
                   <div
                     key={notif.id}
                     onClick={() => onToggleRead(notif.id)}
-                    className={`relative px-4 py-3.5 transition-colors cursor-pointer hover:bg-[#F2EFE9]/50 ${
-                      isUnread ? 'bg-[#FAF9F6]' : 'bg-white opacity-85'
+                    className={`relative px-4 py-3.5 transition-colors cursor-pointer hover:bg-[#FAF6EB]/50 ${
+                      isUnread ? 'bg-[#FCFAF4]' : 'bg-white opacity-85'
                     }`}
                   >
                     {isUnread && (
                       <span
                         className="absolute left-0 inset-y-0 w-1"
-                        style={{ backgroundColor: '#262626' }}
+                        style={{ backgroundColor: '#252823' }}
                       />
                     )}
 
@@ -409,9 +409,9 @@ export const AdminNotificationsTab = ({
                         <div
                           className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5"
                           style={{
-                            backgroundColor: isUnread ? '#E9E5DC' : '#F2EFE9',
-                            borderColor: '#BFBFBD',
-                            color: '#262626',
+                            backgroundColor: isUnread ? '#F2ECE1' : '#FAF6EB',
+                            borderColor: '#D3BF9C',
+                            color: '#252823',
                           }}
                         >
                           <Icon className="w-4 h-4" />
@@ -422,9 +422,9 @@ export const AdminNotificationsTab = ({
                             <span
                               className="px-2 py-0.5 rounded text-[10px] font-semibold border"
                               style={{
-                                backgroundColor: '#E9E5DC',
-                                borderColor: '#BFBFBD',
-                                color: '#262626',
+                                backgroundColor: '#F2ECE1',
+                                borderColor: '#D3BF9C',
+                                color: '#252823',
                               }}
                             >
                               {getLocalizedDeptBadge(notif.department)}
@@ -434,9 +434,9 @@ export const AdminNotificationsTab = ({
                               <span
                                 className="px-2 py-0.5 rounded text-[10px] font-semibold border"
                                 style={{
-                                  backgroundColor: '#262626',
-                                  borderColor: '#262626',
-                                  color: '#F2EFE9',
+                                  backgroundColor: '#252823',
+                                  borderColor: '#252823',
+                                  color: '#FAF6EB',
                                 }}
                               >
                                 {isEN ? 'Alert' : 'Cảnh báo'}
@@ -446,9 +446,9 @@ export const AdminNotificationsTab = ({
                             <span
                               className="px-2 py-0.5 rounded text-[10px] font-medium border"
                               style={{
-                                backgroundColor: isUnread ? '#F2EFE9' : '#FFFFFF',
-                                borderColor: '#BFBFBD',
-                                color: isUnread ? '#262626' : '#8C8C8C',
+                                backgroundColor: isUnread ? '#FAF6EB' : '#FFFFFF',
+                                borderColor: '#D3BF9C',
+                                color: isUnread ? '#252823' : '#8A8173',
                               }}
                             >
                               {isUnread
@@ -456,7 +456,7 @@ export const AdminNotificationsTab = ({
                                 : (isEN ? 'Read' : 'Đã đọc')}
                             </span>
 
-                            <span className="text-[11px] font-mono ml-auto" style={{ color: '#8C8C8C' }}>
+                            <span className="text-[11px] font-mono ml-auto" style={{ color: '#4E4A42' }}>
                               {formatTime(notif.created_at)}
                             </span>
                           </div>
@@ -465,19 +465,19 @@ export const AdminNotificationsTab = ({
                             className={`text-xs sm:text-sm leading-snug ${
                               isUnread ? 'font-bold' : 'font-semibold'
                             }`}
-                            style={{ color: '#262626' }}
+                            style={{ color: '#252823' }}
                           >
                             {notif.title}
                           </h3>
 
                           {notif.description && (
-                            <p className="text-xs leading-relaxed" style={{ color: '#8C8C8C' }}>
+                            <p className="text-xs leading-relaxed" style={{ color: '#4E4A42' }}>
                               {notif.description}
                             </p>
                           )}
 
                           {notif.request_id && (
-                            <div className="pt-0.5 text-[10px] font-mono" style={{ color: '#8C8C8C' }}>
+                            <div className="pt-0.5 text-[10px] font-mono" style={{ color: '#4E4A42' }}>
                               {isEN ? 'Linked Ticket:' : 'Mã liên kết:'} {notif.request_id}
                             </div>
                           )}
@@ -499,11 +499,11 @@ export const AdminNotificationsTab = ({
                                 : (isEN ? 'Marked as unread.' : 'Đã đánh dấu chưa đọc.')
                             );
                           }}
-                          className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] transition-all whitespace-nowrap"
+                          className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#FAF6EB] transition-all whitespace-nowrap"
                           style={{
-                            backgroundColor: isUnread ? '#262626' : '#FFFFFF',
-                            borderColor: isUnread ? '#262626' : '#BFBFBD',
-                            color: isUnread ? '#F2EFE9' : '#262626',
+                            backgroundColor: isUnread ? '#252823' : '#FFFFFF',
+                            borderColor: isUnread ? '#252823' : '#E2D8C8',
+                            color: isUnread ? '#FAF6EB' : '#252823',
                           }}
                         >
                           {isUnread ? (isEN ? 'Mark read' : 'Đã đọc') : (isEN ? 'Unread' : 'Chưa đọc')}
@@ -515,11 +515,11 @@ export const AdminNotificationsTab = ({
                             onDeleteNotification(notif.id);
                             showToast(isEN ? 'Notification deleted.' : 'Đã xóa thông báo.');
                           }}
-                          className="px-2 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] hover:text-[#262626] transition-all"
+                          className="px-2 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#FAF6EB] hover:text-[#252823] transition-all"
                           style={{
                             backgroundColor: '#FFFFFF',
-                            borderColor: '#BFBFBD',
-                            color: '#8C8C8C',
+                            borderColor: '#D3BF9C',
+                            color: '#4E4A42',
                           }}
                           title={isEN ? 'Delete notification' : 'Xóa thông báo'}
                         >

@@ -90,7 +90,7 @@ export const RoomPickerModal = ({
       <div
         className={`relative w-full max-h-[92vh] overflow-y-auto overscroll-contain touch-pan-y shadow-2xl transition-all ${
           isLight
-            ? 'max-w-[350px] sm:max-w-sm p-5 sm:p-6 rounded-3xl bg-white border border-[#E3DFD5] text-stone-900 space-y-3.5'
+            ? 'max-w-[350px] sm:max-w-sm p-5 sm:p-6 rounded-3xl bg-white border border-[#E0D0B4] text-stone-900 space-y-3.5'
             : 'max-w-[340px] sm:max-w-md p-4 sm:p-5 rounded-2xl bg-stone-900 border border-stone-800 text-stone-100 flex flex-col gap-3'
         }`}
       >
@@ -134,7 +134,7 @@ export const RoomPickerModal = ({
               >
                 {resolvedTitle}
               </h3>
-              <p className="text-[11px] text-stone-400 font-normal leading-tight mt-0.5">
+              <p className="text-[11px] text-stone-500 font-normal leading-tight mt-0.5">
                 {resolvedSubtitle}
               </p>
             </div>
@@ -144,7 +144,7 @@ export const RoomPickerModal = ({
         {/* Tab Chọn Tầng (Tầng 3 / Tầng 4) */}
         <div
           className={`grid grid-cols-2 gap-1.5 p-1 rounded-xl border ${
-            isLight ? 'bg-stone-100 border-stone-200' : 'bg-stone-800/80 border-stone-700/60'
+            isLight ? 'bg-stone-100 border-[#E0D0B4]' : 'bg-stone-800/80 border-stone-700/60'
           }`}
         >
           {floorTabs.map((tab) => {
@@ -169,7 +169,7 @@ export const RoomPickerModal = ({
                     : `px-3 rounded-lg ${
                         isTabActive
                           ? 'bg-stone-100 text-stone-900 shadow-sm'
-                          : 'text-stone-400 hover:text-stone-200'
+                          : 'text-stone-500 hover:text-stone-200'
                       }`
                 }`}
               >
@@ -183,7 +183,7 @@ export const RoomPickerModal = ({
         {/* Lưới 10 Phòng (5 Cột x 2 Hàng) */}
         <div>
           {!isLight && (
-            <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1.5 px-0.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5 px-0.5">
               {isEn ? 'Tap your room number:' : 'Chạm vào số phòng của quý khách:'}
             </div>
           )}
@@ -199,8 +199,8 @@ export const RoomPickerModal = ({
                     isLight
                       ? `py-2 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:scale-95 ${
                           isSelected
-                            ? 'bg-[#1A1917] text-white shadow-sm'
-                            : 'bg-stone-50 hover:bg-stone-100 text-stone-900 border border-stone-200/80'
+                            ? 'bg-[#9E8055] text-white shadow-sm'
+                            : 'bg-stone-50 hover:bg-stone-100 text-stone-900 border border-[#E0D0B4]/80'
                         }`
                       : 'h-10 sm:h-12 rounded-xl bg-stone-800/90 hover:bg-stone-750 active:bg-stone-700 active:scale-95 border border-stone-700/60 text-stone-100 font-bold text-xs sm:text-sm flex items-center justify-center transition-all cursor-pointer select-none shadow-sm'
                   }
@@ -214,7 +214,7 @@ export const RoomPickerModal = ({
 
         {/* Chân Modal */}
         {!isLight && (
-          <div className="pt-2 border-t border-stone-800 flex items-center justify-between text-[10px] text-stone-400">
+          <div className="pt-2 border-t border-stone-800 flex items-center justify-between text-[10px] text-stone-500">
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-stone-300 shrink-0" />
               <span>{isEn ? 'Instant lookup, no PIN required' : 'Tra cứu trực tiếp, không yêu cầu mã PIN'}</span>

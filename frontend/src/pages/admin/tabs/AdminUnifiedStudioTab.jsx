@@ -691,7 +691,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
     try {
       const pending = unconfiguredRouteSteps(activeWf).length > 0;
       await saveWorkflow(pending ? { ...activeWf, is_active: false } : activeWf);
-      showNotification(pending ? 'Đã lưu bản nháp. Sang Physical Map → Tuyến đường để gán tuyến cho bước workflow.' : `Đã lưu kịch bản "${activeWf.name}" thành công!`);
+      showNotification(pending ? 'Đã lưu bản nháp. Sang Khu vực robot làm việc → Tuyến đường để gán tuyến cho bước workflow.' : `Đã lưu kịch bản "${activeWf.name}" thành công!`);
       await loadAll();
     } catch (err) {
       showNotification('Lỗi khi lưu kịch bản: ' + err.message);
@@ -867,11 +867,11 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
   };
 
   return (
-    <div className="w-full h-full flex flex-col overflow-hidden select-none" style={{ backgroundColor: '#F2EFE9', color: '#94A3B8' }}>
+    <div className="w-full h-full flex flex-col overflow-hidden select-none" style={{ backgroundColor: '#FAF6EB', color: '#94A3B8' }}>
       {/* 1. COMPACT STUDIO HEADER - seamlessly aligned with sidebar brand header */}
       <div
         className="h-16 border-b px-5 shrink-0 flex items-center justify-between gap-3 text-xs"
-        style={{ backgroundColor: '#F2EFE9', borderColor: '#CBD5E1' }}
+        style={{ backgroundColor: '#FAF6EB', borderColor: '#CBD5E1' }}
       >
         {/* Left Status */}
         <div className="flex items-center gap-2">
@@ -881,15 +881,15 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           <span
             className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold border uppercase"
             style={{
-              backgroundColor: isWsConnected ? '#262626' : '#FAF8F5',
-              color: isWsConnected ? '#FFFFFF' : '#8C8C8C',
+              backgroundColor: isWsConnected ? '#252823' : '#FCFAF4',
+              color: isWsConnected ? '#FFFFFF' : '#8A8173',
               borderColor: '#CBD5E1',
             }}
           >
             {isWsConnected ? 'RPLIDAR ONLINE' : 'SIMULATION MODE'}
           </span>
           {notification && (
-            <span className="text-[11px] font-semibold text-[#262626] animate-pulse pl-2 border-l" style={{ borderColor: '#CBD5E1' }}>
+            <span className="text-[11px] font-semibold text-[#252823] animate-pulse pl-2 border-l" style={{ borderColor: '#CBD5E1' }}>
               {notification}
             </span>
           )}
@@ -901,7 +901,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           <button
             type="button"
             onClick={handleResetGridMap}
-            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 hover:bg-[#E9E5DC]"
+            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 hover:bg-[#F2ECE1]"
             style={{
               backgroundColor: '#FFFFFF',
               color: '#94A3B8',
@@ -909,7 +909,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
             }}
             title="Xóa sạch bản đồ SLAM hiện tại và đặt lại robot về gốc (0,0)"
           >
-            <Trash2 className="w-3.5 h-3.5 text-[#262626]" />
+            <Trash2 className="w-3.5 h-3.5 text-[#252823]" />
             <span>Xóa Map</span>
           </button>
 
@@ -918,15 +918,15 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
             type="button"
             disabled={isScanning360}
             onClick={handleScan360}
-            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 hover:bg-[#E9E5DC] disabled:opacity-50"
+            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 hover:bg-[#F2ECE1] disabled:opacity-50"
             style={{
-              backgroundColor: isScanning360 ? '#262626' : '#FFFFFF',
-              color: isScanning360 ? '#F2EFE9' : '#262626',
-              borderColor: isScanning360 ? '#262626' : '#BFBFBD',
+              backgroundColor: isScanning360 ? '#252823' : '#FFFFFF',
+              color: isScanning360 ? '#FAF6EB' : '#252823',
+              borderColor: isScanning360 ? '#252823' : '#E2D8C8',
             }}
             title="Cho robot xoay 360 độ từ tốn để quét toàn cảnh các bức tường xung quanh phòng"
           >
-            <RotateCw className={`w-3.5 h-3.5 ${isScanning360 ? 'animate-spin text-[#F2EFE9]' : 'text-[#262626]'}`} />
+            <RotateCw className={`w-3.5 h-3.5 ${isScanning360 ? 'animate-spin text-[#FAF6EB]' : 'text-[#252823]'}`} />
             <span>{isScanning360 ? 'Đang Quét 360°...' : 'Quét 360°'}</span>
           </button>
 
@@ -934,15 +934,15 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           <button
             type="button"
             onClick={() => setShowTeleopPad(!showTeleopPad)}
-            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 hover:bg-[#E9E5DC]"
+            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 hover:bg-[#F2ECE1]"
             style={{
-              backgroundColor: showTeleopPad ? '#262626' : '#FFFFFF',
-              color: showTeleopPad ? '#F2EFE9' : '#262626',
-              borderColor: showTeleopPad ? '#262626' : '#BFBFBD',
+              backgroundColor: showTeleopPad ? '#252823' : '#FFFFFF',
+              color: showTeleopPad ? '#FAF6EB' : '#252823',
+              borderColor: showTeleopPad ? '#252823' : '#E2D8C8',
             }}
             title="Bật/Tắt bảng điều khiển W-A-S-D để lái xe đi dạo quét phòng"
           >
-            <Compass className={`w-3.5 h-3.5 ${showTeleopPad ? 'text-[#F2EFE9]' : 'text-[#262626]'}`} />
+            <Compass className={`w-3.5 h-3.5 ${showTeleopPad ? 'text-[#FAF6EB]' : 'text-[#252823]'}`} />
             <span>{showTeleopPad ? '✕ Đóng Lái' : 'Lái Quét'}</span>
           </button>
 
@@ -950,11 +950,11 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           <button
             type="button"
             onClick={() => setIsPinMode(!isPinMode)}
-            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer hover:bg-[#E9E5DC]"
+            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer hover:bg-[#F2ECE1]"
             style={{
-              backgroundColor: isPinMode ? '#262626' : '#FFFFFF',
-              color: isPinMode ? '#F2EFE9' : '#262626',
-              borderColor: isPinMode ? '#262626' : '#BFBFBD',
+              backgroundColor: isPinMode ? '#252823' : '#FFFFFF',
+              color: isPinMode ? '#FAF6EB' : '#252823',
+              borderColor: isPinMode ? '#252823' : '#E2D8C8',
             }}
           >
             {isPinMode ? '● Ghim...' : '+ Ghim Waypoint'}
@@ -964,7 +964,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           <button
             type="button"
             onClick={() => handleOpenAddZoneModal()}
-            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer hover:bg-[#E9E5DC]"
+            className="px-2.5 py-1 rounded text-xs font-bold border transition-colors cursor-pointer hover:bg-[#F2ECE1]"
             style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#94A3B8' }}
             title="Thêm mới Vùng Chức Năng (Vùng cấm, giảm tốc, yên lặng VIP, đón khách AI)"
           >
@@ -977,7 +977,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
             disabled={isSimulating}
             onClick={handleStartSimulation}
             className="px-3 py-1 rounded text-xs font-bold transition-opacity cursor-pointer disabled:opacity-50 hover:opacity-90"
-            style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+            style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
           >
             {isSimulating ? 'Đang chạy...' : '▶ Mô Phỏng'}
           </button>
@@ -986,11 +986,11 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           <button
             type="button"
             onClick={() => setIsPanelOpen(!isPanelOpen)}
-            className="px-2.5 py-1 rounded text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 shadow-xs hover:bg-[#E9E5DC]"
+            className="px-2.5 py-1 rounded text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 shadow-xs hover:bg-[#F2ECE1]"
             style={{
-              backgroundColor: isPanelOpen ? '#262626' : '#FFFFFF',
-              color: isPanelOpen ? '#F2EFE9' : '#262626',
-              borderColor: isPanelOpen ? '#262626' : '#BFBFBD',
+              backgroundColor: isPanelOpen ? '#252823' : '#FFFFFF',
+              color: isPanelOpen ? '#FAF6EB' : '#252823',
+              borderColor: isPanelOpen ? '#252823' : '#E2D8C8',
             }}
             title={isPanelOpen ? "Đóng bảng kịch bản" : "Mở bảng thiết kế Kịch Bản Workflow"}
           >
@@ -999,7 +999,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               <span
                 className="px-1.5 py-0.2 rounded-full text-[9px] font-bold"
                 style={{
-                  backgroundColor: isPanelOpen ? '#8C8C8C' : '#262626',
+                  backgroundColor: isPanelOpen ? '#8A8173' : '#252823',
                   color: '#FFFFFF',
                 }}
               >
@@ -1043,7 +1043,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               <div className="absolute bottom-4 right-4 z-30 p-3 rounded-2xl border bg-white/95 backdrop-blur-md shadow-2xl flex flex-col items-center gap-2" style={{ borderColor: '#CBD5E1' }}>
                 <div className="flex items-center justify-between w-full border-b pb-1">
                   <span className="text-[10px] font-bold text-stone-700 uppercase tracking-wider">Lái Quét Phòng (WASD)</span>
-                  <button onClick={() => setShowTeleopPad(false)} className="text-stone-400 hover:text-stone-800 text-xs font-bold cursor-pointer">✕</button>
+                  <button onClick={() => setShowTeleopPad(false)} className="text-stone-500 hover:text-stone-800 text-xs font-bold cursor-pointer">✕</button>
                 </div>
                 <div className="flex flex-col items-center gap-1">
                   <button
@@ -1098,7 +1098,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               return (
                 <div
                   className="absolute bottom-4 left-4 z-20 p-3 rounded-xl border shadow-xl flex items-center gap-3 animate-fadeIn"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#262626' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#252823' }}
                 >
                   <div>
                     <div className="flex items-center gap-1.5">
@@ -1116,7 +1116,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         {selectedWaypoint.name}
                       </span>
                     </div>
-                    <div className="text-[10px] font-mono mt-0.5" style={{ color: '#8C8C8C' }}>
+                    <div className="text-[10px] font-mono mt-0.5" style={{ color: '#4E4A42' }}>
                       X: {Number(selectedWaypoint.x).toFixed(2)}m, Y: {Number(selectedWaypoint.y).toFixed(2)}m • Yaw: {Number(selectedWaypoint.yaw || 0).toFixed(0)}°
                     </div>
                     {selectedWaypoint.description && (
@@ -1131,7 +1131,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                       type="button"
                       onClick={() => handleAddWaypointToWorkflow(selectedWaypoint)}
                       className="px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors"
-                      style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                      style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                       title="Nối điểm này vào Workflow"
                     >
                       + Nối vào Workflow
@@ -1158,7 +1158,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                       type="button"
                       onClick={() => handleOpenDeleteConfirm(selectedWaypoint)}
                       className="px-2 py-1 rounded text-xs border cursor-pointer hover:text-red-700"
-                      style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
+                      style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#4E4A42' }}
                       title="Xóa điểm mốc"
                     >
                       ✕
@@ -1193,7 +1193,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         {selectedZone.name}
                       </span>
                     </div>
-                    <div className="text-[10px] font-mono mt-0.5" style={{ color: '#8C8C8C' }}>
+                    <div className="text-[10px] font-mono mt-0.5" style={{ color: '#4E4A42' }}>
                       Tâm (X: {Number(selectedZone.x).toFixed(2)}m, Y: {Number(selectedZone.y).toFixed(2)}m) • Size ({Number(selectedZone.width).toFixed(1)}m × {Number(selectedZone.height).toFixed(1)}m)
                       {selectedZone.type === 'SLOW_SPEED' && selectedZone.speed_limit && ` • MAX: ${selectedZone.speed_limit}m/s`}
                     </div>
@@ -1213,7 +1213,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                       type="button"
                       onClick={() => handleDeleteZone(selectedZone.id, selectedZone.name)}
                       className="px-2 py-1 rounded text-xs border cursor-pointer hover:text-red-700"
-                      style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
+                      style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#4E4A42' }}
                       title="Xóa Vùng Chức Năng"
                     >
                       ✕ Xóa Vùng
@@ -1230,9 +1230,9 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1' }}
               >
           {/* Top Panel Selector */}
-          <div className="p-3 border-b space-y-2 shrink-0" style={{ borderColor: '#CBD5E1', backgroundColor: '#FAF8F5' }}>
+          <div className="p-3 border-b space-y-2 shrink-0" style={{ borderColor: '#CBD5E1', backgroundColor: '#FCFAF4' }}>
             <div className="flex items-center justify-between gap-1">
-              <label className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: '#8C8C8C' }}>
+              <label className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: '#4E4A42' }}>
                 KỊCH BẢN HOẠT ĐỘNG
               </label>
               <div className="flex items-center gap-1 shrink-0">
@@ -1266,7 +1266,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 <button
                   type="button"
                   onClick={() => setIsPanelOpen(false)}
-                  className="px-1.5 py-0.5 rounded text-[11px] font-bold text-stone-400 hover:text-stone-700 hover:bg-stone-200 transition-colors cursor-pointer ml-0.5"
+                  className="px-1.5 py-0.5 rounded text-[11px] font-bold text-stone-500 hover:text-stone-700 hover:bg-stone-200 transition-colors cursor-pointer ml-0.5"
                   title="Thu gọn Bảng Kịch Bản"
                 >
                   ✕
@@ -1297,8 +1297,8 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 onClick={() => setSideTab('workflow')}
                 className="flex-1 py-1 text-center font-bold cursor-pointer transition-colors"
                 style={{
-                  backgroundColor: sideTab === 'workflow' ? '#262626' : '#FFFFFF',
-                  color: sideTab === 'workflow' ? '#FFFFFF' : '#8C8C8C',
+                  backgroundColor: sideTab === 'workflow' ? '#252823' : '#FFFFFF',
+                  color: sideTab === 'workflow' ? '#FFFFFF' : '#8A8173',
                 }}
               >
                 Steps ({activeWf?.steps?.length || 0})
@@ -1308,8 +1308,8 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 onClick={() => setSideTab('waypoints')}
                 className="flex-1 py-1 text-center font-bold cursor-pointer transition-colors text-ellipsis overflow-hidden whitespace-nowrap"
                 style={{
-                  backgroundColor: sideTab === 'waypoints' ? '#262626' : '#FFFFFF',
-                  color: sideTab === 'waypoints' ? '#FFFFFF' : '#8C8C8C',
+                  backgroundColor: sideTab === 'waypoints' ? '#252823' : '#FFFFFF',
+                  color: sideTab === 'waypoints' ? '#FFFFFF' : '#8A8173',
                 }}
               >
                 Endpoints ({waypoints.length})
@@ -1319,8 +1319,8 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 onClick={() => setSideTab('zones')}
                 className="flex-1 py-1 text-center font-bold cursor-pointer transition-colors text-ellipsis overflow-hidden whitespace-nowrap"
                 style={{
-                  backgroundColor: sideTab === 'zones' ? '#262626' : '#FFFFFF',
-                  color: sideTab === 'zones' ? '#FFFFFF' : '#8C8C8C',
+                  backgroundColor: sideTab === 'zones' ? '#252823' : '#FFFFFF',
+                  color: sideTab === 'zones' ? '#FFFFFF' : '#8A8173',
                 }}
               >
                 Vùng ({keepOutZones.length})
@@ -1333,7 +1333,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
             <div className="flex-1 min-h-0 flex flex-col p-3 overflow-y-auto space-y-2">
               {/* Add Step Dropdown */}
               <div className="flex items-center gap-2 shrink-0 pb-1">
-                <span className="text-[10px] font-semibold" style={{ color: '#8C8C8C' }}>Thêm Step:</span>
+                <span className="text-[10px] font-semibold" style={{ color: '#4E4A42' }}>Thêm Step:</span>
                 <select
                   onChange={(e) => {
                     if (e.target.value) {
@@ -1343,7 +1343,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                   }}
                   defaultValue=""
                   className="flex-1 px-2 py-1 rounded text-xs font-bold border cursor-pointer focus:outline-none"
-                  style={{ backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }}
+                  style={{ backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }}
                 >
                   <option value="" disabled>+ Chọn bước chuẩn Otto</option>
                   {ADDABLE_OTTO_STEP_TYPES.map((st) => (
@@ -1367,8 +1367,8 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         isCurrentSim ? 'ring-2 ring-emerald-500 shadow-md' : ''
                       }`}
                       style={{
-                        backgroundColor: isCurrentSim ? '#F0FDF4' : '#FAF8F5',
-                        borderColor: isCurrentSim ? '#10B981' : '#BFBFBD',
+                        backgroundColor: isCurrentSim ? '#F0FDF4' : '#FCFAF4',
+                        borderColor: isCurrentSim ? '#10B981' : '#E2D8C8',
                       }}
                       onMouseEnter={() => {
                         if (isMove && step.params?.target_waypoint_id) {
@@ -1378,20 +1378,20 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                       onMouseLeave={() => setHighlightedWpId(null)}
                     >
                       {/* Step Header */}
-                      <div className="flex items-center justify-between gap-1 border-b pb-1.5" style={{ borderColor: '#E9E5DC' }}>
+                      <div className="flex items-center justify-between gap-1 border-b pb-1.5" style={{ borderColor: '#E0D0B4' }}>
                         <div className="flex items-center gap-1.5 truncate">
                           <span
                             className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0"
-                            style={{ backgroundColor: '#262626', color: '#F2EFE9' }}
+                            style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
                           >
                             {idx + 1}
                           </span>
                           <span
                             className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold border uppercase shrink-0"
                             style={{
-                              backgroundColor: isMove ? '#262626' : '#52525B',
+                              backgroundColor: isMove ? '#252823' : '#52525B',
                               color: '#FFFFFF',
-                              borderColor: isMove ? '#262626' : '#52525B',
+                              borderColor: isMove ? '#252823' : '#52525B',
                             }}
                           >
                             {step.type}
@@ -1425,7 +1425,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                             type="button"
                             onClick={() => handleRemoveStep(idx)}
                             className="px-1.5 py-0.2 rounded text-[10px] border cursor-pointer hover:text-red-700"
-                            style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
+                            style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#4E4A42' }}
                           >
                             ✕
                           </button>
@@ -1439,37 +1439,37 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         </div>
                       )}
                       {step.type === 'SPEAK' && (
-                        <div className="text-[11px] truncate italic" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px] truncate italic" style={{ color: '#4E4A42' }}>
                           "{step.params?.speech_text || 'Đọc lời chào ra loa'}"
                         </div>
                       )}
                       {step.type === 'GREET' && (
-                        <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                           Biểu cảm: <strong>{step.params?.face_expression || 'SMILE'}</strong>
                         </div>
                       )}
                       {step.type === 'SHOW' && (
-                        <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                           Màn hình: <strong>{step.params?.screen_mode || 'MENU'}</strong>
                         </div>
                       )}
                       {step.type === 'COMMUNICATE' && (
-                        <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                           Đối thoại AI (Ngắt sau: <strong>{step.params?.silence_timeout_sec || 30}s</strong> im lặng)
                         </div>
                       )}
                       {step.type === 'LISTEN' && (
-                        <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                           Kênh: <strong>{step.params?.input_mode || 'VOICE/TOUCH'}</strong> (Chờ: {step.params?.timeout_sec || 15}s)
                         </div>
                       )}
                       {step.type === 'RECOMMEND' && (
-                        <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                           Gợi ý: <strong>{step.params?.highlight_item || 'Ẩm thực & Spa'}</strong>
                         </div>
                       )}
                       {step.type === 'CREATE_REQUEST' && (
-                        <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                           Phiếu gửi:{' '}
                           <strong>
                             {step.params?.target_department === 'Housekeeping'
@@ -1479,7 +1479,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         </div>
                       )}
                       {step.type === 'FEEDBACK' && (
-                        <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                           Khảo sát: <strong>1 - 5 Sao</strong>
                         </div>
                       )}
@@ -1492,7 +1492,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               {simLogs.length > 0 && (
                 <div
                   className="p-2.5 rounded-xl border text-[10px] font-mono space-y-1 max-h-32 overflow-y-auto shrink-0"
-                  style={{ backgroundColor: '#1A1917', color: '#E9E5DC', borderColor: '#262626' }}
+                  style={{ backgroundColor: '#252823', color: '#F2ECE1', borderColor: '#252823' }}
                 >
                   <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-400 border-b pb-0.5 mb-1" style={{ borderColor: '#333' }}>
                     LOG MÔ PHỎNG TIẾN TRÌNH:
@@ -1512,28 +1512,28 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
             <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-2.5 flex flex-col">
               {/* Header & Add Button */}
               <div className="flex items-center justify-between shrink-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
+                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: '#4E4A42' }}>
                   ENDPOINTS TRÊN BẢN ĐỒ ({waypoints.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => handleOpenAddEndpointModal()}
                   className="px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors shadow-sm"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                 >
                   + Thêm Endpoint
                 </button>
               </div>
 
               {/* Template Filter Pills */}
-              <div className="flex flex-wrap gap-1 shrink-0 pb-1 border-b" style={{ borderColor: '#E9E5DC' }}>
+              <div className="flex flex-wrap gap-1 shrink-0 pb-1 border-b" style={{ borderColor: '#E0D0B4' }}>
                 <button
                   type="button"
                   onClick={() => setTemplateFilter('ALL')}
                   className="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer"
                   style={{
-                    backgroundColor: templateFilter === 'ALL' ? '#262626' : '#FFFFFF',
-                    color: templateFilter === 'ALL' ? '#FFFFFF' : '#8C8C8C',
+                    backgroundColor: templateFilter === 'ALL' ? '#252823' : '#FFFFFF',
+                    color: templateFilter === 'ALL' ? '#FFFFFF' : '#8A8173',
                     borderColor: '#CBD5E1',
                   }}
                 >
@@ -1574,7 +1574,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         className="p-2.5 rounded-xl border text-xs space-y-1.5 transition-colors cursor-pointer hover:bg-stone-50"
                         style={{
                           backgroundColor: isSelected || highlightedWpId === wp.id ? '#F5F3FF' : '#FFFFFF',
-                          borderColor: isSelected || highlightedWpId === wp.id ? tmpl.color : '#BFBFBD',
+                          borderColor: isSelected || highlightedWpId === wp.id ? tmpl.color : '#E2D8C8',
                         }}
                         onClick={() => handleSelectWaypointFromMap(wp)}
                         onMouseEnter={() => setHighlightedWpId(wp.id)}
@@ -1612,7 +1612,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                               type="button"
                               onClick={() => handleAddWaypointToWorkflow(wp)}
                               className="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer"
-                              style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                              style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                               title="Nối điểm này vào Workflow"
                             >
                               + Nối
@@ -1630,7 +1630,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                               type="button"
                               onClick={() => handleOpenDeleteConfirm(wp)}
                               className="px-1.5 py-0.5 rounded text-[10px] border cursor-pointer hover:text-red-700 hover:bg-red-50"
-                              style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
+                              style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#4E4A42' }}
                               title="Xóa điểm mốc"
                             >
                               ✕
@@ -1640,7 +1640,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         </div>
 
                         {/* Coordinates & Tasks */}
-                        <div className="text-[10px] font-mono flex items-center justify-between" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[10px] font-mono flex items-center justify-between" style={{ color: '#4E4A42' }}>
                           <span>X: {Number(wp.x).toFixed(2)}m, Y: {Number(wp.y).toFixed(2)}m</span>
                           <span>Yaw: {Number(wp.yaw || 0).toFixed(0)}°</span>
                         </div>
@@ -1661,14 +1661,14 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           {sideTab === 'zones' && (
             <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-2.5 flex flex-col">
               <div className="flex items-center justify-between shrink-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
+                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: '#4E4A42' }}>
                   VÙNG CHỨC NĂNG SẢNH ({keepOutZones.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => handleOpenAddZoneModal()}
                   className="px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors shadow-sm"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                 >
                   + Thêm Vùng
                 </button>
@@ -1690,7 +1690,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                         className="p-2.5 rounded-xl border text-xs space-y-1.5 transition-colors cursor-pointer hover:bg-stone-50"
                         style={{
                           backgroundColor: isSelected ? tmpl.bgColor : '#FFFFFF',
-                          borderColor: isSelected ? tmpl.color : '#BFBFBD',
+                          borderColor: isSelected ? tmpl.color : '#E2D8C8',
                         }}
                       >
                         <div className="flex items-center justify-between">
@@ -1724,7 +1724,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                               type="button"
                               onClick={() => handleDeleteZone(z.id, z.name)}
                               className="px-1.5 py-0.5 rounded text-[10px] border cursor-pointer hover:text-red-700 hover:bg-red-50"
-                              style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
+                              style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#4E4A42' }}
                               title="Xóa Vùng"
                             >
                               ✕
@@ -1732,7 +1732,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                           </div>
                         </div>
 
-                        <div className="text-[10px] font-mono flex items-center justify-between" style={{ color: '#8C8C8C' }}>
+                        <div className="text-[10px] font-mono flex items-center justify-between" style={{ color: '#4E4A42' }}>
                           <span>Tâm X: {Number(z.x).toFixed(2)}m, Y: {Number(z.y).toFixed(2)}m</span>
                           <span>Size: {Number(z.width).toFixed(1)}m × {Number(z.height).toFixed(1)}m</span>
                         </div>
@@ -1756,7 +1756,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
           {/* Bottom Telemetry Mini Bar */}
           <div
             className="h-8 border-t px-4 shrink-0 flex items-center justify-between text-[11px] font-mono"
-            style={{ backgroundColor: '#E9E5DC', borderColor: '#CBD5E1', color: '#8C8C8C' }}
+            style={{ backgroundColor: '#F2ECE1', borderColor: '#CBD5E1', color: '#4E4A42' }}
           >
             <div className="flex items-center gap-4">
               <span>X: <strong style={{ color: '#94A3B8' }}>{Number(robotPose.x).toFixed(2)}m</strong></span>
@@ -1781,7 +1781,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 <h3 className="text-sm font-bold" style={{ color: '#94A3B8' }}>
                   {endpointModalMode === 'EDIT' ? 'Chỉnh Sửa Endpoint (Hotel Concierge)' : 'Thêm Mới Endpoint (Hotel Concierge)'}
                 </h3>
-                <p className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                   Định nghĩa điểm đích chức năng sảnh Tầng 1 và cấu hình tác vụ thực thi cho Robot
                 </p>
               </div>
@@ -1789,7 +1789,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 type="button"
                 onClick={() => setIsEndpointModalOpen(false)}
                 className="text-xs font-bold px-2 py-1 rounded border cursor-pointer hover:bg-stone-100"
-                style={{ backgroundColor: '#E9E5DC', borderColor: '#CBD5E1', color: '#94A3B8' }}
+                style={{ backgroundColor: '#F2ECE1', borderColor: '#CBD5E1', color: '#94A3B8' }}
               >
                 Đóng
               </button>
@@ -1798,7 +1798,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
             <form onSubmit={handleSaveEndpoint} className="space-y-3">
               {/* Tên Endpoint */}
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   TÊN ENDPOINT *
                 </label>
                 <input
@@ -1814,7 +1814,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
               {/* Mẫu Endpoint chuẩn Concierge */}
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   MẪU ENDPOINT (ENDPOINT TEMPLATE) *
                 </label>
                 <select
@@ -1836,12 +1836,12 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
               {/* Tác vụ mặc định */}
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   TÁC VỤ MẶC ĐỊNH (TASKS)
                 </label>
                 <div
                   className="px-3 py-2 rounded-lg text-xs font-mono font-bold truncate border"
-                  style={{ backgroundColor: '#F2EFE9', borderColor: '#CBD5E1', color: '#94A3B8' }}
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#CBD5E1', color: '#94A3B8' }}
                   title={getEndpointTemplateInfo(endpointFormData.type).defaultTasks}
                 >
                   {getEndpointTemplateInfo(endpointFormData.type).defaultTasks}
@@ -1849,9 +1849,9 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               </div>
 
               {/* Tọa độ Không Gian X, Y, Yaw */}
-              <div className="p-3 rounded-lg border space-y-2" style={{ backgroundColor: '#FAF8F5', borderColor: '#CBD5E1' }}>
+              <div className="p-3 rounded-lg border space-y-2" style={{ backgroundColor: '#FCFAF4', borderColor: '#CBD5E1' }}>
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#8C8C8C' }}>
+                  <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#4E4A42' }}>
                     TỌA ĐỘ KHÔNG GIAN THỰC TẾ:
                   </span>
                   <button
@@ -1865,7 +1865,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                       });
                     }}
                     className="text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer hover:bg-stone-200"
-                    style={{ backgroundColor: '#E9E5DC', borderColor: '#CBD5E1', color: '#94A3B8' }}
+                    style={{ backgroundColor: '#F2ECE1', borderColor: '#CBD5E1', color: '#94A3B8' }}
                   >
                     Lấy vị trí hiện tại Robot
                   </button>
@@ -1916,7 +1916,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
               {/* Mô tả / Ghi chú */}
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   MÔ TẢ CHI TIẾT
                 </label>
                 <textarea
@@ -1957,7 +1957,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                   <button
                     type="submit"
                     className="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors shadow-sm"
-                    style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                    style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                   >
                     {endpointModalMode === 'EDIT' ? 'Cập Nhật Endpoint' : 'Lưu Endpoint'}
                   </button>
@@ -1989,7 +1989,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: '#E0D0B4' }}>
               <button
                 type="button"
                 onClick={handleCancelDelete}
@@ -2025,7 +2025,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 type="button"
                 onClick={() => setIsRenameWfModalOpen(false)}
                 className="text-xs font-bold px-2 py-0.5 rounded border cursor-pointer hover:bg-stone-100"
-                style={{ backgroundColor: '#E9E5DC', borderColor: '#CBD5E1', color: '#94A3B8' }}
+                style={{ backgroundColor: '#F2ECE1', borderColor: '#CBD5E1', color: '#94A3B8' }}
               >
                 ✕
               </button>
@@ -2033,7 +2033,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
             <form onSubmit={handleSaveRenameWorkflow} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   TÊN KỊCH BẢN MỚI *
                 </label>
                 <input
@@ -2053,14 +2053,14 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                   type="button"
                   onClick={() => setIsRenameWfModalOpen(false)}
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer hover:bg-stone-100"
-                  style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#8C8C8C' }}
+                  style={{ backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#4E4A42' }}
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   className="px-3.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors"
-                  style={{ backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }}
+                  style={{ backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }}
                 >
                   Cập Nhật Tên
                 </button>
@@ -2090,7 +2090,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 type="button"
                 onClick={() => setIsZoneModalOpen(false)}
                 className="text-xs font-bold px-2 py-1 rounded border cursor-pointer hover:bg-stone-100"
-                style={{ backgroundColor: '#E9E5DC', borderColor: '#CBD5E1', color: '#94A3B8' }}
+                style={{ backgroundColor: '#F2ECE1', borderColor: '#CBD5E1', color: '#94A3B8' }}
               >
                 ✕
               </button>
@@ -2098,7 +2098,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
             <form onSubmit={handleSaveZone} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   TÊN VÙNG CHỨC NĂNG *
                 </label>
                 <input
@@ -2113,7 +2113,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   LOẠI VÙNG CHỨC NĂNG *
                 </label>
                 <select
@@ -2141,7 +2141,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               {/* Geometry: X, Y, Width, Height */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div>
-                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#4E4A42' }}>
                     TỌA ĐỘ X TÂM (MÉT)
                   </label>
                   <input
@@ -2157,7 +2157,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#4E4A42' }}>
                     TỌA ĐỘ Y TÂM (MÉT)
                   </label>
                   <input
@@ -2173,7 +2173,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#4E4A42' }}>
                     CHIỀU RỘNG WIDTH (MÉT)
                   </label>
                   <input
@@ -2190,7 +2190,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[10px] font-semibold mb-0.5" style={{ color: '#4E4A42' }}>
                     CHIỀU CAO HEIGHT (MÉT)
                   </label>
                   <input
@@ -2210,7 +2210,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               {/* Conditional Field: Speed Limit for SLOW_SPEED */}
               {zoneFormData.type === 'SLOW_SPEED' && (
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                     TỐC ĐỘ GIỚI HẠN TOÀN VÙNG (M/S)
                   </label>
                   <input
@@ -2227,7 +2227,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
               )}
 
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   MÔ TẢ CHI TIẾT
                 </label>
                 <textarea
@@ -2252,7 +2252,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                 <button
                   type="submit"
                   className="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-opacity hover:opacity-90"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                 >
                   {zoneModalMode === 'EDIT' ? 'Lưu Cập Nhật' : 'Tạo Vùng Chức Năng'}
                 </button>

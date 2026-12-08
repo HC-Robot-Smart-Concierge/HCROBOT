@@ -9,7 +9,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from app.models.workflow import RobotWorkflow
 from app.models.workflow_run import ACTIVE_RUN_STATUSES, LOCAL_PENDING, WorkflowRun
@@ -178,6 +178,23 @@ class WorkflowRuntime:
             if workflow_id:
                 query = query.where(WorkflowRun.workflow_id == workflow_id)
             return [run_view(r) for r in (await db.scalars(query)).all()]
+
+    async def run_history(self, before, limit):
+        async with self.sessions() as db:
+            query = select(WorkflowRun).order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
+            if before:
+                cursor = await db.get(WorkflowRun, before)
+                if cursor is None:
+                    return None
+                query = query.where(or_(
+                    WorkflowRun.created_at < cursor.created_at,
+                    and_(WorkflowRun.created_at == cursor.created_at, WorkflowRun.id < cursor.id),
+                ))
+            runs = (await db.scalars(query.limit(limit + 1))).all()
+            return {
+                "runs": [run_view(run) for run in runs[:limit]],
+                "next_before": runs[limit - 1].id if len(runs) > limit else None,
+            }
 
     def expire_screen_reports(self, now):
         self.screen_reports = {

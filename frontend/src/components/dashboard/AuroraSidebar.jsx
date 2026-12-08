@@ -99,8 +99,8 @@ export const AuroraSidebar = ({
     <aside
       className={`h-full border-r hidden md:flex flex-col justify-between select-none shrink-0 font-sans ${
         referenceLayout
-          ? 'w-[240px] bg-white border-[#F0EEE9] px-[19px] py-5'
-          : 'w-64 bg-[#F5F2EB] border-[#E3DFD5] p-5'
+          ? 'w-[240px] bg-white border-[#E8DCC6] px-[19px] py-5'
+          : 'w-64 bg-[#FAF6EB] border-[#E0D0B4] p-5'
       }`}
     >
       {/* Top Branding & Menu */}
@@ -114,8 +114,8 @@ export const AuroraSidebar = ({
               className="w-8 h-8 object-contain shrink-0 drop-shadow-xs"
             />
             <div>
-              <h1 className="text-sm font-bold tracking-tight text-[#1A1917]">HC-ROBOT</h1>
-              <p className="text-[10px] font-semibold tracking-wider text-[#8C857B] uppercase mt-0.5">
+              <h1 className="text-sm font-bold tracking-tight text-[#252823]">HC-ROBOT</h1>
+              <p className="text-[10px] font-semibold tracking-wider text-[#4E4A42] uppercase mt-0.5">
                 STAFF INTERFACE
               </p>
             </div>
@@ -124,13 +124,13 @@ export const AuroraSidebar = ({
           <button
             onClick={onBackToHome}
             title="Back to Home"
-            className={`p-1.5 rounded-xl bg-[#EBE7DE] hover:bg-[#E2DDCF] text-stone-600 hover:text-black transition-all cursor-pointer ${referenceLayout ? 'hidden' : ''}`}
+            className={`p-1.5 rounded-xl bg-[#F2ECE1] hover:bg-[#ECE5D9] text-stone-600 hover:text-black transition-all cursor-pointer ${referenceLayout ? 'hidden' : ''}`}
           >
             <Home className="w-4 h-4" />
           </button>
         </div>
 
-        <div className={`h-px bg-[#E3DFD5]/80 w-full ${referenceLayout ? 'hidden' : ''}`} />
+        <div className={`h-px bg-[#ECE5D9]/80 w-full ${referenceLayout ? 'hidden' : ''}`} />
 
         {/* Navigation Items */}
         <nav className="flex flex-col space-y-1.5">
@@ -140,26 +140,26 @@ export const AuroraSidebar = ({
             return (
               <React.Fragment key={item.id}>
                 {referenceLayout && item.id === 'Notifications' && (
-                  <div className="h-px bg-[#ECE9E4] mt-2 mb-2" />
+                  <div className="h-px bg-[#F2ECE1] mt-2 mb-2" />
                 )}
                 <button
                   onClick={() => onSelectMenu(item.id)}
                   className={`flex items-center justify-between transition-all text-left ${
                     referenceLayout
                       ? `h-10 px-3 rounded-[10px] text-[14px] font-normal ${
-                          isActive ? 'bg-[#3F3F46] text-white' : 'text-[#555] hover:bg-[#F3F1ED]'
+                          isActive ? 'bg-[#3F3F46] text-white' : 'text-[#555] hover:bg-[#F7F3EA]'
                         }`
                       : `px-3.5 py-2.5 rounded-full text-xs font-semibold ${
                           isActive
                             ? 'bg-[#3F3F46] text-white shadow-sm'
-                            : 'text-[#44403C] hover:bg-[#EAE5DC] hover:text-[#1A1917]'
+                            : 'text-[#3A3D36] hover:bg-[#F2ECE1] hover:text-[#252823]'
                         }`
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     <Icon
                       className={`${referenceLayout ? 'w-[18px] h-[18px]' : 'w-4 h-4'} ${
-                        isActive ? 'text-white' : 'text-[#78716C]'
+                        isActive ? 'text-white' : 'text-[#4E4A42]'
                       }`}
                       strokeWidth={referenceLayout ? 1.8 : 2}
                     />
@@ -181,8 +181,8 @@ export const AuroraSidebar = ({
       </div>
 
       {/* Bottom User Card with Logout */}
-      <div className={`${referenceLayout ? '' : 'pt-4 border-t border-[#E3DFD5]'} space-y-2`}>
-        <div className={`group flex items-center gap-3 transition-all ${referenceLayout ? 'mx-2 p-3 rounded-[13px] bg-[#F3F1ED]' : 'p-2 rounded-2xl bg-[#EBE7DE]/70 border border-[#E0DCD3]/60 hover:bg-[#E6E1D7]'}`}>
+      <div className={`${referenceLayout ? '' : 'pt-4 border-t border-[#E0D0B4]'} space-y-2`}>
+        <div className={`group flex items-center gap-3 transition-all ${referenceLayout ? 'mx-2 p-3 rounded-[13px] bg-[#F7F3EA]' : 'p-2 rounded-2xl bg-[#F2ECE1]/70 border border-[#E0D0B4]/60 hover:bg-[#ECE5D9]'}`}>
           {user?.avatar_url || user?.avatar ? (
             <img
               src={user.avatar_url || user.avatar}
@@ -190,17 +190,17 @@ export const AuroraSidebar = ({
               className={`${referenceLayout ? 'w-7 h-7' : 'w-8 h-8'} rounded-full object-cover border border-white/50`}
             />
           ) : (
-            <div className={`${referenceLayout ? 'w-7 h-7' : 'w-8 h-8'} rounded-full bg-[#18181B] text-white flex items-center justify-center font-bold text-xs`}>
+            <div className={`${referenceLayout ? 'w-7 h-7' : 'w-8 h-8'} rounded-full bg-[#252823] text-white flex items-center justify-center font-bold text-xs`}>
               <User className="w-4 h-4" />
             </div>
           )}
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-bold text-[#1A1917] truncate">
+            <p className="text-xs font-bold text-[#252823] truncate">
               {user?.name || user?.full_name || 'Staff Member'}
             </p>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-[11px] font-medium text-[#78716C] truncate">
+              <span className="text-[11px] font-medium text-[#4E4A42] truncate">
                 {referenceLayout ? 'Online' : user?.role || 'Online'}
               </span>
             </div>

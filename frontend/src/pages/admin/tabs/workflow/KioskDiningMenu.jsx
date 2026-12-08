@@ -17,7 +17,7 @@ export const KioskDiningMenu = ({ activeStep }) => {
   return (
     <div className="space-y-3.5 animate-in fade-in duration-300 select-none">
       {/* Header thực đơn */}
-      <div className="flex items-center justify-between pb-2 border-b border-stone-200">
+      <div className="flex items-center justify-between pb-2 border-b border-[#E0D0B4]">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
             <Utensils className="w-4 h-4 text-amber-600" />
@@ -45,8 +45,8 @@ export const KioskDiningMenu = ({ activeStep }) => {
           onClick={() => setActiveCategory('all')}
           className={`px-3 py-1 rounded-xl font-bold whitespace-nowrap text-[11px] cursor-pointer transition-all ${
             activeCategory === 'all'
-              ? 'bg-[#262626] text-white shadow-2xs'
-              : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
+              ? 'bg-[#9E8055] text-white shadow-2xs'
+              : 'bg-white text-stone-700 border border-[#E0D0B4] hover:bg-stone-50'
           }`}
         >
           Tất cả món
@@ -58,8 +58,8 @@ export const KioskDiningMenu = ({ activeStep }) => {
             onClick={() => setActiveCategory(cat.id)}
             className={`px-2.5 py-1 rounded-xl font-semibold whitespace-nowrap text-[11px] cursor-pointer transition-all flex items-center gap-1 ${
               activeCategory === cat.id
-                ? 'bg-[#262626] text-white shadow-2xs'
-                : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
+                ? 'bg-[#9E8055] text-white shadow-2xs'
+                : 'bg-white text-stone-700 border border-[#E0D0B4] hover:bg-stone-50'
             }`}
           >
             <span>{cat.icon}</span>
@@ -73,7 +73,7 @@ export const KioskDiningMenu = ({ activeStep }) => {
         {filteredItems.map((item) => (
           <div
             key={item.id}
-            className="p-2.5 rounded-2xl bg-white border border-stone-200 shadow-xs hover:border-amber-400 hover:shadow-sm transition-all flex items-center gap-3 group"
+            className="p-2.5 rounded-2xl bg-white border border-[#E0D0B4] shadow-xs hover:border-amber-400 hover:shadow-sm transition-all flex items-center gap-3 group"
           >
             {/* Dish Image */}
             <div className="w-16 h-16 rounded-xl overflow-hidden bg-stone-100 shrink-0 relative">
@@ -97,11 +97,11 @@ export const KioskDiningMenu = ({ activeStep }) => {
               <p className="text-[10px] text-stone-500 line-clamp-1 mt-0.5">
                 {item.description}
               </p>
-              <div className="flex items-center justify-between mt-1 pt-1 border-t border-stone-100">
+              <div className="flex items-center justify-between mt-1 pt-1 border-t border-[#E8DCC6]">
                 <span className="text-xs font-extrabold text-amber-600 font-mono">
                   {item.price.toLocaleString('vi-VN')} ₫
                 </span>
-                <span className="text-[9.5px] font-medium text-stone-400 flex items-center gap-0.5">
+                <span className="text-[9.5px] font-medium text-stone-500 flex items-center gap-0.5">
                   <Clock className="w-2.5 h-2.5" />
                   <span>{item.prep_time || 15}p</span>
                 </span>

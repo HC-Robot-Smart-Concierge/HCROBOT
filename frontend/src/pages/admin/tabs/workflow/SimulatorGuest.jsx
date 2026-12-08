@@ -75,7 +75,7 @@ export function SimulatorGuestControls({
   const departing = guest?.mode === 'leaving';
   const canReply = guest && ['interacting', 'waiting'].includes(guest.mode);
   const buttonClass = 'flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40';
-  return <section aria-label={text.title} className="shrink-0 border-b border-stone-300 bg-[#FAF9F6] px-3 py-2 sm:px-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+  return <section aria-label={text.title} className="shrink-0 border-b border-[#D3BF9C] bg-[#FCFAF4] px-3 py-2 sm:px-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <div className="flex min-w-0 items-center gap-2.5">
       <span className="rounded-lg bg-teal-50 p-2 text-teal-700"><Users size={17} /></span>
       <div className="min-w-0">
@@ -102,10 +102,10 @@ export function SimulatorGuestControls({
             : (placingGuest ? 'Tap the floor to place a guest' : 'Place guest on map')}
         </button>
       )}
-      <button type="button" onClick={reply} disabled={disabled || !canReply} className={`${buttonClass} border-stone-300 bg-white text-stone-700`}>
+      <button type="button" onClick={reply} disabled={disabled || !canReply} className={`${buttonClass} border-[#D3BF9C] bg-white text-stone-700`}>
         <MessageCircle size={14} />{text.reply}
       </button>
-      <button type="button" onClick={leave} disabled={disabled || !guest || departing} className={`${buttonClass} border-stone-300 bg-white text-stone-700`}>
+      <button type="button" onClick={leave} disabled={disabled || !guest || departing} className={`${buttonClass} border-[#D3BF9C] bg-white text-stone-700`}>
         <LogOut size={14} />{text.leave}
       </button>
     </div>}
@@ -142,7 +142,7 @@ export function SimulatorGuestMarker({ guest, language, ticket, scripted }) {
     <g transform={`translate(${captionX}, ${captionY})`}>
       <rect x="-54" y="-11" width="108" height={bubble ? 31 : 23} rx="4" fill="#FFFFFF" stroke="#99D5CC" strokeWidth="0.7" />
       <text y="-3" textAnchor="middle" fontSize="5.5" fontWeight="700" fill="#0F766E">{text.name} · {text.simulated}</text>
-      {lines.slice(0, 2).map((line, index) => <text key={index} y={5 + index * 7} textAnchor="middle" fontSize="5" fill="#44403C">{line}</text>)}
+      {lines.slice(0, 2).map((line, index) => <text key={index} y={5 + index * 7} textAnchor="middle" fontSize="5" fill="#3A3D36">{line}</text>)}
     </g>
   </g>;
 }

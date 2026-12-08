@@ -60,11 +60,11 @@ export const RejectReasonModal = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
       <div
-        className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col"
+        className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-[#E0D0B4] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/80">
+        <div className="px-6 py-4 border-b border-[#E0D0B4] flex items-center justify-between bg-stone-50/80">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
               <ShieldAlert className="w-5 h-5" />
@@ -79,7 +79,7 @@ export const RejectReasonModal = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-500 hover:text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -88,7 +88,7 @@ export const RejectReasonModal = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {order.items && (
-            <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600">
+            <div className="p-3 rounded-xl bg-stone-50 border border-[#E0D0B4] text-xs text-stone-600">
               <span className="font-semibold text-stone-700">Nội dung yêu cầu:</span>{' '}
               {typeof order.items === 'string'
                 ? order.items
@@ -110,7 +110,7 @@ export const RejectReasonModal = ({
                   onClick={() => handleSelectPreset(preset)}
                   className={`px-3 py-2 text-left rounded-xl border text-xs transition-all cursor-pointer ${selectedPreset === preset
                       ? 'border-rose-500 bg-rose-50 text-rose-700 font-semibold shadow-xs'
-                      : 'border-stone-200 bg-white hover:bg-stone-50 text-stone-700'
+                      : 'border-[#E0D0B4] bg-white hover:bg-stone-50 text-stone-700'
                     }`}
                 >
                   {preset}
@@ -122,7 +122,7 @@ export const RejectReasonModal = ({
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1.5">
               Lý do từ chối cụ thể <span className="text-rose-500">*</span>
-              <span className="text-[11px] font-normal text-stone-400 ml-1">
+              <span className="text-[11px] font-normal text-stone-500 ml-1">
                 (Robot AI sẽ phát âm lý do này tới khách hàng)
               </span>
             </label>
@@ -136,7 +136,7 @@ export const RejectReasonModal = ({
               placeholder={isKitchen ? 'Ví dụ: Hết nguyên liệu hải sản tươi trong ngày...' : 'Ví dụ: Đang giặt sấy, tạm hết khăn tắm bổ sung...'}
               className={`w-full rounded-xl border px-3.5 py-2.5 text-xs text-stone-800 placeholder-stone-400 focus:outline-hidden transition-all resize-none ${error
                   ? 'border-rose-400 ring-2 ring-rose-100'
-                  : 'border-stone-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-100'
+                  : 'border-[#D3BF9C] focus:border-rose-500 focus:ring-2 focus:ring-rose-100'
                 }`}
             />
             {error && (
@@ -148,11 +148,11 @@ export const RejectReasonModal = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-stone-100">
+          <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#E8DCC6]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer transition-colors"
+              className="px-4 py-2 rounded-xl border border-[#E0D0B4] bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer transition-colors"
             >
               Hủy bỏ
             </button>

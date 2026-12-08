@@ -66,7 +66,7 @@ const pickMonochromeIcon = (notif) => {
   return Bell;
 };
 
-const headerButtonStyle = { backgroundColor: '#E9E5DC', color: '#262626', borderColor: '#BFBFBD' };
+const headerButtonStyle = { backgroundColor: '#F2ECE1', color: '#252823', borderColor: '#D3BF9C' };
 
 export const NotificationsPage = ({
   currentUser: propUser = null,
@@ -196,7 +196,7 @@ export const NotificationsPage = ({
   ];
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-[#F2EFE9] font-sans select-none" style={{ color: '#262626' }}>
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-[#FAF6EB] font-sans select-none" style={{ color: '#252823' }}>
       <StaffPageHeader className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h1>{isEN ? 'Notifications & Alerts' : 'Thông Báo & Cảnh Báo'}</h1>
@@ -225,12 +225,12 @@ export const NotificationsPage = ({
         {/* 4 KPI blocks: monochrome, icon top-right, no bottom line */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           {kpis.map(({ key, label, value, Icon }) => (
-            <div key={key} className="p-3.5 rounded-xl border" style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}>
+            <div key={key} className="p-3.5 rounded-xl border" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase truncate" style={{ color: '#8C8C8C' }}>{label}</span>
-                <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: '#8C8C8C' }} />
+                <span className="text-[11px] font-semibold uppercase truncate" style={{ color: '#4E4A42' }}>{label}</span>
+                <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: '#4E4A42' }} />
               </div>
-              <div className="mt-1.5 text-2xl font-bold font-mono" style={{ color: '#262626' }}>{value}</div>
+              <div className="mt-1.5 text-2xl font-bold font-mono" style={{ color: '#252823' }}>{value}</div>
             </div>
           ))}
         </div>
@@ -267,25 +267,25 @@ export const NotificationsPage = ({
 
         {/* Notification list */}
         {filtered.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 text-center border space-y-2" style={{ borderColor: '#BFBFBD' }}>
+          <div className="bg-white rounded-2xl p-12 text-center border space-y-2" style={{ borderColor: '#D3BF9C' }}>
             <div
               className="w-11 h-11 rounded-xl border flex items-center justify-center mx-auto mb-2"
-              style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+              style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#4E4A42' }}
             >
               <Inbox className="w-5 h-5" />
             </div>
-            <p className="font-bold text-sm" style={{ color: '#262626' }}>
+            <p className="font-bold text-sm" style={{ color: '#252823' }}>
               {isEN ? 'No notifications in this view.' : 'Không có thông báo nào trong mục này.'}
             </p>
-            <p className="text-xs max-w-sm mx-auto" style={{ color: '#8C8C8C' }}>
+            <p className="text-xs max-w-sm mx-auto" style={{ color: '#4E4A42' }}>
               {isEN
                 ? 'New requests and department updates will appear here automatically in real time.'
                 : 'Yêu cầu mới và cập nhật của bộ phận sẽ tự động hiển thị tại đây theo thời gian thực.'}
             </p>
           </div>
         ) : (
-          <div className="rounded-xl border overflow-hidden bg-white" style={{ borderColor: '#BFBFBD' }}>
-            <div className="divide-y divide-[#E9E5DC]">
+          <div className="rounded-xl border overflow-hidden bg-white" style={{ borderColor: '#D3BF9C' }}>
+            <div className="divide-y divide-[#E2D3B9]">
               {paginated.map((notif) => {
                 const Icon = pickMonochromeIcon(notif);
                 const isUnread = isUnreadItem(notif);
@@ -294,17 +294,17 @@ export const NotificationsPage = ({
                   <div
                     key={notif.id}
                     onClick={() => onToggleRead(notif.id)}
-                    className={`relative px-4 py-3.5 transition-colors cursor-pointer hover:bg-[#F2EFE9]/50 ${
-                      isUnread ? 'bg-[#FAF9F6]' : 'bg-white opacity-85'
+                    className={`relative px-4 py-3.5 transition-colors cursor-pointer hover:bg-[#FAF6EB]/50 ${
+                      isUnread ? 'bg-[#FCFAF4]' : 'bg-white opacity-85'
                     }`}
                   >
-                    {isUnread && <span className="absolute left-0 inset-y-0 w-1" style={{ backgroundColor: '#262626' }} />}
+                    {isUnread && <span className="absolute left-0 inset-y-0 w-1" style={{ backgroundColor: '#252823' }} />}
 
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex items-start gap-3 min-w-0 flex-1">
                         <div
                           className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5"
-                          style={{ backgroundColor: isUnread ? '#E9E5DC' : '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                          style={{ backgroundColor: isUnread ? '#F2ECE1' : '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                         >
                           <Icon className="w-4 h-4" />
                         </div>
@@ -313,14 +313,14 @@ export const NotificationsPage = ({
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
                               className="px-2 py-0.5 rounded text-[10px] font-semibold border"
-                              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD', color: '#262626' }}
+                              style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
                             >
                               {deptBadge(notif.department || userDept)}
                             </span>
                             {isAlert && (
                               <span
                                 className="px-2 py-0.5 rounded text-[10px] font-semibold border"
-                                style={{ backgroundColor: '#262626', borderColor: '#262626', color: '#F2EFE9' }}
+                                style={{ backgroundColor: '#252823', borderColor: '#252823', color: '#FAF6EB' }}
                               >
                                 {isEN ? 'Alert' : 'Cảnh báo'}
                               </span>
@@ -328,33 +328,33 @@ export const NotificationsPage = ({
                             <span
                               className="px-2 py-0.5 rounded text-[10px] font-medium border"
                               style={{
-                                backgroundColor: isUnread ? '#F2EFE9' : '#FFFFFF',
-                                borderColor: '#BFBFBD',
-                                color: isUnread ? '#262626' : '#8C8C8C',
+                                backgroundColor: isUnread ? '#FAF6EB' : '#FFFFFF',
+                                borderColor: '#D3BF9C',
+                                color: isUnread ? '#252823' : '#8A8173',
                               }}
                             >
                               {isUnread ? (isEN ? 'Unread' : 'Chưa đọc') : (isEN ? 'Read' : 'Đã đọc')}
                             </span>
-                            <span className="text-[11px] font-mono ml-auto" style={{ color: '#8C8C8C' }}>
+                            <span className="text-[11px] font-mono ml-auto" style={{ color: '#4E4A42' }}>
                               {formatTime(notif)}
                             </span>
                           </div>
 
                           <h3
                             className={`text-xs sm:text-sm leading-snug ${isUnread ? 'font-bold' : 'font-semibold'}`}
-                            style={{ color: '#262626' }}
+                            style={{ color: '#252823' }}
                           >
                             {localizeRequestText(notif.title, language)}
                           </h3>
 
                           {notif.description && (
-                            <p className="text-xs leading-relaxed" style={{ color: '#8C8C8C' }}>
+                            <p className="text-xs leading-relaxed" style={{ color: '#4E4A42' }}>
                               {localizeRequestText(notif.description, language)}
                             </p>
                           )}
 
                           {notif.request_id && (
-                            <div className="pt-0.5 text-[10px] font-mono" style={{ color: '#8C8C8C' }}>
+                            <div className="pt-0.5 text-[10px] font-mono" style={{ color: '#4E4A42' }}>
                               {isEN ? 'Linked Ticket:' : 'Mã liên kết:'} {notif.request_id}
                             </div>
                           )}
@@ -374,9 +374,9 @@ export const NotificationsPage = ({
                           }}
                           className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer transition-all whitespace-nowrap"
                           style={{
-                            backgroundColor: isUnread ? '#262626' : '#FFFFFF',
-                            borderColor: isUnread ? '#262626' : '#BFBFBD',
-                            color: isUnread ? '#F2EFE9' : '#262626',
+                            backgroundColor: isUnread ? '#252823' : '#FFFFFF',
+                            borderColor: isUnread ? '#252823' : '#E2D8C8',
+                            color: isUnread ? '#FAF6EB' : '#252823',
                           }}
                         >
                           {isUnread ? (isEN ? 'Mark read' : 'Đã đọc') : (isEN ? 'Unread' : 'Chưa đọc')}
@@ -387,8 +387,8 @@ export const NotificationsPage = ({
                             onDelete(notif.id);
                             onNotify(isEN ? 'Notification deleted.' : 'Đã xóa thông báo.');
                           }}
-                          className="px-2 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#F2EFE9] hover:text-[#262626] transition-all"
-                          style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                          className="px-2 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-[#FAF6EB] hover:text-[#252823] transition-all"
+                          style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#4E4A42' }}
                           title={isEN ? 'Delete notification' : 'Xóa thông báo'}
                         >
                           <Trash2 className="w-3.5 h-3.5" />

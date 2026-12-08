@@ -45,7 +45,7 @@ export const AdminLogsAuditAndChatViews = ({
           className="rounded-xl border overflow-hidden shadow-none"
           style={{
             backgroundColor: '#FFFFFF',
-            borderColor: '#BFBFBD',
+            borderColor: '#D3BF9C',
           }}
         >
           <div className="overflow-x-auto">
@@ -54,9 +54,9 @@ export const AdminLogsAuditAndChatViews = ({
                 <tr
                   className="border-b text-[11px] font-semibold uppercase tracking-wider"
                   style={{
-                    backgroundColor: '#E9E5DC',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    backgroundColor: '#F2ECE1',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 >
                   <th className="py-2 px-3 w-48">{t('logsChatColSession')}</th>
@@ -66,22 +66,22 @@ export const AdminLogsAuditAndChatViews = ({
                   <th className="py-2 px-3 w-32 text-right">{t('logsColAction')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
+              <tbody className="divide-y text-xs" style={{ borderColor: '#E0D0B4' }}>
                 {isChatLoading ? (
                   <tr>
-                    <td colSpan={5} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
+                    <td colSpan={5} className="py-6 text-center" style={{ color: '#4E4A42' }}>
                       {t('logsChatLoading')}
                     </td>
                   </tr>
                 ) : paginatedChatSessions.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
+                    <td colSpan={5} className="py-6 text-center" style={{ color: '#4E4A42' }}>
                       {t('logsChatEmpty')}
                     </td>
                   </tr>
                 ) : (
                   paginatedChatSessions.map((session) => (
-                    <tr key={session.id} className="hover:bg-[#F2EFE9]/50 transition-colors">
+                    <tr key={session.id} className="hover:bg-[#FAF6EB]/50 transition-colors">
                       <td className="py-2 px-3 font-mono text-[11px] text-stone-700">
                         {session.id}
                       </td>
@@ -95,25 +95,25 @@ export const AdminLogsAuditAndChatViews = ({
                           className="px-2 py-0.5 rounded-full text-[10px] font-bold border"
                           style={
                             session.is_active
-                              ? { backgroundColor: '#262626', color: '#F2EFE9', borderColor: '#262626' }
-                              : { backgroundColor: '#E9E5DC', color: '#525252', borderColor: '#BFBFBD' }
+                              ? { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }
+                              : { backgroundColor: '#F2ECE1', color: '#5A544A', borderColor: '#D3BF9C' }
                           }
                         >
                           {session.is_active ? t('logsChatStatusActive') : t('logsChatStatusEnded')}
                         </span>
                       </td>
-                      <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
+                      <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#4E4A42' }}>
                         {formatTimestamp(session.updated_at || session.created_at)}
                       </td>
                       <td className="py-2 px-3 text-right">
                         <button
                           type="button"
                           onClick={() => onOpenChatTranscript(session)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-semibold cursor-pointer hover:bg-[#E9E5DC]/80 transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-semibold cursor-pointer hover:bg-[#F2ECE1]/80 transition-colors"
                           style={{
                             backgroundColor: '#FFFFFF',
-                            borderColor: '#BFBFBD',
-                            color: '#262626',
+                            borderColor: '#D3BF9C',
+                            color: '#252823',
                           }}
                         >
                           <MessageSquare className="w-3 h-3" />
@@ -144,7 +144,7 @@ export const AdminLogsAuditAndChatViews = ({
       className="rounded-xl border overflow-hidden shadow-none"
       style={{
         backgroundColor: '#FFFFFF',
-        borderColor: '#BFBFBD',
+        borderColor: '#D3BF9C',
       }}
     >
       <div className="overflow-x-auto">
@@ -153,9 +153,9 @@ export const AdminLogsAuditAndChatViews = ({
             <tr
               className="border-b text-[11px] font-semibold uppercase tracking-wider"
               style={{
-                backgroundColor: '#E9E5DC',
-                borderColor: '#BFBFBD',
-                color: '#262626',
+                backgroundColor: '#F2ECE1',
+                borderColor: '#D3BF9C',
+                color: '#252823',
               }}
             >
               <th className="py-2 px-3 w-32">{t('logsColTime')}</th>
@@ -166,10 +166,10 @@ export const AdminLogsAuditAndChatViews = ({
               <th className="py-2 px-3 w-28">{t('logsColIp')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
+          <tbody className="divide-y text-xs" style={{ borderColor: '#E0D0B4' }}>
             {isAuditLoading || auditError || auditLogs.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
+                <td colSpan={6} className="py-6 text-center" style={{ color: '#4E4A42' }}>
                   <span role={auditError ? 'alert' : 'status'}>
                     {t(isAuditLoading ? 'logsAuditLoading' : auditError ? 'logsAuditLoadError' : 'logsAuditEmpty')}
                   </span>
@@ -177,8 +177,8 @@ export const AdminLogsAuditAndChatViews = ({
               </tr>
             ) : (
               auditLogs.map((item) => (
-                <tr key={item.id} className="hover:bg-[#F2EFE9]/50 transition-colors">
-                  <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#8C8C8C' }}>
+                <tr key={item.id} className="hover:bg-[#FAF6EB]/50 transition-colors">
+                  <td className="py-2 px-3 font-mono text-[11px]" style={{ color: '#4E4A42' }}>
                     {formatTimestamp(item.timestamp)}
                   </td>
                   <td className="py-2 px-3 font-bold text-indigo-700">
@@ -230,10 +230,10 @@ export const AdminChatTranscriptModal = ({
         className="max-w-2xl w-full p-5 rounded-2xl border shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
         style={{
           backgroundColor: '#FFFFFF',
-          borderColor: '#BFBFBD',
+          borderColor: '#D3BF9C',
         }}
       >
-        <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#E9E5DC' }}>
+        <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#E0D0B4' }}>
           <div>
             <h3 className="text-sm font-black text-stone-900">
               {t('logsChatModalTitle')}
@@ -255,9 +255,9 @@ export const AdminChatTranscriptModal = ({
 
         <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2.5 pr-1 text-xs">
           {isLoading ? (
-            <div className="py-10 text-center text-stone-400">{t('logsChatLoading')}</div>
+            <div className="py-10 text-center text-stone-500">{t('logsChatLoading')}</div>
           ) : messages.length === 0 ? (
-            <div className="py-10 text-center text-stone-400">{t('logsChatModalEmpty')}</div>
+            <div className="py-10 text-center text-stone-500">{t('logsChatModalEmpty')}</div>
           ) : (
             messages.map((msg, idx) => {
               const isUser = msg.sender === 'user';
@@ -265,7 +265,7 @@ export const AdminChatTranscriptModal = ({
                 <div
                   key={msg.id || idx}
                   className={`p-3 rounded-xl border space-y-1 ${
-                    isUser ? 'bg-[#F2EFE9] border-[#BFBFBD]' : 'bg-white border-stone-200'
+                    isUser ? 'bg-[#FAF6EB] border-[#D3BF9C]' : 'bg-white border-[#E0D0B4]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -274,19 +274,19 @@ export const AdminChatTranscriptModal = ({
                         className="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
                         style={
                           isUser
-                            ? { backgroundColor: '#262626', color: '#F2EFE9' }
-                            : { backgroundColor: '#E9E5DC', color: '#262626' }
+                            ? { backgroundColor: '#252823', color: '#FAF6EB' }
+                            : { backgroundColor: '#F2ECE1', color: '#252823' }
                         }
                       >
                         {isUser ? t('logsChatRoleGuest') : t('logsChatRoleAi')}
                       </span>
                       {msg.intent_action && (
-                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200">
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 border border-[#E0D0B4]">
                           intent: {msg.intent_action}
                         </span>
                       )}
                     </div>
-                    <span className="font-mono text-[10px] text-stone-400">
+                    <span className="font-mono text-[10px] text-stone-500">
                       {formatTimestamp(msg.created_at)}
                     </span>
                   </div>
@@ -299,7 +299,7 @@ export const AdminChatTranscriptModal = ({
           )}
         </div>
 
-        <div className="flex justify-end pt-3 border-t" style={{ borderColor: '#E9E5DC' }}>
+        <div className="flex justify-end pt-3 border-t" style={{ borderColor: '#E0D0B4' }}>
           <button
             type="button"
             onClick={onClose}

@@ -298,13 +298,13 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
     if (type === 'room_move') {
       return {
         label: 'Room move assistance',
-        className: 'bg-stone-100 text-stone-700 border border-stone-300',
+        className: 'bg-stone-100 text-stone-700 border border-[#D3BF9C]',
         icon: ArrowRightLeft,
       };
     }
     return {
       label: 'Luggage assistance',
-      className: 'bg-stone-100 text-stone-700 border border-stone-300',
+      className: 'bg-stone-100 text-stone-700 border border-[#D3BF9C]',
       icon: Luggage,
     };
   };
@@ -334,12 +334,12 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
     return (
       <article
         key={request.id}
-        className="rounded-xl bg-white px-5 py-4 border border-[#BFBFBD] transition-all"
+        className="rounded-xl bg-white px-5 py-4 border border-[#D3BF9C] transition-all"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="font-mono text-[11px] font-bold text-[#1A1917] bg-[#F4F3F0] px-2 py-0.5 rounded border border-[#E2DFD9]">
+              <span className="font-mono text-[11px] font-bold text-[#252823] bg-[#FAF6EB] px-2 py-0.5 rounded border border-[#E2D3B9]">
                 #{request.id}
               </span>
               <span
@@ -354,12 +354,12 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               </span>
             </div>
 
-            <h4 className="text-[14px] font-bold text-[#2B2927] break-words">
+            <h4 className="text-[14px] font-bold text-[#252823] break-words">
               {displayTitle}
             </h4>
 
             <p className="mt-1 text-[12px] text-[#666] flex flex-wrap items-center gap-2 break-words">
-              <span className="inline-flex items-center gap-1 font-medium text-[#3F3B38]">
+              <span className="inline-flex items-center gap-1 font-medium text-[#3A3D36]">
                 <User className="w-3.5 h-3.5 text-[#777]" />
                 <span>{st('Guest:')} {request.guestName}</span>
               </span>
@@ -368,7 +368,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               )}
             </p>
 
-            <p className="mt-2 text-[12px] leading-relaxed text-[#444] bg-[#FAF9F6] p-2.5 rounded-lg border border-[#EFECE6] break-words">
+            <p className="mt-2 text-[12px] leading-relaxed text-[#444] bg-[#FCFAF4] p-2.5 rounded-lg border border-[#E8DCC6] break-words">
               {request.description}
             </p>
           </div>
@@ -390,7 +390,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
           </span>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-[#E9E5DC] flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-4 pt-3 border-t border-[#E2D3B9] flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] text-[#777] flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -415,8 +415,8 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 onClick={() => handleAccept(request.id)}
                 className={`rounded-lg px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer ${
                   request.type === 'lost_found'
-                    ? 'bg-[#262626] hover:bg-stone-800'
-                    : 'bg-[#262626] hover:bg-[#404040]'
+                    ? 'bg-[#9E8055] hover:bg-[#86693F]'
+                    : 'bg-[#9E8055] hover:bg-[#86693F]'
                 }`}
               >
                 {getAcceptButtonLabel(request.type)}
@@ -427,14 +427,14 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               <button
                 type="button"
                 onClick={() => handleComplete(request.id)}
-                className="rounded-lg bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white hover:bg-stone-800 cursor-pointer"
+                className="rounded-lg bg-[#9E8055] px-4 py-1.5 text-[11px] font-bold text-white hover:bg-[#86693F] cursor-pointer"
               >
                 {getCompleteButtonLabel(request.type)}
               </button>
             )}
 
             {status === 'Completed' && (
-              <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300 inline-flex items-center gap-1">
+              <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-[#D3BF9C] inline-flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{t('taskCompleted')}</span>
               </span>
@@ -467,7 +467,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
             <button
               type="button"
               onClick={() => openCreateModal('luggage')}
-              className="rounded-lg bg-[#1A1917] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#333] flex items-center gap-1.5 cursor-pointer"
+              className="rounded-lg bg-[#9E8055] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#333] flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{st("New luggage request")}</span>
@@ -476,7 +476,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
             <button
               type="button"
               onClick={() => openCreateModal('lost_found')}
-              className="rounded-lg bg-[#262626] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-stone-800 flex items-center gap-1.5 cursor-pointer"
+              className="rounded-lg bg-[#9E8055] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#86693F] flex items-center gap-1.5 cursor-pointer"
             >
               <SearchCheck className="w-3.5 h-3.5" />
               <span>{st("New lost property report")}</span>
@@ -511,15 +511,15 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
       {/* Modal Tiếp Nhận Yêu Cầu Cho 2 Luồng Nghiệp Vụ */}
       {modalFlow && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full border border-[#E5E1D8] shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 bg-[#FAF8F5] border-b border-[#E5E1D8] flex items-center justify-between">
+          <div className="bg-white rounded-2xl max-w-lg w-full border border-[#E2D3B9] shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 bg-[#FCFAF4] border-b border-[#E2D3B9] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {modalFlow === 'lost_found' ? (
                   <SearchCheck className="w-5 h-5 text-amber-600" />
                 ) : (
-                  <Luggage className="w-5 h-5 text-[#1A1917]" />
+                  <Luggage className="w-5 h-5 text-[#252823]" />
                 )}
-                <h3 className="text-[14px] font-bold text-[#1A1917]">
+                <h3 className="text-[14px] font-bold text-[#252823]">
                   {modalFlow === 'lost_found'
                     ? st("New lost property report")
                     : st("New luggage request")}
@@ -528,7 +528,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               <button
                 type="button"
                 onClick={() => setModalFlow(null)}
-                className="p-1 rounded-lg text-[#777] hover:text-[#1A1917] hover:bg-[#EFECE6] cursor-pointer"
+                className="p-1 rounded-lg text-[#777] hover:text-[#252823] hover:bg-[#F7F3EA] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -537,24 +537,24 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
             <form onSubmit={handleCreateSubmit} className="p-5 space-y-4 text-[12px]">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-[#403D39] mb-1">{st("Room or location *")}</label>
+                  <label className="block font-semibold text-[#3A3D36] mb-1">{st("Room or location *")}</label>
                   <input
                     type="text"
                     required
                     value={formState.location}
                     onChange={(e) => setFormState((s) => ({ ...s, location: e.target.value }))}
                     placeholder={st("For example, room 302 or lobby kiosk")}
-                    className="w-full rounded-xl border border-[#DEDAD2] px-3 py-2 text-[#1A1917] outline-none focus:border-[#1A1917]"
+                    className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#403D39] mb-1">{st("Guest name")}</label>
+                  <label className="block font-semibold text-[#3A3D36] mb-1">{st("Guest name")}</label>
                   <input
                     type="text"
                     value={formState.guestName}
                     onChange={(e) => setFormState((s) => ({ ...s, guestName: e.target.value }))}
                     placeholder={st("For example, Alex Nguyen")}
-                    className="w-full rounded-xl border border-[#DEDAD2] px-3 py-2 text-[#1A1917] outline-none focus:border-[#1A1917]"
+                    className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                   />
                 </div>
               </div>
@@ -562,11 +562,11 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
               {modalFlow === 'luggage' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-[#403D39] mb-1">{st("Type of luggage assistance")}</label>
+                    <label className="block font-semibold text-[#3A3D36] mb-1">{st("Type of luggage assistance")}</label>
                     <select
                       value={formState.subCategory}
                       onChange={(e) => setFormState((s) => ({ ...s, subCategory: e.target.value }))}
-                      className="w-full rounded-xl border border-[#DEDAD2] px-3 py-2 text-[#1A1917] outline-none focus:border-[#1A1917]"
+                      className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                     >
                       <option value="Mang hành lý lên phòng">{st("Bring luggage to the room")}</option>
                       <option value="Thu nhận hành lý trả phòng">{st("Collect luggage for checkout")}</option>
@@ -575,14 +575,14 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#403D39] mb-1">{st("Number of bags")}</label>
+                    <label className="block font-semibold text-[#3A3D36] mb-1">{st("Number of bags")}</label>
                     <input
                       type="number"
                       min="1"
                       max="20"
                       value={formState.luggageCount}
                       onChange={(e) => setFormState((s) => ({ ...s, luggageCount: e.target.value }))}
-                      className="w-full rounded-xl border border-[#DEDAD2] px-3 py-2 text-[#1A1917] outline-none focus:border-[#1A1917]"
+                      className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                     />
                   </div>
                 </div>
@@ -590,20 +590,20 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
 
               {modalFlow === 'lost_found' && (
                 <div>
-                  <label className="block font-semibold text-[#403D39] mb-1">{st("Item name and description *")}</label>
+                  <label className="block font-semibold text-[#3A3D36] mb-1">{st("Item name and description *")}</label>
                   <input
                     type="text"
                     required
                     value={formState.itemName}
                     onChange={(e) => setFormState((s) => ({ ...s, itemName: e.target.value }))}
                     placeholder={st("For example, a black leather wallet")}
-                    className="w-full rounded-xl border border-[#DEDAD2] px-3 py-2 text-[#1A1917] outline-none focus:border-[#1A1917]"
+                    className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                   />
                 </div>
               )}
 
               <div>
-                <label className="block font-semibold text-[#403D39] mb-1">{st("Notes")}</label>
+                <label className="block font-semibold text-[#3A3D36] mb-1">{st("Notes")}</label>
                 <textarea
                   rows={3}
                   value={formState.description}
@@ -613,7 +613,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
                       ? st("Add the last known location, time and a contact number.")
                       : st("Add fragile items, pickup time or other details.")
                   }
-                  className="w-full rounded-xl border border-[#DEDAD2] px-3 py-2 text-[#1A1917] outline-none focus:border-[#1A1917]"
+                  className="w-full rounded-xl border border-[#D3BF9C] px-3 py-2 text-[#252823] outline-none focus:border-[#9E8055]"
                 />
               </div>
 
@@ -621,15 +621,15 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => setModalFlow(null)}
-                  className="px-4 py-2 rounded-xl border border-[#DEDAD2] text-[#494540] font-semibold hover:bg-[#F4F2EE] cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-[#D3BF9C] text-[#4E4A42] font-semibold hover:bg-[#F7F3EA] cursor-pointer"
                 >{st("Cancel")}</button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
                   className={`px-4 py-2 rounded-xl text-white font-bold cursor-pointer ${
                     modalFlow === 'lost_found'
-                      ? 'bg-[#262626] hover:bg-stone-800'
-                      : 'bg-[#1A1917] hover:bg-[#333]'
+                      ? 'bg-[#9E8055] hover:bg-[#86693F]'
+                      : 'bg-[#9E8055] hover:bg-[#333]'
                   }`}
                 >
                   {isSubmitting ? st("Saving...") : st("Accept request")}

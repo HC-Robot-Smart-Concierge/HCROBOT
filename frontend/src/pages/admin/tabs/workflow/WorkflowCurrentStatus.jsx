@@ -96,7 +96,7 @@ export function WorkflowDeviceCards({ current, workflow, deviceKeys, onViewWorkf
             ? (workflow.steps || []).findIndex((step) => step.step_id === device.step_id) : -1;
           const node = nodeIndex < 0 ? null : workflow.steps[nodeIndex];
           const title = node ? displayStepTitle(node, language) : device?.step_title || device?.step_id;
-          return <div key={key} className="min-w-0 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs">
+          return <div key={key} className="min-w-0 rounded-lg border border-[#E0D0B4] bg-stone-50 p-3 text-xs">
             <dt className="font-semibold text-stone-600">{workflowDeviceLabel(key, language)}</dt>
             {device?.workflow_id ? <dd className="mt-1 space-y-1">
               <p className="break-words font-bold text-stone-900">{device.workflow_name || device.workflow_id}</p>
@@ -114,7 +114,7 @@ export function WorkflowDeviceCards({ current, workflow, deviceKeys, onViewWorkf
               <div className="flex flex-wrap items-start gap-2 pt-1">
                 {onViewWorkflow && (device.status === 'RUNNING' || device.status === 'CANCELLING') &&
                   <button type="button" onClick={() => onViewWorkflow(device.workflow_id)}
-                  className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-900">
+                  className="inline-flex items-center gap-1 rounded-md border border-[#D3BF9C] bg-white px-2 py-1 text-xs font-semibold text-stone-900">
                   <Eye className="h-3 w-3" aria-hidden="true" />{vi ? 'Xem workflow đang chạy' : 'View running workflow'}
                 </button>}
                 <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} vi={vi}
@@ -158,7 +158,7 @@ export function WorkflowCurrentStatus({ current, compact = false, workflowId, on
     </div>;
   }
 
-  return <section className="rounded-xl border border-stone-300 bg-white p-4" aria-labelledby="workflow-current-heading">
+  return <section className="rounded-xl border border-[#D3BF9C] bg-white p-4" aria-labelledby="workflow-current-heading">
     <h3 id="workflow-current-heading" className="flex items-center gap-2 text-sm font-bold text-stone-900">
       <Activity className="h-4 w-4" />{vi ? 'Workflow hiện tại' : 'Current workflow'}
     </h3>

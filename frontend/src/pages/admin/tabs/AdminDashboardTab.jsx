@@ -147,17 +147,17 @@ export const AdminDashboardTab = ({
   const highlightedDept = deptEntries.find((dept) => dept.id === selectedDeptHover);
 
   return (
-    <div className="w-full flex flex-col min-h-full pb-6" style={{ color: '#262626' }}>
-      {/* Header Bar - seamlessly aligned with sidebar brand header (h-16, #BFBFBD, #F2EFE9) */}
+    <div className="w-full flex flex-col min-h-full pb-6" style={{ color: '#252823' }}>
+      {/* Header Bar - seamlessly aligned with sidebar brand header (h-16, #E2D8C8, #FAF6EB) */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {t('dashTitle')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {t('dashSubtitle')}
           </p>
         </div>
@@ -167,11 +167,11 @@ export const AdminDashboardTab = ({
             value={reportPeriod}
             onChange={(e) => setReportPeriod(e.target.value)}
             aria-label="Report period"
-            className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer outline-none transition-all hover:bg-[#E9E5DC]/60"
+            className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer outline-none transition-all hover:bg-[#F2ECE1]/60"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
           >
             <option value="all">{t('dashPeriodAll')}</option>
@@ -182,11 +182,11 @@ export const AdminDashboardTab = ({
           <button
             type="button"
             onClick={handleExportPdf}
-            className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-all hover:bg-[#E9E5DC]/80 shrink-0 flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-all hover:bg-[#F2ECE1]/80 shrink-0 flex items-center gap-1.5"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
           >
             <FileDown className="w-3.5 h-3.5" />
@@ -204,76 +204,76 @@ export const AdminDashboardTab = ({
           {/* Card 1: Chat Sessions */}
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>
                 {t('dashCardSessionsTitle')}
               </span>
-              <MessageSquare className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <MessageSquare className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {data.total_sessions}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardSessionsUnit')}</span>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>{t('dashCardSessionsUnit')}</span>
             </div>
           </div>
 
           {/* Card 2: Service Tasks */}
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>
                 {t('dashCardTasksTitle')}
               </span>
-              <FileText className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <FileText className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {data.total_tasks}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardTasksUnit')}</span>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>{t('dashCardTasksUnit')}</span>
             </div>
           </div>
 
           {/* Card 3: Staff Roster & Escalation */}
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>
                 {t('dashCardStaffTitle')}
               </span>
-              <Users className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <Users className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {data.total_staff}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardStaffUnit')}</span>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>{t('dashCardStaffUnit')}</span>
             </div>
           </div>
 
           {/* Card 4: Dispatch Mode */}
           <div
             className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold" style={{ color: '#8C8C8C' }}>
+              <span className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>
                 {t('dashCardRateTitle')}
               </span>
-              <Activity className="w-3.5 h-3.5" style={{ color: '#8C8C8C' }} />
+              <Activity className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
                 {data.human_tasks}
               </span>
-              <span className="text-xs" style={{ color: '#8C8C8C' }}>{t('dashCardRateUnit').replace('{count}', data.total_tasks)}</span>
+              <span className="text-xs" style={{ color: '#4E4A42' }}>{t('dashCardRateUnit').replace('{count}', data.total_tasks)}</span>
             </div>
           </div>
         </div>
@@ -283,16 +283,16 @@ export const AdminDashboardTab = ({
           {/* Left Column (5 cols): Department Breakdown + Donut Chart */}
           <div
             className="lg:col-span-5 p-3.5 rounded-xl border flex flex-col justify-between space-y-3"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             {/* Header */}
-            <div className="border-b pb-2 flex items-center justify-between" style={{ borderColor: '#E9E5DC' }}>
+            <div className="border-b pb-2 flex items-center justify-between" style={{ borderColor: '#E0D0B4' }}>
               <div>
-                <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: '#262626' }}>
+                <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: '#252823' }}>
                   <PieChart className="w-3.5 h-3.5" />
                   <span>{t('dashDeptDistribution').replace('{count}', deptEntries.length)}</span>
                 </div>
-                <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
+                <div className="text-[10px]" style={{ color: '#4E4A42' }}>
                   {t('dashDeptDistributionSub')}
                 </div>
               </div>
@@ -306,7 +306,7 @@ export const AdminDashboardTab = ({
                     cx="50"
                     cy="50"
                     r="38"
-                    stroke="#E9E5DC"
+                    stroke="#F2ECE1"
                     strokeWidth="13"
                     fill="none"
                   />
@@ -330,10 +330,10 @@ export const AdminDashboardTab = ({
                 </svg>
                 {/* Center Text */}
                 <div className="absolute max-w-[76px] text-center select-none pointer-events-none">
-                  <div className="text-lg font-black font-mono leading-none" style={{ color: highlightedDept?.color || '#262626' }}>
+                  <div className="text-lg font-black font-mono leading-none" style={{ color: highlightedDept?.color || '#252823' }}>
                     {highlightedDept?.count ?? data.total_tasks}
                   </div>
-                  <div className="text-[8px] font-semibold uppercase tracking-wider mt-0.5" style={{ color: '#8C8C8C' }}>
+                  <div className="text-[8px] font-semibold uppercase tracking-wider mt-0.5" style={{ color: '#4E4A42' }}>
                     {highlightedDept?.name || t('dashTotalTasksCenter')}
                   </div>
                 </div>
@@ -362,12 +362,12 @@ export const AdminDashboardTab = ({
                         />
                         <span
                           className={`truncate transition-colors ${isHovered ? 'font-bold' : 'font-medium'}`}
-                          style={{ color: isHovered ? dept.color : '#262626' }}
+                          style={{ color: isHovered ? dept.color : '#252823' }}
                         >
                           {dept.name}
                         </span>
                       </div>
-                      <span className="font-mono font-semibold shrink-0" style={{ color: isHovered ? '#262626' : '#8C8C8C' }}>
+                      <span className="font-mono font-semibold shrink-0" style={{ color: isHovered ? '#252823' : '#8A8173' }}>
                         {dept.count} ({dept.pct}%)
                       </span>
                     </div>
@@ -389,12 +389,12 @@ export const AdminDashboardTab = ({
             {/* Total Footer Box */}
             <div
               className="p-2 rounded border text-[11px] flex justify-between items-center"
-              style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+              style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
             >
-              <span className="font-medium" style={{ color: '#262626' }}>
+              <span className="font-medium" style={{ color: '#252823' }}>
                 {t('dashTotalTasksRecorded')}
               </span>
-              <span className="font-bold font-mono" style={{ color: '#262626' }}>
+              <span className="font-bold font-mono" style={{ color: '#252823' }}>
                 {data.total_tasks}
               </span>
             </div>
@@ -403,15 +403,15 @@ export const AdminDashboardTab = ({
           {/* Right Column (7 cols): Recent Real Activities Table */}
           <div
             className="lg:col-span-7 p-3.5 rounded-xl border flex flex-col justify-between space-y-2.5"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#BFBFBD' }}
+            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
           >
             {/* Header */}
-            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E9E5DC' }}>
+            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: '#E0D0B4' }}>
               <div>
-                <span className="text-xs font-bold" style={{ color: '#262626' }}>
+                <span className="text-xs font-bold" style={{ color: '#252823' }}>
                   {t('dashRecentActivitiesTitle')}
                 </span>
-                <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
+                <div className="text-[10px]" style={{ color: '#4E4A42' }}>
                   {t('dashRecentActivitiesSub')}
                 </div>
               </div>
@@ -421,7 +421,7 @@ export const AdminDashboardTab = ({
             <div className="overflow-x-auto my-1 flex-1">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="text-[10px] font-semibold uppercase border-b" style={{ borderColor: '#E9E5DC', color: '#8C8C8C' }}>
+                  <tr className="text-[10px] font-semibold uppercase border-b" style={{ borderColor: '#E0D0B4', color: '#4E4A42' }}>
                     <th className="py-2 px-1">{t('dashColId')}</th>
                     <th className="py-2 px-2">{t('dashColContent')}</th>
                     <th className="py-2 px-2">{t('dashColDept')}</th>
@@ -429,44 +429,44 @@ export const AdminDashboardTab = ({
                     <th className="py-2 px-1 text-right">{t('dashColStatus')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y text-[11px]" style={{ borderColor: '#E9E5DC' }}>
+                <tbody className="divide-y text-[11px]" style={{ borderColor: '#E0D0B4' }}>
                   {data.recent_activities.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-xs" style={{ color: '#8C8C8C' }}>
+                      <td colSpan={5} className="py-8 text-center text-xs" style={{ color: '#4E4A42' }}>
                         {t('dashNoActivities')}
                       </td>
                     </tr>
                   ) : (
                     data.recent_activities.map((item) => (
-                      <tr key={item.id} className="hover:bg-[#F2EFE9]/60 transition-colors">
-                        <td className="py-2 px-1 font-mono font-bold whitespace-nowrap" style={{ color: '#262626' }}>
+                      <tr key={item.id} className="hover:bg-[#FAF6EB]/60 transition-colors">
+                        <td className="py-2 px-1 font-mono font-bold whitespace-nowrap" style={{ color: '#252823' }}>
                           {item.id}
                         </td>
-                        <td className="py-2 px-2 font-medium truncate max-w-[210px]" style={{ color: '#262626' }}>
+                        <td className="py-2 px-2 font-medium truncate max-w-[210px]" style={{ color: '#252823' }}>
                           {item.title}
                         </td>
                         <td className="py-2 px-2 whitespace-nowrap">
                           <span
                             className="px-2 py-0.5 rounded text-[10px] font-medium border inline-block"
                             style={{
-                              backgroundColor: '#E9E5DC',
-                              borderColor: '#BFBFBD',
-                              color: '#262626',
+                              backgroundColor: '#F2ECE1',
+                              borderColor: '#D3BF9C',
+                              color: '#252823',
                             }}
                           >
                             {item.department}
                           </span>
                         </td>
-                        <td className="py-2 px-2 font-mono text-[10px] whitespace-nowrap" style={{ color: '#8C8C8C' }}>
+                        <td className="py-2 px-2 font-mono text-[10px] whitespace-nowrap" style={{ color: '#4E4A42' }}>
                           {item.location}
                         </td>
                         <td className="py-2 px-1 text-right whitespace-nowrap">
                           <span
                             className="px-2 py-0.5 rounded text-[10px] font-medium border inline-block"
                             style={{
-                              backgroundColor: item.status === 'Completed' ? '#262626' : '#FFFFFF',
-                              color: item.status === 'Completed' ? '#F2EFE9' : '#262626',
-                              borderColor: '#BFBFBD',
+                              backgroundColor: item.status === 'Completed' ? '#252823' : '#FFFFFF',
+                              color: item.status === 'Completed' ? '#FAF6EB' : '#252823',
+                              borderColor: '#D3BF9C',
                             }}
                           >
                             {item.status}
@@ -480,14 +480,14 @@ export const AdminDashboardTab = ({
             </div>
 
             {/* Table Footer with Navigation to Operations */}
-            <div className="pt-2 border-t text-[11px] flex justify-between items-center" style={{ borderColor: '#E9E5DC' }}>
-              <span className="text-[10px]" style={{ color: '#8C8C8C' }}>
+            <div className="pt-2 border-t text-[11px] flex justify-between items-center" style={{ borderColor: '#E0D0B4' }}>
+              <span className="text-[10px]" style={{ color: '#4E4A42' }}>
                 {t('dashShowingLatest').replace('{count}', data.recent_activities.length)}
               </span>
               <button
                 onClick={onNavigateToOperations}
                 className="text-xs font-bold hover:underline cursor-pointer flex items-center gap-1"
-                style={{ color: '#262626' }}
+                style={{ color: '#252823' }}
               >
                 <span>{t('dashViewAllSupport')}</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />

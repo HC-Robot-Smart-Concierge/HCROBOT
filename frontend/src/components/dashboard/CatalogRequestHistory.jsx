@@ -92,7 +92,7 @@ export function CatalogRequestHistory({ english, onClose, load, review, onReview
           {!loading && !loadError && !visible.length && <p>{label('Không có phiếu ở trạng thái này.', 'No requests with this status.')}</p>}
           {visible.map((entry) => (
             <button type="button" key={entry.id} onClick={() => setSelected(entry.id)}
-              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-300 bg-white p-3 text-left text-xs hover:bg-stone-100">
+              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D3BF9C] bg-white p-3 text-left text-xs hover:bg-stone-100">
               <span className="space-y-1">
                 <strong className="block">{operationLabel(entry.operation, english)} · {entry.target_name}</strong>
                 <span className="block text-stone-600">{departmentLabel(entry.department_id, english)} · {displayTicketDate(entry.created_at, english)}</span>

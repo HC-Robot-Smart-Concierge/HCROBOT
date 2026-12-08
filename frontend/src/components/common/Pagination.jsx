@@ -59,16 +59,16 @@ export const Pagination = ({
     <div
       className={`py-2 px-4 border-t flex flex-col sm:flex-row items-center justify-between gap-2 text-xs select-none ${className}`}
       style={{
-        backgroundColor: '#E9E5DC',
-        borderColor: '#BFBFBD',
-        color: '#262626',
+        backgroundColor: '#F2ECE1',
+        borderColor: '#D3BF9C',
+        color: '#252823',
       }}
     >
       {/* Left: Range text */}
-      <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
-        {t('pagShowing')} <span className="font-bold" style={{ color: '#262626' }}>{startItem}</span> -{' '}
-        <span className="font-bold" style={{ color: '#262626' }}>{endItem}</span> {t('pagOf')}{' '}
-        <span className="font-bold" style={{ color: '#262626' }}>{totalItems}</span> {itemName === 'mục' ? t('pagItems') : itemName} ({pageSize} {t('pagPerPage')})
+      <div className="text-[11px]" style={{ color: '#4E4A42' }}>
+        {t('pagShowing')} <span className="font-bold" style={{ color: '#252823' }}>{startItem}</span> -{' '}
+        <span className="font-bold" style={{ color: '#252823' }}>{endItem}</span> {t('pagOf')}{' '}
+        <span className="font-bold" style={{ color: '#252823' }}>{totalItems}</span> {itemName === 'mục' ? t('pagItems') : itemName} ({pageSize} {t('pagPerPage')})
       </div>
 
       {/* Right: Pagination buttons and Jump Input */}
@@ -83,8 +83,8 @@ export const Pagination = ({
             className="w-6 h-6 rounded border flex items-center justify-center text-xs font-bold disabled:opacity-40 disabled:pointer-events-none cursor-pointer hover:bg-stone-100 transition-colors"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
             title={t('pagPrev')}
           >
@@ -98,7 +98,7 @@ export const Pagination = ({
                 <span
                   key={`ellipsis-${idx}`}
                   className="w-6 h-6 flex items-center justify-center text-xs select-none"
-                  style={{ color: '#8C8C8C' }}
+                  style={{ color: '#4E4A42' }}
                 >
                   ...
                 </span>
@@ -113,9 +113,9 @@ export const Pagination = ({
                 onClick={() => onPageChange(p)}
                 className="w-6 h-6 rounded text-xs font-semibold flex items-center justify-center border cursor-pointer transition-colors"
                 style={{
-                  backgroundColor: isCurrent ? '#262626' : '#FFFFFF',
-                  color: isCurrent ? '#F2EFE9' : '#262626',
-                  borderColor: isCurrent ? '#262626' : '#BFBFBD',
+                  backgroundColor: isCurrent ? '#252823' : '#FFFFFF',
+                  color: isCurrent ? '#FAF6EB' : '#252823',
+                  borderColor: isCurrent ? '#252823' : '#E2D8C8',
                 }}
               >
                 {p}
@@ -131,8 +131,8 @@ export const Pagination = ({
             className="w-6 h-6 rounded border flex items-center justify-center text-xs font-bold disabled:opacity-40 disabled:pointer-events-none cursor-pointer hover:bg-stone-100 transition-colors"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
             title={t('pagNext')}
           >
@@ -141,7 +141,7 @@ export const Pagination = ({
         </div>
 
         {/* Jump-to-page input box without form wrapper */}
-        <div className="flex items-center gap-1 pl-2 border-l" style={{ borderColor: '#BFBFBD' }}>
+        <div className="flex items-center gap-1 pl-2 border-l" style={{ borderColor: '#D3BF9C' }}>
           <input
             type="number"
             min={1}
@@ -158,19 +158,19 @@ export const Pagination = ({
             className="w-10 py-0.5 px-1 text-center font-mono text-xs rounded border focus:outline-none"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
-              color: '#262626',
+              borderColor: '#D3BF9C',
+              color: '#252823',
             }}
           />
-          <span className="text-[11px] select-none" style={{ color: '#8C8C8C' }}>/ {totalPages}</span>
+          <span className="text-[11px] select-none" style={{ color: '#4E4A42' }}>/ {totalPages}</span>
           <button
             type="button"
             onClick={handleJump}
             className="px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer hover:opacity-80 transition-opacity"
             style={{
-              backgroundColor: '#262626',
-              borderColor: '#262626',
-              color: '#F2EFE9',
+              backgroundColor: '#252823',
+              borderColor: '#252823',
+              color: '#FAF6EB',
             }}
           >
             {t('pagGo')}

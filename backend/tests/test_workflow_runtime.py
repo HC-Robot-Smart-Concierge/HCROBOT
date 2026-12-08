@@ -614,6 +614,44 @@ async def test_screen_dispatch_is_not_written_as_successful_physical_job(runtime
     assert await runtime.list_runs() == []
 
 
+@pytest.mark.asyncio
+async def test_run_history_pages_past_recent_limit_with_tied_timestamps(runtime, monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from app.api.v1.endpoints.auth import require_admin
+    from app.api.v1.endpoints.workflows import router
+
+    monkeypatch.setattr('app.services.workflow_runtime.workflow_runtime', runtime)
+    created_at = datetime(2026, 1, 1)
+    async with runtime.sessions() as db:
+        for index in range(55):
+            db.add(WorkflowRun(
+                id=f'RUN-{index:02}', workflow_id='patrol', name='Patrol', robot_id='RC-001',
+                status='FAILED', error='Navigation failed', payload={}, created_at=created_at,
+            ))
+        await db.commit()
+
+    app = FastAPI()
+    app.include_router(router, prefix='/workflows')
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id='admin-1')
+    url = '/workflows/runs/history'
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        first = (await client.get(url)).json()
+        assert first['runs'][0]['error'] == 'Navigation failed'
+        async with runtime.sessions() as db:
+            db.add(WorkflowRun(
+                id='RUN-new', workflow_id='patrol', name='Patrol', robot_id='RC-001',
+                status='COMPLETED', payload={}, created_at=datetime(2026, 1, 2),
+            ))
+            await db.commit()
+        second = (await client.get(url, params={'before': first['next_before']})).json()
+        final = (await client.get(url, params={'before': second['next_before']})).json()
+
+    runs = first['runs'] + second['runs'] + final['runs']
+    assert [run['id'] for run in runs] == [f'RUN-{index:02}' for index in reversed(range(55))]
+    assert final['next_before'] is None
+
+
 def test_run_migration_is_additive_and_matches_model(tmp_path):
     import importlib.util
     from pathlib import Path

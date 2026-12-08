@@ -61,12 +61,12 @@ const FacilityBilingualFields = ({
   autoPlay,
   onAutoPlayChange,
 }) => (
-  <div className="space-y-2.5 rounded-lg border p-2.5" style={{ borderColor: '#D6D3CD', backgroundColor: '#FAF8F5' }}>
-    <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: '#555555' }}>
+  <div className="space-y-2.5 rounded-lg border p-2.5" style={{ borderColor: '#E5DCCD', backgroundColor: '#FCFAF4' }}>
+    <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: '#5A544A' }}>
       {isEn ? 'English Content (EN) & Facility RAG Sync' : 'Nội dung Tiếng Anh (EN) & Đồng bộ RAG'}
     </div>
     <div className="space-y-1">
-      <label className="text-xs font-bold" style={{ color: '#262626' }}>
+      <label className="text-xs font-bold" style={{ color: '#252823' }}>
         {isEn ? 'Title (English / EN)' : 'Tiêu đề (Tiếng Anh / EN)'}
       </label>
       <input
@@ -75,11 +75,11 @@ const FacilityBilingualFields = ({
         onChange={(e) => onTitleEnChange(e.target.value)}
         placeholder="e.g. Sky Lounge Bar — Craft Beers & Fine Wines"
         className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
       />
     </div>
     <div className="space-y-1">
-      <label className="text-xs font-bold" style={{ color: '#262626' }}>
+      <label className="text-xs font-bold" style={{ color: '#252823' }}>
         {isEn ? 'Description (English / EN)' : 'Mô tả chi tiết (Tiếng Anh / EN)'}
       </label>
       <textarea
@@ -88,18 +88,18 @@ const FacilityBilingualFields = ({
         onChange={(e) => onDescriptionEnChange(e.target.value)}
         placeholder="e.g. 7 Bridges IPA, Montes Alpha wine, 20% off Happy Hour 17:00-19:00"
         className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
       />
     </div>
     <div className="space-y-1">
-      <label className="text-xs font-bold" style={{ color: '#262626' }}>
+      <label className="text-xs font-bold" style={{ color: '#252823' }}>
         {isEn ? 'Linked Hotel Facility (Syncs to RAG)' : 'Cơ sở vật chất liên kết (Đồng bộ RAG)'}
       </label>
       <select
         value={facilityKey || ''}
         onChange={(e) => onFacilityKeyChange(e.target.value)}
         className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
       >
         {FACILITY_OPTIONS.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -110,14 +110,14 @@ const FacilityBilingualFields = ({
     </div>
     <div className="grid grid-cols-2 gap-3">
       <div className="space-y-1">
-        <label className="text-xs font-bold" style={{ color: '#262626' }}>
+        <label className="text-xs font-bold" style={{ color: '#252823' }}>
           {isEn ? 'Target Gender' : 'Giới tính mục tiêu'}
         </label>
         <select
           value={targetGender || 'ALL'}
           onChange={(e) => onTargetGenderChange(e.target.value)}
           className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-          style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+          style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
         >
           <option value="ALL">{isEn ? 'All Genders' : 'Tất cả'}</option>
           <option value="male">{isEn ? 'Male' : 'Nam (Male)'}</option>
@@ -125,14 +125,14 @@ const FacilityBilingualFields = ({
         </select>
       </div>
       <div className="space-y-1">
-        <label className="text-xs font-bold" style={{ color: '#262626' }}>
+        <label className="text-xs font-bold" style={{ color: '#252823' }}>
           {isEn ? 'Target Age Group' : 'Độ tuổi mục tiêu'}
         </label>
         <select
           value={targetAgeGroup || 'ALL'}
           onChange={(e) => onTargetAgeGroupChange(e.target.value)}
           className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-          style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+          style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
         >
           <option value="ALL">{isEn ? 'All Ages' : 'Tất cả độ tuổi'}</option>
           <option value="child">{isEn ? 'Child (<15)' : 'Trẻ em (<15)'}</option>
@@ -149,7 +149,7 @@ const FacilityBilingualFields = ({
         onChange={(e) => onAutoPlayChange(e.target.checked)}
         className="w-4 h-4 accent-black rounded"
       />
-      <span className="text-xs font-semibold" style={{ color: '#262626' }}>
+      <span className="text-xs font-semibold" style={{ color: '#252823' }}>
         {isEn
           ? 'Auto-play on Robot Standby (otherwise only used for manual Push & AI Q&A)'
           : 'Tự động phát khi Robot rảnh (nếu tắt chỉ dùng để Push thủ công & AI trả lời)'}
@@ -479,17 +479,17 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
   const settingsBusy = loading || savingSettings || !playbackSettings;
 
   return (
-    <div className="w-full flex flex-col min-h-full pb-6 select-none font-sans" style={{ color: '#262626' }}>
+    <div className="w-full flex flex-col min-h-full pb-6 select-none font-sans" style={{ color: '#252823' }}>
       {/* Header Bar - seamlessly aligned with sidebar brand header */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {t('adsTabTitle')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {t('adsTabSubtitle')}
           </p>
         </div>
@@ -504,7 +504,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
               setIsUrlModalOpen(true);
             }}
             className="px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer hover:bg-black/5 whitespace-nowrap"
-            style={{ borderColor: '#BFBFBD', backgroundColor: '#FFFFFF', color: '#262626' }}
+            style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF', color: '#252823' }}
           >
             <LinkIcon className="w-3.5 h-3.5" />
             <span>{t('adsBtnAddUrl')}</span>
@@ -515,8 +515,8 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
               resetUploadForm();
               setIsUploadModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer hover:bg-[#262626]/90 whitespace-nowrap"
-            style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer hover:bg-[#252823]/90 whitespace-nowrap"
+            style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
           >
             <UploadCloud className="w-3.5 h-3.5" />
             <span>{t('adsBtnUploadMedia')}</span>
@@ -528,7 +528,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
       <div className="p-4 sm:p-5 space-y-4">
         <form
           aria-labelledby="ads-playback-title"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BFBFBD] bg-white px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D3BF9C] bg-white px-4 py-3"
           onSubmit={(event) => {
             event.preventDefault();
             if (validIdleSeconds) void savePlaybackSettings({ idle_timeout_seconds: idleSeconds });
@@ -544,7 +544,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                 aria-checked={playbackSettings?.auto_standby_enabled}
                 disabled={settingsBusy}
                 className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                  playbackSettings?.auto_standby_enabled ? 'border-[#262626] bg-[#262626] text-white' : 'border-[#BFBFBD] bg-[#F2EFE9]'
+                  playbackSettings?.auto_standby_enabled ? 'border-[#9E8055] bg-[#9E8055] text-white' : 'border-[#D3BF9C] bg-[#FAF6EB]'
                 }`}
                 onClick={() => void savePlaybackSettings({ auto_standby_enabled: !playbackSettings.auto_standby_enabled })}
               >
@@ -565,12 +565,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
               disabled={settingsBusy}
               value={idleSecondsDraft}
               onChange={(event) => setIdleSecondsDraft(event.target.value)}
-              className="w-20 rounded-lg border border-[#BFBFBD] bg-[#F2EFE9] px-2 py-1.5 text-xs disabled:opacity-50"
+              className="w-20 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] px-2 py-1.5 text-xs disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={settingsBusy || !validIdleSeconds || idleSeconds === playbackSettings?.idle_timeout_seconds}
-              className="rounded-lg bg-[#262626] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-lg bg-[#9E8055] px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
             >
               {t(savingSettings ? 'adsBtnSavingEdit' : 'adsPlaybackSaveDelay')}
             </button>
@@ -579,29 +579,29 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
         {/* Stats counter cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[11px] font-bold" style={{ color: '#8C8C8C' }}>{t('adsCardTotal')}</div>
-            <div className="text-xl font-black mt-1" style={{ color: '#262626' }}>{ads.length}</div>
+          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#D3BF9C' }}>
+            <div className="text-[11px] font-bold" style={{ color: '#4E4A42' }}>{t('adsCardTotal')}</div>
+            <div className="text-xl font-black mt-1" style={{ color: '#252823' }}>{ads.length}</div>
           </div>
 
-          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[11px] font-bold" style={{ color: '#8C8C8C' }}>{t('adsCardActive')}</div>
-            <div className="text-xl font-black mt-1" style={{ color: '#262626' }}>{totalActive}</div>
+          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#D3BF9C' }}>
+            <div className="text-[11px] font-bold" style={{ color: '#4E4A42' }}>{t('adsCardActive')}</div>
+            <div className="text-xl font-black mt-1" style={{ color: '#252823' }}>{totalActive}</div>
           </div>
 
-          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[11px] font-bold" style={{ color: '#8C8C8C' }}>{t('adsCardVideos')}</div>
-            <div className="text-xl font-black mt-1" style={{ color: '#262626' }}>{totalVideos}</div>
+          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#D3BF9C' }}>
+            <div className="text-[11px] font-bold" style={{ color: '#4E4A42' }}>{t('adsCardVideos')}</div>
+            <div className="text-xl font-black mt-1" style={{ color: '#252823' }}>{totalVideos}</div>
           </div>
 
-          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
-            <div className="text-[11px] font-bold" style={{ color: '#8C8C8C' }}>{t('adsCardImages')}</div>
-            <div className="text-xl font-black mt-1" style={{ color: '#262626' }}>{totalImages}</div>
+          <div className="p-3.5 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#D3BF9C' }}>
+            <div className="text-[11px] font-bold" style={{ color: '#4E4A42' }}>{t('adsCardImages')}</div>
+            <div className="text-xl font-black mt-1" style={{ color: '#252823' }}>{totalImages}</div>
           </div>
         </div>
 
         {/* Filter and search toolbar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#BFBFBD' }}>
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 rounded-xl border bg-white shadow-2xs" style={{ borderColor: '#D3BF9C' }}>
           <div className="flex items-center gap-1.5 w-full sm:w-auto">
             {['ALL', 'IMAGE', 'VIDEO'].map((type) => (
               <button
@@ -609,8 +609,8 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                 onClick={() => setFilterType(type)}
                 className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
                 style={{
-                  backgroundColor: filterType === type ? '#262626' : 'transparent',
-                  color: filterType === type ? '#FFFFFF' : '#8C8C8C',
+                  backgroundColor: filterType === type ? '#252823' : 'transparent',
+                  color: filterType === type ? '#FFFFFF' : '#8A8173',
                 }}
               >
                 {type === 'ALL' ? t('adsFilterAll') : type === 'IMAGE' ? t('adsFilterImages') : t('adsFilterVideos')}
@@ -625,14 +625,14 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('adsSearchPlaceholder')}
               className="w-full px-3 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-              style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+              style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
             />
           </div>
         </div>
 
         {/* Content list */}
         {loading ? (
-          <div className="p-16 text-center text-xs" style={{ color: '#8C8C8C' }}>
+          <div className="p-16 text-center text-xs" style={{ color: '#4E4A42' }}>
             <div className="inline-block animate-spin w-6 h-6 border-2 border-black border-t-transparent rounded-full mb-2" />
             <div>{t('adsLoading')}</div>
           </div>
@@ -647,10 +647,10 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
             </button>
           </div>
         ) : filteredAds.length === 0 ? (
-          <div className="p-16 text-center rounded-2xl border bg-white space-y-3" style={{ borderColor: '#BFBFBD' }}>
-            <Tv className="w-10 h-10 mx-auto stroke-1" style={{ color: '#8C8C8C' }} />
-            <div className="text-sm font-bold" style={{ color: '#262626' }}>{t('adsEmptyTitle')}</div>
-            <p className="text-xs max-w-sm mx-auto" style={{ color: '#8C8C8C' }}>
+          <div className="p-16 text-center rounded-2xl border bg-white space-y-3" style={{ borderColor: '#D3BF9C' }}>
+            <Tv className="w-10 h-10 mx-auto stroke-1" style={{ color: '#4E4A42' }} />
+            <div className="text-sm font-bold" style={{ color: '#252823' }}>{t('adsEmptyTitle')}</div>
+            <p className="text-xs max-w-sm mx-auto" style={{ color: '#4E4A42' }}>
               {t('adsEmptySubtitle')}
             </p>
             <button
@@ -659,7 +659,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                 setIsUploadModalOpen(true);
               }}
               className="px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm hover:opacity-90"
-              style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+              style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
             >
               <UploadCloud className="w-4 h-4" />
               <span>{t('adsBtnUploadNow')}</span>
@@ -675,7 +675,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   className={`rounded-2xl border bg-white overflow-hidden shadow-2xs flex flex-col justify-between transition-all hover:shadow-md ${
                     !ad.is_active ? 'opacity-65' : ''
                   }`}
-                  style={{ borderColor: '#BFBFBD' }}
+                  style={{ borderColor: '#D3BF9C' }}
                 >
                   {/* Media Preview Box */}
                   <div className="relative aspect-video bg-neutral-900 overflow-hidden group">
@@ -712,7 +712,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                       <span
                         className="px-2 py-0.5 rounded-md text-[10px] font-extrabold shadow-sm"
                         style={{
-                          backgroundColor: ad.is_active ? '#065F46' : '#525252',
+                          backgroundColor: ad.is_active ? '#065F46' : '#5A544A',
                           color: '#FFFFFF',
                         }}
                       >
@@ -755,12 +755,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   <div className="p-4 space-y-2 flex-1 flex flex-col justify-between">
                     <div className="space-y-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm font-bold line-clamp-1" title={ad.title} style={{ color: '#262626' }}>
+                        <h3 className="text-sm font-bold line-clamp-1" title={ad.title} style={{ color: '#252823' }}>
                           {ad.title}
                         </h3>
                         <span
                           className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0"
-                          style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                          style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                           title={t('adsPriorityLabel')}
                         >
                           P{ad.priority}
@@ -768,22 +768,22 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                       </div>
 
                       {ad.description ? (
-                        <p className="text-xs line-clamp-2" style={{ color: '#8C8C8C' }}>
+                        <p className="text-xs line-clamp-2" style={{ color: '#4E4A42' }}>
                           {ad.description}
                         </p>
                       ) : (
-                        <p className="text-xs italic" style={{ color: '#BFBFBD' }}>
+                        <p className="text-xs italic" style={{ color: '#E2D8C8' }}>
                           {t('adsNoDesc')}
                         </p>
                       )}
                     </div>
 
                     {/* Metadata and Actions footer */}
-                    <div className="pt-3 border-t space-y-2.5" style={{ borderColor: '#E9E5DC' }}>
-                      <div className="flex items-center justify-between text-[11px]" style={{ color: '#8C8C8C' }}>
+                    <div className="pt-3 border-t space-y-2.5" style={{ borderColor: '#E0D0B4' }}>
+                      <div className="flex items-center justify-between text-[11px]" style={{ color: '#4E4A42' }}>
                         <span>
                           {t('adsLocationLabel')}{' '}
-                          <strong style={{ color: '#262626' }}>
+                          <strong style={{ color: '#252823' }}>
                             {ad.display_location === 'ALL'
                               ? t('adsLocAll')
                               : ad.display_location === 'IDLE_STANDBY'
@@ -791,7 +791,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                               : t('adsLocWorkflow')}
                           </strong>
                         </span>
-                        <span className="font-mono text-[10px] uppercase text-stone-400">
+                        <span className="font-mono text-[10px] uppercase text-stone-500">
                           {ad.media_type === 'VIDEO' ? '1080P' : 'IMAGE'}
                         </span>
                       </div>
@@ -815,7 +815,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                           <button
                             onClick={() => handleOpenEdit(ad)}
                             className="p-1.5 rounded-md border hover:bg-black/5 transition-all cursor-pointer"
-                            style={{ borderColor: '#BFBFBD', color: '#262626' }}
+                            style={{ borderColor: '#D3BF9C', color: '#252823' }}
                             title={t('adsEditTooltip')}
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -824,7 +824,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                           <button
                             onClick={() => handleDelete(ad)}
                             className="p-1.5 rounded-md border hover:bg-red-50 hover:border-red-300 hover:text-red-600 transition-all cursor-pointer"
-                            style={{ borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                            style={{ borderColor: '#D3BF9C', color: '#4E4A42' }}
                             title={t('adsDeleteTooltip')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -845,12 +845,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden bg-white max-h-[90vh] flex flex-col"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="p-4 border-b flex items-center justify-between" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
+            <div className="p-4 border-b flex items-center justify-between" style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}>
               <div className="flex items-center gap-2">
-                <UploadCloud className="w-5 h-5" style={{ color: '#262626' }} />
-                <h3 className="text-sm font-black" style={{ color: '#262626' }}>
+                <UploadCloud className="w-5 h-5" style={{ color: '#252823' }} />
+                <h3 className="text-sm font-black" style={{ color: '#252823' }}>
                   {t('adsUploadModalTitle')}
                 </h3>
               </div>
@@ -872,7 +872,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
               <div
                 onClick={() => fileInputRef.current?.click()}
                 className="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all hover:border-black hover:bg-black/2 relative"
-                style={{ borderColor: '#BFBFBD' }}
+                style={{ borderColor: '#D3BF9C' }}
               >
                 <input
                   ref={fileInputRef}
@@ -896,17 +896,17 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                         .replace('{name}', uploadFile?.name || '')
                         .replace('{size}', ((uploadFile?.size || 0) / 1024 / 1024).toFixed(2))}
                     </div>
-                    <div className="text-[10px]" style={{ color: '#8C8C8C' }}>
+                    <div className="text-[10px]" style={{ color: '#4E4A42' }}>
                       {t('adsDropzoneReselect')}
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-2 py-4">
-                    <UploadCloud className="w-10 h-10 mx-auto" style={{ color: '#8C8C8C' }} />
-                    <div className="text-xs font-bold" style={{ color: '#262626' }}>
+                    <UploadCloud className="w-10 h-10 mx-auto" style={{ color: '#4E4A42' }} />
+                    <div className="text-xs font-bold" style={{ color: '#252823' }}>
                       {t('adsDropzonePrompt')}
                     </div>
-                    <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                    <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                       {t('adsDropzoneHint')}
                     </div>
                   </div>
@@ -915,7 +915,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
               {/* Title (Vietnamese) */}
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {language !== 'VI' ? 'Title (Vietnamese / VI)' : 'Tiêu đề (Tiếng Việt / VI)'} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -925,13 +925,13 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder={t('adsPlaceholderTitle')}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 />
               </div>
 
               {/* Description (Vietnamese) */}
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {language !== 'VI' ? 'Description (Vietnamese / VI)' : 'Mô tả chi tiết (Tiếng Việt / VI)'}
                 </label>
                 <textarea
@@ -940,7 +940,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder={t('adsPlaceholderDesc')}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 />
               </div>
 
@@ -963,7 +963,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
               {/* Duration and Priority row */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelDuration')}
                   </label>
                   <input
@@ -973,12 +973,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     value={formDuration}
                     onChange={(e) => setFormDuration(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelPriority')}
                   </label>
                   <input
@@ -988,21 +988,21 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     value={formPriority}
                     onChange={(e) => setFormPriority(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   />
                 </div>
               </div>
 
               {/* Display Location */}
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {t('adsLabelLocation')}
                 </label>
                 <select
                   value={formDisplayLocation}
                   onChange={(e) => setFormDisplayLocation(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 >
                   <option value="ALL">{t('adsOptLocAll')}</option>
                   <option value="IDLE_STANDBY">{t('adsOptLocIdle')}</option>
@@ -1019,13 +1019,13 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   onChange={(e) => setFormIsActive(e.target.checked)}
                   className="w-4 h-4 cursor-pointer accent-black"
                 />
-                <label htmlFor="formIsActive" className="text-xs font-bold cursor-pointer" style={{ color: '#262626' }}>
+                <label htmlFor="formIsActive" className="text-xs font-bold cursor-pointer" style={{ color: '#252823' }}>
                   {t('adsLabelActivateUpload')}
                 </label>
               </div>
 
               {/* Submit Buttons */}
-              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#BFBFBD' }}>
+              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#D3BF9C' }}>
                 <button
                   type="button"
                   disabled={isUploading}
@@ -1034,7 +1034,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     resetUploadForm();
                   }}
                   className="px-4 py-2 rounded-lg border text-xs font-bold cursor-pointer hover:bg-black/5"
-                  style={{ borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                  style={{ borderColor: '#D3BF9C', color: '#4E4A42' }}
                 >
                   {t('adsBtnCancel')}
                 </button>
@@ -1043,7 +1043,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   type="submit"
                   disabled={isUploading || !uploadFile}
                   className="px-5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer shadow-sm hover:opacity-90 disabled:opacity-50"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                 >
                   {isUploading ? (
                     <>
@@ -1068,12 +1068,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden bg-white max-h-[90vh] flex flex-col"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="p-4 border-b flex items-center justify-between" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
+            <div className="p-4 border-b flex items-center justify-between" style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}>
               <div className="flex items-center gap-2">
-                <LinkIcon className="w-5 h-5" style={{ color: '#262626' }} />
-                <h3 className="text-sm font-black" style={{ color: '#262626' }}>
+                <LinkIcon className="w-5 h-5" style={{ color: '#252823' }} />
+                <h3 className="text-sm font-black" style={{ color: '#252823' }}>
                   {t('adsUrlModalTitle')}
                 </h3>
               </div>
@@ -1093,7 +1093,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
             <form onSubmit={handleCreateByUrlSubmit} className="p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1">
               {/* Media URL */}
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {t('adsLabelMediaUrl')} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1111,21 +1111,21 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   }}
                   placeholder={t('adsPlaceholderMediaUrl')}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black font-mono"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 />
               </div>
 
               {/* Media Type Select */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelMediaType')}
                   </label>
                   <select
                     value={formMediaType}
                     onChange={(e) => setFormMediaType(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   >
                     <option value="IMAGE">{t('adsOptTypeImage')}</option>
                     <option value="VIDEO">{t('adsOptTypeVideo')}</option>
@@ -1133,7 +1133,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelDuration')}
                   </label>
                   <input
@@ -1143,14 +1143,14 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     value={formDuration}
                     onChange={(e) => setFormDuration(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   />
                 </div>
               </div>
 
               {/* Title (Vietnamese) */}
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {language !== 'VI' ? 'Title (Vietnamese / VI)' : 'Tiêu đề (Tiếng Việt / VI)'} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1160,13 +1160,13 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder={t('adsPlaceholderTitle')}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 />
               </div>
 
               {/* Description (Vietnamese) */}
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {language !== 'VI' ? 'Description (Vietnamese / VI)' : 'Mô tả chi tiết (Tiếng Việt / VI)'}
                 </label>
                 <textarea
@@ -1175,7 +1175,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder={t('adsPlaceholderDesc')}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 />
               </div>
 
@@ -1198,7 +1198,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
               {/* Priority & Location */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelPriority')}
                   </label>
                   <input
@@ -1208,19 +1208,19 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     value={formPriority}
                     onChange={(e) => setFormPriority(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelLocation')}
                   </label>
                   <select
                     value={formDisplayLocation}
                     onChange={(e) => setFormDisplayLocation(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   >
                     <option value="ALL">{t('adsLocAll')}</option>
                     <option value="IDLE_STANDBY">{t('adsLocIdle')}</option>
@@ -1238,13 +1238,13 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   onChange={(e) => setFormIsActive(e.target.checked)}
                   className="w-4 h-4 cursor-pointer accent-black"
                 />
-                <label htmlFor="formUrlIsActive" className="text-xs font-bold cursor-pointer" style={{ color: '#262626' }}>
+                <label htmlFor="formUrlIsActive" className="text-xs font-bold cursor-pointer" style={{ color: '#252823' }}>
                   {t('adsLabelActivateUrl')}
                 </label>
               </div>
 
               {/* Submit Buttons */}
-              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#BFBFBD' }}>
+              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#D3BF9C' }}>
                 <button
                   type="button"
                   disabled={isUploading}
@@ -1253,7 +1253,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     resetUploadForm();
                   }}
                   className="px-4 py-2 rounded-lg border text-xs font-bold cursor-pointer hover:bg-black/5"
-                  style={{ borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                  style={{ borderColor: '#D3BF9C', color: '#4E4A42' }}
                 >
                   {t('adsBtnCancel')}
                 </button>
@@ -1262,7 +1262,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   type="submit"
                   disabled={isUploading || !formMediaUrl}
                   className="px-5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer shadow-sm hover:opacity-90 disabled:opacity-50"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                 >
                   <Plus className="w-4 h-4" />
                   <span>{t('adsBtnSaveAd')}</span>
@@ -1343,12 +1343,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div
             className="w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden bg-white max-h-[90vh] flex flex-col"
-            style={{ borderColor: '#BFBFBD' }}
+            style={{ borderColor: '#D3BF9C' }}
           >
-            <div className="p-4 border-b flex items-center justify-between" style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}>
+            <div className="p-4 border-b flex items-center justify-between" style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}>
               <div className="flex items-center gap-2">
-                <Sliders className="w-5 h-5" style={{ color: '#262626' }} />
-                <h3 className="text-sm font-black" style={{ color: '#262626' }}>
+                <Sliders className="w-5 h-5" style={{ color: '#252823' }} />
+                <h3 className="text-sm font-black" style={{ color: '#252823' }}>
                   {t('adsEditModalTitle')}
                 </h3>
               </div>
@@ -1362,7 +1362,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
             <form onSubmit={handleSaveEdit} className="p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1">
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {language !== 'VI' ? 'Title (Vietnamese / VI)' : 'Tiêu đề (Tiếng Việt / VI)'} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1371,12 +1371,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   value={editingAd.title}
                   onChange={(e) => setEditingAd({ ...editingAd, title: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {language !== 'VI' ? 'Description (Vietnamese / VI)' : 'Mô tả chi tiết (Tiếng Việt / VI)'}
                 </label>
                 <textarea
@@ -1384,7 +1384,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   value={editingAd.description || ''}
                   onChange={(e) => setEditingAd({ ...editingAd, description: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 />
               </div>
 
@@ -1406,7 +1406,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelDuration')}
                   </label>
                   <input
@@ -1416,12 +1416,12 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     value={editingAd.duration_seconds}
                     onChange={(e) => setEditingAd({ ...editingAd, duration_seconds: Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                  <label className="text-xs font-bold" style={{ color: '#252823' }}>
                     {t('adsLabelPriority')}
                   </label>
                   <input
@@ -1431,20 +1431,20 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                     value={editingAd.priority}
                     onChange={(e) => setEditingAd({ ...editingAd, priority: Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                    style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                    style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold" style={{ color: '#262626' }}>
+                <label className="text-xs font-bold" style={{ color: '#252823' }}>
                   {t('adsLabelLocation')}
                 </label>
                 <select
                   value={editingAd.display_location}
                   onChange={(e) => setEditingAd({ ...editingAd, display_location: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-black"
-                  style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9', color: '#262626' }}
+                  style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB', color: '#252823' }}
                 >
                   <option value="ALL">{t('adsOptLocAll')}</option>
                   <option value="IDLE_STANDBY">{t('adsOptLocIdle')}</option>
@@ -1460,18 +1460,18 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   onChange={(e) => setEditingAd({ ...editingAd, is_active: e.target.checked })}
                   className="w-4 h-4 cursor-pointer accent-black"
                 />
-                <label htmlFor="editIsActive" className="text-xs font-bold cursor-pointer" style={{ color: '#262626' }}>
+                <label htmlFor="editIsActive" className="text-xs font-bold cursor-pointer" style={{ color: '#252823' }}>
                   {t('adsLabelActivateEdit')}
                 </label>
               </div>
 
-              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#BFBFBD' }}>
+              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#D3BF9C' }}>
                 <button
                   type="button"
                   disabled={isSavingEdit}
                   onClick={() => setEditingAd(null)}
                   className="px-4 py-2 rounded-lg border text-xs font-bold cursor-pointer hover:bg-black/5"
-                  style={{ borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                  style={{ borderColor: '#D3BF9C', color: '#4E4A42' }}
                 >
                   {t('adsBtnCancel')}
                 </button>
@@ -1480,7 +1480,7 @@ export const AdminAdvertisementsTab = ({ currentUser, onNotify = () => {} }) => 
                   type="submit"
                   disabled={isSavingEdit}
                   className="px-5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer shadow-sm hover:opacity-90"
-                  style={{ backgroundColor: '#262626', color: '#FFFFFF' }}
+                  style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
                 >
                   {isSavingEdit ? t('adsBtnSavingEdit') : t('adsBtnSaveEdit')}
                 </button>

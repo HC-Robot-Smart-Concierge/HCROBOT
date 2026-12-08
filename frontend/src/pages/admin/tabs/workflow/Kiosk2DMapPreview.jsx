@@ -43,7 +43,7 @@ export const Kiosk2DMapPreview = ({ activeStep, preview = false }) => {
   return (
     <div className="space-y-3 animate-in fade-in duration-300">
       {/* Header HUD */}
-      <div className="flex items-center justify-between pb-1 border-b border-stone-200">
+      <div className="flex items-center justify-between pb-1 border-b border-[#E0D0B4]">
         <h4 className="text-xs font-black text-cyan-800 flex items-center gap-1.5 uppercase tracking-wide">
           <Compass className="w-4 h-4 text-cyan-600 animate-spin" />
           {isMove ? 'Bản Đồ 2D Điều Hướng Tự Hành (SLAM + LiDAR)' : 'Sơ Đồ Bản Đồ Sảnh Tầng 1 (Floor Map)'}
@@ -72,32 +72,32 @@ export const Kiosk2DMapPreview = ({ activeStep, preview = false }) => {
 
       {/* Luminous Telemetry Footer Cards */}
       <div className="grid grid-cols-3 gap-2 text-[11px]">
-        <div className="p-2.5 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center gap-2">
+        <div className="p-2.5 rounded-2xl bg-white border border-[#E0D0B4] shadow-sm flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
             <MapPin className="w-3.5 h-3.5" />
           </div>
           <div className="truncate">
-            <span className="text-[9px] text-stone-400 block uppercase font-bold">Đích đến:</span>
+            <span className="text-[9px] text-stone-500 block uppercase font-bold">Đích đến:</span>
             <span className="font-extrabold text-stone-900 truncate block">{waypointName}</span>
           </div>
         </div>
 
-        <div className="p-2.5 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center gap-2">
+        <div className="p-2.5 rounded-2xl bg-white border border-[#E0D0B4] shadow-sm flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
             <Gauge className="w-3.5 h-3.5" />
           </div>
           <div>
-            <span className="text-[9px] text-stone-400 block uppercase font-bold">Vận tốc Nav2:</span>
+            <span className="text-[9px] text-stone-500 block uppercase font-bold">Vận tốc Nav2:</span>
             <span className="font-mono font-black text-cyan-800">{speed} m/s</span>
           </div>
         </div>
 
-        <div className="p-2.5 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center gap-2">
+        <div className="p-2.5 rounded-2xl bg-white border border-[#E0D0B4] shadow-sm flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-3.5 h-3.5" />
           </div>
           <div>
-            <span className="text-[9px] text-stone-400 block uppercase font-bold">Trạng thái:</span>
+            <span className="text-[9px] text-stone-500 block uppercase font-bold">Trạng thái:</span>
             <span className="font-bold text-emerald-700">{isMove ? 'Đang dẫn đường' : 'Đã định vị'}</span>
           </div>
         </div>

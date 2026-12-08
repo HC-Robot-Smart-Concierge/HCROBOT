@@ -220,15 +220,15 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
     return (
       <article
         key={order.id}
-        className="rounded-xl bg-white px-5 py-4 border border-[#BFBFBD] transition-all"
+        className="rounded-xl bg-white px-5 py-4 border border-[#D3BF9C] transition-all"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="font-mono text-[11px] font-bold text-[#1A1917] bg-[#F4F3F0] px-2 py-0.5 rounded border border-[#E2DFD9]">
+              <span className="font-mono text-[11px] font-bold text-[#252823] bg-[#FAF6EB] px-2 py-0.5 rounded border border-[#E2D3B9]">
                 #{order.id}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700 border border-stone-300">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700 border border-[#D3BF9C]">
                 <ConciergeBell className="w-3 h-3" />
                 <span>{language === 'EN' ? 'Room Service' : 'Phục vụ buồng phòng'}</span>
               </span>
@@ -237,7 +237,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 <span>{st("Room")} {order.room}</span>
               </span>
               {((order.note || '').includes('Gộp thêm') || order.is_merged) && (
-                <span className="rounded bg-stone-100 text-stone-700 border border-stone-300 px-2 py-0.5 text-[10px] font-bold">{st("Combined order")}</span>
+                <span className="rounded bg-stone-100 text-stone-700 border border-[#D3BF9C] px-2 py-0.5 text-[10px] font-bold">{st("Combined order")}</span>
               )}
             </div>
 
@@ -247,7 +247,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                   {displayItems.map(([name, q], idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1.5 bg-[#FAF9F6] text-[#2B2927] border border-[#E2DFD9] px-2.5 py-1 rounded-lg text-[12px] font-bold"
+                      className="inline-flex items-center gap-1.5 bg-[#FCFAF4] text-[#252823] border border-[#E2D3B9] px-2.5 py-1 rounded-lg text-[12px] font-bold"
                     >
                       <span className="font-mono text-[11px] font-bold text-amber-800 bg-amber-100/80 px-1.5 py-0.2 rounded">
                         {q}x
@@ -259,13 +259,13 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 <span className="text-[11px] font-mono font-bold text-[#555]">x{totalQty}</span>
               </div>
             ) : (
-              <h4 className="text-[14px] font-bold text-[#2B2927] break-words">
+              <h4 className="text-[14px] font-bold text-[#252823] break-words">
                 {order.name || st("Room Service request")}
               </h4>
             )}
 
             <div className="mt-2 text-[12px] text-[#666] flex flex-wrap items-center gap-2 break-words">
-              <span className="inline-flex items-center gap-1 font-medium text-[#3F3B38]">
+              <span className="inline-flex items-center gap-1 font-medium text-[#3A3D36]">
                 <User className="w-3.5 h-3.5 text-[#777]" />
                 <span>{order.guest_name || order.guestName || st("Hotel guest")}</span>
               </span>
@@ -280,7 +280,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 <a
                   href={`tel:${order.guest_phone || order.guestPhone}`}
                   onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 bg-stone-100 text-stone-700 hover:bg-stone-100 border border-stone-300 px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 bg-stone-100 text-stone-700 hover:bg-stone-100 border border-[#D3BF9C] px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer"
                   title={st("Call the guest to confirm the order")}
                 >
                   <Phone className="w-3 h-3 text-stone-700" />
@@ -292,7 +292,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
               </span>
             </div>
 
-            <p className="mt-2 text-[12px] leading-relaxed text-[#444] bg-[#FAF9F6] p-2.5 rounded-lg border border-[#EFECE6] break-words">
+            <p className="mt-2 text-[12px] leading-relaxed text-[#444] bg-[#FCFAF4] p-2.5 rounded-lg border border-[#E8DCC6] break-words">
               {order.notes || st("No special notes")}
             </p>
           </div>
@@ -314,7 +314,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
           </span>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-[#E9E5DC] flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-4 pt-3 border-t border-[#E2D3B9] flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] text-[#777] flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -332,14 +332,14 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => handleOpenRejectModal(order)}
-                  className="rounded-lg border border-[#DDD] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#555] hover:bg-[#F7F5F2] cursor-pointer"
+                  className="rounded-lg border border-[#DDD] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#555] hover:bg-[#FAF6EB] cursor-pointer"
                 >
                   {t('reject') || st("Decline") || "Từ chối"}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleAcceptServiceRequest(order)}
-                  className="rounded-lg bg-[#262626] hover:bg-[#404040] px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                  className="rounded-lg bg-[#9E8055] hover:bg-[#86693F] px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer"
                 >
                   {st("Accept request") || "Tiếp nhận"}
                 </button>
@@ -350,7 +350,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
               <button
                 type="button"
                 onClick={() => handleCompleteOrder(order)}
-                className="rounded-lg bg-stone-800 hover:bg-stone-800 px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer inline-flex items-center gap-1.5"
+                className="rounded-lg bg-[#9E8055] hover:bg-[#86693F] px-4 py-1.5 text-[11px] font-bold text-white cursor-pointer inline-flex items-center gap-1.5"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{st("Complete") || "Hoàn thành"}</span>
@@ -358,7 +358,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
             )}
 
             {isCompleted && (
-              <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-stone-300 inline-flex items-center gap-1">
+              <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-3 py-1 rounded border border-[#D3BF9C] inline-flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{st("Completed") || "Đã hoàn tất"}</span>
               </span>
@@ -395,9 +395,9 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
         />
 
         <aside className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <section className="rounded-xl bg-white p-4 border border-[#BFBFBD]">
+          <section className="rounded-xl bg-white p-4 border border-[#D3BF9C]">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#403D39] flex items-center gap-1.5">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#3A3D36] flex items-center gap-1.5">
                 <span>{language === 'EN' ? 'Delivery Robot Units' : 'Đội Robot Giao Phòng'}</span>
               </h3>
               <span className="text-[10px] text-[#777] font-semibold">
@@ -418,7 +418,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 return (
                   <div
                     key={unit.id || unit.name}
-                    className="flex items-center justify-between text-[11px] py-1.5 border-b border-[#E1DEDA] last:border-0"
+                    className="flex items-center justify-between text-[11px] py-1.5 border-b border-[#E0D0B4] last:border-0"
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-[#333] break-words">{unit.name}</p>
@@ -436,12 +436,12 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
             </div>
           </section>
 
-          <section className="rounded-xl bg-white p-4 border border-[#BFBFBD] space-y-3">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#403D39]">
+          <section className="rounded-xl bg-white p-4 border border-[#D3BF9C] space-y-3">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#3A3D36]">
               {language === 'EN' ? 'Room Service Workflow' : 'Quy Chuẩn Phục Vụ Buồng Phòng'}
             </h3>
             <div className="space-y-2.5 text-[11px] text-[#555]">
-              <div className="p-2.5 rounded-lg bg-stone-100/60 border border-stone-300">
+              <div className="p-2.5 rounded-lg bg-stone-100/60 border border-[#D3BF9C]">
                 <p className="font-bold text-stone-700">
                   {language === 'EN' ? '1. Accept Room Request' : '1. Tiếp nhận yêu cầu phòng'}
                 </p>
@@ -451,7 +451,7 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
                     : 'Nhận yêu cầu khăn, gối, dọn phòng từ Kiosk -> Chuẩn bị vật dụng đúng tiêu chuẩn.'}
                 </p>
               </div>
-              <div className="p-2.5 rounded-lg bg-stone-100/60 border border-stone-300">
+              <div className="p-2.5 rounded-lg bg-stone-100/60 border border-[#D3BF9C]">
                 <p className="font-bold text-stone-700">
                   {language === 'EN' ? '2. Deliver & Complete' : '2. Giao phòng & Hoàn tất'}
                 </p>

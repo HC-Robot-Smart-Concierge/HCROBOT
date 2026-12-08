@@ -19,7 +19,7 @@ export function SimulatorGuestJourney({ workflowName, scene, playback, index, to
   const qrUrl = showScreen && scene.destination ? getMobileGuestMapUrl(scene.destination) : null;
 
   return (
-    <section className="absolute bottom-5 left-1/2 z-30 max-h-[91%] w-[min(490px,94%)] -translate-x-1/2 overflow-auto rounded-xl border border-stone-300 bg-white p-4 text-stone-900 shadow-xl">
+    <section className="absolute bottom-5 left-1/2 z-30 max-h-[91%] w-[min(490px,94%)] -translate-x-1/2 overflow-auto rounded-xl border border-[#D3BF9C] bg-white p-4 text-stone-900 shadow-xl">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-stone-500">{t('Mô phỏng tương tác với khách', 'Guest interaction simulation')}</p>
@@ -30,7 +30,7 @@ export function SimulatorGuestJourney({ workflowName, scene, playback, index, to
       <div className="mt-3 space-y-2" role="log" aria-label={t('Hội thoại', 'Conversation')}>
         {visibleLines.map((line, offset) => (
           <div key={momentIndex - visibleLines.length + 1 + offset}
-            className={`rounded-lg border border-stone-200 p-2.5 ${line.actor === 'guest' ? 'ml-5 bg-[#F4F1EB]' : 'mr-5 bg-stone-50'}`}>
+            className={`rounded-lg border border-[#E0D0B4] p-2.5 ${line.actor === 'guest' ? 'ml-5 bg-[#F7F3EA]' : 'mr-5 bg-stone-50'}`}>
             <p className="text-xs font-semibold">{actors[line.actor]}</p>
             <p className="mt-1 whitespace-pre-wrap break-words text-sm">{line.text}</p>
             {(line.pin || line.room) && (
@@ -46,7 +46,7 @@ export function SimulatorGuestJourney({ workflowName, scene, playback, index, to
         </p>
       )}
       {showScreen && scene.directory && (
-        <dl className="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-200 px-3">
+        <dl className="mt-3 divide-y divide-[#E0D0B4] rounded-lg border border-[#E0D0B4] px-3">
           {taxiPartners.map((partner) => (
             <div key={partner.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
               <dt>{en ? partner.nameEn : partner.name}</dt>
@@ -65,12 +65,12 @@ export function SimulatorGuestJourney({ workflowName, scene, playback, index, to
         <div className="mt-3 flex flex-wrap gap-2">
           {choices.map((option) => (
             <button key={option.id} type="button" disabled={paused} onClick={() => onChoose(option.id)}
-              className="rounded-md border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:bg-stone-100 disabled:opacity-50">
+              className="rounded-md border border-[#D3BF9C] px-3 py-1.5 text-xs font-semibold hover:bg-stone-100 disabled:opacity-50">
               {option.label}
             </button>
           ))}
           <button type="button" disabled={paused} onClick={onCancel}
-            className="rounded-md border border-stone-300 px-3 py-1.5 text-xs disabled:opacity-50">{t('Hủy', 'Cancel')}</button>
+            className="rounded-md border border-[#D3BF9C] px-3 py-1.5 text-xs disabled:opacity-50">{t('Hủy', 'Cancel')}</button>
         </div>
       )}
     </section>

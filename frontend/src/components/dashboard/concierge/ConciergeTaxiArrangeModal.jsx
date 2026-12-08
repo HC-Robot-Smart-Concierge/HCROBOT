@@ -89,10 +89,10 @@ export const ConciergeTaxiArrangeModal = ({ trip, onClose, onSubmit, isSubmittin
         </header>
 
         {/* Tóm tắt yêu cầu của khách để nhân viên xem khi gọi xe */}
-        <div className="rounded-lg border border-[#E2DFD9] bg-[#FAF9F6] p-3 text-xs text-[#555] space-y-1.5 mb-4">
+        <div className="rounded-lg border border-[#E2D3B9] bg-[#FCFAF4] p-3 text-xs text-[#555] space-y-1.5 mb-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono font-bold text-[#1A1917]">{trip.ticket_code || trip.id}</span>
-            <span className="font-semibold text-[#262626]">{trip.guest_name}</span>
+            <span className="font-mono font-bold text-[#252823]">{trip.ticket_code || trip.id}</span>
+            <span className="font-semibold text-[#252823]">{trip.guest_name}</span>
             {trip.room_number && <span>({t('Phòng', 'Room')} {trip.room_number})</span>}
           </div>
           <div className="flex flex-wrap gap-3">

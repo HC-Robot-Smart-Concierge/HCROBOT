@@ -140,7 +140,7 @@ const FloatingCinemaSubtitle = ({ fullText, isSpeaking, onClose, isEn = false })
           title={isSpeaking ? (isEn ? 'Speaking' : 'Đang phát qua loa') : (isEn ? 'Finished speaking' : 'Đã phát xong')}
         />
         {sentences.length > 1 && (
-          <span className="text-[10px] font-mono text-stone-400">
+          <span className="text-[10px] font-mono text-stone-500">
             {currentIndex + 1}/{sentences.length}
           </span>
         )}
@@ -165,7 +165,7 @@ const FloatingCinemaSubtitle = ({ fullText, isSpeaking, onClose, isEn = false })
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-3.5 w-5 h-5 rounded-full hover:bg-stone-800/80 text-stone-400 hover:text-stone-200 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+          className="absolute right-3.5 w-5 h-5 rounded-full hover:bg-stone-800/80 text-stone-500 hover:text-stone-200 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
           title={isEn ? 'Hide subtitle' : 'Ẩn phụ đề'}
           aria-label={isEn ? 'Hide subtitle' : 'Ẩn phụ đề'}
         >
@@ -4663,7 +4663,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
       {isRecommendationStep && (
         <section className="absolute inset-0 z-[55] grid place-items-center overflow-y-auto bg-amber-50 p-4" aria-label="Gợi ý dịch vụ">
-          <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-4 text-stone-900 shadow-lg">
+          <div className="w-full max-w-md rounded-2xl border border-[#E0D0B4] bg-white p-4 text-stone-900 shadow-lg">
             <h2 className="text-lg font-bold">{language === 'English' ? 'Suggested services' : 'Gợi ý dịch vụ'}</h2>
             <ul className="my-3 space-y-2">
               {!nodeSuggestions.length && <li className="text-sm text-stone-600">{language === 'English' ? 'Explore hotel amenities at the front desk.' : 'Quý khách có thể hỏi lễ tân về các tiện ích khách sạn.'}</li>}
@@ -4710,7 +4710,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             <button
               type="button"
               onClick={() => setActiveFacilityAd(null)}
-              className="absolute -top-3 -right-3 rounded-full bg-stone-900 border border-stone-600 p-2 text-white shadow-xl hover:bg-black cursor-pointer"
+              className="absolute -top-3 -right-3 rounded-full bg-[#9E8055] border border-stone-600 p-2 text-white shadow-xl hover:bg-[#86693F] cursor-pointer"
               aria-label="Close facility popup"
             >
               <X className="w-5 h-5" />
@@ -4970,7 +4970,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           className="absolute top-5 left-6 z-40 flex items-center gap-2.5 cursor-default select-none"
           title=""
         >
-          <strong className="text-xs font-black tracking-widest text-stone-400/90 uppercase">HCROBOT</strong>
+          <strong className="text-xs font-black tracking-widest text-stone-500/90 uppercase">HCROBOT</strong>
           <span className="w-1.5 h-1.5 rounded-full bg-stone-600" />
           <span className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Aurora Grand Hotel</span>
         </div>
@@ -5006,7 +5006,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 setShowLangMenu((prev) => !prev);
                 setShowQuickMenu(false);
               }}
-              className="w-9 h-9 rounded-full bg-stone-900/85 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-700/80 flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all active:scale-95"
+              className="w-9 h-9 rounded-full bg-stone-900/85 hover:bg-[#9E8055] text-stone-300 hover:text-white border border-stone-700/80 flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all active:scale-95"
               title={language === 'English' ? 'Switch Language' : 'Chọn ngôn ngữ'}
               aria-label={language === 'English' ? 'Switch Language' : 'Chọn ngôn ngữ'}
             >
@@ -5018,7 +5018,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 onClick={(e) => e.stopPropagation()}
                 className="absolute top-11 right-0 w-44 rounded-2xl bg-stone-900/95 border border-stone-700/80 shadow-2xl p-1.5 backdrop-blur-xl z-50 text-left animate-in fade-in zoom-in-95 space-y-1"
               >
-                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400 px-2.5 py-1 border-b border-stone-800 flex items-center justify-between">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500 px-2.5 py-1 border-b border-stone-800 flex items-center justify-between">
                   <span>{language === 'English' ? 'Language' : 'Ngôn ngữ'}</span>
                 </div>
 
@@ -5072,7 +5072,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 setShowQuickMenu((prev) => !prev);
                 setShowLangMenu(false);
               }}
-              className="w-9 h-9 rounded-full bg-stone-900/85 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-700/80 flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all active:scale-95"
+              className="w-9 h-9 rounded-full bg-stone-900/85 hover:bg-[#9E8055] text-stone-300 hover:text-white border border-stone-700/80 flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all active:scale-95"
               title={language === 'English' ? 'Services & Utilities Menu' : 'Menu Dịch vụ và Tiện ích'}
               aria-label={language === 'English' ? 'Services menu' : 'Menu dịch vụ'}
             >
@@ -5084,7 +5084,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 onClick={(e) => e.stopPropagation()}
                 className="absolute top-11 right-0 w-80 rounded-2xl bg-stone-900/95 border border-stone-700/80 shadow-2xl p-2.5 space-y-1.5 backdrop-blur-xl z-50 text-left animate-in fade-in zoom-in-95"
               >
-                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400 px-3 py-1 border-b border-stone-800 flex items-center justify-between">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500 px-3 py-1 border-b border-stone-800 flex items-center justify-between">
                   <span>{language === 'English' ? 'Services Menu' : 'Menu Dịch vụ'}</span>
                   <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
                 </div>
@@ -5106,14 +5106,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Building className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Hotel Facilities & Amenities' : 'Cơ sở vật chất & Tiện ích'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'Infinity Pool, Spa, Gym, Sky Bar, Parking' : 'Hồ bơi vô cực, Spa, phòng tập, quầy bar, bãi xe'}
                     </p>
                   </div>
@@ -5138,14 +5138,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Utensils className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'In-Room Dining Menu' : 'Thực đơn món ăn'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'Order dishes & drinks to your room' : 'Danh mục món ăn & đặt ẩm thực tại phòng'}
                     </p>
                   </div>
@@ -5170,14 +5170,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <ConciergeBell className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'In-Room Services & Amenities' : 'Dịch vụ buồng phòng'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'Towels, bedding, in-room massage & laundry' : 'Khăn tắm, gối chăn, massage tại phòng & giặt ủi'}
                     </p>
                   </div>
@@ -5201,14 +5201,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Luggage className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Luggage & Bell Services' : 'Hỗ trợ hành lý'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'Bring, store & retrieve bags, room moves' : 'Mang, gửi giữ hành lý & chuyển đồ sang phòng mới'}
                     </p>
                   </div>
@@ -5231,14 +5231,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Wrench className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Repairs & Maintenance' : 'Báo hỏng & Sửa chữa'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'AC, plumbing, electrical, door locks & status' : 'Điều hòa, điện nước, khóa phòng & tra cứu tiến độ'}
                     </p>
                   </div>
@@ -5256,14 +5256,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Clock className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Housekeeping & Service Status' : 'Tiến độ dọn phòng & dịch vụ'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'Check room cleaning, towels & massage status' : 'Tra cứu tiến độ dọn phòng, thêm khăn & massage'}
                     </p>
                   </div>
@@ -5281,14 +5281,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Wrench className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Technical Repair Status' : 'Tiến độ sửa chữa kỹ thuật'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'Check room equipment repair status' : 'Tra cứu trạng thái xử lý sự cố thiết bị phòng'}
                     </p>
                   </div>
@@ -5304,14 +5304,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Car className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Book Taxi & Lobby Ride' : 'Đặt xe & Gọi taxi'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? '4 - 7 seater cars or airport transfer in 3-5 min' : 'Gọi xe 4 - 7 chỗ hoặc đưa đón sân bay trong 3-5 phút'}
                     </p>
                   </div>
@@ -5327,14 +5327,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <Film className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Promotions & Highlights' : 'Ưu đãi & Quảng bá'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'View hotel offers & promotional clips' : 'Xem thông tin ưu đãi & dịch vụ nổi bật'}
                     </p>
                   </div>
@@ -5366,14 +5366,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   }}
                   className="w-full p-2.5 rounded-xl text-left hover:bg-stone-800/90 transition-all cursor-pointer flex items-center gap-3 group active:scale-[0.99]"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-stone-700 group-hover:text-stone-100 group-hover:scale-105 transition-all">
+                  <div className="w-8 h-8 rounded-lg bg-[#9E8055] border border-stone-700/80 text-stone-300 flex items-center justify-center shrink-0 group-hover:bg-[#86693F] group-hover:text-stone-100 group-hover:scale-105 transition-all">
                     <PhoneCall className="w-4 h-4 text-stone-300 group-hover:text-stone-100" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold text-stone-200 group-hover:text-white transition-colors">
                       {language === 'English' ? 'Call Front Desk Directly' : 'Gọi lễ tân trực tiếp'}
                     </p>
-                    <p className="text-[10px] text-stone-400 group-hover:text-stone-300 transition-colors">
+                    <p className="text-[10px] text-stone-500 group-hover:text-stone-300 transition-colors">
                       {language === 'English' ? 'Instant live video call assistance' : 'Kết nối cuộc gọi trực tuyến hỗ trợ tức thì'}
                     </p>
                   </div>
@@ -5407,7 +5407,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 e.stopPropagation();
                 nextStep();
               }}
-              className="px-2.5 py-1 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-200 text-[10px] font-bold cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-stone-200 text-[10px] font-bold cursor-pointer transition-colors"
             >
               {language === 'English' ? 'Next' : 'Tiếp'}
             </button>}
@@ -5417,7 +5417,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 e.stopPropagation();
                 stopWorkflow();
               }}
-              className="px-2.5 py-1 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-stone-200 text-[10px] font-bold cursor-pointer transition-colors"
+              className="px-2.5 py-1 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-stone-400 hover:text-stone-200 text-[10px] font-bold cursor-pointer transition-colors"
             >
               {language === 'English' ? 'Stop' : 'Dừng'}
             </button>
@@ -5429,7 +5429,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
           {/* Render Workflow Kiosk Interface trực tiếp tại trung tâm màn hình robot (loại trừ wf-06-idle-promo) */}
           {requestPhase ? null : showWorkflowStep && isWorkflowRunning && activeWorkflow?.id !== 'wf-06-idle-promo' && ((activeStep?.type === 'SHOW' && !showGuestAdPlaylist) || activeStep?.type === 'MOVE' || activeStep?.type === 'LISTEN' || (activeStep?.type === 'COMMUNICATE' && !isWorkflowGuestTalking) || activeStep?.type === 'CREATE_REQUEST' || activeStep?.type === 'CHOICE') ? (
-            <div className="w-[700px] max-h-[610px] bg-white/98 backdrop-blur-2xl border-2 border-stone-200/90 rounded-3xl shadow-2xl p-4 sm:p-5 flex flex-col overflow-hidden animate-fadeIn">
+            <div className="w-[700px] max-h-[610px] bg-white/98 backdrop-blur-2xl border-2 border-[#E0D0B4]/90 rounded-3xl shadow-2xl p-4 sm:p-5 flex flex-col overflow-hidden animate-fadeIn">
               <KioskDisplayPreview
                 activeStep={activeStep}
                 stepRun={stepRun}
@@ -5477,13 +5477,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                         <span className="text-xs font-bold text-stone-700 tracking-wider uppercase">
                           {isEnMap ? 'Wayfinding Route' : 'Lộ trình di chuyển'}
                         </span>
-                        <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] uppercase">
+                        <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[#F7F3EA] text-stone-700 border border-[#E0D0B4] uppercase">
                           {localizedNavDest?.floorLevel || (isEnMap ? 'FLOOR 5' : 'TẦNG 5')}
                         </span>
                       </div>
 
                       {/* AI Text Response */}
-                      <div className="p-4 bg-white/95 rounded-2xl border border-[#E3DFD5] shadow-sm text-sm font-medium text-stone-800 leading-relaxed max-h-[140px] overflow-y-auto custom-scrollbar">
+                      <div className="p-4 bg-white/95 rounded-2xl border border-[#E0D0B4] shadow-sm text-sm font-medium text-stone-800 leading-relaxed max-h-[140px] overflow-y-auto custom-scrollbar">
                         {aiResponseText ||
                           (isEnMap
                             ? `Route to ${localizedNavDest?.name || 'your destination'}. Please follow the map on the left.`
@@ -5496,11 +5496,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                       <div
                         onClick={() => setNavigationStep(1)}
                         className={`p-3.5 rounded-xl border flex items-center gap-3 transition-all duration-300 shadow-sm cursor-pointer ${navigationStep === 1
-                          ? 'bg-[#FAF8F5] border-[#1A1917] ring-1 ring-[#1A1917]/15 text-stone-950 font-bold'
-                          : 'bg-white border-[#E3DFD5] text-stone-700 hover:border-stone-400'
+                          ? 'bg-[#FCFAF4] border-[#9E8055] ring-1 ring-[#252823]/15 text-stone-950 font-bold'
+                          : 'bg-white border-[#E0D0B4] text-stone-700 hover:border-stone-400'
                           }`}
                       >
-                        <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${navigationStep === 1 ? 'bg-[#1A1917] text-white' : 'bg-stone-200 text-stone-700'
+                        <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${navigationStep === 1 ? 'bg-[#9E8055] text-white' : 'bg-stone-200 text-stone-700'
                           }`}>1</div>
                         <span className="text-xs font-semibold">
                           {localizedNavDest?.step1Text || (isEnMap ? 'Walk straight to Elevator A in the lobby' : 'Đi thẳng tới Thang máy A ở sảnh')}
@@ -5512,11 +5512,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                           <div
                             onClick={() => setNavigationStep(2)}
                             className={`p-3.5 rounded-xl border flex items-center gap-3 transition-all duration-300 shadow-sm cursor-pointer ${navigationStep === 2
-                              ? 'bg-[#FAF8F5] border-[#1A1917] ring-1 ring-[#1A1917]/15 text-stone-950 font-bold'
-                              : 'bg-white border-[#E3DFD5] text-stone-700 hover:border-stone-400'
+                              ? 'bg-[#FCFAF4] border-[#9E8055] ring-1 ring-[#252823]/15 text-stone-950 font-bold'
+                              : 'bg-white border-[#E0D0B4] text-stone-700 hover:border-stone-400'
                               }`}
                           >
-                            <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${navigationStep === 2 ? 'bg-[#1A1917] text-white' : 'bg-stone-200 text-stone-700'
+                            <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${navigationStep === 2 ? 'bg-[#9E8055] text-white' : 'bg-stone-200 text-stone-700'
                               }`}>2</div>
                             <span className="text-xs font-semibold">
                               {localizedNavDest?.step2Text ||
@@ -5525,7 +5525,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                                   : `Ra khỏi thang máy, rẽ theo biển báo tới ${localizedNavDest?.name}`)}
                             </span>
                           </div>
-                          <div className="p-3.5 bg-[#EFECE4] rounded-xl border border-[#E3DFD5] flex items-center gap-3 shadow-sm">
+                          <div className="p-3.5 bg-[#F7F3EA] rounded-xl border border-[#E0D0B4] flex items-center gap-3 shadow-sm">
                             <div className="w-7 h-7 rounded-full bg-stone-800 text-white flex items-center justify-center font-bold text-xs shrink-0">3</div>
                             <span className="text-xs font-bold text-stone-900">
                               {isEnMap ? 'Arrive at:' : 'Đến nơi:'} {localizedNavDest?.name} ({localizedNavDest?.floorLevel})
@@ -5533,7 +5533,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                           </div>
                         </>
                       ) : (
-                        <div className="p-3.5 bg-[#EFECE4] rounded-xl border border-[#E3DFD5] flex items-center gap-3 shadow-sm">
+                        <div className="p-3.5 bg-[#F7F3EA] rounded-xl border border-[#E0D0B4] flex items-center gap-3 shadow-sm">
                           <div className="w-7 h-7 rounded-full bg-stone-800 text-white flex items-center justify-center font-bold text-xs shrink-0">2</div>
                           <span className="text-xs font-bold text-stone-900">
                             {isEnMap
@@ -5548,11 +5548,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     <div
                       onClick={() => setIsAutoQrModalOpen(true)}
                       className={`w-full p-3 bg-white hover:bg-stone-50 rounded-2xl border transition-all duration-300 flex items-center gap-3.5 shadow-sm cursor-pointer ${isAutoQrModalOpen
-                        ? 'border-[#1A1917] ring-1 ring-[#1A1917]/15'
-                        : 'border-[#E3DFD5] hover:border-stone-400'
+                        ? 'border-[#9E8055] ring-1 ring-[#252823]/15'
+                        : 'border-[#E0D0B4] hover:border-stone-400'
                         }`}
                     >
-                      <div className="p-1.5 bg-white rounded-xl shrink-0 shadow-xs flex items-center justify-center border border-[#E3DFD5]">
+                      <div className="p-1.5 bg-white rounded-xl shrink-0 shadow-xs flex items-center justify-center border border-[#E0D0B4]">
                         <QRCodeSVG
                           value={qrMapUrl}
                           size={82}
@@ -5566,7 +5566,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                             {isEnMap ? 'Scan QR to save route' : 'Quét mã QR lưu chỉ dẫn'}
                           </span>
                           {qrCountdown !== null && qrCountdown >= 0 && (
-                            <span className="text-[10px] font-mono font-semibold text-stone-700 bg-[#EFECE4] px-2 py-0.5 rounded border border-[#E3DFD5]">
+                            <span className="text-[10px] font-mono font-semibold text-stone-700 bg-[#F7F3EA] px-2 py-0.5 rounded border border-[#E0D0B4]">
                               {qrCountdown}s
                             </span>
                           )}
@@ -5589,7 +5589,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                           setNavigationDestinationKey(null);
                           handleStartTalk();
                         }}
-                        className="w-full py-4 bg-[#1A1917] text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-stone-800 active:scale-[0.99] transition-all cursor-pointer shadow-lg"
+                        className="w-full py-4 bg-[#9E8055] text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-[#86693F] active:scale-[0.99] transition-all cursor-pointer shadow-lg"
                       >
                         <span>{isEnMap ? 'GOT IT · CLOSE MAP' : 'TÔI ĐÃ NHỚ ĐƯỜNG · ĐÓNG BẢN ĐỒ'}</span>
                       </button>
@@ -5681,7 +5681,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                       e.stopPropagation();
                       handleStartTalk();
                     }}
-                    className="px-5 py-2.5 bg-stone-900/85 hover:bg-stone-800 backdrop-blur-xl border border-stone-700/80 hover:border-stone-500 rounded-full shadow-2xl flex items-center gap-3.5 cursor-pointer transition-all active:scale-95 group text-stone-300 hover:text-stone-100"
+                    className="px-5 py-2.5 bg-stone-900/85 hover:bg-[#9E8055] backdrop-blur-xl border border-stone-700/80 hover:border-stone-500 rounded-full shadow-2xl flex items-center gap-3.5 cursor-pointer transition-all active:scale-95 group text-stone-300 hover:text-stone-100"
                     title={language === 'English' ? 'Touch or speak to begin' : 'Chạm hoặc nói chuyện để bắt đầu'}
                     aria-label={language === 'English' ? 'Start conversation' : 'Bắt đầu giao tiếp'}
                   >
@@ -5697,8 +5697,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     </div>
 
                     {/* Biểu tượng ngôn ngữ hiện tại */}
-                    <div className="flex items-center gap-1 text-[10px] text-stone-400 bg-stone-800/90 px-2 py-0.5 rounded-full border border-stone-700/60 font-mono">
-                      <Globe className="w-3 h-3 text-stone-400" />
+                    <div className="flex items-center gap-1 text-[10px] text-stone-500 bg-stone-800/90 px-2 py-0.5 rounded-full border border-stone-700/60 font-mono">
+                      <Globe className="w-3 h-3 text-stone-500" />
                       <span>{language === 'English' ? 'EN' : 'VI'}</span>
                     </div>
                   </div>
@@ -5713,7 +5713,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                       <span className="italic text-stone-100">"{lastUserPrompt}"</span>
                     </div>
                   ) : null}
-                  <div className="text-xs font-semibold text-stone-400 tracking-wide flex items-center gap-2">
+                  <div className="text-xs font-semibold text-stone-500 tracking-wide flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-stone-400 animate-ping" />
                     <span>{language === 'English' ? 'Rora is thinking...' : 'Rora đang suy nghĩ...'}</span>
                   </div>
@@ -5783,16 +5783,16 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       {/* Modal Bảo Mật Nhập Mật Khẩu Đăng Xuất Robot (Phong cách Trang Chủ - Màu xám / Kem, Không Icon / Emoji) */}
       {showLogoutModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white border border-[#E3DFD5] text-[#1A1917] rounded-3xl p-7 max-w-md w-full shadow-2xl space-y-5 relative">
+          <div className="bg-white border border-[#E0D0B4] text-[#252823] rounded-3xl p-7 max-w-md w-full shadow-2xl space-y-5 relative">
             <button
               onClick={() => setShowLogoutModal(false)}
-              className="absolute top-4 right-4 text-xs font-bold text-stone-400 hover:text-stone-700 transition-colors cursor-pointer px-2 py-1"
+              className="absolute top-4 right-4 text-xs font-bold text-stone-500 hover:text-stone-700 transition-colors cursor-pointer px-2 py-1"
             >
               Đóng
             </button>
 
-            <div className="space-y-1 border-b border-[#E3DFD5] pb-4">
-              <h3 className="text-base font-black text-[#1A1917] tracking-tight">Mật Khẩu Đăng Xuất Robot</h3>
+            <div className="space-y-1 border-b border-[#E0D0B4] pb-4">
+              <h3 className="text-base font-black text-[#252823] tracking-tight">Mật Khẩu Đăng Xuất Robot</h3>
               <p className="text-xs text-stone-500 font-medium">Ngăn người dùng tự ý thoát khỏi màn hình</p>
             </div>
 
@@ -5814,7 +5814,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                   onChange={(e) => setLogoutPassword(e.target.value)}
                   autoFocus
                   required
-                  className="w-full px-4 py-2.5 rounded-2xl bg-[#FAF8F5] border border-[#E0DCD3] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
+                  className="w-full px-4 py-2.5 rounded-2xl bg-[#FCFAF4] border border-[#E0D0B4] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
                 />
               </div>
 
@@ -5822,13 +5822,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 <button
                   type="button"
                   onClick={() => setShowLogoutModal(false)}
-                  className="flex-1 py-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#E5E1D8] text-stone-700 border border-[#E0DCD3] font-bold text-xs transition-colors cursor-pointer"
+                  className="flex-1 py-3 rounded-2xl bg-[#FCFAF4] hover:bg-[#F2ECE1] text-stone-700 border border-[#E0D0B4] font-bold text-xs transition-colors cursor-pointer"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-2xl bg-[#E5E1D8] hover:bg-[#DCD7CB] text-stone-900 border border-[#CFCABF] font-bold text-xs transition-all shadow-sm cursor-pointer"
+                  className="flex-1 py-3 rounded-2xl bg-[#F2ECE1] hover:bg-[#E5DCCD] text-stone-900 border border-[#C4AB82] font-bold text-xs transition-all shadow-sm cursor-pointer"
                 >
                   Xác Nhận Đăng Xuất
                 </button>

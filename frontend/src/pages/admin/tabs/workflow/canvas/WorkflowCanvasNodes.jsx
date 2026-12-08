@@ -69,7 +69,7 @@ function StartNode({ data, selected }) {
 function EndNode() {
   const rc = useRobotControlText();
   return <div className="flex items-center gap-1.5 rounded-full bg-white border-2 border-stone-800 text-stone-800 px-4 py-2 text-xs font-bold shadow">
-    <Handle type="target" position={Position.Left} style={handleStyle('#57534e')} />
+    <Handle type="target" position={Position.Left} style={handleStyle('#5A544A')} />
     <Flag className="w-3.5 h-3.5" />{rc('End')}
   </div>;
 }
@@ -111,7 +111,7 @@ function StepNode({ data, selected }) {
     className={`relative rounded-xl bg-white shadow-sm text-xs w-[210px] ${selected ? 'ring-2 ring-stone-300' : ''}`}
     style={{ border: `2px solid ${border}`, minHeight: height }}
   >
-    <Handle type="target" position={Position.Left} style={handleStyle('#57534e')} />
+    <Handle type="target" position={Position.Left} style={handleStyle('#5A544A')} />
     <div className="flex items-start gap-2 px-3 pt-2 pr-14">
       <span className="mt-0.5 rounded-md p-1" style={{ background: `${theme.accent}15`, color: theme.accent }}><Icon className="w-3.5 h-3.5" /></span>
       <div className="min-w-0">

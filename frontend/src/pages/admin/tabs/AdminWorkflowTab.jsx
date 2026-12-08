@@ -36,7 +36,7 @@ import { robotIds } from '../../../utils/workflowLanes';
 import { useWorkflowEditing } from './workflow/useWorkflowEditing';
 import { expandWorkflowRoutes, SELECTED_MAP_STORAGE_KEY, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { stepSetup } from '../../../utils/workflowStepSetup';
-import { WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
+import { WorkflowRunHistory, WorkflowRunsPanel } from './workflow/WorkflowRunsPanel';
 import { useCurrentWorkflows, WorkflowCurrentStatus, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 
 export { OTTO_STEP_TYPES };
@@ -152,7 +152,7 @@ export const AdminWorkflowTab = () => {
           : `Saved draft "${editingWorkflow.name}". Connect the Start node before running.`)
         : pendingRoutes.length
           ? (vi
-            ? `Đã lưu "${editingWorkflow.name}". Sang Physical Map → Thư viện workflow để gán tuyến trước khi chạy.`
+            ? `Đã lưu "${editingWorkflow.name}". Sang Khu vực robot làm việc → Thư viện workflow để gán tuyến trước khi chạy.`
             : `Saved "${editingWorkflow.name}". Go to Physical Map → Workflow Library to assign routes before running.`)
           : (vi
             ? `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`
@@ -267,17 +267,18 @@ export const AdminWorkflowTab = () => {
   return (
     <div
       className="flex h-full min-h-0 w-full flex-col overflow-hidden"
-      style={{ color: '#262626' }}
+      style={{ color: '#252823' }}
     >
       <ToastNotification message={notification} onClose={dismissToast} />
 
       <div
         className="px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"
-        style={{ minHeight: 'var(--admin-header-height, 4rem)', backgroundColor: '#F2EFE9', borderColor: 'var(--admin-header-border, #BFBFBD)' }}
+        style={{ minHeight: 'var(--admin-header-height, 4rem)', backgroundColor: '#FAF6EB', borderColor: 'var(--admin-header-border, #E2D8C8)' }}
       >
         <div role="group" aria-label={rc('Workflow views')} className="flex flex-wrap items-center gap-1.5">
           {[
             { view: 'list', label: 'Workflow list', count: listedWorkflows.length },
+            { view: 'history', label: 'Run history' },
             { view: 'simulator', label: 'Simulator' },
           ].map(({ view, label, count }) => {
             const active = activeView === view;
@@ -288,13 +289,13 @@ export const AdminWorkflowTab = () => {
                 aria-pressed={active}
                 onClick={() => setActiveView(view)}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${active
-                  ? 'bg-[#262626] text-white shadow-xs'
-                  : 'text-[#262626] hover:bg-[#F2EFE9] border border-transparent hover:border-[#BFBFBD]'
+                  ? 'bg-[#9E8055] text-white shadow-xs'
+                  : 'text-[#252823] hover:bg-[#FAF6EB] border border-transparent hover:border-[#D3BF9C]'
                   }`}
               >
                 <span>{rc(label)}</span>
                 {count != null && (
-                  <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-[#F2EFE9] text-[#262626] border border-[#BFBFBD]'
+                  <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-[#FAF6EB] text-[#252823] border border-[#D3BF9C]'
                     }`}>
                     {count}
                   </span>
@@ -310,8 +311,8 @@ export const AdminWorkflowTab = () => {
             <button
               type="button"
               onClick={editing.openCreate} title={rc('New workflow')} aria-label={rc('New workflow')}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 shadow-2xs hover:bg-[#363636]"
-              style={{ backgroundColor: '#262626', color: '#FFFFFF', borderColor: '#262626' }}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 shadow-2xs hover:bg-[#3A3D36]"
+              style={{ backgroundColor: '#252823', color: '#FFFFFF', borderColor: '#252823' }}
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{rc('New workflow')}</span>
@@ -341,11 +342,15 @@ export const AdminWorkflowTab = () => {
             }}
           />
         </div>
+      ) : activeView === 'history' ? (
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5" style={{ backgroundColor: '#FAF6EB' }}>
+          <WorkflowRunHistory />
+        </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4" style={{ backgroundColor: '#F2EFE9' }}>
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4" style={{ backgroundColor: '#FAF6EB' }}>
           <WorkflowCurrentStatus current={currentWorkflows} onViewWorkflow={handleViewWorkflow} />
           <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />
-          {/* Workflow Cards Grid - 2 Cột rộng rãi, màu xám #E9E5DC đồng bộ */}
+          {/* Workflow Cards Grid - 2 Cột rộng rãi, màu xám #F2ECE1 đồng bộ */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {listedWorkflows.map((wf) => {
               const running = workflowIsRunning(currentWorkflows.data, wf.id);
@@ -357,7 +362,7 @@ export const AdminWorkflowTab = () => {
                 <article
                   key={wf.id}
                   className="p-5 rounded-xl border flex flex-col justify-between space-y-3.5 transition-all hover:shadow-md"
-                  style={{ backgroundColor: '#E9E5DC', borderColor: '#BFBFBD' }}
+                  style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
                 >
                   <div>
                     {/* Top Status & Trigger Header */}
@@ -365,27 +370,27 @@ export const AdminWorkflowTab = () => {
                       <span
                         className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
                         style={{
-                          backgroundColor: wf.is_active ? '#F2EFE9' : '#FAF8F5',
-                          color: wf.is_active ? '#262626' : '#8C8C8C',
-                          borderColor: '#BFBFBD',
+                          backgroundColor: wf.is_active ? '#FAF6EB' : '#FCFAF4',
+                          color: wf.is_active ? '#252823' : '#8A8173',
+                          borderColor: '#D3BF9C',
                         }}
                       >
                         <span
                           className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: wf.is_active ? '#262626' : '#BFBFBD' }}
+                          style={{ backgroundColor: wf.is_active ? '#252823' : '#E2D8C8' }}
                         />
                         {rc(wf.guestDemo ? 'Simulation only' : wf.is_active ? 'Active' : 'Inactive')}
                       </span>
-                      <span className="text-[10px] font-mono font-medium" style={{ color: '#8C8C8C' }}>
+                      <span className="text-[10px] font-mono font-medium" style={{ color: '#4E4A42' }}>
                         {!wf.guestDemo && rc(triggerLabels[wf.trigger_type] || 'Manual')}
                       </span>
                     </div>
 
                     {/* Workflow Title & Description */}
-                    <h3 className="font-bold text-sm leading-snug line-clamp-2" style={{ color: '#262626' }}>
+                    <h3 className="font-bold text-sm leading-snug line-clamp-2" style={{ color: '#252823' }}>
                       {displayName}
                     </h3>
-                    <p className="text-[11px] line-clamp-2 min-h-[32px] mt-1.5 leading-relaxed" style={{ color: '#8C8C8C' }}>
+                    <p className="text-[11px] line-clamp-2 min-h-[32px] mt-1.5 leading-relaxed" style={{ color: '#4E4A42' }}>
                       {(language === 'EN' ? wf.description_en || wf.description : wf.description) || rc('No description')}
                     </p>
                     {!wf.guestDemo && <p className="mt-2 text-[11px] font-semibold text-stone-600">{executionSummary(wf, language)}</p>}
@@ -400,22 +405,22 @@ export const AdminWorkflowTab = () => {
                     </p>}
 
                     {/* Steps Pipeline Preview */}
-                    <div className="mt-3 pt-2.5 border-t flex items-center justify-between text-xs" style={{ borderColor: '#BFBFBD' }}>
-                      <span className="text-[11px] font-medium" style={{ color: '#8C8C8C' }}>
-                        {rc('Steps')} <strong style={{ color: '#262626' }}>{stepCount}</strong>
+                    <div className="mt-3 pt-2.5 border-t flex items-center justify-between text-xs" style={{ borderColor: '#D3BF9C' }}>
+                      <span className="text-[11px] font-medium" style={{ color: '#4E4A42' }}>
+                        {rc('Steps')} <strong style={{ color: '#252823' }}>{stepCount}</strong>
                       </span>
                       <div className="flex items-center gap-1.5 flex-wrap justify-end">
                         {(wf.steps || []).slice(0, 6).map((s, idx) => (
                           <span
                             key={idx}
                             className="px-2 py-0.5 rounded text-[9.5px] font-mono font-bold border"
-                            style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                            style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                           >
                             {workflowStepLabel(s.type, language)}
                           </span>
                         ))}
                         {stepCount > 6 && (
-                          <span className="text-[10px] font-bold" style={{ color: '#8C8C8C' }}>
+                          <span className="text-[10px] font-bold" style={{ color: '#4E4A42' }}>
                             +{stepCount - 6}
                           </span>
                         )}
@@ -424,25 +429,25 @@ export const AdminWorkflowTab = () => {
                   </div>
 
                   {/* Actions Footer */}
-                  <div className="pt-2.5 border-t flex items-center justify-between gap-2" style={{ borderColor: '#BFBFBD' }}>
+                  <div className="pt-2.5 border-t flex items-center justify-between gap-2" style={{ borderColor: '#D3BF9C' }}>
                     {/* Left: Execution Triggers */}
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleTestRun(wf)}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#F2EFE9] transition-colors flex items-center gap-1.5 shadow-2xs"
-                        style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#FAF6EB] transition-colors flex items-center gap-1.5 shadow-2xs"
+                        style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                         aria-label={`${rc('Simulator')} · ${displayName}`}
                       >
-                        <Play className="w-3 h-3 fill-[#262626] text-[#262626]" />
+                        <Play className="w-3 h-3 fill-[#252823] text-[#252823]" />
                         <span>{rc('Simulator')}</span>
                       </button>
                       {!wf.guestDemo && <button
                         type="button"
                         disabled={pendingRoutes > 0 || running || !wf.is_active}
                         onClick={() => handleDispatchToRobot(wf)}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#363636] transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
-                        style={{ backgroundColor: '#262626', borderColor: '#262626', color: '#FFFFFF' }}
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer hover:bg-[#3A3D36] transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ backgroundColor: '#252823', borderColor: '#252823', color: '#FFFFFF' }}
                         title={`${rc('Run workflow')} · ${dispatchLabel}`}
                       >
                         <Send className="w-3 h-3" />
@@ -455,18 +460,18 @@ export const AdminWorkflowTab = () => {
                       {!wf.guestDemo && <button
                         type="button"
                         onClick={() => handleToggleActive(wf)}
-                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2EFE9] transition-colors"
-                        style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD' }}
+                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#FAF6EB] transition-colors"
+                        style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}
                         title={rc(wf.is_active ? 'Disable workflow' : 'Enable workflow')}
                       >
-                        <Power className={`w-3.5 h-3.5 ${wf.is_active ? 'text-emerald-700' : 'text-[#8C8C8C]'}`} />
+                        <Power className={`w-3.5 h-3.5 ${wf.is_active ? 'text-emerald-700' : 'text-[#4E4A42]'}`} />
                       </button>}
                       <button
                         type="button"
                         onClick={() => handleEdit(wf)}
                         disabled={running}
-                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2EFE9] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                        style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#262626' }}
+                        className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#FAF6EB] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                        style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                         title={rc(wf.guestDemo ? 'Edit guest scenario' : 'Edit workflow')}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -476,7 +481,7 @@ export const AdminWorkflowTab = () => {
                         onClick={() => handleDeleteWorkflow(wf.id, wf.name)}
                         disabled={running}
                         className="p-1.5 rounded-lg border cursor-pointer hover:bg-red-100 hover:border-red-300 hover:text-red-700 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                        style={{ backgroundColor: '#F2EFE9', borderColor: '#BFBFBD', color: '#8C8C8C' }}
+                        style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#4E4A42' }}
                         title={rc('Delete workflow')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />

@@ -5,7 +5,7 @@ export function WorkflowMetaPanel({ workflow, onWorkflowMetaChange }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   return (
-    <div className="p-4 rounded-xl bg-white border border-stone-300 shadow-2xs space-y-3">
+    <div className="p-4 rounded-xl bg-white border border-[#D3BF9C] shadow-2xs space-y-3">
       {/* Row 1: Workflow Name & Active Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex-1">
@@ -19,11 +19,11 @@ export function WorkflowMetaPanel({ workflow, onWorkflowMetaChange }) {
             placeholder={vi
               ? 'VD: Workflow 1: Đón tiếp và Chào mừng khách tại Cửa Sảnh...'
               : 'e.g. Workflow 1: Lobby Guest Welcome & Assistance...'}
-            className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs font-semibold focus:outline-none focus:border-stone-800 bg-stone-50/50 focus:bg-white"
+            className="w-full px-3 py-2 rounded-lg border border-[#D3BF9C] text-xs font-semibold focus:outline-none focus:border-stone-800 bg-stone-50/50 focus:bg-white"
           />
         </div>
         <div className="sm:self-end pb-0.5">
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer px-3 py-2 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 transition-colors">
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer px-3 py-2 rounded-lg border border-[#D3BF9C] bg-stone-50 hover:bg-stone-100 transition-colors">
             <input
               type="checkbox"
               checked={workflow.is_active ?? true}
@@ -47,7 +47,7 @@ export function WorkflowMetaPanel({ workflow, onWorkflowMetaChange }) {
           placeholder={vi
             ? 'VD: Robot từ trạm chờ di chuyển ra Cửa chính đón khách mới vào sảnh, hướng dẫn tiện ích...'
             : 'e.g. Robot patrols the lobby, greets guests, and assists with hotel facilities...'}
-          className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs focus:outline-none focus:border-stone-800 bg-stone-50/50 focus:bg-white"
+          className="w-full px-3 py-2 rounded-lg border border-[#D3BF9C] text-xs focus:outline-none focus:border-stone-800 bg-stone-50/50 focus:bg-white"
         />
       </div>
 

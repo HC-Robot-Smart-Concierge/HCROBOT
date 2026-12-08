@@ -322,30 +322,30 @@ export const AdminStaffTab = ({ currentUser }) => {
   const paginatedStaff = filteredStaff.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
-    <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#262626' }}>
+    <div className="w-full flex flex-col min-h-full pb-4" style={{ color: '#252823' }}>
       <ToastNotification message={notification} onClose={dismissToast} />
 
       {/* Header Bar - seamlessly aligned with sidebar brand header */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#BFBFBD', backgroundColor: '#F2EFE9' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#262626' }}>
+          <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
             {t('staffTabTitle')}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
+          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {t('staffTabSubtitle')}
           </p>
         </div>
 
         <button
           onClick={handleOpenAddModal}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border transition-colors whitespace-nowrap shrink-0 hover:bg-[#262626]/90"
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border transition-colors whitespace-nowrap shrink-0 hover:bg-[#252823]/90"
           style={{
-            backgroundColor: '#262626',
-            color: '#F2EFE9',
-            borderColor: '#262626',
+            backgroundColor: '#252823',
+            color: '#FAF6EB',
+            borderColor: '#252823',
           }}
         >
           + {t('staffAddBtn')}
@@ -392,7 +392,7 @@ export const AdminStaffTab = ({ currentUser }) => {
         className="rounded-xl border overflow-hidden shadow-none"
         style={{
           backgroundColor: '#FFFFFF',
-          borderColor: '#BFBFBD',
+          borderColor: '#D3BF9C',
         }}
       >
         <div className="overflow-x-auto">
@@ -401,9 +401,9 @@ export const AdminStaffTab = ({ currentUser }) => {
               <tr
                 className="border-b text-[11px] font-semibold uppercase tracking-wider"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
+                  backgroundColor: '#F2ECE1',
+                  borderColor: '#D3BF9C',
+                  color: '#252823',
                 }}
               >
                 <th className="w-1/4 py-2 px-4 text-left">{t('staffColAccount')}</th>
@@ -412,16 +412,16 @@ export const AdminStaffTab = ({ currentUser }) => {
                 <th className="w-1/4 py-2 px-4 text-center">{t('staffColActions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y text-xs" style={{ borderColor: '#E9E5DC' }}>
+            <tbody className="divide-y text-xs" style={{ borderColor: '#E0D0B4' }}>
               {isLoading && paginatedStaff.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
+                  <td colSpan={4} className="py-6 text-center" style={{ color: '#4E4A42' }}>
                     {t('staffLoading')}
                   </td>
                 </tr>
               ) : paginatedStaff.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-6 text-center" style={{ color: '#8C8C8C' }}>
+                  <td colSpan={4} className="py-6 text-center" style={{ color: '#4E4A42' }}>
                     {t('staffEmpty')}
                   </td>
                 </tr>
@@ -429,15 +429,15 @@ export const AdminStaffTab = ({ currentUser }) => {
                 paginatedStaff.map((staff) => (
                   <tr
                     key={staff.id}
-                    className="transition-colors hover:bg-[#F2EFE9]/40"
-                    style={{ borderBottom: '1px solid #E9E5DC' }}
+                    className="transition-colors hover:bg-[#FAF6EB]/40"
+                    style={{ borderBottom: '1px solid #F2ECE1' }}
                   >
                     {/* Column 1: Staff Name & ID (25%) */}
                     <td className="w-1/4 py-2 px-4 text-left">
-                      <div className="font-semibold text-xs truncate" style={{ color: '#262626' }}>
+                      <div className="font-semibold text-xs truncate" style={{ color: '#252823' }}>
                         {staff.full_name}
                       </div>
-                      <div className="text-[11px] font-mono truncate" style={{ color: '#8C8C8C' }}>
+                      <div className="text-[11px] font-mono truncate" style={{ color: '#4E4A42' }}>
                         {staff.username ? `@${staff.username}` : staff.code || staff.id}
                       </div>
                     </td>
@@ -447,9 +447,9 @@ export const AdminStaffTab = ({ currentUser }) => {
                       <span
                         className="inline-flex items-center justify-center w-40 px-2 py-1 rounded text-[11px] font-medium border text-center truncate"
                         style={{
-                          backgroundColor: '#E9E5DC',
-                          borderColor: '#BFBFBD',
-                          color: '#262626',
+                          backgroundColor: '#F2ECE1',
+                          borderColor: '#D3BF9C',
+                          color: '#252823',
                         }}
                       >
                         {staff.department || t('staffNoDept')}
@@ -462,9 +462,9 @@ export const AdminStaffTab = ({ currentUser }) => {
                         <span
                           className="inline-flex items-center justify-center w-40 px-2 py-1 rounded text-[11px] font-semibold border text-center truncate"
                           style={{
-                            backgroundColor: '#262626',
-                            color: '#F2EFE9',
-                            borderColor: '#262626',
+                            backgroundColor: '#252823',
+                            color: '#FAF6EB',
+                            borderColor: '#252823',
                           }}
                         >
                           {t('staffFallbackBadge')}
@@ -474,8 +474,8 @@ export const AdminStaffTab = ({ currentUser }) => {
                           className="inline-flex items-center justify-center w-40 px-2 py-1 rounded text-[11px] font-medium border text-center truncate"
                           style={{
                             backgroundColor: '#FFFFFF',
-                            borderColor: '#BFBFBD',
-                            color: '#8C8C8C',
+                            borderColor: '#D3BF9C',
+                            color: '#4E4A42',
                           }}
                         >
                           {t('staffStandardBadge')}
@@ -491,8 +491,8 @@ export const AdminStaffTab = ({ currentUser }) => {
                           className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:opacity-80 transition-all whitespace-nowrap"
                           style={{
                             backgroundColor: '#FFFFFF',
-                            borderColor: '#BFBFBD',
-                            color: '#262626',
+                            borderColor: '#D3BF9C',
+                            color: '#252823',
                           }}
                         >
                           {t('staffEditBtn')}
@@ -502,8 +502,8 @@ export const AdminStaffTab = ({ currentUser }) => {
                           className="px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer hover:bg-red-50 hover:border-red-300 hover:text-red-700 transition-all whitespace-nowrap"
                           style={{
                             backgroundColor: '#FFFFFF',
-                            borderColor: '#BFBFBD',
-                            color: '#8C8C8C',
+                            borderColor: '#D3BF9C',
+                            color: '#4E4A42',
                           }}
                         >
                           {t('staffDeleteBtn')}
@@ -535,20 +535,20 @@ export const AdminStaffTab = ({ currentUser }) => {
             className="max-w-md w-full rounded-2xl border p-6 space-y-4 shadow-xl"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
+              borderColor: '#D3BF9C',
             }}
           >
-            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#BFBFBD' }}>
-              <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#D3BF9C' }}>
+              <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
                 {t('staffEditTitle')}
               </h3>
               <button
                 onClick={() => setSelectedStaff(null)}
                 className="text-xs font-bold px-2 py-1 rounded border cursor-pointer"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
+                  backgroundColor: '#F2ECE1',
+                  borderColor: '#D3BF9C',
+                  color: '#252823',
                 }}
               >
                 {t('staffCloseBtn')}
@@ -557,7 +557,7 @@ export const AdminStaffTab = ({ currentUser }) => {
 
             <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   {t('staffLabelFullName')}
                 </label>
                 <input
@@ -568,14 +568,14 @@ export const AdminStaffTab = ({ currentUser }) => {
                   className="w-full px-3 py-2 rounded-lg border focus:outline-none"
                   style={{
                     backgroundColor: '#FFFFFF',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   {t('staffLabelDept')}
                 </label>
                 <select
@@ -592,8 +592,8 @@ export const AdminStaffTab = ({ currentUser }) => {
                   className="w-full px-3 py-2 rounded-lg border focus:outline-none cursor-pointer"
                   style={{
                     backgroundColor: '#FFFFFF',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 >
                   {deptOptions.map((dept) => (
@@ -607,15 +607,15 @@ export const AdminStaffTab = ({ currentUser }) => {
               <div
                 className="p-3 rounded-lg border flex items-center justify-between"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  borderColor: '#D3BF9C',
                 }}
               >
                 <div className="pr-3">
-                  <div className="font-semibold text-xs" style={{ color: '#262626' }}>
+                  <div className="font-semibold text-xs" style={{ color: '#252823' }}>
                     {t('staffRobotSupportTitle')}
                   </div>
-                  <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                  <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                     {t('staffRobotSupportDesc')}
                   </div>
                 </div>
@@ -628,15 +628,15 @@ export const AdminStaffTab = ({ currentUser }) => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: '#BFBFBD' }}>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: '#D3BF9C' }}>
                 <button
                   type="button"
                   onClick={() => setSelectedStaff(null)}
                   className="px-3 py-1.5 rounded-lg border font-medium cursor-pointer"
                   style={{
-                    backgroundColor: '#E9E5DC',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    backgroundColor: '#F2ECE1',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 >
                   {t('staffCancelBtn')}
@@ -646,9 +646,9 @@ export const AdminStaffTab = ({ currentUser }) => {
                   disabled={isLoading}
                   className="px-4 py-1.5 rounded-lg border font-semibold cursor-pointer"
                   style={{
-                    backgroundColor: '#262626',
-                    borderColor: '#262626',
-                    color: '#F2EFE9',
+                    backgroundColor: '#252823',
+                    borderColor: '#252823',
+                    color: '#FAF6EB',
                   }}
                 >
                   {isLoading ? t('staffSavingBtn') : t('staffSaveBtn')}
@@ -666,20 +666,20 @@ export const AdminStaffTab = ({ currentUser }) => {
             className="max-w-md w-full rounded-2xl border p-6 space-y-4 shadow-xl"
             style={{
               backgroundColor: '#FFFFFF',
-              borderColor: '#BFBFBD',
+              borderColor: '#D3BF9C',
             }}
           >
-            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#BFBFBD' }}>
-              <h3 className="text-sm font-bold" style={{ color: '#262626' }}>
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: '#D3BF9C' }}>
+              <h3 className="text-sm font-bold" style={{ color: '#252823' }}>
                 {t('staffAddTitle')}
               </h3>
               <button
                 onClick={() => setIsAddModalOpen(false)}
                 className="text-xs font-bold px-2 py-1 rounded border cursor-pointer"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  borderColor: '#BFBFBD',
-                  color: '#262626',
+                  backgroundColor: '#F2ECE1',
+                  borderColor: '#D3BF9C',
+                  color: '#252823',
                 }}
               >
                 {t('staffCloseBtn')}
@@ -688,7 +688,7 @@ export const AdminStaffTab = ({ currentUser }) => {
 
             <form onSubmit={handleCreateStaff} className="space-y-3 text-xs">
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   {t('staffLabelFullName')}
                 </label>
                 <input
@@ -700,15 +700,15 @@ export const AdminStaffTab = ({ currentUser }) => {
                   className="w-full px-3 py-2 rounded-lg border focus:outline-none"
                   style={{
                     backgroundColor: '#FFFFFF',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                     {t('staffLabelUsername')}
                   </label>
                   <input
@@ -725,14 +725,14 @@ export const AdminStaffTab = ({ currentUser }) => {
                     className="w-full px-3 py-2 rounded-lg border focus:outline-none font-mono"
                     style={{
                       backgroundColor: '#FFFFFF',
-                      borderColor: '#BFBFBD',
-                      color: '#262626',
+                      borderColor: '#D3BF9C',
+                      color: '#252823',
                     }}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                  <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                     {t('staffLabelPassword')}
                   </label>
                   <input
@@ -743,15 +743,15 @@ export const AdminStaffTab = ({ currentUser }) => {
                     className="w-full px-3 py-2 rounded-lg border focus:outline-none font-mono"
                     style={{
                       backgroundColor: '#FFFFFF',
-                      borderColor: '#BFBFBD',
-                      color: '#262626',
+                      borderColor: '#D3BF9C',
+                      color: '#252823',
                     }}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#8C8C8C' }}>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: '#4E4A42' }}>
                   {t('staffLabelDept')}
                 </label>
                 <select
@@ -768,8 +768,8 @@ export const AdminStaffTab = ({ currentUser }) => {
                   className="w-full px-3 py-2 rounded-lg border focus:outline-none cursor-pointer"
                   style={{
                     backgroundColor: '#FFFFFF',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 >
                   {deptOptions.map((dept) => (
@@ -783,15 +783,15 @@ export const AdminStaffTab = ({ currentUser }) => {
               <div
                 className="p-3 rounded-lg border flex items-center justify-between"
                 style={{
-                  backgroundColor: '#E9E5DC',
-                  borderColor: '#BFBFBD',
+                  backgroundColor: '#F2ECE1',
+                  borderColor: '#D3BF9C',
                 }}
               >
                 <div className="pr-3">
-                  <div className="font-semibold text-xs" style={{ color: '#262626' }}>
+                  <div className="font-semibold text-xs" style={{ color: '#252823' }}>
                     {t('staffRobotSupportTitle')}
                   </div>
-                  <div className="text-[11px]" style={{ color: '#8C8C8C' }}>
+                  <div className="text-[11px]" style={{ color: '#4E4A42' }}>
                     {t('staffRobotSupportDescAdd')}
                   </div>
                 </div>
@@ -804,15 +804,15 @@ export const AdminStaffTab = ({ currentUser }) => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: '#BFBFBD' }}>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: '#D3BF9C' }}>
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
                   className="px-3 py-1.5 rounded-lg border font-medium cursor-pointer"
                   style={{
-                    backgroundColor: '#E9E5DC',
-                    borderColor: '#BFBFBD',
-                    color: '#262626',
+                    backgroundColor: '#F2ECE1',
+                    borderColor: '#D3BF9C',
+                    color: '#252823',
                   }}
                 >
                   {t('staffCancelBtn')}
@@ -822,9 +822,9 @@ export const AdminStaffTab = ({ currentUser }) => {
                   disabled={isLoading}
                   className="px-4 py-1.5 rounded-lg border font-semibold cursor-pointer"
                   style={{
-                    backgroundColor: '#262626',
-                    borderColor: '#262626',
-                    color: '#F2EFE9',
+                    backgroundColor: '#252823',
+                    borderColor: '#252823',
+                    color: '#FAF6EB',
                   }}
                 >
                   {isLoading ? t('staffCreatingBtn') : t('staffCreateBtn')}

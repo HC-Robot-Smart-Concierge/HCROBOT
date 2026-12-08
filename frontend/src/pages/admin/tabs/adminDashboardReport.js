@@ -47,7 +47,7 @@ export const buildDashboardReportHtml = ({ data, deptEntries, period = 'all', la
       </tr>`
       )
       .join('')
-    : `<tr><td colspan="5" style="text-align:center;color:#737373;">${escapeHtml(
+    : `<tr><td colspan="5" style="text-align:center;color:#4E4A42;">${escapeHtml(
       isEN ? 'No activities in this period' : 'Không có hoạt động nào trong kỳ báo cáo'
     )}</td></tr>`;
 
@@ -59,20 +59,20 @@ export const buildDashboardReportHtml = ({ data, deptEntries, period = 'all', la
   <style>
     @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #262626; margin: 0; padding: 16px; background: #fff; font-size: 12px; }
-    .header { border-bottom: 2px solid #262626; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #252823; margin: 0; padding: 16px; background: #fff; font-size: 12px; }
+    .header { border-bottom: 2px solid #252823; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
     .header h1 { font-size: 17px; margin: 0 0 4px 0; }
-    .meta { font-size: 11px; color: #525252; line-height: 1.5; }
-    .badge { display: inline-block; background: #E9E5DC; border: 1px solid #BFBFBD; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 11px; }
+    .meta { font-size: 11px; color: #5A544A; line-height: 1.5; }
+    .badge { display: inline-block; background: #F2ECE1; border: 1px solid #E2D8C8; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 11px; }
     .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-    .kpi-card { border: 1px solid #BFBFBD; border-radius: 6px; padding: 10px; background: #FAFAFA; }
-    .kpi-label { font-size: 10px; font-weight: bold; color: #737373; text-transform: uppercase; }
+    .kpi-card { border: 1px solid #E2D8C8; border-radius: 6px; padding: 10px; background: #FCFAF4; }
+    .kpi-label { font-size: 10px; font-weight: bold; color: #4E4A42; text-transform: uppercase; }
     .kpi-val { font-size: 20px; font-weight: bold; margin: 4px 0; }
-    .kpi-sub { font-size: 10px; color: #525252; }
-    h2 { font-size: 13px; margin: 14px 0 6px 0; border-left: 3px solid #262626; padding-left: 8px; }
+    .kpi-sub { font-size: 10px; color: #5A544A; }
+    h2 { font-size: 13px; margin: 14px 0 6px 0; border-left: 3px solid #252823; padding-left: 8px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px; }
-    th, td { border: 1px solid #D4D4D4; padding: 6px 8px; text-align: left; }
-    th { background: #E9E5DC; font-weight: bold; }
+    th, td { border: 1px solid #E5DCCD; padding: 6px 8px; text-align: left; }
+    th { background: #F2ECE1; font-weight: bold; }
     .num { text-align: right; font-family: monospace; }
     .mono { font-family: monospace; }
     @media print { body { padding: 0; } }

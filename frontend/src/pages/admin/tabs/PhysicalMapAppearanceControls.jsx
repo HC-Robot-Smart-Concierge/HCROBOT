@@ -11,7 +11,7 @@ const FILTERS = [
 /** Switch row styled in the calm cream system palette without glow or clutter. */
 function ToggleSwitchRow({ label, checked, onChange }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 py-1 text-xs text-[#262626]">
+    <label className="flex cursor-pointer items-center justify-between gap-3 py-1 text-xs text-[#252823]">
       <span>{label}</span>
       <button
         type="button"
@@ -20,7 +20,7 @@ function ToggleSwitchRow({ label, checked, onChange }) {
         aria-label={label}
         onClick={onChange}
         className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors cursor-pointer ${
-          checked ? 'border-[#262626] bg-[#262626]' : 'border-[#BFBFBD] bg-[#E9E5DC]'
+          checked ? 'border-[#9E8055] bg-[#9E8055]' : 'border-[#D3BF9C] bg-[#F2ECE1]'
         }`}
       >
         <span
@@ -70,11 +70,11 @@ export default function PhysicalMapAppearanceControls({
   };
 
   return (
-    <div className="space-y-3 text-xs text-[#262626]">
+    <div className="space-y-3 text-xs text-[#252823]">
       {mapLayers.length > 0 && (
-        <div className="space-y-1.5 rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6862]">Lớp trên bản đồ</p>
-          <div className="divide-y divide-[#D6D2C9]">
+        <div className="space-y-1.5 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#4E4A42]">Lớp trên bản đồ</p>
+          <div className="divide-y divide-[#D3BF9C]">
             {mapLayers.map((layer) => (
               <ToggleSwitchRow
                 key={layer.key}
@@ -94,7 +94,7 @@ export default function PhysicalMapAppearanceControls({
       )}
 
       <fieldset disabled={!hasImage} className="space-y-3 disabled:opacity-50">
-        <div role="group" aria-label="Kiểu hiển thị" className="grid grid-cols-2 gap-1 rounded-xl border border-[#BFBFBD] bg-[#E9E5DC] p-1">
+        <div role="group" aria-label="Kiểu hiển thị" className="grid grid-cols-2 gap-1 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-1">
           {[[false, 'Bản quét'], [true, 'Sơ đồ tường']].map(([schematic, label]) => (
             <button
               key={label}
@@ -103,8 +103,8 @@ export default function PhysicalMapAppearanceControls({
               onClick={() => update({ schematic })}
               className={`rounded-lg px-2.5 py-1.5 font-semibold transition-colors cursor-pointer ${
                 appearance.schematic === schematic
-                  ? 'bg-[#262626] text-[#F2EFE9]'
-                  : 'text-[#6B6862] hover:bg-white/60 hover:text-[#262626]'
+                  ? 'bg-[#9E8055] text-[#FAF6EB]'
+                  : 'text-[#4E4A42] hover:bg-white/60 hover:text-[#252823]'
               }`}
             >
               {label}
@@ -112,13 +112,13 @@ export default function PhysicalMapAppearanceControls({
           ))}
         </div>
 
-        <div className="space-y-1.5 rounded-xl border border-[#BFBFBD] bg-white p-3">
+        <div className="space-y-1.5 rounded-xl border border-[#D3BF9C] bg-white p-3">
           {FILTERS.map(([key, label]) => (
-            <label key={key} className="flex cursor-pointer items-center justify-between gap-3 py-0.5 text-[#262626]">
+            <label key={key} className="flex cursor-pointer items-center justify-between gap-3 py-0.5 text-[#252823]">
               <span>{label}</span>
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-[#262626] cursor-pointer"
+                className="h-4 w-4 accent-[#252823] cursor-pointer"
                 checked={appearance[key]}
                 onChange={(event) => update({ [key]: event.target.checked })}
               />
@@ -126,15 +126,15 @@ export default function PhysicalMapAppearanceControls({
           ))}
         </div>
 
-        <div className="space-y-2 rounded-xl border border-[#BFBFBD] bg-white p-3">
+        <div className="space-y-2 rounded-xl border border-[#D3BF9C] bg-white p-3">
           <label className="block space-y-1.5">
             <span className="flex items-center justify-between font-medium">
               <span>Góc xoay</span>
-              <span className="tabular-nums font-semibold text-[#262626]">{rotationDegrees}°</span>
+              <span className="tabular-nums font-semibold text-[#252823]">{rotationDegrees}°</span>
             </span>
             <input
               type="range"
-              className="block w-full accent-[#262626] cursor-pointer"
+              className="block w-full accent-[#252823] cursor-pointer"
               min={-MAX_MAP_ROTATION}
               max={MAX_MAP_ROTATION}
               step="0.25"
@@ -146,26 +146,26 @@ export default function PhysicalMapAppearanceControls({
             <button
               type="button"
               onClick={autoAlign}
-              className="rounded-lg border border-[#BFBFBD] bg-[#E9E5DC] px-2.5 py-1.5 font-semibold text-[#262626] hover:bg-[#DDD8CC] cursor-pointer"
+              className="rounded-lg border border-[#D3BF9C] bg-[#F2ECE1] px-2.5 py-1.5 font-semibold text-[#252823] hover:bg-[#E5DCCD] cursor-pointer"
             >
               Căn thẳng tường
             </button>
             <button
               type="button"
               onClick={onToggleOriginal}
-              className="rounded-lg border border-[#BFBFBD] bg-white px-2.5 py-1.5 font-medium text-[#262626] hover:bg-[#E9E5DC] cursor-pointer"
+              className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1.5 font-medium text-[#252823] hover:bg-[#F2ECE1] cursor-pointer"
             >
               {showOriginal ? 'Bản đã chỉnh' : 'Bản gốc'}
             </button>
             <button
               type="button"
               onClick={() => update(DEFAULT_MAP_APPEARANCE)}
-              className="rounded-lg border border-[#BFBFBD] bg-white px-2.5 py-1.5 font-medium text-[#6B6862] hover:bg-[#E9E5DC] hover:text-[#262626] cursor-pointer"
+              className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1.5 font-medium text-[#4E4A42] hover:bg-[#F2ECE1] hover:text-[#252823] cursor-pointer"
             >
               Đặt lại
             </button>
           </div>
-          {angleHint && <p role="status" className="text-[11px] text-[#6B6862]">{angleHint}</p>}
+          {angleHint && <p role="status" className="text-[11px] text-[#4E4A42]">{angleHint}</p>}
         </div>
       </fieldset>
     </div>

@@ -245,7 +245,7 @@ export const ProfilePage = ({
   };
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar bg-[#F8F7F4] font-sans p-4 sm:p-6 lg:p-8 pb-28 lg:pb-10 select-none">
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar bg-[#FAF6EB] font-sans p-4 sm:p-6 lg:p-8 pb-28 lg:pb-10 select-none">
       <div className="staff-page-container max-w-4xl mx-auto space-y-6">
         {/* Top Header */}
         <StaffPageHeader>
@@ -256,7 +256,7 @@ export const ProfilePage = ({
         </StaffPageHeader>
 
         {/* 1. Header Card (Employee Profile Overview) */}
-        <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 transition-all">
+        <div className="bg-white rounded-2xl border border-[#E0D0B4]/80 shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 transition-all">
           {/* Left: Avatar + Identity */}
           <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
@@ -264,7 +264,7 @@ export const ProfilePage = ({
                 <img
                   src={avatarUrl}
                   alt={fullName}
-                  className="w-16 h-16 rounded-2xl object-cover border border-stone-200/90 shadow-xs"
+                  className="w-16 h-16 rounded-2xl object-cover border border-[#E0D0B4]/90 shadow-xs"
                 />
               ) : (
                 <div className="w-16 h-16 rounded-2xl bg-zinc-900 text-white flex items-center justify-center text-xl font-bold shadow-xs">
@@ -301,25 +301,25 @@ export const ProfilePage = ({
 
               {/* Badges / Tags */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="px-2.5 py-1 rounded-lg bg-stone-50 border border-stone-200/80 text-xs font-mono text-zinc-600">{st("Staff ID:")} <strong className="font-semibold text-zinc-900">{code || '---'}</strong>
+                <span className="px-2.5 py-1 rounded-lg bg-stone-50 border border-[#E0D0B4]/80 text-xs font-mono text-zinc-600">{st("Staff ID:")} <strong className="font-semibold text-zinc-900">{code || '---'}</strong>
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-stone-50 border border-stone-200/80 text-xs font-mono text-zinc-600">{st("Account:")} <strong className="font-semibold text-zinc-900">{staffUsername}</strong>
+                <span className="px-2.5 py-1 rounded-lg bg-stone-50 border border-[#E0D0B4]/80 text-xs font-mono text-zinc-600">{st("Account:")} <strong className="font-semibold text-zinc-900">{staffUsername}</strong>
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-stone-50 border border-stone-200/80 text-xs text-zinc-600">{st("Area:")} <strong className="font-semibold text-zinc-900">{location || st("Unassigned")}</strong>
+                <span className="px-2.5 py-1 rounded-lg bg-stone-50 border border-[#E0D0B4]/80 text-xs text-zinc-600">{st("Area:")} <strong className="font-semibold text-zinc-900">{location || st("Unassigned")}</strong>
                 </span>
               </div>
             </div>
           </div>
 
           {/* Right: Shift Status & Edit Button */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-stone-100">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E8DCC6]">
             <span
               className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 ${
                 shiftStatus === 'available'
-                  ? 'bg-stone-100 text-stone-700 border border-stone-300/70'
+                  ? 'bg-stone-100 text-stone-700 border border-[#D3BF9C]/70'
                   : shiftStatus === 'busy'
                   ? 'bg-amber-50 text-amber-700 border border-amber-200/70'
-                  : 'bg-stone-100 text-stone-700 border border-stone-200/70'
+                  : 'bg-stone-100 text-stone-700 border border-[#E0D0B4]/70'
               }`}
             >
               <span
@@ -358,7 +358,7 @@ export const ProfilePage = ({
               }}
               className={`w-full sm:w-auto h-10 px-4 rounded-xl text-sm font-medium transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] ${
                 isEditingProfile
-                  ? 'bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-stone-200'
+                  ? 'bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-[#E0D0B4]'
                   : 'bg-zinc-900 hover:bg-zinc-800 text-white'
               }`}
             >
@@ -370,8 +370,8 @@ export const ProfilePage = ({
 
         {/* Form: Chỉnh Sửa Thông Tin Cá Nhân (Toggleable) */}
         {isEditingProfile && (
-          <div className="bg-white rounded-2xl border border-stone-300 shadow-sm p-5 sm:p-6 space-y-5 animate-in fade-in zoom-in-98 duration-150">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+          <div className="bg-white rounded-2xl border border-[#D3BF9C] shadow-sm p-5 sm:p-6 space-y-5 animate-in fade-in zoom-in-98 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E8DCC6]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
                   <Edit3 className="w-4 h-4" />
@@ -381,7 +381,7 @@ export const ProfilePage = ({
               <button
                 type="button"
                 onClick={handleCancelEdit}
-                className="text-stone-400 hover:text-zinc-800 text-xs font-semibold px-2 py-1 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
+                className="text-stone-500 hover:text-zinc-800 text-xs font-semibold px-2 py-1 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
               >{st("✕ Close")} </button>
             </div>
 
@@ -398,7 +398,7 @@ export const ProfilePage = ({
                     placeholder={st("Enter your full name")}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-stone-50 border border-stone-200/90 text-sm font-medium text-zinc-900 focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
+                    className="w-full h-10 px-3.5 rounded-xl bg-stone-50 border border-[#E0D0B4]/90 text-sm font-medium text-zinc-900 focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
                     required
                   />
                 </div>
@@ -413,7 +413,7 @@ export const ProfilePage = ({
                     type="text"
                     value={role}
                     readOnly
-                    className="w-full h-10 px-3.5 rounded-xl bg-stone-100 border border-stone-200/90 text-sm font-medium text-zinc-600"
+                    className="w-full h-10 px-3.5 rounded-xl bg-stone-100 border border-[#E0D0B4]/90 text-sm font-medium text-zinc-600"
                   />
                 </div>
 
@@ -428,7 +428,7 @@ export const ProfilePage = ({
                     placeholder={st("e.g. RCP-01, MS-01...")}
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-stone-50 border border-stone-200/90 text-sm font-mono font-semibold text-zinc-900 focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
+                    className="w-full h-10 px-3.5 rounded-xl bg-stone-50 border border-[#E0D0B4]/90 text-sm font-mono font-semibold text-zinc-900 focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
                   />
                 </div>
 
@@ -443,7 +443,7 @@ export const ProfilePage = ({
                     placeholder={st("e.g. Main lobby, Floors 4 & 5...")}
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-xl bg-stone-50 border border-stone-200/90 text-sm font-medium text-zinc-900 focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
+                    className="w-full h-10 px-3.5 rounded-xl bg-stone-50 border border-[#E0D0B4]/90 text-sm font-medium text-zinc-900 focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
                   />
                 </div>
 
@@ -454,7 +454,7 @@ export const ProfilePage = ({
                     <span>{st("Profile picture (upload or choose a preset)")}</span>
                   </label>
 
-                  <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-3">
+                  <div className="p-4 rounded-xl bg-stone-50 border border-[#E0D0B4]/80 space-y-3">
                     <div className="flex flex-col sm:flex-row items-center gap-4">
                       {/* Avatar Live Preview */}
                       <div className="relative group shrink-0">
@@ -462,7 +462,7 @@ export const ProfilePage = ({
                           <img
                             src={avatarUrl}
                             alt={st("Avatar Preview")}
-                            className="w-16 h-16 rounded-xl object-cover border border-stone-200 shadow-xs"
+                            className="w-16 h-16 rounded-xl object-cover border border-[#E0D0B4] shadow-xs"
                           />
                         ) : (
                           <div className="w-16 h-16 rounded-xl bg-zinc-900 text-white flex items-center justify-center text-xl font-bold">
@@ -517,7 +517,7 @@ export const ProfilePage = ({
                     </div>
 
                     {/* Presets Gallery */}
-                    <div className="pt-3 border-t border-stone-200/60">
+                    <div className="pt-3 border-t border-[#E0D0B4]/60">
                       <p className="text-[11px] font-semibold text-zinc-600 mb-2">{st("Or choose a preset:")} </p>
                       <div className="flex flex-wrap items-center gap-2">
                         {AVATAR_PRESETS.map((preset) => {
@@ -533,7 +533,7 @@ export const ProfilePage = ({
                               className={`relative w-10 h-10 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
                                 isSelected
                                   ? 'border-zinc-900 scale-105 shadow-xs ring-2 ring-zinc-300'
-                                  : 'border-stone-200 hover:border-stone-400 opacity-75 hover:opacity-100'
+                                  : 'border-[#E0D0B4] hover:border-stone-400 opacity-75 hover:opacity-100'
                               }`}
                               title={st("Choose {0}", st(preset.label))}
                             >
@@ -571,7 +571,7 @@ export const ProfilePage = ({
                         className={`h-10 px-3 rounded-xl text-xs font-medium border transition-all cursor-pointer flex items-center justify-center ${
                           shiftStatus === s.id
                             ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
-                            : 'bg-stone-50 text-zinc-700 border-stone-200 hover:bg-stone-100'
+                            : 'bg-stone-50 text-zinc-700 border-[#E0D0B4] hover:bg-stone-100'
                         }`}
                       >
                         {s.label}
@@ -603,15 +603,15 @@ export const ProfilePage = ({
         {/* 2. Hai Card thông số: Lịch Trình & Ca Trực + Quyền Hạn Robot */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Card 1: Shift Schedule */}
-          <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-stone-100">
+          <div className="bg-white rounded-2xl border border-[#E0D0B4]/80 shadow-xs p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-[#E8DCC6]">
               <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
               </div>
               <h3 className="font-semibold text-zinc-900 text-sm sm:text-base">{st("Schedule & shifts")} </h3>
             </div>
 
-            <div className="divide-y divide-stone-100 text-sm">
+            <div className="divide-y divide-[#E8DCC6] text-sm">
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("Current shift:")}</span>
                 <span className="font-semibold text-zinc-900 text-right shrink-0 whitespace-nowrap">{st("Morning shift (06:00 - 14:30)")} </span>
@@ -636,26 +636,26 @@ export const ProfilePage = ({
           </div>
 
           {/* Card 2: Robot Clearance */}
-          <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-stone-100">
+          <div className="bg-white rounded-2xl border border-[#E0D0B4]/80 shadow-xs p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-[#E8DCC6]">
               <div className="w-8 h-8 rounded-lg bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
                 <Bot className="w-4 h-4" />
               </div>
               <h3 className="font-semibold text-zinc-900 text-sm sm:text-base">{st("Robot & system permissions")} </h3>
             </div>
 
-            <div className="divide-y divide-stone-100 text-sm">
+            <div className="divide-y divide-[#E8DCC6] text-sm">
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("HCRobot dispatch:")}</span>
-                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-300/70 text-xs font-semibold">{st("Authorized")} </span>
+                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700 border border-[#D3BF9C]/70 text-xs font-semibold">{st("Authorized")} </span>
               </div>
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("LiDAR SLAM map access:")}</span>
-                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-300/70 text-xs font-semibold">{st("Full viewing access")} </span>
+                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700 border border-[#D3BF9C]/70 text-xs font-semibold">{st("Full viewing access")} </span>
               </div>
               <div className="flex items-center justify-between py-3 gap-4">
                 <span className="text-zinc-500 text-sm min-w-0">{st("Emergency commands:")}</span>
-                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-zinc-700 border border-stone-200/80 text-xs font-semibold">
+                <span className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-stone-100 text-zinc-700 border border-[#E0D0B4]/80 text-xs font-semibold">
                   {staffDept === 'Executive' ? st("Can issue commands") : st("Can receive commands")}
                 </span>
               </div>
@@ -670,7 +670,7 @@ export const ProfilePage = ({
         </div>
 
         {/* 3. Card "Bảo Mật & Đổi Mật Khẩu Đăng Nhập" (Linear / Settings standard) */}
-        <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden transition-all">
+        <div className="bg-white rounded-2xl border border-[#E0D0B4]/80 shadow-xs overflow-hidden transition-all">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-stone-100 text-zinc-700 flex items-center justify-center shrink-0">
@@ -694,7 +694,7 @@ export const ProfilePage = ({
               }}
               className={`w-full sm:w-auto h-10 px-4 rounded-xl text-sm font-medium transition-all shadow-xs flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-[0.98] ${
                 isChangingPassword
-                  ? 'bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-stone-200'
+                  ? 'bg-stone-100 hover:bg-stone-200 text-zinc-800 border border-[#E0D0B4]'
                   : 'bg-zinc-900 hover:bg-zinc-800 text-white'
               }`}
             >
@@ -705,7 +705,7 @@ export const ProfilePage = ({
 
           {/* Form 3 Fields: CHỈ HIỂN THỊ KHI BẤM NÚT */}
           {isChangingPassword && (
-            <div className="border-t border-stone-100 p-5 pt-4 bg-stone-50/50">
+            <div className="border-t border-[#E8DCC6] p-5 pt-4 bg-stone-50/50">
               <form
                 onSubmit={handlePasswordChange}
                 className="space-y-4 animate-in fade-in zoom-in-98 duration-150"
@@ -720,13 +720,13 @@ export const ProfilePage = ({
                         placeholder={st("Enter your current password")}
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
-                        className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-white border border-stone-200/90 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
+                        className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-white border border-[#E0D0B4]/90 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-zinc-700 p-1 cursor-pointer transition-colors"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-zinc-700 p-1 cursor-pointer transition-colors"
                         title={showCurrentPassword ? st("Hide password") : st("Show password")}
                       >
                         {showCurrentPassword ? (
@@ -747,13 +747,13 @@ export const ProfilePage = ({
                         placeholder={st("At least 6 characters")}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-white border border-stone-200/90 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
+                        className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-white border border-[#E0D0B4]/90 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowNewPassword(!showNewPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-zinc-700 p-1 cursor-pointer transition-colors"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-zinc-700 p-1 cursor-pointer transition-colors"
                         title={showNewPassword ? st("Hide password") : st("Show password")}
                       >
                         {showNewPassword ? (
@@ -774,13 +774,13 @@ export const ProfilePage = ({
                         placeholder={st("Re-enter your new password")}
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-white border border-stone-200/90 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
+                        className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-white border border-[#E0D0B4]/90 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-none transition-all placeholder:text-zinc-400"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-zinc-700 p-1 cursor-pointer transition-colors"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-zinc-700 p-1 cursor-pointer transition-colors"
                         title={showConfirmPassword ? st("Hide password") : st("Show password")}
                       >
                         {showConfirmPassword ? (
@@ -802,7 +802,7 @@ export const ProfilePage = ({
                       setNewPassword('');
                       setConfirmPassword('');
                     }}
-                    className="h-10 px-4 rounded-xl bg-white hover:bg-stone-100 text-zinc-700 border border-stone-200 text-sm font-medium transition-all cursor-pointer"
+                    className="h-10 px-4 rounded-xl bg-white hover:bg-stone-100 text-zinc-700 border border-[#E0D0B4] text-sm font-medium transition-all cursor-pointer"
                   >{st("Discard")} </button>
                   <button
                     type="submit"

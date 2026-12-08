@@ -50,6 +50,7 @@ class WorkflowStepItem(BaseModel):
 # --- WORKFLOW SCHEMAS ---
 class WorkflowScheduleItem(BaseModel):
     time: str = Field(default="08:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    end_time: Optional[str] = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     days: List[Literal[0, 1, 2, 3, 4, 5, 6]] = Field(default_factory=lambda: list(range(7)), min_length=1, max_length=7)
     timezone: Literal[
         "Asia/Ho_Chi_Minh",
@@ -60,6 +61,12 @@ class WorkflowScheduleItem(BaseModel):
         "America/New_York",
     ] = "Asia/Ho_Chi_Minh"
     enabled: bool = True
+
+    @model_validator(mode="after")
+    def distinct_end_time(self):
+        if self.end_time == self.time:
+            raise ValueError("Giờ kết thúc phải khác giờ bắt đầu.")
+        return self
 
 
 class WorkflowRoutePoint(BaseModel):
@@ -103,7 +110,7 @@ class WorkflowGuestReport(BaseModel):
     idle_ms: int = Field(default=0, ge=0, le=600000)
     run_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
     step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)
-    source: Literal["SCREEN", "PI_CAMERA"] = "SCREEN"
+    source: Literal["SCREEN", "PI_CAMERA", "PHONE_CAMERA"] = "SCREEN"
 
 
 class WorkflowBatterySimulation(BaseModel):
@@ -130,6 +137,12 @@ class WorkflowScreenReport(BaseModel):
         "GUIDANCE_ARRIVED", "GUIDANCE_WAITING_RETURN", "GUIDANCE_RETURNING",
     ]] = None
     step_index: Optional[int] = Field(default=None, ge=0)
+
+
+class WorkflowScreenScheduleReport(BaseModel):
+    slot: str = Field(min_length=15, max_length=160, pattern=r"^.+:\d{8}T\d{4}$")
+    run_key: str = Field(pattern=r"^[a-f0-9]{32}$")
+    status: Literal["RUNNING", "COMPLETED", "CANCELLED", "END_SCHEDULE"]
 
 
 class WorkflowExecutionConfig(BaseModel):

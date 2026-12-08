@@ -4,7 +4,7 @@ import simdBinary from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
 import basicLoader from '@mediapipe/tasks-vision/vision_wasm_nosimd_internal.js?url';
 import basicBinary from '@mediapipe/tasks-vision/vision_wasm_nosimd_internal.wasm?url';
 
-export async function createPhoneFaceLandmarker(runningMode = 'VIDEO') {
+export async function createFaceLandmarker(runningMode = 'IMAGE') {
   const simd = await FilesetResolver.isSimdSupported();
   return FaceLandmarker.createFromOptions({
     wasmLoaderPath: simd ? simdLoader : basicLoader,

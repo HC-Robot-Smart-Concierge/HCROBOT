@@ -391,6 +391,7 @@ export const AdminPhoneCameraTab = () => {
 
   const syncPerceptionToRobot = useCallback(
     async ({ emotion, gender, ageGroup, confidence, isFaceDetected }) => {
+      if (feedSource !== 'pi5_tailscale') return;
       const now = Date.now();
       const prev = lastSyncStateRef.current;
       const stateChanged =
@@ -420,6 +421,7 @@ export const AdminPhoneCameraTab = () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            source: 'PI_CAMERA',
             emotion,
             gender,
             age_group: ageGroup,
@@ -431,7 +433,7 @@ export const AdminPhoneCameraTab = () => {
         // Tranh anh huong UI khi backend tam thoi khong phan hoi
       }
     },
-    []
+    [feedSource]
   );
 
   useEffect(() => {
@@ -772,13 +774,15 @@ export const AdminPhoneCameraTab = () => {
     async (emo) => {
       setOverrideEmotion(emo);
       overrideEmotionRef.current = emo;
-      syncPerceptionToRobot({
-        emotion: emo || 'neutral',
-        gender: detectedGender,
-        ageGroup: detectedAgeGroup,
-        confidence: demographicsConfidence,
-        isFaceDetected: true,
-      });
+      if (isFaceDetected) {
+        syncPerceptionToRobot({
+          emotion: emo || 'neutral',
+          gender: detectedGender,
+          ageGroup: detectedAgeGroup,
+          confidence: demographicsConfidence,
+          isFaceDetected,
+        });
+      }
       if (emo) {
         try {
           await fetch('/api/v1/operations/robot/control', {
@@ -795,7 +799,7 @@ export const AdminPhoneCameraTab = () => {
         }
       }
     },
-    [controlIp, syncPerceptionToRobot, detectedGender, detectedAgeGroup, demographicsConfidence]
+    [controlIp, syncPerceptionToRobot, detectedGender, detectedAgeGroup, demographicsConfidence, isFaceDetected]
   );
 
   // 6. Chup anh Snapshot tu Video (ho tro tinh ca huong xoay video)
@@ -1060,7 +1064,7 @@ export const AdminPhoneCameraTab = () => {
                   : { backgroundColor: 'transparent', color: '#5A544A' }
               }
             >
-              {tr('Webcam thử nghiệm', 'Webcam Test')}
+              {tr('Webcam thử nghiệm cục bộ', 'Local Webcam Test')}
             </button>
           </div>
 

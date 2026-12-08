@@ -49,9 +49,9 @@ export function useParallelWorkflowRun({
     setNow(at);
   }, []);
 
-  const updatePiGuest = useCallback((runId, { present, status }) => {
+  const updateGuestCamera = useCallback((runId, { present, status }, source) => {
     const at = Date.now();
-    cameraSampleRef.current = status === 'ready' && runId ? { runId, present, at } : null;
+    cameraSampleRef.current = status === 'ready' && runId ? { runId, present, at, source } : null;
     if (status === 'ready' && runId && present) {
       lastFaceSeenAtRef.current = at;
     }
@@ -110,7 +110,7 @@ export function useParallelWorkflowRun({
   useEffect(() => {
     if (!hasRun) return undefined;
     let lastPing = 0;
-    const checkPiGuest = (state, at) => {
+    const checkCameraGuest = (state, at) => {
       const visit = cameraVisitRef.current;
       const sample = cameraSampleRef.current;
       if (!visit || visit.runId !== state.current?.run_id || sample?.runId !== visit.runId
@@ -123,7 +123,7 @@ export function useParallelWorkflowRun({
         || visit.requesting || at < visit.cooldownUntil) return;
       visit.requesting = true;
       reportGuest('REQUEST', 0, state.current.robot_id, {
-        run_id: visit.runId, source: 'PI_CAMERA', step_id: state.guestSourceStepId,
+        run_id: visit.runId, source: sample.source, step_id: state.guestSourceStepId,
       })
         .then((response) => { visit.sent ||= response.accepted === true; })
         .catch(() => {})
@@ -133,7 +133,7 @@ export function useParallelWorkflowRun({
       const state = latest.current;
       const at = Date.now();
       // Re-render only when the status goes stale, not on every tick of this large page.
-      if (activeParallelRun(state.run, at)) checkPiGuest(state, at);
+      if (activeParallelRun(state.run, at)) checkCameraGuest(state, at);
       else if (state.current) setNow(at);
       if (state.phase === 'GUEST_HOLD' && (state.lane === 'guest' || state.busy) && !holdRef.current.done && at - lastPing >= GUEST_PING_MS) {
         lastPing = at;
@@ -182,6 +182,6 @@ export function useParallelWorkflowRun({
     hasGuestLane: Boolean(current?.guest_steps?.length),
     workflowId: current?.workflow_id, workflowName: current?.workflow_name,
     showAds: Boolean(current) && showsAds(phase, playlistStep),
-    ads, handleRunStatus, requestGuest, updatePiGuest, recordGuestReturn,
+    ads, handleRunStatus, requestGuest, updateGuestCamera, recordGuestReturn,
   };
 }

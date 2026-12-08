@@ -122,7 +122,7 @@ async def resolve_route_steps(steps, repo, *, map_id=None, allow_pending=False, 
             if allow_pending:
                 continue
             where = f" trên map {map_id}" if map_id else ""
-            raise ValueError(f'Chưa gán tuyến cho bước “{step.get("title") or "Đi theo tuyến"}”{where}. Mở Physical Map để cấu hình.')
+            raise ValueError(f'Chưa gán tuyến cho bước “{step.get("title") or "Đi theo tuyến"}”{where}. Mở Khu vực của robot để cấu hình.')
         if type(count) is not int or not 1 <= count <= 100:
             raise ValueError("Số vòng của bước Đi theo tuyến phải từ 1 đến 100")
         template = await _route_template(repo, route_id, cache)

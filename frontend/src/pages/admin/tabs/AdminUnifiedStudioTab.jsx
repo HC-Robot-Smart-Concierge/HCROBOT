@@ -691,7 +691,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
     try {
       const pending = unconfiguredRouteSteps(activeWf).length > 0;
       await saveWorkflow(pending ? { ...activeWf, is_active: false } : activeWf);
-      showNotification(pending ? 'Đã lưu bản nháp. Sang Khu vực robot làm việc → Tuyến đường để gán tuyến cho bước workflow.' : `Đã lưu kịch bản "${activeWf.name}" thành công!`);
+      showNotification(pending ? 'Đã lưu bản nháp. Sang Khu vực của robot → Tuyến đường để gán tuyến cho bước workflow.' : `Đã lưu kịch bản "${activeWf.name}" thành công!`);
       await loadAll();
     } catch (err) {
       showNotification('Lỗi khi lưu kịch bản: ' + err.message);

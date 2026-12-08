@@ -128,7 +128,7 @@ async def _save_waypoint(
 async def _room_waypoint(zone_id: str, zone: ZoneSchema, repo: MapRepository):
     point_id = room_waypoint_id(zone_id)
     if not zone.map_id:
-        return None, "Phòng chưa gắn với bản đồ vật lý."
+        return None, "Phòng chưa gắn với bản đồ trong Khu vực của robot."
     await lock_route_geometry(repo.db, zone.map_id)
     points = await repo.list_waypoints(zone.map_id)
     if any(p.id != point_id and guidance_point(p, zone.map_id)

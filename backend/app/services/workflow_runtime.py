@@ -9,12 +9,12 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from app.models.workflow import RobotWorkflow
-from app.models.workflow_run import ACTIVE_RUN_STATUSES, LOCAL_PENDING, WorkflowRun
+from app.models.workflow_run import ACTIVE_RUN_STATUSES, LOCAL_PENDING, SCREEN_RUN_PREFIX, WorkflowRun
 from app.repositories.workflow_repository import WorkflowRepository
-from app.schemas.workflow import WorkflowExecutionConfig, WorkflowScreenReport
+from app.schemas.workflow import WorkflowExecutionConfig, WorkflowScreenReport, WorkflowScreenScheduleReport
 from app.services.workflow_battery import POLL_SECONDS, has_battery_branch, run_percent, simulation
 from app.services.workflow_guest_hold import (
     apply_guest_report, clear_guest_hold, guest_control_fields, guest_source_step_ids, new_guest_state, run_phase,
@@ -23,10 +23,13 @@ from app.services.workflow_guest_hold import (
 from app.services.workflow_lanes import BATTERY_PRESENTATION_TYPES
 from app.services.workflow_plan import physical_plan
 from app.services.workflow_routes import current_route_snapshot, has_map_bindings, unconfigured_route_steps
-from app.services.workflow_schedule import ZONE_OFFSETS
+from app.services.workflow_schedule import ZONE_OFFSETS, screen_schedule_at
 
 logger = logging.getLogger(__name__)
 TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "SKIPPED"}
+LOW_BATTERY_STOP = 'Dừng tuyến do pin yếu.'
+SCHEDULE_END = 'Đã đến giờ kết thúc theo lịch.'
+SCHEDULE_HANDOFF_SECONDS = 15
 SCREEN_STATUS_TTL = 18
 MAX_SCREEN_REPORTS = 128
 LEASE_SECONDS = 10.0
@@ -45,10 +48,10 @@ PENDING_TIMEOUT_SECONDS = 60.0
 NO_WORKER_ERROR = ('Chưa có bộ thực thi nhận được định vị mới và Nav2 trên đúng bản đồ của workflow. '
                    'Kiểm tra Navigation trên máy điều khiển robot rồi chạy lại.')
 NO_LOCAL_WORKER_ERROR = ('Backend nhận lệnh chưa thấy Nav2 và định vị đúng map hoặc đã khởi động lại. '
-                         'Mở Bản đồ vật lý trên máy điều khiển robot, kiểm tra định vị rồi chạy lại.')
+                         'Mở Khu vực của robot trên máy điều khiển robot, kiểm tra định vị rồi chạy lại.')
 
 
-def due_slot(workflow, now):
+def due_schedule(workflow, now):
     if not workflow.is_active or workflow.trigger_type != "SCHEDULE":
         return None
     config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
@@ -57,8 +60,20 @@ def due_slot(workflow, now):
     for item in config.schedules:
         local = now.astimezone(timezone(timedelta(hours=ZONE_OFFSETS[item.timezone])))
         if item.enabled and local.weekday() in item.days and local.strftime("%H:%M") == item.time:
-            return f"{workflow.id}:{now.astimezone(timezone.utc).strftime('%Y%m%dT%H%M')}"
+            slot = f"{workflow.id}:{now.astimezone(timezone.utc).strftime('%Y%m%dT%H%M')}"
+            if not item.end_time:
+                return slot, None
+            hour, minute = map(int, item.end_time.split(':'))
+            end = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            if end <= local:
+                end += timedelta(days=1)
+            return slot, end.timestamp()
     return None
+
+
+def due_slot(workflow, now):
+    schedule = due_schedule(workflow, now)
+    return schedule[0] if schedule else None
 
 
 def has_looping_route(steps):
@@ -73,8 +88,29 @@ def run_view(run):
     )}
     if view['status'] == LOCAL_PENDING:
         view['status'] = 'PENDING'
+    view['execution_mode'] = 'SCREEN' if run.id.startswith(SCREEN_RUN_PREFIX) else 'ROBOT'
+    battery_event = next((event for event in reversed(run.events or []) if event.get('type') == 'EVENT_TRIGGERED'), None)
+    has_battery_reason = (run.error or '').startswith(LOW_BATTERY_STOP)
+    view['stopped_for_low_battery'] = battery_event is not None or has_battery_reason
+    if battery_event and not has_battery_reason:
+        reason = battery_stop_reason(battery_event)
+        view['error'] = f'{reason} {run.error}' if run.error else reason
     view['has_looping_route'] = has_looping_route((run.payload or {}).get('steps') or [])
     return view
+
+
+def battery_stop_reason(event):
+    detail = event.get('message')
+    return f'{LOW_BATTERY_STOP} {detail}' if detail else LOW_BATTERY_STOP
+
+
+async def add_workflow_alert(db, run, title, severity):
+    from app.api.v1.endpoints.operations.shared import create_department_notification
+    return await create_department_notification(
+        db, department='Admin', title=f'{title} · {run.name}',
+        description=f'{run.name} · {run.robot_id} · {run.id}. {run.error}',
+        request_id=run.id, request_type='workflow_run', type=severity, send_realtime=False,
+    )
 
 
 def atomic_json(path, data):
@@ -112,12 +148,15 @@ class WorkflowRuntime:
         self.battery_task = None
         self.monitor_task = None
 
-    async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None, *, run_id=None, local_only=False, map_id=None):
+    async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None, *,
+                      run_id=None, local_only=False, map_id=None, schedule_end_at=None):
         if not map_id and has_map_bindings(workflow.steps or []):
             map_id = await self.localized_map()
             if not map_id:
-                raise ValueError("Chưa xác định được bản đồ đang định vị. Chạy từ Physical Map sau khi định vị Nav2.")
+                raise ValueError("Chưa xác định được bản đồ đang định vị. Chạy từ Khu vực của robot sau khi định vị Nav2.")
         plan = await physical_plan(workflow, repo, map_id=map_id)
+        if schedule_end_at is not None:
+            plan['schedule_end_at'] = schedule_end_at
         from app.repositories.map_repository import MapRepository
         from app.services.physical_route_geometry import validate_run_routes
         from app.services.zone_geometry import point_in_zone
@@ -160,11 +199,14 @@ class WorkflowRuntime:
                                   status='SKIPPED', payload=plan, total_steps=len(plan['steps']),
                                   events=[], error='Robot đang bận tại giờ chạy.', completed_at=datetime.utcnow())
                 db.add(run)
+                from app.api.v1.endpoints.operations.shared import queue_notification_broadcast
                 try:
+                    alert = await add_workflow_alert(db, run, 'Bỏ qua lịch chạy workflow', 'Warning')
                     await db.commit()
                 except IntegrityError:
                     await db.rollback()
                     return None
+                queue_notification_broadcast(alert)
             return run_view(run)
 
     async def get_run(self, run_id):
@@ -174,7 +216,8 @@ class WorkflowRuntime:
 
     async def list_runs(self, workflow_id=None):
         async with self.sessions() as db:
-            query = select(WorkflowRun).order_by(WorkflowRun.created_at.desc()).limit(50)
+            query = select(WorkflowRun).where(~WorkflowRun.id.startswith(SCREEN_RUN_PREFIX))
+            query = query.order_by(WorkflowRun.created_at.desc()).limit(50)
             if workflow_id:
                 query = query.where(WorkflowRun.workflow_id == workflow_id)
             return [run_view(r) for r in (await db.scalars(query)).all()]
@@ -195,6 +238,60 @@ class WorkflowRuntime:
                 "runs": [run_view(run) for run in runs[:limit]],
                 "next_before": runs[limit - 1].id if len(runs) > limit else None,
             }
+
+    async def record_screen_schedule(self, report: WorkflowScreenScheduleReport) -> bool:
+        clock = datetime.now(timezone.utc)
+        now = clock.replace(tzinfo=None)
+        owner = f'kiosk:{report.run_key}'
+        async with self.sessions() as db:
+            existing = select(WorkflowRun).where(WorkflowRun.schedule_slot == report.slot)
+            run = await db.scalar(existing.with_for_update())
+            if run:
+                if not run.id.startswith(SCREEN_RUN_PREFIX) or run.owner != owner:
+                    return False
+                if run.status in TERMINAL:
+                    return True
+                if report.status == 'RUNNING':
+                    run.heartbeat_at = now
+                else:
+                    deadline = run.payload.get('schedule_end_at')
+                    if report.status == 'END_SCHEDULE' and (deadline is None or clock.timestamp() + 5 < deadline):
+                        return False
+                    run.status = 'CANCELLED' if report.status == 'END_SCHEDULE' else report.status
+                    run.error = SCHEDULE_END if report.status == 'END_SCHEDULE' else None
+                    run.completed_at = now
+                await db.commit()
+                return True
+            if report.status != 'RUNNING':
+                return False
+
+            workflow_id, stamp = report.slot.rsplit(':', 1)
+            try:
+                start = datetime.strptime(stamp, '%Y%m%dT%H%M').replace(tzinfo=timezone.utc)
+            except ValueError:
+                return False
+            if not -5 <= (clock - start).total_seconds() <= 90:
+                return False
+            workflow = await db.get(RobotWorkflow, workflow_id)
+            if not workflow or not workflow.is_active or workflow.trigger_type != 'SCHEDULE' or not workflow.steps:
+                return False
+            config = WorkflowExecutionConfig.model_validate(workflow.execution_config or {})
+            window = screen_schedule_at(config, start)
+            if window is None:
+                return False
+            _, deadline = window
+            db.add(WorkflowRun(
+                id=f'{SCREEN_RUN_PREFIX}{uuid.uuid4().hex[:16]}', workflow_id=workflow.id, name=workflow.name,
+                robot_id=config.robot_id, schedule_slot=report.slot, status='RUNNING', owner=owner,
+                started_at=now, heartbeat_at=now, created_at=now, payload={'schedule_end_at': deadline},
+            ))
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+                winner = await db.scalar(existing)
+                return bool(winner and winner.id.startswith(SCREEN_RUN_PREFIX) and winner.owner == owner)
+            return True
 
     def expire_screen_reports(self, now):
         self.screen_reports = {
@@ -289,6 +386,8 @@ class WorkflowRuntime:
             self.refresh_control(item)
 
     async def request_run_stop(self, db, run_id):
+        if run_id.startswith(SCREEN_RUN_PREFIX):
+            return
         # Conditional updates prevent a simultaneous worker claim from losing cancellation.
         await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id,
                          WorkflowRun.status.in_(['PENDING', LOCAL_PENDING]))
@@ -465,10 +564,14 @@ class WorkflowRuntime:
         if authorization_left <= 0:
             item['cancel_requested'] = True
             item['stop_reason'] = 'Backend không xác nhận được quyền quản lý lượt chạy trong 20 giây.'
+        deadline = item.get('schedule_end_at')
+        expires_at = now + max(0.0, min(LEASE_SECONDS, authorization_left))
+        if deadline is not None:
+            expires_at = min(expires_at, deadline)
         item['control_sequence'] = item.get('control_sequence', 0) + 1
         control = {
             'cancel': bool(item.get('cancel_requested')),
-            'expires_at': now + max(0.0, min(LEASE_SECONDS, authorization_left)),
+            'expires_at': expires_at,
             'issued_at': now, 'sequence': item['control_sequence'],
             'stop_reason': item.get('stop_reason'),
         }
@@ -495,7 +598,7 @@ class WorkflowRuntime:
 
     def report_guest(self, robot_id, state, idle_ms, *, run_id=None, source='SCREEN', step_id=None):
         """Robot screen: REQUEST stops the vehicle, ENGAGED renews the hold, DONE releases it."""
-        if not run_id or (source == 'PI_CAMERA' and state != 'REQUEST'):
+        if not run_id or (source != 'SCREEN' and state != 'REQUEST'):
             return {'accepted': False, 'run_id': None}
         item = self.running.get(run_id)
         if not item or not item.get('parallel') or item.get('robot_id') != robot_id \
@@ -619,28 +722,49 @@ class WorkflowRuntime:
             await asyncio.sleep(1)
 
     async def tick(self):
-        now = datetime.utcnow()
+        clock = datetime.now(timezone.utc)
+        now = clock.replace(tzinfo=None)
+        epoch = clock.timestamp()
         async with self.sessions() as db:
             await db.execute(update(WorkflowRun).where(
                 WorkflowRun.status.in_(['RUNNING', 'CANCELLING']),
                 WorkflowRun.heartbeat_at < now - timedelta(seconds=25),
-            ).values(status='FAILED', active_robot_id=None, completed_at=now,
-                     error='Bộ thực thi mất kết nối; lượt chạy không được tự tiếp tục.'))
+            ).values(status='FAILED', active_robot_id=None, completed_at=now, error=case(
+                (WorkflowRun.id.startswith(SCREEN_RUN_PREFIX), 'Màn hình robot mất kết nối trước khi xác nhận kết thúc.'),
+                else_='Bộ thực thi mất kết nối; lượt chạy không được tự tiếp tục.',
+            )))
+            pending_statuses = ('PENDING', LOCAL_PENDING)
+            pending_runs = await db.execute(select(WorkflowRun.id, WorkflowRun.payload)
+                                            .where(WorkflowRun.status.in_(pending_statuses)))
+            for run_id, payload in pending_runs.all():
+                deadline = payload.get('schedule_end_at')
+                if deadline is not None and deadline <= epoch:
+                    await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id,
+                                     WorkflowRun.status.in_(pending_statuses)).values(
+                                         status='CANCELLED', active_robot_id=None, completed_at=now,
+                                         error=SCHEDULE_END))
             await db.commit()
             workflows = (await db.scalars(select(RobotWorkflow).where(
                 RobotWorkflow.is_active.is_(True), RobotWorkflow.trigger_type == 'SCHEDULE'))).all()
             repo = WorkflowRepository(db)
             for workflow in workflows:
                 try:
-                    slot = due_slot(workflow, datetime.now(timezone.utc))
-                    if slot:
-                        locked = await repo.get_for_update(workflow.id)
-                        if locked and locked.is_active and locked.trigger_type == 'SCHEDULE':
-                            slot = due_slot(locked, datetime.now(timezone.utc))
-                            if slot:
-                                config = WorkflowExecutionConfig.model_validate(locked.execution_config or {})
-                                await self.enqueue(locked, repo, robot_id=config.robot_id, slot=slot)
-                        await db.commit()
+                    if not due_schedule(workflow, datetime.now(timezone.utc)):
+                        continue
+                    locked = await repo.get_for_update(workflow.id)
+                    clock = datetime.now(timezone.utc)
+                    schedule = due_schedule(locked, clock) if locked else None
+                    if schedule:
+                        slot, end_at = schedule
+                        config = WorkflowExecutionConfig.model_validate(locked.execution_config or {})
+                        active = await db.scalar(select(WorkflowRun.payload)
+                                                 .where(WorkflowRun.active_robot_id == config.robot_id))
+                        previous_end = (active or {}).get('schedule_end_at')
+                        # Leave the reservation with the outgoing run until its worker confirms the stop.
+                        handoff = previous_end is not None and 0 <= clock.timestamp() - previous_end < SCHEDULE_HANDOFF_SECONDS
+                        if not handoff:
+                            await self.enqueue(locked, repo, robot_id=config.robot_id, slot=slot, schedule_end_at=end_at)
+                    await db.commit()
                 except ValueError as exc:
                     logger.warning('Invalid scheduled workflow %s: %s', workflow.id, exc)
                     await db.commit()
@@ -666,11 +790,17 @@ class WorkflowRuntime:
                     await self.launch(run)
 
     async def launch(self, run):
+        deadline = run.payload.get('schedule_end_at')
+        now = time.time()
+        if deadline is not None and deadline <= now:
+            await self.finish(run.id, 'CANCELLED', SCHEDULE_END)
+            return
         request = self.directory / f'{run.id}.json'
         control = self.directory / f'{run.id}.control.json'
         events = self.directory / f'{run.id}.events.jsonl'
         atomic_json(request, run.payload)
-        atomic_json(control, {'cancel': False, 'expires_at': time.time() + LEASE_SECONDS})
+        expires_at = min(now + LEASE_SECONDS, deadline) if deadline is not None else now + LEASE_SECONDS
+        atomic_json(control, {'cancel': False, 'expires_at': expires_at})
         from app.services.hardware.ros2_runtime_service import ros2_runtime_service
         args = [str(request), str(control), str(events)]
         if os.name == 'nt':
@@ -688,6 +818,7 @@ class WorkflowRuntime:
             self.running[run.id] = dict(process=process, control=control, events=events, offset=0, terminal=None,
                                        db_confirmed_at=time.monotonic(), cancel_requested=False,
                                        run_id=run.id, robot_id=run.robot_id, map_id=run.payload.get('map_id'),
+                                       schedule_end_at=deadline,
                                        parallel=parallel, lanes=run.payload.get('lanes'),
                                        guest_sources=guest_source_step_ids(run.payload.get('lanes') or {}),
                                        battery_branch=has_battery_branch(run.payload.get('config')),
@@ -705,6 +836,7 @@ class WorkflowRuntime:
 
     async def monitor(self, run_id):
         item = self.running[run_id]
+        alert = None
         async with self.sessions() as db:
             run = await db.get(WorkflowRun, run_id)
             cancel = run is None or run.status != 'RUNNING' or run.owner != self.owner
@@ -715,15 +847,17 @@ class WorkflowRuntime:
             self.refresh_control(item)
             if run and run.owner == self.owner and run.status in {'RUNNING', 'CANCELLING'}:
                 run.heartbeat_at = datetime.utcnow()
+                offset = item['offset']
+                terminal = item['terminal']
                 if item['events'].exists():
                     with item['events'].open(encoding='utf-8') as stream:
-                        stream.seek(item['offset'])
+                        stream.seek(offset)
                         while True:
                             line = stream.readline()
                             if not line or not line.endswith('\n'):
                                 break
                             event = json.loads(line)
-                            item['offset'] = stream.tell()
+                            offset = stream.tell()
                             run.events = [*(run.events or [])[-99:], event]
                             run.current_step_index = event.get('step_index', run.current_step_index)
                             run.round_index = event.get('round_index', run.round_index)
@@ -731,13 +865,16 @@ class WorkflowRuntime:
                             self.apply_escort_event(item, event)
                             if item['phase'] == 'CHARGING':
                                 item['battery_branch_triggered'] = True
+                            if event['type'] == 'EVENT_TRIGGERED' and not run.error:
+                                run.error = battery_stop_reason(event)
+                                alert = await add_workflow_alert(db, run, 'Workflow dừng tuyến do pin yếu', 'UrgentAlert')
                             if event['type'] == 'STEP_STARTED':
                                 item['step_title'] = event.get('message')
                                 if item['phase'] == 'CHARGING' and item.get('battery_custom'):
                                     step = run.payload['steps'][event['step_index']]
                                     if step['type'] in BATTERY_PRESENTATION_TYPES:
                                         presentation = {**(item.get('battery_presentation') or {}),
-                                                        'step': step, 'version': item['offset'],
+                                                        'step': step, 'version': offset,
                                                         'id': event.get('battery_presentation_id')}
                                         if 'battery_show_index' in event:
                                             presentation['show'] = run.payload['steps'][event['battery_show_index']]
@@ -751,13 +888,20 @@ class WorkflowRuntime:
                             if event['type'] == 'STEP_COMPLETED':
                                 run.completed_steps += 1
                             if event['type'] in {'COMPLETED', 'FAILED', 'CANCELLED'}:
-                                item['terminal'] = event
+                                terminal = event
                 await db.commit()
+                item.update(offset=offset, terminal=terminal)
+                if alert is not None:
+                    from app.api.v1.endpoints.operations.shared import queue_notification_broadcast
+                    queue_notification_broadcast(alert)
                 await self.publish_status(run, item)
         if item['process'].poll() is not None:
             event = item['terminal'] or {'type': 'FAILED', 'message': 'ROS worker dừng mà chưa xác nhận kết quả.'}
             self.apply_escort_event(item, event)
-            await self.finish(run_id, event['type'], event.get('message') if event['type'] != 'COMPLETED' else None)
+            error = event.get('message') if event['type'] != 'COMPLETED' else None
+            if run is not None and run.error:
+                error = f'{run.error} {error}' if error else run.error
+            await self.finish(run_id, event['type'], error)
             if run is not None:
                 item['phase'] = 'DONE'
                 run.status = event['type']

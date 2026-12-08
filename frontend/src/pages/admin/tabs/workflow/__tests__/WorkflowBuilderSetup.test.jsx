@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../../../context/LanguageContext';
 import { WorkflowBuilderModal } from '../WorkflowBuilderModal';
+import { WorkflowDiagramPanel } from '../WorkflowDiagramPanel';
 import { WorkflowCurrentStatus } from '../WorkflowCurrentStatus';
 import { WorkflowMetaPanel } from '../WorkflowMetaPanel';
 import { WorkflowTriggerPanel } from '../WorkflowTriggerPanel';
@@ -10,7 +11,8 @@ import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES } from '../workflowConstants';
 import { ReactFlowProvider } from '@xyflow/react';
 import { NODE_TYPES } from '../canvas/WorkflowCanvasNodes';
 import { currentConversationActivity, liveStepsForWorkflow } from '../../../../../utils/workflowLiveStatus';
-import { PhoneCameraWorkflowTest, supportsPhoneCameraWorkflow } from '../../../../../components/robot/PhoneCameraWorkflowTest';
+import { findDueScreenWorkflow, robotScheduleConflicts, robotScheduleCoverage } from '../../../../../utils/workflowExecution';
+import { START } from '../../../../../utils/workflowGraph';
 
 function renderBuilder(workflow) {
   return renderToStaticMarkup(
@@ -26,6 +28,48 @@ describe('Workflow builder selected-step layout', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('reserves other active robot schedules across time zones and the end of the week', () => {
+    const monday = { time: '07:00', end_time: '08:00', days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true };
+    const overnight = { time: '23:30', end_time: '00:30', days: [6], timezone: 'UTC', enabled: true };
+    const scheduled = (id, schedules, mode = 'ROBOT', active = true) => ({
+      id, is_active: active, trigger_type: 'SCHEDULE', execution_config: { execution_mode: mode, schedules },
+    });
+    const workflows = [
+      scheduled('morning', [monday]),
+      scheduled('screen', [{ ...monday, time: '08:00', end_time: '10:00' }], 'SCREEN'),
+      scheduled('paused', [{ ...monday, time: '08:00', end_time: '10:00' }], 'ROBOT', false),
+      scheduled('current', [{ ...monday, time: '08:00', end_time: '10:00' }]),
+    ];
+    const coverage = robotScheduleCoverage(workflows, 'current', 'RC-001');
+    expect(robotScheduleConflicts({ ...monday, time: '07:59', end_time: null }, coverage)).toBe(true);
+    expect(robotScheduleConflicts({ ...monday, time: '08:00', end_time: '09:00' }, coverage)).toBe(false);
+    expect(robotScheduleConflicts({ ...monday, time: '06:30', end_time: '07:00' }, coverage)).toBe(false);
+    expect(robotScheduleConflicts({ ...monday, time: '06:30', end_time: '07:01' }, coverage)).toBe(true);
+    expect(robotScheduleConflicts(overnight, coverage)).toBe(true);
+    const overnightCoverage = robotScheduleCoverage([scheduled('night', [overnight])], 'current', 'RC-001');
+    expect(robotScheduleConflicts({ ...monday, time: '07:29', end_time: null }, overnightCoverage)).toBe(true);
+    expect(robotScheduleConflicts({ ...monday, time: '07:30', end_time: null }, overnightCoverage)).toBe(false);
+  });
+
+  it('disables the save button for an active robot schedule that overlaps another workflow', () => {
+    const scheduled = (id, time, end_time, is_active = true) => ({
+      id, name: id, is_active, trigger_type: 'SCHEDULE', steps: [],
+      execution_config: {
+        execution_mode: 'ROBOT',
+        schedules: [{ time, end_time, days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
+      },
+    });
+    const morning = scheduled('morning', '07:00', '08:00');
+    const render = (workflow) => renderToStaticMarkup(
+      <LanguageProvider><WorkflowBuilderModal isOpen workflow={workflow} workflows={[morning]} /></LanguageProvider>,
+    );
+    const conflict = render(scheduled('next', '07:30', '09:00'));
+    expect(conflict).toContain('Khung giờ trùng với workflow khác của xe');
+    expect(conflict).toMatch(/<button[^>]* disabled=""[^>]*>Lưu kịch bản<\/button>/);
+    expect(render(scheduled('next', '08:00', '09:00'))).not.toContain('Khung giờ trùng');
+    expect(render(scheduled('draft', '07:30', '09:00', false))).not.toContain('Khung giờ trùng');
+  });
 
   it('removes Wayfinding from Show settings and prompts saved Wayfinding steps to pick another screen', () => {
     const renderShow = (params) => renderBuilder({
@@ -59,7 +103,7 @@ describe('Workflow builder selected-step layout', () => {
     expect(running).toContain('Dừng workflow');
   });
 
-  it('renders the diagram and hides editor actions while the workflow is running', () => {
+  it('offers read-only node settings while the workflow is running', () => {
     const workflow = { id: 'patrol', name: 'Patrol', steps: [{ step_id: 'walk', type: 'MOVE', title: 'Walk', params: {} }] };
     const currentWorkflows = { data: { robot: { workflow_id: 'patrol', status: 'RUNNING', step_id: 'walk', step_title: 'Walk' } } };
     const html = renderToStaticMarkup(
@@ -68,8 +112,46 @@ describe('Workflow builder selected-step layout', () => {
     expect(html).toContain('aria-label="Sơ đồ workflow Patrol"');
     expect(html).toContain('class="react-flow');
     expect(html).toContain('Dừng workflow');
-    expect(html).not.toContain('Lưu workflow');
-    expect(html).not.toContain('aria-label="Cấu hình Trigger" type="button"');
+    expect(html).not.toContain('Lưu kịch bản');
+    expect(html).not.toContain('Thêm node');
+    expect(html).toContain('aria-label="Xem cấu hình Trigger"');
+    expect(html).toContain('Bấm một node trên sơ đồ để xem cấu hình.');
+  });
+
+  it('shows saved step, route and Trigger settings in the read-only diagram', () => {
+    const workflow = {
+      id: 'patrol',
+      name: 'Patrol',
+      trigger_type: 'SCHEDULE',
+      execution_config: {
+        execution_mode: 'ROBOT',
+        schedules: [{ time: '23:30', end_time: '00:15', days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
+      },
+      steps: [
+        { step_id: 'wait', type: 'WAIT', title: 'Chờ trước khi chạy', params: { duration_sec: 42 } },
+        { step_id: 'route', type: 'FOLLOW_ROUTE', title: 'Đi theo tuyến', params: {
+          route_bindings: { phong_lam_viec: { route_id: 'route-office', repeat_count: 3 } },
+        } },
+      ],
+    };
+    const routes = [{ id: 'route-office', name: 'Tuần tra phòng làm việc', is_active: true, execution_config: { route: { map_id: 'phong_lam_viec' } } }];
+    const render = (selectedId, readOnly = true) => renderToStaticMarkup(
+      <LanguageProvider><WorkflowDiagramPanel workflow={workflow} routes={routes}
+        selectedId={selectedId} onSelect={() => {}} readOnly={readOnly} /></LanguageProvider>,
+    );
+    const wait = render('wait');
+    expect(wait).toMatch(/<fieldset disabled=""[^>]*>[\s\S]*aria-label="Thời gian chờ"[^>]*value="42"/);
+    expect(wait).not.toContain('Xóa bước');
+    expect(render('wait', false)).not.toContain('<fieldset disabled=""');
+
+    const route = render('route');
+    expect(route).toContain('Tuần tra phòng làm việc');
+    expect(route).toContain('phong_lam_viec · 3 vòng');
+
+    const trigger = render(START);
+    expect(trigger).toContain('23:30–00:15');
+    expect(trigger).toContain('T2 · Asia/Ho_Chi_Minh');
+    expect(trigger).not.toContain('Thêm lịch');
   });
 
   it('annotates the live conversation on its saved node even when the lane has a different step index', () => {
@@ -123,12 +205,12 @@ describe('Workflow builder selected-step layout', () => {
     expect(html).toContain('Sơ đồ');
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('Cấu hình bước 1');
-    expect(html).toContain('Khu vực robot làm việc → Thư viện workflow');
+    expect(html).toContain('Khu vực của robot → Thư viện workflow');
     expect(html).not.toContain('aria-label="Tuyến đường của bước"');
     expect(html).not.toContain('aria-label="Số vòng của bước đi theo tuyến"');
     expect(html).not.toContain('value="SECOND_STEP_TEXT"');
     expect(html).toContain('Cần hoàn thiện');
-    expect(html).toContain('Lưu workflow, rồi gán tuyến trong Khu vực robot làm việc trước khi chạy.');
+    expect(html).toContain('Lưu workflow, rồi gán tuyến trong Khu vực của robot trước khi chạy.');
   });
   it('renders the empty state without accessing a missing step', () => {
     const html = renderBuilder({ id: 'new', name: 'New', steps: [] });
@@ -158,7 +240,7 @@ describe('Workflow builder selected-step layout', () => {
       { step_id: 'talk', type: 'COMMUNICATE', title: 'Giao tiếp', params: {} },
     ] };
     const html = renderBuilder(workflow);
-    expect(html).toContain('Phát hoài đến khi camera thấy khách');
+    expect(html).toContain('Phát hoài đến khi camera Pi phát hiện khách');
     expect(html).not.toContain('<span>thời lượng</span>');
     const triggerSelect = renderToStaticMarkup(<LanguageProvider><WorkflowTriggerPanel workflow={workflow} /></LanguageProvider>);
     expect(triggerSelect).toContain('value="MANUAL" selected');
@@ -203,30 +285,28 @@ describe('Workflow builder selected-step layout', () => {
     const triggerHtml = renderToStaticMarkup(<LanguageProvider><WorkflowTriggerPanel workflow={workflow} onWorkflowMetaChange={() => {}} /></LanguageProvider>);
     expect(triggerHtml).toContain('Start method');
     expect(triggerHtml).toContain('Add schedule');
-    expect(triggerHtml).toContain('Run time');
+    expect(triggerHtml).toContain('Start time');
+    expect(triggerHtml).toContain('End time (optional)');
 
     const builderHtml = renderBuilder(workflow);
     expect(builderHtml).toContain('Quick setup');
     expect(builderHtml).toContain('Play ads while moving');
-    expect(builderHtml).toContain('Physical Map → Workflow Library');
+    expect(builderHtml).toContain('Robot Area → Workflow Library');
   });
-});
+  it('does not display the retired phone test as a workflow device', () => {
+    const current = { data: { phone_test: { workflow_id: 'test', workflow_name: 'Phone camera demo' } } };
+    const html = renderToStaticMarkup(<LanguageProvider><WorkflowCurrentStatus current={current} /></LanguageProvider>);
+    expect(html).not.toContain('Điện thoại thử');
+    expect(html).not.toContain('Phone camera demo');
+  });
 
-it('requires an enabled kiosk workflow with the saved ad-to-conversation link in the phone test', () => {
-  const ad = { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'ACTIVE_ADS', wait_for_guest: true, next_step_id: 'talk' } };
-  const talk = { step_id: 'talk', type: 'COMMUNICATE', params: { next_step_id: 'ad' } };
-  const workflow = { is_active: true, execution_config: { execution_mode: 'SCREEN' }, steps: [ad, talk] };
-  expect(supportsPhoneCameraWorkflow(workflow)).toBe(true);
-  expect(supportsPhoneCameraWorkflow({ ...workflow, is_active: false })).toBe(false);
-  expect(supportsPhoneCameraWorkflow({ ...workflow, execution_config: { execution_mode: 'ROBOT' } })).toBe(false);
-  ad.params.next_step_id = 'END';
-  expect(supportsPhoneCameraWorkflow(workflow)).toBe(false);
-});
-
-it('offers an explicit start before opening the phone camera', () => {
-  const html = renderToStaticMarkup(<PhoneCameraWorkflowTest workflowId="wf-quang-cao-tiep-khach" active={false} canStart />);
-  expect(html).toContain('Thử bằng camera trước');
-  expect(html).toContain('Đang tải workflow đã lưu');
-  expect(html).not.toContain('Dừng thử');
-  expect(html).toMatch(/<video[^>]*hidden/);
+  it('keeps the schedule deadline when a screen workflow starts partway through its start minute', () => {
+    const screenWorkflow = {
+      id: 'screen-promo', is_active: true, trigger_type: 'SCHEDULE', steps: [{ type: 'SHOW' }],
+      execution_config: { schedules: [{ enabled: true, time: '23:30', end_time: '00:15', days: [0], timezone: 'Asia/Ho_Chi_Minh' }] },
+    };
+    const due = findDueScreenWorkflow([screenWorkflow], new Date('2026-11-16T16:30:42Z'));
+    expect(due.slot).toBe('screen-promo:20261116T1630');
+    expect(due.endAt).toBe(Date.parse('2026-11-16T17:15:00Z'));
+  });
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { previewWorkflowSchedule } from '../../../../services/workflowApi';
-import { executionConfig, WEEK_DAYS } from '../../../../utils/workflowExecution';
+import { executionConfig, robotScheduleConflicts, WEEK_DAYS } from '../../../../utils/workflowExecution';
 import { useSystemSettings } from '../../../../context/SystemSettingsContext';
 import { useLanguage } from '../../../../context/LanguageContext';
 
@@ -10,6 +10,7 @@ const WEEK_DAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-[#D3BF9C] bg-white text-xs focus:outline-none focus:border-stone-800';
 const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+const noBlockedTimes = () => false;
 
 function parseTime24(value) {
   const [rawHour = '08', rawMinute = '00'] = String(value || '08:00').split(':');
@@ -42,10 +43,11 @@ function normalizeTypedTime24(raw) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function Time24Input({ value, onChange, ariaLabel, vi = true }) {
+function Time24Input({ value, onChange, ariaLabel, allowEmpty = false, isBlocked = noBlockedTimes, vi = true }) {
   const { hour, minute } = parseTime24(value);
-  const canonical = `${hour}:${minute}`;
+  const canonical = allowEmpty && !value ? '' : `${hour}:${minute}`;
   const [draft, setDraft] = useState(canonical);
+  const [attemptedTime, setAttemptedTime] = useState(null);
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
   const hourListRef = useRef(null);
@@ -83,8 +85,14 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
   }, [open]);
 
   const commitDraft = (rawText) => {
+    if (allowEmpty && !rawText.trim()) {
+      setAttemptedTime(null);
+      if (canonical) onChange(null);
+      return;
+    }
     const normalized = normalizeTypedTime24(rawText);
-    if (normalized) {
+    setAttemptedTime(normalized);
+    if (normalized && !isBlocked(normalized)) {
       setDraft(normalized);
       if (normalized !== canonical) onChange(normalized);
     } else {
@@ -98,10 +106,16 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
       next = `${next.slice(0, 2)}:${next.slice(2, 4)}`;
     }
     setDraft(next);
-    if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(next)) {
-      onChange(next);
-    }
+    const complete = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(next);
+    setAttemptedTime(complete ? next : null);
+    if (complete && !isBlocked(next)) onChange(next);
   };
+
+  const choose = (time) => {
+    setAttemptedTime(null);
+    onChange(time);
+  };
+  const blockedMessage = vi ? 'Giờ này trùng lịch của xe.' : 'This time overlaps another robot workflow.';
 
   return (
     <div ref={containerRef} className="relative">
@@ -134,24 +148,35 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
           <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
+      {attemptedTime && isBlocked(attemptedTime) && (
+        <p role="status" className="mt-1 text-[11px] font-medium text-rose-700">{blockedMessage}</p>
+      )}
 
       {open && (
         <div className="absolute left-0 top-full mt-1 z-30 w-36 rounded-xl border border-[#E0D0B4] bg-white shadow-lg p-1.5 grid grid-cols-2 gap-1">
           <div ref={hourListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pr-0.5">
             <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-500 uppercase">{vi ? 'Giờ' : 'Hour'}</p>
-            {HOURS_24.map((h) => (
-              <button
-                key={h}
-                type="button"
-                data-selected={h === hour ? 'true' : undefined}
-                onClick={() => onChange(`${h}:${minute}`)}
-                className={`w-full px-2 py-1 rounded-md text-xs font-mono font-semibold text-center cursor-pointer ${
-                  h === hour ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
-                }`}
-              >
-                {h}
-              </button>
-            ))}
+            {HOURS_24.map((h) => {
+              const availableMinute = isBlocked(`${h}:${minute}`)
+                ? MINUTES_60.find((m) => !isBlocked(`${h}:${m}`))
+                : minute;
+              const disabled = availableMinute === undefined;
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  disabled={disabled}
+                  title={disabled ? blockedMessage : undefined}
+                  data-selected={h === hour ? 'true' : undefined}
+                  onClick={() => choose(`${h}:${availableMinute}`)}
+                  className={`w-full px-2 py-1 rounded-md text-xs font-mono font-semibold text-center cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                    h === hour ? 'bg-stone-900 text-white' : 'text-stone-700 enabled:hover:bg-stone-100'
+                  }`}
+                >
+                  {h}
+                </button>
+              );
+            })}
           </div>
           <div ref={minuteListRef} className="relative max-h-44 overflow-y-auto space-y-0.5 pl-0.5 border-l border-[#E8DCC6]">
             <p className="sticky top-0 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-500 uppercase">{vi ? 'Phút' : 'Min'}</p>
@@ -159,13 +184,14 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
               <button
                 key={m}
                 type="button"
+                disabled={isBlocked(`${hour}:${m}`)}
                 data-selected={m === minute ? 'true' : undefined}
                 onClick={() => {
-                  onChange(`${hour}:${m}`);
+                  choose(`${hour}:${m}`);
                   setOpen(false);
                 }}
-                className={`w-full px-2 py-1 rounded-md text-xs font-mono font-semibold text-center cursor-pointer ${
-                  m === minute ? 'bg-stone-900 text-white' : 'text-stone-700 hover:bg-stone-100'
+                className={`w-full px-2 py-1 rounded-md text-xs font-mono font-semibold text-center cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                  m === minute ? 'bg-stone-900 text-white' : 'text-stone-700 enabled:hover:bg-stone-100'
                 }`}
               >
                 {m}
@@ -178,7 +204,7 @@ function Time24Input({ value, onChange, ariaLabel, vi = true }) {
   );
 }
 
-export function WorkflowScheduleSettings({ workflow, onChange }) {
+export function WorkflowScheduleSettings({ workflow, onChange, scheduleCoverage, readOnly = false }) {
   const { timezone: systemTimezone } = useSystemSettings();
   const { language } = useLanguage();
   const vi = language === 'VI';
@@ -192,7 +218,7 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
 
   useEffect(() => {
     setPreview([]);
-    if (!hasEnabledSchedule) { setPreviewState(''); return undefined; }
+    if (readOnly || !hasEnabledSchedule) { setPreviewState(''); return undefined; }
     const controller = new AbortController();
     setPreviewState(vi ? 'Đang tính lịch…' : 'Calculating schedule…');
     const timer = setTimeout(() => {
@@ -203,7 +229,20 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
         .catch((err) => { if (!controller.signal.aborted) setPreviewState(err.message); });
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [previewKey, hasEnabledSchedule, vi]);
+  }, [previewKey, hasEnabledSchedule, vi, readOnly]);
+
+  if (readOnly) return <div className="space-y-2 text-xs">
+    <h5 className="font-bold text-stone-700">{vi ? 'Lịch lặp theo tuần' : 'Weekly schedule'}</h5>
+    {!schedules.length && <p className="text-stone-500">{vi ? 'Chưa có lịch.' : 'No schedules yet.'}</p>}
+    {schedules.map((schedule, index) => (
+      <div key={index} className="space-y-1 rounded-lg border border-[#E0D0B4] bg-stone-50 px-3 py-2">
+        <p><strong>{schedule.time}{schedule.end_time ? `–${schedule.end_time}` : ''}</strong>{' '}
+          {schedule.end_time && schedule.end_time < schedule.time && (vi ? '(qua ngày hôm sau)' : '(ends the following day)')}</p>
+        <p>{schedule.days.map((day) => weekDays[day]).join(', ')} · {schedule.timezone}</p>
+        <p className="text-stone-600">{schedule.enabled === false ? (vi ? 'Lịch đang tắt' : 'Schedule disabled') : (vi ? 'Lịch đang bật' : 'Schedule enabled')}</p>
+      </div>
+    ))}
+  </div>;
 
   const update = (schedules) => onChange('execution_config', { ...config, schedules });
   const updateSchedule = (index, patch) => update(schedules.map((item, i) => i === index ? { ...item, ...patch } : item));
@@ -220,15 +259,30 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
         </button>
       </div>
       {!schedules.length && <p className="text-xs text-stone-500">{vi ? 'Chưa có lịch. Thêm giờ và chọn các ngày muốn chạy.' : 'No schedules yet. Add a time and select days to run.'}</p>}
+      {schedules.length > 0 && scheduleCoverage?.at(-1) > 0 && (
+        <p className="text-xs text-stone-600">{vi ? 'Giờ mờ trùng với lịch khác của xe vào ngày đã chọn.' : 'Dimmed times overlap another robot workflow on a selected day.'}</p>
+      )}
       {schedules.map((schedule, index) => (
         <div key={index} className="rounded-lg border border-[#E0D0B4] p-3 space-y-3 bg-stone-50/60">
           <div className="flex flex-wrap items-end gap-3">
             <div className="text-xs font-semibold space-y-1">
-              <span className="block">{vi ? 'Giờ chạy' : 'Run time'}</span>
+              <span className="block">{vi ? 'Giờ bắt đầu' : 'Start time'}</span>
               <Time24Input
                 value={schedule.time}
                 onChange={(time) => updateSchedule(index, { time })}
+                isBlocked={(time) => robotScheduleConflicts({ ...schedule, time, end_time: null }, scheduleCoverage)}
                 ariaLabel={vi ? `Giờ chạy lịch ${index + 1}` : `Schedule ${index + 1} run time`}
+                vi={vi}
+              />
+            </div>
+            <div className="space-y-1 text-xs font-semibold">
+              <span className="block">{vi ? 'Giờ kết thúc (tùy chọn)' : 'End time (optional)'}</span>
+              <Time24Input
+                value={schedule.end_time}
+                onChange={(end_time) => updateSchedule(index, { end_time })}
+                isBlocked={(end_time) => robotScheduleConflicts({ ...schedule, end_time }, scheduleCoverage)}
+                ariaLabel={vi ? `Giờ kết thúc lịch ${index + 1}` : `Schedule ${index + 1} end time`}
+                allowEmpty
                 vi={vi}
               />
             </div>
@@ -246,6 +300,9 @@ export function WorkflowScheduleSettings({ workflow, onChange }) {
             <label className="flex items-center gap-2 py-2 text-xs"><input type="checkbox" checked={schedule.enabled} onChange={(e) => updateSchedule(index, { enabled: e.target.checked })} /> {vi ? 'Bật lịch' : 'Enabled'}</label>
             <button type="button" aria-label={vi ? `Xóa lịch ${index + 1}` : `Delete schedule ${index + 1}`} onClick={() => update(schedules.filter((_, i) => i !== index))} className="p-2 rounded-lg text-rose-700 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button>
           </div>
+          {schedule.end_time && schedule.end_time < schedule.time && (
+            <p className="text-xs text-stone-500">{vi ? 'Kết thúc vào ngày hôm sau.' : 'Ends the following day.'}</p>
+          )}
           <div className="flex flex-wrap gap-2" role="group" aria-label={vi ? `Ngày chạy lịch ${index + 1}` : `Schedule ${index + 1} days`}>
             {weekDays.map((day, value) => <button type="button" key={day} aria-pressed={schedule.days.includes(value)} onClick={() => updateSchedule(index, { days: schedule.days.includes(value) ? schedule.days.filter((d) => d !== value) : [...schedule.days, value].sort() })} className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${schedule.days.includes(value) ? 'bg-stone-800 text-white border-stone-800' : 'bg-white text-stone-600 border-[#D3BF9C]'}`}>{day}</button>)}
           </div>

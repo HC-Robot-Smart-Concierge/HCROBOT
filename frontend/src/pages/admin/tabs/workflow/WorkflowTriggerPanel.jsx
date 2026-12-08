@@ -30,7 +30,7 @@ export function triggerLabel(type, language = 'VI') {
   return Object.hasOwn(table, value) ? table[value] : (language === 'EN' ? 'Legacy setting' : 'Thiết lập cũ');
 }
 
-export function WorkflowTriggerPanel({ workflow, onWorkflowMetaChange }) {
+export function WorkflowTriggerPanel({ workflow, onWorkflowMetaChange, scheduleCoverage, readOnly = false }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   const triggers = vi ? TRIGGERS.VI : TRIGGERS.EN;
@@ -39,15 +39,18 @@ export function WorkflowTriggerPanel({ workflow, onWorkflowMetaChange }) {
   return (
     <section className="space-y-4 rounded-xl border border-[#D3BF9C] bg-white p-4" aria-label={vi ? 'Cấu hình node kích hoạt' : 'Trigger node configuration'}>
       <h4 className="flex items-center gap-2 text-base font-bold text-stone-900"><Zap className="h-4 w-4" />Trigger</h4>
-      <label className="block space-y-1 text-xs font-bold text-stone-700">
+      {readOnly ? <dl className="space-y-1 text-xs text-stone-700">
+        <dt className="font-bold">{vi ? 'Cách khởi chạy' : 'Start method'}</dt>
+        <dd>{triggers[value] || value}</dd>
+      </dl> : <label className="block space-y-1 text-xs font-bold text-stone-700">
         <span>{vi ? 'Cách khởi chạy' : 'Start method'}</span>
         <select value={value} onChange={(event) => onWorkflowMetaChange('trigger_type', event.target.value)}
           className="w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2">
           {Object.entries(triggers).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
           {!Object.hasOwn(triggers, value) && <option value={value}>{vi ? `Giữ thiết lập cũ (${value})` : `Keep legacy setting (${value})`}</option>}
         </select>
-      </label>
-      {value === 'SCHEDULE' && <WorkflowScheduleSettings workflow={workflow} onChange={onWorkflowMetaChange} />}
+      </label>}
+      {value === 'SCHEDULE' && <WorkflowScheduleSettings workflow={workflow} onChange={onWorkflowMetaChange} scheduleCoverage={scheduleCoverage} readOnly={readOnly} />}
     </section>
   );
 }

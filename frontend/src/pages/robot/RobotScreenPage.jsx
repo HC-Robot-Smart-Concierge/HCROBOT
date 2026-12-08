@@ -43,6 +43,7 @@ import { useRobotWorkflowStatus } from '../../hooks/useRobotWorkflowStatus';
 import { OUTCOME, foldText, isAdGuestGreetingStep, isAdGuestRecommendationStep, isAdGuestTalkStep, isGuestWaitingAd, reachesWiredEnd, usesAdPlaylist, usesAiRecommendations } from '../../utils/workflowFlow';
 import { findDueScreenWorkflow } from '../../utils/workflowExecution';
 import { usePiGuestFace } from '../../hooks/usePiGuestFace';
+import { usePhoneGuestFace } from '../../hooks/usePhoneGuestFace';
 import { RUN_STALE_MS, adPlaylist, guestTalkExit, isGuestTalkStep, laneOfWorkflow, laneWorkflowId, resolveGuestTalkIntent } from '../../utils/workflowParallelRun';
 import { currentConversationActivity } from '../../utils/workflowLiveStatus';
 import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview';
@@ -71,7 +72,6 @@ import {
 } from '../../utils/batteryPolicy';
 import { fetchActiveAdvertisements, fetchAdvertisementSettings } from '../../services/advertisementApi';
 import { RobotAdPlayer } from '../../components/robot/RobotAdPlayer';
-import { DEFAULT_PHONE_CAMERA_WORKFLOW_ID, PhoneCameraWorkflowTest } from '../../components/robot/PhoneCameraWorkflowTest';
 import { RoomPinModal, getRoomPinPrompt } from '../../components/robot/RoomPinModal';
 import { RoomPickerModal } from '../../components/robot/RoomPickerModal';
 import { extractSpokenRoomNumber, isValidHotelRoom } from '../../utils/roomHelper';
@@ -186,10 +186,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     ? localizeCustomDestination(guestMap.destinations[key], isEn)
     : HOTEL_DESTINATIONS[key] && getLocalizedDestination(key, isEn);
   const { isRobot } = useAuth();
-  const query = new URLSearchParams(window.location.search);
-  const phoneCameraTest = query.get('test') === 'phone-camera';
-  const phoneCameraWorkflowId = query.get('workflow') || DEFAULT_PHONE_CAMERA_WORKFLOW_ID;
-  const mobileCameraAvailable = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   // States: 'RT-01' | 'RT-02' | 'RT-03' | 'RT-04' | 'RT-05'
   const [currentState, setCurrentState] = useState(() => {
     try {
@@ -455,12 +451,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         applyAdIdleSettings(event.settings);
         return;
       }
-      if (phoneCameraTest || batteryScreenRef.current) return;
+      if (batteryScreenRef.current) return;
       if (event && event.type === 'ADVERTISEMENT_PUSH' && event.advertisement && !isServingGuest && !guestPresent && !isVideoCallOpenRef.current && batteryGuard.canStartGuestSession) {
         setPushedAd(event.advertisement);
         setStandbySource('push');
       }
-      if (event && event.type === 'GUEST_PERCEPTION_UPDATE') {
+      if (event?.type === 'GUEST_PERCEPTION_UPDATE' && event.source === 'PI_CAMERA') {
         if (event.is_face_detected === true && !guestPresentRef.current) {
           handleGuestApproachedRef.current?.();
         } else if (event.is_face_detected === false && guestPresentRef.current) {
@@ -481,7 +477,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     },
     // Studio "Gửi tới robot" -> chạy kịch bản trên màn hình này bằng cùng bộ quyết định rẽ nhánh
     onWorkflowDispatch: (event) => {
-      if (phoneCameraTest || batteryScreenRef.current) return;
+      if (batteryScreenRef.current) return;
       // Pin yếu: chỉ nhận kịch bản về trạm sạc
       if (!batteryGuard.canStartGuestSession && event?.workflow?.id !== chargeRoutine.id) return;
       // Không cắt ngang cuộc gọi video trực tiếp đang diễn ra bằng workflow thường
@@ -493,7 +489,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
     },
     onRobotRunStatus: (payload) => {
-      if (phoneCameraTest || payload?.robot_id !== 'RC-001') return;
+      if (payload?.robot_id !== 'RC-001') return;
       parallelRun.handleRunStatus(payload);
       if (!payload.battery_branch) return;
 
@@ -594,8 +590,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   const [guestPresent, setGuestPresent] = useState(false);
   guestPresentRef.current = guestPresent;
-  const [phoneGuestPresent, setPhoneGuestPresent] = useState(false);
-  const [phoneDemographics, setPhoneDemographics] = useState(null);
   const pausedPromo = useRef(null);
 
   // Available Workflows State (for AUTO_DETECT and manual triggers)
@@ -848,7 +842,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Load saved workflows for the kiosk launcher, charging routine, and scheduled screen workflows.
   // Refresh periodically so schedules updated in Admin Portal take effect without reloading the kiosk.
   useEffect(() => {
-    if (phoneCameraTest) return;
     let active = true;
     const loadWorkflows = () => {
       fetchWorkflows()
@@ -863,7 +856,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       active = false;
       clearInterval(timer);
     };
-  }, [phoneCameraTest]);
+  }, []);
 
   // Sync global robot voice settings from Backend (fetch once on mount)
   useEffect(() => {
@@ -880,7 +873,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       .catch((err) => console.warn('Could not fetch voice settings:', err));
   }, [updateVoiceSettings, updateSpeechRate]);
 
-  const escort = useRobotEscort(isRobot && !phoneCameraTest, sessionId, async (message, en, activity) => {
+  const escort = useRobotEscort(isRobot, sessionId, async (message, en, activity) => {
     if (activity) recordConversationActivity(activity);
     setAiResponseText(message);
     let played = false;
@@ -970,7 +963,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const isScreenLaneRunning = isWorkflowRunning && laneOfWorkflow(activeWorkflow?.id) === 'screen';
   const isServingGuest = (isWorkflowRunning && !isChargeRoutineRunning && !isScreenLaneRunning && !waitingForAdGuest) || currentState !== 'RT-01' || isVideoCallOpen;
   const batteryGuard = useLowBatteryGuard({
-    percent: phoneCameraTest ? null : batteryPercent,
+    percent: batteryPercent,
     routine: chargeRoutine,
     isRoutineRunning: isChargeRoutineRunning,
     isServingGuest,
@@ -1034,7 +1027,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isPinModalOpenRef.current = false;
     setShowQuickMenu(false);
     setShowLangMenu(false);
-    if (!phoneCameraTest) flushSession(sessionId).catch(() => { });
+    flushSession(sessionId).catch(() => { });
     setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-01');
     lastInteractionTimeRef.current = Date.now();
@@ -1208,6 +1201,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   screenSchedulerStateRef.current = {
     availableWorkflows,
     startWorkflow,
+    endAt: activeWorkflow?.scheduleEndAt,
+    stopScheduledWorkflow: () => {
+      stopWorkflow('END_SCHEDULE');
+      closeWorkflowTalk({ force: true, releaseMicrophone: true });
+    },
     canStart: batteryGuard.canStartGuestSession && !batteryScreenActive,
     busy: Boolean(
       isWorkflowRunning ||
@@ -1243,9 +1241,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   };
 
   useEffect(() => {
-    if (phoneCameraTest) return;
     const checkDueScreenWorkflow = () => {
       const state = screenSchedulerStateRef.current;
+      if (state?.endAt != null && Date.now() >= state.endAt) {
+        state.stopScheduledWorkflow();
+        return;
+      }
       if (!state || !state.canStart || state.busy) return;
       const due = findDueScreenWorkflow(state.availableWorkflows, new Date(), firedScreenScheduleSlotsRef.current);
       if (!due) return;
@@ -1256,12 +1257,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
       setStandbySource(null);
       lastInteractionTimeRef.current = Date.now();
-      state.startWorkflow(due.workflow);
+      state.startWorkflow({ ...due.workflow, scheduleEndAt: due.endAt, screenScheduleSlot: due.slot });
     };
     checkDueScreenWorkflow();
     const timer = setInterval(checkDueScreenWorkflow, 1000);
     return () => clearInterval(timer);
-  }, [phoneCameraTest]);
+  }, []);
 
   const hasGuestOverlayOpen = hasActiveGuestInteractionOverlay({
     isVideoCallOpen: isVideoCallOpen || isVideoCallOpenRef.current,
@@ -1285,30 +1286,25 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     lastInteractionTimeRef.current = Date.now();
     if (isStandby) setStandbySource(null);
   }, [hasGuestOverlayOpen, isStandby]);
-  const parallelPiGuestId = !phoneCameraTest && parallelRun.hasGuestLane ? parallelRun.runId : null;
-  const standalonePiGuestId = !phoneCameraTest && isWorkflowRunning && !parallelRun.active
+  const parallelPiGuestId = parallelRun.hasGuestLane ? parallelRun.runId : null;
+  const standalonePiGuestId = isWorkflowRunning && !parallelRun.active
     && activeWorkflow?.steps?.some((step, _, steps) => isGuestWaitingAd(step, steps)
       || usesAiRecommendations(step)) ? activeWorkflow.id : null;
   const piGuestWorkflowId = parallelPiGuestId || standalonePiGuestId;
-  const piGuest = usePiGuestFace(piGuestWorkflowId,
-    { analyzeProfile: !parallelPiGuestId || parallelRun.phase === 'GUEST_HOLD' });
-  const { updatePiGuest } = parallelRun;
+  const cameraOptions = { analyzeProfile: !parallelPiGuestId || parallelRun.phase === 'GUEST_HOLD' };
+  const piGuest = usePiGuestFace(piGuestWorkflowId, cameraOptions);
+  const phoneCameraRef = useRef(null);
+  const usePhoneBackup = Boolean(piGuestWorkflowId && piGuest.status === 'camera_unavailable'
+    && (!parallelPiGuestId || isRobot));
+  const phoneGuest = usePhoneGuestFace(usePhoneBackup ? piGuestWorkflowId : null, phoneCameraRef, cameraOptions);
+  const cameraGuest = usePhoneBackup ? phoneGuest : piGuest;
+  const { updateGuestCamera } = parallelRun;
   useEffect(() => {
-    updatePiGuest(parallelPiGuestId, piGuest);
-  }, [parallelPiGuestId, piGuest, updatePiGuest]);
-  const phoneCameraTestActive = phoneCameraTest && isWorkflowRunning && activeWorkflow?.id === phoneCameraWorkflowId;
+    updateGuestCamera(parallelPiGuestId, cameraGuest, usePhoneBackup ? 'PHONE_CAMERA' : 'PI_CAMERA');
+  }, [parallelPiGuestId, cameraGuest, usePhoneBackup, updateGuestCamera]);
   const isRecommendationStep = activeStep?.type === 'RECOMMEND';
   const needsRecommendations = usesAiRecommendations(activeStep);
-  const piCameraFallbackToPhone = Boolean(
-    piGuestWorkflowId &&
-    !parallelRun.active &&
-    mobileCameraAvailable &&
-    piGuest.status === 'camera_unavailable'
-  );
-  const phoneCameraKioskActive = !phoneCameraTest && (!piGuestWorkflowId || piCameraFallbackToPhone) && mobileCameraAvailable && !parallelRun.active &&
-    (waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || isAdGuestTalking || needsRecommendations);
-  const usePhoneDemographics = phoneCameraTest || phoneCameraKioskActive;
-  const guestProfile = (piGuestWorkflowId && !piCameraFallbackToPhone) ? piGuest.profile : usePhoneDemographics ? phoneDemographics
+  const guestProfile = piGuestWorkflowId ? cameraGuest.profile
     : guestPresent ? { ageGroup: guestAgeGroup, gender: guestGender } : null;
   const detectedAge = guestProfile?.ageGroup;
   const detectedGender = guestProfile?.gender;
@@ -1318,7 +1314,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const recommendationKey = `${recommendationLanguage}/${recommendationAge}/${recommendationGender}`;
   const [serviceRecommendations, setServiceRecommendations] = useState(null);
   const loadedRecommendations = serviceRecommendations?.key === recommendationKey ? serviceRecommendations.items : [];
-  const adGuestPresent = (phoneCameraTest || piCameraFallbackToPhone) ? phoneGuestPresent : piGuest.present;
+  const adGuestPresent = cameraGuest.present;
   const nodeSuggestions = needsRecommendations && loadedRecommendations.length
     ? loadedRecommendations : [activeStep?.params?.highlight_item].filter(Boolean);
 
@@ -1354,11 +1350,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     return undefined;
   }, [isRecommendationStep, needsRecommendations, serviceRecommendations, recommendationKey, stepRun, narrateRecommendations]);
-  const stopPhoneCameraTest = () => {
-    if (!phoneCameraTestActive) return;
-    stopWorkflow();
-    setGuestPresent(false);
-  };
   const isWorkflowGuestTalking = parallelRun.isTalking || isKioskWorkflowTalking;
   isWorkflowGuestTalkingRef.current = isWorkflowGuestTalking;
   const isChatBlockedByWorkflow = shouldBlockChatForWorkflow({
@@ -1411,7 +1402,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     turn: conversationTurn?.stepRun === stepRun ? conversationTurn.activity : null,
   }) : null;
   useRobotWorkflowStatus(
-    phoneCameraTest ? 'phone_test' : 'kiosk',
+    'kiosk',
     reportedStep && !screenLane ? activeWorkflow.id : parallelRun.workflowId,
     reportedStep && !screenLane ? activeWorkflow.name : parallelRun.workflowName,
     reportedStep?.title || reportedStep?.type,
@@ -1419,7 +1410,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     reportedStep?.step_id,
     activity,
     reportedStep && !screenLane ? null : parallelRun.runId,
-    phoneCameraTestActive ? stopPhoneCameraTest : stopWorkflow,
+    stopWorkflow,
   );
   const greetedAdGuestRef = useRef(false);
   const adGuestPresentRef = useRef(false);
@@ -2231,7 +2222,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // 1. Khi kích hoạt lắng nghe (Bấm nút hoặc Tự động rảnh tay)
   const handleStartTalk = (options = {}) => {
     if (batteryScreenRef.current) return;
-    if (isChatBlockedByWorkflowRef.current || waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation || (phoneCameraTest && !isWorkflowRunning)) return;
+    if (isChatBlockedByWorkflowRef.current || waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation) return;
     const isSilent = Boolean(options?.silent);
     const talk = workflowTalkRef.current;
     if (isSilent && (talk?.opening || isSpeakingRef.current || isSpeechActiveRef.current)) return;
@@ -2962,7 +2953,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
     const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
-    const canOfferEscort = isRobot && !phoneCameraTest && !shouldBlockRouteGuidance
+    const canOfferEscort = isRobot && !shouldBlockRouteGuidance
       && (!patrolRunId || activeStep?.params?.escort_route_step_id !== null || escortInProgress);
     const restroomLookup = canOfferEscort && escort.lookupRestroom(guidanceIntent, fastDestKey);
     const presentEscortResponse = (guidance, voiceLanguage) => {
@@ -4630,9 +4621,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         </div>
       )}
       {/* Màn hình Trình chiếu Quảng cáo Cloudinary (Khi rảnh rỗi hoặc nhận lệnh push từ Admin) */}
+      <video ref={phoneCameraRef} muted playsInline autoPlay aria-hidden="true" className="sr-only" />
       <RobotAdPlayer
         isOpen={!hasGuestOverlayOpen && (showParallelAds || showGuestAdPlaylist || (isStandby && !isWorkflowRunning && !guestPresent))}
-        onStop={showGuestAdPlaylist && !phoneCameraTestActive ? stopWorkflow : undefined}
         onClose={showGuestAdPlaylist ? undefined : () => {
           // Xe đang đi tuyến: chạm quảng cáo là khách muốn nói chuyện, báo xe dừng
           if (showParallelAds) {
@@ -4653,37 +4644,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           resetStandbyTimer();
         }}
       />
-      {showGuestWaitAds && !phoneCameraTest && (
+      {showGuestWaitAds && (
         <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] rounded-lg bg-stone-950/85 px-3 py-2 text-xs font-medium text-white">
-          {piGuest.status === 'ready' ? 'Đang chờ khách'
+          {usePhoneBackup && phoneGuest.status === 'ready' ? 'Đang chờ khách bằng camera dự phòng'
+            : usePhoneBackup && phoneGuest.status === 'loading' ? 'Đang mở camera dự phòng'
+              : piGuest.status === 'ready' ? 'Đang chờ khách'
             : piGuest.status === 'loading' ? 'Đang mở camera Pi'
               : piGuest.status === 'model_unavailable' ? 'Đang thử tải bộ nhận diện khuôn mặt'
                 : 'Camera Pi chưa có hình ảnh'}
         </div>
       )}
 
-      {(phoneCameraTest || phoneCameraKioskActive) && (
-        <PhoneCameraWorkflowTest
-          key={phoneCameraTest ? phoneCameraWorkflowId : activeWorkflow?.id}
-          workflowId={phoneCameraTest ? phoneCameraWorkflowId : undefined}
-          active={phoneCameraTestActive || phoneCameraKioskActive}
-          canStart={phoneCameraTest
-            ? !isWorkflowRunning && !isVideoCallOpen
-            : (showGuestWaitAds || isRecommendationStep) && batteryGuard.canStartGuestSession}
-          onStart={(workflow) => {
-            if (phoneCameraTest) {
-              setGuestPresent(false);
-              setStandbySource(null);
-              setCurrentState('RT-01');
-              startWorkflow(workflow);
-            }
-            prime?.();
-          }}
-          onStop={phoneCameraTest ? stopPhoneCameraTest : undefined}
-          onPresenceChange={setPhoneGuestPresent}
-          onDemographicsChange={setPhoneDemographics}
-        />
-      )}
       {isAdGuestGreeting && greetingNeedsSound && (
         <button type="button" className="fixed bottom-4 left-1/2 z-[65] -translate-x-1/2 rounded-full bg-stone-950 px-4 py-2 text-sm font-semibold text-white"
           onClick={() => { prime?.(); setGreetingAttempt((attempt) => attempt + 1); }}>
@@ -5471,16 +5442,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             >
               {language === 'English' ? 'Next' : 'Tiếp'}
             </button>}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                stopWorkflow();
-              }}
-              className="px-2.5 py-1 rounded-full bg-[#9E8055] hover:bg-[#86693F] text-stone-400 hover:text-stone-200 text-[10px] font-bold cursor-pointer transition-colors"
-            >
-              {language === 'English' ? 'Stop' : 'Dừng'}
-            </button>
           </div>
         )}
 

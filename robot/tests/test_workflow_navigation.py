@@ -145,6 +145,9 @@ def test_pi_guest_detection_uses_the_active_wired_screen_node():
     worker.last_control.update(guest_request_seq=3, guest_request_step_id='wired-ad', guest_request_source='PI_CAMERA')
     with pytest.raises(GuestHold, match='camera Pi'):
         worker.check_guest_interrupt()
+    worker.last_control.update(guest_request_seq=4, guest_request_source='PHONE_CAMERA')
+    with pytest.raises(GuestHold, match='camera điện thoại dự phòng'):
+        worker.check_guest_interrupt()
 
     worker.face_confirmed = True
     worker.face_present.last = time.monotonic()

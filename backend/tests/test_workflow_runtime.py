@@ -8,15 +8,16 @@ from unittest.mock import AsyncMock, Mock
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.models.workflow import RobotWorkflow
 from app.models.workflow_run import WorkflowRun
 from app.models.map import Zone
+from app.models.notification import Notification
 from app.repositories.workflow_repository import WorkflowRepository
-from app.schemas.workflow import WorkflowScreenReport
-from app.services.workflow_runtime import WorkflowRuntime, due_slot, atomic_json
+from app.schemas.workflow import WorkflowGuestReport, WorkflowScreenReport
+from app.services.workflow_runtime import WorkflowRuntime, due_slot, due_schedule, atomic_json
 from app.services.workflow_plan import physical_plan
 
 
@@ -53,7 +54,7 @@ def this_backend_drives_the_robot(monkeypatch):
 @pytest.fixture
 def runtime(tmp_path):
     engine = create_engine(f'sqlite:///{tmp_path / "runs.sqlite"}')
-    for model in (RobotWorkflow, WorkflowRun, Zone):
+    for model in (RobotWorkflow, WorkflowRun, Zone, Notification):
         model.__table__.create(engine)
     with Session(engine) as db:
         db.add(workflow())
@@ -296,11 +297,86 @@ def test_schedule_is_timezone_correct_and_screen_mode_cannot_move_robot():
     wf = workflow()
     now = datetime(2026, 11, 16, 1, 0, tzinfo=timezone.utc)  # Monday 08:00 VN
     assert due_slot(wf, now) == 'patrol:20261116T0100'
+    morning = workflow()
+    morning.id = 'morning'
+    morning.execution_config['schedules'][0]['time'] = '07:00'
+    assert due_slot(morning, now.replace(hour=0)) == 'morning:20261116T0000'
+    assert due_slot(morning, now) is None
+    assert due_slot(wf, now.replace(hour=0)) is None
     assert due_slot(wf, now.replace(minute=1)) is None
     wf.execution_config = {'execution_mode': 'SCREEN'}
     assert due_slot(wf, now) is None
     wf.is_active = False
     assert due_slot(wf, now) is None
+
+
+def test_schedule_can_end_after_midnight():
+    wf = workflow()
+    wf.execution_config['schedules'][0].update(time='23:30', end_time='00:15')
+    start = datetime(2026, 11, 16, 16, 30, 42, tzinfo=timezone.utc)
+    end = start.replace(hour=17, minute=15, second=0)
+    assert due_schedule(wf, start) == ('patrol:20261116T1630', end.timestamp())
+    wf.execution_config['schedules'][0]['end_time'] = '23:30'
+    with pytest.raises(ValueError, match='Giờ kết thúc'):
+        due_schedule(wf, start)
+
+
+@pytest.mark.asyncio
+async def test_adjacent_schedules_wait_for_robot_to_release_previous_run(runtime, monkeypatch):
+    import app.services.workflow_runtime as module
+
+    start = datetime(2026, 11, 16, 0, tzinfo=timezone.utc)  # 07:00 in Vietnam
+    boundary = start.replace(hour=1)
+    clock = boundary.replace(second=1)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock.astimezone(tz) if tz else clock.replace(tzinfo=None)
+
+    async with runtime.sessions() as db:
+        repo = WorkflowRepository(db)
+        first = await repo.get_by_id('patrol')
+        second = workflow()
+        second.id = 'next-patrol'
+        second.execution_config['schedules'][0]['end_time'] = '09:00'
+        db.add(second)
+        first.execution_config = {**first.execution_config, 'schedules': [
+            {'time': '07:00', 'end_time': '08:00', 'days': [0], 'timezone': 'Asia/Ho_Chi_Minh'},
+        ]}
+        await db.commit()
+        slot, end = due_schedule(first, start)
+        view = await runtime.enqueue(first, repo, slot=slot, schedule_end_at=end)
+        outgoing = await db.get(WorkflowRun, view['id'])
+        outgoing.status, outgoing.owner = 'RUNNING', runtime.owner
+        outgoing.heartbeat_at = boundary.replace(tzinfo=None)
+        await db.commit()
+
+    monkeypatch.setattr(module, 'datetime', Clock)
+    runtime.launch = AsyncMock()
+    await runtime.tick()
+    assert await runtime.list_runs('next-patrol') == []
+    runtime.launch.assert_not_awaited()
+
+    events = runtime.directory / 'scheduled.events.jsonl'
+    events.write_text(json.dumps({'type': 'CANCELLED', 'message': module.SCHEDULE_END}) + '\n', encoding='utf-8')
+    process = Mock()
+    process.poll.return_value = 0
+    runtime.running[view['id']] = dict(process=process, events=events, offset=0, terminal=None,
+                                      control=runtime.directory / 'scheduled.control.json')
+    await runtime.monitor(view['id'])
+    clock = boundary.replace(second=2)
+    await runtime.tick()
+
+    runtime.launch.assert_awaited_once()
+    incoming = runtime.launch.await_args.args[0]
+    assert incoming.workflow_id == 'next-patrol'
+    assert incoming.payload['schedule_end_at'] == boundary.replace(hour=2).timestamp()
+    page = await runtime.run_history(before=None, limit=10)
+    stopped = next(run for run in page['runs'] if run['id'] == view['id'])
+    assert stopped['status'] == 'CANCELLED'
+    assert stopped['error'] == module.SCHEDULE_END
+    assert stopped['completed_at'] is not None
 
 
 @pytest.mark.asyncio
@@ -314,14 +390,30 @@ async def test_manual_run_reserves_robot_and_cancel_releases_pending(runtime):
 
 
 @pytest.mark.asyncio
-async def test_schedule_slot_is_persistent_deduplicated_and_busy_slot_skipped(runtime):
+async def test_schedule_slot_is_persistent_deduplicated_and_busy_slot_skipped(runtime, monkeypatch):
+    from app.services.notification_manager import notification_manager
+
+    notify = AsyncMock()
+    monkeypatch.setattr(notification_manager, 'broadcast_notification', notify)
     first = await enqueue(runtime, 'patrol:slot1')
     assert await enqueue(runtime, 'patrol:slot1') is None
     skipped = await enqueue(runtime, 'patrol:slot2')
     assert skipped['status'] == 'SKIPPED'
+    assert skipped['error'] == 'Robot đang bận tại giờ chạy.'
+    assert await enqueue(runtime, 'patrol:slot2') is None
     await runtime.cancel(first['id'])
     assert await enqueue(runtime, 'patrol:slot2') is None
     assert len(await runtime.list_runs()) == 2
+    async with runtime.sessions() as db:
+        alerts = (await db.scalars(select(Notification))).all()
+    assert [(alert.department, alert.type, alert.request_id) for alert in alerts] == [
+        ('Admin', 'Warning', skipped['id']),
+    ]
+    assert skipped['error'] in alerts[0].description
+    await asyncio.sleep(0)
+    notify.assert_awaited_once()
+    assert notify.await_args.kwargs['department'] == 'Admin'
+    assert notify.await_args.args[0]['id'] == alerts[0].id
 
 
 @pytest.mark.asyncio
@@ -386,7 +478,8 @@ async def test_local_queue_can_be_cancelled_or_expire_and_release_robot(runtime)
     assert (await enqueue(runtime))['status'] == 'PENDING'
 
 
-def test_camera_guest_request_requires_the_wired_active_node_of_the_matching_run(runtime):
+@pytest.mark.parametrize('camera_source', ['PI_CAMERA', 'PHONE_CAMERA'])
+def test_camera_guest_request_requires_the_wired_active_node_of_the_matching_run(runtime, camera_source):
     from app.services.workflow_guest_hold import guest_source_step_ids, new_guest_state
 
     process = Mock()
@@ -402,8 +495,8 @@ def test_camera_guest_request_requires_the_wired_active_node_of_the_matching_run
     runtime.refresh_control = Mock()
 
     def request(run_id='actual-run', step_id='ad'):
-        return runtime.report_guest('RC-001', 'REQUEST', 0, run_id=run_id,
-                                    step_id=step_id, source='PI_CAMERA')['accepted']
+        report = WorkflowGuestReport(state='REQUEST', run_id=run_id, step_id=step_id, source=camera_source)
+        return runtime.report_guest(**report.model_dump())['accepted']
 
     def report(step_id, sequence, source='kiosk'):
         runtime.report_screen(WorkflowScreenReport(screen_id='screen', source=source, sequence=sequence,
@@ -420,13 +513,14 @@ def test_camera_guest_request_requires_the_wired_active_node_of_the_matching_run
     assert not request(step_id='intro')
     assert request()
     assert item['guest']['request_seq'] == 1
-    assert item['guest']['request_source'] == 'PI_CAMERA'
+    assert item['guest']['request_source'] == camera_source
     assert item['guest']['request_step_id'] == 'ad'
     report('intro', 3)
     assert runtime.active_guest_step(item) is None
     assert not request()
     item['phase'] = 'GUEST_HOLD'
     assert not request()
+    assert not runtime.report_guest('RC-001', 'DONE', 0, run_id='actual-run', source=camera_source)['accepted']
     runtime.refresh_control.assert_called_once_with(item)
 
 
@@ -462,6 +556,8 @@ async def test_battery_branch_status_preempts_kiosk_and_survives_terminal_batch(
 
     broadcast = AsyncMock()
     monkeypatch.setattr(notification_manager, 'broadcast_to_department', broadcast)
+    notify = AsyncMock()
+    monkeypatch.setattr(notification_manager, 'broadcast_notification', notify)
     view = await enqueue(runtime)
     run_id = view['id']
     async with runtime.sessions() as db:
@@ -477,7 +573,10 @@ async def test_battery_branch_status_preempts_kiosk_and_survives_terminal_batch(
         control=runtime.directory / 'control.json', guest=new_guest_state(),
         parallel={'enabled': True} if parallel else None, phase='GUEST_HOLD' if parallel else 'MOVING',
     )
-    events.write_text('{"type":"EVENT_TRIGGERED"}\n{"type":"STEP_STARTED"}\n', encoding='utf-8')
+    events.write_text(
+        json.dumps({'type': 'EVENT_TRIGGERED', 'message': 'Pin 19% dưới 20%: bỏ dở tuyến.'}) +
+        '\n{"type":"STEP_STARTED"}\n', encoding='utf-8',
+    )
     if parallel:
         await runtime.monitor(run_id)
         status = broadcast.await_args.args[1]
@@ -492,6 +591,19 @@ async def test_battery_branch_status_preempts_kiosk_and_survives_terminal_batch(
     assert status['phase'] == 'DONE' and status['status'] == 'COMPLETED'
     assert status['battery_branch'] and status['battery_branch_triggered']
     assert status['parallel'] is parallel
+    history = (await runtime.run_history(None, 10))['runs'][0]
+    assert history['stopped_for_low_battery']
+    assert 'Pin 19%' in history['error']
+    async with runtime.sessions() as db:
+        alerts = (await db.scalars(select(Notification))).all()
+    assert [(alert.department, alert.type, alert.request_id) for alert in alerts] == [
+        ('Admin', 'UrgentAlert', run_id),
+    ]
+    assert history['error'] in alerts[0].description
+    await asyncio.sleep(0)
+    notify.assert_awaited_once()
+    assert notify.await_args.kwargs['department'] == 'Admin'
+    assert notify.await_args.args[0]['id'] == alerts[0].id
 
 
 @pytest.mark.asyncio
@@ -612,6 +724,55 @@ async def test_screen_dispatch_is_not_written_as_successful_physical_job(runtime
             assert response.json()['status'] == 'DISPATCHED'
             assert response.json()['executed_steps'] == 0
     assert await runtime.list_runs() == []
+
+
+@pytest.mark.asyncio
+async def test_scheduled_screen_run_is_saved_to_admin_history(runtime, monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from app.api.v1.endpoints.auth import require_admin
+    from app.api.v1.endpoints.workflows import router
+    import app.services.workflow_runtime as module
+
+    clock = datetime(2026, 12, 8, 18, 4, 1, tzinfo=timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock.astimezone(tz) if tz else clock.replace(tzinfo=None)
+
+    monkeypatch.setattr(module, 'datetime', Clock)
+    monkeypatch.setattr(module, 'workflow_runtime', runtime)
+    async with runtime.sessions() as db:
+        db.add(RobotWorkflow(
+            id='screen-ads', name='Scheduled ads', is_active=True, trigger_type='SCHEDULE',
+            execution_config={'execution_mode': 'SCREEN', 'schedules': [
+                {'time': '01:04', 'end_time': '01:05', 'days': [2], 'timezone': 'Asia/Ho_Chi_Minh'},
+            ]},
+            steps=[{'step_id': 'ads', 'type': 'SHOW', 'title': 'Ads'}],
+        ))
+        await db.commit()
+
+    app = FastAPI()
+    app.include_router(router, prefix='/workflows')
+    app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id='admin-1')
+    report = {'slot': 'screen-ads:20261208T1804', 'run_key': 'a' * 32}
+    url = '/workflows/runs/screen-schedule'
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        assert (await client.post(url, json={**report, 'status': 'RUNNING'})).json()['accepted']
+        assert (await client.post(url, json={**report, 'status': 'RUNNING'})).json()['accepted']
+        assert not (await client.post(url, json={**report, 'status': 'END_SCHEDULE'})).json()['accepted']
+        assert not (await client.post(url, json={**report, 'run_key': 'b' * 32, 'status': 'COMPLETED'})).json()['accepted']
+        assert (await client.get('/workflows/runs/current')).json()['robot'] is None
+
+        clock = clock.replace(minute=5, second=0)
+        assert (await client.post(url, json={**report, 'status': 'END_SCHEDULE'})).json()['accepted']
+        assert (await client.post(url, json={**report, 'status': 'END_SCHEDULE'})).json()['accepted']
+        runs = (await client.get('/workflows/runs/history')).json()['runs']
+        assert len(runs) == 1
+        assert (runs[0]['execution_mode'], runs[0]['status'], runs[0]['error']) == ('SCREEN', 'CANCELLED', module.SCHEDULE_END)
+        assert runs[0]['completed_at'] == '2026-12-08T18:05:00'
+        assert (await client.get('/workflows/runs/recent')).json() == []
 
 
 @pytest.mark.asyncio

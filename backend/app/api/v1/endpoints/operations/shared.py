@@ -73,6 +73,8 @@ async def create_department_notification(
     request_id: Optional[str] = None,
     request_type: Optional[str] = None,
     type: str = "Request",
+    *,
+    send_realtime: bool = True,
 ) -> Notification:
     """Creates a persistent department-scoped notification for all department staff."""
     notif = Notification(
@@ -85,11 +87,18 @@ async def create_department_notification(
         is_read=False,
     )
     db.add(notif)
+    if not send_realtime:
+        return notif
     try:
         await db.flush()
     except Exception:
         pass
 
+    queue_notification_broadcast(notif)
+    return notif
+
+
+def queue_notification_broadcast(notif: Notification) -> None:
     # Broadcast real-time qua WebSocket Hub (không chặn tiến trình DB)
     notif_data = {
         "id": str(notif.id) if notif.id else f"NOTIF-{random.randint(1000, 9999)}",
@@ -103,9 +112,8 @@ async def create_department_notification(
         "created_at": datetime.utcnow().isoformat(),
     }
     asyncio.create_task(
-        notification_manager.broadcast_notification(notif_data, department=department)
+        notification_manager.broadcast_notification(notif_data, department=notif.department)
     )
-    return notif
 
 
 async def notify_request_completion(

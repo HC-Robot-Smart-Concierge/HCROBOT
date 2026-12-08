@@ -4,7 +4,7 @@ import asyncio
 import json
 import socket
 from urllib.parse import urljoin
-from typing import Optional
+from typing import Literal, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -47,6 +47,7 @@ class WebRTCOfferRequest(BaseModel):
 
 
 class GuestPerceptionSync(BaseModel):
+    source: Literal["PI_CAMERA"]
     emotion: Optional[str] = None
     gender: Optional[str] = None
     age_group: Optional[str] = None
@@ -91,13 +92,14 @@ async def analyze_robot_demographics(payload: AnalyzeDemographicsRequest):
 )
 async def sync_guest_perception(payload: GuestPerceptionSync):
     """
-    Nhận kết quả AI nhận diện (biểu cảm khó chịu, giới tính, độ tuổi) từ camera Pi 5 / Admin
+    Nhận kết quả AI nhận diện (biểu cảm khó chịu, giới tính, độ tuổi) từ camera Pi 5
     và phát sóng WebSocket tới màn hình điện thoại Robot để hiển thị hỗ trợ hoặc gợi ý dịch vụ.
     """
     from app.services.notification_manager import notification_manager
 
     event_data = {
         "type": "GUEST_PERCEPTION_UPDATE",
+        "source": payload.source,
         "emotion": payload.emotion,
         "gender": payload.gender,
         "age_group": payload.age_group,

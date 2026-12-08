@@ -181,7 +181,7 @@ const STEP_TYPE_EN = {
   },
   FOLLOW_ROUTE: {
     label: 'FOLLOW_ROUTE (Follow map route)',
-    desc: 'Run the route assigned to the selected physical map',
+    desc: 'Run the route assigned to the selected map in Robot Area',
   },
   WAIT: {
     label: 'WAIT (Pause)',

@@ -1734,7 +1734,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 )}
 
                 <div className="w-full flex-1 relative overflow-hidden">
-                  <FoxgloveWebViewer />
+                  <FoxgloveWebViewer
+                    activeMapName={selectedMapId}
+                    isRuntimeBusy={isRos2RuntimeBusy}
+                    onStartMapping={handleStartMappingFromWeb}
+                    onStartNavigation={() => handleStartNavigationFromWeb()}
+                  />
                   {/* Floating Status HUD khi dang tu hanh quet full phong */}
                   {isExploring && (
                     <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 bg-[#252823] border border-[#3A3D36] rounded-full shadow-2xl text-[#FAF6EB] text-xs font-semibold pointer-events-auto">

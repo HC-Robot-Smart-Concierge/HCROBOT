@@ -8,7 +8,6 @@ import { displayStepTitle } from './workflowConstants';
 const DEVICES = [
   ['robot', 'No runs yet', 'Chưa có lượt chạy'],
   ['kiosk', 'No signal received', 'Chưa nhận được tín hiệu'],
-  ['phone_test', 'No signal received', 'Chưa nhận được tín hiệu'],
 ];
 
 const STATUS_LABELS = {

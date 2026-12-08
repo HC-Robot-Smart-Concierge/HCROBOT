@@ -74,15 +74,18 @@ export function usePiGuestFace(workflowId, { analyzeProfile = true } = {}) {
       let status = 'model_unavailable';
       try {
         if (!detector) {
-          const { createPhoneFaceLandmarker } = await import('../services/phoneFaceLandmarker');
-          detector = await createPhoneFaceLandmarker('IMAGE');
+          const { createFaceLandmarker } = await import('../services/faceLandmarker');
+          detector = await createFaceLandmarker();
           if (signal.aborted) {
             detector.close();
             return;
           }
         }
         status = 'camera_unavailable';
-        const response = await fetch(SNAPSHOT_URL, { signal, cache: 'no-store' });
+        const frameSignal = AbortSignal.any && AbortSignal.timeout
+          ? AbortSignal.any([signal, AbortSignal.timeout(5000)])
+          : signal;
+        const response = await fetch(SNAPSHOT_URL, { signal: frameSignal, cache: 'no-store' });
         if (!response.ok) throw new Error('No live Pi frame');
         const photo = await response.blob();
         const bitmap = await createImageBitmap(photo);

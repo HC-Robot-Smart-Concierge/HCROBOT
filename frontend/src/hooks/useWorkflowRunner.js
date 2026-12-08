@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { trackScreenSchedule } from '../services/workflowApi';
 import { guestRequestPhase, submitSystemWorkflowRequest } from '../utils/workflowGuestRequest';
 import { isFeedbackWorkflowStep, submitWorkflowFeedback } from '../utils/workflowFeedback';
 import { guestTalkEndIntent } from '../utils/workflowParallelRun';
@@ -55,6 +56,7 @@ export function useWorkflowRunner({
   const hadFeedbackRef = useRef(false);
   const hadConversationRef = useRef(false);
   const recommendationSpokenRunRef = useRef(null);
+  const finishScreenScheduleRef = useRef(null);
 
   const [silenceRemaining, setSilenceRemaining] = useState(30);
   const [choiceRemaining, setChoiceRemaining] = useState(null);
@@ -78,8 +80,18 @@ export function useWorkflowRunner({
     if (silenceIntervalRef.current) clearInterval(silenceIntervalRef.current);
   };
 
+  const finishScreenSchedule = useCallback((reason) => {
+    const finish = finishScreenScheduleRef.current;
+    finishScreenScheduleRef.current = null;
+    finish?.(reason === 'END_SCHEDULE' || reason === 'COMPLETED' ? reason : 'CANCELLED');
+  }, []);
+
+  useEffect(() => () => finishScreenSchedule(), [finishScreenSchedule]);
+
   const startWorkflow = (wf, startIndex = 0) => {
     if (!wf?.steps?.length || wf.execution_config?.ui_start_disconnected) return;
+    finishScreenSchedule();
+    if (wf.screenScheduleSlot) finishScreenScheduleRef.current = trackScreenSchedule(wf.screenScheduleSlot);
     cleanupTimers();
     if (stopSpeaking) stopSpeaking();
     if (stopListening) stopListening();
@@ -99,7 +111,8 @@ export function useWorkflowRunner({
     setIsWorkflowRunning(true);
   };
 
-  const stopWorkflow = () => {
+  const stopWorkflow = (reason) => {
+    finishScreenSchedule(reason);
     cleanupTimers();
     if (stopSpeaking) stopSpeaking();
     if (stopListening) stopListening();
@@ -136,6 +149,7 @@ export function useWorkflowRunner({
         setStepRun((n) => n + 1);
       } else {
         const hadFeedback = hadFeedbackRef.current;
+        finishScreenSchedule('COMPLETED');
         onWorkflowEnd?.(workflowId, list, index, outcome, { hadFeedback });
         stopWorkflow();
       }

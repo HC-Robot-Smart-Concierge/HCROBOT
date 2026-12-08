@@ -358,7 +358,7 @@ def _read_map_layout(yaml_path: str) -> Optional[dict]:
     }
 
 
-@router.get("/layouts", summary="Danh sách map SLAM (.yaml + .pgm) để chọn trên Bản Đồ Vật Lý", dependencies=[Depends(require_admin)])
+@router.get("/layouts", summary="Danh sách map SLAM (.yaml + .pgm) để chọn trong Khu vực của robot", dependencies=[Depends(require_admin)])
 async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
     maps_dir = get_robot_maps_dir()
     layouts = []

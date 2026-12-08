@@ -56,7 +56,8 @@ function StartNode({ data, selected }) {
   </div>;
   return <div className={`relative rounded-xl bg-stone-900 text-white shadow ${selected ? 'ring-2 ring-offset-2 ring-stone-500' : ''}`}>
     <button type="button" disabled={!data.onConfigure} onClick={(event) => { event.stopPropagation(); data.onConfigure(); }}
-      className="nodrag nopan block w-full rounded-xl px-4 py-2 text-left text-xs" aria-label={vi ? 'Cấu hình Trigger' : 'Configure Trigger'}>
+      className="nodrag nopan block w-full rounded-xl px-4 py-2 text-left text-xs"
+      aria-label={data.readOnly ? (vi ? 'Xem cấu hình Trigger' : 'View Trigger settings') : (vi ? 'Cấu hình Trigger' : 'Configure Trigger')}>
       <span className="flex items-center gap-1.5 font-bold"><Zap className="h-3.5 w-3.5" />Trigger</span>
       <span className="mt-0.5 block max-w-36 truncate text-[10px] text-stone-300">
         {triggerLabel(data.triggerType, language)}{data.triggerType === 'SCHEDULE' && ` · ${data.scheduleCount} ${vi ? 'lịch' : (data.scheduleCount === 1 ? 'schedule' : 'schedules')}`}
@@ -79,16 +80,18 @@ function BatteryNode({ data, selected }) {
   const vi = language === 'VI';
   return <div className={`rounded-xl border-2 bg-amber-50 px-3 py-2 text-xs shadow min-w-[190px] ${selected ? 'border-amber-600 ring-2 ring-amber-300' : 'border-amber-400'}`}>
     <div className="flex items-center gap-1.5 font-bold text-amber-900"><BatteryLow className="w-4 h-4" />{vi ? 'Khi pin dưới' : 'When battery below'}</div>
-    <label className="mt-1 flex items-center gap-1 text-amber-900">
-      <input
-        type="number" min="5" max="90" step="1" key={data.threshold} defaultValue={data.threshold}
-        aria-label={vi ? 'Ngưỡng pin yếu (%)' : 'Low battery threshold (%)'} readOnly={data.readOnly}
-        onBlur={(e) => data.onThreshold?.(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-        className="nodrag nopan w-14 rounded border border-amber-300 bg-white px-1 py-0.5 font-mono"
-      />%
+    <div className="mt-1 flex items-center gap-1 text-amber-900">
+      {data.readOnly ? <span className="font-mono">{data.threshold}%</span> : <>
+        <input
+          type="number" min="5" max="90" step="1" key={data.threshold} defaultValue={data.threshold}
+          aria-label={vi ? 'Ngưỡng pin yếu (%)' : 'Low battery threshold (%)'}
+          onBlur={(e) => data.onThreshold?.(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          className="nodrag nopan w-14 rounded border border-amber-300 bg-white px-1 py-0.5 font-mono"
+        />%
+      </>}
       <span className="text-[10px] text-amber-700">· {vi ? 'bỏ dở tuyến' : 'abort route'}</span>
-    </label>
+    </div>
     <Handle type="target" position={Position.Left} isConnectable={false} style={handleStyle(BATTERY_COLOR)} />
     <Handle type="source" id="ok" position={Position.Right} style={handleStyle(BATTERY_COLOR)} />
   </div>;

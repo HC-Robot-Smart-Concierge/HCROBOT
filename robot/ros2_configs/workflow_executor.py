@@ -181,6 +181,9 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.events.flush()
 
     def check_control(self):
+        deadline = self.plan.get('schedule_end_at')
+        if deadline is not None and time.time() >= deadline:
+            raise RunCancelled('Đã đến giờ kết thúc theo lịch.')
         if self.interrupted:
             raise RunCancelled('Đã nhận yêu cầu dừng.')
         try:

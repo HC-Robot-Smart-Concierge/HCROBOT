@@ -515,7 +515,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   });
 
   // Session Memory & Room Number States
-  const [sessionId, setSessionId] = useState(() => 'session_kiosk_' + Math.random().toString(36).substring(2, 9));
+  const [sessionId, setSessionId] = useState(() => 'session_robot_' + Math.random().toString(36).substring(2, 9));
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
   const logLocalTurns = useCallback((turns, targetSessionId = null) => {
@@ -742,12 +742,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     // Gọi thẳng Concierge kết nối video trực tiếp, không gửi thông báo
     try {
-      const roomLoc = activeRoomNumber ? `Phòng ${activeRoomNumber}` : 'Sảnh Kiosk';
+      const roomLoc = activeRoomNumber ? `Phòng ${activeRoomNumber}` : 'Sảnh Robot';
       const req = await createConciergeRequest({
-        title: 'Khách yêu cầu hỗ trợ trực tiếp từ Kiosk',
-        room_number: activeRoomNumber || 'Main Lobby Kiosk',
+        title: 'Khách yêu cầu hỗ trợ trực tiếp từ Robot',
+        room_number: activeRoomNumber || 'Main Lobby Robot',
         guest_name: activeRoomNumber ? `Guest (Room ${activeRoomNumber})` : 'Khách tại Sảnh',
-        description: `Kết nối Live Call trực tiếp từ Kiosk tại ${roomLoc}.`,
+        description: `Kết nối Live Call trực tiếp từ Robot tại ${roomLoc}.`,
         notify: false,
       });
       const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
@@ -994,7 +994,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         category: 'robot_battery',
         location: 'Trạm Sạc Robot Sảnh',
         description: `Pin ước tính còn ${shownPercent}. Robot đang chờ ở trạm sạc. Nhờ nhân viên cắm sạc cả pin động cơ và pin Pi 5, sạc xong thì cập nhật lại % pin trong Robot Control.`,
-        source: 'Robot Kiosk',
+        source: 'Robot Concierge',
       }).catch(() => { });
     },
   });
@@ -1034,7 +1034,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setShowQuickMenu(false);
     setShowLangMenu(false);
     if (!phoneCameraTest) flushSession(sessionId).catch(() => { });
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-01');
     lastInteractionTimeRef.current = Date.now();
   };
@@ -1737,7 +1737,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     flushSession(sessionId).catch(() => { });
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-02');
 
     if (wasWorkflowFeedback && isWorkflowGuestTalkingRef.current && workflowTalkRef.current) {
@@ -1772,7 +1772,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     flushSession(sessionId).catch(() => { });
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
     setCurrentState('RT-02');
     if (wasWorkflowFeedback && isWorkflowGuestTalkingRef.current && workflowTalkRef.current) {
       finishWorkflowTalkRef.current?.('idle');
@@ -1817,7 +1817,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setAuthenticatedRoom(null);
     setAiResponseText('');
     await resetSession(sessionId);
-    setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+    setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
 
     setCurrentState('RT-02');
     lastInteractionTimeRef.current = Date.now();
@@ -1927,7 +1927,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setActiveRoomNumber(null);
           setAuthenticatedRoom(null);
           flushSession(sessionId).catch(() => { });
-          setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+          setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
         }
       }
     }, 1000);
@@ -2205,7 +2205,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setAiResponseText('');
       setLastUserPrompt('');
       flushSession(sessionId).catch(() => { });
-      setSessionId('session_kiosk_' + Math.random().toString(36).substring(2, 9));
+      setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
       setCurrentState('RT-01');
       return;
     }
@@ -3266,10 +3266,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           // Fallback: nếu backend chưa tạo được SupportRequest (vd lỗi DB/cache/stream), chủ động tạo qua API chuẩn giống nút bấm trực tiếp
           (async () => {
             try {
-              const roomLoc = updatedRoom ? `Phòng ${updatedRoom}` : 'Sảnh Kiosk';
+              const roomLoc = updatedRoom ? `Phòng ${updatedRoom}` : 'Sảnh Robot';
               const req = await createConciergeRequest({
                 title: 'Khách yêu cầu gọi nhân viên qua Robot',
-                room_number: updatedRoom || 'Main Lobby Kiosk',
+                room_number: updatedRoom || 'Main Lobby Robot',
                 guest_name: updatedRoom ? `Guest (Room ${updatedRoom})` : 'Khách tại Sảnh',
                 description: query || `Kết nối Live Call từ giọng nói tại ${roomLoc}.`,
                 notify: true,
@@ -4931,8 +4931,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onCallStaff={async () => {
           try {
             const req = await createConciergeRequest({
-              title: 'Yêu cầu gọi video trực tiếp từ Khách tại Kiosk',
-              room_number: activeRoomNumber || 'Main Lobby Kiosk',
+              title: 'Yêu cầu gọi video trực tiếp từ Khách tại Robot',
+              room_number: activeRoomNumber || 'Main Lobby Robot',
               guest_name: 'Khách tại Sảnh',
               description: 'Khách bấm gọi hỗ trợ trực tiếp từ màn hình Robot Concierge',
             });
@@ -5375,8 +5375,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     setShowQuickMenu(false);
                     try {
                       const req = await createConciergeRequest({
-                        title: 'Yêu cầu gọi video trực tiếp từ Khách tại Kiosk',
-                        room_number: activeRoomNumber || 'Main Lobby Kiosk',
+                        title: 'Yêu cầu gọi video trực tiếp từ Khách tại Robot',
+                        room_number: activeRoomNumber || 'Main Lobby Robot',
                         guest_name: 'Khách tại Sảnh',
                         description: 'Khách bấm gọi hỗ trợ trực tiếp từ màn hình Robot Concierge',
                       });

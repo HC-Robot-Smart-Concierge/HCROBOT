@@ -908,7 +908,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                 { key: 'total', label: st('Total rooms'), value: roomStats.total, Icon: Building2 },
                 { key: 'occupied', label: st('Occupied'), value: roomStats.occupied, extra: `${roomStats.occupancyRate}%`, Icon: User },
                 { key: 'vacant', label: st('Vacant'), value: roomStats.available, Icon: DoorOpen },
-                { key: 'pin', label: st('Kiosk PIN security'), value: st('4-digit PIN / ID'), Icon: ShieldCheck, small: true },
+                { key: 'pin', label: st('Robot PIN security'), value: st('4-digit PIN / ID'), Icon: ShieldCheck, small: true },
               ].map(({ key, label, value, extra, Icon, small }) => (
                 <div key={key} className="reception-panel p-3.5 rounded-xl bg-white border border-[#BFBFBD]">
                   <div className="flex items-center justify-between gap-2">
@@ -954,7 +954,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                       <th className="py-3 px-4">{st("Status")}</th>
                       <th className="py-3 px-4">{st("Hotel guest")}</th>
                       <th className="py-3 px-4">{st("ID / passport")}</th>
-                      <th className="py-3 px-4">{st("Kiosk PIN")}</th>
+                      <th className="py-3 px-4">{st("Robot PIN")}</th>
                       <th className="py-3 px-4 text-right">{st("Actions")}</th>
                     </tr>
                   </thead>
@@ -1198,7 +1198,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-stone-700">{st("4-digit Kiosk PIN (generated from ID)")} <span className="text-[#8C8C8C]">*</span>
+                    <label className="block text-xs font-bold text-stone-700">{st("4-digit Robot PIN (generated from ID)")} <span className="text-[#8C8C8C]">*</span>
                     </label>
                   </div>
                   <input
@@ -1215,7 +1215,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                     }}
                     className="w-full font-mono font-bold tracking-widest text-center px-3 py-2 text-sm rounded-lg border border-stone-300 focus:outline-none focus:border-[#262626] focus:ring-1 focus:ring-[#262626] bg-[#FAF9F6] text-[#262626]"
                   />
-                  <p className="mt-1 text-[10px] text-stone-500">{st("The 4-digit PIN is generated from the last 4 digits of the guest’s ID for ordering at the Robot Kiosk.")} </p>
+                  <p className="mt-1 text-[10px] text-stone-500">{st("The 4-digit PIN is generated from the last 4 digits of the guest’s ID for ordering on the Robot.")} </p>
                 </div>
 
                 <div className="pt-3 border-t border-stone-100 flex items-center justify-end gap-2">
@@ -1255,7 +1255,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
               <h3 className="mt-3 text-center text-sm font-bold text-stone-900">
                 {st('Check out room {0}?', checkOutTargetRoom.room_number)}
               </h3>
-              <p className="mt-1 text-center text-xs text-stone-500 leading-relaxed">{st("Guest")} <span className="font-bold text-stone-800">{lt(checkOutTargetRoom.guest_name) || st("Hotel guest")}</span> {st("will be checked out. The Kiosk PIN will be revoked and the room will become available for the next guest.")} </p>
+              <p className="mt-1 text-center text-xs text-stone-500 leading-relaxed">{st("Guest")} <span className="font-bold text-stone-800">{lt(checkOutTargetRoom.guest_name) || st("Hotel guest")}</span> {st("will be checked out. The Robot PIN will be revoked and the room will become available for the next guest.")} </p>
 
               <div className="mt-5 flex items-center justify-center gap-2">
                 <button

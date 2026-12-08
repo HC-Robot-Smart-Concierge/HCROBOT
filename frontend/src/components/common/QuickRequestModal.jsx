@@ -66,7 +66,7 @@ export function QuickRequestModal({ isOpen, onClose, onCreated }) {
         res = await createMaintenanceRequest({
           ...basePayload,
           location: roomNumber.trim() || 'Khu vực chung',
-          source: 'Staff / Kiosk',
+          source: 'Staff / Robot',
         });
       } else if (department === 'Directive') {
         res = await createOperationalDirective({

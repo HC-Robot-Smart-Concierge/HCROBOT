@@ -99,8 +99,8 @@ async def _complete_room_verification(
             raw_items_or_note or "",
         )
         ticket_code = f"{prefix}-{random.randint(1000, 99999)}"
-        items_str = raw_items_or_note or "Yêu cầu dịch vụ phòng qua Kiosk"
-        default_title = f"Yêu cầu từ Kiosk (Phòng {room.room_number})"
+        items_str = raw_items_or_note or "Yêu cầu dịch vụ phòng qua Robot"
+        default_title = f"Yêu cầu từ Robot (Phòng {room.room_number})"
         req_title = (
             f"Báo cáo đồ thất lạc Phòng {room.room_number}: {items_str}"
             if req_type_str == "lost_found"
@@ -108,7 +108,7 @@ async def _complete_room_verification(
             if dept_id == "DEP-BELL"
             else default_title
         )
-        source_label = "Robot Kiosk (PIN Verified)"
+        source_label = "Robot Concierge (PIN Verified)"
         new_req = SupportRequest(
             ticket_code=ticket_code,
             title=req_title,

@@ -814,7 +814,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
         const showDuration = Math.min(5000, Math.max(1500, (parseInt(step.params?.slide_duration_sec || step.params?.timeout) || 4) * 1000));
         setSimLogs((prev) => [
           ...prev,
-          `[BƯỚC ${i + 1}: SHOW] Màn hình Kiosk: "${step.params?.screen_mode || step.params?.content_id || 'TIỆN ÍCH'}" - Banner: "${step.params?.display_banner || 'Tiêu chuẩn'}" (${(showDuration / 1000).toFixed(0)}s)`,
+          `[BƯỚC ${i + 1}: SHOW] Màn hình Robot: "${step.params?.screen_mode || step.params?.content_id || 'TIỆN ÍCH'}" - Banner: "${step.params?.display_banner || 'Tiêu chuẩn'}" (${(showDuration / 1000).toFixed(0)}s)`,
         ]);
         await new Promise((resolve) => setTimeout(resolve, showDuration));
       } else if (step.type === 'COMMUNICATE') {

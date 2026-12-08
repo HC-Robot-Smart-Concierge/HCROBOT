@@ -1637,7 +1637,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                   <MapPin className="w-3 h-3" />
                                   <span>{mapDestinations[item.action_payload?.destination_key]?.name || item.action_payload?.destination_key || t('knowledgeActionMap')}</span>
                                   {item.action_payload?.destination_key && !mapDestinations[item.action_payload.destination_key] && (
-                                    <span className="text-red-600" title="Mã này không có trên Sơ đồ tầng (Floor Maps & QR) nên kiosk sẽ không mở bản đồ">· không có trên sơ đồ</span>
+                                    <span className="text-red-600" title="Mã này không có trên Sơ đồ tầng (Floor Maps & QR) nên màn hình robot sẽ không mở bản đồ">· không có trên sơ đồ</span>
                                   )}
                                 </span>
                               ) : item.action_type === 'call_reception' ? (

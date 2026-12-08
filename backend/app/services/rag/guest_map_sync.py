@@ -51,7 +51,7 @@ def build_guest_map_markdown(config: Any, lang: str = "vi") -> str:
         lines = [
             "## 14. Guest Wayfinding Floor Map & Destinations (Synced from Admin Floor Maps & QR)",
             "",
-            "> This section mirrors the map shown on the robot kiosk and the QR page. "
+            "> This section mirrors the map shown on the robot screen and the QR page. "
             "When it differs from the sections above, THIS section is the latest and takes priority for locations and directions.",
             "",
             "### Floors",
@@ -60,7 +60,7 @@ def build_guest_map_markdown(config: Any, lang: str = "vi") -> str:
         lines = [
             "## 14. Sơ Đồ Tầng & Điểm Đến Chỉ Đường (Đồng Bộ Từ Admin Floor Maps & QR)",
             "",
-            "> Mục này trùng khớp với bản đồ đang hiển thị trên kiosk robot và trang QR. "
+            "> Mục này trùng khớp với bản đồ đang hiển thị trên màn hình robot và trang QR. "
             "Khi khác các mục phía trên, thông tin vị trí và chỉ đường ở MỤC NÀY là mới nhất và được ưu tiên.",
             "",
             "### Danh sách tầng",

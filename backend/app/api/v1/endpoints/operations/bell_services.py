@@ -150,7 +150,7 @@ async def create_bell_request(
                 db,
                 room_number=req_in.location,
                 description=req_in.description or req_in.title,
-                source=req_in.source or req_in.reporter or "HCRobot Kiosk Screen",
+                source=req_in.source or req_in.reporter or "HCRobot Screen",
                 service_key=req_in.service_key,
                 guest_name=req_in.guest_name,
             )

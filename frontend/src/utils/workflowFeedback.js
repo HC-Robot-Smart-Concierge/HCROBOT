@@ -34,7 +34,7 @@ export async function submitWorkflowFeedback({
     rating: numericRating,
     category: params.category || 'Robot Concierge',
     comment: cleanComment || undefined,
-    guest_name: cleanRoom ? `Khách Phòng ${cleanRoom}` : 'Khách tại Kiosk',
+    guest_name: cleanRoom ? `Khách Phòng ${cleanRoom}` : 'Khách tại Robot',
     room_number: cleanRoom || undefined,
   });
 }

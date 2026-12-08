@@ -204,8 +204,8 @@ export async function submitGuestRequest({ kind, room, detail, time }) {
         title: cleanDetail || `Yêu cầu bảo trì phòng ${cleanRoom || 'Main Lobby'}`,
         category: 'general',
         location: cleanRoom || 'Main Lobby',
-        description: cleanDetail || 'Yêu cầu hỗ trợ kỹ thuật từ Robot Kiosk',
-        source: 'Robot Kiosk',
+        description: cleanDetail || 'Yêu cầu hỗ trợ kỹ thuật từ Robot',
+        source: 'Robot Concierge',
       };
       break;
     case 'bell': {
@@ -216,10 +216,10 @@ export async function submitGuestRequest({ kind, room, detail, time }) {
             title: `Báo cáo đồ thất lạc Phòng ${cleanRoom}: ${cleanDetail || 'Thất lạc tài sản'}`,
             location: cleanRoom,
             guest_name: `Guest (Room ${cleanRoom})`,
-            reporter: 'Robot Kiosk',
+            reporter: 'Robot Concierge',
             description: cleanDetail || 'Báo mất / thất lạc đồ',
             request_type: 'lost_found',
-            source: 'Robot Kiosk',
+            source: 'Robot Concierge',
           }
         : {
             title: cleanDetail || 'Hỗ trợ hành lý',
@@ -227,8 +227,8 @@ export async function submitGuestRequest({ kind, room, detail, time }) {
             description: cleanDetail || 'Hỗ trợ hành lý',
             request_type: 'luggage',
             service_key: 'auto',
-            source: 'Robot Kiosk',
-            reporter: 'Robot Kiosk',
+            source: 'Robot Concierge',
+            reporter: 'Robot Concierge',
           };
       break;
     }
@@ -236,9 +236,9 @@ export async function submitGuestRequest({ kind, room, detail, time }) {
       path = 'concierge/requests';
       payload = {
         title: cleanDetail || 'Yêu cầu hỗ trợ Concierge',
-        room_number: cleanRoom || 'Main Lobby Kiosk',
+        room_number: cleanRoom || 'Main Lobby Robot',
         guest_name: cleanRoom && isValidHotelRoom(cleanRoom) ? `Khách Phòng ${cleanRoom}` : 'Hotel Guest',
-        description: cleanDetail || 'Khách yêu cầu hỗ trợ Concierge từ Robot Kiosk',
+        description: cleanDetail || 'Khách yêu cầu hỗ trợ Concierge từ Robot',
         notify: true,
       };
       break;
@@ -248,7 +248,7 @@ export async function submitGuestRequest({ kind, room, detail, time }) {
       path = 'reception/requests';
       payload = {
         room_number: cleanRoom || 'Lobby Desk',
-        source: 'Robot Kiosk',
+        source: 'Robot Concierge',
         title:
           kind === 'staff'
             ? 'Khách cần gặp nhân viên lễ tân'
@@ -288,7 +288,7 @@ export async function submitSystemWorkflowRequest(step) {
     category: 'robot_battery',
     location,
     description: note,
-    source: 'Robot Kiosk',
+    source: 'Robot Concierge',
   });
   return {
     id: result.id,

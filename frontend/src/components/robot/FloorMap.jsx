@@ -1415,7 +1415,7 @@ export const FloorMap = ({
   // Hỗ trợ chuyển đổi nhanh giữa Wi-Fi LAN và Tailscale VPN trên màn hình Robot
   const networkHosts = useMemo(() => getDetectedNetworkHosts(), []);
 
-  const [preferredHostIp, setPreferredHostIp] = useState(() => {
+  const preferredHostIp = useMemo(() => {
     try {
       if (typeof localStorage !== 'undefined') {
         const saved = localStorage.getItem('aurora_qr_network_ip');
@@ -1429,21 +1429,7 @@ export const FloorMap = ({
       // ignore storage error
     }
     return networkHosts.lanIp || networkHosts.tailscaleIp;
-  });
-
-  const handleSelectNetworkIp = (ip) => {
-    setPreferredHostIp(ip);
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('aurora_qr_network_ip', ip);
-      }
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('aurora-qr-ip-changed', { detail: ip }));
-      }
-    } catch {
-      // ignore storage error
-    }
-  };
+  }, [networkHosts]);
 
   // Link QR: token 15 phút; trang QR tự đọc sơ đồ từ /api/v1/guest-maps (IP: đã lưu > tên máy > Wi-Fi nội bộ)
   const qrMapUrl = useMemo(
@@ -1873,33 +1859,6 @@ export const FloorMap = ({
                   ? 'Scan with your phone camera to open the live map and step-by-step directions.'
                   : 'Quét mã bằng camera điện thoại để xem bản đồ và chỉ dẫn đường đi trực tiếp.'}
               </p>
-
-              <div className="w-full flex items-center gap-1 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleSelectNetworkIp(networkHosts.lanIp)}
-                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                    preferredHostIp === networkHosts.lanIp
-                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
-                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
-                  }`}
-                  title={isEn ? `Scan over local Wi-Fi (${networkHosts.lanIp})` : `Quét qua Wi-Fi nội bộ (${networkHosts.lanIp})`}
-                >
-                  Wi-Fi ({networkHosts.lanIp})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectNetworkIp(networkHosts.tailscaleIp)}
-                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                    preferredHostIp === networkHosts.tailscaleIp
-                      ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
-                      : 'bg-[#FAF8F5] text-stone-600 border-[#E3DFD5] hover:bg-[#EFECE4]'
-                  }`}
-                  title={isEn ? `Scan over Tailscale (${networkHosts.tailscaleIp})` : `Quét qua Tailscale (${networkHosts.tailscaleIp})`}
-                >
-                  Tailscale ({networkHosts.tailscaleIp})
-                </button>
-              </div>
 
               {qrCountdown !== null && qrCountdown >= 0 && (
                 <div className="px-2 py-0.5 rounded-full bg-[#EFECE4] text-stone-700 border border-[#E3DFD5] text-[10px] font-mono mt-0.5">

@@ -150,7 +150,7 @@ def _build_cloud_session(res: Dict, pub_id: str, sec_url: str, duration: int, cl
         id=new_id,
         session_code=code_suffix,
         linked_request_id=clean_token if clean_token.startswith("REQ-") else None,
-        room_number="Main Lobby Kiosk",
+        room_number="Main Lobby Robot",
         guest_name="Hotel Guest",
         category="Video Call Support",
         status="Resolved",
@@ -190,7 +190,7 @@ async def _sync_local_fallback_recordings(
         new_local_session = HumanSupportSession(
             id=f"SUP-LOC-{clean_f[:25]}",
             session_code=f"LIVE-LOC-{clean_f[:20]}",
-            room_number="Main Lobby Kiosk",
+            room_number="Main Lobby Robot",
             guest_name="Hotel Guest",
             category="Video Call Support",
             status="Resolved",
@@ -330,7 +330,7 @@ async def upload_call_recording(
         h_session = HumanSupportSession(
             id=session_id if session_id.startswith("SUP-") else None,
             session_code=f"LIVE-{random.randint(1000, 99999)}",
-            room_number="Main Lobby Kiosk",
+            room_number="Main Lobby Robot",
             guest_name="Hotel Guest",
             category="Video Call Support",
             status="Resolved",

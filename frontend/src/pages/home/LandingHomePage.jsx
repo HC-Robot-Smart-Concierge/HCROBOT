@@ -636,7 +636,7 @@ export const LandingHomePage = ({
               />
               <div>
                 <h3 className="text-base font-extrabold text-[#1A1917]">Đăng Nhập Tài Khoản Robot</h3>
-                <p className="text-[11px] text-stone-500">Khởi chạy phiên làm việc Kiosk trên thân Robot</p>
+                <p className="text-[11px] text-stone-500">Khởi chạy phiên làm việc trên màn hình Robot</p>
               </div>
             </div>
 

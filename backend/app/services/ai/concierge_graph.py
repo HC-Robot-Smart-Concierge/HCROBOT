@@ -125,7 +125,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
 
     # Trường hợp 1: Khách yêu cầu Live Video Call với Concierge / Nhân viên
     if action == "concierge":
-        effective_room = current_room or "Main Lobby Kiosk"
+        effective_room = current_room or "Main Lobby Robot"
         if lang_code == "en-US":
             call_reply = "Certainly! I am connecting you to a live Concierge specialist via video call right away, please hold on for a moment!"
         else:

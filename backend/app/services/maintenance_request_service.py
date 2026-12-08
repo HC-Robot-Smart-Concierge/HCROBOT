@@ -85,7 +85,7 @@ def issue_texts(request: SupportRequest) -> set[str]:
         "", request.description or "", flags=re.IGNORECASE,
     )
     title = request.title or ""
-    if normalize_text(title).startswith(("yeu cau tu kiosk", "su co ky thuat phong")):
+    if normalize_text(title).startswith(("yeu cau tu kiosk", "yeu cau tu robot", "su co ky thuat phong")):
         title = ""  # Generic voice/PIN titles must not merge different repairs.
     return {value for value in (normalize_text(title), normalize_text(description)) if value}
 

@@ -68,7 +68,7 @@ export function PhoneCameraWorkflowTest({ workflowId, active, canStart, onStart,
   const start = async () => {
     if (!canStart || (isTest && !workflow) || sessionRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Mở kiosk bằng HTTPS được trình duyệt tin cậy để cấp quyền camera.');
+      setError('Mở màn hình robot bằng HTTPS được trình duyệt tin cậy để cấp quyền camera.');
       return;
     }
 

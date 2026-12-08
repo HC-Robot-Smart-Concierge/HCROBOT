@@ -108,7 +108,7 @@ export function WorkflowGuestRequestPanel({
   const field = 'mt-1 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm';
   const cancel = <button type="button" disabled={busy} onClick={onCancel} className="px-2 py-2 text-sm cursor-pointer">{label('Close', 'Đóng')}</button>;
   const needsRoom = guestRequestRequiresRoom(kind);
-  const lobbyFallbackRoom = config.defaultLocation || (kind === 'concierge' ? 'Main Lobby Kiosk' : 'Lobby Desk');
+  const lobbyFallbackRoom = config.defaultLocation || (kind === 'concierge' ? 'Main Lobby Robot' : 'Lobby Desk');
   const effectiveRoom = needsRoom
     ? String((preview ? room : verifiedRoom) || '').trim()
     : String((preview ? (room || lobbyFallbackRoom) : (verifiedRoom || lobbyFallbackRoom)) || '').trim();

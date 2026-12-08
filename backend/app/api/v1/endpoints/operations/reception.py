@@ -124,7 +124,7 @@ async def create_reception_request(
         room_number=room_num,
         guest_name=resolved_guest_name,
         guest_phone=resolved_guest_phone,
-        source=request_in.source or "Front Desk / Robot Kiosk",
+        source=request_in.source or "Front Desk / Robot",
         status="Pending",
     )
     await repo.create(new_request)

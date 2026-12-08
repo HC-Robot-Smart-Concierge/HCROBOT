@@ -14,10 +14,10 @@ export const ConciergeTestCallModal = ({
   return (
     <div className="fixed inset-0 z-50 bg-palette-charcoal/70 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-palette-silver">
-        <h2 className="text-base font-bold text-palette-charcoal mb-4">{st("Simulate a call from the robot kiosk")}</h2>
+        <h2 className="text-base font-bold text-palette-charcoal mb-4">{st("Simulate a call from the robot")}</h2>
         <form onSubmit={onSubmit} className="space-y-3">
           <div>
-            <label className="text-xs font-semibold text-palette-charcoal">{st("Kiosk location")}</label>
+            <label className="text-xs font-semibold text-palette-charcoal">{st("Robot location")}</label>
             <input
               type="text"
               required

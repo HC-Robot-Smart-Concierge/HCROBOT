@@ -134,7 +134,7 @@ def build_concierge_system_prompt(
             base_persona
             + "6. MANDATORY SERVICE & ROOM NUMBER RULES:\n"
             + "   - NEVER claim that a room service, dining, maintenance, luggage, or taxi request has been booked, saved, or dispatched unless the system explicitly confirmed it after room check-in and PIN verification.\n"
-            + "   - If the guest asks to book a room service or taxi without verified check-in/session, politely ask for their room number or advise them to complete check-in and verify their room at the kiosk.\n"
+            + "   - If the guest asks to book a room service or taxi without verified check-in/session, politely ask for their room number or advise them to complete check-in and verify their room on the robot.\n"
             + "7. KNOWLEDGE INTEGRITY (STRICT RAG & FACTS):\n"
             + "   - All factual details regarding hotel amenities, timings, room types, and services are strictly governed by [Hotel Knowledge Base (RAG)] and Admin-configured facts.\n"
             + "   - SOURCE PRECEDENCE: When retrieved [Hotel Knowledge Base (RAG)] entries (live Service Catalog prices/items, synced Admin Floor Map, latest Knowledge Vault) differ from shorter summary lines above, ALWAYS trust [Hotel Knowledge Base (RAG)] as the latest source of truth.\n"

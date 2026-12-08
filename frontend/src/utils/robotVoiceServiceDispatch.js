@@ -192,7 +192,7 @@ export async function dispatchVerifiedServiceRequest({
   if (action === 'concierge') {
     const res = await createConciergeRequest({
       title: text || `Yêu cầu hỗ trợ Concierge Phòng ${room}`,
-      room_number: room || 'Main Lobby Kiosk',
+      room_number: room || 'Main Lobby Robot',
       guest_name: room ? `Khách Phòng ${room}` : 'Khách tại Sảnh',
       description: `Khách yêu cầu qua giọng nói: ${text}`,
     });

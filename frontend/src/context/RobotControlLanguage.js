@@ -93,7 +93,7 @@ const vietnamese = {
   "Inactive": "Tạm tắt",
   "Automatic detection": "Tự động nhận diện",
   "Guest touch": "Khách chạm màn hình",
-  "Kiosk touch": "Chạm màn hình kiosk",
+  "Robot screen touch": "Chạm màn hình robot",
   "Scheduled": "Theo lịch",
   "Patrol loop": "Tuần tra lặp lại",
   "Manual": "Thủ công",

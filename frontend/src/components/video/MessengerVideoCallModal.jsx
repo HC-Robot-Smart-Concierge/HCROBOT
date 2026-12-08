@@ -313,7 +313,7 @@ export const MessengerVideoCallModal = ({
     setHasNoCamera(true);
     try {
       const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const fakeVideoStream = createFakeVideoStream(role === 'staff' ? 'Nhân viên Concierge' : 'Robot Kiosk');
+      const fakeVideoStream = createFakeVideoStream(role === 'staff' ? 'Nhân viên Concierge' : 'Robot Concierge');
       return new MediaStream([
         ...audioStream.getAudioTracks(),
         ...fakeVideoStream.getVideoTracks(),
@@ -2999,7 +2999,7 @@ export const MessengerVideoCallModal = ({
                 </div>
                 <span className="text-[10px] sm:text-[11px] font-semibold text-white">
                   {role === 'guest'
-                    ? (translateMode === 'auto' ? 'Guest Kiosk' : 'Màn hình khách')
+                    ? (translateMode === 'auto' ? 'Guest (Robot)' : 'Màn hình khách')
                     : 'Nhân viên'}
                 </span>
                 <span className="text-[9px] text-stone-400 leading-tight">

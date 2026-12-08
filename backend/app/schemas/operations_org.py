@@ -199,8 +199,8 @@ class ServiceBillResponse(BaseModel):
 # Concierge & Live Support Schemas (Trợ lý Concierge & Live Call)
 # ---------------------------------------------------------
 class ConciergeLiveRequestCreate(BaseModel):
-    title: str = Field("Cuộc gọi video hỗ trợ trực tiếp từ Robot", description="Tiêu đề cuộc gọi trợ giúp Concierge", json_schema_extra={"example": "Yêu cầu video call hỗ trợ khách từ Robot Kiosk Sảnh"})
-    room_number: Optional[str] = Field("Main Lobby Kiosk", description="Vị trí robot / phòng khách", json_schema_extra={"example": "Main Lobby Kiosk"})
+    title: str = Field("Cuộc gọi video hỗ trợ trực tiếp từ Robot", description="Tiêu đề cuộc gọi trợ giúp Concierge", json_schema_extra={"example": "Yêu cầu video call hỗ trợ khách từ Robot Sảnh"})
+    room_number: Optional[str] = Field("Main Lobby Robot", description="Vị trí robot / phòng khách", json_schema_extra={"example": "Main Lobby Robot"})
     guest_name: Optional[str] = Field("Hotel Guest", description="Tên khách hàng", json_schema_extra={"example": "Mr. A. Sterling"})
     description: Optional[str] = Field(None, description="Lý do can thiệp hoặc câu hỏi chưa giải đáp được", json_schema_extra={"example": "Khách cần hướng dẫn chi tiết quy trình thuê xe riêng sang trọng"})
     assistance_status: Optional[str] = Field("Connected", description="Trạng thái kết nối video: 'Connected', 'Pending', 'Ended'", json_schema_extra={"example": "Connected"})
@@ -254,7 +254,7 @@ class ConciergeDashboardResponse(BaseModel):
 
 class ConciergeEmotionAlertCreate(BaseModel):
     title: str = Field("Cảnh báo AI: Khách có biểu cảm khó chịu", description="Tiêu đề cảnh báo khách có biểu cảm khó chịu")
-    location: str = Field("Main Lobby Kiosk", description="Vị trí phát hiện khách (Kiosk Sảnh hoặc số phòng)")
+    location: str = Field("Main Lobby Robot", description="Vị trí phát hiện khách (Robot Sảnh hoặc số phòng)")
     guest_name: Optional[str] = Field(None, description="Tên khách hàng hoặc định danh")
     reporter: Optional[str] = Field("HCRobot Emotion AI", description="Nguồn ghi nhận cảnh báo")
     description: Optional[str] = Field(None, description="Mô tả biểu cảm và tình huống cần Concierge hỗ trợ")

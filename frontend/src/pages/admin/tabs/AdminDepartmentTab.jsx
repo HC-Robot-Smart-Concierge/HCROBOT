@@ -22,9 +22,9 @@ const DEPARTMENT_LOCALIZATIONS = {
   },
   CONCIERGE: {
     nameEN: 'Concierge & Live Support',
-    nameVI: 'Trợ Lý Concierge & Kiosk',
-    descEN: 'Robot Kiosk Concierge desk & live guest video call assistance',
-    descVI: 'Bộ phận Trợ lý Concierge & Live Call Robot Kiosk',
+    nameVI: 'Trợ Lý Concierge & Robot',
+    descEN: 'Robot Concierge desk & live guest video call assistance',
+    descVI: 'Bộ phận Trợ lý Concierge & Live Call Robot',
   },
   EXECUTIVE: {
     nameEN: 'Executive & Management',

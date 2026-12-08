@@ -543,7 +543,7 @@ export const BellServicesDashboard = ({ onNotify = () => {}, onNavigate }) => {
                     required
                     value={formState.location}
                     onChange={(e) => setFormState((s) => ({ ...s, location: e.target.value }))}
-                    placeholder={st("For example, room 302 or lobby kiosk")}
+                    placeholder={st("For example, room 302 or main lobby")}
                     className="w-full rounded-xl border border-[#DEDAD2] px-3 py-2 text-[#1A1917] outline-none focus:border-[#1A1917]"
                   />
                 </div>

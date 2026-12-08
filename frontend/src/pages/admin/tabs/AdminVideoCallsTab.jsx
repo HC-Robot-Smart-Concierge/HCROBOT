@@ -371,8 +371,8 @@ export const AdminVideoCallsTab = () => {
           </h2>
           <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#8C8C8C' }}>
             {tr(
-              'Giám sát phiên gọi hỗ trợ trực tiếp từ Kiosk, nhân viên lễ tân và lịch sử bản ghi cuộc gọi',
-              'Direct tracking of live kiosk support sessions, front desk calls, and archived call recordings'
+              'Giám sát phiên gọi hỗ trợ trực tiếp từ Robot, nhân viên lễ tân và lịch sử bản ghi cuộc gọi',
+              'Direct tracking of live robot support sessions, front desk calls, and archived call recordings'
             )}
           </p>
         </div>

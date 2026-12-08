@@ -204,7 +204,7 @@ export const RobotBellmanMenuScreen = ({
         location,
         description,
         service_key: selected.key,
-        source: 'HCRobot Kiosk Screen',
+        source: 'HCRobot Screen',
       });
       setSuccessTicket(res);
       setSelected(null);

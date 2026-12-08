@@ -327,7 +327,7 @@ export const RobotMaintenanceMenuScreen = ({
         category: selectedIssue.category || 'general',
         location: targetRoom.trim(),
         description: desc,
-        source: 'HCRobot Kiosk Screen',
+        source: 'HCRobot Screen',
         priority: selectedIssue.priority || 'NORMAL',
       };
 

@@ -223,6 +223,30 @@ export function formatSystemDate(dateInput, options = {}, locale = 'vi-VN') {
 }
 
 /**
+ * Returns YYYY-MM-DD HH:mm (24-hour) in the active System Timezone.
+ */
+export function formatSystemIsoDateTime(dateInput, tzOverride = null) {
+  const date = parseUtcDate(dateInput);
+  if (!date) return '';
+  const timeZone = normalizeSystemTimezone(tzOverride || getSystemTimezone());
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    }).formatToParts(date);
+    const get = (type) => parts.find((p) => p.type === type)?.value || '';
+    return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;
+  } catch {
+    return date.toISOString().replace('T', ' ').slice(0, 16);
+  }
+}
+
+/**
  * Returns YYYY-MM-DD in the active System Timezone (safe for date filters and day comparisons).
  */
 export function formatSystemDayKey(dateInput = new Date(), tzOverride = null) {

@@ -182,6 +182,97 @@ def describe_route(pts: List[Point], total_m: Optional[float] = None, lang: str 
     return ", ".join(parts)
 
 
+_KNOWN_DEST_EN: Dict[str, str] = {
+    "infinity_pool": "Infinity Pool",
+    "gym": "Fitness & Gym Center",
+    "locker_room": "Locker & Changing Room",
+    "spa": "Herbal Spa & Massage",
+    "restaurant": "Central Kitchen & 24/7 Room Service Pickup",
+    "kitchen": "Main Kitchen",
+    "preparation_area": "Preparation Area",
+    "warehouse": "Warehouse",
+    "restroom_f2": "Floor 2 Restroom",
+    "rooftop_coffee": "Rooftop Coffee & View",
+    "bar": "Sky Lounge Bar",
+    "karaoke": "VIP Karaoke Room",
+    "front_desk": "Front Desk",
+    "restroom_ground": "Lobby Restroom",
+    "parking_car": "Car Parking (B2)",
+    "parking_bike": "Motorbike Parking (B1)",
+    "gift_shop": "Gift Shop",
+}
+
+_KNOWN_DEST_VI: Dict[str, str] = {
+    "infinity_pool": "Hồ Bơi Vô Cực",
+    "gym": "Phòng Tập Gym & Fitness",
+    "locker_room": "Phòng Thay Đồ & Tắm",
+    "spa": "Thảo Mộc Spa & Massage",
+    "restaurant": "Khu Vực Lấy Đồ & Room Service 24/7",
+    "kitchen": "Khu Bếp Chính",
+    "preparation_area": "Khu Vực Sơ Chế",
+    "warehouse": "Nhà Kho Thực Phẩm",
+    "restroom_f2": "Nhà Vệ Sinh Tầng 2",
+    "rooftop_coffee": "Rooftop Coffee & View",
+    "bar": "Quầy Bar Sky Lounge",
+    "karaoke": "Phòng VIP Karaoke",
+    "front_desk": "Quầy Lễ Tân",
+    "restroom_ground": "Nhà Vệ Sinh Sảnh",
+    "parking_car": "Bãi Đỗ Xe Ô Tô (Hầm B2)",
+    "parking_bike": "Bãi Giữ Xe Máy (Hầm B1)",
+    "gift_shop": "Cửa Hàng Lưu Niệm",
+}
+
+_VI_CHAR_RE = re.compile(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", re.IGNORECASE)
+
+
+def localize_floor_level(level: Optional[str], lang: str = "vi") -> str:
+    raw = str(level or "").strip()
+    if not raw:
+        return "Ground Floor" if lang == "en" else "Tầng Trệt"
+    if lang == "en":
+        if re.fullmatch(r"(?:ground|tầng\s*trệt|sảnh\s*trệt)", raw, re.IGNORECASE):
+            return "Ground Floor"
+        m = re.fullmatch(r"(?:tầng|lầu)\s*(\d+)", raw, re.IGNORECASE)
+        if m:
+            return f"Floor {m.group(1)}"
+        m = re.fullmatch(r"hầm\s*(b\d+)", raw, re.IGNORECASE)
+        if m:
+            return f"Basement {m.group(1).upper()}"
+        return raw
+    if re.fullmatch(r"ground(?:\s*floor)?", raw, re.IGNORECASE):
+        return "Tầng Trệt"
+    m = re.fullmatch(r"floor\s*(\d+)", raw, re.IGNORECASE)
+    if m:
+        return f"Tầng {m.group(1)}"
+    return raw
+
+
+def localize_destination_name(name: Optional[str], lang: str = "vi", dest_id: Optional[str] = None) -> str:
+    raw = str(name or "").strip()
+    did = str(dest_id or "").strip()
+    if lang == "en":
+        if did in _KNOWN_DEST_EN:
+            return _KNOWN_DEST_EN[did]
+        m_room = re.fullmatch(r"room_(\d+)", did, re.IGNORECASE)
+        if m_room:
+            return f"Room {m_room.group(1)}"
+        m_room_txt = re.fullmatch(r"phòng(?:\s+nghỉ)?\s+(\d+)", raw, re.IGNORECASE)
+        if m_room_txt:
+            return f"Room {m_room_txt.group(1)}"
+        # "Vietnamese Name (English Name)" -> extract English part when inside parens has no Vietnamese diacritics
+        m_paren = re.match(r"^(.+?)\s*\(([^()]+)\)\s*$", raw)
+        if m_paren and _VI_CHAR_RE.search(m_paren.group(1)) and not _VI_CHAR_RE.search(m_paren.group(2)):
+            return m_paren.group(2).strip()
+        return raw
+    if did in _KNOWN_DEST_VI:
+        return _KNOWN_DEST_VI[did]
+    # Strip trailing pure-English parenthetical for clean Vietnamese speech/title
+    m_paren = re.match(r"^(.+?)\s*\(([^()]+)\)\s*$", raw)
+    if m_paren and _VI_CHAR_RE.search(m_paren.group(1)) and not _VI_CHAR_RE.search(m_paren.group(2)):
+        return m_paren.group(1).strip()
+    return raw
+
+
 def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
     """{dest_id: {step1, step2, step1_en, step2_en}} sinh từ đường vẽ hiện tại."""
     floors = list(_get(config, "floors", []) or [])
@@ -189,7 +280,9 @@ def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
         return {}
     ground = next((f for f in floors if _get(f, "is_ground")), floors[0])
     floor_by_id = {_get(f, "id"): f for f in floors}
-    g_level = _get(ground, "level", "")
+    g_level_raw = _get(ground, "level", "")
+    g_level_vi = localize_floor_level(g_level_raw, "vi")
+    g_level_en = localize_floor_level(g_level_raw, "en")
 
     leg1_pts = route_points(_get(ground, "robot_coords"), _get(ground, "elevator_coords"),
                             _get(ground, "ground_to_elevator_waypoints", []))
@@ -202,8 +295,13 @@ def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
         floor = floor_by_id.get(_get(d, "floor_id"))
         if floor is None:
             continue
-        name = _get(d, "name")
-        level = _get(floor, "level", "")
+        dest_id = _get(d, "id")
+        raw_name = _get(d, "name")
+        name_vi = localize_destination_name(raw_name, "vi", dest_id)
+        name_en = localize_destination_name(raw_name, "en", dest_id)
+        raw_level = _get(floor, "level", "")
+        level_vi = localize_floor_level(raw_level, "vi")
+        level_en = localize_floor_level(raw_level, "en")
         same_floor = _get(floor, "id") == _get(ground, "id")
         start = _get(ground, "robot_coords") if same_floor else _get(floor, "elevator_coords")
         leg2_pts = route_points(start, _get(d, "coords"), _get(d, "waypoints", []))
@@ -212,10 +310,10 @@ def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
         leg2_vi = describe_route(leg2_pts, None, "vi", size)
         leg2_en = describe_route(leg2_pts, None, "en", size)
         if same_floor:
-            out[_get(d, "id")] = {
-                "step1": f"Từ vị trí Robot tại {g_level}, {leg2_vi or 'đi theo đường dẫn trên bản đồ'} là tới {name}.",
+            out[dest_id] = {
+                "step1": f"Từ vị trí Robot tại {g_level_vi}, {leg2_vi or 'đi theo đường dẫn trên bản đồ'} là tới {name_vi}.",
                 "step2": "",
-                "step1_en": f"From the robot on {g_level}, {leg2_en or 'follow the route on the map'} to reach {name}.",
+                "step1_en": f"From the robot on {g_level_en}, {leg2_en or 'follow the route on the map'} to reach {name_en}.",
                 "step2_en": "",
             }
         else:
@@ -223,13 +321,13 @@ def build_route_texts(config: Any) -> Dict[str, Dict[str, str]]:
             going_down = (_get(floor, "floor_number", 0) or 0) < (_get(ground, "floor_number", 0) or 0)
             up_vi = "xuống" if going_down else "lên"
             up_en = "down" if going_down else "up"
-            out[_get(d, "id")] = {
-                "step1": (f"Chặng 1: Từ vị trí Robot, {leg1_vi} là tới Thang máy, bấm {up_vi} {level}." if leg1_vi
-                          else f"Chặng 1: Từ vị trí Robot đi tới Thang máy rồi bấm {up_vi} {level}."),
-                "step2": f"Chặng 2: Ra khỏi thang máy tại {level}, {leg2_vi or 'đi theo đường dẫn trên bản đồ'} là tới {name}.",
-                "step1_en": (f"Step 1: From the robot, {leg1_en} to reach the elevator, then go {up_en} to {level}." if leg1_en
-                             else f"Step 1: From the robot, walk to the elevator and go {up_en} to {level}."),
-                "step2_en": f"Step 2: Exit the elevator on {level}, {leg2_en or 'follow the route on the map'} to reach {name}.",
+            out[dest_id] = {
+                "step1": (f"Chặng 1: Từ vị trí Robot, {leg1_vi} là tới Thang máy, bấm {up_vi} {level_vi}." if leg1_vi
+                          else f"Chặng 1: Từ vị trí Robot đi tới Thang máy rồi bấm {up_vi} {level_vi}."),
+                "step2": f"Chặng 2: Ra khỏi thang máy tại {level_vi}, {leg2_vi or 'đi theo đường dẫn trên bản đồ'} là tới {name_vi}.",
+                "step1_en": (f"Step 1: From the robot, {leg1_en} to reach the elevator, then go {up_en} to {level_en}." if leg1_en
+                             else f"Step 1: From the robot, walk to the elevator and go {up_en} to {level_en}."),
+                "step2_en": f"Step 2: Exit the elevator on {level_en}, {leg2_en or 'follow the route on the map'} to reach {name_en}.",
             }
     return out
 

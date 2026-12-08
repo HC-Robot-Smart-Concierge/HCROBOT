@@ -25,7 +25,12 @@ import {
   ROUTE_GROUND_TO_ELEVATOR,
 } from '../../components/robot/FloorMap';
 import { calculateFloorRoute } from '../../services/indoorNavigation/indoorPathfinder';
-import { buildDynamicMapData, useGuestMapConfig } from '../../services/guestMapApi';
+import {
+  buildDynamicMapData,
+  getLocalizedFloorImage,
+  localizeCustomDestination,
+  useGuestMapConfig,
+} from '../../services/guestMapApi';
 
 const DESTINATION_ALIASES = {
   luxury_spa: 'spa',
@@ -238,10 +243,19 @@ export const GuestMapPage = () => {
     [customMapConfig]
   );
 
+  const isEn = useMemo(() => {
+    try {
+      return (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase() === 'en';
+    } catch {
+      return false;
+    }
+  }, []);
+
   const currentDest = useMemo(() => {
     const dests = dynamicMap.destinations;
-    return dests[currentDestKey] || dests.infinity_pool || Object.values(dests)[0];
-  }, [currentDestKey, dynamicMap]);
+    const raw = dests[currentDestKey] || dests.infinity_pool || Object.values(dests)[0];
+    return localizeCustomDestination(raw, isEn) || raw;
+  }, [currentDestKey, dynamicMap, isEn]);
 
   // 1: Chặng 1 (Từ Sảnh Trệt đến Thang Máy A)
   // 2: Chặng 2 (Từ Thang Máy đến Điểm đến trên tầng mục tiêu)
@@ -680,7 +694,7 @@ export const GuestMapPage = () => {
                       strokeWidth="5"
                     />
                     <image
-                      href={activeFloor.image}
+                      href={getLocalizedFloorImage(activeFloor, isEn)}
                       x="0"
                       y="0"
                       width={floorW}

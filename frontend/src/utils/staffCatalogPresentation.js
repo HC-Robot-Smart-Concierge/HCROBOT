@@ -134,13 +134,13 @@ export function displayCatalogValue(key, value, catalog, english) {
   return value;
 }
 
-export function displayTicketDate(date, english) {
+export function displayTicketDate(date, english, timeZone = null) {
   const parsed = parseUtcDate(date);
   if (!parsed) return String(date || '');
   return new Intl.DateTimeFormat(english ? 'en-GB' : 'vi-VN', {
     dateStyle: 'short',
     timeStyle: 'short',
-    timeZone: getSystemTimezone(),
+    timeZone: timeZone || getSystemTimezone(),
   }).format(parsed);
 }
 

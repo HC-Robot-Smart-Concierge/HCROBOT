@@ -26,7 +26,15 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { calculateFloorRoute } from '../../services/indoorNavigation/index.js';
-import { buildDynamicMapData, preloadGuestMapConfig, useGuestMapConfig, localizeCustomDestination } from '../../services/guestMapApi';
+import {
+  buildDynamicMapData,
+  preloadGuestMapConfig,
+  useGuestMapConfig,
+  localizeCustomDestination,
+  getLocalizedFloorImage,
+  localizeDestinationName,
+  localizeFloorLevel,
+} from '../../services/guestMapApi';
 
 // Nạp sẵn sơ đồ tầng (Admin > Floor Maps & QR Wayfinding) khi kiosk khởi động
 export const preloadFloorMapLayouts = () => {
@@ -37,11 +45,11 @@ export const HOTEL_FLOORS = [
   { id: '1', level: 'B2', name: 'Hầm B2 · Bãi Đỗ Xe Ô Tô', image: '/maps/floor_b2.png', width: 1840, height: 1174 },
   { id: '2', level: 'B1', name: 'Hầm B1 · Bãi Xe Máy', image: '/maps/floor_b1.png', width: 1840, height: 1174 },
   { id: '3', level: 'Ground', name: 'Tầng Trệt · Sảnh & Tiếp Tân', image: '/maps/floor_1.png', width: 1840, height: 1174 },
-  { id: '4', level: 'Tầng 2', name: 'Tầng 2 · Bếp Trung Tâm & Room Service 24/7', image: '/maps/floor_2.png', width: 1840, height: 1174 },
+  { id: '4', level: 'Tầng 2', name: 'Tầng 2 · Bếp Trung Tâm & Room Service 24/7', image: '/maps/floor_2.png', image_vi: '/maps/floor_2_vi.png', width: 1840, height: 1174 },
   { id: '5', level: 'Tầng 3', name: 'Tầng 3 · Phòng Nghỉ (301-310)', image: '/maps/floor_3.png', width: 1840, height: 1174 },
   { id: '6', level: 'Tầng 4', name: 'Tầng 4 · Phòng Nghỉ (401-410)', image: '/maps/floor_4.png', width: 1840, height: 1174 },
-  { id: '7', level: 'Tầng 5', name: 'Tầng 5 · Hồ Bơi, Spa & Gym', image: '/maps/floor_5.png', width: 1840, height: 1174 },
-  { id: '8', level: 'Tầng 6', name: 'Tầng 6 · Rooftop Coffee & Bar', image: '/maps/floor_6.png', width: 1840, height: 1174 },
+  { id: '7', level: 'Tầng 5', name: 'Tầng 5 · Hồ Bơi, Spa & Gym', image: '/maps/floor_5.png', image_vi: '/maps/floor_5_vi.png', width: 1840, height: 1174 },
+  { id: '8', level: 'Tầng 6', name: 'Tầng 6 · Rooftop Coffee & Bar', image: '/maps/floor_6.png', image_vi: '/maps/floor_6_vi.png', width: 1840, height: 1174 },
 ];
 
 // Danh bạ các điểm đến (POI) nổi bật
@@ -652,8 +660,9 @@ const qrTicketCache = new Map();
 
 // Hàm tạo URL chỉ đường di động siêu nhẹ (Standalone 15KB map.html) tối ưu cho quét QR
 // Kèm theo tham số dự phòng &dest= để đảm bảo Alternative Flow luôn đọc được điểm đến
-export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
+export const getMobileGuestMapUrl = (destKey, preferredHostIp = null, lang = null) => {
   const safeDestKey = destKey || 'infinity_pool';
+  const safeLang = lang === 'en' || lang === 'English' || lang === 'EN' ? 'en' : lang ? 'vi' : '';
   const { tailscaleIp, lanIp } = getDetectedNetworkHosts();
 
   // Mặc định ưu tiên Wi-Fi LAN (192.168.x.x) để điện thoại bắt Wi-Fi quét vào thẳng ngay lập tức
@@ -676,7 +685,7 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
     resolvedHostIp = lanIp || tailscaleIp;
   }
 
-  const cacheKey = `${safeDestKey}__${resolvedHostIp}`;
+  const cacheKey = `${safeDestKey}__${resolvedHostIp}__${safeLang || 'default'}`;
   const now = Date.now();
   const cached = qrTicketCache.get(cacheKey);
   // Nếu đã tạo vé trong vòng 10 phút thì giữ nguyên mã QR để không bị giật/đổi hình
@@ -686,6 +695,7 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
 
   const token = createEphemeralTicket(safeDestKey);
   const encodedDest = encodeURIComponent(safeDestKey);
+  const langQuery = safeLang ? `&lang=${safeLang}` : '';
   let url = '';
   try {
     const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
@@ -699,13 +709,13 @@ export const getMobileGuestMapUrl = (destKey, preferredHostIp = null) => {
       // Sử dụng cổng HTTP 8000 (FastAPI Static Guest Map) khi quét qua Wi-Fi / Tailscale nội bộ:
       // 1. Tránh 100% lỗi cảnh báo chứng chỉ SSL tự ký (basicSsl) trên Safari / Chrome điện thoại
       // 2. Tránh 100% Service Worker cũ ở port 3000 chặn request và đẩy về Trang chủ (/)
-      url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}`;
+      url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}${langQuery}`;
     } else {
       // Nếu chạy qua domain công khai / Cloudflare Tunnel / Ngrok thì giữ nguyên origin
-      url = `${window.location.origin}/map.html?t=${token}&dest=${encodedDest}`;
+      url = `${window.location.origin}/map.html?t=${token}&dest=${encodedDest}${langQuery}`;
     }
   } catch {
-    url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}`;
+    url = `http://${resolvedHostIp}:8000/map.html?t=${token}&dest=${encodedDest}${langQuery}`;
   }
 
   qrTicketCache.set(cacheKey, { url, expiresAt: now + 15 * 60 * 1000 });
@@ -1377,6 +1387,7 @@ export const FloorMap = ({
     dynamicMap.floors.find((f) => f.id === activeFloorId) ||
     dynamicMap.groundFloor ||
     dynamicMap.floors[0];
+  const activeFloorImage = getLocalizedFloorImage(activeFloor, isEn);
   // Nét vẽ chuẩn theo ảnh rộng 1840px: ảnh tầng Admin tải lên nhỏ hơn thì thu nhỏ theo
   const mk = (activeFloor?.width || 1840) / 1840;
 
@@ -1390,7 +1401,11 @@ export const FloorMap = ({
   const destinationChoices = useMemo(() => {
     if (!dynamicMap.isCustom) return HOTEL_KEY_FACILITIES;
     return Object.values(dynamicMap.destinations).map((d) => ({
-      key: d.id, name: d.name, nameEn: d.name, floor: d.floorLevel, floorEn: d.floorLevel,
+      key: d.id,
+      name: localizeDestinationName(d.name, false, d.id),
+      nameEn: localizeDestinationName(d.name, true, d.id),
+      floor: localizeFloorLevel(d.floorLevel, false),
+      floorEn: localizeFloorLevel(d.floorLevel, true),
     }));
   }, [dynamicMap]);
 
@@ -1432,8 +1447,8 @@ export const FloorMap = ({
 
   // Link QR: token 15 phút; trang QR tự đọc sơ đồ từ /api/v1/guest-maps (IP: đã lưu > tên máy > Wi-Fi nội bộ)
   const qrMapUrl = useMemo(
-    () => getMobileGuestMapUrl(currentDest.id, preferredHostIp),
-    [currentDest.id, preferredHostIp]
+    () => getMobileGuestMapUrl(currentDest.id, preferredHostIp, isEn ? 'en' : 'vi'),
+    [currentDest.id, preferredHostIp, isEn]
   );
 
 
@@ -1692,10 +1707,10 @@ export const FloorMap = ({
               </div>
             ) : (
             <>
-            {/* Ảnh mặt bằng gốc của tầng - key bắt buộc để mobile Safari render lại texture khi đổi tầng */}
+            {/* Ảnh mặt bằng gốc của tầng - key bắt buộc để mobile Safari render lại texture khi đổi tầng/ngôn ngữ */}
             <img
-              key={activeFloor.image}
-              src={activeFloor.image}
+              key={activeFloorImage}
+              src={activeFloorImage}
               alt={activeFloor.name}
               className="w-full h-full object-contain pointer-events-none select-none"
               style={{ imageRendering: '-webkit-optimize-contrast' }}

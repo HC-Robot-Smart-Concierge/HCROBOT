@@ -221,12 +221,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, []);
 
   // Giữ mã QR URL cố định để không bị giật ma trận khi đồng hồ 8s đếm ngược re-render
-  const qrMapUrl = useMemo(() => {
-    return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp);
-  }, [navigationDestinationKey, preferredQrHostIp]);
-
   const [language, setLanguage] = useState('Tiếng Việt');
   const languageRef = useRef('Tiếng Việt');
+  const qrMapUrl = useMemo(() => {
+    return getMobileGuestMapUrl(navigationDestinationKey, preferredQrHostIp, language === 'English' ? 'en' : 'vi');
+  }, [navigationDestinationKey, preferredQrHostIp, language]);
   const workflowTalkRef = useRef(null);
   const followUpSessionRef = useRef(null);
   const workflowFarewellRef = useRef(false);
@@ -3162,7 +3161,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           recordConversationActivity('RECOMMENDING');
         }
 
-        const detectedLang = chatRes.detected_language || 'Tiếng Việt';
+        const detectedLang = chatRes.detected_language || languageRef.current || 'Tiếng Việt';
         const langCode = chatRes.lang_code || (detectedLang === 'English' ? 'en-US' : 'vi-VN');
         const isEnResp = langCode === 'en-US' || detectedLang === 'English';
         let replyText = chatRes.response || 'Dạ, tôi đã ghi nhận yêu cầu của quý khách.';
@@ -5026,8 +5025,22 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 <button
                   type="button"
                   onClick={() => {
+                    const changed = languageRef.current !== 'Tiếng Việt';
+                    languageRef.current = 'Tiếng Việt';
                     setLanguage('Tiếng Việt');
                     setShowLangMenu(false);
+                    if (changed && currentStateRef.current === 'RT-05' && navigationDestinationKey) {
+                      const destObj = routeDestination(navigationDestinationKey, false);
+                      if (destObj) {
+                        const spoken =
+                          (navigationStep === 2 && destObj.isDifferentFloor && destObj.step2Text) ||
+                          destObj.step1Text ||
+                          `Dạ đây là lộ trình tới ${destObj.name}.`;
+                        setAiResponseText(spoken);
+                        stopSpeaking();
+                        speak(spoken, 'vi-VN');
+                      }
+                    }
                   }}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${language === 'Tiếng Việt'
                     ? 'bg-stone-800 text-stone-100 border border-stone-600'
@@ -5045,8 +5058,22 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 <button
                   type="button"
                   onClick={() => {
+                    const changed = languageRef.current !== 'English';
+                    languageRef.current = 'English';
                     setLanguage('English');
                     setShowLangMenu(false);
+                    if (changed && currentStateRef.current === 'RT-05' && navigationDestinationKey) {
+                      const destObj = routeDestination(navigationDestinationKey, true);
+                      if (destObj) {
+                        const spoken =
+                          (navigationStep === 2 && destObj.isDifferentFloor && destObj.step2Text) ||
+                          destObj.step1Text ||
+                          `Here is the route to ${destObj.name}.`;
+                        setAiResponseText(spoken);
+                        stopSpeaking();
+                        speak(spoken, 'en-US');
+                      }
+                    }
                   }}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${language === 'English'
                     ? 'bg-stone-800 text-stone-100 border border-stone-600'
@@ -5916,7 +5943,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setIsAutoQrModalOpen(false);
           setQrCountdown(null);
           const isEn = languageRef.current === 'English' || language === 'English';
-          const destObj = getLocalizedDestination(destKey, isEn);
+          const destObj = routeDestination(destKey, isEn) || getLocalizedDestination(destKey, isEn);
           const destName = destObj?.name || (isEn ? 'your destination' : 'tiện ích');
           const msg = isEn
             ? `Here is the route to ${destName}. You can view the map or scan the QR code on the screen.`

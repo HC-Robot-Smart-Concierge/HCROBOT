@@ -270,10 +270,132 @@ export function toPortraitPath(d, floor) {
   });
 }
 
-/** Điểm đến Admin cấu hình theo ngôn ngữ: tiếng Anh dùng step*TextEn (rỗng => giữ bản tiếng Việt). */
+const KNOWN_DEST_EN = {
+  infinity_pool: 'Infinity Pool',
+  gym: 'Fitness & Gym Center',
+  locker_room: 'Locker & Changing Room',
+  spa: 'Herbal Spa & Massage',
+  restaurant: 'Central Kitchen & 24/7 Room Service Pickup',
+  kitchen: 'Main Kitchen',
+  preparation_area: 'Preparation Area',
+  warehouse: 'Warehouse',
+  restroom_f2: 'Floor 2 Restroom',
+  rooftop_coffee: 'Rooftop Coffee & View',
+  bar: 'Sky Lounge Bar',
+  karaoke: 'VIP Karaoke Room',
+  front_desk: 'Front Desk',
+  restroom_ground: 'Lobby Restroom',
+  parking_car: 'Car Parking (B2)',
+  parking_bike: 'Motorbike Parking (B1)',
+  gift_shop: 'Gift Shop',
+};
+
+const KNOWN_DEST_VI = {
+  infinity_pool: 'Hồ Bơi Vô Cực',
+  gym: 'Phòng Tập Gym & Fitness',
+  locker_room: 'Phòng Thay Đồ & Tắm',
+  spa: 'Thảo Mộc Spa & Massage',
+  restaurant: 'Khu Vực Lấy Đồ & Room Service 24/7',
+  kitchen: 'Khu Bếp Chính',
+  preparation_area: 'Khu Vực Sơ Chế',
+  warehouse: 'Nhà Kho Thực Phẩm',
+  restroom_f2: 'Nhà Vệ Sinh Tầng 2',
+  rooftop_coffee: 'Rooftop Coffee & View',
+  bar: 'Quầy Bar Sky Lounge',
+  karaoke: 'Phòng VIP Karaoke',
+  front_desk: 'Quầy Lễ Tân',
+  restroom_ground: 'Nhà Vệ Sinh Sảnh',
+  parking_car: 'Bãi Đỗ Xe Ô Tô (Hầm B2)',
+  parking_bike: 'Bãi Giữ Xe Máy (Hầm B1)',
+  gift_shop: 'Cửa Hàng Lưu Niệm',
+};
+
+const VI_CHAR_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+const DEFAULT_FLOOR_VI_IMAGES = {
+  '/maps/floor_2.png': '/maps/floor_2_vi.png',
+  '/maps/floor_5.png': '/maps/floor_5_vi.png',
+  '/maps/floor_6.png': '/maps/floor_6_vi.png',
+};
+
+/** Select the floor map image matching the active language (English = image, Vietnamese = image_vi || image). */
+export function getLocalizedFloorImage(floor, isEn = false) {
+  if (!floor) return '';
+  if (isEn) return floor.image || '';
+  return floor.image_vi || DEFAULT_FLOOR_VI_IMAGES[floor.image] || floor.image || '';
+}
+
+/** Localize floor level badge/text (e.g. "Tầng 5" <-> "Floor 5", "Ground" <-> "Tầng Trệt"). */
+export function localizeFloorLevel(level, isEn = false) {
+  const raw = String(level || '').trim();
+  if (!raw) return isEn ? 'Ground Floor' : 'Tầng Trệt';
+  if (isEn) {
+    if (/^(?:ground|tầng\s*trệt|sảnh\s*trệt)$/i.test(raw)) return 'Ground Floor';
+    const floorMatch = raw.match(/^(?:tầng|lầu)\s*(\d+)$/i);
+    if (floorMatch) return `Floor ${floorMatch[1]}`;
+    const basementMatch = raw.match(/^hầm\s*(b\d+)$/i);
+    if (basementMatch) return `Basement ${basementMatch[1].toUpperCase()}`;
+    return raw;
+  }
+  if (/^ground(?:\s*floor)?$/i.test(raw)) return 'Tầng Trệt';
+  const floorMatch = raw.match(/^floor\s*(\d+)$/i);
+  if (floorMatch) return `Tầng ${floorMatch[1]}`;
+  return raw;
+}
+
+/** Localize destination title for customer display & speech. */
+export function localizeDestinationName(name, isEn = false, destId = '') {
+  const raw = String(name || '').trim();
+  const id = String(destId || '').trim();
+  if (isEn) {
+    if (id && KNOWN_DEST_EN[id]) return KNOWN_DEST_EN[id];
+    const roomIdMatch = id.match(/^room_(\d+)$/i);
+    if (roomIdMatch) return `Room ${roomIdMatch[1]}`;
+    const roomTxtMatch = raw.match(/^phòng(?:\s+nghỉ)?\s+(\d+)$/i);
+    if (roomTxtMatch) return `Room ${roomTxtMatch[1]}`;
+    const paren = raw.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+    if (paren && VI_CHAR_RE.test(paren[1]) && !VI_CHAR_RE.test(paren[2])) {
+      return paren[2].trim();
+    }
+    return raw;
+  }
+  if (id && KNOWN_DEST_VI[id]) return KNOWN_DEST_VI[id];
+  const paren = raw.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+  if (paren && VI_CHAR_RE.test(paren[1]) && !VI_CHAR_RE.test(paren[2])) {
+    return paren[1].trim();
+  }
+  return raw;
+}
+
+/** Localize duration labels such as "3 Phút" -> "3 min". */
+export function localizeDurationLabel(time, isEn = false) {
+  const raw = String(time || '').trim();
+  if (!raw) return isEn ? '2 min' : '2 Phút';
+  return isEn ? raw.replace(/phút/gi, 'min') : raw.replace(/\bmin(?:s|utes?)?\b/gi, 'Phút');
+}
+
+/** Điểm đến Admin cấu hình theo ngôn ngữ: dịch tiêu đề, tầng, thời gian và lời chỉ đường. */
 export function localizeCustomDestination(dest, isEn) {
-  if (!dest || !isEn || !dest.step1TextEn) return dest || null;
-  return { ...dest, step1Text: dest.step1TextEn, step2Text: dest.step2TextEn || dest.step2Text };
+  if (!dest) return null;
+  const localizedName = localizeDestinationName(dest.name, isEn, dest.id);
+  const localizedFloor = localizeFloorLevel(dest.floorLevel, isEn);
+  const localizedTime = localizeDurationLabel(dest.time, isEn);
+  if (!isEn) {
+    return {
+      ...dest,
+      name: localizedName,
+      floorLevel: localizedFloor,
+      time: localizedTime,
+    };
+  }
+  return {
+    ...dest,
+    name: localizedName,
+    floorLevel: localizedFloor,
+    time: localizedTime,
+    step1Text: dest.step1TextEn || dest.step1Text,
+    step2Text: dest.step2TextEn || dest.step2Text,
+  };
 }
 
 /**
@@ -300,6 +422,7 @@ export function buildDynamicMapData(config, fallbackFloors, fallbackDestinations
       level: f.level,
       name: f.name,
       image: f.image,
+      image_vi: f.image_vi || DEFAULT_FLOOR_VI_IMAGES[f.image] || null,
       width: f.width || 1840,
       height: f.height || 1174,
       is_ground: Boolean(f.is_ground),

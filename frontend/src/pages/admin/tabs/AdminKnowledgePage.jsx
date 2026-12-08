@@ -28,8 +28,9 @@ import {
 import { getVoiceSettings, updateVoiceSettings } from '../../../services/aiApi';
 import { useSpeechSynthesis } from '../../../hooks/useSpeechSynthesis';
 import { Pagination } from '../../../components/common/Pagination';
-import { RefreshButton } from '../../../components/common/RefreshButton';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useSystemSettings } from '../../../context/SystemSettingsContext';
+import { formatSystemIsoDateTime } from '../../../utils/systemTimezone';
 import {
   Plus,
   RefreshCw,
@@ -117,6 +118,7 @@ const DEFAULT_FORM_STATE = {
 
 export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   const { t, language } = useLanguage();
+  const { timezone: systemTimezone } = useSystemSettings();
   const isEN = language === 'EN';
 
   const currentTab = activeSubView === 'vault' ? 'sources' : activeSubView;
@@ -138,12 +140,14 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   const [sources, setSources] = useState([]);
   const [isLoadingRAG, setIsLoadingRAG] = useState(false);
   const [serviceCatalog, setServiceCatalog] = useState({});
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState(false);
   const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
   const [catalogSyncWarning, setCatalogSyncWarning] = useState('');
   const [showCatalogRequests, setShowCatalogRequests] = useState(false);
-  const catalogFiles = useMemo(() => catalogSources(serviceCatalog, isEN), [serviceCatalog, isEN]);
+  const catalogFiles = useMemo(
+    () => catalogSources(serviceCatalog, isEN, systemTimezone),
+    [serviceCatalog, isEN, systemTimezone]
+  );
   const visibleSources = isServiceCatalog ? catalogFiles : sources;
 
   // Upload file state
@@ -311,14 +315,11 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   };
 
   const loadServiceCatalog = async () => {
-    setIsLoadingCatalog(true);
     setCatalogError(false);
     try {
       setServiceCatalog(await fetchServiceCatalog());
     } catch {
       setCatalogError(true);
-    } finally {
-      setIsLoadingCatalog(false);
     }
   };
 
@@ -915,7 +916,6 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
         {/* Header Actions */}
         <div className="flex items-center gap-2 shrink-0">
           {isServiceCatalog && <>
-            <RefreshButton onClick={loadServiceCatalog} loading={isLoadingCatalog} />
             <button type="button" onClick={() => setShowCatalogRequests(true)}
               className="rounded-lg border border-[#BFBFBD] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#E9E5DC]">
               {isEN ? 'Change requests' : 'Phiếu thay đổi'}
@@ -1363,7 +1363,9 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                           {src.file_size_kb || 0} KB
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono text-[10px]" style={{ color: '#8C8C8C' }}>
-                          {src.last_modified || '2026-10-20 07:11'}
+                          {src.isCatalog
+                            ? (src.last_modified || '—')
+                            : (formatSystemIsoDateTime(src.last_modified, systemTimezone) || src.last_modified || '—')}
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <span

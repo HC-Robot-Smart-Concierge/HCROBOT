@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { CatalogButton, CatalogDialog, CatalogTag } from './StaffCatalog';
+import { useSystemSettings } from '../../context/SystemSettingsContext';
 import {
   catalogErrorMessage, catalogName, departmentLabel, displayCatalogValue, displayTicketDate,
   fieldLabel, operationLabel, ticketStatus,
 } from '../../utils/staffCatalogPresentation';
 
 export function CatalogRequestHistory({ english, onClose, load, review, onReviewed }) {
+  const { timezone: systemTimezone } = useSystemSettings();
   const label = (vi, en) => english ? en : vi;
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +52,7 @@ export function CatalogRequestHistory({ english, onClose, load, review, onReview
           <CatalogButton onClick={() => { setSelected(null); setError(''); }} disabled={busy}>{label('Quay lại danh sách', 'Back to requests')}</CatalogButton>
           <div className="space-y-1">
             <h3 className="font-semibold">{operationLabel(ticket.operation, english)} · {ticket.target_name}</h3>
-            <p className="text-xs text-stone-600">{ticket.id} · {displayTicketDate(ticket.created_at, english)}</p>
+            <p className="text-xs text-stone-600">{ticket.id} · {displayTicketDate(ticket.created_at, english, systemTimezone)}</p>
             <p>{departmentLabel(ticket.department_id, english)} · {catalogName(ticket.catalog, english)} · {ticket.requester_name}</p>
             <CatalogTag>{ticketStatus(ticket.status, english)}</CatalogTag>
           </div>
@@ -95,7 +97,7 @@ export function CatalogRequestHistory({ english, onClose, load, review, onReview
               className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-300 bg-white p-3 text-left text-xs hover:bg-stone-100">
               <span className="space-y-1">
                 <strong className="block">{operationLabel(entry.operation, english)} · {entry.target_name}</strong>
-                <span className="block text-stone-600">{departmentLabel(entry.department_id, english)} · {displayTicketDate(entry.created_at, english)}</span>
+                <span className="block text-stone-600">{departmentLabel(entry.department_id, english)} · {displayTicketDate(entry.created_at, english, systemTimezone)}</span>
               </span>
               <CatalogTag>{ticketStatus(entry.status, english)}</CatalogTag>
             </button>

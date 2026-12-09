@@ -7,7 +7,7 @@ from app.services.workflow_lanes import (
 from app.services.workflow_routes import resolve_route_steps
 
 
-NO_CHARGER = "Map chưa có điểm Trạm sạc. Thêm Trạm sạc trên Physical Map cho bước Về trạm sạc gần nhất."
+NO_CHARGER = "Map chưa có điểm Trạm sạc. Thêm Trạm sạc trong Khu vực của robot cho bước Về trạm sạc gần nhất."
 CHARGER_TYPES = {"charger", "dock"}
 
 
@@ -40,7 +40,7 @@ def reachable_chargers(points, map_id):
         good.append(point)
     if not good:
         raise ValueError(f"Trạm sạc nằm trong tường, vùng chưa quét hoặc cách tường dưới 25 cm: {', '.join(bad)}. "
-                         "Dời trạm sạc trên Physical Map.")
+                         "Dời trạm sạc trong Khu vực của robot.")
     return good
 
 
@@ -101,7 +101,7 @@ async def physical_plan(workflow, repo, *, for_save: bool = False, map_id=None, 
             continue
         if kind == "MOVE" and not (for_save and is_charger_move(step)):
             if not isinstance(p.get("map_id"), str) or not p["map_id"].strip():
-                raise ValueError("Bước MOVE cần map_id. Hãy chọn tuyến từ Physical Map.")
+                raise ValueError("Bước MOVE cần map_id. Hãy chọn tuyến trong Khu vực của robot.")
             if p.get("frame_id", "map") != "map":
                 raise ValueError("Điểm đến phải thuộc hệ tọa độ map.")
             for key in ("target_x", "target_y", "target_yaw"):

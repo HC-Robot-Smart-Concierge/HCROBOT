@@ -66,7 +66,8 @@ describe('Physical workflow schedule configuration', () => {
     });
     expect(html).toContain('Weekly schedule');
     expect(html).toContain('Add schedule');
-    expect(html).toContain('Run time');
+    expect(html).toContain('Start time');
+    expect(html).toContain('End time (optional)');
     expect(html).toContain('Workflow is inactive');
   });
 });

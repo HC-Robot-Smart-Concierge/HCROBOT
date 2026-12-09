@@ -61,9 +61,11 @@ def test_speed_mask_covers_legacy_zones_and_keeps_strictest_limit():
 
 class MemoryRepository:
     def __init__(self): self.items = {}
+    async def list_workflows(self): return list(self.items.values())
     async def get_by_id(self, key): return self.items.get(key)
     async def get_for_update(self, key): return self.items.get(key)
     async def list_active_run_ids(self, key): return []
+    async def lock_robot_schedule(self, robot_id): pass
     async def create(self, item, autocommit=False): self.items[item.id] = item
     async def commit(self): pass
     async def refresh(self, item): pass
@@ -113,7 +115,7 @@ async def test_enable_before_binding_routes_and_wait_to_run(setup):
         enabled = await client.put('/workflows/template', json={'is_active': True})
         assert enabled.status_code == 200 and enabled.json()['is_active'] is True
         blocked = await client.post('/workflows/template/execute', json={})
-        assert blocked.status_code == 409 and 'Physical Map' in blocked.json()['detail']
+        assert blocked.status_code == 409 and 'Khu vực của robot' in blocked.json()['detail']
         assert due_slot(repo.items['template'], scheduled_time) is None
 
         first = await client.put('/workflows/template/steps/outbound/route', json={
@@ -218,6 +220,43 @@ async def test_disabled_schedule_can_be_drafted_without_slots(setup):
         data['execution_config']['schedules'] = []
         assert (await client.post('/workflows', json=data)).status_code == 200
         assert (await client.put('/workflows/template', json={'is_active': True})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_robot_schedule_rejects_overlap_on_save_and_activation(setup):
+    app, _ = setup
+
+    def scheduled(id_, start, end=None, *, active=True, day=0, zone="Asia/Ho_Chi_Minh"):
+        data = {**template(), "id": id_, "name": id_, "is_active": active}
+        data["execution_config"]["schedules"] = [
+            {"time": start, "end_time": end, "days": [day], "timezone": zone}
+        ]
+        return data
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        morning = scheduled("morning", "07:00", "08:00")
+        assert (await client.post("/workflows", json=morning)).status_code == 200
+        assert (await client.post("/workflows", json=morning)).status_code == 200
+        assert (await client.post("/workflows", json=scheduled("after", "08:00", "09:00"))).status_code == 200
+
+        overlap = scheduled("overlap", "00:30", "01:00", zone="UTC")
+        rejected = await client.post("/workflows", json=overlap)
+        assert rejected.status_code == 409
+        assert "morning" in rejected.json()["detail"]
+        assert (await client.post("/workflows", json={**overlap, "is_active": False})).status_code == 200
+        assert (await client.put("/workflows/overlap", json={"is_active": True})).status_code == 409
+
+        updated = await client.put("/workflows/after", json={
+            "execution_config": scheduled("after", "07:59", "09:00")["execution_config"]
+        })
+        assert updated.status_code == 409
+
+        overnight = scheduled("night", "23:00", "01:00", day=6, zone="UTC")
+        assert (await client.post("/workflows", json=overnight)).status_code == 409
+        legacy = scheduled("legacy", "12:00")
+        assert (await client.post("/workflows", json=legacy)).status_code == 200
+        assert (await client.post("/workflows", json=scheduled("same-start", "12:00"))).status_code == 409
+        assert (await client.post("/workflows", json=scheduled("next-minute", "12:01"))).status_code == 200
 
 
 @pytest.mark.asyncio

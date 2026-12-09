@@ -7,6 +7,7 @@ from app.core.database import Base
 
 LOCAL_PENDING = "PENDING_LOCAL"
 ACTIVE_RUN_STATUSES = ("PENDING", LOCAL_PENDING, "RUNNING", "CANCELLING")
+SCREEN_RUN_PREFIX = "SCREEN-"
 
 
 class WorkflowRun(Base):

@@ -152,8 +152,8 @@ export const AdminWorkflowTab = () => {
           : `Saved draft "${editingWorkflow.name}". Connect the Start node before running.`)
         : pendingRoutes.length
           ? (vi
-            ? `Đã lưu "${editingWorkflow.name}". Sang Khu vực robot làm việc → Thư viện workflow để gán tuyến trước khi chạy.`
-            : `Saved "${editingWorkflow.name}". Go to Physical Map → Workflow Library to assign routes before running.`)
+            ? `Đã lưu "${editingWorkflow.name}". Sang Khu vực của robot → Thư viện workflow để gán tuyến trước khi chạy.`
+            : `Saved "${editingWorkflow.name}". Go to Robot Area → Workflow Library to assign routes before running.`)
           : (vi
             ? `Đã lưu kịch bản "${editingWorkflow.name}" thành công!`
             : `Saved workflow "${editingWorkflow.name}" successfully!`));
@@ -400,8 +400,8 @@ export const AdminWorkflowTab = () => {
                         : 'Stop the workflow in Current workflow to edit it.'}
                     </p>}
                     {pendingRoutes > 0 && <p className="mt-1 text-[11px] text-amber-800">
-                      {language === 'VI' ? `Chờ gán tuyến cho ${pendingRoutes} bước trên bản đồ xe thật.`
-                        : `Assign a route to ${pendingRoutes} ${pendingRoutes === 1 ? 'step' : 'steps'} on the physical map before running.`}
+                      {language === 'VI' ? `Chờ gán tuyến cho ${pendingRoutes} bước trong Khu vực của robot.`
+                        : `Assign a route to ${pendingRoutes} ${pendingRoutes === 1 ? 'step' : 'steps'} in Robot Area before running.`}
                     </p>}
 
                     {/* Steps Pipeline Preview */}

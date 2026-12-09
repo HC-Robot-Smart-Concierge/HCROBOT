@@ -45,13 +45,11 @@ const CONVERSATION_ACTIVITY_LABELS_EN = {
 export const WORKFLOW_DEVICE_LABELS = {
   robot: 'Xe thật RC-001',
   kiosk: 'Màn hình robot',
-  phone_test: 'Điện thoại thử',
 };
 
 const WORKFLOW_DEVICE_LABELS_EN = {
   robot: 'Physical robot RC-001',
   kiosk: 'Robot screen',
-  phone_test: 'Test phone',
 };
 
 export function conversationActivityLabel(activity, language = 'VI') {
@@ -93,7 +91,8 @@ export function currentConversationActivity({
 export function liveStepsForWorkflow(devices, workflowId) {
   const liveSteps = Object.create(null);
   if (!workflowId) return liveSteps;
-  for (const [source, report] of Object.entries(devices || {})) {
+  for (const source of Object.keys(WORKFLOW_DEVICE_LABELS)) {
+    const report = devices?.[source];
     if (report?.workflow_id !== workflowId || report.status !== 'RUNNING' || !report.step_id) continue;
     (liveSteps[report.step_id] ??= []).push({ source, activity: report.conversation_activity });
   }

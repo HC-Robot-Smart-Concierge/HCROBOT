@@ -21,9 +21,11 @@ from app.schemas.workflow import (
     WorkflowBatterySpeechReport,
     WorkflowGuestReport,
     WorkflowScreenReport,
+    WorkflowScreenScheduleReport,
     WorkflowRouteBindingRequest,
     GuestScenarioCopy,
 )
+from app.services.workflow_schedule import weekly_schedule_ranges
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -46,6 +48,27 @@ async def require_workflow_idle(workflow_id, repo):
 async def require_routes_idle(repo):
     if await repo.has_active_robot_run():
         raise HTTPException(status_code=409, detail="Dừng workflow trên xe và chờ lượt chạy kết thúc trước khi chỉnh tuyến.")
+
+
+async def require_schedule_available(workflow_id, trigger, config, is_active, repo):
+    if not is_active or trigger != "SCHEDULE" or config.execution_mode != "ROBOT" or config.route:
+        return
+
+    requested = [span for schedule in config.schedules for span in weekly_schedule_ranges(schedule)]
+    await repo.lock_robot_schedule(config.robot_id)
+    for other in await repo.list_workflows():
+        if other.id == workflow_id or not other.is_active or other.trigger_type != "SCHEDULE":
+            continue
+        saved_config = other.execution_config or {}
+        if (saved_config.get("execution_mode") != "ROBOT" or saved_config.get("route")
+                or saved_config.get("robot_id", "RC-001") != config.robot_id):
+            continue
+        other_config = WorkflowExecutionConfig.model_validate(saved_config)
+        for schedule in other_config.schedules:
+            for start, end in weekly_schedule_ranges(schedule):
+                if any(start < requested_end and requested_start < end
+                       for requested_start, requested_end in requested):
+                    raise HTTPException(status_code=409, detail=f'Khung giờ trùng với lịch của workflow “{other.name}”.')
 
 
 def workflow_response(workflow):
@@ -201,6 +224,7 @@ async def create_or_save_workflow(
     await validate_saved_steps(steps_data, payload.execution_config, payload.is_active, repo)
     if payload.execution_config.route:
         await validate_route_geometry(payload.execution_config.route, repo)
+    await require_schedule_available(wf_id, payload.trigger_type, payload.execution_config, payload.is_active, repo)
 
     if existing:
         existing.name = payload.name
@@ -272,6 +296,7 @@ async def update_workflow(
     await validate_saved_steps(steps, effective_config, effective_active, repo)
     if payload.execution_config and effective_config.route:
         await validate_route_geometry(effective_config.route, repo)
+    await require_schedule_available(workflow_id, effective_trigger, effective_config, effective_active, repo)
 
     if payload.name is not None:
         existing.name = payload.name
@@ -360,7 +385,7 @@ async def delete_workflow(
             params = step.get("params") or {}
             bindings = [params, *(params.get("route_bindings") or {}).values()]
             if any(binding.get("route_id") == workflow_id for binding in bindings):
-                raise HTTPException(status_code=409, detail=f"Tuyến đang được workflow '{workflow.name}' sử dụng. Đổi tuyến trên Physical Map trước khi xóa.")
+                raise HTTPException(status_code=409, detail=f"Tuyến đang được workflow '{workflow.name}' sử dụng. Đổi tuyến trong Khu vực của robot trước khi xóa.")
 
     await repo.delete(existing, autocommit=True)
     return {"status": "SUCCESS", "message": f"Đã xóa thành công Workflow {workflow_id}"}
@@ -375,7 +400,7 @@ async def recent_workflow_runs(workflow_id: Optional[str] = None):
     return await workflow_runtime.list_runs(workflow_id)
 
 
-@router.get("/runs/history", summary="Lịch sử lượt chạy xe thật có phân trang", dependencies=[Depends(require_admin)])
+@router.get("/runs/history", summary="Lịch sử lượt chạy xe thật và lịch màn hình có phân trang", dependencies=[Depends(require_admin)])
 async def workflow_run_history(
     before: Optional[str] = Query(default=None, min_length=1, max_length=50),
     limit: int = Query(default=20, ge=1, le=50),
@@ -403,6 +428,12 @@ async def get_escort_navigation(run_id: str):
 async def report_screen_workflow(payload: WorkflowScreenReport):
     from app.services.workflow_runtime import workflow_runtime
     return {"status": "ok", "stop_requested": workflow_runtime.report_screen(payload)}
+
+
+@router.post("/runs/screen-schedule", summary="Ghi nhận lượt workflow màn hình chạy theo lịch")
+async def report_screen_schedule(payload: WorkflowScreenScheduleReport):
+    from app.services.workflow_runtime import workflow_runtime
+    return {"accepted": await workflow_runtime.record_screen_schedule(payload)}
 
 
 @router.post("/runs/guest", summary="Màn hình robot báo khách: dừng xe, giữ xe, hoặc cho xe đi tiếp")

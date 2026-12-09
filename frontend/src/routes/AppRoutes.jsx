@@ -272,7 +272,9 @@ export const AppRoutes = () => {
       {/* 3. Robot Screens & Guest QR Wayfinding Alternative Routes */}
       <Route
         path="/robot"
-        element={<RobotScreenPage onLogout={handleLogout} />}
+        element={queryParams.get('test') === 'phone-camera'
+          ? <Navigate to="/" replace />
+          : <RobotScreenPage onLogout={handleLogout} />}
       />
       <Route path="/robot/simulation/:sessionId" element={<WorkflowSimulationScreen />} />
       <Route

@@ -90,6 +90,8 @@ class GuestHoldMixin:
                 self.face_reported = self.face_confirmed
                 if self.last_control.get('guest_request_source') == 'PI_CAMERA':
                     raise GuestHold('Màn hình nhận diện khách từ camera Pi')
+                if self.last_control.get('guest_request_source') == 'PHONE_CAMERA':
+                    raise GuestHold('Màn hình nhận diện khách từ camera điện thoại dự phòng')
                 raise GuestHold('Khách chạm màn hình')
         now = time.monotonic()
         if (screen_step and self.face_enabled and not self.face_reported and self.face_confirmed

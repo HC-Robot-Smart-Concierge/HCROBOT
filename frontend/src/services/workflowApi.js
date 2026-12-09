@@ -222,6 +222,47 @@ export async function reportScreenWorkflow(payload, signal) {
   return res.json();
 }
 
+export function trackScreenSchedule(slot) {
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const send = async (status) => {
+    const res = await fetch(`${API_BASE}/workflows/runs/screen-schedule`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: status !== 'RUNNING',
+      body: JSON.stringify({ slot, run_key: key, status }),
+    });
+    if (!res.ok) throw await errorFromResponse(res, 'Không lưu được lượt chạy màn hình.');
+    return (await res.json()).accepted;
+  };
+
+  let registered = false;
+  let pending;
+  const heartbeat = () => {
+    if (!pending) {
+      pending = send('RUNNING')
+        .then((accepted) => { registered ||= accepted; })
+        .catch(() => {})
+        .finally(() => { pending = null; });
+    }
+    return pending;
+  };
+  heartbeat();
+  const timer = setInterval(heartbeat, 5000);
+  return async (status) => {
+    clearInterval(timer);
+    await pending;
+    if (!registered) await heartbeat();
+    if (!registered) return;
+    try {
+      // An identical terminal report is safe to retry if the response was lost.
+      await send(status).catch(() => send(status));
+    } catch (error) {
+      console.warn('Could not record the end of the scheduled screen workflow:', error.message);
+    }
+  };
+}
+
 export async function stopWorkflow(workflowId) {
   const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(workflowId)}/stop`, { method: 'POST' });
   if (!res.ok) throw await errorFromResponse(res, 'Không dừng được workflow');

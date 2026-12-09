@@ -11,7 +11,7 @@ const SETTINGS = [
 ];
 
 /** Settings of the parallel run, shown when the "Có khách" wire is selected. */
-export function ParallelLanePanel({ workflow, selectedId, onWorkflowChange, onSelect }) {
+export function ParallelLanePanel({ workflow, selectedId, onWorkflowChange, onSelect, readOnly = false }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   const parallel = parallelOf(workflow);
@@ -41,9 +41,9 @@ export function ParallelLanePanel({ workflow, selectedId, onWorkflowChange, onSe
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         className="w-full rounded-lg border border-blue-300 bg-white px-2 py-1.5" />
     </label>)}
-    <button type="button" onClick={() => { onWorkflowChange(disableParallel(workflow)); onSelect(null); }}
+    {!readOnly && <button type="button" onClick={() => { onWorkflowChange(disableParallel(workflow)); onSelect(null); }}
       className="flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 font-bold text-rose-800 hover:bg-rose-50">
       <Trash2 className="w-3.5 h-3.5" />{vi ? 'Tắt Chạy quảng cáo và xóa các bước của 2 làn này' : 'Disable Ads & remove steps from both lanes'}
-    </button>
+    </button>}
   </section>;
 }

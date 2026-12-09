@@ -1,11 +1,11 @@
 from datetime import datetime
 from typing import Callable, Optional, List, Sequence, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models.workflow import RobotWorkflow, RobotWaypoint
-from app.models.workflow_run import ACTIVE_RUN_STATUSES, WorkflowRun
+from app.models.workflow_run import ACTIVE_RUN_STATUSES, SCREEN_RUN_PREFIX, WorkflowRun
 from app.repositories.base import BaseRepository
 
 GUEST_SCENARIO_TRIGGER = "GUEST_SIMULATION"
@@ -24,6 +24,13 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
         stmt = select(RobotWorkflow).where(RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER).order_by(RobotWorkflow.id.asc())
         res = await self.db.execute(stmt)
         return res.scalars().all()
+
+    async def lock_robot_schedule(self, robot_id: str) -> None:
+        if self.db.get_bind().dialect.name == "postgresql":
+            await self.db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('workflow-schedule'), hashtext(:robot_id))"),
+                {"robot_id": robot_id},
+            )
 
     async def list_routes_for_map(self, map_id: str) -> Sequence[RobotWorkflow]:
         stmt = select(RobotWorkflow).where(RobotWorkflow.execution_config['route']['map_id'].as_string() == map_id)
@@ -51,6 +58,7 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
     async def list_active_run_ids(self, workflow_id: str) -> Sequence[str]:
         stmt = select(WorkflowRun.id).where(
             WorkflowRun.workflow_id == workflow_id, WorkflowRun.status.in_(ACTIVE_RUN_STATUSES),
+            ~WorkflowRun.id.startswith(SCREEN_RUN_PREFIX),
         )
         return (await self.db.scalars(stmt)).all()
 

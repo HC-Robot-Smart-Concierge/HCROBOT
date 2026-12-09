@@ -61,7 +61,7 @@ function utcMinuteStamp(date) {
   return `${yyyy}${mo}${dd}T${hh}${mi}`;
 }
 
-export function dueScreenScheduleSlot(workflow, now = new Date()) {
+function dueScreenSchedule(workflow, now) {
   if (!workflow || !workflow.is_active || workflow.trigger_type !== 'SCHEDULE') return null;
   if (!Array.isArray(workflow.steps) || workflow.steps.length === 0) return null;
   const config = executionConfig(workflow.execution_config);
@@ -71,27 +71,87 @@ export function dueScreenScheduleSlot(workflow, now = new Date()) {
     if (!item?.enabled || !Array.isArray(item.days) || !item.time) continue;
     const local = getScheduleLocalParts(now, item.timezone);
     if (item.days.includes(local.weekday) && local.time === item.time) {
-      return `${workflow.id}:${utcMinuteStamp(now)}`;
+      const slot = `${workflow.id}:${utcMinuteStamp(now)}`;
+      if (!item.end_time) return { slot, endAt: null };
+      const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+      const duration = (minutes(item.end_time) - minutes(item.time) + 1440) % 1440;
+      return { slot, endAt: (Math.floor(now.getTime() / 60_000) + duration) * 60_000 };
     }
   }
   return null;
 }
 
+export function dueScreenScheduleSlot(workflow, now = new Date()) {
+  return dueScreenSchedule(workflow, now)?.slot ?? null;
+}
+
 export function findDueScreenWorkflow(workflows = [], now = new Date(), consumedSlots = null) {
   if (!Array.isArray(workflows) || workflows.length === 0) return null;
   for (const workflow of workflows) {
-    const slot = dueScreenScheduleSlot(workflow, now);
-    if (!slot) continue;
-    if (consumedSlots && typeof consumedSlots.has === 'function' && consumedSlots.has(slot)) {
+    const schedule = dueScreenSchedule(workflow, now);
+    if (!schedule) continue;
+    if (consumedSlots && typeof consumedSlots.has === 'function' && consumedSlots.has(schedule.slot)) {
       continue;
     }
-    return { workflow, slot };
+    return { workflow, ...schedule };
   }
   return null;
 }
 
 export function executionConfig(value = {}) {
   return { execution_mode: 'SCREEN', robot_id: 'RC-001', repeat_mode: 'COUNT', repeat_count: 1, interval_seconds: 0, schedules: [], ...value };
+}
+
+const MINUTES_PER_DAY = 24 * 60;
+const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
+
+function clockMinutes(time) {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+function weeklyScheduleRanges(schedule) {
+  if (schedule.enabled === false || !schedule.time) return [];
+  const clockStart = clockMinutes(schedule.time);
+  const duration = schedule.end_time
+    ? (clockMinutes(schedule.end_time) - clockStart + MINUTES_PER_DAY) % MINUTES_PER_DAY
+    : 1;
+  const offset = (SCHEDULE_TIMEZONE_OFFSETS[schedule.timezone] ?? 7) * 60;
+  return (schedule.days ?? []).flatMap((day) => {
+    const start = (day * MINUTES_PER_DAY + clockStart - offset + MINUTES_PER_WEEK) % MINUTES_PER_WEEK;
+    const end = start + duration;
+    const ranges = [[start, Math.min(end, MINUTES_PER_WEEK)]];
+    if (end > MINUTES_PER_WEEK) ranges.push([0, end - MINUTES_PER_WEEK]);
+    return ranges;
+  });
+}
+
+export function robotScheduleCoverage(workflows, workflowId, robotId) {
+  const changes = new Int32Array(MINUTES_PER_WEEK + 1);
+  for (const workflow of workflows) {
+    if (workflow.id === workflowId || !workflow.is_active || workflow.trigger_type !== 'SCHEDULE') continue;
+    const config = executionConfig(workflow.execution_config);
+    if (config.execution_mode !== 'ROBOT' || config.robot_id !== robotId || config.route) continue;
+    for (const schedule of config.schedules) {
+      for (const [start, end] of weeklyScheduleRanges(schedule)) {
+        changes[start] += 1;
+        changes[end] -= 1;
+      }
+    }
+  }
+  // Prefix counts let the hour picker check any window without scanning each minute in it.
+  const occupied = new Int32Array(changes.length);
+  let active = 0;
+  for (let minute = 0; minute < MINUTES_PER_WEEK; minute += 1) {
+    active += changes[minute];
+    occupied[minute + 1] = occupied[minute] + Number(active > 0);
+  }
+  return occupied;
+}
+
+export function robotScheduleConflicts(schedule, coverage) {
+  return Boolean(coverage) && weeklyScheduleRanges(schedule)
+    .some(([start, end]) => coverage[end] > coverage[start]);
 }
 
 export function isChargerMove(step) {
@@ -125,7 +185,7 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
       ? LANE_TYPES.battery : LANE_TYPES.robot).has(s.type))) {
       return 'Xe thật hiện hỗ trợ Di chuyển, Đi theo tuyến và Chờ. Đặt bước giao tiếp ở làn màn hình, hoặc nối SPEAK và SHOW vào nhánh pin yếu.';
     }
-    if (driven.some((s) => s.type === 'MOVE' && !isChargerMove(s) && !s.params?.map_id)) return 'Bước MOVE cần gắn map. Hãy dùng bước Đi theo tuyến với tuyến lưu từ Khu vực robot làm việc.';
+    if (driven.some((s) => s.type === 'MOVE' && !isChargerMove(s) && !s.params?.map_id)) return 'Bước MOVE cần gắn map. Hãy dùng bước Đi theo tuyến với tuyến lưu từ Khu vực của robot.';
   }
   if (config.execution_mode === 'SCREEN') {
     const steps = workflow.steps || [];
@@ -140,6 +200,9 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
   const slots = new Set();
   for (const schedule of config.schedules) {
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule.time) || !schedule.days.length) return 'Mỗi lịch cần giờ hợp lệ và ít nhất một ngày trong tuần.';
+    if (schedule.end_time != null && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule.end_time) || schedule.end_time === schedule.time)) {
+      return 'Giờ kết thúc phải hợp lệ và khác giờ bắt đầu.';
+    }
     if (!schedule.enabled) continue;
     for (const day of schedule.days) {
       const key = `${schedule.timezone}:${day}:${schedule.time}`;

@@ -3,24 +3,25 @@ import { X } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
 import { liveStepsForWorkflow } from '../../../utils/workflowLiveStatus';
 import { WorkflowDeviceCards } from './workflow/WorkflowCurrentStatus';
+import { WorkflowDiagramPanel } from './workflow/WorkflowDiagramPanel';
 import { WorkflowCanvas } from './workflow/canvas/WorkflowCanvas';
 
 const TAB_DEVICES = { screen: ['kiosk'], robot: ['robot'] };
-const noop = () => {};
-
-export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes }) {
+export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes, waypoints }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   const id = useId();
   const [activeTab, setActiveTab] = useState(screenOnly ? 'screen' : 'robot');
   const [expanded, setExpanded] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
   const diagramDialog = useRef(null);
   const tabs = [['screen', vi ? 'Màn hình' : 'Screen'], ['robot', 'Robot'], ['workflow', 'Workflow']];
   const liveSteps = liveStepsForWorkflow({ robot: current?.data?.robot, kiosk: current?.data?.kiosk }, workflow.id);
 
-  const expandDiagram = () => {
+  const expandDiagram = (nodeId = null) => {
     const dialog = diagramDialog.current;
     if (!dialog || dialog.open) return;
+    setSelectedId(nodeId);
     dialog.showModal();
     setExpanded(true);
   };
@@ -64,8 +65,8 @@ export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes }) 
         <div className="mt-3 space-y-2">
           <h4 className="break-words text-xs font-semibold text-stone-800">{workflow.name}</h4>
           {Array.isArray(workflow.steps) ? <div className="h-64 overflow-hidden rounded-lg border border-[#E0D0B4]">
-            <WorkflowCanvas workflow={workflow} routes={routes} onSelect={noop} onChange={noop} readOnly compact
-              onExpand={expandDiagram} liveSteps={liveSteps} />
+            <WorkflowCanvas workflow={workflow} routes={routes} onSelect={(nodeId) => { if (nodeId) expandDiagram(nodeId); }}
+              readOnly compact onExpand={() => expandDiagram()} liveSteps={liveSteps} />
           </div> : <p className="text-xs text-stone-600">{vi ? 'Chưa có sơ đồ workflow.' : 'Workflow diagram unavailable.'}</p>}
         </div>
       ) : <WorkflowDeviceCards current={current} workflow={workflow} deviceKeys={TAB_DEVICES[activeTab]} />}
@@ -87,9 +88,8 @@ export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes }) 
             <X className="h-4 w-4" aria-hidden="true" />{vi ? 'Đóng' : 'Close'}
           </button>
         </header>
-        {expanded && <div className="min-h-0 flex-1">
-          <WorkflowCanvas workflow={workflow} routes={routes} onSelect={noop} onChange={noop} readOnly liveSteps={liveSteps} />
-        </div>}
+        {expanded && <WorkflowDiagramPanel workflow={workflow} routes={routes} waypoints={waypoints} liveSteps={liveSteps}
+          selectedId={selectedId} onSelect={setSelectedId} readOnly />}
       </div>
     </dialog>
   </section>;

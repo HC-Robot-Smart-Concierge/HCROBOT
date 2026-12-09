@@ -317,7 +317,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
           className="w-20 rounded border border-[#D3BF9C] bg-[#FAF6EB] px-2 py-1 text-[#252823] disabled:opacity-40" />
       </label>}
       {selectedStep && <label className="flex items-center justify-between gap-2 rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823] cursor-pointer">
-        <span><span className="block font-bold">{vi ? 'Lặp vô hạn' : 'Loop forever'}</span><span className="block text-[#4E4A42] text-[11px]">{vi ? 'Chạy liên tục đến khi bấm Dừng.' : 'Runs continuously until stopped.'}</span></span>
+        <span><span className="block font-bold">{vi ? 'Lặp vô hạn' : 'Loop forever'}</span><span className="block text-[#4E4A42] text-[11px]">{vi ? 'Lặp đến khi dừng workflow hoặc đến giờ kết thúc đã đặt.' : 'Loops until the run is stopped or reaches its scheduled end time.'}</span></span>
         <input type="checkbox" role="switch" aria-label={vi ? 'Lặp vô hạn tuyến này' : 'Loop this route forever'} checked={forever}
           onChange={(e) => setEditedForever(e.target.checked)} className="w-5 h-5 accent-[#252823]" />
       </label>}
@@ -351,6 +351,6 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       busy={busy || editingLocked} feedback={message} awaitingRoutes={awaitingRoutes}
       screenOnly={isScreenWorkflow} onActivate={() => runAction(true)} onStart={() => runAction(false)} />}
     {detailWorkflow && <PhysicalMapRunDetail key={`${detailWorkflow.id}:${detailScreenOnly}`} workflow={detailWorkflow}
-      current={currentRunStatus} screenOnly={detailScreenOnly} routes={allRoutes} />}
+      current={currentRunStatus} screenOnly={detailScreenOnly} routes={allRoutes} waypoints={endpoints} />}
   </div>;
 }

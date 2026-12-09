@@ -63,11 +63,20 @@ export function WorkflowCanvas({ workflow, routes = EMPTY_ROUTES, selectedId, on
     const endless = runsForever(workflow);
     const isParallel = Boolean(parallelOf(workflow));
     const decorated = nodes.map((node) => {
+      if (readOnly && onSelect && node.type !== 'start') {
+        const onKeyDownCapture = (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          event.stopPropagation();
+          onSelect(node.id);
+        };
+        node = { ...node, ariaRole: 'button', domAttributes: { onKeyDownCapture } };
+      }
       if (node.type === 'battery') {
-        return { ...node, data: { ...node.data, readOnly, onThreshold: (value) => onChange(setBatteryThreshold(workflow, value)) } };
+        return { ...node, data: { ...node.data, readOnly, onThreshold: readOnly ? undefined : (value) => onChange(setBatteryThreshold(workflow, value)) } };
       }
       if (node.type === 'start') {
-        return { ...node, draggable: false, data: { ...node.data, guestDemo, onConfigure: readOnly ? undefined : () => onSelect(node.id) } };
+        return { ...node, draggable: false, data: { ...node.data, guestDemo, readOnly, onConfigure: onSelect ? () => onSelect(node.id) : undefined } };
       }
       if (node.type !== 'step') return { ...node, draggable: false, selectable: false };
       const issues = guestDemo ? [] : [...stepSetup(node.data.step, routes).issues, ...(parallelIssues[node.id] || [])];
@@ -215,9 +224,9 @@ export function WorkflowCanvas({ workflow, routes = EMPTY_ROUTES, selectedId, on
       onNodeDragStop={readOnly ? undefined : (_, node) => onChange(setPosition(workflow, node.id, node.position))}
       onConnect={readOnly ? undefined : connectEdge}
       onDelete={readOnly ? undefined : deleteSelection}
-      onNodeClick={(_, node) => onSelect(['start', 'step', 'battery'].includes(node.type) ? node.id : null)}
-      onEdgeClick={(_, edge) => onSelect(edge.data?.guestEntry ? GUEST_EVENT : null)}
-      onPaneClick={() => onSelect(null)}
+      onNodeClick={onSelect ? (_, node) => onSelect(readOnly || node.type !== 'end' ? node.id : null) : undefined}
+      onEdgeClick={onSelect ? (_, edge) => onSelect(edge.data?.guestEntry ? GUEST_EVENT : null) : undefined}
+      onPaneClick={onSelect ? () => onSelect(null) : undefined}
       nodesDraggable={!readOnly}
       nodesConnectable={!readOnly}
       elementsSelectable={!readOnly}

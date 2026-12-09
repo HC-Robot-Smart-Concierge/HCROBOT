@@ -15,10 +15,10 @@ export function stepSetup(step, routes = []) {
       const ids = bindings.map((binding) => binding.route_id);
       const maps = new Set(routes.filter((route) => route.is_active && ids.includes(route.id))
         .map((route) => route.execution_config?.route?.map_id).filter(Boolean));
-      if (!maps.size) issues.push('Gán tuyến trong Khu vực robot làm việc.');
+      if (!maps.size) issues.push('Gán tuyến trong Khu vực của robot.');
       if (bindings.some(({ repeat_count: count = 1, repeat_forever: forever }) =>
         forever !== true && (!Number.isInteger(count) || count < 1 || count > 100))) {
-        issues.push('Kiểm tra số vòng đã lưu trong Khu vực robot làm việc.');
+        issues.push('Kiểm tra số vòng đã lưu trong Khu vực của robot.');
       }
       summary = maps.size ? `Đã gán tuyến trên ${maps.size} bản đồ` : 'Chưa gán tuyến';
       break;

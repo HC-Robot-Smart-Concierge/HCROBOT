@@ -84,7 +84,6 @@ export const AuroraSidebar = ({
         ...(isRoomService ? [{ id: 'RoomServiceMenu', label: t('menuRoomServiceMenu'), icon: ConciergeBell }] : []),
         { id: 'History', label: t('menuHistory'), icon: History },
         { id: 'Notifications', label: t('menuNotifications'), icon: Bell },
-        { id: 'Profile', label: t('menuProfile'), icon: User },
       ]
     : [
         { id: 'Dashboard', label: t('menuDashboard'), icon: LayoutDashboard },
@@ -92,7 +91,6 @@ export const AuroraSidebar = ({
         ...(isKitchen ? [{ id: 'KitchenMenu', label: t('menuKitchenMenu'), icon: UtensilsCrossed }] : []),
         ...(isRoomService ? [{ id: 'RoomServiceMenu', label: t('menuRoomServiceMenu'), icon: ConciergeBell }] : []),
         { id: 'Notifications', label: t('menuNotifications'), icon: Bell },
-        { id: 'Profile', label: t('menuProfile'), icon: User },
       ];
 
   return (

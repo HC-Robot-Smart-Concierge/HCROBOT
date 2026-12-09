@@ -11,10 +11,9 @@ import { ToastNotification } from '../components/dashboard/ToastNotification';
 import { FeedbackModal } from '../components/common/FeedbackModal';
 import { NotificationCenterModal } from '../components/common/NotificationCenterModal';
 import { QuickRequestModal } from '../components/common/QuickRequestModal';
-import { UserProfileModal } from '../components/common/UserProfileModal';
 
 export const StaffLayout = () => {
-  const { currentUser, logout, setCurrentUser, resolveStaffDashboard } = useAuth();
+  const { currentUser, logout, resolveStaffDashboard } = useAuth();
   const st = useStaffText();
   const {
     notifications,
@@ -29,8 +28,6 @@ export const StaffLayout = () => {
     setShowNotifModal,
     showQuickRequestModal,
     setShowQuickRequestModal,
-    showProfileModal,
-    setShowProfileModal,
     showFeedbackModal,
     setShowFeedbackModal,
     feedbackSessionId,
@@ -59,7 +56,6 @@ export const StaffLayout = () => {
   else if (path === '/staff/service-catalog') activeMenu = 'ServiceCatalog';
   else if (path === '/staff/history') activeMenu = 'History';
   else if (path === '/staff/notifications') activeMenu = 'Notifications';
-  else if (path === '/staff/profile') activeMenu = 'Profile';
   else if (path === '/staff/settings') activeMenu = 'Settings';
   else if (activeView === 'concierge') {
     const searchParams = new URLSearchParams(location.search);
@@ -93,9 +89,6 @@ export const StaffLayout = () => {
         break;
       case 'Notifications':
         navigate('/staff/notifications');
-        break;
-      case 'Profile':
-        navigate('/staff/profile');
         break;
       case 'Settings':
         navigate('/staff/settings');
@@ -162,15 +155,6 @@ export const StaffLayout = () => {
         onClose={() => setShowQuickRequestModal(false)}
         onCreated={() => {
           showNotification(st('Request created and dispatched.'));
-        }}
-      />
-
-      <UserProfileModal
-        isOpen={showProfileModal}
-        onClose={() => setShowProfileModal(false)}
-        onUserUpdated={(updated) => {
-          setCurrentUser(updated);
-          showNotification(st('Staff profile updated successfully.'));
         }}
       />
     </div>

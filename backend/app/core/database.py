@@ -172,6 +172,7 @@ async def init_db() -> None:
         await _ensure_column(conn, existing_cols, "zones", "yaw", f"{float_type} NOT NULL DEFAULT 0")
         await _ensure_column(conn, existing_cols, "zones", "vertices", "JSON")
         await _ensure_column(conn, existing_cols, "advertisement_playback_settings", "revision", "INTEGER NOT NULL DEFAULT 0")
+        await _ensure_column(conn, existing_cols, "accounts", "active_session_id", "VARCHAR(64)")
 
         legacy_patches = (
             ("human_support_sessions", "chat_session_id", "VARCHAR(64)"),

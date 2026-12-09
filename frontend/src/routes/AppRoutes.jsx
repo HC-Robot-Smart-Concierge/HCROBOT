@@ -4,7 +4,7 @@ import { useAuth, resolveStaffDashboard, isRobotUser } from '../context/AuthCont
 import { AUTH_EXPIRED_EVENT } from '../services/authApi';
 import { useNotifications } from '../context/NotificationContext';
 import { useLanguage } from '../context/LanguageContext';
-import { ProtectedRoute, PageLoadingScreen } from './ProtectedRoute';
+import { ProtectedRoute, RobotProtectedRoute, PageLoadingScreen } from './ProtectedRoute';
 import { StaffLayout } from '../layouts/StaffLayout';
 
 // Public & Top-Level Pages (Lazy-loaded for optimal initial bundle size)
@@ -32,7 +32,6 @@ const MyTasksPage = lazy(() => import('../pages/staff/MyTasksPage').then(m => ({
 const StaffServiceCatalogPage = lazy(() => import('../pages/staff/StaffServiceCatalogPage').then(m => ({ default: m.StaffServiceCatalogPage })));
 const HistoryPage = lazy(() => import('../pages/staff/HistoryPage').then(m => ({ default: m.HistoryPage })));
 const NotificationsPage = lazy(() => import('../pages/staff/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
-const ProfilePage = lazy(() => import('../pages/staff/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const StaffSettingsPage = lazy(() => import('../pages/staff/StaffSettingsPage').then(m => ({ default: m.StaffSettingsPage })));
 
 // Wrapper for Concierge subtabs
@@ -73,15 +72,25 @@ export const AppRoutes = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Auto-logout & redirect to /login when backend rejects an expired/invalid JWT (HTTP 401)
+  // Auto-logout & redirect to /login when backend rejects an expired/invalid/replaced JWT (HTTP 401)
   React.useEffect(() => {
-    const handleAuthExpired = () => {
+    const handleAuthExpired = (event) => {
+      const reason = event?.detail?.reason;
+      const isReplaced = reason === 'SESSION_REPLACED';
       showNotification(
-        language === 'VI'
-          ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-          : 'Your session has expired. Please sign in again.'
+        isReplaced
+          ? (language === 'VI'
+              ? 'Tài khoản Robot đã được đăng nhập trên thiết bị khác. Phiên này đã bị đăng xuất.'
+              : 'This Robot account was signed in on another device. This session has been signed out.')
+          : (language === 'VI'
+              ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+              : 'Your session has expired. Please sign in again.')
       );
-      if (location.pathname.startsWith('/admin') || location.pathname.startsWith('/staff')) {
+      if (
+        location.pathname.startsWith('/admin') ||
+        location.pathname.startsWith('/staff') ||
+        location.pathname.startsWith('/robot')
+      ) {
         navigate('/login', { replace: true });
       }
     };
@@ -114,30 +123,21 @@ export const AppRoutes = () => {
     }
   }, [location.pathname]);
 
-  // Dynamic PWA Manifest switcher: Chuyển giữa manifest-login.json (Nhân viên) và manifest.json (Robot)
+  // Giữ thống nhất 1 PWA manifest (/manifest.json -> start_url: "/") để luôn mở vào Trang chủ trước khi đăng nhập
   React.useEffect(() => {
     try {
-      const p = location.pathname;
-      const s = location.search;
-      const isStaffOrLogin = p.startsWith('/login') || p.startsWith('/staff') || p.startsWith('/admin');
-      const isRobot = p.startsWith('/robot') || s.includes('robot_display');
-
-      const manifestHref = (isStaffOrLogin && !isRobot) ? '/manifest-login.json' : '/manifest.json';
-      const appTitle = (isStaffOrLogin && !isRobot) ? 'HC Staff' : 'HCRobot';
-
       const manifestEl = document.getElementById('app-manifest') || document.querySelector('link[rel="manifest"]');
-      if (manifestEl && manifestEl.getAttribute('href') !== manifestHref) {
-        manifestEl.setAttribute('href', manifestHref);
+      if (manifestEl && manifestEl.getAttribute('href') !== '/manifest.json') {
+        manifestEl.setAttribute('href', '/manifest.json');
       }
-
       const titleEl = document.getElementById('app-title') || document.querySelector('meta[name="apple-mobile-web-app-title"]');
-      if (titleEl && titleEl.getAttribute('content') !== appTitle) {
-        titleEl.setAttribute('content', appTitle);
+      if (titleEl && titleEl.getAttribute('content') !== 'HCRobot') {
+        titleEl.setAttribute('content', 'HCRobot');
       }
     } catch (e) {
-      console.warn('Failed to switch dynamic manifest', e);
+      console.warn('Failed to ensure PWA manifest', e);
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname]);
 
   // Handle legacy query params e.g. ?view=robot_display & QR guest map alternative flows
   const savedQrSearch = (() => {
@@ -170,7 +170,7 @@ export const AppRoutes = () => {
     );
   }
   if (requestedView === 'robot_display') {
-    return <Navigate to="/robot" replace />;
+    return <Navigate to={currentUser && isRobot ? '/robot' : '/'} replace />;
   }
   if (requestedView === 'food_menu' || requestedView === 'order_food') {
     return <Navigate to="/food-menu" replace />;
@@ -272,9 +272,15 @@ export const AppRoutes = () => {
       {/* 3. Robot Screens & Guest QR Wayfinding Alternative Routes */}
       <Route
         path="/robot"
-        element={queryParams.get('test') === 'phone-camera'
-          ? <Navigate to="/" replace />
-          : <RobotScreenPage onLogout={handleLogout} />}
+        element={
+          queryParams.get('test') === 'phone-camera' ? (
+            <Navigate to="/" replace />
+          ) : (
+            <RobotProtectedRoute>
+              <RobotScreenPage onLogout={handleLogout} />
+            </RobotProtectedRoute>
+          )
+        }
       />
       <Route path="/robot/simulation/:sessionId" element={<WorkflowSimulationScreen />} />
       <Route
@@ -431,18 +437,7 @@ export const AppRoutes = () => {
             />
           }
         />
-        <Route
-          path="profile"
-          element={
-            <ProfilePage
-              currentUser={currentUser}
-              onNotify={showNotification}
-              onUserUpdated={setCurrentUser}
-              onUpdateUser={setCurrentUser}
-              onLogout={handleLogout}
-            />
-          }
-        />
+        <Route path="profile" element={<StaffIndexRedirect />} />
       </Route>
 
       {/* Fallback Catch-All Route */}

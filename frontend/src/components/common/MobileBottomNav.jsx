@@ -82,7 +82,6 @@ export const MobileBottomNav = ({
         ...(isKitchen ? [{ id: 'KitchenMenu', label: 'Menu', icon: UtensilsCrossed }] : []),
         ...(isRoomService ? [{ id: 'RoomServiceMenu', label: 'Dịch Vụ', icon: ConciergeBell }] : []),
         { id: 'Notifications', label: t('menuNotifications'), icon: Bell },
-        { id: 'Profile', label: t('menuProfile'), icon: User },
       ];
 
   return (

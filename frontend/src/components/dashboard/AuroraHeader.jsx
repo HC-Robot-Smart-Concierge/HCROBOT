@@ -115,29 +115,7 @@ export const AuroraHeader = ({
           )}
         </button>
 
-        {/* 2. Mobile Profile Avatar Button (1-tap access on mobile PWA) */}
-        <button
-          type="button"
-          onClick={() => {
-            if (typeof onOpenProfilePage === 'function') {
-              onOpenProfilePage();
-            }
-          }}
-          title="Hồ sơ nhân viên & Cài đặt"
-          className="md:hidden flex items-center justify-center w-10 h-10 rounded-full border border-[#E0D0B4]/90 overflow-hidden bg-zinc-900 text-white text-xs font-semibold shrink-0 hover:ring-2 hover:ring-stone-400 transition-all cursor-pointer shadow-xs active:scale-95"
-        >
-          {currentUser?.avatar_url || currentUser?.avatar ? (
-            <img
-              src={currentUser.avatar_url || currentUser.avatar}
-              alt={currentUser?.name || currentUser?.full_name || 'Staff'}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <span>{(currentUser?.full_name || currentUser?.name || 'S').charAt(0).toUpperCase()}</span>
-          )}
-        </button>
-
-        {/* 3. Interactive Notification Popover / Dropdown */}
+        {/* 2. Interactive Notification Popover / Dropdown */}
         {isOpen && (
           <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[400px] bg-white rounded-2xl shadow-xl shadow-zinc-900/10 border border-[#E0D0B4]/80 overflow-hidden z-50 flex flex-col animate-in fade-in slide-in-from-top-2 duration-150">
             {/* Header: Tách thành 2 hàng rõ ràng khắc phục triệt để lỗi vỡ chữ */}

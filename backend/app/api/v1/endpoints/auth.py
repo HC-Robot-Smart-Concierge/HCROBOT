@@ -1,6 +1,8 @@
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Header
+from typing import Dict, Optional, Set, Tuple
+import uuid
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status, Header
 
+from app.core.database import AsyncSessionLocal
 from app.core.security import verify_password, hash_password, create_access_token, decode_access_token
 from app.models.staff import Staff
 from app.repositories import StaffRepository, get_staff_repository
@@ -20,6 +22,95 @@ from app.schemas.response import (
 )
 
 router = APIRouter()
+
+SESSION_REPLACED_CODE = "SESSION_REPLACED"
+SESSION_REPLACED_DETAIL = "Tài khoản Robot đã được đăng nhập trên thiết bị khác."
+
+
+class RobotSessionHub:
+    """In-memory WebSocket registry to immediately kick superseded robot sessions."""
+
+    def __init__(self) -> None:
+        self._connections: Dict[str, Set[Tuple[str, WebSocket]]] = {}
+
+    def register(self, user_id: str, sid: str, websocket: WebSocket) -> None:
+        self._connections.setdefault(user_id, set()).add((sid, websocket))
+
+    def unregister(self, user_id: str, sid: str, websocket: WebSocket) -> None:
+        bucket = self._connections.get(user_id)
+        if not bucket:
+            return
+        bucket.discard((sid, websocket))
+        if not bucket:
+            self._connections.pop(user_id, None)
+
+    async def kick_others(self, user_id: str, keep_sid: Optional[str]) -> int:
+        bucket = list(self._connections.get(user_id, ()))
+        kicked = 0
+        for sid, ws in bucket:
+            if keep_sid is not None and sid == keep_sid:
+                continue
+            self.unregister(user_id, sid, ws)
+            kicked += 1
+            try:
+                await ws.send_json({
+                    "type": "session_replaced",
+                    "reason": SESSION_REPLACED_CODE,
+                    "detail": SESSION_REPLACED_DETAIL,
+                })
+            except Exception:
+                pass
+            try:
+                await ws.close(code=4401, reason=SESSION_REPLACED_CODE)
+            except Exception:
+                pass
+        return kicked
+
+    async def kick_sid(self, user_id: str, target_sid: str) -> int:
+        bucket = list(self._connections.get(user_id, ()))
+        kicked = 0
+        for sid, ws in bucket:
+            if sid != target_sid:
+                continue
+            self.unregister(user_id, sid, ws)
+            kicked += 1
+            try:
+                await ws.send_json({
+                    "type": "session_logged_out",
+                    "reason": "LOGGED_OUT",
+                })
+            except Exception:
+                pass
+            try:
+                await ws.close(code=4401, reason="LOGGED_OUT")
+            except Exception:
+                pass
+        return kicked
+
+
+robot_session_hub = RobotSessionHub()
+
+
+def is_robot_account(staff: Staff) -> bool:
+    """Returns True when the account belongs to a robot display (single active session enforced)."""
+    return resolve_dashboard_for_staff(staff) == "robot_display"
+
+
+def _validate_robot_session(staff: Staff, payload: dict) -> None:
+    """Enforces single active session exclusively for robot accounts."""
+    if not is_robot_account(staff):
+        return
+    active_sid = getattr(staff, "active_session_id", None)
+    token_sid = payload.get("sid")
+    if not token_sid or not active_sid or token_sid != active_sid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=SESSION_REPLACED_DETAIL,
+            headers={
+                "WWW-Authenticate": "Bearer",
+                "X-Auth-Error": SESSION_REPLACED_CODE,
+            },
+        )
 
 
 USERNAME_ALIASES = {
@@ -146,7 +237,7 @@ async def login(
         after_state={"role": staff.role, "department": staff.department},
     )
 
-    # 3. Create JWT Token
+    # 3. Create JWT Token (with single active session enforcement for robot accounts)
     resolved_dashboard = resolve_dashboard_for_staff(staff)
     token_payload = {
         "sub": staff.id,
@@ -155,6 +246,13 @@ async def login(
         "department": staff.department,
         "default_dashboard": resolved_dashboard,
     }
+    if resolved_dashboard == "robot_display":
+        session_id = uuid.uuid4().hex
+        staff.active_session_id = session_id
+        await repo.commit()
+        token_payload["sid"] = session_id
+        await robot_session_hub.kick_others(staff.id, keep_sid=session_id)
+
     token = create_access_token(data=token_payload)
 
     user_profile = UserAuthProfile(
@@ -215,6 +313,8 @@ async def get_current_user(
     if staff.is_active is False or (staff.status or "").lower() in {"inactive", "deleted"}:
         raise HTTPException(status_code=403, detail="Account is inactive")
 
+    _validate_robot_session(staff, payload)
+
     user_profile = UserAuthProfile.model_validate(staff)
     user_profile.default_dashboard = resolve_dashboard_for_staff(staff)
     return user_profile
@@ -267,10 +367,19 @@ async def update_profile(
     user=Depends(get_current_user),
     repo: StaffRepository = Depends(get_staff_repository),
 ):
-    """Updates staff profile details in database."""
+    """Updates administrator profile details in database (self-service profile editing is disabled for staff)."""
     staff = await repo.get_by_id(user.id)
     if not staff:
         raise HTTPException(status_code=404, detail="Staff account not found")
+    is_admin_user = (
+        (getattr(staff, "role", "") or "").lower() == "admin"
+        or (getattr(staff, "username", "") or "").lower() == "admin"
+    )
+    if not is_admin_user:
+        raise HTTPException(
+            status_code=403,
+            detail="Staff profile editing is disabled. Please contact an administrator.",
+        )
     if (req.role is not None and req.role != staff.role) or (
         req.department is not None and req.department != staff.department
     ):
@@ -315,6 +424,12 @@ async def logout(
             user_id = payload["sub"]
             staff = await repo.get_by_id(user_id)
             if staff:
+                token_sid = payload.get("sid")
+                if is_robot_account(staff) and token_sid and getattr(staff, "active_session_id", None) == token_sid:
+                    staff.active_session_id = None
+                    await repo.commit()
+                    await robot_session_hub.kick_sid(staff.id, token_sid)
+
                 # 1. Ghi log audit hệ thống
                 audit(
                     action="LOGOUT",
@@ -331,3 +446,66 @@ async def logout(
                 )
 
     return LogoutResponse(message="Đăng xuất phiên làm việc thành công.", success=True)
+
+
+async def _load_staff_for_ws(user_id: str) -> Optional[Staff]:
+    """Loads a staff record using a short-lived DB session so WebSockets never hold pool connections."""
+    async with AsyncSessionLocal() as db:
+        repo = StaffRepository(db)
+        return await repo.get_by_id(user_id, load_department=True)
+
+
+@router.websocket("/ws/session")
+async def robot_session_ws(websocket: WebSocket):
+    """
+    Lightweight WebSocket for robot accounts to receive immediate kick notifications
+    when another device signs in with the same robot account.
+    """
+    await websocket.accept()
+    token = websocket.query_params.get("token")
+    if not token:
+        await websocket.send_json({"type": "session_invalid", "reason": "MISSING_TOKEN"})
+        await websocket.close(code=4401, reason="MISSING_TOKEN")
+        return
+
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        await websocket.send_json({"type": "session_invalid", "reason": "INVALID_TOKEN"})
+        await websocket.close(code=4401, reason="INVALID_TOKEN")
+        return
+
+    staff = await _load_staff_for_ws(payload["sub"])
+    if not staff or staff.is_active is False or (staff.status or "").lower() in {"inactive", "deleted"}:
+        await websocket.send_json({"type": "session_invalid", "reason": "ACCOUNT_INACTIVE"})
+        await websocket.close(code=4401, reason="ACCOUNT_INACTIVE")
+        return
+
+    if not is_robot_account(staff):
+        await websocket.send_json({"type": "session_active", "enforced": False})
+        await websocket.close(code=1000)
+        return
+
+    token_sid = payload.get("sid")
+    active_sid = getattr(staff, "active_session_id", None)
+    if not token_sid or not active_sid or token_sid != active_sid:
+        await websocket.send_json({
+            "type": "session_replaced",
+            "reason": SESSION_REPLACED_CODE,
+            "detail": SESSION_REPLACED_DETAIL,
+        })
+        await websocket.close(code=4401, reason=SESSION_REPLACED_CODE)
+        return
+
+    robot_session_hub.register(staff.id, token_sid, websocket)
+    try:
+        await websocket.send_json({"type": "session_active", "enforced": True, "sid": token_sid})
+        while True:
+            msg = await websocket.receive_text()
+            if msg == "ping":
+                await websocket.send_text("pong")
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        robot_session_hub.unregister(staff.id, token_sid, websocket)

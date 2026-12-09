@@ -6,6 +6,7 @@ import {
   getStoredUser,
   fetchCurrentUser,
   logoutUser,
+  notifyAuthExpired,
   updateStoredUser,
 } from '../services/authApi';
 
@@ -183,6 +184,130 @@ export function AuthProvider({ children }) {
       window.removeEventListener('storage', handleStorageChange);
     };
   }, []);
+
+  // Single active session watcher for Robot accounts (kicks old device immediately when another logs in)
+  const robotSessionActive = isRobotUser(currentUser);
+  const currentUserId = currentUser?.id || null;
+  useEffect(() => {
+    if (!robotSessionActive || !currentUserId) return undefined;
+    if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return undefined;
+
+    let cancelled = false;
+    let ws = null;
+    let reconnectTimer = null;
+    let pingTimer = null;
+
+    const clearTimers = () => {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (pingTimer) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
+    };
+
+    const connect = () => {
+      if (cancelled) return;
+      const token = getStoredToken();
+      if (!token) return;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/api/v1/auth/ws/session?token=${encodeURIComponent(token)}`;
+      let kicked = false;
+
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
+        reconnectTimer = setTimeout(connect, 4000);
+        return;
+      }
+
+      ws.onopen = () => {
+        clearTimers();
+        pingTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send('ping');
+            } catch {
+              // ignore transient send errors
+            }
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        if (event.data === 'pong') return;
+        try {
+          const data = JSON.parse(event.data);
+          if (
+            data?.type === 'session_replaced' ||
+            data?.type === 'session_invalid' ||
+            data?.type === 'session_logged_out'
+          ) {
+            kicked = true;
+            clearTimers();
+            notifyAuthExpired({
+              status: 401,
+              url: '/api/v1/auth/ws/session',
+              reason: data?.reason || 'SESSION_REPLACED',
+            });
+          }
+        } catch {
+          // ignore non-JSON frames
+        }
+      };
+
+      ws.onclose = (event) => {
+        clearTimers();
+        if (cancelled || kicked) return;
+        if (event.code === 4401) {
+          notifyAuthExpired({
+            status: 401,
+            url: '/api/v1/auth/ws/session',
+            reason: event.reason || 'SESSION_REPLACED',
+          });
+          return;
+        }
+        reconnectTimer = setTimeout(() => {
+          if (!cancelled) {
+            syncProfile();
+            connect();
+          }
+        }, 4000);
+      };
+
+      ws.onerror = () => {
+        // onclose handles reconnect
+      };
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncProfile();
+      }
+    };
+
+    connect();
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      clearTimers();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (ws) {
+        try {
+          ws.onclose = null;
+          ws.onmessage = null;
+          ws.close(1000);
+        } catch {
+          // ignore close errors
+        }
+        ws = null;
+      }
+    };
+  }, [robotSessionActive, currentUserId, syncProfile]);
 
   const login = (user, targetDashboard = null) => {
     if (user?.username === 'manager') {

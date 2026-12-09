@@ -5,11 +5,28 @@ import base64
 import logging
 import re
 import socket
+import time
 from typing import Any, Optional, Tuple
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+# Khóa tuần tự toàn cục cho Microsoft EdgeTTS để tránh bắn nhiều WebSocket song song
+# gây lỗi NoAudioReceived throttling từ speech.platform.bing.com.
+_edge_tts_lock: Optional[asyncio.Lock] = None
+_edge_tts_lock_loop: Optional[asyncio.AbstractEventLoop] = None
+_edge_tts_last_call_ts: float = 0.0
+_EDGE_TTS_MIN_INTERVAL_SEC: float = 0.25
+
+
+def _get_edge_tts_lock() -> asyncio.Lock:
+    global _edge_tts_lock, _edge_tts_lock_loop
+    loop = asyncio.get_running_loop()
+    if _edge_tts_lock is None or _edge_tts_lock_loop is not loop:
+        _edge_tts_lock = asyncio.Lock()
+        _edge_tts_lock_loop = loop
+    return _edge_tts_lock
 
 # Ép buộc sử dụng IPv4 cho các endpoint của Microsoft EdgeTTS để triệt tiêu độ trễ 10s - 20s
 # do Windows/Tailscale thử kết nối địa chỉ IPv6 không phản hồi trước khi fallback IPv4.
@@ -29,11 +46,13 @@ def clean_text_for_tts(text: str) -> str:
     """Strip markdown/emoji/music glyphs and normalize time/punctuation so speech sounds natural."""
     if not text:
         return ""
-    t = re.sub(r"[*#_`\[\]()~]", "", text)
+    t = re.sub(r"[*#_`\[\]()~<>\"'“”‘’]", "", text)
     # Strip both supplementary emojis (🎵) and BMP dingbats/music notes (♪ ♫ ♬ ✨) that break EdgeTTS SSML.
     t = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf]", "", t)
     t = re.sub(r"^[\s*•\-–—]+\s*", "", t, flags=re.MULTILINE)
-    if is_vietnamese(t):
+    vi = is_vietnamese(t)
+    t = re.sub(r"\s*&\s*", " và " if vi else " and ", t)
+    if vi:
         t = re.sub(
             r"\b(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})\b",
             lambda m: (
@@ -49,6 +68,7 @@ def clean_text_for_tts(text: str) -> str:
             lambda m: f"{int(m.group(1))} giờ" + (f" {int(m.group(2))} phút" if int(m.group(2)) > 0 else ""),
             t,
         )
+    t = re.sub(r"\s*[—–]\s*", ", ", t)
     t = re.sub(r":\s*", ", ", t)
     t = re.sub(r"\s*;\s*", ", ", t)
     t = re.sub(r"\.{2,}", ".", t)
@@ -184,6 +204,17 @@ async def synthesize_edge_tts_detailed(
     if not chunks:
         return None, "TTS_INPUT_EMPTY", "Cleaned text has no speakable characters"
 
+    async def _run_edge_call(coro):
+        global _edge_tts_last_call_ts
+        async with _get_edge_tts_lock():
+            elapsed = time.monotonic() - _edge_tts_last_call_ts
+            if elapsed < _EDGE_TTS_MIN_INTERVAL_SEC:
+                await asyncio.sleep(_EDGE_TTS_MIN_INTERVAL_SEC - elapsed)
+            try:
+                return await asyncio.wait_for(coro, timeout=per_attempt_timeout)
+            finally:
+                _edge_tts_last_call_ts = time.monotonic()
+
     for attempt in range(max_attempts):
         current_voice = voice
         current_rate = "+0%" if (attempt == max_attempts - 1 and selected_rate != "+0%") else selected_rate
@@ -203,10 +234,7 @@ async def synthesize_edge_tts_detailed(
                     rate=current_rate,
                     volume=selected_volume,
                 )
-                audio_bytes = await asyncio.wait_for(
-                    _collect_edge_audio(communicate),
-                    timeout=per_attempt_timeout,
-                )
+                audio_bytes = await _run_edge_call(_collect_edge_audio(communicate))
             else:
                 async def _synth_all_chunks() -> bytes:
                     # Synthesize sequentially to avoid concurrent Microsoft EdgeTTS NoAudioReceived throttling
@@ -223,10 +251,7 @@ async def synthesize_edge_tts_detailed(
                         parts.append(part_bytes)
                     return b"".join(parts)
 
-                audio_bytes = await asyncio.wait_for(
-                    _synth_all_chunks(),
-                    timeout=per_attempt_timeout,
-                )
+                audio_bytes = await _run_edge_call(_synth_all_chunks())
             if audio_bytes and len(audio_bytes) > 100:
                 return base64.b64encode(audio_bytes).decode("utf-8"), None, None
             last_err_code = "TTS_AUDIO_EMPTY"
@@ -242,7 +267,7 @@ async def synthesize_edge_tts_detailed(
             last_err_detail = f"{type(e).__name__}: {e} (voice={current_voice}, attempt={attempt + 1})"
             logger.warning(f"[TTSService] EdgeTTS attempt {attempt + 1} error: {last_err_detail}")
         if attempt < max_attempts - 1:
-            await asyncio.sleep(0.5 if attempt == 0 else 1.2)
+            await asyncio.sleep(0.8 if attempt == 0 else 1.6)
 
     return None, last_err_code, last_err_detail
 

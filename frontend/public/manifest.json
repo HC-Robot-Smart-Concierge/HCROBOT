@@ -1,19 +1,19 @@
 {
-  "id": "/hcrobot-mobile",
-  "name": "HCROBOT Mobile Concierge",
+  "id": "/",
+  "name": "HCROBOT Concierge",
   "short_name": "HCRobot",
   "description": "Trợ lý Robot dịch vụ khách sạn Aurora",
   "lang": "vi",
-  "start_url": "/?view=robot_display",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": [
-    "fullscreen",
-    "standalone"
+    "standalone",
+    "minimal-ui"
   ],
   "background_color": "#DDD6C6",
   "theme_color": "#171716",
-  "orientation": "landscape",
+  "orientation": "any",
   "categories": [
     "travel",
     "utilities"

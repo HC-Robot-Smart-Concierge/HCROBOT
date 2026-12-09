@@ -39,3 +39,25 @@ export const ProtectedRoute = ({ children, requireAdmin = false }) => {
 
   return children;
 };
+
+export const RobotProtectedRoute = ({ children }) => {
+  const { currentUser, isLoading, isAdmin, isRobot } = useAuth();
+
+  if (isLoading) {
+    return <PageLoadingScreen />;
+  }
+
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!isRobot) {
+    if (isAdmin) {
+      return <Navigate to="/admin/portal" replace />;
+    }
+    const dash = resolveStaffDashboard(currentUser).replace('_', '-');
+    return <Navigate to={`/staff/${dash}`} replace />;
+  }
+
+  return children;
+};

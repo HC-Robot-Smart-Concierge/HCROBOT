@@ -114,12 +114,12 @@ export function RoomServiceFrame({ activeMenu, onSelectMenu, currentUser, onLogo
             {unreadNotifCount > 0 && <span className="room-service-count">{unreadNotifCount > 99 ? '99+' : unreadNotifCount}</span>}</>)}
           {navButton('Settings', <><Settings size={14} /><span>{t('adminSettings')}</span></>)}
           <div className="room-service-user-card">
-            <button type="button" className="room-service-user" onClick={() => select('Profile')} title={t('menuProfile')} aria-current={activeMenu === 'Profile' ? 'page' : undefined}>
+            <div className="room-service-user">
               {currentUser?.avatar_url || currentUser?.avatar
                 ? <img src={currentUser.avatar_url || currentUser.avatar} alt="" />
                 : <span className="room-service-avatar">{name.charAt(0).toUpperCase()}</span>}
               <span className="min-w-0"><strong>{name}</strong><small>{st(portalLabels.department)}</small></span>
-            </button>
+            </div>
             <button type="button" className="room-service-icon-button" onClick={onLogout} aria-label={t('menuLogout')} title={t('menuLogout')}><LogOut size={14} /></button>
           </div>
         </div>

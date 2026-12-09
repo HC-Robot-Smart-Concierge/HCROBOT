@@ -19,7 +19,6 @@ export function NotificationProvider({ children }) {
   // Modal triggers
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [showQuickRequestModal, setShowQuickRequestModal] = useState(false);
-  const [showProfileModal, setShowProfileModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackSessionId, setFeedbackSessionId] = useState(null);
 
@@ -124,8 +123,6 @@ const value = {
   setShowNotifModal,
   showQuickRequestModal,
   setShowQuickRequestModal,
-  showProfileModal,
-  setShowProfileModal,
   showFeedbackModal,
   setShowFeedbackModal,
   feedbackSessionId,

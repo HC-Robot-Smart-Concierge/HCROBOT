@@ -32,7 +32,6 @@ const MyTasksPage = lazy(() => import('../pages/staff/MyTasksPage').then(m => ({
 const StaffServiceCatalogPage = lazy(() => import('../pages/staff/StaffServiceCatalogPage').then(m => ({ default: m.StaffServiceCatalogPage })));
 const HistoryPage = lazy(() => import('../pages/staff/HistoryPage').then(m => ({ default: m.HistoryPage })));
 const NotificationsPage = lazy(() => import('../pages/staff/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
-const ProfilePage = lazy(() => import('../pages/staff/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const StaffSettingsPage = lazy(() => import('../pages/staff/StaffSettingsPage').then(m => ({ default: m.StaffSettingsPage })));
 
 // Wrapper for Concierge subtabs
@@ -438,18 +437,7 @@ export const AppRoutes = () => {
             />
           }
         />
-        <Route
-          path="profile"
-          element={
-            <ProfilePage
-              currentUser={currentUser}
-              onNotify={showNotification}
-              onUserUpdated={setCurrentUser}
-              onUpdateUser={setCurrentUser}
-              onLogout={handleLogout}
-            />
-          }
-        />
+        <Route path="profile" element={<StaffIndexRedirect />} />
       </Route>
 
       {/* Fallback Catch-All Route */}

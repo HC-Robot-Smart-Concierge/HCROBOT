@@ -367,10 +367,19 @@ async def update_profile(
     user=Depends(get_current_user),
     repo: StaffRepository = Depends(get_staff_repository),
 ):
-    """Updates staff profile details in database."""
+    """Updates administrator profile details in database (self-service profile editing is disabled for staff)."""
     staff = await repo.get_by_id(user.id)
     if not staff:
         raise HTTPException(status_code=404, detail="Staff account not found")
+    is_admin_user = (
+        (getattr(staff, "role", "") or "").lower() == "admin"
+        or (getattr(staff, "username", "") or "").lower() == "admin"
+    )
+    if not is_admin_user:
+        raise HTTPException(
+            status_code=403,
+            detail="Staff profile editing is disabled. Please contact an administrator.",
+        )
     if (req.role is not None and req.role != staff.role) or (
         req.department is not None and req.department != staff.department
     ):

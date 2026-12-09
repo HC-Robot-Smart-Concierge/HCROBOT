@@ -56,7 +56,7 @@
 .room-service-count { margin-left: auto; padding: 1px 5px; border-radius: 12px; font-size: 10px; background: #252823; color: #fff; }
 .room-service-nav-item[data-active="true"] .room-service-count { background: #fff; color: #252823; }
 .room-service-user-card { display: flex; gap: 6px; align-items: center; margin-top: 6px; padding: 8px; border: 1px solid var(--portal-border); border-radius: 12px; background: #fff; }
-.room-service-user { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; cursor: pointer; }
+.room-service-user { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; cursor: default; }
 .room-service-user strong, .room-service-user small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-service-user strong { font-size: 12px; }
 .room-service-user small { font-size: 10px; color: #4E4A42; }

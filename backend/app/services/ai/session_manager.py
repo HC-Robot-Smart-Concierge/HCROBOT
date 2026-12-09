@@ -105,7 +105,7 @@ def extract_room_number(text: str, is_answering_room: bool = False) -> Optional[
 
     # 2. Các mẫu cụm từ chứa 'phòng' / 'room' / 'p.' / 'số phòng': vd "phòng 402", "room 402", "p.305", "số phòng của tôi là 402", "phòng em là 301"
     pattern_explicit = re.search(
-        r'(?<!\w)(?:phòng|phong|room|p\.|p|số phòng|so phong)\s*(?:(?:của\s+)?(?:tôi|em|anh|chị|mình|khách)\s*)?(?:là|la|số|so)?\s*([0-9]{3,4})\b',
+        r'(?<!\w)(?:phòng|phong|room|p\.|p|số phòng|so phong)\s*(?:number\s*)?(?:(?:của\s+)?(?:tôi|em|anh|chị|mình|khách)\s*)?(?:is|là|la|số|so|#)?\s*([0-9]{3,4})\b',
         clean,
         re.IGNORECASE
     )

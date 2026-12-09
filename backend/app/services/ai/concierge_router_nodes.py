@@ -13,6 +13,8 @@ from app.services.ai.constants import (
     SERVICE_KEYWORDS,
     contains_keyword,
     get_room_pin_prompt,
+    is_found_item_text,
+    is_lost_found_text,
 )
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.prompt_guard import screen_guest_turn
@@ -459,30 +461,63 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "target_room_number": stored_room_fp,
         }
 
+    # Khách nhặt được đồ của người khác và muốn trả / báo cho khách sạn -> Cảm ơn & chỉ đường tới Quầy Lễ Tân
+    if is_found_item_text(prompt):
+        lang_name_fi, lang_code_fi = (
+            ollama_service.detect_language(prompt)
+            if not language or language.lower() in ["auto", ""]
+            else (language, "en-US" if (language.lower().startswith("en") or "english" in language.lower()) else "vi-VN")
+        )
+        is_en_fi = lang_code_fi == "en-US"
+        reply_fi = (
+            "Thank you so much for your kindness! Please bring the found item to the Front Desk in the main lobby "
+            "(shown on the map on screen) so our team can safely log it and return it to its owner!"
+            if is_en_fi
+            else "Dạ Rora cảm ơn tấm lòng của quý khách! Quý khách vui lòng mang món đồ nhặt được tới Quầy Lễ Tân ngay tại sảnh chính "
+            "(như vị trí trên bản đồ) để nhân viên ghi nhận và sớm trao trả cho chủ nhân ạ!"
+        )
+        try:
+            from app.services.ai.scenario_service import scenario_service
+            scn_fi = scenario_service.match_fast_path(prompt, lang_code=lang_code_fi, scenario_ids={"scn-found-item-return"})
+            if scn_fi and scn_fi[0]:
+                reply_fi = scn_fi[0]
+        except Exception:
+            pass
+        return {
+            "fast_path_hit": True,
+            "response": reply_fi,
+            "lang_name": lang_name_fi,
+            "lang_code": lang_code_fi,
+            "language": lang_name_fi,
+            "intent_category": "fast_path",
+            "action": "show_map",
+            "destination_key": "front_desk",
+            "eye_expression": "happy",
+            "trigger_video_call": False,
+            "trigger_menu": None,
+            "missing_room_number": False,
+            "require_room_pin": False,
+        }
+
     # Nếu khách yêu cầu dịch vụ phòng thực tế (Actionable Service Request) -> Bỏ qua fast-path để intent_router & service_fsm xử lý
     is_service_action = any(
         any(re.search(rf'\b{re.escape(k)}\b', prompt_lower_fp) for k in kws)
         for act, kws in SERVICE_KEYWORDS.items()
         if act not in ["chitchat", "faq"]
-    )
+    ) or is_lost_found_text(prompt) or is_fault_report(prompt)
     pending_fp = pending_intent_for_turn(session_id, prompt)
 
     is_actionable_call = bool(re.search(
         r'(cho (tôi|mình|em)|xin|lấy|mang|đem|gửi|thêm|mượn|cần|muốn|đặt|yêu cầu|order|bring|send|give me|need)\b',
         prompt_lower_fp,
         re.IGNORECASE
-    )) or any(k in prompt_lower_fp for k in [
+    )) or is_lost_found_text(prompt) or is_fault_report(prompt) or any(k in prompt_lower_fp for k in [
         'đặt dịch vụ', 'dat dich vu', 'dịch vụ lên phòng', 'dich vu len phong', 'thêm dịch vụ', 'them dich vu',
         'dịch vụ phòng', 'dich vu phong', 'hỗ trợ hành lý', 'ho tro hanh ly', 'mang hành lý', 'gửi hành lý',
         'menu hành lý', 'menu hanh ly', 'menu bellman', 'danh mục hành lý', 'dịch vụ hành lý',
         'xách đồ', 'chuyển phòng', 'báo mất', 'bao mat', 'đồ thất lạc', 'do that lac', 'thất lạc', 'that lac',
-        'bị mất', 'bi mat', 'mất đồ', 'mat do', 'mất vali', 'mat vali', 'mất hành lý', 'mat hanh ly',
-        'mất hành lí', 'mat hanh li', 'quên vali', 'quen vali', 'quên hành lý', 'quen hanh ly',
-        'mất ví', 'mat vi', 'mất túi', 'mat tui', 'mất điện thoại', 'lost suitcase', 'lost luggage',
-        'missing luggage', 'lost bag', 'missing bag', 'lost item', 'missing item', 'lost and found',
-        'quên đồ', 'quen do', 'để quên', 'de quen', 'bỏ quên', 'bo quen', 'rơi đồ', 'roi do', 'làm rơi',
         'giặt ủi', 'giat ui', 'giặt là', 'giat la', 'giặt sấy', 'giat say', 'ủi đồ', 'laundry',
-        'lost item', 'lost and found', 'luggage assistance'
+        'luggage assistance'
     ])
 
     query_status_kws_fp = SERVICE_KEYWORDS.get("query_order_status", [])
@@ -804,8 +839,12 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
         "gần đây", "xung quanh", "quanh đây", "gần khách sạn", "ngoại khu", "chợ đêm", "chợ",
         "bãi biển", "biển", "tắm biển", "cầu rồng", "hội an", "bà nà", "ngũ hành sơn", "sơn trà",
         "có gì", "có gì chơi", "chơi gì", "ăn gì", "đi đâu", "tham quan", "du lịch", "địa điểm",
+        "vui chơi", "chỗ chơi", "chỗ vui", "khu vui chơi", "nơi chơi", "đi chơi", "giải trí", "gợi ý",
         "chỗ nào", "quán ăn", "quán hải sản", "ăn hải sản", "mua sắm", "check in", "checkin", "ngắm cảnh",
-        "nearby", "around here", "night market", "attractions", "sightseeing", "places to visit", "beach"
+        "nearby", "around here", "night market", "attractions", "sightseeing", "places to visit", "beach",
+        "fun place", "fun places", "place to play", "places to play", "for me to play", "where to play", "to play",
+        "things to do", "what to do", "entertainment", "activities", "hang out", "go out", "karaoke", "rooftop",
+        "sky lounge", "pool", "spa", "gym", "recommend", "suggestions", "famous place", "landmarks"
     ]
     _chitchat_co_khong_re = re.compile(
         r"\b(bị ngu|ngu|ngáo|khùng|điên|dốt|ngốc|khỏe|mệt|buồn|vui|chán|rảnh|ngủ|biết hát|biết nhảy|có người yêu|ế)\b"
@@ -834,10 +873,12 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
             if contains_keyword(prompt_lower, kws):
                 action = act
                 break
-        # Device + symptom ("tivi không lên hình", "điều hòa chảy nước") is a repair even when
-        # food/amenity words such as "nước" also match.
+        # Device + symptom ("tivi không lên hình", "điều hòa chảy nước", "my room has lost the wifi") is a repair
+        # even when food/amenity words such as "nước" also match.
         if action in (None, "room_service", "housekeeping") and is_fault_report(clean_prompt):
             action = "maintenance"
+        elif action is None and is_lost_found_text(clean_prompt):
+            action = "bellman"
     # "menu hành lý" / "menu đồ ăn" / "menu kỹ thuật" contain the FAQ word "menu" but explicitly ask to open a service menu.
     if not action and any(k in prompt_lower for k in BELLMAN_MENU_TRIGGER_KEYWORDS):
         action = "bellman"

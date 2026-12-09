@@ -62,13 +62,14 @@ SERVICE_KEYWORDS: Dict[str, List[str]] = {
         "lost and found", "lost item", "missing item", "forgot item", "lost property"
     ],
     "maintenance": [
-        "hư", "hu", "bị hư", "bi hu", "hư hỏng", "hu hong", "hư đồ", "hu do", "đồ bị hư", "do bi hu",
+        "hư rồi", "hu roi", "bị hư", "bi hu", "hư hỏng", "hu hong", "hư đồ", "hu do", "đồ bị hư", "do bi hu",
         "phòng bị hư", "phong bi hu", "phòng tôi bị hư", "phong toi bi hu",
         "phòng bị hỏng", "phong bi hong", "phòng tôi bị hỏng", "phong toi bi hong",
         "báo hư", "bao hu", "hỏng", "hong", "bị hỏng", "bi hong", "sửa", "sua",
         "điều hòa", "dieu hoa", "bóng đèn", "bong den",
         "nước rò", "nuoc ro", "máy lạnh", "may lanh", "tủ lạnh", "tu lanh", "kẹt", "ket",
-        "fix", "repair", "vòi sen", "vòi nước", "bồn cầu", "tắc", "mất điện", "không lạnh", "cháy bóng",
+        "fix", "repair", "vòi sen", "vòi nước", "bồn cầu", "tắc", "mất điện", "mất wifi", "mat wifi",
+        "mất mạng", "mat mang", "mất nước", "mat nuoc", "lost wifi", "lost power", "no wifi", "không lạnh", "cháy bóng",
         "báo hỏng", "báo sự cố", "bảo trì", "bao tri", "sửa chữa", "sua chua", "hỏng hóc", "hong hoc",
         "menu bảo trì", "menu sua chua", "báo sửa", "maintenance menu", "open maintenance", "repair menu",
         "broken", "not working", "chập điện", "hỏng điện", "không sáng", "bị nghẹt", "bị tắc"
@@ -184,7 +185,7 @@ MAINTENANCE_MENU_TRIGGER_KEYWORDS: List[str] = sorted(list(set([
     "báo hỏng", "bao hong", "báo sự cố", "bao su co",
     "báo hư", "bao hu",
     "hỏng hóc", "hong hoc", "kỹ thuật phòng", "ky thuat phong",
-    "bị hư", "bi hu", "hư", "hu", "hư hỏng", "hu hong", "hư đồ", "hu do", "đồ bị hư", "do bi hu",
+    "bị hư", "bi hu", "hư rồi", "hu roi", "hư hỏng", "hu hong", "hư đồ", "hu do", "đồ bị hư", "do bi hu",
     "phòng bị hư", "phong bi hu", "phòng tôi bị hư", "phong toi bi hu",
     "phòng bị hỏng", "phong bi hong", "phòng tôi bị hỏng", "phong toi bi hong",
     "bị hỏng", "bi hong",
@@ -200,16 +201,15 @@ BELLMAN_MENU_TRIGGER_KEYWORDS: List[str] = [
 ]
 
 LOST_FOUND_KEYWORDS: List[str] = [
-    "thất lạc", "that lac", "bị mất", "bi mat", "mất đồ", "mat do",
+    "thất lạc", "that lac", "mất đồ", "mat do",
     "mất hành lý", "mat hanh ly", "mất hành lí", "mat hanh li", "mất vali", "mat vali",
     "quên hành lý", "quen hanh ly", "quên vali", "quen vali", "tìm hành lý", "tim hanh ly", "tìm vali", "tim vali",
     "mất ví", "mat vi", "mất túi", "mat tui", "mất điện thoại", "mat dien thoai",
-    "mất thẻ", "mat the", "mất chìa", "mat chia", "quên đồ", "quen do",
+    "mất thẻ", "mat the", "mất chìa", "mat chia", "mất hộ chiếu", "mat ho chieu", "quên đồ", "quen do",
     "để quên", "de quen", "bỏ quên", "bo quen", "rơi đồ", "roi do",
     "làm rơi", "lam roi", "tìm đồ", "tim do",
     "lost luggage", "missing luggage", "lost suitcase", "lost bag", "missing bag",
     "lost and found", "lost item", "missing item", "lost property", "left behind",
-    "lost", "missing", "forgot",
 ]
 
 for _lf_kw in LOST_FOUND_KEYWORDS:
@@ -217,10 +217,72 @@ for _lf_kw in LOST_FOUND_KEYWORDS:
         SERVICE_KEYWORDS["bellman"].append(_lf_kw)
 
 
+_NON_ITEM_LOST_RE = re.compile(
+    r"\b(?:father|mother|mom|dad|parent|parents|son|daughter|child|children|kid|kids|baby|"
+    r"wife|husband|partner|brother|sister|friend|family|grandma|grandpa|grandfather|grandmother|person|people|"
+    r"dog|dogs|cat|cats|pet|pets|puppy|kitten|"
+    r"wifi|wi[\s-]?fi|internet|network|signal|connection|power|electricity|water|hot\s+water|ac|aircon|air\s+conditioner|light|lights|tv|"
+    r"password|pin|passcode|code|way|direction|directions|booking|reservation|appetite|sleep|mind|memory|temper|patience|control|track|hope|weight|job|match|game)\b"
+    r"|(?:(?<!\w)(?:mất|mat|quên|quen|lạc|lac|không\s*thấy|khong\s*thay|chưa\s*thấy|chua\s*thay)\s+(?:wifi|wi[\s-]?fi|mạng|mang|điện|dien|nước|nuoc|tín\s*hiệu|tin\s*hieu|kết\s*nối|ket\s*noi|sóng|song|mật\s*khẩu|mat\s*khau|mã\s*pin|ma\s*pin|đường|duong|bố|bo|ba|mẹ|me|má|ma|cha|con|vợ|vo|chồng|chong|bạn|ban|người\s*thân|nguoi\s*than|ông|ong|bà|ba|chó|cho|mèo|meo|thú\s*cưng|thu\s*cung)(?!\w))"
+    r"|(?:lạc\s*(?:đường|duong|mất|mat|con|người|nguoi|chó|cho|mèo|meo|thú\s*cưng|thu\s*cung))",
+    re.IGNORECASE,
+)
+_EN_LOST_ITEM_NOUNS = (
+    r"(?:luggage|suitcase|suitcases|bag|bags|baggage|backpack|purse|handbag|wallet|phone|mobile|cellphone|"
+    r"passport|id\s*card|credit\s*card|room\s*card|keycard|key|keys|watch|ring|jewelry|jewellery|laptop|tablet|ipad|"
+    r"charger|glasses|sunglasses|umbrella|jacket|coat|hat|shoes|camera|headphones|earbuds|airpods|"
+    r"item|items|belongings?|stuff|property|package|parcel|box)"
+)
+_VI_LOST_ITEM_NOUNS = (
+    r"(?:vali|hành\s*l[ýíy]|hanh\s*l[yi]|túi(?:\s*xách)?|tui(?:\s*xach)?|ba\s*lô|balo|ví|vi(?:\s*tiền|\s*tien|\s*da)?|"
+    r"điện\s*thoại|dien\s*thoai|hộ\s*chiếu|ho\s*chieu|giấy\s*tờ|giay\s*to|cccd|cmnd|chìa\s*khóa|chia\s*khoa|"
+    r"thẻ(?:\s*từ|\s*phòng|\s*ngân\s*hàng)?|the\s*(?:tu|phong|ngan\s*hang|tin\s*dung)|"
+    r"đồng\s*hồ|dong\s*ho|nhẫn|nhan|trang\s*sức|trang\s*suc|kính|kinh|máy\s*tính|may\s*tinh|laptop|"
+    r"sạc|sac|tai\s*nghe|áo\s*khoác|ao\s*khoac|máy\s*ảnh|may\s*anh|đồ\s*đạc|do\s*dac|đồ\s*cá\s*nhân|do\s*ca\s*nhan|đồ)"
+)
+_LOST_ITEM_COMBO_RE = re.compile(
+    rf"(?:\b(?:lost|missing|forgot(?:ten)?|misplaced|dropped|left|can'?t\s+find|cannot\s+find|haven'?t\s+found|didn'?t\s+find)\b(?:\s+\w+){{0,4}}\s+{_EN_LOST_ITEM_NOUNS}\b)"
+    rf"|(?:(?:mất|mat|quên|quen|để\s*quên|de\s*quen|bỏ\s*quên|bo\s*quen|làm\s*rơi|lam\s*roi|đánh\s*rơi|danh\s*roi|rơi|roi|chưa\s*tìm\s*thấy|chua\s*tim\s*thay|không\s*tìm\s*thấy|khong\s*tim\s*thay|tìm|tim)\s+(?:\w+\s+){{0,3}}{_VI_LOST_ITEM_NOUNS}(?!\w))",
+    re.IGNORECASE,
+)
+
+_FOUND_ITEM_NEGATION_RE = re.compile(
+    r"(?:chưa|chua|không|khong|ko)\s+(?:tìm|tim)\s*thấy"
+    r"|\b(?:haven'?t|hasn'?t|didn'?t|don'?t|can'?t|cannot|not)\s+(?:found|find)\b",
+    re.IGNORECASE,
+)
+_FOUND_ITEM_RETURN_RE = re.compile(
+    r"(?:nhặt\s*được|nhat\s*duoc|lượm\s*được|luom\s*duoc|nhặt\s*thấy|nhat\s*thay)"
+    r"|(?:(?:tôi|toi|mình|minh|em|anh|chị|chi)\s+(?:vừa\s+|mới\s+)?(?:nhặt|nhat|lượm|luom|tìm\s*thấy|tim\s*thay|thấy|thay)\b.*(?:đồ|do|ví|vi|túi|tui|vali|hành\s*l[ýíy]|hanh\s*l[yi]|điện\s*thoại|dien\s*thoai|hộ\s*chiếu|ho\s*chieu|chìa\s*khóa|chia\s*khoa|thẻ|the|đồng\s*hồ|dong\s*ho|máy\s*ảnh|may\s*anh|của\s*ai|cua\s*ai|bỏ\s*quên|bo\s*quen|để\s*quên|de\s*quen|thất\s*lạc|that\s*lac|rơi|roi))"
+    r"|(?:(?:trả|tra|gửi|gui|nộp|nop|bàn\s*giao|ban\s*giao|đưa|dua)\s+(?:lại\s+)?(?:đồ|do|ví|vi|túi|tui|vali|hành\s*l[ýíy]|hanh\s*l[yi]|điện\s*thoại|dien\s*thoai|hộ\s*chiếu|ho\s*chieu).*(?:nhặt|nhat|lượm|luom|ai\s*bỏ\s*quên|ai\s*bo\s*quen|ai\s*để\s*quên|ai\s*de\s*quen|của\s*người\s*khác|cua\s*nguoi\s*khac|của\s*ai|cua\s*ai|thất\s*lạc|that\s*lac))"
+    r"|(?:(?:có\s*ai|co\s*ai|ai\s*đó|ai\s*do)\s+(?:đánh\s*rơi|danh\s*roi|làm\s*rơi|lam\s*roi|bỏ\s*quên|bo\s*quen|để\s*quên|de\s*quen|quên|quen))"
+    r"|(?:\b(?:i|we)\s+(?:just\s+)?found\b.*\b(?:wallet|phone|bag|bags|suitcase|luggage|baggage|passport|id|card|key|keys|keycard|watch|ring|laptop|item|items|something|belongings?|stuff|property|this)\b)"
+    r"|(?:\bfound\s+(?:a|an|some|someone'?s|somebody'?s|another\s+guest'?s|this)\s+(?:lost\s+|missing\s+)?(?:wallet|phone|bag|bags|suitcase|luggage|baggage|passport|id|card|key|keys|keycard|watch|ring|laptop|item|items|belongings?|stuff|property)\b)"
+    r"|(?:\b(?:return|turn\s+in|hand\s+in|drop\s+off|report)\s+(?:a\s+|some(?:one'?s)?\s+|this\s+)?(?:found|unattended|left[\s-]?behind)\s+(?:item|items|bag|luggage|suitcase|wallet|phone|passport|property|stuff|belongings?)\b)"
+    r"|(?:\b(?:return|turn\s+in|hand\s+in)\b.*\b(?:found|someone\s+left|left\s+behind|lost\s+(?:item|wallet|phone|bag|luggage|suitcase|passport|property|stuff))\b)"
+    r"|(?:\bsomeone\s+(?:left|dropped|forgot|lost)\b)"
+    r"|(?:\bwhere\s+(?:do\s+i|can\s+i|should\s+i|to)\s+(?:return|turn\s+in|hand\s+in|drop\s+off)\b.*\b(?:found|lost|missing|left\s+behind)\b)",
+    re.IGNORECASE,
+)
+
+
+def is_found_item_text(text: str) -> bool:
+    """Return True when a guest found someone else's lost item and wants to return/report it."""
+    raw = (text or "").strip()
+    if not raw or _FOUND_ITEM_NEGATION_RE.search(raw):
+        return False
+    return bool(_FOUND_ITEM_RETURN_RE.search(raw))
+
+
 def is_lost_found_text(text: str) -> bool:
-    """Return True when the text describes a Lost & Found report rather than luggage handling."""
-    lower = (text or "").lower()
-    return any(k in lower for k in LOST_FOUND_KEYWORDS)
+    """Return True only when the text describes a physical lost item/luggage report (never people, utilities, Wi-Fi, PINs, or directions)."""
+    raw = (text or "").strip()
+    if not raw or is_found_item_text(raw):
+        return False
+    lower = raw.lower()
+    if _NON_ITEM_LOST_RE.search(lower) and not _LOST_ITEM_COMBO_RE.search(lower):
+        return False
+    return any(k in lower for k in LOST_FOUND_KEYWORDS) or bool(_LOST_ITEM_COMBO_RE.search(lower))
 
 ROOM_SERVICE_MENU_TRIGGER_KEYWORDS: List[str] = sorted(list(set(
     SERVICE_KEYWORDS["housekeeping"] + [

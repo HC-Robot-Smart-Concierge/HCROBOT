@@ -119,6 +119,25 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
   const { timezone: systemTimezone } = useSystemSettings();
   const lt = (value) => localizeRequestText(value, language);
   const displayFloor = (floor) => st('Floor {0}', String(floor || '—').replace(/^(tầng|floor)\s*/i, ''));
+  const displayRoomType = (roomType) => {
+    const raw = String(roomType || 'Standard').trim();
+    if (!raw) return language === 'VI' ? 'Phòng Tiêu Chuẩn' : 'Standard';
+    const parenMatch = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+    if (parenMatch) {
+      const viPart = parenMatch[1].trim();
+      const enPart = parenMatch[2].trim();
+      return language === 'VI' ? viPart : enPart;
+    }
+    if (language !== 'VI') {
+      return raw
+        .replace(/^Phòng Tiêu Chuẩn$/i, 'Standard')
+        .replace(/^Phòng Cao Cấp$/i, 'Deluxe')
+        .replace(/^Phòng Gia Đình$/i, 'Family')
+        .replace(/^Phòng Hạng Sang$/i, 'Suite')
+        .replace(/^Phòng\s+/i, '');
+    }
+    return st(raw);
+  };
 
   const [activeTab, setActiveTab] = useState('requests'); // 'requests' | 'rooms' | 'bills'
 
@@ -319,7 +338,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
     setCheckInTargetRoom(room);
     setCheckInForm({
       guest_name: '',
-      guest_phone: room.current_guest_phone || '',
+      guest_phone: '',
       room_phone: room.room_phone || `Ext ${room.room_number}`,
       identity_number: '',
       pin_code: '',
@@ -345,9 +364,10 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
       return;
     }
     const expectedPin = cleanDigits.slice(-4);
-    if (!checkInForm.pin_code || checkInForm.pin_code.trim().length !== 4) {
-      checkInForm.pin_code = expectedPin;
-    }
+    const resolvedPin =
+      checkInForm.pin_code && checkInForm.pin_code.trim().length === 4
+        ? checkInForm.pin_code.trim()
+        : expectedPin;
     setIsSubmittingRoom(true);
     try {
       const res = await checkInRoom(checkInTargetRoom.id, {
@@ -355,7 +375,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
         guest_phone: sanitizePhoneNumber(checkInForm.guest_phone) || undefined,
         room_phone: checkInForm.room_phone.trim() || undefined,
         identity_number: cleanDigits,
-        pin_code: checkInForm.pin_code.trim() || undefined,
+        pin_code: resolvedPin || undefined,
       });
       onNotify(st("Room {0} checked in. PIN: {1}", res.room_number, res.pin_code));
       setCheckInModalOpen(false);
@@ -983,7 +1003,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                                 </span>
                                 <div>
                                   <div className="text-[11px] font-semibold text-stone-700">
-                                    {st(room.room_type || 'Standard')}
+                                    {displayRoomType(room.room_type)}
                                   </div>
                                   <div className="text-[10px] text-stone-500">
                                     {displayFloor(room.floor)}
@@ -1112,7 +1132,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                     <h3 className="text-sm font-bold text-stone-900">{st("Check in room")} {checkInTargetRoom.room_number}
                     </h3>
                     <p className="text-[11px] text-stone-500">
-                      {st(checkInTargetRoom.room_type || 'Standard')} • {displayFloor(checkInTargetRoom.floor)}
+                      {displayRoomType(checkInTargetRoom.room_type)} • {displayFloor(checkInTargetRoom.floor)}
                     </p>
                   </div>
                 </div>
@@ -1140,9 +1160,11 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">{st("Guest mobile phone")} <span className="text-stone-500 font-normal">{st("(Door access calls)")}</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                  <div className="flex flex-col">
+                    <label className="block text-xs font-bold text-stone-700 leading-snug mb-1">
+                      <span className="block">{st("Guest mobile phone")}</span>
+                      <span className="block text-[11px] text-stone-500 font-normal">{st("Door access calls")}</span>
                     </label>
                     <input
                       type="tel"
@@ -1158,8 +1180,10 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                       className="w-full px-3 py-2 text-xs rounded-lg border border-[#D3BF9C] focus:outline-none focus:border-[#9E8055] focus:ring-1 focus:ring-[#9E8055] bg-white"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-1">{st("Room extension")} <span className="text-stone-500 font-normal">{st("(Internal calls)")}</span>
+                  <div className="flex flex-col">
+                    <label className="block text-xs font-bold text-stone-700 leading-snug mb-1">
+                      <span className="block">{st("Room extension")}</span>
+                      <span className="block text-[11px] text-stone-500 font-normal">{st("Internal calls")}</span>
                     </label>
                     <input
                       type="text"
@@ -1189,7 +1213,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
                       setCheckInForm((prev) => ({
                         ...prev,
                         identity_number: digits,
-                        pin_code: autoPin || prev.pin_code,
+                        pin_code: autoPin,
                       }));
                     }}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-[#D3BF9C] focus:outline-none focus:border-[#9E8055] focus:ring-1 focus:ring-[#9E8055] bg-white"

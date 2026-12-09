@@ -9,6 +9,8 @@ from app.services.ai.constants import (
     MAINTENANCE_REGEX,
     ORDER_OR_SERVICE_EXCLUSION_REGEX,
     STATUS_QUERY_REGEX,
+    is_found_item_text,
+    is_lost_found_text,
 )
 from app.services.ai.scenario_seed_data import GUEST_INFORMATION_SCENARIO_IDS
 from app.services.ai.session_manager import (
@@ -65,7 +67,16 @@ _FAQ_INQUIRY_RE = re.compile(
 )
 _IN_ROOM_REQUEST_RE = re.compile(r'(tại phòng|tai phong|lên phòng|len phong|về phòng|ve phong|cho phòng|cho phong)', re.IGNORECASE)
 _EXPLICIT_NAV_RE = re.compile(
-    r'(ở đâu|o dau|chỗ nào|cho nao|chỉ đường|chi duong|dẫn đường|dan duong|hướng dẫn đường|lối đi|loi di|đường đến|duong den|đường lên|tìm phòng|tim phong|làm sao để đến|đi tới|di toi|đi đến|di den|where is|how do i get|show me the way)',
+    r'(ở đâu|o dau|chỗ nào|cho nao|chỉ đường|chi duong|dẫn đường|dan duong|hướng dẫn đường|lối đi|loi di|'
+    r'đường đến|duong den|đường lên|tìm phòng|tim phong|làm sao để đến|đi tới|di toi|đi đến|di den|'
+    r'tầng mấy|tang may|nằm ở|nam o|bản đồ|ban do|sơ đồ|so do|'
+    r"where is|where's|how (?:do i|to|can i) get|show me the way|way to|directions?|take me to|guide me|which floor|\bmap\b)",
+    re.IGNORECASE,
+)
+_BARE_ROOM_STATEMENT_RE = re.compile(
+    r"^(?:(?:hi|hello|hey|yes|yeah|it'?s|i'?m|i am|my room(?: number)?(?: is)?|room|number|dạ|da|vâng|vang|tôi|toi|mình|minh|em|anh|chị|chi|ở|o|phòng|phong|số|so|của|cua|là|la)\s+)*"
+    r"(?:phòng|phong|room|p\.?)?\s*\d{3,4}"
+    r"(?:\s*(?:ạ|a|nhé|nhe|nha|pin|mã pin|ma pin|\d{4,6}))*[\s.,!?]*$",
     re.IGNORECASE,
 )
 _FLOOR2_QUERY_RE = re.compile(r'\b(tầng 2|tang 2|lầu 2|lau 2|floor 2|level 2|f2)\b', re.IGNORECASE)
@@ -118,11 +129,12 @@ def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
     if is_physical and not _FAQ_INQUIRY_RE.search(normalized) and str(scn.get("action_type") or "none") == "none":
         return True
     # Always route active lost-luggage / lost-item reports to Bellman ticket creation
-    # instead of returning a static informational Fast-Path reply (unless asking about policy).
+    # instead of returning a static informational Fast-Path reply (unless asking about policy or returning a found item).
     if (
         str(scn.get("action_type") or "none") == "none"
-        and _LOST_FOUND_REPORT_RE.search(normalized)
+        and is_lost_found_text(normalized)
         and not _POLICY_FAQ_RE.search(normalized)
+        and not is_found_item_text(normalized)
     ):
         return True
 
@@ -132,6 +144,16 @@ def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
             return True
         if re.match(r"^scn-room-\d+", str(scn.get("id", ""))):
             return True
+
+    # Stating a room number ("Room 302", "I'm in room 302", "phòng 302") without asking for directions
+    # should introduce/remember the room (provide_room_number), not pop open the room wayfinding map.
+    dest_room_check = str((scn.get("action_payload") or {}).get("destination_key") or "")
+    if (
+        (re.match(r"^scn-room-\d+", str(scn.get("id", ""))) or (str(scn.get("action_type")) == "show_map" and dest_room_check.startswith("room_")))
+        and _BARE_ROOM_STATEMENT_RE.match(normalized)
+        and not _EXPLICIT_NAV_RE.search(normalized)
+    ):
+        return True
 
     scn_id = scn.get("id")
     action_type = scn.get("action_type")

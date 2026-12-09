@@ -347,7 +347,11 @@ return (
                       type="button"
                       onClick={() => handleSelectKnowledgeView('service_catalog')}
                       aria-current={knowledgeSubTab === 'service_catalog' || undefined}
-                      className={`w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer ${knowledgeSubTab === 'service_catalog' ? 'bg-[#9E8055] text-white' : 'text-[#EDE7DD]'}`}
+                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                      style={{
+                        background: knowledgeSubTab === 'service_catalog' ? '#252823' : 'transparent',
+                        color: knowledgeSubTab === 'service_catalog' ? '#FFFFFF' : '#8A8173',
+                      }}
                     >
                       {t('adminSubServiceCatalog')}
                     </button>

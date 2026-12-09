@@ -200,6 +200,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         )
 
     # Điều phối hội thoại trực tiếp qua LangGraph Harness
+    # Reset every per-turn transient output field so MemorySaver never leaks a previous turn's menu/PIN/map.
     initial_state = {
         "session_id": sid,
         "prompt": request.prompt,
@@ -213,9 +214,21 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "room_number": current_room,
         "is_room_authenticated": bool(current_room and session_manager.is_room_authenticated(sid, current_room)),
         "chat_history": history,
+        "fast_path_hit": False,
+        "action": None,
+        "items": None,
         "destination_key": None,
         "eye_expression": None,
         "trigger_video_call": False,
+        "trigger_menu": None,
+        "menu_prefill": None,
+        "missing_room_number": False,
+        "require_room_pin": False,
+        "target_room_number": None,
+        "pending_service_action": None,
+        "pending_service_items": None,
+        "status_query_type": None,
+        "advertisement": None,
     }
     graph_config: RunnableConfig = {"configurable": {"thread_id": sid}}
     graph_timeout = settings.CHAT_GRAPH_TIMEOUT_SECONDS
@@ -370,6 +383,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         act == "current_time"
         or act == "query_order_status"
         or act == "show_feedback"
+        or act in ("provide_room_number", "invalid_room")
         or graph_result.get("trigger_menu")
         or act in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
     ):

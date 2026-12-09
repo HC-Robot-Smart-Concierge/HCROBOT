@@ -516,6 +516,47 @@
     "priority": 98
   },
   {
+    "id": "scn-found-item-return",
+    "title": "Trả Đồ Nhặt Được / Báo Đồ Bỏ Quên (Returning Found Items)",
+    "category": "service",
+    "match_keywords": [
+      "nhặt được",
+      "nhat duoc",
+      "lượm được",
+      "luom duoc",
+      "nhặt thấy",
+      "trả đồ nhặt được",
+      "gửi đồ nhặt được",
+      "nộp đồ nhặt được",
+      "ai bỏ quên",
+      "ai để quên",
+      "ai đánh rơi",
+      "found a wallet",
+      "found a phone",
+      "found a bag",
+      "found a suitcase",
+      "found luggage",
+      "found an item",
+      "found something",
+      "found someone's",
+      "return found item",
+      "turn in lost item",
+      "hand in lost item",
+      "someone left"
+    ],
+    "match_type": "keyword",
+    "response_vi": "Dạ Rora cảm ơn tấm lòng của quý khách! Quý khách vui lòng mang món đồ nhặt được tới Quầy Lễ Tân ngay tại sảnh chính (như vị trí trên bản đồ) để nhân viên ghi nhận và sớm trao trả cho chủ nhân ạ!",
+    "response_en": "Thank you so much for your kindness! Please bring the found item to the Front Desk in the main lobby (shown on the map on screen) so our team can safely log it and return it to its owner!",
+    "action_type": "show_map",
+    "action_payload": {
+      "destination_key": "front_desk",
+      "eye_expression": "happy"
+    },
+    "is_fast_path": true,
+    "is_active": true,
+    "priority": 92
+  },
+  {
     "id": "scn-lost-and-found",
     "title": "Thất Lạc Đồ Đạc & Bỏ Quên Đồ (Lost and Found)",
     "category": "service",
@@ -544,7 +585,7 @@
       "missing item"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ nếu quý khách nghi ngờ để quên hoặc làm mất hành lý, đồ cá nhân trong khách sạn, quý khách có thể báo trực tiếp cho Rora bằng giọng nói, chạm mục 'Hành lý' → 'Đồ Thất Lạc' trên màn hình robot, hoặc liên hệ Quầy Lễ tân (bấm phím 0). Bộ phận Bellman & Lost & Found trực 24/7 sẽ tiếp nhận phiếu, kiểm tra tìm kiếm và bàn giao lại tận tay quý khách ạ.",
+    "response_vi": "Dạ nếu quý khách nghi ngờ để quên hoặc làm mất hành lý, đồ cá nhân trong khách sạn, quý khách có thể báo trực tiếp cho Rora bằng giọng nói, chạm mục 'Hành lý' → 'Đồ Thất Lạc' trên màn hình robot, hoặc liên hệ Quầy Lễ tân (bấm phím 0). Bộ phận Hành lý và Đồ thất lạc trực 24/7 sẽ tiếp nhận phiếu, kiểm tra tìm kiếm và bàn giao lại tận tay quý khách ạ.",
     "response_en": "If you have misplaced or lost luggage or personal belongings anywhere in the hotel, you can report it directly to Rora by voice, tap 'Luggage' → 'Lost & Found' on the robot screen, or contact the Front Desk (dial '0'). Our 24/7 Bell Services & Lost & Found team will log your report, search immediately, and return your item promptly.",
     "action_type": "none",
     "action_payload": {
@@ -1863,8 +1904,8 @@
       "khách sạn có những tiện ích gì"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ khách sạn Aurora Grand có đầy đủ tiện ích 5 sao: Dịch vụ ẩm thực gọi món tận phòng 24/7 (Room Service), Hồ bơi vô cực, Phòng Gym và Spa thư giãn tại Tầng 5, cùng Rooftop Coffee & Sky Bar tại Tầng 6. Quý khách cần em hỗ trợ gì thêm không ạ?",
-    "response_en": "Aurora Grand Hotel offers full 5-star amenities: 24/7 In-Room Dining Service, Infinity Pool, Gym & Spa on Level 5, and Rooftop Coffee & Sky Bar on Level 6. How may I assist you further?",
+    "response_vi": "Dạ khách sạn Aurora Grand có đầy đủ tiện ích 5 sao: Dịch vụ ẩm thực gọi món tận phòng 24/7, Hồ bơi vô cực, Thảo Mộc Spa và Phòng Gym 24/7 tại Tầng 5, cùng Rooftop Coffee, Sky Lounge Bar, Phòng VIP Karaoke và Cửa hàng lưu niệm tại Tầng 6. Quý khách cần em hỗ trợ gì thêm không ạ?",
+    "response_en": "Aurora Grand Hotel offers full 5-star amenities: 24/7 In-Room Dining, Infinity Pool, Thao Moc Spa, and 24/7 Gym on Level 5, plus Rooftop Coffee, Sky Lounge Bar, VIP Karaoke Rooms, and the Gift Shop on Level 6. How may I assist you further?",
     "action_type": "none",
     "action_payload": {
       "eye_expression": "sparkle"
@@ -1872,6 +1913,49 @@
     "is_fast_path": true,
     "is_active": true,
     "priority": 90
+  },
+  {
+    "id": "scn-fun-places",
+    "title": "Gợi ý chỗ vui chơi & Giải trí tại khách sạn (Fun Places & On-Site Entertainment)",
+    "category": "faq",
+    "match_keywords": [
+      "any fun place",
+      "fun place",
+      "fun places",
+      "place to play",
+      "places to play",
+      "place for me to play",
+      "where to play",
+      "where can i play",
+      "where can i have fun",
+      "things to do",
+      "what to do for fun",
+      "entertainment here",
+      "chỗ nào vui chơi",
+      "có chỗ nào vui chơi",
+      "chỗ vui chơi",
+      "chỗ đi chơi",
+      "chỗ nào vui",
+      "có chỗ vui",
+      "có gì chơi",
+      "ở đây có gì chơi",
+      "chơi gì ở đây",
+      "giải trí ở đâu",
+      "nơi chơi",
+      "cho nao vui choi",
+      "co cho nao vui choi",
+      "co gi choi"
+    ],
+    "match_type": "keyword",
+    "response_vi": "Dạ ngay trong khách sạn Aurora Grand có Hồ bơi vô cực, Thảo Mộc Spa và Phòng Gym 24/7 tại Tầng 5, cùng Phòng VIP Karaoke, Sky Lounge Bar, Rooftop Coffee và Cửa hàng lưu niệm tại Tầng 6 ạ. Ngoài ra gần khách sạn còn có bãi biển Non Nước và danh thắng Ngũ Hành Sơn để quý khách tham quan thêm nữa ạ!",
+    "response_en": "Right here at Aurora Grand Hotel, you can enjoy the Infinity Pool, Thao Moc Spa, and 24/7 Gym on Level 5, or head up to Level 6 for VIP Karaoke, Sky Lounge Bar, Rooftop Coffee, and our Gift Shop. Nearby, Non Nuoc Beach and Marble Mountains are also wonderful places to explore!",
+    "action_type": "none",
+    "action_payload": {
+      "eye_expression": "sparkle"
+    },
+    "is_fast_path": true,
+    "is_active": true,
+    "priority": 88
   },
   {
     "id": "scn-local-food-seafood",

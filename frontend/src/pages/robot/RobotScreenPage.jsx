@@ -4554,27 +4554,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setBellmanMenuPrefill(null);
           setActiveRoomNumber(authenticatedRoom || null);
         }}
-        onCallConcierge={async () => {
-          setIsBellmanMenuOpen(false);
-          setBellmanMenuPrefill(null);
-          try {
-            const req = await createConciergeRequest({
-              title: 'Yêu cầu gọi hỗ trợ khẩn cấp về Đồ thất lạc từ Robot',
-              room_number: authenticatedRoom || activeRoomNumber || 'Main Lobby Robot',
-              guest_name: 'Khách báo đồ thất lạc',
-              description: 'Khách nhấn nút gọi khẩn cấp Lễ tân / Concierge từ mục Báo đồ thất lạc trên Robot.',
-            });
-            const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
-            setVideoCallSessionId(canonicalCode);
-            setVideoCallTicketCode(req.ticket_code || canonicalCode);
-            setIsVideoCallOpen(true);
-          } catch {
-            const fallbackCode = `CCG-${Date.now()}`;
-            setVideoCallSessionId(fallbackCode);
-            setVideoCallTicketCode(fallbackCode);
-            setIsVideoCallOpen(true);
-          }
-        }}
         onRequestSuccess={(req) => {
           recordConversationActivity('REQUEST_SENT');
           const isAuthRoomReq = req?.room_authenticated !== false;

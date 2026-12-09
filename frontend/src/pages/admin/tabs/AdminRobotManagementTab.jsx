@@ -8,7 +8,7 @@ import {
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import { useSystemSettings } from '../../../context/SystemSettingsContext';
-import { formatSystemDateTime } from '../../../utils/systemTimezone';
+import { formatSystemDateTime, parseUtcDate } from '../../../utils/systemTimezone';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAppDialog } from '../../../context/AppDialogContext';
 import {
@@ -24,7 +24,6 @@ import {
   Play,
   Trash2,
   Edit3,
-  Eye,
   X,
   AlertTriangle,
   Clock,
@@ -34,8 +33,6 @@ import {
 import {
   fetchRobotProfile,
   updateRobotProfile,
-  fetchRobotJobs,
-  fetchRobotJobDetail,
   fetchRobotMaintenance,
   createRobotMaintenance,
   updateRobotMaintenance,
@@ -68,13 +65,11 @@ const MAINTENANCE_TYPE_OPTIONS = [
 ];
 
 const mapSubTabToView = (subTab) => {
-  if (subTab === 'robot_jobs' || subTab === 'history') return 'history';
   if (subTab === 'robot_maintenance' || subTab === 'maintenance') return 'maintenance';
   return 'profile';
 };
 
 const mapViewToSubTab = (view) => {
-  if (view === 'history') return 'robot_jobs';
   if (view === 'maintenance') return 'robot_maintenance';
   return 'robot_profile';
 };
@@ -98,8 +93,8 @@ const formatDateTime = (iso, timeZone) => {
 };
 
 const toDatetimeLocalInput = (iso) => {
-  const dt = iso ? new Date(iso) : new Date(Date.now() + 86400000);
-  if (Number.isNaN(dt.getTime())) return '';
+  const dt = iso ? parseUtcDate(iso) : new Date(Date.now() + 86400000);
+  if (!dt) return '';
   const pad = (n) => String(n).padStart(2, '0');
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
 };
@@ -134,13 +129,6 @@ export const AdminRobotManagementTab = ({
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [piBattery, setPiBattery] = useState(null);
   const [simulatedBattery, setSimulatedBattery] = useState(null);
-
-  // Job History
-  const [jobsData, setJobsData] = useState({ total: 0, completed: 0, running: 0, failed: 0, items: [] });
-  const [jobStatusFilters, setJobStatusFilters] = useState([]);
-  const [jobTriggerFilters, setJobTriggerFilters] = useState([]);
-  const [selectedJob, setSelectedJob] = useState(null);
-  const [isLoadingJobDetail, setIsLoadingJobDetail] = useState(false);
 
   // Maintenance Schedules
   const [maintData, setMaintData] = useState({ total: 0, scheduled: 0, in_progress: 0, completed: 0, overdue: 0, items: [] });
@@ -191,16 +179,6 @@ export const AdminRobotManagementTab = ({
     });
   }, []);
 
-  const loadJobs = useCallback(async () => {
-    const res = await fetchRobotJobs({
-      robotId: 'RC-001',
-      status: jobStatusFilters.length > 0 ? jobStatusFilters : 'ALL',
-      triggerType: jobTriggerFilters.length > 0 ? jobTriggerFilters : 'ALL',
-      limit: 100,
-    });
-    setJobsData(res);
-  }, [jobStatusFilters, jobTriggerFilters]);
-
   const loadMaintenance = useCallback(async () => {
     const res = await fetchRobotMaintenance({
       robotId: 'RC-001',
@@ -213,13 +191,13 @@ export const AdminRobotManagementTab = ({
   const loadAll = useCallback(async () => {
     setIsLoading(true);
     try {
-      await Promise.all([loadProfile(), loadJobs(), loadMaintenance()]);
+      await Promise.all([loadProfile(), loadMaintenance()]);
     } catch (err) {
       showToast(err.message || (isEN ? 'Failed to load RC-001 data.' : 'Không thể tải dữ liệu RC-001.'), true);
     } finally {
       setIsLoading(false);
     }
-  }, [loadProfile, loadJobs, loadMaintenance, isEN]);
+  }, [loadProfile, loadMaintenance, isEN]);
 
   useEffect(() => {
     loadAll();
@@ -305,18 +283,6 @@ export const AdminRobotManagementTab = ({
       );
     } catch (err) {
       showToast(err.message || 'Lỗi gửi lệnh điều khiển', true);
-    }
-  };
-
-  const handleViewJobDetail = async (jobId) => {
-    setIsLoadingJobDetail(true);
-    try {
-      const detail = await fetchRobotJobDetail(jobId);
-      setSelectedJob(detail);
-    } catch (err) {
-      showToast(err.message || 'Không thể tải chi tiết Job', true);
-    } finally {
-      setIsLoadingJobDetail(false);
     }
   };
 
@@ -443,8 +409,8 @@ export const AdminRobotManagementTab = ({
           </h2>
           <p className="text-[11px] truncate mt-0.5" style={{ color: '#4E4A42' }}>
             {isEN
-              ? 'Single-robot profile, live operating status, real job history & maintenance schedule'
-              : 'Quản lý hồ sơ RC-001, trạng thái vận hành, lịch sử Job thực tế và lịch bảo trì định kỳ'}
+              ? 'Robot profile, operating status & maintenance schedule'
+              : 'Quản lý hồ sơ RC-001, trạng thái vận hành và lịch bảo trì định kỳ'}
           </p>
         </div>
 
@@ -457,7 +423,6 @@ export const AdminRobotManagementTab = ({
       <div className="md:hidden px-4 py-2 border-b flex gap-1.5" style={{ borderColor: '#D3BF9C', backgroundColor: '#F2ECE1' }}>
         {[
           { id: 'profile', label: isEN ? 'Profile' : 'Hồ sơ' },
-          { id: 'history', label: isEN ? 'Jobs' : 'Lịch sử Job' },
           { id: 'maintenance', label: isEN ? 'Maintenance' : 'Bảo trì' },
         ].map((tab) => (
           <button
@@ -530,7 +495,7 @@ export const AdminRobotManagementTab = ({
             </div>
             <div className="flex items-baseline gap-1.5 mt-1.5">
               <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
-                {jobsData.total}
+                {profile?.total_jobs ?? 0}
               </span>
             </div>
           </div>
@@ -761,132 +726,7 @@ export const AdminRobotManagementTab = ({
         )}
 
         {/* ============================================================
-            VIEW 2: REAL ROBOT JOB EXECUTION HISTORY
-           ============================================================ */}
-        {activeView === 'history' && (
-          <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#D3BF9C' }}>
-            <div>
-              <h3 className="text-sm font-bold">
-                {isEN ? 'Real Job Execution History (RC-001)' : 'Lịch sử Job Chạy Thực Tế của Robot RC-001'}
-              </h3>
-              <p className="text-[11px]" style={{ color: '#4E4A42' }}>
-                {isEN
-                  ? 'Automatically recorded whenever workflows or missions are dispatched to RC-001.'
-                  : 'Tự động ghi nhận mỗi lần phát lệnh quy trình (Workflow) hoặc nhiệm vụ tới RC-001.'}
-              </p>
-            </div>
-            <FilterBar>
-              <FilterMultiChoices
-                label={isEN ? 'Job status' : 'Trạng thái nhiệm vụ'}
-                allLabel={isEN ? 'All Statuses' : 'Tất cả trạng thái'}
-                values={jobStatusFilters}
-                options={[
-                  { value: 'PENDING', label: isEN ? 'Pending' : 'Đang chờ' },
-                  { value: 'RUNNING', label: isEN ? 'Running' : 'Đang chạy' },
-                  { value: 'COMPLETED', label: isEN ? 'Completed' : 'Hoàn tất' },
-                  { value: 'FAILED', label: isEN ? 'Failed' : 'Thất bại' },
-                  { value: 'CANCELLED', label: isEN ? 'Cancelled' : 'Đã hủy' },
-                ]}
-                onChange={setJobStatusFilters}
-              />
-              <FilterMultiSelect
-                label={isEN ? 'Trigger' : 'Nguồn'}
-                allLabel={isEN ? 'All Triggers' : 'Tất cả nguồn'}
-                selectedLabel={(n) => (isEN ? `${n} Triggers` : `${n} nguồn`)}
-                values={jobTriggerFilters}
-                options={[
-                  { value: 'MANUAL', label: 'MANUAL' },
-                  { value: 'AUTO_DETECT', label: 'AUTO_DETECT' },
-                  { value: 'SCHEDULE', label: 'SCHEDULE' },
-                  { value: 'VOICE', label: 'VOICE' },
-                  { value: 'GUEST_TAP', label: 'GUEST_TAP' },
-                ]}
-                onChange={setJobTriggerFilters}
-              />
-              {(jobStatusFilters.length > 0 || jobTriggerFilters.length > 0) && (
-                <FilterClearButton
-                  onClick={() => {
-                    setJobStatusFilters([]);
-                    setJobTriggerFilters([]);
-                  }}
-                >
-                  {isEN ? 'Clear filters' : 'Xóa bộ lọc'}
-                </FilterClearButton>
-              )}
-            </FilterBar>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="text-[10px] font-bold uppercase border-b" style={{ borderColor: '#E0D0B4', color: '#4E4A42' }}>
-                    <th className="py-2.5 px-2">Job Code</th>
-                    <th className="py-2.5 px-2">{isEN ? 'Workflow / Task' : 'Nhiệm vụ / Kịch bản'}</th>
-                    <th className="py-2.5 px-2">{isEN ? 'Trigger' : 'Nguồn'}</th>
-                    <th className="py-2.5 px-2">{isEN ? 'Steps' : 'Bước'}</th>
-                    <th className="py-2.5 px-2">{isEN ? 'Status' : 'Trạng thái'}</th>
-                    <th className="py-2.5 px-2">{isEN ? 'Started' : 'Thời gian'}</th>
-                    <th className="py-2.5 px-2 text-right">{isEN ? 'Details' : 'Chi tiết'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y" style={{ borderColor: '#E0D0B4' }}>
-                  {jobsData.items.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs" style={{ color: '#4E4A42' }}>
-                        {isEN ? 'No job execution records yet. Dispatch a workflow to record one.' : 'Chưa có bản ghi Job nào. Hãy phát lệnh một kịch bản ở mục Quản lý Quy trình.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    jobsData.items.map((job) => (
-                      <tr key={job.id} className="hover:bg-[#FAF6EB]/60">
-                        <td className="py-2.5 px-2 font-mono font-bold whitespace-nowrap">{job.job_code}</td>
-                        <td className="py-2.5 px-2 font-medium max-w-[260px] truncate">{job.title}</td>
-                        <td className="py-2.5 px-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono border bg-[#FAF6EB]" style={{ borderColor: '#D3BF9C' }}>
-                            {job.trigger_type}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-2 font-mono">
-                          {job.current_step_index}/{job.total_steps}
-                        </td>
-                        <td className="py-2.5 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                              job.status === 'COMPLETED'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : job.status === 'FAILED'
-                                ? 'bg-red-50 text-red-700 border-red-200'
-                                : 'bg-amber-50 text-amber-700 border-amber-200'
-                            }`}
-                          >
-                            {job.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-2 text-[11px] whitespace-nowrap" style={{ color: '#4E4A42' }}>
-                          {formatDateTime(job.started_at || job.created_at)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleViewJobDetail(job.id)}
-                            disabled={isLoadingJobDetail}
-                            className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer hover:bg-[#F2ECE1] inline-flex items-center gap-1"
-                            style={{ borderColor: '#D3BF9C' }}
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>{isEN ? 'View' : 'Xem'}</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================
-            VIEW 3: ROBOT MAINTENANCE SCHEDULES
+            VIEW 2: ROBOT MAINTENANCE SCHEDULES
            ============================================================ */}
         {activeView === 'maintenance' && (
           <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#D3BF9C' }}>
@@ -896,8 +736,8 @@ export const AdminRobotManagementTab = ({
               </h3>
               <p className="text-[11px]" style={{ color: '#4E4A42' }}>
                 {isEN
-                  ? 'Track preventive checks, calibration & repairs; recurring items auto-schedule upon completion.'
-                  : 'Theo dõi lịch kiểm tra LiDAR, hiệu chỉnh pin, cơ khí; tự động lên lịch kỳ tiếp theo khi hoàn tất.'}
+                  ? 'Maintenance receives a request and notification when an item is due. Recurring items keep the scheduled time.'
+                  : 'Bộ phận Kỹ thuật nhận phiếu và thông báo khi đến hạn. Lịch định kỳ lặp lại theo ngày giờ đã đặt.'}
               </p>
             </div>
             <FilterBar>
@@ -1058,53 +898,6 @@ export const AdminRobotManagementTab = ({
         )}
       </div>
 
-      {/* Job Detail Modal */}
-      {selectedJob && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden" style={{ borderColor: '#D3BF9C' }}>
-            <div className="px-5 py-3.5 border-b flex items-center justify-between" style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}>
-              <div>
-                <div className="text-xs font-mono font-bold" style={{ color: '#4E4A42' }}>{selectedJob.job_code}</div>
-                <h4 className="text-sm font-bold">{selectedJob.title}</h4>
-              </div>
-              <button type="button" onClick={() => setSelectedJob(null)} className="p-1.5 rounded-lg hover:bg-black/5 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 overflow-y-auto space-y-4 text-xs">
-              <div>
-                <h5 className="text-[11px] font-bold uppercase mb-2" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Executed Steps' : 'Các bước đã thực thi'} ({selectedJob.job_steps?.length || 0})
-                </h5>
-                <div className="space-y-1.5">
-                  {(selectedJob.job_steps || []).map((st) => (
-                    <div key={st.id} className="px-3 py-2 rounded-lg border flex items-center justify-between" style={{ borderColor: '#E0D0B4' }}>
-                      <span className="font-mono font-bold">#{st.step_index + 1} · {st.step_type}</span>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">{st.status}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <h5 className="text-[11px] font-bold uppercase mb-2" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Execution Events' : 'Nhật ký sự kiện Job'} ({selectedJob.job_events?.length || 0})
-                </h5>
-                <div className="space-y-1.5">
-                  {(selectedJob.job_events || []).map((ev) => (
-                    <div key={ev.id} className="px-3 py-2 rounded-lg border bg-[#FAF6EB]/50" style={{ borderColor: '#E0D0B4' }}>
-                      <div className="flex items-center justify-between text-[10px] font-mono" style={{ color: '#4E4A42' }}>
-                        <span>{ev.event_type} ({ev.severity})</span>
-                        <span>{formatDateTime(ev.created_at)}</span>
-                      </div>
-                      <div className="mt-0.5 font-medium">{ev.message}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Maintenance Create/Edit Modal */}
       {isMaintModalOpen && (

@@ -1,5 +1,6 @@
 import { createGoalPoseMsg, ROS_MSG_TYPES, ROS_TOPICS } from '../../../services/rosbridgeService';
 import { segmentDistance, segmentsIntersect } from './physicalMapZones';
+import { friendlyEncoderFault, friendlyLocalizationReason } from './robotIssueText';
 
 export function amclPoseIsReliable(msg) {
   const pose = msg?.pose?.pose;
@@ -25,8 +26,8 @@ export function localizationFromManager(msg, receivedAt, now = Date.now()) {
   if (!msg || !receivedAt || now - receivedAt > LOCALIZATION_STALE_MS) {
     return { fresh: false, localized: false, label: '', reason: '', tone: 'neutral' };
   }
-  const match = Number.isFinite(msg.score) ? ` · LiDAR khớp ${Math.round(msg.score * 100)}%` : '';
-  const reason = msg.reason || '';
+  const match = Number.isFinite(msg.score) ? ` · khớp bản đồ ${Math.round(msg.score * 100)}%` : '';
+  const reason = friendlyLocalizationReason(msg.reason);
   switch (msg.state) {
     case 'LOCALIZED':
       return { fresh: true, localized: true, label: `Đã định vị${match}`, reason, tone: 'good' };
@@ -199,19 +200,24 @@ export function isRepeatedEndpointRequest(previous, current) {
 
 export function navigationBlockingReason({ connected, runtime, mapId, physical, localized, localizationReason,
   poseAt = 0, costmapAt = 0, health, healthAt = 0, now = Date.now() }) {
-  if (!connected) return 'Chưa kết nối Nav2 trên laptop. Bấm “Bật Nav2 với map này”.';
-  if (runtime.mode !== 'NAVIGATION') return `Nav2 chưa sẵn sàng (${runtime.mode}). Bật Navigation với map đang chọn trước.`;
-  if (runtime.activeMap !== mapId) return 'Map Nav2 chưa khớp map đang chọn. Bật Nav2 với map này.';
-  if (physical && health?.encoder_valid === false) return `Encoder chưa hợp lệ: ${health.encoder_fault || 'đang chờ dữ liệu sạch'}. Kiểm tra encoder trước khi chạy tới endpoint.`;
+  if (!connected) return 'Chế độ tự đi chưa bật. Bấm nút “Bật định vị bản đồ” để bật cho khu vực này.';
+  if (runtime.mode !== 'NAVIGATION') return runtime.mode === 'STARTING'
+    ? 'Chế độ tự đi đang khởi động (khoảng 20-30 giây), vui lòng đợi.'
+    : 'Chế độ tự đi chưa bật cho khu vực này. Bấm nút “Bật định vị bản đồ”.';
+  if (runtime.activeMap !== mapId) return 'Robot đang dùng bản đồ của khu vực khác. Bấm “Bật định vị bản đồ” để chuyển sang khu vực đang chọn.';
+  if (physical && health?.encoder_valid === false) {
+    const fault = friendlyEncoderFault(health.encoder_fault);
+    return `${fault.title}. ${fault.hint}`;
+  }
   if (physical && !localized) {
     return localizationReason
-      || 'Hãy đặt vị trí ban đầu bằng “Chọn trên map” hoặc “Đặt tại Dock”, rồi đợi AMCL xác nhận.';
+      || 'Robot chưa biết mình đang ở đâu. Bấm “Chọn trên map” để đánh dấu vị trí và hướng robot (hoặc “Đặt tại Dock” nếu robot đang ở dock), rồi đợi xác nhận.';
   }
-  if (!poseAt || now - poseAt > 2000) return 'Chưa có vị trí robot mới trong hệ tọa độ map. Kiểm tra AMCL/TF.';
-  if (!costmapAt || now - costmapAt > 3000) return 'Chưa nhận costmap Nav2 mới. Đợi Navigation khởi động xong.';
+  if (!poseAt || now - poseAt > 2000) return 'Đang cập nhật vị trí robot, vui lòng đợi vài giây. Nếu kéo dài, hãy đặt lại vị trí robot trên bản đồ.';
+  if (!costmapAt || now - costmapAt > 3000) return 'Đang tải bản đồ vật cản cho chế độ tự đi, vui lòng đợi vài giây.';
   if (physical && (!healthAt || now - healthAt > 3000 || !health?.pi_ws_connected || !health?.lidar_live
     || !(health.encoder_packets > 0) || !Number.isFinite(health.last_encoder_age_sec) || health.last_encoder_age_sec > 1.5)) {
-    return 'Pi/LiDAR/encoder chưa sẵn sàng. Kiểm tra kết nối xe thật với bridge.';
+    return 'Robot chưa kết nối đủ (mạng, cảm biến quét hoặc cảm biến bánh xe). Kiểm tra robot đã bật và cùng mạng Wi-Fi.';
   }
   return null;
 }
@@ -219,13 +225,13 @@ export function navigationBlockingReason({ connected, runtime, mapId, physical, 
 export function sendNav2Endpoint(client, state, target, config, costmap) {
   const reason = navigationBlockingReason({ ...state, connected: !!client?.isConnected });
   if (reason) throw new Error(reason);
-  if (![target.x, target.y, target.yaw].every(Number.isFinite)) throw new Error('Tọa độ endpoint không hợp lệ.');
+  if (![target.x, target.y, target.yaw].every(Number.isFinite)) throw new Error('Điểm đến không hợp lệ. Hãy chọn lại trên bản đồ.');
   if (target.x < config.originX || target.y < config.originY
     || target.x >= config.originX + config.widthMeters || target.y >= config.originY + config.heightMeters) {
-    throw new Error('Endpoint nằm ngoài bản đồ đang chọn.');
+    throw new Error('Điểm đến nằm ngoài khu vực bản đồ. Hãy chọn điểm bên trong.');
   }
   if (!costmap || String(costmap.header?.frame_id).replace(/^\//, '') !== 'map') {
-    throw new Error('Costmap chưa ở hệ tọa độ map.');
+    throw new Error('Bản đồ vật cản chưa sẵn sàng. Đợi vài giây rồi thử lại.');
   }
   const { width, height, resolution, origin } = costmap.info;
   const yaw = 2 * Math.atan2(origin.orientation?.z || 0, origin.orientation?.w ?? 1);
@@ -235,10 +241,10 @@ export function sendNav2Endpoint(client, state, target, config, costmap) {
   const cy = Math.floor((-Math.sin(yaw) * dx + Math.cos(yaw) * dy) / resolution);
   const value = costmap.data?.[cy * width + cx];
   if (cx < 0 || cy < 0 || cx >= width || cy >= height || !Number.isFinite(value) || value < 0 || value >= 99) {
-    throw new Error('Endpoint nằm trong vật cản, vùng cấm hoặc vùng chưa đi được. Chọn điểm trống khác.');
+    throw new Error('Điểm đến quá sát tường/vật cản hoặc nằm trong vùng cấm. Hãy chọn chỗ trống khác.');
   }
   if (!client.publish(ROS_TOPICS.GOAL_POSE, ROS_MSG_TYPES.POSE_STAMPED,
     createGoalPoseMsg(target.x, target.y, target.yaw))) {
-    throw new Error('Mất kết nối khi gửi endpoint tới Nav2.');
+    throw new Error('Mất kết nối khi gửi lệnh tới robot. Kiểm tra mạng rồi thử lại.');
   }
 }

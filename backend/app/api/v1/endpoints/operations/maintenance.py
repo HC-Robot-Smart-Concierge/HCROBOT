@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.models import Staff, SupportRequest
 from app.models.maintenance import MaintenanceCatalogItem
 from app.services.maintenance_request_service import get_or_create_maintenance_request, maintenance_room_filter, normalize_room, maintenance_queue_order, TERMINAL_STATUSES
+from app.services.robot_maintenance_scheduler import sync_maintenance_ticket_status
 from app.api.v1.endpoints.auth import get_current_user, require_admin
 from .admin_service_catalog import schedule_service_knowledge_sync
 from app.schemas.operations import (
@@ -229,6 +230,11 @@ async def update_maintenance_request_status(
         req.assigned_staff_name = update_in.assigned_to or update_in.assigned_technician
 
     req.updated_at = datetime.utcnow()
+    if update_in.status:
+        await sync_maintenance_ticket_status(
+            sr_repo.db, req, req.updated_at,
+            completed=update_in.status.strip().lower() in COMPLETED_REQUEST_STATUSES,
+        )
     await notify_request_completion(sr_repo.db, req, previous_status)
     await sr_repo.commit()
     await sr_repo.refresh(req)

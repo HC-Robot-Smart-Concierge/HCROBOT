@@ -87,7 +87,7 @@ export const Kiosk2DMapPreview = ({ activeStep, preview = false }) => {
             <Gauge className="w-3.5 h-3.5" />
           </div>
           <div>
-            <span className="text-[9px] text-stone-500 block uppercase font-bold">Vận tốc Nav2:</span>
+            <span className="text-[9px] text-stone-500 block uppercase font-bold">Vận tốc:</span>
             <span className="font-mono font-black text-cyan-800">{speed} m/s</span>
           </div>
         </div>

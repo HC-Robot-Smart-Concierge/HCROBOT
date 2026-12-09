@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.services.robot_maintenance_scheduler import robot_maintenance_loop
     from app.services.workflow_runtime import workflow_runtime
     workflow_worker_started = False
     battery_alert_task = None
@@ -69,7 +70,12 @@ async def lifespan(app: FastAPI):
     logger.info("Health Check:          http://localhost:8000/health")
     logger.info("=" * 60)
 
-    yield
+    robot_maintenance_task = asyncio.create_task(robot_maintenance_loop())
+    try:
+        yield
+    finally:
+        robot_maintenance_task.cancel()
+        await asyncio.gather(robot_maintenance_task, return_exceptions=True)
     if battery_alert_task is not None:
         battery_alert_task.cancel()
     if workflow_worker_started:

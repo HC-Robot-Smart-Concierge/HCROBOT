@@ -37,6 +37,7 @@ import {
   isRepeatedEndpointRequest, laserPointToMap, localizationFromManager, navigationBlockingReason,
   routeLegWallViolation, routePointWallViolation, sendNav2Endpoint, TURN_CLEARANCE_M,
 } from './physicalMapNavigation';
+import { friendlyDriveBlock } from './robotIssueText';
 import {
   endpointPlacementViolation,
   endpointZoneViolation,
@@ -891,7 +892,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       onOpen: () => {
         if (!active) return;
         setIsRosConnected(true);
-        setNavStatus('Đã kết nối Nav2. Bật Navigation với map đã chọn và đặt vị trí ban đầu.');
+        setNavStatus('Đã kết nối robot. Bấm “Bật định vị bản đồ” cho khu vực này rồi đặt vị trí ban đầu của robot.');
       },
       onClose: () => {
         if (!active) return;
@@ -993,8 +994,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               request.confirmed = reliable;
               setLocalizationReady(reliable);
               setNavStatus(reliable
-                ? 'AMCL có độ bất định thấp. Kiểm tra laser khớp tường trước khi chọn endpoint.'
-                : 'AMCL chưa ổn định. Kiểm tra vị trí/hướng ban đầu và LiDAR khớp tường trước khi đi.');
+                ? 'Robot đã xác định được vị trí. Kiểm tra các chấm quét nằm khớp tường trước khi chọn điểm đến.'
+                : 'Robot chưa chắc chắn vị trí. Kiểm tra lại vị trí/hướng đã đặt và các chấm quét có khớp tường không.');
             }
           }
           // AMCL reports the pose at a scan's timestamp. Do not alternate it with
@@ -1014,14 +1015,15 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         // khi het ket (luc Nav2 dang Wait/lui khong ra lenh) de nguoi dung kip doc.
         const sensorFault = navigationRef.current.health.encoder_fault;
         const block = sensorFault ? {
-          code: 'ENCODER_INVALID', message: `Encoder lỗi: ${sensorFault}. Không dùng dữ liệu này để tính vị trí.`,
-          hint: 'Kiểm tra encoder và dây A/B, sau đó định vị lại trước khi chạy tới endpoint.',
+          code: 'ENCODER_INVALID', fault: sensorFault,
+          message: `Encoder lỗi: ${sensorFault}. Không dùng dữ liệu này để tính vị trí.`,
         } : navigationRef.current.health.drive_block;
         const now = Date.now();
         setDriveBlock((prev) => {
           if (block) {
             if (!prev || prev.code !== block.code || prev.message !== block.message) {
-              setNavStatus(`⛔ Xe kẹt: ${block.message} ${block.hint}`);
+              const friendly = friendlyDriveBlock(block);
+              setNavStatus(`⛔ Robot đang dừng: ${friendly.title}. ${friendly.hint}`);
             }
             return { ...block, at: now };
           }
@@ -1114,9 +1116,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       setSelectedGoal(null);
       setNavigatingEndpointId(null);
       setNavPath([]);
-      if (result === 'SUCCEEDED') setNavStatus('Nav2: đã tới đích');
-      else if (result === 'CANCELED') setNavStatus('Nav2: đã huỷ đường đi');
-      else setNavStatus('Nav2: không tới được đích (ABORTED). Kiểm tra vị trí ban đầu, vùng cấm, hoặc log Nav2.');
+      if (result === 'SUCCEEDED') setNavStatus('Robot đã tới nơi.');
+      else if (result === 'CANCELED') setNavStatus('Đã huỷ chuyến đi.');
+      else setNavStatus('Robot không tìm được đường tới điểm đến. Kiểm tra vị trí robot trên bản đồ có đúng không, hoặc điểm đến có bị chặn/nằm trong vùng cấm.');
     });
 
     // Costmap toan cuc cua Nav2 (tuong + vung noi + vung cam) ve chong len map.
@@ -1178,7 +1180,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     if (isStartingNav2) return;
     if (
       ['MAPPING', 'EXPLORING'].includes(nav2Runtime.mode) &&
-      !(await askDialog('Đang quét map. Bật Navigation sẽ dừng phiên quét (map chưa lưu sẽ mất). Tiếp tục?', { tone: 'warning' }))
+      !(await askDialog('Đang quét map. Bật chế độ tự đi sẽ dừng phiên quét (map chưa lưu sẽ mất). Tiếp tục?', { tone: 'warning' }))
     ) {
       return;
     }
@@ -1188,15 +1190,15 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setLocalizationReady(false);
     navigationRef.current.poseAt = 0;
     navigationRef.current.costmapAt = 0;
-    setNavStatus(`Đang bật Nav2 với map "${mapConfig.mapId}" (map_server + AMCL + Nav2, ~20-30 giây)...`);
+    setNavStatus(`Đang bật chế độ tự đi cho khu vực "${mapConfig.mapId}" (khoảng 20-30 giây)...`);
     try {
       await startRos2Navigation(mapConfig.mapId, connectionMode === 'pi5' ? pi5Ip : null);
       setNav2Runtime({ mode: 'STARTING', activeMap: mapConfig.mapId });
       setNavStatus(
-        `Đang khởi động Nav2 cho "${mapConfig.mapId}". Khi báo NAVIGATION: đặt vị trí ban đầu (Chọn trên map), kiểm tra chấm LiDAR nằm đè lên tường, rồi bấm Tới.`
+        `Đang khởi động chế độ tự đi cho "${mapConfig.mapId}". Khi sẵn sàng: bấm “Chọn trên map” để đặt vị trí robot, kiểm tra các chấm quét nằm đè lên tường, rồi bấm Tới.`
       );
     } catch (err) {
-      setNavStatus(`Không bật được Nav2: ${err.message}`);
+      setNavStatus(`Không bật được chế độ tự đi: ${err.message}`);
     } finally {
       setIsStartingNav2(false);
     }
@@ -1280,7 +1282,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const y = Number(ep.y);
     const yaw = Number(ep.yaw ?? 0);
     if (ep.x == null || ep.y == null || ![x, y, yaw].every(Number.isFinite)) {
-      setNavStatus(`Tọa độ của endpoint “${ep.name}” không hợp lệ.`);
+      setNavStatus(`Điểm đến “${ep.name}” có toạ độ không hợp lệ. Hãy đặt lại điểm này.`);
       return;
     }
     if (!(await handleSendGoal(x, y, yaw, request))) return;
@@ -1600,13 +1602,13 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return updateRos2KeepoutMask(mapConfig.mapId)
       .then((res) =>
         setNavStatus(
-          `${prefix} • Nav2: ${res?.keepout_zones ?? 0} vùng cấm, ${res?.speed_zones ?? 0} vùng giới hạn tốc độ ${res?.reloaded ? 'đã nạp lại ngay' : 'sẽ áp dụng khi bật Navigation'
+          `${prefix} • ${res?.keepout_zones ?? 0} vùng cấm, ${res?.speed_zones ?? 0} vùng giới hạn tốc độ ${res?.reloaded ? 'đã áp dụng ngay' : 'sẽ áp dụng khi bật chế độ tự đi'
           }`
         )
       )
       .catch((err) => {
         console.warn('[AdminPhysicalMapTab] Cập nhật mask vùng lỗi:', err.message);
-        setNavStatus(`${prefix} • Chưa cập nhật được vùng cho Nav2: ${err.message}`);
+        setNavStatus(`${prefix} • Chưa áp dụng được vùng cấm/giới hạn cho robot: ${err.message}`);
       });
   };
 
@@ -3003,9 +3005,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setNavStatus(`Đang đặt vị trí ban đầu (${px.toFixed(2)}, ${py.toFixed(2)})...`);
 
     try {
-      if (!rosClientRef.current?.isConnected) throw new Error('Chưa kết nối Nav2. Bật Nav2 với map này trước.');
+      if (!rosClientRef.current?.isConnected) throw new Error('Chế độ tự đi chưa bật. Bấm “Bật định vị bản đồ” cho khu vực này trước.');
       if (nav2Runtime.mode !== 'NAVIGATION' || nav2Runtime.activeMap !== mapConfig.mapId) {
-        throw new Error('Bật Navigation với đúng map đang chọn trước khi đặt vị trí.');
+        throw new Error('Bấm “Bật định vị bản đồ” cho đúng khu vực đang chọn trước khi đặt vị trí.');
       }
       rosClientRef.current.publish('/robot/nav_cancel', 'std_msgs/Empty', {});
       localizationRef.current = { mapId: mapConfig.mapId, requestedAt: Date.now(), confirmed: false };
@@ -3016,8 +3018,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         ROS_MSG_TYPES.POSE_WITH_COVARIANCE,
         createInitialPoseMsg(px, py, pyawRad)
       );
-      if (!sent) throw new Error('Không gửi được vị trí tới AMCL.');
-      setNavStatus(`Đã gửi vị trí (${px.toFixed(2)}, ${py.toFixed(2)}); chờ AMCL khớp LiDAR với map.`);
+      if (!sent) throw new Error('Không gửi được vị trí tới robot. Kiểm tra kết nối rồi thử lại.');
+      setNavStatus(`Đã đặt vị trí (${px.toFixed(2)}, ${py.toFixed(2)}); đang chờ robot so khớp với bản đồ...`);
       setIsNavigating(false);
       setNavPath([]);
       setSelectedGoal(null);
@@ -3059,7 +3061,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const getNavState = () => {
       const current = goalContextRef.current;
       if (current.mapConfig.mapId !== mapConfig.mapId || current.connectionMode !== connectionMode) {
-        throw new Error('Bản đồ hoặc kết nối đã thay đổi. Hãy chọn lại endpoint.');
+        throw new Error('Bản đồ hoặc kết nối đã thay đổi. Hãy chọn lại điểm đến.');
       }
       if (current.endpointNavigationLock) throw new Error(current.endpointNavigationLock);
       // KEEP_OUT: Nav2 da coi la vat can (mask), nhung bao ro ten vung. NO_STOP: chi duoc di
@@ -3092,7 +3094,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           { tone: 'warning', title: 'Điểm đến sát vật cản', actionLabel: 'Vẫn đi tới' },
         );
         if (!go) {
-          throw new Error(`Đã huỷ: endpoint quá sát vật cản (${cm} cm). Dời endpoint ra cách tường ≥ 25 cm (vòng tròn vàng trên map).`);
+          throw new Error(`Đã huỷ: điểm đến quá sát vật cản (${cm} cm). Dời điểm đến ra cách tường ít nhất 25 cm (vòng tròn vàng trên bản đồ).`);
         }
       }
       const current = await fetchCurrentWorkflows();
@@ -3104,7 +3106,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       setSelectedGoal({ x: gx, y: gy });
       setIsNavigating(true);
       setNavPath([]);
-      setNavStatus(`Nav2 đang lập đường tránh vật cản tới (${gx.toFixed(2)}, ${gy.toFixed(2)})...`);
+      setNavStatus(`Robot đang tìm đường tránh vật cản tới (${gx.toFixed(2)}, ${gy.toFixed(2)})...`);
       return true;
     } catch (err) {
       if (endpointRequestRef.current !== request) return false;
@@ -3126,7 +3128,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       return;
     }
     if (nav2Runtime.mode === 'EXPLORING') {
-      setNavStatus('Mất kết nối ROS: chưa thể nhường quyền lái tay. Kết nối lại hoặc dừng tự quét.');
+      setNavStatus('Mất kết nối với robot: chưa thể chuyển sang lái tay. Kết nối lại hoặc dừng tự quét.');
       return;
     }
     if (connectionMode === 'pi5') {
@@ -3273,7 +3275,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     { key: 'rays', label: 'Tia quét LiDAR', active: showLaserRays, onClick: () => setShowLaserRays((value) => !value) },
     { key: 'zones', label: `Hiển thị vùng (${zones.length})`, active: showZones, onClick: () => setShowZones((value) => !value) },
     { key: 'endpoints', label: `Hiển thị điểm mốc (${endpoints.length})`, active: showEndpoints, onClick: () => setShowEndpoints((value) => !value) },
-    { key: 'costmap', label: `Costmap Nav2${costmapVersion === 0 ? ' (chưa có)' : ''}`, active: showCostmap, onClick: () => setShowCostmap((value) => !value) },
+    { key: 'costmap', label: `Vùng vật cản${costmapVersion === 0 ? ' (chưa có)' : ''}`, active: showCostmap, onClick: () => setShowCostmap((value) => !value) },
     { key: 'heading', label: 'Đảo đầu hiển thị 180°', active: invertHeading, onClick: () => setInvertHeading((value) => !value) },
   ];
   const renderZoneShapePicker = ({ keepDrawing = false } = {}) => (
@@ -3478,13 +3480,19 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             >
               <AlertTriangle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
               <div className="flex-1 leading-relaxed">
-                <div className="font-bold text-red-200">
-                  Xe kẹt {driveBlock.stuck_sec}s: {driveBlock.message}
-                </div>
-                <div className="text-red-100/90">{driveBlock.hint}</div>
-                {driveBlock.detail && (
-                  <div className="text-[10px] text-red-300/70 font-mono mt-0.5">Pi: {driveBlock.detail}</div>
-                )}
+                {(() => {
+                  const friendly = friendlyDriveBlock(driveBlock);
+                  return (
+                    <>
+                      <div className="font-bold text-red-200">
+                        Robot đang dừng{driveBlock.stuck_sec ? ` (${driveBlock.stuck_sec} giây)` : ''}: {friendly.title}
+                      </div>
+                      {friendly.detail && <div className="text-red-100">{friendly.detail}</div>}
+                      <div className="text-red-100/90">{friendly.hint}</div>
+                      <div className="text-[10px] text-red-200/80 font-mono mt-0.5">Chi tiết kỹ thuật: {friendly.tech}</div>
+                    </>
+                  );
+                })()}
               </div>
               <button
                 type="button"
@@ -3806,7 +3814,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                         : (vi ? 'Đang dẫn khách' : 'Guiding a guest')}
                     {activeEscort.map_id !== mapConfig.mapId && ` · ${activeEscort.map_id}`}
                     {activeEscort.map_id === mapConfig.mapId && activeEscort.status !== 'CANCELLING'
-                      && !escortOnMap?.path?.length && (vi ? ' · Đang chờ đường đi từ Nav2' : ' · Waiting for the Nav2 path')}
+                      && !escortOnMap?.path?.length && (vi ? ' · Đang tìm đường đi' : ' · Waiting for the Nav2 path')}
                   </p>
                 )}
               </div>
@@ -4089,14 +4097,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] font-semibold text-[#252823] pt-1 border-t border-[#D3BF9C]">
-                      <span>Nav2</span>
+                      <span>Chế độ tự đi</span>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-mono border ${nav2Runtime.mode === 'NAVIGATION'
                           ? 'bg-[#E7F3EC] text-[#286342] border-[#C5DEC9]'
                           : 'bg-white text-[#4E4A42] border-[#D3BF9C]'
                           }`}
                       >
-                        {nav2Runtime.mode}
+                        {({ NAVIGATION: 'Đang bật', STARTING: 'Đang khởi động', MAPPING: 'Đang quét map', EXPLORING: 'Đang tự quét', OFFLINE: 'Đang tắt', IDLE: 'Đang tắt', STOPPED: 'Đang tắt' })[nav2Runtime.mode] || nav2Runtime.mode}
                         {nav2Runtime.activeMap ? ` • ${nav2Runtime.activeMap}` : ''}
                       </span>
                     </div>
@@ -4106,12 +4114,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       onClick={handleStartNav2}
                       disabled={isStartingNav2}
                       className="w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border bg-[#9E8055] text-[#FAF6EB] border-[#9E8055] hover:bg-[#3A3D36] disabled:opacity-60"
-                      title="Nạp map đang chọn vào map_server, bật AMCL + Nav2"
+                      title="Nạp bản đồ khu vực đang chọn để robot tự định vị và tự đi"
                     >
                       {isStartingNav2 && <RefreshCw className="w-3 h-3 animate-spin" />}
                       {nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId
-                        ? 'Khởi động lại Nav2'
-                        : `Bật Nav2 (${mapConfig.mapId})`}
+                        ? 'Khởi động lại định vị bản đồ'
+                        : `Bật định vị bản đồ (${mapConfig.mapId})`}
                     </button>
 
                     <p role="status" aria-live="polite" className="text-[11px] leading-snug text-[#252823] bg-white border border-[#D3BF9C] rounded-lg px-2.5 py-1.5 break-words">
@@ -4168,7 +4176,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                         {managerLoc.fresh
                           ? managerLoc.label
                           : localizationReady
-                            ? 'AMCL đã định vị'
+                            ? 'Đã định vị'
                             : 'Chưa xác nhận vị trí'}
                       </span>
                       <button

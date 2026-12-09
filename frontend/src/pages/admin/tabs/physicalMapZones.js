@@ -243,7 +243,7 @@ export function speedZoneStatus(pose, zones, health) {
     const depth = isPolygonZone(zone) ? polygonEdgeDistance(pose, zone.vertices)
       : Math.min(Number(zone.width) / 2 - Math.abs(p.x), Number(zone.height) / 2 - Math.abs(p.y));
     if (depth >= SPEED_ZONE_EDGE_M) {
-      warning = `Xe đang ở vùng${name} nhưng chưa nhận giới hạn tốc độ: bấm Lưu vùng, hoặc bật lại Nav2 với đúng map này.`;
+      warning = `Xe đang ở vùng${name} nhưng chưa nhận giới hạn tốc độ: bấm Lưu vùng, hoặc bật lại chế độ tự đi cho khu vực này.`;
     }
   }
   return { active: false, limitMps: null, zone, label: '', warning };

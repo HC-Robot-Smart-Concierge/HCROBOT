@@ -32,6 +32,6 @@ export function PhysicalMapWorkflowRunControls({ workflow, issue, needsSave, bus
     <button type="button" disabled={busy || needsSave || Boolean(issue) || !enabled} onClick={onStart} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 font-bold text-white disabled:opacity-40">{vi ? 'Bắt đầu workflow' : 'Start workflow'}</button>
     <p className="text-[11px] text-slate-400">{screenOnly
       ? (vi ? 'Chạy trực tiếp trên màn hình robot (không yêu cầu xe di chuyển).' : 'Runs directly on the robot screen (no vehicle movement required).')
-      : (vi ? 'Chạy toàn bộ workflow theo thứ tự các bước. Robot chỉ chạy khi Navigation đúng map, định vị và encoder hợp lệ.' : 'Runs the workflow steps in order. The physical robot runs only when Navigation, localization, and encoders are ready.')}</p>
+      : (vi ? 'Chạy toàn bộ workflow theo thứ tự các bước. Robot chỉ chạy khi chế độ tự đi đã bật đúng khu vực, robot đã định vị và cảm biến bánh xe ổn định.' : 'Runs the workflow steps in order. The physical robot runs only when Navigation, localization, and encoders are ready.')}</p>
   </section>;
 }

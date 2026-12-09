@@ -308,16 +308,6 @@ return (
                       {t('adminSubRobotProfile')}
                     </button>
                     <button
-                      onClick={() => setManageRobotSubTab('robot_jobs')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: ['robot_jobs', 'history'].includes(manageRobotSubTab) ? '#252823' : 'transparent',
-                        color: ['robot_jobs', 'history'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubRobotJobs')}
-                    </button>
-                    <button
                       onClick={() => setManageRobotSubTab('robot_maintenance')}
                       className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
                       style={{

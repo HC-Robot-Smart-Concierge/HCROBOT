@@ -250,7 +250,7 @@ export function WorkflowScheduleSettings({ workflow, onChange, scheduleCoverage,
   return (
     <div className="space-y-4">
       {execution_mode === 'SCREEN' && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{vi
-        ? 'Workflow chế độ Màn hình sẽ tự chạy đúng lịch khi màn hình Robot đang mở và rảnh. Xe thật tự chạy khi đến lịch và Navigation sẵn sàng.'
+        ? 'Workflow chế độ Màn hình sẽ tự chạy đúng lịch khi màn hình Robot đang mở và rảnh. Xe thật tự chạy khi đến lịch và chế độ tự đi sẵn sàng.'
         : 'Screen-mode workflows run automatically on schedule when the Robot screen is open and idle. Physical robot runs start on schedule when Navigation is ready.'}</p>}
       <div className="flex items-center justify-between gap-2">
         <h5 className="font-bold text-xs text-stone-700">{vi ? 'Lịch lặp theo tuần' : 'Weekly schedule'}</h5>

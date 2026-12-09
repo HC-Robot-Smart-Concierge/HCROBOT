@@ -373,7 +373,7 @@ async def update_robot_maintenance(
     payload: RobotMaintenanceScheduleUpdate,
     repo: RobotRepository = Depends(get_robot_repository),
 ):
-    item = await repo.get_maintenance_by_id(schedule_id)
+    item = await repo.get_maintenance_by_id(schedule_id, for_update=True)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy lịch bảo trì '{schedule_id}'")
 
@@ -397,7 +397,7 @@ async def delete_robot_maintenance(
     schedule_id: str,
     repo: RobotRepository = Depends(get_robot_repository),
 ):
-    item = await repo.get_maintenance_by_id(schedule_id)
+    item = await repo.get_maintenance_by_id(schedule_id, for_update=True)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy lịch bảo trì '{schedule_id}'")
 

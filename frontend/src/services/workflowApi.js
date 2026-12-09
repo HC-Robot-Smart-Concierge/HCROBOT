@@ -574,7 +574,7 @@ export async function startRos2Navigation(mapName, piIp = null) {
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ name: mapName, ...(piIp ? { pi_ip: piIp } : {}) }),
   });
-  return parseRos2RuntimeResponse(res, 'Không khởi động được Navigation');
+  return parseRos2RuntimeResponse(res, 'Không bật được chế độ tự đi');
 }
 
 // Ghi lai mask vung cam (KEEP_OUT) cua map tu CSDL; Nav2 dang chay thi nap lai ngay.
@@ -583,6 +583,6 @@ export async function updateRos2KeepoutMask(mapName) {
     method: 'POST',
     headers: getAuthHeaders(),
   });
-  return parseRos2RuntimeResponse(res, 'Không cập nhật được vùng cấm cho Nav2');
+  return parseRos2RuntimeResponse(res, 'Không áp dụng được vùng cấm cho robot');
 }
 

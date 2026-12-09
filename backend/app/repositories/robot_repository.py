@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -226,16 +226,13 @@ class RobotRepository(BaseRepository[Robot]):
 
     async def refresh_overdue_maintenance(self, robot_id: str = DEFAULT_ROBOT_ID) -> None:
         now = _utc_now_naive()
-        stmt = select(RobotMaintenanceSchedule).where(
+        stmt = update(RobotMaintenanceSchedule).where(
             RobotMaintenanceSchedule.robot_id == robot_id,
             RobotMaintenanceSchedule.status == "Scheduled",
             RobotMaintenanceSchedule.scheduled_date < now,
-        )
-        overdue_items = (await self.db.execute(stmt)).scalars().all()
-        if overdue_items:
-            for item in overdue_items:
-                item.status = "Overdue"
-                item.updated_at = now
+        ).values(status="Overdue", updated_at=now)
+        result = await self.db.execute(stmt)
+        if result.rowcount:
             await self.db.commit()
 
     async def list_maintenance_schedules(
@@ -280,8 +277,34 @@ class RobotRepository(BaseRepository[Robot]):
         }
         return items, stats
 
-    async def get_maintenance_by_id(self, schedule_id: str) -> Optional[RobotMaintenanceSchedule]:
-        return await self.db.get(RobotMaintenanceSchedule, schedule_id)
+    async def get_maintenance_by_id(
+        self, schedule_id: str, *, for_update: bool = False,
+    ) -> Optional[RobotMaintenanceSchedule]:
+        return await self.db.get(RobotMaintenanceSchedule, schedule_id, with_for_update=for_update)
+
+    async def add_next_maintenance_schedule(self, item: RobotMaintenanceSchedule, now: datetime) -> None:
+        if not item.interval_days or item.interval_days <= 0:
+            return
+
+        next_id = f"RMS-{uuid.uuid5(uuid.NAMESPACE_URL, 'robot-maintenance:' + item.id).hex.upper()}"
+        if await self.db.get(RobotMaintenanceSchedule, next_id):
+            return
+
+        interval = timedelta(days=item.interval_days)
+        cycles = max(1, (now - item.scheduled_date) // interval + 1)
+        self.db.add(RobotMaintenanceSchedule(
+            id=next_id,
+            robot_id=item.robot_id,
+            title=item.title,
+            maintenance_type=item.maintenance_type,
+            component=item.component,
+            priority=item.priority,
+            status="Scheduled",
+            scheduled_date=item.scheduled_date + cycles * interval,
+            interval_days=item.interval_days,
+            assigned_technician=item.assigned_technician,
+            notes=item.notes,
+        ))
 
     async def create_maintenance_schedule(
         self,
@@ -346,22 +369,8 @@ class RobotRepository(BaseRepository[Robot]):
         if item.status == "Completed" and prev_status != "Completed":
             if not item.completed_date:
                 item.completed_date = now
-            # Tự động lên lịch kỳ bảo trì tiếp theo nếu có chu kỳ định kỳ
-            if auto_schedule_next and item.interval_days and item.interval_days > 0:
-                next_due = now + timedelta(days=item.interval_days)
-                next_item = RobotMaintenanceSchedule(
-                    robot_id=item.robot_id,
-                    title=item.title,
-                    maintenance_type=item.maintenance_type,
-                    component=item.component,
-                    priority=item.priority,
-                    status="Scheduled",
-                    scheduled_date=next_due,
-                    interval_days=item.interval_days,
-                    assigned_technician=item.assigned_technician,
-                    notes=item.notes,
-                )
-                self.db.add(next_item)
+            if auto_schedule_next:
+                await self.add_next_maintenance_schedule(item, now)
         elif item.status == "Scheduled" and item.scheduled_date < now:
             item.status = "Overdue"
 

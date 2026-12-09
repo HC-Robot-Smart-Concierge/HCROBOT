@@ -160,6 +160,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
+        session_manager.clear_pending_intent(session_id)
         if lang_code == "en-US":
             mnt_reply = f"Certainly! I have opened our Maintenance & Repair menu on screen{f' for Room {current_room}' if current_room else ''}. Please select the issue you are experiencing or track your repair progress!"
         else:
@@ -369,6 +370,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
     # Trường hợp 4: Yêu cầu dịch vụ liên quan phòng nhưng CHƯA CÓ SỐ PHÒNG -> Bắt buộc hỏi khách số phòng!
     if not current_room:
         if action == "maintenance":
+            session_manager.clear_pending_intent(session_id)
             if is_en:
                 mnt_ask_reply = "I have opened the Maintenance & Repair menu on screen for you. Please select the issue you are experiencing and enter your room number!"
             else:

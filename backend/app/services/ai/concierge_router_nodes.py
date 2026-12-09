@@ -14,6 +14,7 @@ from app.services.ai.constants import (
     contains_keyword,
     get_room_pin_prompt,
     is_found_item_text,
+    is_lost_found_text,
 )
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.prompt_guard import screen_guest_turn
@@ -503,25 +504,20 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         any(re.search(rf'\b{re.escape(k)}\b', prompt_lower_fp) for k in kws)
         for act, kws in SERVICE_KEYWORDS.items()
         if act not in ["chitchat", "faq"]
-    )
+    ) or is_lost_found_text(prompt) or is_fault_report(prompt)
     pending_fp = pending_intent_for_turn(session_id, prompt)
 
     is_actionable_call = bool(re.search(
         r'(cho (tôi|mình|em)|xin|lấy|mang|đem|gửi|thêm|mượn|cần|muốn|đặt|yêu cầu|order|bring|send|give me|need)\b',
         prompt_lower_fp,
         re.IGNORECASE
-    )) or any(k in prompt_lower_fp for k in [
+    )) or is_lost_found_text(prompt) or is_fault_report(prompt) or any(k in prompt_lower_fp for k in [
         'đặt dịch vụ', 'dat dich vu', 'dịch vụ lên phòng', 'dich vu len phong', 'thêm dịch vụ', 'them dich vu',
         'dịch vụ phòng', 'dich vu phong', 'hỗ trợ hành lý', 'ho tro hanh ly', 'mang hành lý', 'gửi hành lý',
         'menu hành lý', 'menu hanh ly', 'menu bellman', 'danh mục hành lý', 'dịch vụ hành lý',
         'xách đồ', 'chuyển phòng', 'báo mất', 'bao mat', 'đồ thất lạc', 'do that lac', 'thất lạc', 'that lac',
-        'bị mất', 'bi mat', 'mất đồ', 'mat do', 'mất vali', 'mat vali', 'mất hành lý', 'mat hanh ly',
-        'mất hành lí', 'mat hanh li', 'quên vali', 'quen vali', 'quên hành lý', 'quen hanh ly',
-        'mất ví', 'mat vi', 'mất túi', 'mat tui', 'mất điện thoại', 'lost suitcase', 'lost luggage',
-        'missing luggage', 'lost bag', 'missing bag', 'lost item', 'missing item', 'lost and found',
-        'quên đồ', 'quen do', 'để quên', 'de quen', 'bỏ quên', 'bo quen', 'rơi đồ', 'roi do', 'làm rơi',
         'giặt ủi', 'giat ui', 'giặt là', 'giat la', 'giặt sấy', 'giat say', 'ủi đồ', 'laundry',
-        'lost item', 'lost and found', 'luggage assistance'
+        'luggage assistance'
     ])
 
     query_status_kws_fp = SERVICE_KEYWORDS.get("query_order_status", [])
@@ -873,10 +869,12 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
             if contains_keyword(prompt_lower, kws):
                 action = act
                 break
-        # Device + symptom ("tivi không lên hình", "điều hòa chảy nước") is a repair even when
-        # food/amenity words such as "nước" also match.
+        # Device + symptom ("tivi không lên hình", "điều hòa chảy nước", "my room has lost the wifi") is a repair
+        # even when food/amenity words such as "nước" also match.
         if action in (None, "room_service", "housekeeping") and is_fault_report(clean_prompt):
             action = "maintenance"
+        elif action is None and is_lost_found_text(clean_prompt):
+            action = "bellman"
     # "menu hành lý" / "menu đồ ăn" / "menu kỹ thuật" contain the FAQ word "menu" but explicitly ask to open a service menu.
     if not action and any(k in prompt_lower for k in BELLMAN_MENU_TRIGGER_KEYWORDS):
         action = "bellman"

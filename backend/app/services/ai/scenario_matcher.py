@@ -10,6 +10,7 @@ from app.services.ai.constants import (
     ORDER_OR_SERVICE_EXCLUSION_REGEX,
     STATUS_QUERY_REGEX,
     is_found_item_text,
+    is_lost_found_text,
 )
 from app.services.ai.scenario_seed_data import GUEST_INFORMATION_SCENARIO_IDS
 from app.services.ai.session_manager import (
@@ -122,7 +123,7 @@ def _should_bypass_scenario(scn: Dict[str, Any], normalized: str) -> bool:
     # instead of returning a static informational Fast-Path reply (unless asking about policy or returning a found item).
     if (
         str(scn.get("action_type") or "none") == "none"
-        and _LOST_FOUND_REPORT_RE.search(normalized)
+        and is_lost_found_text(normalized)
         and not _POLICY_FAQ_RE.search(normalized)
         and not is_found_item_text(normalized)
     ):

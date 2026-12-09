@@ -27,9 +27,9 @@ DEVICE_PATTERNS = {
     "hot_water": r"\b(?:hot water|nuoc nong|water heater|binh nong lanh)\b",
     "lighting": r"\b(?:lighting|light bulb|bong den|den phong|den ngu)\b",
     "power_outlet": r"\b(?:outlet|socket|o cam)\b",
-    "room_power": r"\b(?:power outage|circuit breaker|mat dien|aptomat)\b",
+    "room_power": r"\b(?:power(?: outage)?|electricity|circuit breaker|mat dien|aptomat)\b",
     "door_lock": r"\b(?:door lock|keycard|khoa cua|khoa the)\b",
-    "wifi": r"\b(?:wi fi|wifi|internet|access point)\b",
+    "wifi": r"\b(?:wi fi|wifi|internet|access point|mang)\b",
     "tv": r"\b(?:tv|tivi|television)\b",
     "minibar": r"\b(?:minibar|mini bar|mini fridge|tu lanh)\b",
     "safe": r"\b(?:safe|ket sat)\b",
@@ -51,8 +51,9 @@ SYMPTOM_PATTERN = re.compile(
     r"không (?:mát|lạnh|nóng|chạy|hoạt động|bật được|tắt được|lên|sáng|vào|kết nối|có điện|có sóng|có hình|có tiếng|xả được|thoát nước|mở được|khóa được)|"
     r"khong (?:mat|lanh|nong|chay|hoat dong|bat duoc|tat duoc|len|sang|vao|ket noi|co dien|co song|co hinh|co tieng|xa duoc|thoat nuoc|mo duoc|khoa duoc)|"
     r"kêu to|keu to|kêu ồn|keu on|ồn quá|tiếng ồn|tieng on|bốc mùi|boc mui|có mùi|co mui|"
-    r"chập chờn|chap chon|chập điện|chap dien|mất điện|mat dien|cúp điện|cup dien|tự tắt|tu tat|tắc|nghẹt|nghet|"
-    r"leak(?:s|ing)?|drip(?:s|ping)?|broken|noisy|clogged|blocked|no (?:power|signal|hot water)|"
+    r"chập chờn|chap chon|chập điện|chap dien|mất điện|mat dien|cúp điện|cup dien|mất wifi|mat wifi|mất mạng|mat mang|mất nước|mat nuoc|tự tắt|tu tat|tắc|nghẹt|nghet|"
+    r"leak(?:s|ing)?|drip(?:s|ping)?|broken|noisy|clogged|blocked|no (?:power|signal|hot water|wifi|wi-fi|internet|water)|"
+    r"lost (?:the )?(?:wifi|wi-fi|internet|power|electricity|water|signal|connection)|"
     r"not (?:working|cooling|heating|draining)|(?:does not|doesn[’']t|won[’']t|will not|can[’']t|cannot) (?:work|turn on|connect|cool|drain)"
     r")(?!\w)",
     re.IGNORECASE,

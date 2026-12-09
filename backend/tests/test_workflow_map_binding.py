@@ -1,4 +1,6 @@
 """Workflow-first setup: save a template, then assign map parameters to its steps."""
+import asyncio
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 import math
@@ -10,14 +12,16 @@ from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from app.api.v1.endpoints import map_waypoints, workflows
+from app.api.v1.endpoints import map as map_api, map_files, map_waypoints, workflows
 from app.api.v1.endpoints.auth import require_admin
 from app.api.v1.endpoints.workflows import router, get_workflow_repository
 from app.models.map import EndpointGroup, EndpointGroupMember
 from app.models.workflow import RobotWaypoint, RobotWorkflow, RobotZone
+from app.names import normalized_name
 from app.repositories import MapRepository, get_map_repository
 from app.schemas.map import ZoneSchema
 from app.services import physical_route_geometry
+from app.services import physical_map_storage
 from app.services.hardware.ros2_map_utils import build_speed_pixels
 from app.services.hardware.ros2_runtime_service import ros2_runtime_service
 from app.services.workflow_runtime import due_slot
@@ -64,7 +68,11 @@ class MemoryRepository:
     async def list_workflows(self): return list(self.items.values())
     async def get_by_id(self, key): return self.items.get(key)
     async def get_for_update(self, key): return self.items.get(key)
+    async def workflow_name_exists(self, name, key):
+        return any(item.id != key and normalized_name(item.name) == normalized_name(name)
+                   for item in self.items.values())
     async def list_active_run_ids(self, key): return []
+    async def has_active_robot_run(self): return False
     async def lock_robot_schedule(self, robot_id): pass
     async def create(self, item, autocommit=False): self.items[item.id] = item
     async def commit(self): pass
@@ -101,6 +109,83 @@ def setup():
     app.dependency_overrides[get_workflow_repository] = lambda: repo
     app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id='admin-1', default_dashboard='admin_portal')
     return app, repo
+
+
+@pytest.mark.asyncio
+async def test_workflow_names_conflict_on_create_and_rename(setup):
+    app, repo = setup
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        original = {"id": "morning", "name": "Tuần tra", "is_active": False}
+        assert (await client.post("/workflows", json=original)).status_code == 200
+        duplicate = await client.post("/workflows", json={**original, "id": "copy", "name": "  TUA\u0302\u0300N TRA  "})
+        assert duplicate.status_code == 409
+        assert "đã tồn tại" in duplicate.json()["detail"]
+        assert "copy" not in repo.items
+
+        other = {"id": "evening", "name": "Tuần tra tối", "is_active": False}
+        assert (await client.post("/workflows", json=other)).status_code == 200
+        assert (await client.put("/workflows/evening", json={"name": "TUẦN TRA"})).status_code == 409
+        assert (await client.post("/workflows", json={**other, "name": "TUẦN TRA"})).status_code == 409
+        assert repo.items["evening"].name == other["name"]
+        assert (await client.put("/workflows/morning", json={"name": "TUẦN TRA"})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_map_save_rejects_existing_names_and_simultaneous_saves(tmp_path, monkeypatch):
+    monkeypatch.setattr(map_api.settings, "SUPABASE_STORAGE_KEY", None)
+    monkeypatch.setattr(map_files, "get_robot_maps_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(map_files, "get_static_maps_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(map_files, "MAPS_DIR", str(tmp_path))
+    existing = tmp_path / "old_map.json"
+    existing.write_text('{"name":"Sảnh tầng 1"}', encoding="utf-8")
+    saved_names = []
+
+    def save_map(raw_name):
+        map_id = ros2_runtime_service.normalize_map_name(raw_name)
+        yaml_path = tmp_path / f"{map_id}.yaml"
+        yaml_path.write_text("original", encoding="utf-8")
+        saved_names.append(map_id)
+        return {"map_name": map_id, "yaml_path": str(yaml_path)}
+
+    monkeypatch.setattr(ros2_runtime_service, "save_map", save_map)
+    app = FastAPI()
+    app.include_router(map_api.router, prefix="/map")
+    app.dependency_overrides[require_admin] = lambda: None
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        legacy = await client.post("/map/save_map", params={"map_id": "new_map", "name": "  SẢNH TẦNG 1  "})
+        assert legacy.status_code == 409
+        assert not (tmp_path / "new_map.json").exists()
+        assert (await client.post("/map/ros2/save", json={"name": "OLD_MAP"})).status_code == 409
+        responses = await asyncio.gather(
+            client.post("/map/ros2/save", json={"name": "Phòng họp A", "publish": False}),
+            client.post("/map/ros2/save", json={"name": "PHÒNG HỌP A", "publish": False}),
+        )
+        assert sorted(response.status_code for response in responses) == [200, 409]
+        assert len(saved_names) == 1
+        assert (tmp_path / f"{saved_names[0]}.yaml").read_text(encoding="utf-8") == "original"
+
+
+@pytest.mark.asyncio
+async def test_map_save_checks_cloud_registry_before_writing(tmp_path, monkeypatch):
+    monkeypatch.setattr(map_api.settings, "SUPABASE_STORAGE_KEY", "test-storage-key")
+    monkeypatch.setattr(map_files, "get_robot_maps_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(map_files, "get_static_maps_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(map_files, "MAPS_DIR", str(tmp_path))
+    monkeypatch.setattr(ros2_runtime_service, "save_map", lambda name: pytest.fail(f"Unexpected save: {name}"))
+
+    @asynccontextmanager
+    async def begin():
+        yield SimpleNamespace(execute=AsyncMock(side_effect=[None, [("map_a", "Map A")]]))
+
+    monkeypatch.setattr(physical_map_storage, "AsyncSessionLocal", SimpleNamespace(begin=begin))
+    app = FastAPI()
+    app.include_router(map_api.router, prefix="/map")
+    app.dependency_overrides[require_admin] = lambda: None
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/map/ros2/save", json={"name": " MAP_A ", "publish": False})
+        assert response.status_code == 409
+        assert "đã tồn tại" in response.json()["detail"]
+        assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.asyncio

@@ -2255,7 +2255,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setIsProcessing(false);
     stopSpeaking();
     resetTranscript();
-    setAiResponseText('');
+    if (!options?.keepReplyText) setAiResponseText('');
     if (!isSilent) {
       playEarcon('start_listening');
     }
@@ -2990,13 +2990,28 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setCurrentState('RT-02');
       setAiResponseText(guidance.message);
       if (guidance.spoken) return;
-      speak(guidance.message, voiceLanguage, () => {
+      const isConfirmation = guidance.activity === 'GUIDANCE_CONFIRMATION';
+      const turnIsCurrent = () => currentChatId === activeChatRequestIdRef.current && !chatSignal.aborted;
+      const listenForReply = () => {
         if (!guidance.listen) return;
         setTimeout(() => {
-          if (currentChatId === activeChatRequestIdRef.current && !chatSignal.aborted) {
-            handleStartTalkRef.current?.({ silent: true, language: voiceLanguage });
+          if (turnIsCurrent()) {
+            handleStartTalkRef.current?.({ silent: true, language: voiceLanguage, keepReplyText: isConfirmation });
           }
         }, 120);
+      };
+      speak(guidance.message, voiceLanguage, (error) => {
+        if (!turnIsCurrent()) return;
+        if (error && isConfirmation) {
+          console.warn('Escort confirmation audio failed:', error.code || error.name);
+          if (error.name !== 'NotAllowedError') {
+            const shortPrompt = voiceLanguage === 'en-US' ? 'Please say confirm or cancel.'
+              : 'Quý khách vui lòng nói xác nhận hoặc hủy ạ.';
+            speak(shortPrompt, { language: voiceLanguage, timeoutMs: 4000, onEnd: listenForReply });
+            return;
+          }
+        }
+        listenForReply();
       });
     };
     const offerLobbyGuidance = (key, lookup, en) => {

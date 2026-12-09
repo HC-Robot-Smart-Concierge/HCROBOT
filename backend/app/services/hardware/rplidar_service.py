@@ -6,7 +6,10 @@ import time
 import logging
 import serial
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, List, Any, Optional
+
+from app.services.physical_map_storage import cache_file
 
 logger = logging.getLogger(__name__)
 
@@ -162,14 +165,13 @@ class RPLidarService:
             logger.info("🗺️ Đã tạo và nạp bản đồ sảnh cố định mặc định (Lobby Map Template)")
             return True
 
-    def save_map_to_storage(self, map_id: str = "phong_lam_viec", name: str = "Bản đồ Phòng Làm Việc", floor: str = "Phòng Làm Việc") -> Dict[str, Any]:
+    def save_map_to_storage(
+        self, map_id: str = "phong_lam_viec", name: str = "Bản đồ Phòng Làm Việc",
+        floor: str = "Phòng Làm Việc", *, overwrite: bool = True,
+    ) -> Dict[str, Any]:
         """Lưu toàn bộ ma trận Occupancy Grid 2D hiện tại thành file bản đồ cố định vĩnh viễn"""
         with self._lock:
-            self.saved_map_id = map_id
-            self.static_grid_data = list(self.grid_data)
-            self.is_map_locked = True
             now_iso = datetime.utcnow().isoformat()
-            self.last_saved_time = now_iso
 
             map_payload = {
                 "map_id": map_id,
@@ -184,15 +186,20 @@ class RPLidarService:
                 "saved_at": now_iso
             }
 
-        map_path = os.path.join(MAPS_DIR, f"{map_id}.json")
-        try:
-            with open(map_path, "w", encoding="utf-8") as f:
-                json.dump(map_payload, f)
-            logger.info(f"💾 Đã lưu bản đồ cố định '{map_id}' thành công vào {map_path}")
-            return {"status": "SUCCESS", "map_id": map_id, "saved_at": now_iso, "file": map_path}
-        except Exception as e:
-            logger.error(f"Lỗi khi lưu file bản đồ: {e}")
-            return {"status": "ERROR", "message": str(e)}
+            map_path = Path(MAPS_DIR) / f"{map_id}.json"
+            try:
+                cache_file(map_path, json.dumps(map_payload).encode("utf-8"), replace=overwrite)
+            except FileExistsError:
+                raise
+            except OSError as exc:
+                logger.error("Lỗi khi lưu file bản đồ: %s", exc)
+                return {"status": "ERROR", "message": str(exc)}
+            self.saved_map_id = map_id
+            self.static_grid_data = map_payload["grid_data"]
+            self.is_map_locked = True
+            self.last_saved_time = now_iso
+        logger.info("💾 Đã lưu bản đồ cố định '%s' thành công vào %s", map_id, map_path)
+        return {"status": "SUCCESS", "map_id": map_id, "saved_at": now_iso, "file": str(map_path)}
 
     def load_map_from_storage(self, map_id: str = "phong_lam_viec", lock: bool = True) -> bool:
         """Nạp bản đồ đã lưu từ file vào hệ thống và đóng băng cố định"""

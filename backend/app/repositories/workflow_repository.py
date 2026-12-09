@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.models.workflow import RobotWorkflow, RobotWaypoint
 from app.models.workflow_run import ACTIVE_RUN_STATUSES, SCREEN_RUN_PREFIX, WorkflowRun
+from app.names import normalized_name
 from app.repositories.base import BaseRepository
 
 GUEST_SCENARIO_TRIGGER = "GUEST_SIMULATION"
@@ -31,6 +32,19 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
                 text("SELECT pg_advisory_xact_lock(hashtext('workflow-schedule'), hashtext(:robot_id))"),
                 {"robot_id": robot_id},
             )
+
+    async def workflow_name_exists(self, name: str, workflow_id: str) -> bool:
+        name_key = normalized_name(name)
+        if self.db.get_bind().dialect.name == "postgresql":
+            await self.db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('workflow-name'), hashtext(:name))"),
+                {"name": name_key},
+            )
+        names = await self.db.scalars(select(RobotWorkflow.name).where(
+            RobotWorkflow.id != workflow_id,
+            RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER,
+        ))
+        return any(normalized_name(saved_name) == name_key for saved_name in names)
 
     async def list_routes_for_map(self, map_id: str) -> Sequence[RobotWorkflow]:
         stmt = select(RobotWorkflow).where(RobotWorkflow.execution_config['route']['map_id'].as_string() == map_id)
@@ -91,9 +105,9 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
 
     async def seed_defaults(self, core_workflows: List[Dict[str, Any]]) -> None:
         """Seeds default workflows if not already present."""
-        for wf_data in core_workflows:
+        for wf_data in sorted(core_workflows, key=lambda workflow: normalized_name(workflow["name"])):
             existing = await self.get_by_id(wf_data["id"])
-            if not existing:
+            if not existing and not await self.workflow_name_exists(wf_data["name"], wf_data["id"]):
                 new_wf = RobotWorkflow(
                     id=wf_data["id"],
                     name=wf_data["name"],
@@ -103,6 +117,7 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
                     steps=wf_data["steps"],
                 )
                 self.db.add(new_wf)
+                await self.db.flush()
         await self.db.commit()
 
     async def upgrade_steps(self, upgrade_step: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]],

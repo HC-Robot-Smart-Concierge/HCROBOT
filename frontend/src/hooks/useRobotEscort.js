@@ -282,8 +282,8 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
       restroomChoices.current = null;
       const name = spokenEscortDestination(result.name, en);
       pending.current = { confirmation: result.confirmation, name, sessionId, en, communicateStepId };
-      return answer(`Quý khách muốn em dẫn tới ${result.name} phải không ạ? Hãy nói “xác nhận” hoặc “hủy”.`,
-        `Would you like me to take you to ${name}? Say “confirm” or “cancel”.`, true, 'GUIDANCE_CONFIRMATION');
+      return answer(`Để em dẫn quý khách tới ${result.name}, xin nói “xác nhận” hoặc “hủy” ạ.`,
+        `To have me take you to ${name}, please say “confirm” or “cancel”.`, true, 'GUIDANCE_CONFIRMATION');
     }
     if (result.status === 'DIRECTORY') {
       if (!result.names.length) return answer('Tầng này chưa có điểm dẫn đường đã lưu.', 'There are no saved guidance destinations on this floor.');

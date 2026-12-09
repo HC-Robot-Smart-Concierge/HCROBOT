@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.models.workflow import RobotWorkflow
+from app.names import normalized_name
 from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
 from app.repositories.workflow_repository import GUEST_SCENARIO_TRIGGER
 from app.schemas.workflow import (
@@ -34,6 +35,15 @@ from app.api.v1.endpoints.default_workflows import CORE_WORKFLOWS, upgrade_legac
 
 _workflows_seeded = False
 DEFAULT_WORKFLOWS_BY_ID = {workflow["id"]: workflow for workflow in CORE_WORKFLOWS}
+
+
+async def require_available_workflow_name(
+    name: str, workflow_id: str, existing: RobotWorkflow | None, repo: WorkflowRepository,
+) -> None:
+    if existing and normalized_name(existing.name) == normalized_name(name):
+        return
+    if await repo.workflow_name_exists(name, workflow_id):
+        raise HTTPException(status_code=409, detail=f"Tên workflow '{name.strip()}' đã tồn tại. Hãy chọn tên khác.")
 
 
 async def require_workflow_idle(workflow_id, repo):
@@ -225,6 +235,7 @@ async def create_or_save_workflow(
     if payload.execution_config.route:
         await validate_route_geometry(payload.execution_config.route, repo)
     await require_schedule_available(wf_id, payload.trigger_type, payload.execution_config, payload.is_active, repo)
+    await require_available_workflow_name(payload.name, wf_id, existing, repo)
 
     if existing:
         existing.name = payload.name
@@ -299,6 +310,7 @@ async def update_workflow(
     await require_schedule_available(workflow_id, effective_trigger, effective_config, effective_active, repo)
 
     if payload.name is not None:
+        await require_available_workflow_name(payload.name, workflow_id, existing, repo)
         existing.name = payload.name
     if payload.description is not None:
         existing.description = payload.description

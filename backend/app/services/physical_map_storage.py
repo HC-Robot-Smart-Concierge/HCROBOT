@@ -1,6 +1,8 @@
 """Private Storage for published SLAM maps and a verified local copy for Nav2."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 from os import link
@@ -11,12 +13,14 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 import yaml
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models.map import SavedPhysicalMap
+from app.names import normalized_name
 
 BUCKET = "robot-maps"
 map_write_lock = asyncio.Lock()
@@ -28,6 +32,35 @@ class MapStorageError(RuntimeError):
 
 class MapVersionConflict(MapStorageError):
     pass
+
+
+class MapNameConflict(MapStorageError):
+    def __init__(self, name: str):
+        super().__init__(f"Tên bản đồ '{name}' đã tồn tại. Hãy chọn tên khác.")
+
+
+async def lock_map_names(session: AsyncSession, *names: str) -> None:
+    for key in sorted({normalized_name(name) for name in names}):
+        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"physical_map:{key}"})
+
+
+async def require_available_cloud_map_name(session: AsyncSession, map_id: str, name: str) -> None:
+    name_keys = {normalized_name(map_id), normalized_name(name)}
+    maps = await session.execute(select(SavedPhysicalMap.id, SavedPhysicalMap.name))
+    for saved_id, saved_name in maps:
+        if name_keys.intersection((normalized_name(saved_id), normalized_name(saved_name))):
+            raise MapNameConflict(name)
+
+
+@asynccontextmanager
+async def reserve_map_name(map_id: str, name: str) -> AsyncIterator[AsyncSession | None]:
+    if not settings.SUPABASE_STORAGE_KEY:
+        yield None
+        return
+    async with AsyncSessionLocal.begin() as session:
+        await lock_map_names(session, map_id, name)
+        await require_available_cloud_map_name(session, map_id, name)
+        yield session
 
 
 def storage_client() -> httpx.AsyncClient:
@@ -92,43 +125,41 @@ def _read_publish_files(yaml_path: Path, image: str) -> tuple[bytes, bytes]:
     return pgm, yaml_data
 
 
-async def publish_map(client: httpx.AsyncClient, yaml_path: Path, layout: dict) -> int:
+async def publish_map(client: httpx.AsyncClient, yaml_path: Path, layout: dict, session: AsyncSession) -> int:
     pgm, yaml_data = await asyncio.to_thread(_read_publish_files, yaml_path, layout["image_file"])
     yaml_digest, pgm_digest = sha256(yaml_data).hexdigest(), sha256(pgm).hexdigest()
     local_id = yaml_path.stem
-    async with AsyncSessionLocal.begin() as session:
-        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"physical_map:{local_id}"})
-        saved = await session.get(SavedPhysicalMap, local_id)
-        unchanged = saved and (saved.yaml_sha256, saved.pgm_sha256) == (yaml_digest, pgm_digest)
-        version = saved.version if unchanged else (saved.version + 1 if saved else 1)
-        prefix = saved.storage_path if unchanged else map_storage_prefix(local_id, version, yaml_digest, pgm_digest)
-        for extension, data in (("pgm", pgm), ("yaml", yaml_data)):
-            path = object_path(prefix, extension)
-            if not unchanged:
-                await storage_request(
-                    client, "POST", path, content=data,
-                    headers={"Content-Type": "application/octet-stream", "x-upsert": "true"},
-                )
-            response = await storage_request(client, "GET", path)
-            if response.content != data:
-                raise MapStorageError(f"Nội dung lưu trên Storage không khớp: {local_id}.{extension}.")
-        if not unchanged:
-            if saved is None:
-                saved = SavedPhysicalMap(id=local_id)
-                session.add(saved)
-            saved.name = layout["name"]
-            saved.version = version
-            saved.storage_path = prefix
-            saved.yaml_sha256 = yaml_digest
-            saved.pgm_sha256 = pgm_digest
-            saved.layout = layout
-            saved.updated_at = datetime.now(timezone.utc)
-        return version
+    await lock_map_names(session, local_id, layout["name"])
+    saved = await session.get(SavedPhysicalMap, local_id)
+    if saved and (saved.yaml_sha256, saved.pgm_sha256) != (yaml_digest, pgm_digest):
+        raise MapNameConflict(layout["name"])
+    if saved is None:
+        await require_available_cloud_map_name(session, local_id, layout["name"])
+
+    await ensure_bucket(client)
+    version = saved.version if saved else 1
+    prefix = saved.storage_path if saved else map_storage_prefix(local_id, version, yaml_digest, pgm_digest)
+    for extension, data in (("pgm", pgm), ("yaml", yaml_data)):
+        path = object_path(prefix, extension)
+        if saved is None:
+            await storage_request(
+                client, "POST", path, content=data,
+                headers={"Content-Type": "application/octet-stream", "x-upsert": "true"},
+            )
+        response = await storage_request(client, "GET", path)
+        if response.content != data:
+            raise MapStorageError(f"Nội dung lưu trên Storage không khớp: {local_id}.{extension}.")
+    if saved is None:
+        session.add(SavedPhysicalMap(
+            id=local_id, name=layout["name"], version=version, storage_path=prefix,
+            yaml_sha256=yaml_digest, pgm_sha256=pgm_digest, layout=layout, updated_at=datetime.now(timezone.utc),
+        ))
+    return version
 
 
 async def delete_published_map(map_id: str, expected_version: int | None = None) -> bool:
     async with AsyncSessionLocal.begin() as session:
-        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"physical_map:{map_id}"})
+        await lock_map_names(session, map_id)
         row = await session.get(SavedPhysicalMap, map_id)
         if row is None:
             return False

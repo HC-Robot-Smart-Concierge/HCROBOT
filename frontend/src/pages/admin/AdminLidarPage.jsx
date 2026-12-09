@@ -1307,6 +1307,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         body: JSON.stringify(newWorkflow),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || data.message || rc('Could not save workflow.'));
       setNavNotification(rc("Workflow \"{0}\" saved (ID: {1})", [newWorkflow.name, data.id]));
       await loadWorkflows();
     } catch (err) {

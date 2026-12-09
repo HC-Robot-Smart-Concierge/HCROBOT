@@ -332,6 +332,8 @@ async def synthesize_azure_speech_detailed(
 
 def common_warmup_phrases(target_vi: str, target_en: str):
     return [
+        ("Quý khách vui lòng nói xác nhận hoặc hủy ạ.", "vi-VN", target_vi),
+        ("Please say confirm or cancel.", "en-US", target_en),
         ("Dạ đợi em một tí nhé ạ.", "vi-VN", target_vi),
         ("Please wait a moment.", "en-US", target_en),
         ("Dạ đợi em một tí ạ.", "vi-VN", target_vi),

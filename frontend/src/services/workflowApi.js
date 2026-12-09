@@ -428,7 +428,7 @@ export async function saveCurrentLidarMap(mapId = 'phong_lam_viec', name = 'Bả
     method: 'POST',
     headers: getAuthHeaders(),
   });
-  if (!res.ok) throw new Error('Không thể lưu bản đồ');
+  if (!res.ok) throw await errorFromResponse(res, 'Không thể lưu bản đồ');
   return res.json();
 }
 

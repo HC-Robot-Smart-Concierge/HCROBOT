@@ -1,6 +1,7 @@
 """Turn a confirmed kiosk request for a named waypoint into one physical run."""
 
 import asyncio
+import logging
 import math
 import re
 import time
@@ -21,6 +22,7 @@ from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_ru
 from app.services.physical_route_geometry import validate_route_wall_clearance
 from app.services.workflow_runtime import workflow_runtime
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/escort")
 DESTINATION_TYPES = {"waypoint", "endpoint", "service", "room", "elevator"}
 GROUND_FLOOR_LABELS = {"ground", "ground floor", "ground level", "tang tret", "tret", "sanh tang 1", "tang 1", "lau 1", "floor 1"}
@@ -121,6 +123,11 @@ def escort_claim(payload, user):
     return claim
 
 
+def escort_start_conflict(detail: str, *, reason: str | None = None) -> HTTPException:
+    logger.warning("Escort start rejected: %s", reason or detail)
+    return HTTPException(status_code=409, detail=detail)
+
+
 @router.post("/resolve")
 async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
                          repo: MapRepository = Depends(get_map_repository)):
@@ -163,20 +170,27 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
 @router.post("/start")
 async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
                        repo: MapRepository = Depends(get_map_repository)):
-    claim = escort_claim(payload, user)
+    try:
+        claim = escort_claim(payload, user)
+    except HTTPException as exc:
+        raise escort_start_conflict(exc.detail) from exc
     run_id = claim["run_id"]
     patrol_run_id = claim.get("patrol_run_id")
     run = workflow_runtime.guest_escort_status(run_id) if patrol_run_id else await workflow_runtime.get_run(run_id)
     if run:
         return run
     if time.time() > claim["confirm_until"]:
-        raise HTTPException(409, "Đã quá thời gian xác nhận. Quý khách vui lòng yêu cầu lại.")
+        raise escort_start_conflict("Đã quá thời gian xác nhận. Quý khách vui lòng yêu cầu lại.")
     map_id = claim["map_id"]
-    if await workflow_runtime.localized_map() != map_id or not await workflow_runtime.can_execute(map_id):
-        raise HTTPException(409, "Robot chưa định vị trên đúng bản đồ.")
+    current_map = await workflow_runtime.localized_map()
+    if current_map != map_id or not await workflow_runtime.can_execute(map_id):
+        raise escort_start_conflict(
+            "Robot chưa định vị trên đúng bản đồ.",
+            reason=f"Robot chưa sẵn sàng trên bản đồ yêu cầu {map_id!r}. Bản đồ đã định vị: {current_map!r}.",
+        )
     point = await repo.get_waypoint_by_id(claim["waypoint"])
     if not guidance_point(point, map_id) or point_snapshot(point) != claim["snapshot"]:
-        raise HTTPException(409, "Điểm đến đã thay đổi. Quý khách vui lòng yêu cầu lại.")
+        raise escort_start_conflict("Điểm đến đã thay đổi. Quý khách vui lòng yêu cầu lại.")
     try:
         name = ros2_runtime_service.normalize_map_name(map_id)
         if name != map_id:
@@ -184,7 +198,10 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
         yaml_path = ros2_runtime_service.maps_dir / f"{name}.yaml"
         await asyncio.to_thread(validate_route_wall_clearance, [point], yaml_path)
     except (ValueError, OSError, TypeError, KeyError, yaml.YAMLError, Ros2RuntimeError) as exc:
-        raise HTTPException(409, "Điểm đến hiện chưa đi được trên bản đồ.") from exc
+        raise escort_start_conflict(
+            "Điểm đến hiện chưa đi được trên bản đồ.",
+            reason=f"Không kiểm tra được điểm đến trên {map_id!r}: {exc}",
+        ) from exc
     params = {
         "map_id": map_id, "frame_id": "map", "target_x": point.x, "target_y": point.y,
         "target_yaw": point.yaw or 0.0, "target_type": "WAYPOINT", "next_step_id": "END",
@@ -195,7 +212,7 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
                 patrol_run_id, claim.get("hold_id"), map_id, run_id, params, claim["exp"],
                 communicate_step_id=claim.get("communicate_step_id"))
         except ValueError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise escort_start_conflict(str(exc)) from exc
     workflow = SimpleNamespace(
         id=run_id, name=f"Dẫn đường · {point.name}", is_active=True,
         execution_config={"execution_mode": "ROBOT"},
@@ -204,7 +221,7 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
     try:
         return await workflow_runtime.enqueue(workflow, repo, run_id=run_id, local_only=True)
     except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
+        raise escort_start_conflict(str(exc)) from exc
 
 
 @router.post("/status")

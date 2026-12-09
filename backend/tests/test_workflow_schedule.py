@@ -108,6 +108,9 @@ async def test_workflow_api_save_read_update_and_preview_without_dispatch():
 
         get_for_update = get_by_id
 
+        async def workflow_name_exists(self, name, key):
+            return any(item.id != key and item.name == name for item in self.items.values())
+
         async def list_active_run_ids(self, key):
             return []
 

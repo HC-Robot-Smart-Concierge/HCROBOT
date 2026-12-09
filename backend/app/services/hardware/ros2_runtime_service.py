@@ -323,8 +323,12 @@ class Ros2RuntimeService:
             yaml_text = pending_yaml.read_text(encoding="utf-8")
             yaml_text = re.sub(r"(?m)^image:\s*.*$", f"image: {safe_name}.pgm", yaml_text, count=1)
             pending_yaml.write_text(yaml_text, encoding="utf-8")
-            os.replace(pending_pgm, pgm_path)
-            os.replace(pending_yaml, yaml_path)
+            os.link(pending_pgm, pgm_path)
+            try:
+                os.link(pending_yaml, yaml_path)
+            except OSError:
+                pgm_path.unlink()
+                raise
 
             static_dir = self.project_root / "backend" / "static" / "maps"
             if static_dir.is_dir():
@@ -338,10 +342,9 @@ class Ros2RuntimeService:
                 self._export_pgm_to_json(pgm_path, yaml_path, safe_name)
             except Exception as exc:
                 logger.warning("Không xuất được JSON cho map '%s': %s", safe_name, exc)
-        except Exception:
+        finally:
             pending_yaml.unlink(missing_ok=True)
             pending_pgm.unlink(missing_ok=True)
-            raise
 
         self._last_map = safe_name
         return {

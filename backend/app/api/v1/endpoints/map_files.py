@@ -19,11 +19,13 @@ from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 from app.api.v1.endpoints.auth import require_admin
 from app.core.config import settings
 from app.models.map import SavedPhysicalMap
+from app.names import normalized_name
 from app.repositories import MapRepository, get_map_repository
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeService, ros2_runtime_service
 from app.services.hardware.rplidar_service import MAPS_DIR, rplidar_service
 from app.services.physical_map_storage import (
-    MapStorageError, MapVersionConflict, cached_map_files, delete_published_map, map_write_lock,
+    MapNameConflict, MapStorageError, MapVersionConflict, cached_map_files, delete_published_map,
+    map_write_lock, reserve_map_name,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,6 +52,31 @@ def get_static_maps_dir() -> str:
         os.path.abspath(os.path.join(os.getcwd(), "static", "maps")),
     ]
     return next((c for c in candidates if os.path.exists(c)), candidates[0])
+
+
+def require_available_local_map_name(map_id: str, name: str) -> None:
+    keys = {normalized_name(map_id), normalized_name(name)}
+    folders = {Path(folder).resolve() for folder in (get_robot_maps_dir(), get_static_maps_dir(), MAPS_DIR)}
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        for path in folder.iterdir():
+            suffix = path.suffix.lower()
+            if suffix not in {".yaml", ".pgm", ".json"}:
+                continue
+            if normalized_name(path.stem) in keys:
+                raise MapNameConflict(name)
+            if suffix == ".json":
+                try:
+                    with path.open(encoding="utf-8") as file:
+                        metadata = json.load(file)
+                except (OSError, ValueError):
+                    continue
+                if isinstance(metadata, dict) and any(
+                    isinstance(value, str) and normalized_name(value) in keys
+                    for value in (metadata.get("name"), metadata.get("map_id"))
+                ):
+                    raise MapNameConflict(name)
 
 
 async def _cloud_layouts(repo: MapRepository) -> list[dict]:
@@ -166,7 +193,21 @@ async def save_current_map(
     floor: str = "Phòng Làm Việc",
 ):
     """Lưu toàn bộ ma trận 2D Occupancy Grid hiện tại vào bộ nhớ lưu trữ file cố định (không lưu vào CSDL)."""
-    res = rplidar_service.save_map_to_storage(map_id=map_id, name=name, floor=floor)
+    if not map_id or _sanitize_map_name(map_id) != map_id or not name.strip():
+        raise HTTPException(status_code=422, detail="Tên hoặc mã bản đồ không hợp lệ.")
+    async with map_write_lock:
+        try:
+            await asyncio.to_thread(require_available_local_map_name, map_id, name)
+            async with reserve_map_name(map_id, name):
+                res = await asyncio.to_thread(
+                    rplidar_service.save_map_to_storage, map_id=map_id, name=name, floor=floor, overwrite=False,
+                )
+        except (MapNameConflict, FileExistsError) as exc:
+            raise HTTPException(status_code=409, detail=str(MapNameConflict(name))) from exc
+        except (OSError, SQLAlchemyError) as exc:
+            raise HTTPException(status_code=503, detail="Chưa kiểm tra được tên bản đồ. Hãy thử lại.") from exc
+    if res["status"] != "SUCCESS":
+        raise HTTPException(status_code=500, detail="Không ghi được file bản đồ.")
     return {
         "status": "SUCCESS",
         "message": f"Đã lưu bản đồ cố định '{name}' thành công!",

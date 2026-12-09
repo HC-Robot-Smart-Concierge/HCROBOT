@@ -16,12 +16,14 @@ import socket
 import threading
 import time
 from typing import Any, Dict, List, Optional
+from unicodedata import normalize
+from uuid import uuid4
 
 import serial
 
 try:
     import uvicorn
-    from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+    from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
     from fastapi.middleware.cors import CORSMiddleware
     from pydantic import BaseModel
     HAS_FASTAPI = True
@@ -52,6 +54,10 @@ from scripts.pi_power_monitor import PiPowerMonitor  # noqa: E402
 from scripts.zone_geometry import polygon_geometry  # noqa: E402
 from scripts.nav_planner import PlanGrid, plan_path, point_in_zone, zones_of_type  # noqa: E402
 from scripts.ros_map_io import load_ros_map_yaml, read_ros_map_info  # noqa: E402
+
+
+class SavedNameConflict(ValueError):
+    pass
 
 
 def find_rplidar_port() -> str:
@@ -255,7 +261,7 @@ class RPLidarSLAMCore:
         self.stop_navigation()
         logger.info("🧹 Đã làm sạch bản đồ 2D Occupancy Grid và đặt lại vị trí Robot về (0,0)")
 
-    def save_map(self, name: str = "default_map") -> Dict[str, Any]:
+    def save_map(self, name: str = "default_map", *, overwrite: bool = False) -> Dict[str, Any]:
         """Lưu bản đồ 2D Occupancy Grid ra file JSON (Web Admin) và chuẩn ROS 2 / Nav2 (.yaml + .pgm)."""
         safe_name = "".join(c for c in name if c.isalnum() or c in ("_", "-")).strip() or "map"
         json_path = os.path.join(MAPS_DIR, f"{safe_name}.json")
@@ -296,9 +302,6 @@ class RPLidarSLAMCore:
                 "unknown_cells": unknown_count,
             },
         }
-        with open(json_path, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
-
         # 2. Lưu file PGM (P5 binary) theo chuẩn ROS 2 Nav2 Map Server
         # ROS 2 coordinate: y=0 là hàng đáy (origin_y).
         # Ảnh PGM: hàng 0 là đỉnh trên cùng, nên cần duyệt y từ (h - 1) xuống 0.
@@ -317,9 +320,6 @@ class RPLidarSLAMCore:
                     pgm_data[idx] = 205
                 idx += 1
 
-        with open(pgm_path, "wb") as f:
-            f.write(pgm_header + pgm_data)
-
         # 3. Lưu file YAML metadata cho ROS 2 Nav2 map_server
         yaml_content = f"""image: {safe_name}.pgm
 mode: trinary
@@ -331,13 +331,34 @@ free_thresh: 0.196
 """
         # free_thresh phải < (255-205)/255 = 0.19608: ô chưa biết ghi màu 205,
         # với 0.25 map_server/Nav2 sẽ coi vùng chưa quét là đường trống.
-        with open(yaml_path, "w", encoding="utf-8") as f:
-            f.write(yaml_content)
-
         # Luu xong la ket thuc mapping. Tu thoi diem nay grid_data la ban do
         # tinh; LaserScan van tiep tuc chay de tranh vat can nhung khong duoc
         # sua cac cell nua.
         with self._lock:
+            if not overwrite:
+                name_key = normalize("NFC", safe_name).casefold()
+                for filename in os.listdir(MAPS_DIR):
+                    stem, extension = os.path.splitext(filename)
+                    if extension.lower() in {".yaml", ".pgm", ".json"} and normalize("NFC", stem).casefold() == name_key:
+                        raise SavedNameConflict(f"Tên bản đồ '{safe_name}' đã tồn tại. Hãy chọn tên khác.")
+
+            written_paths = []
+            try:
+                for path, content in (
+                    (json_path, json.dumps(payload, indent=2).encode("utf-8")),
+                    (pgm_path, pgm_header + pgm_data),
+                    (yaml_path, yaml_content.encode("utf-8")),
+                ):
+                    with open(path, "wb" if overwrite else "xb") as file:
+                        written_paths.append(path)
+                        file.write(content)
+            except OSError as exc:
+                if not overwrite:
+                    for path in written_paths:
+                        os.unlink(path)
+                if isinstance(exc, FileExistsError):
+                    raise SavedNameConflict(f"Tên bản đồ '{safe_name}' đã tồn tại. Hãy chọn tên khác.") from exc
+                raise
             self.static_grid_data = list(grid_copy)
             self.active_map_name = safe_name
             self.map_mode = "NAVIGATION"
@@ -790,7 +811,7 @@ free_thresh: 0.196
             self._rebuild_known_cells()
 
         logger.info(f"🏢 Đã khởi tạo Layout Cứng 3m x 5m thành công ({len(self.fixed_wall_indices)} ô tường cứng)!")
-        res = self.save_map(name)
+        res = self.save_map(name, overwrite=True)
         with self._lock:
             self.map_mode = "MAPPING"
             self.is_map_locked = False
@@ -2148,8 +2169,12 @@ free_thresh: 0.196
         logger.info(f"🗺️ Khám phá hoàn tất — đã thăm {frontier_count} frontier.")
 
         if auto_save:
-            result = self.save_map(save_name)
-            logger.info(f"💾 Tự động lưu bản đồ: {result}")
+            try:
+                result = self.save_map(save_name)
+            except SavedNameConflict as exc:
+                logger.warning("%s", exc)
+            else:
+                logger.info("💾 Tự động lưu bản đồ: %s", result)
 
     # =========================================================================
     # STATIC OVERLAY MAP
@@ -2274,12 +2299,21 @@ free_thresh: 0.196
 
     def save_workflow(self, workflow: Dict) -> str:
         """Lưu workflow ra file JSON."""
-        wid = workflow.get("id") or f"wf_{int(time.time())}"
+        wid = workflow.get("id") or f"wf_{uuid4().hex}"
+        name = workflow.get("name") or ""
+        name_key = normalize("NFC", name.strip()).casefold()
         workflow["id"] = wid
         workflow["created_at"] = workflow.get("created_at") or time.strftime("%Y-%m-%d %H:%M:%S")
         path = os.path.join(WORKFLOWS_DIR, f"{wid}.json")
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(workflow, f, indent=2, ensure_ascii=False)
+        with self._lock:
+            matches = {
+                saved["id"] for saved in self.list_workflows()
+                if normalize("NFC", saved["name"].strip()).casefold() == name_key
+            }
+            if matches and wid not in matches:
+                raise SavedNameConflict(f"Tên workflow '{name.strip()}' đã tồn tại. Hãy chọn tên khác.")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(workflow, f, indent=2, ensure_ascii=False)
         logger.info(f"💾 Đã lưu workflow '{workflow.get('name', wid)}'")
         return wid
 
@@ -2562,6 +2596,8 @@ async def save_map_endpoint(req: Optional[SaveMapRequest] = None):
     map_name = (req.name if req and req.name else None) or f"map_{int(time.time())}"
     try:
         res = slam_core.save_map(map_name)
+    except SavedNameConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         return {"status": "FAILED", "message": str(exc)}
     return {
@@ -2874,7 +2910,10 @@ async def list_workflows():
 @app.post("/api/v1/workflow/create")
 async def create_workflow(req: WorkflowCreateRequest):
     wf_dict = req.dict()
-    wid = slam_core.save_workflow(wf_dict)
+    try:
+        wid = slam_core.save_workflow(wf_dict)
+    except SavedNameConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"status": "SUCCESS", "message": f"Đã lưu workflow '{req.name}'", "id": wid}
 
 

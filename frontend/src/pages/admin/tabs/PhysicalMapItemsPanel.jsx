@@ -64,7 +64,7 @@ export function PhysicalMapItemsPanel({
           aria-selected={isWaypointsTab}
           onClick={() => onTabChange('WAYPOINTS')}
           className={`rounded-lg py-1.5 font-semibold transition-colors cursor-pointer ${
-            isWaypointsTab ? 'bg-[#9E8055] text-[#FAF6EB]' : 'text-[#EDE7DD] hover:bg-white/60 hover:text-[#252823]'
+            isWaypointsTab ? 'bg-[#765A35] text-[#FAF6EB]' : 'text-[#4E4A42] hover:bg-white/60 hover:text-[#252823]'
           }`}
         >
           Điểm mốc ({endpoints.length})
@@ -75,7 +75,7 @@ export function PhysicalMapItemsPanel({
           aria-selected={!isWaypointsTab}
           onClick={() => onTabChange('ZONES')}
           className={`rounded-lg py-1.5 font-semibold transition-colors cursor-pointer ${
-            !isWaypointsTab ? 'bg-[#9E8055] text-[#FAF6EB]' : 'text-[#EDE7DD] hover:bg-white/60 hover:text-[#252823]'
+            !isWaypointsTab ? 'bg-[#765A35] text-[#FAF6EB]' : 'text-[#4E4A42] hover:bg-white/60 hover:text-[#252823]'
           }`}
         >
           Vùng &amp; Phòng ({zones.length})

@@ -208,6 +208,8 @@ export const sendChatStreamSSE = async (
   }
 };
 
+export const CHAT_REQUEST_TIMEOUT_MS = 90_000;
+
 export const sendChatPrompt = async (
   prompt,
   ragContext = null,
@@ -216,18 +218,22 @@ export const sendChatPrompt = async (
   sessionId = 'default_session',
   roomNumber = null,
   externalSignal = null,
-  demographics = null
+  demographics = null,
+  onWaiting = null
 ) => {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 38000);
+  const abort = () => controller.abort();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    abort();
+  }, CHAT_REQUEST_TIMEOUT_MS);
+  const waitingTimer = onWaiting && setTimeout(() => {
+    if (!controller.signal.aborted) onWaiting();
+  }, 8000);
 
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort();
-    } else {
-      externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
-    }
-  }
+  if (externalSignal?.aborted) abort();
+  else externalSignal?.addEventListener('abort', abort, { once: true });
 
   try {
     await waitForPendingSessionTurns(sessionId, 300);
@@ -250,16 +256,21 @@ export const sendChatPrompt = async (
       }),
     });
 
-    clearTimeout(timeoutId);
-
     if (!response.ok) {
       throw new Error(`Server returned status ${response.status}`);
     }
 
-    const data = await response.json();
-    return data;
+    return await response.json();
   } catch (error) {
-    clearTimeout(timeoutId);
+    if (timedOut && !externalSignal?.aborted) {
+      const isEnglish = (demographics?.preferredLanguage || language).toLowerCase().startsWith('en');
+      return {
+        response: isEnglish ? "I couldn't finish answering your question. Please try again."
+          : 'Dạ, em chưa trả lời được câu hỏi này. Quý khách vui lòng hỏi lại giúp em nhé ạ.',
+        lang_code: isEnglish ? 'en-US' : 'vi-VN',
+        error: 'Chat request timed out',
+      };
+    }
     const isAborted =
       Boolean(controller.signal.aborted) ||
       Boolean(externalSignal?.aborted) ||
@@ -280,6 +291,10 @@ export const sendChatPrompt = async (
       response: 'Dạ, hiện tại có gián đoạn kết nối tới AI Server.',
       error: error?.message || 'Unknown network error',
     };
+  } finally {
+    clearTimeout(timeoutId);
+    clearTimeout(waitingTimer);
+    externalSignal?.removeEventListener('abort', abort);
   }
 };
 

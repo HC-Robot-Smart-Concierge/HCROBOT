@@ -218,7 +218,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "trigger_video_call": False,
     }
     graph_config: RunnableConfig = {"configurable": {"thread_id": sid}}
-    graph_timeout = max(4.8, float(getattr(settings, "CHAT_GRAPH_TIMEOUT_SECONDS", 8.0)))
+    graph_timeout = settings.CHAT_GRAPH_TIMEOUT_SECONDS
     try:
         graph_result = await asyncio.wait_for(
             concierge_graph.ainvoke(initial_state, config=graph_config),
@@ -228,9 +228,9 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         logger.warning(f"[AIChatService] LangGraph execution exceeded {graph_timeout:.1f}s for prompt '{request.prompt[:30]}', returning timeout fallback...")
         is_en = (cur_lang_code or "").startswith("en")
         reason_text = (
-            "I apologize, our AI system is responding slowly due to network latency. Please ask again or select a service on the screen."
+            "I couldn't finish answering your question. Please try again or select a service on the screen."
             if is_en
-            else "Dạ xin lỗi quý khách, hệ thống AI đang phản hồi chậm do nghẽn mạng máy chủ. Quý khách vui lòng hỏi lại hoặc chọn trực tiếp trên màn hình giúp em nhé ạ."
+            else "Dạ, em chưa trả lời được câu hỏi này. Quý khách vui lòng hỏi lại hoặc chọn dịch vụ trên màn hình giúp em nhé ạ."
         )
         speech_audio = await tts_service.synthesize_with_details(reason_text, language=cur_lang_code)
         audio_b64, mime_type = speech_audio["audio_base64"], speech_audio["mime_type"]
@@ -238,7 +238,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         session_manager.add_turn(sid, "assistant", reason_text, language=cur_lang_code, intent_action="conversation")
         return ChatResponse(
             response=reason_text,
-            model_used="sla_5s_offline_fallback",
+            model_used="chat_timeout_fallback",
             detected_language=cur_lang_name,
             lang_code=cur_lang_code,
             action="conversation",

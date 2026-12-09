@@ -53,6 +53,8 @@ export const HOTEL_FLOORS = [
 ];
 
 // Danh bạ các điểm đến (POI) nổi bật
+export const ROUTE_GROUND_TO_ELEVATOR = 'M 350 580 L 350 860 Q 350 880, 370 880 L 1330 880 Q 1350 880, 1362 864 L 1568 576 Q 1580 560, 1600 560 L 1715 560';
+
 export const HOTEL_DESTINATIONS = {
   // === TẦNG 5 ===
   infinity_pool: {
@@ -576,6 +578,18 @@ export const HOTEL_DESTINATIONS = {
     coords: { x: 1600, y: 1000 },
     routeTarget: 'M 350 580 L 350 860 Q 350 880, 370 882 L 1600 1000',
   },
+  elevator_ground: {
+    id: 'elevator_ground',
+    name: 'Thang máy',
+    floorId: '3',
+    floorLevel: 'GROUND',
+    category: 'Di chuyển',
+    isDifferentFloor: false,
+    step1Text: 'Từ sảnh chính, đi theo đường trên sơ đồ đến thang máy.',
+    step1TextEn: 'From the main lobby, follow the route on the map to the elevator.',
+    coords: { x: 1715, y: 560 },
+    routeTarget: ROUTE_GROUND_TO_ELEVATOR,
+  },
   parking_car: {
     id: 'parking_car',
     name: 'Bãi Đỗ Xe Ô Tô (Hầm B2)',
@@ -623,8 +637,6 @@ export const HOTEL_DESTINATIONS = {
   },
 };
 
-// Tuyến đường chuẩn chặng 1: Từ Lobby (Ground) -> Thang máy A (đi vòng tránh bồn cây và quầy lễ tân)
-export const ROUTE_GROUND_TO_ELEVATOR = 'M 350 580 L 350 860 Q 350 880, 370 880 L 1330 880 Q 1350 880, 1362 864 L 1568 576 Q 1580 560, 1600 560 L 1715 560';
 
 // Tạo vé chỉ đường dùng 1 lần (Ephemeral One-time Ticket có thời hạn 15 phút)
 export const createEphemeralTicket = (destKey) => {
@@ -1282,7 +1294,7 @@ export const getLocalizedDestination = (destKey, isEn = false) => {
     };
   }
 
-  return base;
+  return base.step1TextEn ? localizeCustomDestination(base, isEn) : base;
 };
 
 export const FloorMap = ({

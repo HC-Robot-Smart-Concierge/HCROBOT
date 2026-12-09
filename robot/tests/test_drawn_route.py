@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ros2_configs"))
 
 from drawn_route import (  # noqa: E402
-    WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end,
+    WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end, turnaround_indices,
 )
 import workflow_obstacle_detour as detour_module  # noqa: E402
 from workflow_navigation_logic import (  # noqa: E402
@@ -156,6 +156,52 @@ def test_two_laps_on_the_same_start_use_contiguous_paths_and_finish_on_the_last_
     completed = [call.args[0] for call in worker._advance_route_progress.call_args_list]
     assert completed == sorted(completed)
     assert completed[-1] == len(steps) - 1
+
+
+@pytest.mark.parametrize('samples_short_of_turn', [0, 4])
+def test_return_leg_is_not_sent_until_nav2_reaches_the_turnaround(samples_short_of_turn):
+    start = (0.8458164557782621, 0.19643498165242335)
+    end = (2.369438322117719, 0.22699866998587437)
+    steps = [{'params': point} for point in pts(start, end, start, last_yaw=0)]
+    samples = densify(route_pose_targets(steps))
+    turn, = turnaround_indices(samples)
+    turn_stop = turn - samples_short_of_turn
+    robot_index = 0
+    turn_confirmed = False
+    windows = []
+
+    def drive_one_sample():
+        nonlocal robot_index
+        robot_index += 1
+
+    def send_path(path, _deadline):
+        nonlocal robot_index
+        goal = samples.index(path[-1])
+        windows.append(goal)
+        if not turn_confirmed:
+            assert goal <= turn, 'the outbound path cannot end on the return leg'
+        elif robot_index < turn:
+            assert robot_index == turn_stop
+            robot_index = turn + samples_short_of_turn  # same position on the return segment
+
+        def result():
+            nonlocal turn_confirmed
+            if goal == turn:
+                turn_confirmed = True
+            return SimpleNamespace(status=4)
+
+        stop = turn_stop if goal == turn else goal
+        return SimpleNamespace(done=lambda: robot_index == stop, result=result)
+
+    run = executor_methods(lambda: 100)['_follow_drawn_route']
+    worker = SimpleNamespace(active_goals=0, follow_client=object(), costmap=object(), costmap_at=100,
+                             index=0, round=0, route_resuming=False, goal=None, _wait_action_server=Mock(),
+                             _route_robot_xy=lambda: samples[robot_index][:2], emit=Mock(),
+                             _send_follow_path=send_path, spin_checked=drive_one_sample,
+                             _advance_route_progress=Mock(), _refresh_active_goals=Mock(), _clear_blocked=Mock())
+    run(worker, steps)
+    assert turn in windows and turn_confirmed
+    assert windows[-1] == len(samples) - 1
 
 
 @pytest.mark.parametrize(('mode', 'moves', 'error'), [

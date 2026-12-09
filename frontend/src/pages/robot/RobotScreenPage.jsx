@@ -4,7 +4,7 @@ import { AudioWave } from '../../components/robot/AudioWave';
 import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
 import { buildDynamicMapData, localizeCustomDestination, matchCustomDestination, useGuestMapConfig } from '../../services/guestMapApi';
 import { useAuth } from '../../context/AuthContext';
-import { escortIntent, groundFloorEscortLookup, useRobotEscort } from '../../hooks/useRobotEscort';
+import { crossFloorMapKey, escortIntent, escortSignInMessage, groundFloorEscortLookup, lobbyDestinationKey, lobbyEscortLookup, lobbyGuidanceReply, useRobotEscort } from '../../hooks/useRobotEscort';
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
@@ -52,7 +52,8 @@ import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
 import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
-import { checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, recordSessionTurns, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations, quickTranslateText } from '../../services/aiApi';
+import { CHAT_REQUEST_TIMEOUT_MS, checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, recordSessionTurns, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations, quickTranslateText } from '../../services/aiApi';
+import { getStoredToken } from '../../services/authApi';
 import { playEarcon } from '../../utils/audioFeedback';
 
 import { MessengerVideoCallModal } from '../../components/video/MessengerVideoCallModal';
@@ -283,6 +284,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const silenceTimerRef = useRef(null);
   const wasSpeakingRef = useRef(false);
   const routeGuidanceTimerRef = useRef(null);
+  const lobbyGuidanceRef = useRef(null);
   const isProcessingRef = useRef(false);
   const processingSafetyTimerRef = useRef(null);
   const activeChatRequestIdRef = useRef(0);
@@ -1002,6 +1004,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Kết thúc phiên khách: đóng modal, lưu hội thoại, về trạng thái nghỉ RT-01
   const endGuestSession = ({ releaseMicrophone = false } = {}) => {
+    lobbyGuidanceRef.current = null;
     stopSpeaking();
     stopListening({ releaseMicrophone });
     resetTranscript();
@@ -1040,6 +1043,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   };
   const closeWorkflowTalk = ({ force = false, releaseMicrophone = false, keepSession = false } = {}) => {
     if (!force && !workflowTalkRef.current) return;
+    lobbyGuidanceRef.current = null;
     workflowTalkRef.current = null;
     workflowFarewellRef.current = false;
     if (explicitFeedbackTimerRef.current) {
@@ -2634,7 +2638,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     // Only screen locally when a client handler will consume the utterance without hitting /chat.
     const workflowTalk = workflowTalkRef.current;
-    const canHandleConversationIntent = !escortInProgress && !escort.handlesReply(query) && !hasActiveServiceInteraction()
+    const guidanceStepRun = isWorkflowRunning ? stepRun : null;
+    const pendingGuidance = lobbyGuidanceRef.current;
+    lobbyGuidanceRef.current = null;
+    const guidanceMode = pendingGuidance && pendingGuidance.sessionId === sessionId && pendingGuidance.stepRun === guidanceStepRun
+      && !hasActiveServiceInteraction() ? lobbyGuidanceReply(query) : null;
+    const canHandleConversationIntent = !guidanceMode && !escortInProgress && !escort.handlesReply(query) && !hasActiveServiceInteraction()
       && Date.now() >= taxiOfferExpiresAtRef.current;
     const workflowEndIntent = canHandleConversationIntent && isWorkflowGuestTalking && workflowTalk && !workflowFarewellRef.current
       ? resolveGuestTalkIntent(query, workflowTalk.awaitingFollowUp)
@@ -2813,11 +2822,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isProcessingRef.current = true;
     setIsProcessing(true);
 
-    // Safety timeout: tự động giải phóng sau 35 giây nếu AI hoặc mạng quốc tế xử lý câu hỏi khó
+    // Allow the HTTP request to finish or report its own timeout first.
     if (processingSafetyTimerRef.current) clearTimeout(processingSafetyTimerRef.current);
     processingSafetyTimerRef.current = setTimeout(() => {
-      if (isProcessingRef.current) {
-        console.warn('[SafetyTimeout] Auto-unlocking stuck isProcessing state after 35s');
+      if (isProcessingRef.current && currentChatId === activeChatRequestIdRef.current) {
+        console.warn('[SafetyTimeout] Auto-unlocking stuck chat processing state');
         activeChatRequestIdRef.current += 1;
         if (chatAbortControllerRef.current) {
           try { chatAbortControllerRef.current.abort(); } catch (e) { }
@@ -2831,7 +2840,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setCurrentState((prev) => (prev === 'RT-04' ? 'RT-02' : prev));
         }
       }
-    }, 35000);
+    }, CHAT_REQUEST_TIMEOUT_MS + 10_000);
 
     stopListening();
     resetTranscript();
@@ -2922,24 +2931,27 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const isAnsweringRoomForStatus = isWaitingRoomForStatusQueryRef.current || isRoomPickerOpenRef.current;
     const shouldBlockRouteGuidance = isStatusQueryPrompt || isAnsweringRoomForStatus;
 
-    const fastDestKey = shouldBlockRouteGuidance ? null
-      : matchCustomDestination(query, guestMapConfig) || detectDestinationPoi(query, activeRoomNumber);
+    const guidanceIntent = escortIntent(query);
+    const fastDestKey = shouldBlockRouteGuidance ? null : guidanceMode === 'map' ? pendingGuidance.key
+      : matchCustomDestination(query, guestMapConfig)
+        || lobbyDestinationKey(guidanceIntent, guestMap.destinations)
+        || detectDestinationPoi(guidanceIntent.requestsEscort ? `dẫn đường ${query}` : query, activeRoomNumber);
     const fastDestination = routeDestination(fastDestKey, false);
     // Chờ backend phản hồi để mở RT-05 đồng thời với câu nói hướng dẫn (không hiện map rỗng im lặng)
     setCurrentState('RT-04');
 
     // Nhận diện nhanh ngôn ngữ câu hỏi (Bilingual VI/EN)
-    const guidanceIntent = escortIntent(query);
-    const isEnQuery = guidanceIntent.language
+    const isEnQuery = guidanceMode ? pendingGuidance.en : guidanceIntent.language
       ? guidanceIntent.language === 'en'
       : languageRef.current === 'English' || (!isWorkflowGuestTalking &&
         /\b(where|what|when|how|who|why|which|is|are|the|room|hotel|breakfast|pool|gym|wifi|can|could|please|help|check|out|in|service)\b/i.test(query));
-    const fillerPhrase = isEnQuery ? 'Please wait a moment.' : 'Dạ đợi em một tí nhé ạ.';
+    const fillerPhrase = isEnQuery ? 'Please give me a moment to think about that.'
+      : 'Dạ, quý khách chờ em một tí để em suy nghĩ nhé ạ.';
     const fillerLang = isEnQuery ? 'en-US' : 'vi-VN';
 
     let hasReceivedResponse = false;
-    let isPlayingFiller = false;
-    let pendingMainTask = null;
+    let waitingSpeech = null;
+    let waitingSpeechStarted = false;
 
     if (fillerTimerRef.current) clearTimeout(fillerTimerRef.current);
 
@@ -2953,8 +2965,15 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
     const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
     const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
-    const canOfferEscort = isRobot && !shouldBlockRouteGuidance
-      && (!patrolRunId || activeStep?.params?.escort_route_step_id !== null || escortInProgress);
+    const hasEscortAccount = isRobot && Boolean(getStoredToken());
+    const canLeavePatrol = !patrolRunId || activeStep?.params?.escort_route_step_id !== null || escortInProgress;
+    const canOfferEscort = hasEscortAccount && canLeavePatrol && !shouldBlockRouteGuidance;
+    const escortUnavailableMessage = () => {
+      if (!hasEscortAccount) return escortSignInMessage(isEnQuery);
+      if (!canLeavePatrol) return isEnQuery ? 'Guidance is disabled for this patrol step.'
+        : 'Dạ, bước trò chuyện này chưa nối cổng Dẫn đường về tuyến đang chạy ạ.';
+      return isEnQuery ? 'I cannot guide you there right now.' : 'Dạ, hiện em chưa thể dẫn quý khách tới đó ạ.';
+    };
     const restroomLookup = canOfferEscort && escort.lookupRestroom(guidanceIntent, fastDestKey);
     const presentEscortResponse = (guidance, voiceLanguage) => {
       recordConversationActivity(guidance.activity || null);
@@ -2980,12 +2999,43 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }, 120);
       });
     };
+    const offerLobbyGuidance = (key, lookup, en) => {
+      escort.discardPending();
+      lobbyGuidanceRef.current = { key, lookup, en, sessionId, stepRun: guidanceStepRun };
+      presentEscortResponse({
+        message: en ? 'Would you like directions, or would you like me to take you there?'
+          : 'Quý khách muốn em chỉ đường hay dẫn đường ạ?',
+        listen: true,
+      }, en ? 'en-US' : 'vi-VN');
+    };
 
     try {
-      const localEscortLookup = canOfferEscort && (restroomLookup
-        || (guidanceIntent.lookup && (guidanceIntent.requestsEscort || !guidanceIntent.lookup.destination)));
+      if (guidanceMode === 'map' && !fastDestination) {
+        presentEscortResponse({ message: isEnQuery ? 'Directions to that destination are unavailable right now.'
+          : 'Dạ, hiện em chưa mở được bản đồ tới điểm đó ạ.' }, fillerLang);
+        return;
+      }
+      if (guidanceMode === 'cancel') {
+        presentEscortResponse({ message: isEnQuery ? 'I have cancelled the guidance request.' : 'Dạ, em đã hủy yêu cầu chỉ đường ạ.' }, fillerLang);
+        return;
+      }
+      if (guidanceMode === 'escort') {
+        const guidance = canOfferEscort && await escort.resolveWaypoint(pendingGuidance.lookup, {
+          en: isEnQuery, signal: chatSignal, patrolRunId, communicateStepId,
+        });
+        if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
+        presentEscortResponse(guidance || { message: escortUnavailableMessage() }, fillerLang);
+        return;
+      }
+
+      const mapKey = guidanceMode === 'map' ? pendingGuidance.key
+        : !escortInProgress && !awaitingTaxiConfirmation && crossFloorMapKey(guidanceIntent, fastDestination);
+      const lobbyLookup = !escortInProgress && !shouldBlockRouteGuidance && lobbyEscortLookup(guidanceIntent, fastDestination);
+      const wantsWaypointEscort = !shouldBlockRouteGuidance && guidanceIntent.requestsEscort && Boolean(guidanceIntent.lookup?.destination);
+      const localGuidanceRequest = mapKey || lobbyLookup || wantsWaypointEscort || (canOfferEscort && (restroomLookup
+        || (guidanceIntent.lookup && (guidanceIntent.requestsEscort || !guidanceIntent.lookup.destination))));
       let allowLocalEscort = true;
-      if (localEscortLookup && !needsInputCheck && !awaitingTaxiConfirmation) {
+      if (!guidanceMode && localGuidanceRequest && !needsInputCheck && !awaitingTaxiConfirmation) {
         try {
           const decision = await checkGuestInput(query, sessionId, languageRef.current, chatSignal);
           if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
@@ -2994,10 +3044,24 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             return;
           }
         } catch {
+          if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
+          if (mapKey || lobbyLookup || wantsWaypointEscort) {
+            presentEscortResponse({ message: isEnQuery ? 'I could not check your guidance request. Please try again.'
+              : 'Dạ, em chưa kiểm tra được yêu cầu chỉ đường. Quý khách vui lòng thử lại ạ.' }, fillerLang);
+            return;
+          }
           allowLocalEscort = false;
         }
       }
-      if (allowLocalEscort && canOfferEscort && !awaitingTaxiConfirmation) {
+      if (!guidanceMode && !mapKey && lobbyLookup && !awaitingTaxiConfirmation) {
+        offerLobbyGuidance(fastDestKey, { ...lobbyLookup, ...guidanceIntent.lookup, ...restroomLookup }, isEnQuery);
+        return;
+      }
+      if (!guidanceMode && !mapKey && wantsWaypointEscort && !canOfferEscort && !awaitingTaxiConfirmation) {
+        presentEscortResponse({ message: escortUnavailableMessage() }, fillerLang);
+        return;
+      }
+      if (!guidanceMode && !mapKey && allowLocalEscort && canOfferEscort && !awaitingTaxiConfirmation) {
         const guidance = await escort.consume(query, {
           en: isEnQuery, hotelDestination: fastDestination, restroomLookup, signal: chatSignal, patrolRunId, communicateStepId,
           escortSettings: activeStep?.params,
@@ -3009,7 +3073,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }
       }
       // Gửi toàn bộ truy vấn tới RAG Backend duy nhất (Single Source of Truth)
-      const chatRes = await sendChatPrompt(
+      const chatRes = mapKey ? {
+        action: 'show_map', destination_key: mapKey, lang_code: fillerLang,
+        response: routeDestination(mapKey, isEnQuery)?.step1Text || '',
+      } : await sendChatPrompt(
         query,
         null,
         "auto",
@@ -3021,13 +3088,27 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           ageGroup: needsRecommendations ? recommendationAge : isWorkflowRunning ? 'unknown' : guestAgeGroup,
           gender: needsRecommendations ? recommendationGender : isWorkflowRunning ? 'unknown' : guestGender,
           preferredLanguage: languageRef.current,
+        },
+        () => {
+          if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted || isChatBlockedByWorkflowRef.current) return;
+          setAiResponseText(fillerPhrase);
+          waitingSpeech = speak(fillerPhrase, fillerLang, null, () => {
+            waitingSpeechStarted = true;
+          }).catch((error) => console.warn('Could not play the chat wait announcement.', error));
         }
       );
 
-      // Nếu người dùng đã kích hoạt câu nói mới, ngắt lời hoặc timeout xảy ra -> Hủy bỏ câu cũ
-      if (currentChatId !== activeChatRequestIdRef.current || chatRes?.aborted) {
-        if (fillerTimerRef.current) clearTimeout(fillerTimerRef.current);
-        return;
+      if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted || chatRes?.aborted) return;
+      hasReceivedResponse = true;
+      clearTimeout(fillerTimerRef.current);
+      fillerTimerRef.current = null;
+
+      if (waitingSpeech) {
+        // Let an audible announcement finish. Skip it if audio is still being prepared.
+        if (waitingSpeechStarted) await waitingSpeech;
+        else stopSpeaking();
+        if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
+        setAiResponseText((text) => text === fillerPhrase ? '' : text);
       }
 
       if (chatRes.action === 'guest_input_blocked') {
@@ -3037,8 +3118,16 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
       const catalogKey = [chatRes.destination_key, fastDestKey].find((key) => routeDestination(key, false));
       const catalogDestination = routeDestination(catalogKey, false);
-      const restroomFromReply = canOfferEscort && !awaitingTaxiConfirmation && !blocksVoiceWayfinding(chatRes)
+      const canUseWayfindingReply = !mapKey && !guidanceMode && !shouldBlockRouteGuidance && !awaitingTaxiConfirmation && !blocksVoiceWayfinding(chatRes);
+      const catalogLookup = canUseWayfindingReply && groundFloorEscortLookup(guidanceIntent, chatRes, catalogDestination);
+      const restroomFromReply = canUseWayfindingReply && canOfferEscort
         && (restroomLookup || (chatRes.destination_key && escort.lookupRestroom(guidanceIntent, catalogKey)));
+      if (!escortInProgress && catalogLookup) {
+        const english = guidanceIntent.language ? isEnQuery
+          : chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
+        offerLobbyGuidance(catalogKey, { ...catalogLookup, ...guidanceIntent.lookup, ...restroomFromReply }, english);
+        return;
+      }
       if (restroomFromReply && !patrolRunId) {
         const english = chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
         const guidance = await escort.resolveWaypoint(restroomFromReply, { en: english, signal: chatSignal, patrolRunId });
@@ -3048,21 +3137,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             : 'Dạ, hiện em chưa thể dẫn quý khách tới nhà vệ sinh ạ.',
         }, english ? 'en-US' : 'vi-VN');
         return;
-      }
-      if (canOfferEscort && !awaitingTaxiConfirmation && !blocksVoiceWayfinding(chatRes) && catalogDestination) {
-        const lookup = groundFloorEscortLookup(guidanceIntent, chatRes, catalogDestination);
-        if (lookup) {
-          const english = guidanceIntent.language ? isEnQuery
-            : chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
-          const guidance = await escort.resolveWaypoint(lookup, {
-            en: english, signal: chatSignal, fallbackToMap: true, patrolRunId, communicateStepId,
-          });
-          if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
-          if (guidance) {
-            presentEscortResponse(guidance, english ? 'en-US' : 'vi-VN');
-            return;
-          }
-        }
       }
 
       // The client may already have a verified room before the AI session does.
@@ -3104,12 +3178,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         chatRes.require_room_pin = false;
         chatRes.audio_base64 = null;
         if (currentChatId !== activeChatRequestIdRef.current) return;
-      }
-
-      hasReceivedResponse = true;
-      if (fillerTimerRef.current) {
-        clearTimeout(fillerTimerRef.current);
-        fillerTimerRef.current = null;
       }
 
       const executeMainResponse = () => {
@@ -3466,6 +3534,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         // Tối thiểu 25 giây hoặc 800ms/từ để ngăn chặn câu dài bị timer cắt cụt giữa chừng
         const wordsCount = replyText.split(/\s+/).length;
         const speechSafetyMs = Math.max(wordsCount * 800 + 10000, 25000);
+        clearTimeout(processingSafetyTimerRef.current);
         processingSafetyTimerRef.current = setTimeout(() => {
           if (isProcessingRef.current && currentChatId === activeChatRequestIdRef.current) {
             console.warn('[SafetyTimeout] Auto-unlocking stuck speech state after dynamic speech timeout');
@@ -3879,13 +3948,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       executeMainResponse();
 
     } catch (error) {
+      if (currentChatId !== activeChatRequestIdRef.current) return;
       if (fillerTimerRef.current) {
         clearTimeout(fillerTimerRef.current);
         fillerTimerRef.current = null;
-      }
-      pendingMainTask = null;
-      if (currentChatId !== activeChatRequestIdRef.current) {
-        return;
       }
       if (processingSafetyTimerRef.current) {
         clearTimeout(processingSafetyTimerRef.current);
@@ -5482,6 +5548,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                     language={language}
                     onSelectDestination={handleSelectMapDestination}
                     onClose={handleCloseDirections}
+                    showInlineQr={Boolean(localizedNavDest?.isDifferentFloor)}
                     showQrModalExternal={isAutoQrModalOpen}
                     qrCountdown={qrCountdown}
                     onCloseQrModal={handleCloseQrModalOnly}

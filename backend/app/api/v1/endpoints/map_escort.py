@@ -128,10 +128,11 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
     if not map_id or not await workflow_runtime.can_execute(map_id):
         return {"status": "UNAVAILABLE"}
     floor = payload.floor
-    if payload.patrol_run_id:
-        if floor is not None and floor not in {0, 1}:
-            return {"status": "NO_MATCH"}
-        floor = 0
+    hold_id = None
+    if payload.patrol_run_id and payload.destination is not None:
+        hold_id = workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id)
+        if not hold_id:
+            return {"status": "PATROL_UNAVAILABLE"}
     points = [p for p in await repo.list_waypoints(map_id) if guidance_point(p, map_id)]
     if payload.destination is None:
         names = sorted({p.name for p in points if matches_floor(waypoint_floor(p), floor)})
@@ -147,10 +148,8 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
     snapshot = point_snapshot(point)
     if not all(math.isfinite(value) for value in snapshot[2:]):
         return {"status": "UNAVAILABLE"}
-    hold_id = None
     if payload.patrol_run_id:
-        hold_id = workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id)
-        if not hold_id:
+        if workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id) != hold_id:
             return {"status": "PATROL_UNAVAILABLE"}
     confirmation = create_access_token({
         "kind": "robot_escort", "kiosk": user.id, "map_id": map_id, "waypoint": point.id,

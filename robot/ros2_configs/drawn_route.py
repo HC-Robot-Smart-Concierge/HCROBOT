@@ -78,6 +78,17 @@ def arc_lengths(samples):
     return lengths
 
 
+def turnaround_indices(samples):
+    """Indices where adjacent segments turn back by at least 150 degrees."""
+    threshold = math.cos(math.radians(150))
+    for index, (previous, point, following) in enumerate(zip(samples, samples[1:], samples[2:]), 1):
+        dx_in, dy_in = point[0] - previous[0], point[1] - previous[1]
+        dx_out, dy_out = following[0] - point[0], following[1] - point[1]
+        scale = math.hypot(dx_in, dy_in) * math.hypot(dx_out, dy_out)
+        if scale and dx_in * dx_out + dy_in * dy_out <= threshold * scale:
+            yield index
+
+
 def tracking_window_end(samples, lengths, start, robot):
     """Exclusive end of a short path whose goal is clear of earlier passes.
 

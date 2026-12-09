@@ -207,9 +207,10 @@ LOST_FOUND_KEYWORDS: List[str] = [
     "mất thẻ", "mat the", "mất chìa", "mat chia", "quên đồ", "quen do",
     "để quên", "de quen", "bỏ quên", "bo quen", "rơi đồ", "roi do",
     "làm rơi", "lam roi", "tìm đồ", "tim do",
+    "chưa tìm thấy", "chua tim thay", "không tìm thấy", "khong tim thay",
     "lost luggage", "missing luggage", "lost suitcase", "lost bag", "missing bag",
     "lost and found", "lost item", "missing item", "lost property", "left behind",
-    "lost", "missing", "forgot",
+    "can't find", "cannot find", "lost", "missing", "forgot",
 ]
 
 for _lf_kw in LOST_FOUND_KEYWORDS:
@@ -217,8 +218,38 @@ for _lf_kw in LOST_FOUND_KEYWORDS:
         SERVICE_KEYWORDS["bellman"].append(_lf_kw)
 
 
+_FOUND_ITEM_NEGATION_RE = re.compile(
+    r"(?:chưa|chua|không|khong|ko)\s+(?:tìm|tim)\s*thấy"
+    r"|\b(?:haven'?t|hasn'?t|didn'?t|don'?t|can'?t|cannot|not)\s+(?:found|find)\b",
+    re.IGNORECASE,
+)
+_FOUND_ITEM_RETURN_RE = re.compile(
+    r"(?:nhặt\s*được|nhat\s*duoc|lượm\s*được|luom\s*duoc|nhặt\s*thấy|nhat\s*thay)"
+    r"|(?:(?:tôi|toi|mình|minh|em|anh|chị|chi)\s+(?:vừa\s+|mới\s+)?(?:nhặt|nhat|lượm|luom|tìm\s*thấy|tim\s*thay|thấy|thay)\b.*(?:đồ|do|ví|vi|túi|tui|vali|hành\s*l[ýíy]|hanh\s*l[yi]|điện\s*thoại|dien\s*thoai|hộ\s*chiếu|ho\s*chieu|chìa\s*khóa|chia\s*khoa|thẻ|the|đồng\s*hồ|dong\s*ho|máy\s*ảnh|may\s*anh|của\s*ai|cua\s*ai|bỏ\s*quên|bo\s*quen|để\s*quên|de\s*quen|thất\s*lạc|that\s*lac|rơi|roi))"
+    r"|(?:(?:trả|tra|gửi|gui|nộp|nop|bàn\s*giao|ban\s*giao|đưa|dua)\s+(?:lại\s+)?(?:đồ|do|ví|vi|túi|tui|vali|hành\s*l[ýíy]|hanh\s*l[yi]|điện\s*thoại|dien\s*thoai|hộ\s*chiếu|ho\s*chieu).*(?:nhặt|nhat|lượm|luom|ai\s*bỏ\s*quên|ai\s*bo\s*quen|ai\s*để\s*quên|ai\s*de\s*quen|của\s*người\s*khác|cua\s*nguoi\s*khac|của\s*ai|cua\s*ai|thất\s*lạc|that\s*lac))"
+    r"|(?:(?:có\s*ai|co\s*ai|ai\s*đó|ai\s*do)\s+(?:đánh\s*rơi|danh\s*roi|làm\s*rơi|lam\s*roi|bỏ\s*quên|bo\s*quen|để\s*quên|de\s*quen|quên|quen))"
+    r"|(?:\b(?:i|we)\s+(?:just\s+)?found\b.*\b(?:wallet|phone|bag|bags|suitcase|luggage|baggage|passport|id|card|key|keys|keycard|watch|ring|laptop|item|items|something|belongings?|stuff|property|this)\b)"
+    r"|(?:\bfound\s+(?:a|an|some|someone'?s|somebody'?s|another\s+guest'?s|this)\s+(?:lost\s+|missing\s+)?(?:wallet|phone|bag|bags|suitcase|luggage|baggage|passport|id|card|key|keys|keycard|watch|ring|laptop|item|items|belongings?|stuff|property)\b)"
+    r"|(?:\b(?:return|turn\s+in|hand\s+in|drop\s+off|report)\s+(?:a\s+|some(?:one'?s)?\s+|this\s+)?(?:found|unattended|left[\s-]?behind)\s+(?:item|items|bag|luggage|suitcase|wallet|phone|passport|property|stuff|belongings?)\b)"
+    r"|(?:\b(?:return|turn\s+in|hand\s+in)\b.*\b(?:found|someone\s+left|left\s+behind|lost\s+(?:item|wallet|phone|bag|luggage|suitcase|passport|property|stuff))\b)"
+    r"|(?:\bsomeone\s+(?:left|dropped|forgot|lost)\b)"
+    r"|(?:\bwhere\s+(?:do\s+i|can\s+i|should\s+i|to)\s+(?:return|turn\s+in|hand\s+in|drop\s+off)\b.*\b(?:found|lost|missing|left\s+behind)\b)",
+    re.IGNORECASE,
+)
+
+
+def is_found_item_text(text: str) -> bool:
+    """Return True when a guest found someone else's lost item and wants to return/report it."""
+    raw = (text or "").strip()
+    if not raw or _FOUND_ITEM_NEGATION_RE.search(raw):
+        return False
+    return bool(_FOUND_ITEM_RETURN_RE.search(raw))
+
+
 def is_lost_found_text(text: str) -> bool:
-    """Return True when the text describes a Lost & Found report rather than luggage handling."""
+    """Return True when the text describes a guest's own Lost & Found report rather than luggage handling or returning a found item."""
+    if is_found_item_text(text):
+        return False
     lower = (text or "").lower()
     return any(k in lower for k in LOST_FOUND_KEYWORDS)
 

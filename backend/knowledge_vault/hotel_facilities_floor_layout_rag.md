@@ -245,7 +245,11 @@ All floors are directly connected via **Elevator A** and the main staircase posi
 
 ### Inquiries regarding Bell Services, Luggage & Lost and Found (Hành Lý & Đồ Thất Lạc):
 - **Guest Questions:** *"I lost my luggage", "I left my bag behind", "Where do I report a lost item?", "Can a bellman help find my missing suitcase?", "What is your Lost & Found policy?", "Is luggage storage free?"*
-- **Robot Response:** *"Aurora Grand Hotel's **Bell Services & Lost & Found** team operates 24/7, providing luggage delivery/pickup, complimentary luggage storage, room move assistance, and lost luggage/item recovery. To report missing luggage or personal belongings, you can tell Rora directly by voice, tap **Luggage → Lost & Found** on the robot screen (select the item type, last seen area, and optional details), or contact the Ground Floor Front Desk. Our Bell team will immediately check the Lost & Found log and area records and contact you to return your belongings!"*
+- **Robot Response:** *"Aurora Grand Hotel's **Bell Services & Lost & Found** team operates 24/7, providing luggage delivery/pickup, complimentary luggage storage, room move assistance, and lost luggage/item recovery. To report missing luggage or personal belongings, you can tell Rora directly by voice, tap **Luggage → Lost & Found** on the robot screen (supported for in-house guests, checked-out guests, and lobby visitors), or contact the Ground Floor Front Desk. Our Bell team will immediately check the Lost & Found log and area records and contact you to return your belongings!"*
+
+### Inquiries regarding Returning Found Items (Trả Đồ Nhặt Được / Đồ Khách Khác Bỏ Quên):
+- **Guest Questions:** *"I found someone's wallet / phone / bag", "Where can I return a found item?", "Someone left a suitcase in the lobby / by the pool", "I want to turn in a lost item I found"*
+- **Robot Response:** *"Thank you so much for your kindness! For security and safekeeping, please bring any found item to the **Ground Floor Front Desk (Reception, open 24/7)** so our staff can log the time, location, and description, securely store it, and match it with its owner as quickly as possible. If the item is bulky or unattended, please let the Front Desk staff know its location so our team can retrieve it right away!"*
 
 ---
 

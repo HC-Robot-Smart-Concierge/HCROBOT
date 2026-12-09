@@ -516,6 +516,47 @@
     "priority": 98
   },
   {
+    "id": "scn-found-item-return",
+    "title": "Trả Đồ Nhặt Được / Báo Đồ Bỏ Quên (Returning Found Items)",
+    "category": "service",
+    "match_keywords": [
+      "nhặt được",
+      "nhat duoc",
+      "lượm được",
+      "luom duoc",
+      "nhặt thấy",
+      "trả đồ nhặt được",
+      "gửi đồ nhặt được",
+      "nộp đồ nhặt được",
+      "ai bỏ quên",
+      "ai để quên",
+      "ai đánh rơi",
+      "found a wallet",
+      "found a phone",
+      "found a bag",
+      "found a suitcase",
+      "found luggage",
+      "found an item",
+      "found something",
+      "found someone's",
+      "return found item",
+      "turn in lost item",
+      "hand in lost item",
+      "someone left"
+    ],
+    "match_type": "keyword",
+    "response_vi": "Dạ Rora cảm ơn tấm lòng của quý khách! Quý khách vui lòng mang món đồ nhặt được tới Quầy Lễ Tân ngay tại sảnh chính (như vị trí trên bản đồ) để nhân viên ghi nhận và sớm trao trả cho chủ nhân ạ!",
+    "response_en": "Thank you so much for your kindness! Please bring the found item to the Front Desk in the main lobby (shown on the map on screen) so our team can safely log it and return it to its owner!",
+    "action_type": "show_map",
+    "action_payload": {
+      "destination_key": "front_desk",
+      "eye_expression": "happy"
+    },
+    "is_fast_path": true,
+    "is_active": true,
+    "priority": 92
+  },
+  {
     "id": "scn-lost-and-found",
     "title": "Thất Lạc Đồ Đạc & Bỏ Quên Đồ (Lost and Found)",
     "category": "service",

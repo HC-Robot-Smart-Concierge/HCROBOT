@@ -13,6 +13,7 @@ from app.services.ai.constants import (
     SERVICE_KEYWORDS,
     contains_keyword,
     get_room_pin_prompt,
+    is_found_item_text,
 )
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.prompt_guard import screen_guest_turn
@@ -457,6 +458,44 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "missing_room_number": False,
             "room_number": stored_room_fp,
             "target_room_number": stored_room_fp,
+        }
+
+    # Khách nhặt được đồ của người khác và muốn trả / báo cho khách sạn -> Cảm ơn & chỉ đường tới Quầy Lễ Tân
+    if is_found_item_text(prompt):
+        lang_name_fi, lang_code_fi = (
+            ollama_service.detect_language(prompt)
+            if not language or language.lower() in ["auto", ""]
+            else (language, "en-US" if (language.lower().startswith("en") or "english" in language.lower()) else "vi-VN")
+        )
+        is_en_fi = lang_code_fi == "en-US"
+        reply_fi = (
+            "Thank you so much for your kindness! Please bring the found item to the Front Desk in the main lobby "
+            "(shown on the map on screen) so our team can safely log it and return it to its owner!"
+            if is_en_fi
+            else "Dạ Rora cảm ơn tấm lòng của quý khách! Quý khách vui lòng mang món đồ nhặt được tới Quầy Lễ Tân ngay tại sảnh chính "
+            "(như vị trí trên bản đồ) để nhân viên ghi nhận và sớm trao trả cho chủ nhân ạ!"
+        )
+        try:
+            from app.services.ai.scenario_service import scenario_service
+            scn_fi = scenario_service.match_fast_path(prompt, lang_code=lang_code_fi, scenario_ids={"scn-found-item-return"})
+            if scn_fi and scn_fi[0]:
+                reply_fi = scn_fi[0]
+        except Exception:
+            pass
+        return {
+            "fast_path_hit": True,
+            "response": reply_fi,
+            "lang_name": lang_name_fi,
+            "lang_code": lang_code_fi,
+            "language": lang_name_fi,
+            "intent_category": "fast_path",
+            "action": "show_map",
+            "destination_key": "front_desk",
+            "eye_expression": "happy",
+            "trigger_video_call": False,
+            "trigger_menu": None,
+            "missing_room_number": False,
+            "require_room_pin": False,
         }
 
     # Nếu khách yêu cầu dịch vụ phòng thực tế (Actionable Service Request) -> Bỏ qua fast-path để intent_router & service_fsm xử lý

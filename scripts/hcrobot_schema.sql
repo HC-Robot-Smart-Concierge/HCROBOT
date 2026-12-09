@@ -55,7 +55,8 @@ CREATE TABLE public."accounts" (
     "current_tasks_count" integer DEFAULT 0 NOT NULL,
     "shift" character varying(50) DEFAULT 'Morning Shift (06:00 - 14:00)'::character varying,
     "assigned_floors" character varying(100) DEFAULT 'Floor 1 - 5'::character varying,
-    "notification_channels" character varying(200) DEFAULT 'Web Dashboard, Tablet Alert'::character varying
+    "notification_channels" character varying(200) DEFAULT 'Web Dashboard, Tablet Alert'::character varying,
+    "active_session_id" character varying(64)
 );
 
 CREATE TABLE public."advertisement_playback_settings" (

@@ -4,7 +4,7 @@
   "short_name": "HC Staff",
   "description": "Cổng làm việc dành cho Nhân viên Aurora Hotel Concierge",
   "lang": "vi",
-  "start_url": "/login",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": [

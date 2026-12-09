@@ -143,7 +143,12 @@ export function installAuthFetchInterceptor() {
       !isLogoutPath &&
       (hadAuthHeader || Boolean(getStoredToken()) || Boolean(getStoredUser()))
     ) {
-      notifyAuthExpired({ status: 401, url: apiPath });
+      const authError = response.headers?.get?.('X-Auth-Error');
+      notifyAuthExpired({
+        status: 401,
+        url: apiPath,
+        reason: authError || 'unauthorized',
+      });
     }
 
     return response;
@@ -273,7 +278,12 @@ export async function fetchCurrentUser() {
     clearTimeout(timer);
 
     if (response.status === 401 || response.status === 403) {
-      notifyAuthExpired({ status: response.status, url: `${AUTH_URL}/me` });
+      const authError = response.headers?.get?.('X-Auth-Error');
+      notifyAuthExpired({
+        status: response.status,
+        url: `${AUTH_URL}/me`,
+        reason: authError || 'unauthorized',
+      });
       return null;
     }
 

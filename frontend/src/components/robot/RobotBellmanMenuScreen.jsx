@@ -45,7 +45,7 @@ const DEFAULT_LOST_FOUND_OPTION = {
   icon: Search,
   nameVi: 'Báo đồ / hành lý thất lạc',
   nameEn: 'Report lost luggage / item',
-  descVi: 'Báo mất hoặc để quên hành lý, đồ cá nhân để nhân viên Bellman kiểm tra và tìm giúp.',
+  descVi: 'Báo mất hoặc để quên hành lý, đồ cá nhân để nhân viên Hành lý kiểm tra và tìm giúp.',
   descEn: 'Report missing luggage or personal items so our Bell team can search and return them.',
 };
 
@@ -101,11 +101,11 @@ export const bellRequestMessage = (result, isEn) => {
     if (isNonInHouse) {
       return isEn
         ? `Your lost item report has been sent to our Bell Services & Front Desk teams (ticket #${code}). Our staff will search right away and reach out using your contact details.`
-        : `Dạ báo cáo đồ thất lạc của quý khách đã được gửi tới bộ phận Bellman & Lễ tân, mã phiếu #${code}. Nhân viên sẽ kiểm tra tìm kiếm ngay và liên hệ qua thông tin quý khách đã cung cấp ạ.`;
+        : `Dạ báo cáo đồ thất lạc của quý khách đã được gửi tới bộ phận Hành lý và Lễ tân, mã phiếu #${code}. Nhân viên sẽ kiểm tra tìm kiếm ngay và liên hệ qua thông tin quý khách đã cung cấp ạ.`;
     }
     return isEn
       ? `Your lost item report for Room ${room} has been sent to our Bell & Lost & Found team (ticket #${code}). Our staff will search right away and contact you shortly.`
-      : `Dạ báo cáo đồ thất lạc của Phòng ${room} đã được gửi tới bộ phận Bellman, mã phiếu #${code}. Nhân viên sẽ kiểm tra tìm kiếm và liên hệ quý khách ngay ạ.`;
+      : `Dạ báo cáo đồ thất lạc của Phòng ${room} đã được gửi tới bộ phận Hành lý, mã phiếu #${code}. Nhân viên sẽ kiểm tra tìm kiếm và liên hệ quý khách ngay ạ.`;
   }
   const isRoomMove = result?.bell_service === 'room_move';
   return isEn
@@ -176,6 +176,7 @@ export const RobotBellmanMenuScreen = ({
   const prefillAppliedRef = useRef(false);
   const [successTicket, setSuccessTicket] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoNotice, setInfoNotice] = useState('');
 
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [statusData, setStatusData] = useState(null);
@@ -284,6 +285,7 @@ export const RobotBellmanMenuScreen = ({
     setLostNote('');
     setLostGuestStatus(authenticatedRoom || targetRoom ? 'in_house' : 'checked_out');
     setErrorMsg('');
+    setInfoNotice('');
   };
 
   const isSelectedLostFound = Boolean(
@@ -295,6 +297,7 @@ export const RobotBellmanMenuScreen = ({
     submittingRef.current = true;
     setIsSubmitting(true);
     setErrorMsg('');
+    setInfoNotice('');
     const label = isEn ? selected.nameEn : selected.nameVi;
     let location = String(room || '').trim();
     let description = '';
@@ -359,9 +362,22 @@ export const RobotBellmanMenuScreen = ({
       }
     } catch (err) {
       console.error('[RobotBellmanMenuScreen] Submit error:', err);
-      setErrorMsg(
-        isEn ? 'Could not send your request. Please try again.' : 'Không thể gửi yêu cầu. Quý khách vui lòng thử lại.'
-      );
+      if (isSelectedLostFound && err?.code === 'ROOM_NOT_OCCUPIED') {
+        const vacantRoom = err.roomNumber || String(room || targetRoom || '').trim();
+        setLostGuestStatus('checked_out');
+        if (vacantRoom) {
+          setLostFormerRoom(vacantRoom);
+        }
+        setInfoNotice(
+          isEn
+            ? `Room ${vacantRoom} is currently not checked in (or already checked out). We've switched to Checked-Out mode (Former Room ${vacantRoom}) — please enter your name and phone/email so Bell Services & Front Desk can reach you, or switch back and pick your current room.`
+            : `Phòng ${vacantRoom} hiện chưa nhận phòng hoặc đã trả phòng. Em đã tự động chuyển sang mục Đã trả phòng (Phòng cũ ${vacantRoom}) — quý khách vui lòng nhập tên và SĐT/Email để bộ phận Hành lý và Lễ tân liên hệ khi tìm thấy đồ, hoặc chuyển lại Đang lưu trú để chọn đúng số phòng đang ở ạ.`
+        );
+      } else {
+        setErrorMsg(
+          isEn ? 'Could not send your request. Please try again.' : 'Không thể gửi yêu cầu. Quý khách vui lòng thử lại.'
+        );
+      }
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
@@ -569,6 +585,7 @@ export const RobotBellmanMenuScreen = ({
                         onClick={() => {
                           setLostGuestStatus('in_house');
                           setErrorMsg('');
+                          setInfoNotice('');
                         }}
                         aria-pressed={lostGuestStatus === 'in_house'}
                         className={`py-2 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-1.5 ${lostGuestStatus === 'in_house'
@@ -584,6 +601,7 @@ export const RobotBellmanMenuScreen = ({
                         onClick={() => {
                           setLostGuestStatus('checked_out');
                           setErrorMsg('');
+                          setInfoNotice('');
                         }}
                         aria-pressed={lostGuestStatus === 'checked_out'}
                         className={`py-2 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-1.5 ${lostGuestStatus === 'checked_out'
@@ -592,7 +610,7 @@ export const RobotBellmanMenuScreen = ({
                           }`}
                       >
                         <UserX className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{isEn ? 'Checked-Out / Visitor' : 'Đã trả phòng / Khách vãng lai'}</span>
+                        <span className="truncate">{isEn ? 'Checked-Out / Visitor' : 'Đã trả phòng / Vãng lai'}</span>
                       </button>
                     </div>
                   </div>
@@ -666,7 +684,7 @@ export const RobotBellmanMenuScreen = ({
                       <p className="text-[10px] text-stone-500">
                         {isEn
                           ? 'Both Bell Services and Front Desk will be notified. ID / ownership verification is required at handover.'
-                          : 'Cả bộ phận Bellman và Lễ tân sẽ nhận thông báo. Cần xác minh giấy tờ / sở hữu khi nhận lại đồ.'}
+                          : 'Cả bộ phận Hành lý và Lễ tân sẽ nhận thông báo. Cần xác minh giấy tờ / sở hữu khi nhận lại đồ.'}
                       </p>
                     </div>
                   )}
@@ -745,8 +763,8 @@ export const RobotBellmanMenuScreen = ({
                       <PhoneCall className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {isEn
-                          ? 'Urgent? Call Concierge / Front Desk now'
-                          : 'Khẩn cấp? Gọi trực tiếp Lễ tân / Concierge'}
+                          ? 'Urgent? Video call Concierge now'
+                          : 'Khẩn cấp? Gọi video trực tiếp Concierge'}
                       </span>
                     </button>
                   )}
@@ -815,6 +833,13 @@ export const RobotBellmanMenuScreen = ({
                     </div>
                   </div>
                 </>
+              )}
+
+              {infoNotice && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2 leading-relaxed">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" />
+                  <span>{infoNotice}</span>
+                </div>
               )}
 
               {errorMsg && (

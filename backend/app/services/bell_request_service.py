@@ -11,6 +11,7 @@ import re
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.hotel import Room
 from app.models.support_request import SupportRequest
 from app.services.guest_service_options import get_guest_service_options, match_guest_service_option
 from app.services.ai.constants import SERVICE_KEYWORDS, contains_keyword
@@ -24,6 +25,15 @@ from app.services.maintenance_request_service import (
 BELL_DEPARTMENT_ID = "DEP-BELL"
 BELL_SERVICE_TYPE_ID = "ST-BELL"
 GENERIC_LABEL = {"vi": "Hỗ trợ hành lý", "en": "Luggage assistance"}
+
+
+class RoomNotOccupiedError(ValueError):
+    """Raised when an in-house Lost & Found report targets a room that is not OCCUPIED."""
+
+    def __init__(self, room_number: str):
+        self.room_number = str(room_number or "").strip()
+        self.code = "ROOM_NOT_OCCUPIED"
+        super().__init__(f"Room {self.room_number} is not currently checked in.")
 
 # Checked in order on accent-free text: specific wording ("lấy lại hành lý đã gửi")
 # must win over generic luggage words that every service shares.
@@ -79,7 +89,7 @@ async def bell_status_reply(db: AsyncSession, room_number: str, english: bool = 
     if not requests:
         if english:
             return f"Room {room_number} has no luggage requests yet. Say \"luggage menu\" if you would like the Bell team's help."
-        return f"Dạ phòng {room_number} hiện chưa có yêu cầu hành lý nào ạ. Quý khách nói \"menu hành lý\" nếu cần Bellman hỗ trợ nhé."
+        return f"Dạ phòng {room_number} hiện chưa có yêu cầu hành lý nào ạ. Quý khách nói \"menu hành lý\" nếu cần bộ phận Hành lý hỗ trợ nhé."
 
     def status_of(req):
         return (req.status or "Pending").strip().lower()
@@ -91,14 +101,14 @@ async def bell_status_reply(db: AsyncSession, room_number: str, english: bool = 
     staff = target.assigned_staff_name
     if status in ("in progress", "assigned", "on the way"):
         phrase = (f"is being handled by {staff}" if staff else "is being handled by our Bell team") if english \
-            else (f"đang được nhân viên {staff} xử lý" if staff else "đang được nhân viên Bellman xử lý")
+            else (f"đang được nhân viên {staff} xử lý" if staff else "đang được nhân viên Hành lý xử lý")
     elif status in ("completed", "resolved", "done", "delivered", "hoàn tất", "đã hoàn thành", "đã hoàn tất"):
         phrase = "has been completed" if english else "đã hoàn tất"
     elif status in TERMINAL_STATUSES:
         phrase = "was cancelled" if english else "đã bị hủy"
     else:
         phrase = "has been received and is waiting for a bellman" if english \
-            else "đã được tiếp nhận và đang chờ nhân viên Bellman nhận xử lý"
+            else "đã được tiếp nhận và đang chờ nhân viên Hành lý nhận xử lý"
     others = len(open_requests) - 1 if target in open_requests else 0
     if english:
         more = f" You have {others} more open luggage request(s)." if others > 0 else ""
@@ -166,6 +176,18 @@ async def get_or_create_bell_request(
             display_location = "Main Lobby"
             clean_room = ""
         else:
+            if not clean_room:
+                raise ValueError("A room is required for an in-house Lost & Found report")
+            room_row = (
+                await db.execute(
+                    select(Room).where(func.lower(func.trim(Room.room_number)) == clean_room.lower()).limit(1)
+                )
+            ).scalar_one_or_none()
+            if room_row is None or (room_row.status or "").strip().upper() != "OCCUPIED":
+                raise RoomNotOccupiedError(clean_room)
+            room_id = room_id or room_row.id
+            if not guest_name and room_row.current_guest_name:
+                guest_name = room_row.current_guest_name
             display_location = clean_room or room or "Main Lobby"
 
     # Serialize channels (voice, PIN, menu, double taps) for one room/contact until commit.
@@ -260,7 +282,7 @@ async def get_or_create_bell_request(
     notif_title = (
         f"Báo cáo Đồ thất lạc mới #{request.ticket_code}"
         if is_lost_found
-        else f"Yêu cầu Bellman mới #{request.ticket_code}: {label}"
+        else f"Yêu cầu Hành lý mới #{request.ticket_code}: {label}"
     )
     contact_bits = [b for b in (request.guest_name, clean_phone, clean_email) if b]
     notif_desc = (
@@ -295,17 +317,17 @@ def bell_request_message(request: SupportRequest, created: bool, english: bool =
                         "Our staff will search right away and reach out using your contact details."
                     )
                 return (
-                    f"Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của quý khách và chuyển tới bộ phận Bellman & Lễ tân, mã phiếu #{code}. "
+                    f"Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của quý khách và chuyển tới bộ phận Hành lý và Lễ tân, mã phiếu #{code}. "
                     "Nhân viên sẽ kiểm tra tìm kiếm ngay và liên hệ qua thông tin quý khách đã cung cấp ạ."
                 )
             if english:
                 return f"Your lost item report for Room {room} has been sent to our Bell & Lost & Found team (ticket #{code}). Our staff will search right away and contact you shortly."
-            return f"Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của Phòng {room} và chuyển tới bộ phận Bellman, mã phiếu #{code}. Nhân viên sẽ kiểm tra tìm kiếm và liên hệ quý khách ngay ạ."
+            return f"Dạ Rora đã tiếp nhận báo cáo đồ thất lạc của Phòng {room} và chuyển tới bộ phận Hành lý, mã phiếu #{code}. Nhân viên sẽ kiểm tra tìm kiếm và liên hệ quý khách ngay ạ."
         if english:
             note = " Front Desk will confirm your new room." if service_key == "room_move" else ""
             return f"Your request \"{label}\" for Room {room} has been sent to the Bell team (ticket #{code}).{note}"
         note = " Lễ tân sẽ xác nhận phòng mới với quý khách." if service_key == "room_move" else ""
-        return f"Dạ Rora đã gửi yêu cầu \"{label}\" của Phòng {room} tới bộ phận Bellman, mã phiếu #{code}.{note}"
+        return f"Dạ Rora đã gửi yêu cầu \"{label}\" của Phòng {room} tới bộ phận Hành lý, mã phiếu #{code}.{note}"
     if service_key == "lost_found" and guest_status in {"checked_out", "visitor"}:
         if english:
             return f"An identical lost item report (#{code}) is already open. No new ticket was created."

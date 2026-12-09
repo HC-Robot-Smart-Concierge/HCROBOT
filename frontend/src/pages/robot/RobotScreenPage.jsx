@@ -4493,10 +4493,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setBellmanMenuPrefill(null);
           try {
             const req = await createConciergeRequest({
-              title: 'Yêu cầu gọi hỗ trợ khẩn cấp về Đồ thất lạc từ Robot',
+              title: 'Yêu cầu gọi video khẩn cấp về Đồ thất lạc tới Concierge',
               room_number: authenticatedRoom || activeRoomNumber || 'Main Lobby Robot',
               guest_name: 'Khách báo đồ thất lạc',
-              description: 'Khách nhấn nút gọi khẩn cấp Lễ tân / Concierge từ mục Báo đồ thất lạc trên Robot.',
+              description: 'Khách nhấn nút gọi video khẩn cấp tới Concierge từ mục Báo đồ thất lạc trên Robot.',
             });
             const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
             setVideoCallSessionId(canonicalCode);

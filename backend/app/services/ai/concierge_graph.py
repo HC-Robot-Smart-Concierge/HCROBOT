@@ -192,7 +192,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         bell_reply = (
             f"I have opened the Luggage & Bell Services menu{room_part_en}. Please choose the service you need."
             if lang_code == "en-US" else
-            f"Dạ em đã mở danh mục Hành lý & Bellman{room_part_vi} trên màn hình. Quý khách chạm chọn dịch vụ cần hỗ trợ nhé ạ!"
+            f"Dạ em đã mở danh mục Hỗ trợ Hành lý{room_part_vi} trên màn hình. Quý khách chạm chọn dịch vụ cần hỗ trợ nhé ạ!"
         )
         return {
             "missing_room_number": False,
@@ -232,7 +232,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                     lf_reply = (
                         f"I'm sorry to hear you lost an item! I've opened the Lost & Found form on screen for Room {current_room} — please confirm the details so our Bell team can search right away."
                         if is_en
-                        else f"Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc cho Phòng {current_room} trên màn hình — quý khách xác nhận nhanh thông tin để Bellman hỗ trợ tìm ngay ạ."
+                        else f"Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc cho Phòng {current_room} trên màn hình — quý khách xác nhận nhanh thông tin để bộ phận Hành lý hỗ trợ tìm ngay ạ."
                     )
                 else:
                     session_manager.discard_unverified_room(session_id, current_room)
@@ -241,7 +241,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                     lf_reply = (
                         f"I'm sorry to hear you lost an item! I've opened the Lost & Found form with previous Room {current_room} pre-filled — please enter your name and phone or email so our Bell team and Front Desk can search and contact you right away."
                         if is_en
-                        else f"Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc với thông tin phòng đã ở {current_room} — quý khách vui lòng nhập tên và số điện thoại hoặc email để Bellman và Lễ tân tìm kiếm và liên hệ ngay ạ."
+                        else f"Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc với thông tin phòng đã ở {current_room} — quý khách vui lòng nhập tên và số điện thoại hoặc email để bộ phận Hành lý và Lễ tân tìm kiếm và liên hệ ngay ạ."
                     )
             else:
                 if is_checked_out_mention:
@@ -249,7 +249,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 lf_reply = (
                     "I'm sorry to hear you lost an item! I've opened the Lost & Found form on screen — whether you're currently staying or have already checked out, please fill in your details so our Bell team can search right away."
                     if is_en
-                    else "Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc trên màn hình — dù quý khách đang lưu trú hay đã trả phòng đều có thể điền nhanh thông tin để Bellman hỗ trợ tìm ngay ạ."
+                    else "Dạ em rất tiếc khi nghe tin quý khách bị thất lạc đồ! Em đã mở mục Báo đồ thất lạc trên màn hình — dù quý khách đang lưu trú hay đã trả phòng đều có thể điền nhanh thông tin để bộ phận Hành lý hỗ trợ tìm ngay ạ."
                 )
             return {
                 "missing_room_number": False,

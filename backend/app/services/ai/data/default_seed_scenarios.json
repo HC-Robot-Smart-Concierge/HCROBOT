@@ -585,7 +585,7 @@
       "missing item"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ nếu quý khách nghi ngờ để quên hoặc làm mất hành lý, đồ cá nhân trong khách sạn, quý khách có thể báo trực tiếp cho Rora bằng giọng nói, chạm mục 'Hành lý' → 'Đồ Thất Lạc' trên màn hình robot, hoặc liên hệ Quầy Lễ tân (bấm phím 0). Bộ phận Bellman & Lost & Found trực 24/7 sẽ tiếp nhận phiếu, kiểm tra tìm kiếm và bàn giao lại tận tay quý khách ạ.",
+    "response_vi": "Dạ nếu quý khách nghi ngờ để quên hoặc làm mất hành lý, đồ cá nhân trong khách sạn, quý khách có thể báo trực tiếp cho Rora bằng giọng nói, chạm mục 'Hành lý' → 'Đồ Thất Lạc' trên màn hình robot, hoặc liên hệ Quầy Lễ tân (bấm phím 0). Bộ phận Hành lý và Đồ thất lạc trực 24/7 sẽ tiếp nhận phiếu, kiểm tra tìm kiếm và bàn giao lại tận tay quý khách ạ.",
     "response_en": "If you have misplaced or lost luggage or personal belongings anywhere in the hotel, you can report it directly to Rora by voice, tap 'Luggage' → 'Lost & Found' on the robot screen, or contact the Front Desk (dial '0'). Our 24/7 Bell Services & Lost & Found team will log your report, search immediately, and return your item promptly.",
     "action_type": "none",
     "action_payload": {

@@ -17,6 +17,7 @@ from app.schemas.operations import (
 from app.services.bell_request_service import (
     BELL_DEPARTMENT_ID,
     BELL_SERVICE_TYPE_ID,
+    RoomNotOccupiedError,
     get_or_create_bell_request,
 )
 from app.services.maintenance_request_service import maintenance_room_filter, normalize_room
@@ -158,6 +159,15 @@ async def create_bell_request(
                 contact_email=req_in.contact_email,
                 former_room=req_in.former_room,
             )
+        except RoomNotOccupiedError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": exc.code,
+                    "room_number": exc.room_number,
+                    "message": str(exc),
+                },
+            ) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         await db.commit()

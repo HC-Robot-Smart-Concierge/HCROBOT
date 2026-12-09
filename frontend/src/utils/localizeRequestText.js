@@ -77,7 +77,7 @@ export function localizeRequestText(value, language) {
 
     return text
       .replace(/Báo cáo Đồ thất lạc mới\s*(#[\w-]+)/gi, 'New Lost Property Report $1')
-      .replace(/Yêu cầu Bellman mới\s*(#[\w-]+)/gi, 'New Bell Services Request $1')
+      .replace(/Yêu cầu (?:Bellman|Hành lý) mới\s*(#[\w-]+)/gi, 'New Bell Services Request $1')
       .replace(/Yêu cầu Hỗ trợ Hành lý mới\s*(#[\w-]+)/gi, 'New Luggage Assistance Request $1')
       .replace(/Báo cáo đồ thất lạc\s*\(Phòng cũ\s+([\w-]+)\)\s*(:?)/gi, 'Lost Property Report (Former Room $1)$2')
       .replace(/Báo cáo đồ thất lạc\s*\(Phòng\s+([\w-]+)\)\s*(:?)/gi, 'Lost Property Report (Room $1)$2')

@@ -290,7 +290,17 @@ export const createBellRequest = async (requestData) => {
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result?.id || !result?.ticket_code) {
-    throw new Error('Unable to create Bell Services request');
+    const detail = result?.detail;
+    const message =
+      typeof detail === 'string'
+        ? detail
+        : detail?.message || 'Unable to create Bell Services request';
+    const err = new Error(message);
+    err.status = response.status;
+    err.code = typeof detail === 'object' ? detail?.code || null : null;
+    err.roomNumber = typeof detail === 'object' ? detail?.room_number || null : null;
+    err.detail = detail || null;
+    throw err;
   }
   return result;
 };

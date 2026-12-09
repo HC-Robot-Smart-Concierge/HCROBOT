@@ -639,7 +639,14 @@ async def generator_node(state: ConciergeState) -> Dict[str, Any]:
         "intent_category": "conversation",
         "destination_key": None,
         "trigger_video_call": False,
+        "trigger_menu": None,
+        "menu_prefill": None,
         "missing_room_number": False,
+        "require_room_pin": False,
+        "target_room_number": None,
+        "pending_service_action": None,
+        "pending_service_items": None,
+        "advertisement": None,
     }
 
 

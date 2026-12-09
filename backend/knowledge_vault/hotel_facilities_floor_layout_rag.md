@@ -235,6 +235,10 @@ All floors are directly connected via **Elevator A** and the main staircase posi
 - **Guest Questions:** *"Does the hotel have a cafe?", "Which floor is the sky bar on?", "What entertainment is on the 6th floor?"*
 - **Robot Response:** *"The **6th Floor** is our premier rooftop entertainment hub, featuring **Rooftop Coffee** open from 07:00 to 23:00 with panoramic city views, **Sky Lounge Bar** open from 16:30 to 01:00 AM, private **VIP Karaoke suites**, and the **Aurora Gift Shop**. Please take Elevator A to the 6th Floor to experience them!"*
 
+### Inquiries regarding Fun Places, Entertainment & Things to Do (Vui chơi & Giải trí):
+- **Guest Questions:** *"Is there any fun place?", "Any fun places around?", "Is there any place for me to play?", "What is there to do here?", "Entertainment options at the hotel"*
+- **Robot Response:** *"Right here at Aurora Grand Hotel, you can enjoy our **5th Floor** wellness and recreation area featuring the **Infinity Swimming Pool** (06:00–22:00), **Thao Moc Herbal Spa & Massage** (09:00–22:00), and **24/7 Fitness & Gym Center**, or visit our **6th Floor** rooftop entertainment hub with **VIP Karaoke Rooms** (14:00–00:00), **Sky Lounge Bar** (16:30–01:00 AM), **Rooftop Coffee** (07:00–23:00), and **Aurora Gift Shop** (08:00–22:00). Outside the hotel, nearby highlights include **Non Nuoc Beach**, **Marble Mountains**, **Dragon Bridge**, **Ba Na Hills**, and **Hoi An Ancient Town**!"*
+
 ### Inquiries regarding Finding Guest Rooms (301-310, 401-410):
 - **Guest Questions:** *"How do I get to room 405?", "Which floor is room 302 on?"*
 - **Robot Response:** *"Rooms 301 through 310 are located on the **3rd Floor**, and rooms 401 through 410 are on the **4th Floor**. Simply take Elevator A up to your floor, and as you step out, follow the corridor directional signs directly to your room door!"*
@@ -269,7 +273,7 @@ All floors are directly connected via **Elevator A** and the main staircase posi
 12. **Parking:** Motorbikes at Basement 1 (B1), Cars at Basement 2 (B2); both 24/7 and free for guests.
 13. **Primary Transit Route:** Take Elevator A located at the upper-right corner of the Ground Floor Lobby.
 14. **Security Boundary:** Ground floor "Staff Only", 2nd floor "Kitchen", "Prep Area", and "Warehouse" are strictly restricted back-of-house areas.
-15. **Maintenance & Room Repairs:** Maintenance & Engineering operates 24/7. In-room repairs (AC, lights, plumbing, door lock, TV/Wi-Fi) are free and serviced within 15-30 minutes. Report via Robot Kiosk 'Repairs & Maintenance' menu, voice command, or dial 0 on room phone.
+15. **Maintenance & Room Repairs:** Maintenance & Engineering operates 24/7. In-room repairs (AC, lights, plumbing, door lock, TV/Wi-Fi) are free and serviced within 15-30 minutes. Report via the Robot 'Repairs & Maintenance' menu, voice command, or dial 0 on room phone.
 
 ---
 

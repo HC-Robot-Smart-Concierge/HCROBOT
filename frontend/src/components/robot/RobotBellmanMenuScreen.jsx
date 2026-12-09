@@ -11,7 +11,6 @@ import {
   DoorOpen,
   Edit3,
   Luggage,
-  PhoneCall,
   RefreshCw,
   Search,
   Send,
@@ -135,7 +134,6 @@ export const RobotBellmanMenuScreen = ({
   onClose = () => { },
   onRequestSuccess = () => { },
   onNotCheckedIn = () => { },
-  onCallConcierge = null,
   speak = null,
   onStopSpeaking = null,
 }) => {
@@ -750,24 +748,6 @@ export const RobotBellmanMenuScreen = ({
                       className="w-full px-3 py-2 rounded-xl border border-[#E0D0B4] bg-white text-xs text-stone-900 focus:outline-none focus:border-stone-500"
                     />
                   </div>
-
-                  {typeof onCallConcierge === 'function' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelected(null);
-                        onCallConcierge();
-                      }}
-                      className="w-full py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99]"
-                    >
-                      <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isEn
-                          ? 'Urgent? Video call Concierge now'
-                          : 'Khẩn cấp? Gọi video trực tiếp Concierge'}
-                      </span>
-                    </button>
-                  )}
                 </>
               ) : (
                 <>

@@ -220,10 +220,11 @@ for _lf_kw in LOST_FOUND_KEYWORDS:
 _NON_ITEM_LOST_RE = re.compile(
     r"\b(?:father|mother|mom|dad|parent|parents|son|daughter|child|children|kid|kids|baby|"
     r"wife|husband|partner|brother|sister|friend|family|grandma|grandpa|grandfather|grandmother|person|people|"
+    r"dog|dogs|cat|cats|pet|pets|puppy|kitten|"
     r"wifi|wi[\s-]?fi|internet|network|signal|connection|power|electricity|water|hot\s+water|ac|aircon|air\s+conditioner|light|lights|tv|"
     r"password|pin|passcode|code|way|direction|directions|booking|reservation|appetite|sleep|mind|memory|temper|patience|control|track|hope|weight|job|match|game)\b"
-    r"|(?:(?<!\w)(?:mất|mat|quên|quen|lạc|lac|không\s*thấy|khong\s*thay|chưa\s*thấy|chua\s*thay)\s+(?:wifi|wi[\s-]?fi|mạng|mang|điện|dien|nước|nuoc|tín\s*hiệu|tin\s*hieu|kết\s*nối|ket\s*noi|sóng|song|mật\s*khẩu|mat\s*khau|mã\s*pin|ma\s*pin|đường|duong|bố|bo|ba|mẹ|me|má|ma|cha|con|vợ|vo|chồng|chong|bạn|ban|người\s*thân|nguoi\s*than|ông|ong|bà|ba)(?!\w))"
-    r"|(?:lạc\s*(?:đường|duong|mất|mat|con|người|nguoi))",
+    r"|(?:(?<!\w)(?:mất|mat|quên|quen|lạc|lac|không\s*thấy|khong\s*thay|chưa\s*thấy|chua\s*thay)\s+(?:wifi|wi[\s-]?fi|mạng|mang|điện|dien|nước|nuoc|tín\s*hiệu|tin\s*hieu|kết\s*nối|ket\s*noi|sóng|song|mật\s*khẩu|mat\s*khau|mã\s*pin|ma\s*pin|đường|duong|bố|bo|ba|mẹ|me|má|ma|cha|con|vợ|vo|chồng|chong|bạn|ban|người\s*thân|nguoi\s*than|ông|ong|bà|ba|chó|cho|mèo|meo|thú\s*cưng|thu\s*cung)(?!\w))"
+    r"|(?:lạc\s*(?:đường|duong|mất|mat|con|người|nguoi|chó|cho|mèo|meo|thú\s*cưng|thu\s*cung))",
     re.IGNORECASE,
 )
 _EN_LOST_ITEM_NOUNS = (

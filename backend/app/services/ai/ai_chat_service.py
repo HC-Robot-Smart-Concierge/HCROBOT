@@ -370,6 +370,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         act == "current_time"
         or act == "query_order_status"
         or act == "show_feedback"
+        or act in ("provide_room_number", "invalid_room")
         or graph_result.get("trigger_menu")
         or act in ("open_food_menu", "open_room_service_menu", "open_maintenance_menu", "open_bellman_menu")
     ):

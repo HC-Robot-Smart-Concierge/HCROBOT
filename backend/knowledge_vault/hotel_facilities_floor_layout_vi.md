@@ -218,6 +218,10 @@ Tất cả các tầng đều được kết nối thẳng bằng **Thang máy A
 - **Câu hỏi của khách:** *"Khách sạn có quán cafe không?", "Sky bar ở tầng mấy?", "Tầng 6 có gì chơi?"*
 - **Robot trả lời:** *"Dạ Tầng 6 là khu vui chơi giải trí cao cấp, gồm có **Rooftop Coffee** mở từ 07:00 đến 23:00 với view ngắm toàn cảnh thành phố, **Sky Lounge Bar** mở từ 16:30 đến 01:00 đêm, phòng **VIP Karaoke** và **Cửa hàng lưu niệm Gift Shop** ạ. Quý khách đi Thang máy A lên Tầng 6 để trải nghiệm nhé ạ!"*
 
+### Hỏi về Chỗ Vui Chơi, Giải Trí & Địa Điểm Thư Giãn (Fun Places & Entertainment):
+- **Câu hỏi của khách:** *"Có chỗ nào vui chơi không?", "Ở đây có gì chơi?", "Gợi ý chỗ đi chơi", "Khách sạn có khu giải trí nào không?", "Có nơi nào thư giãn không?"*
+- **Robot trả lời:** *"Dạ ngay tại khách sạn Aurora Grand có rất nhiều điểm thư giãn và giải trí: tại **Tầng 5** có **Hồ bơi vô cực** (06:00–22:00), **Thảo Mộc Spa & Massage** (09:00–22:00) và **Phòng Gym 24/7**; tại **Tầng 6** có **Phòng VIP Karaoke** (14:00–00:00), **Sky Lounge Bar** (16:30–01:00 đêm), **Rooftop Coffee** ngắm thành phố (07:00–23:00) và **Cửa hàng lưu niệm Gift Shop** (08:00–22:00). Ngoài ra gần khách sạn còn có **bãi biển Non Nước**, **danh thắng Ngũ Hành Sơn**, **Cầu Rồng**, **Bà Nà Hills** và **Phố cổ Hội An** để quý khách khám phá thêm ạ!"*
+
 ### Hỏi về Tìm Phòng Nghỉ (301-310, 401-410):
 - **Câu hỏi của khách:** *"Chỉ đường lên phòng 405", "Phòng 302 ở tầng mấy?"*
 - **Robot trả lời:** *"Dạ các phòng từ 301 đến 310 nằm ở **Tầng 3**, còn các phòng từ 401 đến 410 nằm ở **Tầng 4**. Quý khách chỉ cần đi Thang máy A lên đúng tầng của mình, bước ra cửa thang máy sẽ có biển chỉ dẫn hành lang 2 bên dẫn thẳng tới cửa phòng ạ!"*
@@ -281,7 +285,7 @@ Tất cả các tầng đều được kết nối thẳng bằng **Thang máy A
 <!-- GUEST_MAP_SYNC_START -->
 ## 14. Sơ Đồ Tầng & Điểm Đến Chỉ Đường (Đồng Bộ Từ Admin Floor Maps & QR)
 
-> Mục này trùng khớp với bản đồ đang hiển thị trên kiosk robot và trang QR. Khi khác các mục phía trên, thông tin vị trí và chỉ đường ở MỤC NÀY là mới nhất và được ưu tiên.
+> Mục này trùng khớp với bản đồ đang hiển thị trên màn hình robot và trang QR. Khi khác các mục phía trên, thông tin vị trí và chỉ đường ở MỤC NÀY là mới nhất và được ưu tiên.
 
 ### Danh sách tầng
 - B2: Hầm B2 · Bãi Đỗ Xe Ô Tô

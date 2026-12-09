@@ -85,8 +85,8 @@ class Settings(BaseSettings):
     ENABLE_REDIS: bool = True
     REDIS_CACHE_TTL: int = 86400  # Default 24 hours
 
-    # LangGraph Chat Timeout (seconds) - tuned for Laptop backend + Cloudflare/Tailscale hop
-    CHAT_GRAPH_TIMEOUT_SECONDS: float = 8.0
+    # Final deadline for the chat graph. The robot screen announces a wait at 8 seconds.
+    CHAT_GRAPH_TIMEOUT_SECONDS: float = 45.0
 
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"), 

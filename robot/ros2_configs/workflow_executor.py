@@ -22,7 +22,7 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid, Path as RosPath
 from std_msgs.msg import Empty, String
 from tf2_ros import Buffer, TransformListener
-from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, tracking_window_end
+from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, tracking_window_end, turnaround_indices
 from workflow_battery import BatteryBranchMixin, LowBattery, battery_presentation_duration, nearest_charger
 from workflow_guest_hold import GuestHoldMixin
 from workflow_obstacle_detour import ObstacleDetourMixin
@@ -468,13 +468,18 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             # After a guest hold the robot stands on the drawn line: drive on along it.
             samples = densify(targets, start=self._route_robot_xy() if self.route_resuming else None)
             lengths = arc_lengths(samples)
+            turns = iter(turnaround_indices(samples))
+            turn = next(turns, None)
             self.emit('ROUTE_TRACKING', 'Xe bắt đầu bám tuyến đã vẽ.')
             progress, aborts, abort_progress = 0, 0, -1
             blocked_at_distance = None
             self._clear_blocked()
             while True:
-                window_start = max(0, min(progress, len(samples) - 2))
-                window_end = tracking_window_end(samples, lengths, window_start, self._route_robot_xy())
+                # A controller path must end at the turn before it can include the return leg.
+                leg_samples = samples if turn is None else samples[:turn + 1]
+                leg_lengths = lengths if turn is None else lengths[:turn + 1]
+                window_start = max(0, min(progress, len(leg_samples) - 2))
+                window_end = tracking_window_end(leg_samples, leg_lengths, window_start, self._route_robot_xy())
                 if window_end <= window_start:
                     raise RuntimeError('Các nhánh của đường vẽ quá sát nhau để phân biệt chặng. Giãn tuyến rồi chạy lại.')
                 future = self._send_follow_path(samples[window_start:window_end], deadline)
@@ -487,15 +492,15 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                         blocked_at_distance = None
                         self.route_collision_waiting = False
                         self._clear_blocked()
-                    if samples[progress][3] >= 0:
+                    if samples[progress][3] >= 0 and progress != turn:
                         self._advance_route_progress(samples[progress][3])
                     if time.monotonic() >= deadline:
                         raise TimeoutError('Quá thời gian chờ hoàn thành tuyến.')
                     if future.done():
                         break
-                    if (window_end < len(samples) and progress > window_start
+                    if (window_end < len(leg_samples) and progress > window_start
                             and lengths[window_end - 1] - lengths[progress] <= WINDOW_HANDOFF_M):
-                        extension_end = tracking_window_end(samples, lengths, progress, robot)
+                        extension_end = tracking_window_end(leg_samples, leg_lengths, progress, robot)
                         if extension_end > window_end:
                             future = self._send_follow_path(samples[progress:extension_end], deadline)
                             window_start, window_end = progress, extension_end
@@ -505,8 +510,15 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 self.goal = self.goal_future = None
                 self._refresh_active_goals()
                 remaining = lengths[window_end - 1] - lengths[progress]
-                if result.status == GoalStatus.STATUS_SUCCEEDED and remaining <= 0.30 and reached_end(
-                        samples[:window_end], robot):
+                reaches_turn = turn is not None and window_end == turn + 1
+                tolerance = ROUTE_ENTRY_TOLERANCE_M if reaches_turn else 0.30
+                if result.status == GoalStatus.STATUS_SUCCEEDED and remaining <= tolerance and reached_end(
+                        samples[:window_end], robot, tolerance):
+                    if reaches_turn:
+                        progress = turn
+                        self._advance_route_progress(samples[progress][3])
+                        turn = next(turns, None)
+                        continue
                     if window_end == len(samples):
                         break
                     if progress > window_start:
@@ -527,7 +539,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                         self.route_collision_waiting = True
                         self.emit('STEP_RETRY', 'Xe dừng vì tuyến bị chắn. Chờ đường thông để đi tiếp.')
                     self._mark_blocked()
-                    waited, progress = self._wait_or_detour(samples, lengths, progress, deadline)
+                    waited, progress = self._wait_or_detour(leg_samples, leg_lengths, progress, deadline)
                     deadline += waited
                     continue
                 if error_code == FAILED_TO_MAKE_PROGRESS and self.health.get('speed_limit_below_motor_floor'):
@@ -545,7 +557,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                     self.emit('STEP_RETRY', 'Xe dừng. Chờ xác nhận đường thông để thử đi tiếp trên tuyến.')
                 self.route_collision_waiting = True
                 self._mark_blocked()
-                waited, progress = self._wait_or_detour(samples, lengths, progress, deadline)
+                waited, progress = self._wait_or_detour(leg_samples, leg_lengths, progress, deadline)
                 deadline += waited
             self._advance_route_progress(len(steps) - 1)
         finally:

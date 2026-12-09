@@ -1904,8 +1904,8 @@
       "khách sạn có những tiện ích gì"
     ],
     "match_type": "keyword",
-    "response_vi": "Dạ khách sạn Aurora Grand có đầy đủ tiện ích 5 sao: Dịch vụ ẩm thực gọi món tận phòng 24/7 (Room Service), Hồ bơi vô cực, Phòng Gym và Spa thư giãn tại Tầng 5, cùng Rooftop Coffee & Sky Bar tại Tầng 6. Quý khách cần em hỗ trợ gì thêm không ạ?",
-    "response_en": "Aurora Grand Hotel offers full 5-star amenities: 24/7 In-Room Dining Service, Infinity Pool, Gym & Spa on Level 5, and Rooftop Coffee & Sky Bar on Level 6. How may I assist you further?",
+    "response_vi": "Dạ khách sạn Aurora Grand có đầy đủ tiện ích 5 sao: Dịch vụ ẩm thực gọi món tận phòng 24/7, Hồ bơi vô cực, Thảo Mộc Spa và Phòng Gym 24/7 tại Tầng 5, cùng Rooftop Coffee, Sky Lounge Bar, Phòng VIP Karaoke và Cửa hàng lưu niệm tại Tầng 6. Quý khách cần em hỗ trợ gì thêm không ạ?",
+    "response_en": "Aurora Grand Hotel offers full 5-star amenities: 24/7 In-Room Dining, Infinity Pool, Thao Moc Spa, and 24/7 Gym on Level 5, plus Rooftop Coffee, Sky Lounge Bar, VIP Karaoke Rooms, and the Gift Shop on Level 6. How may I assist you further?",
     "action_type": "none",
     "action_payload": {
       "eye_expression": "sparkle"
@@ -1913,6 +1913,49 @@
     "is_fast_path": true,
     "is_active": true,
     "priority": 90
+  },
+  {
+    "id": "scn-fun-places",
+    "title": "Gợi ý chỗ vui chơi & Giải trí tại khách sạn (Fun Places & On-Site Entertainment)",
+    "category": "faq",
+    "match_keywords": [
+      "any fun place",
+      "fun place",
+      "fun places",
+      "place to play",
+      "places to play",
+      "place for me to play",
+      "where to play",
+      "where can i play",
+      "where can i have fun",
+      "things to do",
+      "what to do for fun",
+      "entertainment here",
+      "chỗ nào vui chơi",
+      "có chỗ nào vui chơi",
+      "chỗ vui chơi",
+      "chỗ đi chơi",
+      "chỗ nào vui",
+      "có chỗ vui",
+      "có gì chơi",
+      "ở đây có gì chơi",
+      "chơi gì ở đây",
+      "giải trí ở đâu",
+      "nơi chơi",
+      "cho nao vui choi",
+      "co cho nao vui choi",
+      "co gi choi"
+    ],
+    "match_type": "keyword",
+    "response_vi": "Dạ ngay trong khách sạn Aurora Grand có Hồ bơi vô cực, Thảo Mộc Spa và Phòng Gym 24/7 tại Tầng 5, cùng Phòng VIP Karaoke, Sky Lounge Bar, Rooftop Coffee và Cửa hàng lưu niệm tại Tầng 6 ạ. Ngoài ra gần khách sạn còn có bãi biển Non Nước và danh thắng Ngũ Hành Sơn để quý khách tham quan thêm nữa ạ!",
+    "response_en": "Right here at Aurora Grand Hotel, you can enjoy the Infinity Pool, Thao Moc Spa, and 24/7 Gym on Level 5, or head up to Level 6 for VIP Karaoke, Sky Lounge Bar, Rooftop Coffee, and our Gift Shop. Nearby, Non Nuoc Beach and Marble Mountains are also wonderful places to explore!",
+    "action_type": "none",
+    "action_payload": {
+      "eye_expression": "sparkle"
+    },
+    "is_fast_path": true,
+    "is_active": true,
+    "priority": 88
   },
   {
     "id": "scn-local-food-seafood",

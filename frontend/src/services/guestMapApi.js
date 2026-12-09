@@ -285,6 +285,7 @@ const KNOWN_DEST_EN = {
   karaoke: 'VIP Karaoke Room',
   front_desk: 'Front Desk',
   restroom_ground: 'Lobby Restroom',
+  elevator_ground: 'Lobby Elevator',
   parking_car: 'Car Parking (B2)',
   parking_bike: 'Motorbike Parking (B1)',
   gift_shop: 'Gift Shop',
@@ -305,6 +306,7 @@ const KNOWN_DEST_VI = {
   karaoke: 'Phòng VIP Karaoke',
   front_desk: 'Quầy Lễ Tân',
   restroom_ground: 'Nhà Vệ Sinh Sảnh',
+  elevator_ground: 'Thang máy ở sảnh',
   parking_car: 'Bãi Đỗ Xe Ô Tô (Hầm B2)',
   parking_bike: 'Bãi Giữ Xe Máy (Hầm B1)',
   gift_shop: 'Cửa Hàng Lưu Niệm',
@@ -487,10 +489,26 @@ export function buildDynamicMapData(config, fallbackFloors, fallbackDestinations
     };
   });
 
+  const destinations = Object.keys(destMap).length > 0 ? destMap : { ...fallbackDestinations };
+  const fallbackElevator = fallbackDestinations.elevator_ground;
+  if (!destMap.elevator_ground && fallbackElevator) {
+    if (groundToElevatorPath) {
+      destinations.elevator_ground = {
+        ...fallbackElevator,
+        floorId: groundFloor.id,
+        floorLevel: groundFloor.level,
+        coords: groundFloor.elevator_coords,
+        routeTarget: groundToElevatorPath,
+      };
+    } else {
+      delete destinations.elevator_ground;
+    }
+  }
+
   return {
     isCustom: true,
     floors: sortedFloors,
-    destinations: Object.keys(destMap).length > 0 ? destMap : fallbackDestinations,
+    destinations,
     groundFloor,
     groundToElevatorPath,
   };

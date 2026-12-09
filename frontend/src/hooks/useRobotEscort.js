@@ -84,7 +84,7 @@ export function escortIntent(text) {
       const destination = foldText(travel[2]).replace(/(?: (?:giup (?:toi|minh|em)|voi|nhe|duoc khong))+$/, '');
       const lookup = waypointLookup(destination);
       // Keep escort commands whose pronoun was misheard without matching requests for directions.
-      if (/^(?:(?:robot|rora)(?: oi)? |lam on |hay |(?:ban|em) (?:co the )?)*(?:dan|dua)(?: |$)/.test(prefix)) {
+      if (/^(?:(?:robot|rora)(?: oi)? |lam on |hay |(?:ban|em) (?:co the )?)*(?:dan|daan[xsrfjzc]*|dua)(?: |$)/.test(prefix)) {
         return { words, lookup, requestsEscort: true, language: 'vi' };
       }
       return { words, lookup, locationQuestion: true };
@@ -93,11 +93,38 @@ export function escortIntent(text) {
   return { words };
 }
 
-export function groundFloorEscortLookup({ words, requestsEscort }, response, destination) {
+export function lobbyEscortLookup({ words, requestsEscort, lookup }, destination) {
   if (!requestsEscort) return null;
-  if (response?.action !== 'show_map' || !destination?.name || destination.isDifferentFloor !== false) return null;
+  if (!destination?.name || destination.isDifferentFloor !== false || lookup?.floor > 1) return null;
   if (/\b(?:len|xuong|upstairs|downstairs|up to|down to|(?:tang|lau|floor) (?:[2-9]|\d{2,})|xem (?:ban do|so do)|show (?:me )?(?:the )?map|qr)\b/.test(words)) return null;
   return { destination: destination.name, floor: 0 };
+}
+
+export function groundFloorEscortLookup(intent, response, destination) {
+  return response?.action === 'show_map' ? lobbyEscortLookup(intent, destination) : null;
+}
+
+export function crossFloorMapKey(intent, destination) {
+  return destination?.isDifferentFloor && (intent.requestsEscort || intent.locationQuestion) ? destination.id : null;
+}
+
+export function lobbyDestinationKey(intent, destinations) {
+  const name = intent.lookup?.destination || '';
+  let key;
+  if (/^(?:thang may|hanh may|elevator|lift)(?: a)?$/.test(name)) key = 'elevator_ground';
+  else if (RESTROOM_NAME.test(name)) key = 'restroom_ground';
+  return key && lobbyEscortLookup(intent, destinations[key]) ? key : null;
+}
+
+export function lobbyGuidanceReply(text) {
+  const { words } = escortIntent(text);
+  const reply = words
+    .replace(/^(?:da |lam on |please |i (?:want|need|would like) (?:you to )?|(?:em |toi |minh )?muon (?:em |ban )?|(?:em|ban) (?:hay )?)*/, '')
+    .replace(/(?: (?:cho (?:toi|minh|em)|giup (?:toi|minh|em)|a|nhe|voi|please))+$/, '');
+  if (/^(?:chi duong|chi duong thoi|chi can chi duong|mo ban do|xem ban do|ban do|give (?:me )?directions|directions|show (?:me )?(?:the )?map|map)$/.test(reply)) return 'map';
+  if (/^(?:dan duong(?: di)?|dan di|dan (?:toi|minh|em)(?: di)?|di cung(?: toi|minh|em)?|escort me|take me there|guide me there)$/.test(reply)) return 'escort';
+  if (STOP.test(reply) || reply === 'thoi huy') return 'cancel';
+  return null;
 }
 
 export function escortReplyIntent(words, { pending = false, active = false } = {}) {
@@ -109,6 +136,11 @@ export function escortReplyIntent(words, { pending = false, active = false } = {
 }
 
 const guidanceAnswer = (en, vi, english, listen = false, activity) => ({ message: en ? english : vi, listen, activity });
+
+export function escortSignInMessage(en) {
+  return en ? 'Please sign in on this screen with the robot account to use physical guidance.'
+    : 'Dạ, màn hình này cần đăng nhập bằng tài khoản robot để em có thể dẫn đường ạ.';
+}
 
 export async function prepareEscortSpeech(settings, language, destination) {
   const keys = Object.keys(ESCORT_SPEECH_DEFAULTS);
@@ -234,10 +266,14 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
     }
     if (active) return answer('Dạ, em đang dẫn đường. Quý khách đợi xong hoặc nói “dừng dẫn đường” ạ.', 'Guidance is in progress. Please wait or say “stop guiding”.');
     let result;
+    const timeout = AbortSignal.timeout?.(10_000);
+    const resolveSignal = signal && timeout && AbortSignal.any ? AbortSignal.any([signal, timeout]) : signal || timeout;
     try {
-      result = await request('resolve', { ...destination, patrol_run_id: patrolRunId, communicate_step_id: communicateStepId }, signal);
-    } catch {
-      if (fallbackToMap || signal.aborted) return null;
+      result = await request('resolve', { ...destination, patrol_run_id: patrolRunId, communicate_step_id: communicateStepId }, resolveSignal);
+    } catch (error) {
+      if (signal?.aborted) return null;
+      if (error.status === 401 || error.status === 403) return { message: escortSignInMessage(en) };
+      if (fallbackToMap) return null;
       return answer('Dạ, em chưa kiểm tra được bản đồ đang dùng. Quý khách thử lại ạ.',
         'I could not check the active map. Please try again.');
     }
@@ -316,22 +352,21 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech) {
         if (lines) return { message: lines.escort_departure_text, spoken: true };
         return answer('Dạ, em đã nhận yêu cầu. Quý khách chờ em sẵn sàng nhé.', 'I received your request. Please wait while I get ready.');
       } catch (error) {
+        if (error.status === 401 || error.status === 403) return { message: escortSignInMessage(current.en) };
         return answer(`Dạ, em chưa dẫn được ạ. ${error.message}`, 'I could not start guidance. Please ask again.');
       }
     }
 
     discardPending();
-    if (patrolRunId && (hotelDestination?.isDifferentFloor || (lookup?.floor != null && ![0, 1].includes(lookup.floor)))) return null;
+    if (patrolRunId && hotelDestination?.isDifferentFloor) return null;
     const fallbackToMap = Boolean(hotelDestination);
+    const floor = lookup?.floor ?? (hotelDestination?.isDifferentFloor === false ? 0 : undefined);
     if (restroomLookup) return resolveWaypoint(
-      patrolRunId ? { ...restroomLookup, floor: 0 } : restroomLookup,
+      { ...restroomLookup, floor },
       { en, signal, patrolRunId, communicateStepId, fallbackToMap },
     );
     if (!lookup) return null;
     if (lookup.destination && (!requestsEscort || (lookup.floor == null && hotelDestination?.isDifferentFloor))) return null;
-    const hotelFloor = hotelDestination?.floorLevel?.match(/\d+/)?.[0];
-    const floor = lookup.floor ?? (patrolRunId || hotelDestination?.isDifferentFloor === false
-      ? 0 : hotelFloor ? Number(hotelFloor) : undefined);
     return resolveWaypoint({ ...lookup, floor }, { en, signal, patrolRunId, communicateStepId, fallbackToMap });
   };
 

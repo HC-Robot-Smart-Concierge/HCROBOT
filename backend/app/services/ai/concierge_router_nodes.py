@@ -839,8 +839,12 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
         "gần đây", "xung quanh", "quanh đây", "gần khách sạn", "ngoại khu", "chợ đêm", "chợ",
         "bãi biển", "biển", "tắm biển", "cầu rồng", "hội an", "bà nà", "ngũ hành sơn", "sơn trà",
         "có gì", "có gì chơi", "chơi gì", "ăn gì", "đi đâu", "tham quan", "du lịch", "địa điểm",
+        "vui chơi", "chỗ chơi", "chỗ vui", "khu vui chơi", "nơi chơi", "đi chơi", "giải trí", "gợi ý",
         "chỗ nào", "quán ăn", "quán hải sản", "ăn hải sản", "mua sắm", "check in", "checkin", "ngắm cảnh",
-        "nearby", "around here", "night market", "attractions", "sightseeing", "places to visit", "beach"
+        "nearby", "around here", "night market", "attractions", "sightseeing", "places to visit", "beach",
+        "fun place", "fun places", "place to play", "places to play", "for me to play", "where to play", "to play",
+        "things to do", "what to do", "entertainment", "activities", "hang out", "go out", "karaoke", "rooftop",
+        "sky lounge", "pool", "spa", "gym", "recommend", "suggestions", "famous place", "landmarks"
     ]
     _chitchat_co_khong_re = re.compile(
         r"\b(bị ngu|ngu|ngáo|khùng|điên|dốt|ngốc|khỏe|mệt|buồn|vui|chán|rảnh|ngủ|biết hát|biết nhảy|có người yêu|ế)\b"

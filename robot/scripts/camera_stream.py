@@ -61,9 +61,9 @@ except ImportError:
 logger = logging.getLogger("pi5-camera")
 
 DEFAULT_PORT = 8554
-DEFAULT_FPS = 20
-DEFAULT_WIDTH = 1280
-DEFAULT_HEIGHT = 720
+DEFAULT_FPS = 15
+DEFAULT_WIDTH = 640
+DEFAULT_HEIGHT = 480
 DEFAULT_JPEG_QUALITY = 78
 
 
@@ -361,7 +361,7 @@ class OpenCVBackend(CameraBackend):
 
                 if cap and cap.isOpened():
                     res_candidates = [(self.width, self.height)]
-                    for fallback in ((1280, 720), (640, 480)):
+                    for fallback in ((640, 480), (1280, 720)):
                         if fallback not in res_candidates:
                             res_candidates.append(fallback)
 

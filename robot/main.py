@@ -17,7 +17,7 @@ logger = logging.getLogger("RobotMain")
 _instance_lock_file: Any = None
 
 
-def start_camera_stream(device=None, width=1280, height=720, fps=20, port=8554, jpeg_quality=78):
+def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554, jpeg_quality=78):
     """Khởi động Camera Stream Server (WebRTC + MJPEG) trên background thread với Frame Broadcaster."""
     try:
         from scripts.camera_stream import (
@@ -449,20 +449,20 @@ def build_argument_parser():
     parser.add_argument(
         "--camera-width",
         type=int,
-        default=1280,
-        help="Chiều rộng khung hình camera stream (mặc định: 1280)",
+        default=640,
+        help="Chiều rộng khung hình camera stream (mặc định: 640)",
     )
     parser.add_argument(
         "--camera-height",
         type=int,
-        default=720,
-        help="Chiều cao khung hình camera stream (mặc định: 720)",
+        default=480,
+        help="Chiều cao khung hình camera stream (mặc định: 480)",
     )
     parser.add_argument(
         "--camera-fps",
         type=int,
-        default=20,
-        help="FPS camera stream (mặc định: 20)",
+        default=15,
+        help="FPS camera stream (mặc định: 15)",
     )
     parser.add_argument(
         "--camera-quality",

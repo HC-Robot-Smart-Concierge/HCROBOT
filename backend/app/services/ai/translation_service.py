@@ -258,7 +258,7 @@ class TranslationService:
 
             def _call_raw():
                 resp = gemini_service.client.models.generate_content(
-                    model=gemini_service.model_name,
+                    model=gemini_service.model,
                     contents=prompt,
                 )
                 return getattr(resp, "text", None)

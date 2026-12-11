@@ -141,7 +141,7 @@ async def get_or_create_bell_request(
     if service_key not in options:
         match = match_guest_service_option(options.values(), description)
         service_key = match.code if match else classify_bell_request(description)
-    option = options.get(service_key)
+    option = options.get(service_key) if service_key else None
     if option is not None and not option.is_active:
         raise ValueError("This luggage service is currently unavailable")
     labels = {"vi": option.name_vi, "en": option.name_en} if option else GENERIC_LABEL
@@ -212,7 +212,7 @@ async def get_or_create_bell_request(
     for existing in open_requests:
         existing_key = (existing.extra_data or {}).get("bell_service")
         if is_lost_found:
-            same_desc = normalize_text(existing.description) == normalize_text(description)
+            same_desc = normalize_text(existing.description or "") == normalize_text(description)
             same_contact = (
                 (existing.guest_phone or (existing.extra_data or {}).get("contact_phone") or "") == (clean_phone or "")
                 and ((existing.extra_data or {}).get("contact_email") or "") == (clean_email or "")
@@ -222,7 +222,7 @@ async def get_or_create_bell_request(
             continue
         if service_key and existing_key == service_key:
             return existing, False
-        if not service_key and not existing_key and normalize_text(existing.description) == normalize_text(description):
+        if not service_key and not existing_key and normalize_text(existing.description or "") == normalize_text(description):
             return existing, False
 
     label = labels["vi"]

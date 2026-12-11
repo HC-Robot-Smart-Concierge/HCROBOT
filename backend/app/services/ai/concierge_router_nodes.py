@@ -478,7 +478,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         )
         try:
             from app.services.ai.scenario_service import scenario_service
-            scn_fi = scenario_service.match_fast_path(prompt, lang_code=lang_code_fi, scenario_ids={"scn-found-item-return"})
+            scn_fi = scenario_service.match_fast_path(prompt, lang_code=lang_code_fi, scenario_ids=frozenset({"scn-found-item-return"}))
             if scn_fi and scn_fi[0]:
                 reply_fi = scn_fi[0]
         except Exception:

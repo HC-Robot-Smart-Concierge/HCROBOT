@@ -136,7 +136,7 @@ async def get_or_create_maintenance_request(
     including the first request when no ticket row exists yet. It is released
     on commit/rollback, and works across backend processes/devices.
     """
-    room = normalize_room(request.room_number)
+    room = normalize_room(request.room_number or "")
     if not room:
         raise ValueError("A room is required for a maintenance request")
     lock_key = int.from_bytes(hashlib.sha256(f"maintenance:{room}".encode()).digest()[:8], "big", signed=True)

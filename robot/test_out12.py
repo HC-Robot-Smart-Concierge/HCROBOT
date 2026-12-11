@@ -1,5 +1,7 @@
+import importlib
 import time
 import sys
+from typing import Any
 
 print("=" * 65)
 print("  CHƯƠNG TRÌNH KIỂM TRA CHANNEL A/B CỦA MỘT L298N")
@@ -13,17 +15,18 @@ M1_IN2 = 27  # L298N IN2 / Channel A
 M2_IN1 = 22  # L298N IN3 / Channel B
 M2_IN2 = 23  # L298N IN4 / Channel B
 
-lgpio = None
-gpiozero = None
+lgpio: Any = None
+gpiozero: Any = None
+DigitalOutputDevice: Any = None
 
 try:
-    import lgpio
+    lgpio = importlib.import_module("lgpio")
 except ImportError:
     pass
 
 try:
-    import gpiozero
-    from gpiozero import DigitalOutputDevice
+    gpiozero = importlib.import_module("gpiozero")
+    DigitalOutputDevice = gpiozero.DigitalOutputDevice
 except ImportError:
     pass
 

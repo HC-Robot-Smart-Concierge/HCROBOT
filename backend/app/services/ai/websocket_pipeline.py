@@ -69,7 +69,9 @@ async def handle_pipecat_websocket(websocket: WebSocket, session_id: str = "pipe
                 chunk_type = chunk.get("type")
 
                 if chunk_type == "audio_chunk":
-                    await websocket.send_bytes(chunk["data"])
+                    audio_data = chunk.get("data")
+                    if isinstance(audio_data, (bytes, bytearray)):
+                        await websocket.send_bytes(bytes(audio_data))
                 elif chunk_type == "token":
                     await websocket.send_json({
                         "event": "token",

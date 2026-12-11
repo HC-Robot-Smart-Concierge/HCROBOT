@@ -6,6 +6,8 @@ world_path = os.path.join(script_dir, "..", "worlds", "hotel_room.world")
 tree = ET.parse(world_path)
 root = tree.getroot()
 world = root.find('world')
+if world is None:
+    raise RuntimeError(f"Missing <world> element in {world_path}")
 
 print("=== DANH SACH CAC MODEL TRONG WORLD ===")
 for model in world.findall('model'):
@@ -15,7 +17,11 @@ for model in world.findall('model'):
     
     # Check sizes
     boxes = [b.text for b in model.findall('.//box/size')]
-    cylinders = [(c.find('radius').text, c.find('length').text) for c in model.findall('.//cylinder') if c.find('radius') is not None and c.find('length') is not None]
+    cylinders = []
+    for c in model.findall('.//cylinder'):
+        r_el, l_el = c.find('radius'), c.find('length')
+        if r_el is not None and l_el is not None:
+            cylinders.append((r_el.text, l_el.text))
     meshes = [m.text for m in model.findall('.//mesh/scale')]
     
     print(f"\nModel: {name} (Pose: {pose_str})")
@@ -31,6 +37,8 @@ state = world.find('state')
 if state is not None:
     for sm in state.findall('model'):
         s_name = sm.get('name')
-        s_pose = sm.find('pose').text if sm.find('pose') is not None else ""
-        s_scale = sm.find('scale').text if sm.find('scale') is not None else ""
+        pose_el = sm.find('pose')
+        scale_el = sm.find('scale')
+        s_pose = pose_el.text if pose_el is not None else ""
+        s_scale = scale_el.text if scale_el is not None else ""
         print(f"{s_name:25}: pose={s_pose} | scale={s_scale}")

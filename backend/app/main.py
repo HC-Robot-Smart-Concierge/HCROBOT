@@ -72,10 +72,20 @@ async def lifespan(app: FastAPI):
 
     robot_maintenance_task = asyncio.create_task(robot_maintenance_loop())
     try:
+        from app.services.hardware.mqtt_bridge import mqtt_bridge
+        mqtt_bridge.start()
+    except Exception as e_mqtt_start:
+        logger.warning(f"[WARN] MQTT bridge startup skipped (HTTP/UDP fallback active): {e_mqtt_start}")
+    try:
         yield
     finally:
         robot_maintenance_task.cancel()
         await asyncio.gather(robot_maintenance_task, return_exceptions=True)
+        try:
+            from app.services.hardware.mqtt_bridge import mqtt_bridge
+            mqtt_bridge.stop()
+        except Exception:
+            pass
     if battery_alert_task is not None:
         battery_alert_task.cancel()
     if workflow_worker_started:

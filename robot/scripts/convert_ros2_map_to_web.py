@@ -8,6 +8,7 @@ import os
 import sys
 import yaml
 import json
+from typing import Any, Optional
 from PIL import Image
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -16,7 +17,7 @@ if hasattr(sys.stdout, 'reconfigure'):
     except Exception:
         pass
 
-def convert_nav2_map_to_json(yaml_path: str, output_json_path: str, map_id: str = None, name: str = None, floor: str = "Tầng 1"):
+def convert_nav2_map_to_json(yaml_path: str, output_json_path: str, map_id: Optional[str] = None, name: Optional[str] = None, floor: str = "Tầng 1"):
     if not os.path.exists(yaml_path):
         raise FileNotFoundError(f"Không tìm thấy file: {yaml_path}")
 
@@ -39,9 +40,10 @@ def convert_nav2_map_to_json(yaml_path: str, output_json_path: str, map_id: str 
 
     img = Image.open(pgm_path).convert("L")
     # ROS 2 map_server saves row 0 as top of image, but OccupancyGrid (0,0) is at bottom-left
-    img = img.transpose(Image.FLIP_TOP_BOTTOM)
+    img = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     width, height = img.size
-    pixels = list(img.getdata())
+    raw_pixels: Any = img.getdata()
+    pixels = list(raw_pixels)
 
     grid_data = []
     for p in pixels:

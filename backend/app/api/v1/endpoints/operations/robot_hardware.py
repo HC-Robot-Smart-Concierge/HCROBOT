@@ -3,8 +3,9 @@
 import asyncio
 import json
 import socket
+import time
 from urllib.parse import urljoin
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -15,6 +16,7 @@ from app.api.v1.endpoints.auth import require_admin
 
 from app.core.config import settings
 from app.interceptors import RouteInterceptor, audit_action, measure_performance
+from app.services.hardware.mqtt_bridge import mqtt_bridge
 from .shared import TAG_OPS
 
 router = APIRouter(route_class=RouteInterceptor)
@@ -110,37 +112,80 @@ async def sync_guest_perception(payload: GuestPerceptionSync):
     return {"status": "ok", "synced": event_data}
 
 
-@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (UDP Remote)", dependencies=[Depends(require_admin)])
+@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (MQTT QoS 1 + UDP Fallback)", dependencies=[Depends(require_admin)])
 @audit_action(action="ROBOT_MOVE", resource_type="ROBOT", default_actor_id="operator")
 @measure_performance(action_name="control_robot_movement", slow_threshold_ms=300.0)
 async def control_robot_movement(cmd: RobotMoveCommand):
-    """Gửi lệnh di chuyển qua UDP tới Raspberry Pi 5 tích hợp fail-safe siêu âm và PWM speed."""
+    """Gửi lệnh di chuyển qua MQTT QoS 1 tới Pi 5 (tự động fallback UDP 9999 nếu MQTT chưa sẵn sàng)."""
+    target_host = cmd.target_ip or "100.93.152.7"
+    target_port = cmd.port or 9999
+    raw_cmd = cmd.command.lower().strip()
+    is_speed_only = raw_cmd.startswith("speed:") or raw_cmd.startswith("speed_")
+    cmd_str = raw_cmd if is_speed_only else _MOTION_MAP.get(raw_cmd, "stop")
+    is_emergency_stop = (not is_speed_only) and cmd_str == "stop"
+
+    # 1. Ưu tiên MQTT QoS 1 nếu Mosquitto & Pi 5 đang online
+    mqtt_res = mqtt_bridge.publish_motion_command(cmd_str, speed=cmd.speed)
+    mqtt_sent = bool(mqtt_res.get("ok"))
+
+    # Với E-STOP ('stop'), luôn gửi thêm qua UDP 9999 (defense-in-depth).
+    # Với các lệnh khác, nếu MQTT đã gửi thành công thì không cần gửi trùng UDP.
+    if mqtt_sent and not is_emergency_stop:
+        if is_speed_only:
+            return {
+                "status": "ok",
+                "transport": "mqtt_qos1",
+                "cmd_id": mqtt_res.get("cmd_id"),
+                "speed_set": raw_cmd,
+                "target": f"mqtt://{mqtt_bridge.broker_host}:{mqtt_bridge.broker_port}",
+            }
+        return {
+            "status": "ok",
+            "transport": "mqtt_qos1",
+            "cmd_id": mqtt_res.get("cmd_id"),
+            "command_sent": cmd_str,
+            "speed": cmd.speed,
+            "target": f"mqtt://{mqtt_bridge.broker_host}:{mqtt_bridge.broker_port}",
+        }
+
+    # 2. Fallback UDP 9999 (hoặc gửi song song cho E-STOP)
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.settimeout(0.5)
-        target_host = cmd.target_ip or "100.93.152.7"
-        target_port = cmd.port or 9999
-
-        raw_cmd = cmd.command.lower().strip()
         if cmd.speed is not None:
-            spd_val = max(20, min(100, int(cmd.speed)))
+            spd_val = max(20, min(100, cmd.speed))
             sock.sendto(f"speed:{spd_val}".encode("utf-8"), (target_host, target_port))
 
-        if raw_cmd.startswith("speed:") or raw_cmd.startswith("speed_"):
+        if is_speed_only:
             sock.sendto(raw_cmd.encode("utf-8"), (target_host, target_port))
             sock.close()
-            return {"status": "ok", "speed_set": raw_cmd, "target": f"{target_host}:{target_port}"}
+            return {
+                "status": "ok",
+                "transport": "udp_fallback",
+                "speed_set": raw_cmd,
+                "target": f"{target_host}:{target_port}",
+            }
 
-        cmd_str = _MOTION_MAP.get(raw_cmd, "stop")
         sock.sendto(cmd_str.encode("utf-8"), (target_host, target_port))
         sock.close()
         return {
             "status": "ok",
+            "transport": "mqtt_qos1+udp" if mqtt_sent else "udp_fallback",
+            "cmd_id": mqtt_res.get("cmd_id") if mqtt_sent else None,
             "command_sent": cmd_str,
             "speed": cmd.speed,
             "target": f"{target_host}:{target_port}",
         }
     except Exception as e:
+        if mqtt_sent:
+            return {
+                "status": "ok",
+                "transport": "mqtt_qos1",
+                "cmd_id": mqtt_res.get("cmd_id"),
+                "command_sent": cmd_str,
+                "speed": cmd.speed,
+                "target": f"mqtt://{mqtt_bridge.broker_host}:{mqtt_bridge.broker_port}",
+            }
         raise HTTPException(status_code=500, detail=f"Không thể gửi lệnh di chuyển tới Pi 5: {e}")
 
 
@@ -165,7 +210,7 @@ async def proxy_camera_stream(
             async with client.stream("GET", pi_camera_url) as response:
                 if response.status_code != 200:
                     return
-                async for chunk in response.aiter_raw(chunk_size=2048):
+                async for chunk in response.aiter_raw(chunk_size=32768):
                     yield chunk
         except Exception:
             return
@@ -197,7 +242,7 @@ async def check_camera_health(
     """Kiểm tra xem service camera_stream.py trên Pi 5 có đang online không."""
     pi_health_url = f"http://{target_ip}:{port}/health"
     try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
+        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
             resp = await client.get(pi_health_url)
             if resp.status_code == 200:
                 return {"online": True, "details": resp.json()}
@@ -229,9 +274,448 @@ async def _read_camera_jpeg(client: httpx.AsyncClient, stream_url: str) -> bytes
     raise ValueError("No JPEG frame in the camera stream")
 
 
-@router.get("/robot/power", tags=TAG_OPS, summary="Đọc trạng thái pin ước tính từ Pi 5 (an toàn qua HTTPS)")
+def _default_pi5_host() -> str:
+    pi_url = urljoin(settings.PI5_CAMERA_STREAM_URL, "/")
+    return pi_url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0] or "100.93.152.7"
+
+
+async def _timed_get_json(client: httpx.AsyncClient, url: str) -> tuple[Optional[dict[str, Any]], Optional[float], Optional[int], Optional[str]]:
+    started = time.perf_counter()
+    try:
+        resp = await client.get(url)
+        latency_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        if resp.status_code == 200:
+            return resp.json(), latency_ms, resp.status_code, None
+        return None, latency_ms, resp.status_code, f"HTTP {resp.status_code}"
+    except Exception as exc:
+        latency_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        return None, latency_ms, None, str(exc)
+
+
+@router.get(
+    "/robot/hardware-status",
+    tags=TAG_OPS,
+    summary="Tổng hợp tình trạng & tốc độ kết nối tất cả thiết bị phần cứng robot",
+    dependencies=[Depends(require_admin)],
+)
+async def get_robot_hardware_status(
+    target_ip: Optional[str] = None,
+    api_port: int = 8000,
+    camera_port: int = 8554,
+):
+    """Kiểm tra song song Pi 5 (LiDAR, ESP32, Sonar/IMU/Encoder, Motor, Power) và Camera Stream, kèm đo RTT."""
+    host = (target_ip or "").strip() or _default_pi5_host()
+    hw_url = f"http://{host}:{api_port}/api/v1/system/hardware_status"
+    cam_url = f"http://{host}:{camera_port}/health"
+
+    mqtt_status = mqtt_bridge.get_status()
+    mqtt_hw_cache = mqtt_bridge.get_latest_hardware(max_age_sec=6.0)
+    hw_transport = "mqtt" if mqtt_hw_cache is not None else "http"
+
+    timeout = httpx.Timeout(3.5, connect=2.0)
+    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+        if mqtt_hw_cache is not None:
+            hw_data = mqtt_hw_cache
+            hw_latency_ms = mqtt_status.get("last_ack_rtt_ms")
+            hw_code = 200
+            hw_err = None
+            cam_data, cam_latency_ms, cam_code, cam_err = await _timed_get_json(client, cam_url)
+        else:
+            (hw_data, hw_latency_ms, hw_code, hw_err), (cam_data, cam_latency_ms, cam_code, cam_err) = await asyncio.gather(
+                _timed_get_json(client, hw_url),
+                _timed_get_json(client, cam_url),
+            )
+
+        # Tương thích ngược nếu Pi 5 chưa cập nhật endpoint /api/v1/system/hardware_status
+        legacy_mode = False
+        if hw_data is None and hw_code == 404:
+            legacy_mode = True
+            (lidar_legacy, lidar_ms, _, lidar_err), (power_legacy, _, _, _) = await asyncio.gather(
+                _timed_get_json(client, f"http://{host}:{api_port}/api/v1/map/lidar_status"),
+                _timed_get_json(client, f"http://{host}:{api_port}/api/v1/system/power"),
+            )
+            if lidar_legacy is not None or power_legacy is not None:
+                hw_latency_ms = lidar_ms or hw_latency_ms
+                hw_err = None
+                hw_data = {
+                    "wifi": None,
+                    "power": (power_legacy or {}).get("power"),
+                    "battery": (power_legacy or {}).get("battery"),
+                    "lidar": {
+                        "status": (lidar_legacy or {}).get("status", "OFFLINE"),
+                        "connected": bool((lidar_legacy or {}).get("is_connected")),
+                        "data_live": bool((lidar_legacy or {}).get("data_live")),
+                        "port": ((lidar_legacy or {}).get("device_info") or {}).get("port"),
+                        "baudrate": 115200,
+                        "scan_hz": None,
+                        "scan_points": (lidar_legacy or {}).get("scan_points", 0),
+                        "last_scan_age_sec": (lidar_legacy or {}).get("last_scan_age_sec"),
+                        "last_error": (lidar_legacy or {}).get("last_error") or lidar_err,
+                    },
+                    "esp32": None,
+                    "motor": None,
+                }
+
+    pi_online = hw_data is not None
+    power_info = (hw_data or {}).get("power") or {}
+    battery_info = (hw_data or {}).get("battery") or {}
+    voltage_v = power_info.get("input_voltage_v")
+    cpu_temp_c = power_info.get("cpu_temp_c")
+    undervoltage = bool(power_info.get("undervoltage_now") or power_info.get("undervoltage_occurred"))
+
+    devices: list[dict[str, Any]] = []
+
+    # 0. Wi-Fi Pi 5 (hiển thị ngay giữa Hardware Connectivity và Raspberry Pi 5)
+    raw_wifi = (hw_data or {}).get("wifi")
+    if pi_online and raw_wifi is None and legacy_mode:
+        devices.append({
+            "id": "wifi",
+            "name": "Wi-Fi Pi 5",
+            "category": "network",
+            "connected": False,
+            "status": "unknown",
+            "ssid": None,
+            "speed": None,
+            "latency_ms": None,
+            "endpoint": "wlan0",
+            "metrics": ["Cần cập nhật Pi 5"],
+            "detail": "Cần đồng bộ lidar_service.py mới lên Pi 5 để đọc tên & tốc độ Wi-Fi.",
+        })
+    else:
+        wifi_dict: dict[str, Any] = raw_wifi if isinstance(raw_wifi, dict) else {}
+        wifi_conn = bool(pi_online and wifi_dict.get("connected"))
+        wifi_weak = bool(wifi_conn and wifi_dict.get("status") == "WEAK")
+        wifi_ssid = wifi_dict.get("ssid") if wifi_conn else None
+        tx_mbps = wifi_dict.get("tx_mbps")
+        rx_mbps = wifi_dict.get("rx_mbps")
+        link_mbps = wifi_dict.get("link_speed_mbps")
+        wifi_speed = None
+        if wifi_conn:
+            if tx_mbps is not None and rx_mbps is not None:
+                wifi_speed = f"Tx {tx_mbps} / Rx {rx_mbps} Mbps"
+            elif link_mbps is not None:
+                wifi_speed = f"{link_mbps} Mbps"
+            elif tx_mbps is not None:
+                wifi_speed = f"{tx_mbps} Mbps"
+        wifi_metrics: list[str] = []
+        if wifi_dict.get("interface"):
+            wifi_metrics.append(str(wifi_dict["interface"]))
+        if wifi_conn and wifi_dict.get("band"):
+            wifi_metrics.append(str(wifi_dict["band"]))
+        if wifi_conn and wifi_dict.get("signal_dbm") is not None:
+            wifi_metrics.append(f"{wifi_dict['signal_dbm']} dBm")
+        if wifi_conn and wifi_dict.get("signal_percent") is not None:
+            wifi_metrics.append(f"{wifi_dict['signal_percent']}%")
+        devices.append({
+            "id": "wifi",
+            "name": "Wi-Fi Pi 5",
+            "category": "network",
+            "connected": wifi_conn,
+            "status": "degraded" if wifi_weak else ("online" if wifi_conn else "offline"),
+            "ssid": wifi_ssid,
+            "speed": wifi_speed,
+            "latency_ms": hw_latency_ms if wifi_conn else None,
+            "endpoint": wifi_dict.get("interface") or "wlan0",
+            "metrics": wifi_metrics,
+            "detail": (
+                f"Tín hiệu Wi-Fi yếu ({wifi_ssid or 'wlan0'})"
+                if wifi_weak
+                else (
+                    f"Đang kết nối mạng {wifi_ssid}"
+                    if (wifi_conn and wifi_ssid)
+                    else (
+                        "Wi-Fi đã kết nối"
+                        if wifi_conn
+                        else ("Pi 5 ngoại tuyến — không đọc được trạng thái Wi-Fi" if not pi_online else "Pi 5 chưa kết nối Wi-Fi")
+                    )
+                )
+            ),
+        })
+
+    # 1. Raspberry Pi 5 Controller
+    pi_metrics: list[str] = []
+    if pi_online:
+        if hw_latency_ms is not None:
+            pi_metrics.append(f"Ping {hw_latency_ms:.0f} ms")
+        if voltage_v is not None:
+            pi_metrics.append(f"{voltage_v:.2f}V")
+        if cpu_temp_c is not None:
+            pi_metrics.append(f"{cpu_temp_c:.0f}°C")
+    devices.append({
+        "id": "pi5",
+        "name": "Raspberry Pi 5",
+        "category": "controller",
+        "connected": pi_online,
+        "status": "degraded" if (pi_online and undervoltage) else ("online" if pi_online else "offline"),
+        "speed": f"{hw_latency_ms:.0f} ms" if (pi_online and hw_latency_ms is not None) else None,
+        "latency_ms": hw_latency_ms if pi_online else None,
+        "endpoint": f"{host}:{api_port}",
+        "metrics": pi_metrics,
+        "detail": (
+            "Đang có cảnh báo sụt áp (Undervoltage)"
+            if (pi_online and undervoltage)
+            else (f"Phản hồi ổn định ({host}:{api_port})" if pi_online else f"Không kết nối được tới {host}:{api_port} ({hw_err or 'timeout'})")
+        ),
+        "raw": {"power": power_info, "battery": battery_info},
+    })
+
+    # 2. RPLiDAR A1M8
+    lidar = (hw_data or {}).get("lidar") or {}
+    lidar_live = bool(pi_online and lidar.get("data_live"))
+    lidar_conn = bool(pi_online and lidar.get("connected"))
+    lidar_hz = lidar.get("scan_hz")
+    lidar_pts = lidar.get("scan_points") or 0
+    lidar_baud = lidar.get("baudrate") or 115200
+    lidar_age = lidar.get("last_scan_age_sec")
+    lidar_speed = None
+    if lidar_live:
+        lidar_speed = f"{lidar_hz} Hz · {lidar_pts} pts" if lidar_hz else f"{lidar_pts} pts · {lidar_baud} baud"
+    elif lidar_conn:
+        lidar_speed = f"{lidar_baud} baud"
+    lidar_metrics = []
+    if lidar.get("port"):
+        lidar_metrics.append(str(lidar["port"]))
+    if lidar_baud:
+        lidar_metrics.append(f"{lidar_baud} baud")
+    if lidar_age is not None:
+        lidar_metrics.append(f"trễ {lidar_age}s")
+    devices.append({
+        "id": "lidar",
+        "name": "RPLiDAR 360°",
+        "category": "sensor",
+        "connected": lidar_live,
+        "status": "online" if lidar_live else ("degraded" if lidar_conn else "offline"),
+        "speed": lidar_speed,
+        "latency_ms": round(lidar_age * 1000.0) if isinstance(lidar_age, (int, float)) else None,
+        "endpoint": lidar.get("port"),
+        "metrics": lidar_metrics,
+        "detail": (
+            f"Đang quét 360° ({lidar_pts} điểm/vòng)"
+            if lidar_live
+            else (
+                lidar.get("last_error")
+                or ("Đã mở cổng Serial nhưng chưa nhận được vòng quét" if lidar_conn else ("Pi 5 ngoại tuyến" if not pi_online else "Chưa kết nối LiDAR"))
+            )
+        ),
+    })
+
+    # 3. Camera USB / Pi 5 Stream
+    cam_online = cam_data is not None
+    cam_age = (cam_data or {}).get("frame_age_s")
+    cam_live = cam_online and isinstance(cam_age, (int, float)) and cam_age <= 2.5
+    cam_fps = (cam_data or {}).get("fps")
+    cam_res = (cam_data or {}).get("resolution")
+    cam_webrtc = (cam_data or {}).get("webrtc")
+    cam_speed = None
+    if cam_live:
+        parts = []
+        if cam_fps:
+            parts.append(f"{cam_fps} fps")
+        if cam_latency_ms is not None:
+            parts.append(f"{cam_latency_ms:.0f} ms")
+        cam_speed = " · ".join(parts) if parts else "Live"
+    elif cam_online and cam_latency_ms is not None:
+        cam_speed = f"Ping {cam_latency_ms:.0f} ms"
+    cam_metrics = []
+    if cam_res:
+        cam_metrics.append(str(cam_res))
+    if cam_webrtc is not None:
+        cam_metrics.append("WebRTC + MJPEG" if cam_webrtc else "MJPEG")
+    if isinstance(cam_age, (int, float)):
+        cam_metrics.append(f"ảnh {cam_age}s")
+    devices.append({
+        "id": "camera",
+        "name": "Camera Pi 5 (USB/CSI)",
+        "category": "vision",
+        "connected": cam_live,
+        "status": "online" if cam_live else ("degraded" if cam_online else "offline"),
+        "speed": cam_speed,
+        "latency_ms": cam_latency_ms if cam_online else None,
+        "endpoint": f"{host}:{camera_port}",
+        "metrics": cam_metrics,
+        "detail": (
+            f"Đang phát hình ({cam_res or 'active'})"
+            if cam_live
+            else (
+                "Service camera online nhưng chưa có khung hình mới"
+                if cam_online
+                else f"Không kết nối được service camera ({host}:{camera_port}: {cam_err or 'timeout'})"
+            )
+        ),
+    })
+
+    # 4. ESP32 Sensor Hub (Sonar, IMU, Encoder)
+    esp = (hw_data or {}).get("esp32")
+    if pi_online and esp is None and legacy_mode:
+        devices.append({
+            "id": "esp32",
+            "name": "ESP32 (Sonar · IMU · Encoder)",
+            "category": "sensor",
+            "connected": False,
+            "status": "unknown",
+            "speed": None,
+            "latency_ms": None,
+            "endpoint": None,
+            "metrics": ["Cần cập nhật Pi 5"],
+            "detail": "Pi 5 đang chạy bản lidar_service cũ chưa có endpoint /system/hardware_status.",
+        })
+    else:
+        esp_dict: dict[str, Any] = esp if isinstance(esp, dict) else {}
+        esp_live = bool(pi_online and esp_dict.get("data_live"))
+        esp_conn = bool(pi_online and esp_dict.get("connected"))
+        esp_hz = esp_dict.get("packet_hz")
+        esp_baud = esp_dict.get("baudrate") or 115200
+        esp_age = esp_dict.get("age_sec")
+        raw_sonar = esp_dict.get("sonar")
+        raw_imu = esp_dict.get("imu")
+        raw_encoders = esp_dict.get("encoders")
+        sonar: dict[str, Any] = raw_sonar if isinstance(raw_sonar, dict) else {}
+        imu: dict[str, Any] = raw_imu if isinstance(raw_imu, dict) else {}
+        encoders: dict[str, Any] = raw_encoders if isinstance(raw_encoders, dict) else {}
+        esp_speed = None
+        if esp_live:
+            esp_speed = f"{esp_hz} Hz · {esp_baud} baud" if esp_hz else f"{esp_baud} baud"
+        elif esp_conn:
+            esp_speed = f"{esp_baud} baud"
+        esp_metrics = []
+        if esp_dict.get("port"):
+            esp_metrics.append(str(esp_dict["port"]))
+        if esp_age is not None:
+            esp_metrics.append(f"trễ {esp_age}s")
+        sub_devices = [
+            {
+                "id": "sonar",
+                "name": "Sonar",
+                "ok": bool(sonar.get("live")),
+                "label": f"{sonar.get('active_count', 0)}/{sonar.get('total_count', 4)} mắt" if esp_live else "Offline",
+            },
+            {
+                "id": "imu",
+                "name": "IMU",
+                "ok": bool(imu.get("live")),
+                "label": "Online" if imu.get("live") else "Offline",
+            },
+            {
+                "id": "encoders",
+                "name": "Encoder",
+                "ok": bool(encoders.get("live")),
+                "label": f"{encoders.get('channels', 4)} bánh" if encoders.get("live") else "Offline",
+            },
+        ]
+        devices.append({
+            "id": "esp32",
+            "name": "ESP32 (Sonar · IMU · Encoder)",
+            "category": "sensor",
+            "connected": esp_live,
+            "status": "online" if esp_live else ("degraded" if esp_conn else "offline"),
+            "speed": esp_speed,
+            "latency_ms": round(esp_age * 1000.0) if isinstance(esp_age, (int, float)) else None,
+            "endpoint": esp_dict.get("port"),
+            "metrics": esp_metrics,
+            "sub_devices": sub_devices,
+            "detail": (
+                "Đang nhận dữ liệu cảm biến từ ESP32"
+                if esp_live
+                else (
+                    "Đã mở cổng Serial nhưng chưa nhận được gói tin mới"
+                    if esp_conn
+                    else ("Pi 5 ngoại tuyến" if not pi_online else "Chưa kết nối cổng Serial ESP32")
+                )
+            ),
+        })
+
+    # 5. Motor Controller L298N (GPIO)
+    motor = (hw_data or {}).get("motor")
+    if pi_online and motor is None and legacy_mode:
+        devices.append({
+            "id": "motor",
+            "name": "Động cơ L298N (GPIO)",
+            "category": "actuator",
+            "connected": False,
+            "status": "unknown",
+            "speed": None,
+            "latency_ms": None,
+            "endpoint": None,
+            "metrics": ["Cần cập nhật Pi 5"],
+            "detail": "Cần đồng bộ lidar_service.py mới lên Pi 5 để đọc trạng thái GPIO L298N.",
+        })
+    else:
+        motor = motor or {}
+        motor_conn = bool(pi_online and motor.get("connected"))
+        motor_mock = bool(pi_online and motor.get("status") == "MOCK")
+        motor_speed_pct = motor.get("speed_percent")
+        motor_metrics = []
+        if motor.get("backend") and motor.get("backend") != "none":
+            motor_metrics.append(str(motor["backend"]))
+        if motor.get("gpio_chip") is not None:
+            motor_metrics.append(f"gpiochip{motor['gpio_chip']}")
+        if motor.get("motion"):
+            motor_metrics.append(str(motor["motion"]))
+        devices.append({
+            "id": "motor",
+            "name": "Động cơ L298N (GPIO)",
+            "category": "actuator",
+            "connected": motor_conn,
+            "status": "online" if motor_conn else ("degraded" if motor_mock else "offline"),
+            "speed": f"PWM {motor_speed_pct}%" if (motor_conn and motor_speed_pct is not None) else None,
+            "latency_ms": hw_latency_ms if motor_conn else None,
+            "endpoint": f"gpiochip{motor['gpio_chip']}" if motor.get("gpio_chip") is not None else None,
+            "metrics": motor_metrics,
+            "detail": (
+                "GPIO thật sẵn sàng điều khiển 4 bánh"
+                if motor_conn
+                else (
+                    "Đang chạy chế độ giả lập (Mock)"
+                    if motor_mock
+                    else ("Pi 5 ngoại tuyến" if not pi_online else "Chưa khởi tạo MotorController")
+                )
+            ),
+        })
+
+    online_count = sum(1 for d in devices if d["status"] == "online")
+    degraded_count = sum(1 for d in devices if d["status"] == "degraded")
+    total_count = len(devices)
+    overall = (
+        "online"
+        if online_count == total_count
+        else ("offline" if (online_count == 0 and degraded_count == 0) else "degraded")
+    )
+
+    return {
+        "status": overall,
+        "checked_at": round(time.time(), 3),
+        "target_ip": host,
+        "transport": hw_transport,
+        "online_count": online_count,
+        "degraded_count": degraded_count,
+        "total_count": total_count,
+        "mqtt": mqtt_status,
+        "devices": devices,
+    }
+
+
+@router.get(
+    "/robot/mqtt-status",
+    tags=TAG_OPS,
+    summary="Kiểm tra trạng thái cầu nối MQTT (Mosquitto) giữa Backend và Pi 5",
+    dependencies=[Depends(require_admin)],
+)
+async def get_robot_mqtt_status():
+    return mqtt_bridge.get_status()
+
+
+@router.get("/robot/power", tags=TAG_OPS, summary="Đọc trạng thái pin ước tính từ Pi 5 (MQTT QoS 0 + HTTP Fallback)")
 async def get_robot_power_status():
     """Public read-only proxy for Pi 5 battery telemetry so HTTPS kiosks never hit Mixed Content."""
+    mqtt_hw = mqtt_bridge.get_latest_hardware(max_age_sec=6.0)
+    if mqtt_hw is not None and (mqtt_hw.get("power") is not None or mqtt_hw.get("battery") is not None):
+        return {
+            "status": "SUCCESS",
+            "source": "mqtt",
+            "power": mqtt_hw.get("power"),
+            "battery": mqtt_hw.get("battery"),
+        }
+
     pi_power_url = urljoin(settings.PI5_CAMERA_STREAM_URL, "/")
     host = pi_power_url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0] or "100.93.152.7"
     target_url = f"http://{host}:8000/api/v1/system/power"
@@ -282,7 +766,10 @@ async def exchange_camera_webrtc_offer(payload: WebRTCOfferRequest):
     target_port = payload.port or 8554
     pi_offer_url = f"http://{target_host}:{target_port}/offer"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(connect=5.0, read=20.0, write=5.0, pool=5.0)) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=3.0, read=8.0, write=5.0, pool=5.0),
+            trust_env=False,
+        ) as client:
             resp = await client.post(
                 pi_offer_url,
                 json={"sdp": payload.sdp, "type": payload.type},

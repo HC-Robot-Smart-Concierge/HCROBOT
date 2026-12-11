@@ -1,6 +1,7 @@
 """ONNX-based facial age & gender estimation service using InsightFace genderage.onnx."""
 
 import base64
+import importlib
 import logging
 import math
 import os
@@ -8,8 +9,9 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import cv2
 import numpy as np
+
+cv2: Any = importlib.import_module("cv2")
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +153,7 @@ class DemographicsService:
             face_96, 1.0, (96, 96), (0.0, 0.0, 0.0), swapRB=True
         )
         outputs = sess.run(None, {self._input_name: blob})
-        pred = outputs[0][0]
+        pred = np.asarray(outputs[0])[0]
         p_female, p_male = _softmax_2(float(pred[0]), float(pred[1]))
         is_male = p_male >= p_female
         gender = "male" if is_male else "female"

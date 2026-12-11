@@ -8,7 +8,7 @@ import os
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, List, Optional
+from typing import Annotated, Any, List, Optional
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -294,7 +294,7 @@ async def load_saved_map(map_id: str = "phong_lam_viec", lock: bool = True):
 
 @router.get("/list_saved_maps", summary="Lấy danh sách bản đồ đã lưu trên máy và Supabase", dependencies=[Depends(require_admin)])
 async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
-    maps = []
+    maps: list[dict[str, Any]] = []
     seen = set()
     robot_maps_dir = get_robot_maps_dir()
     for folder in dict.fromkeys((robot_maps_dir, get_static_maps_dir())):
@@ -345,7 +345,7 @@ async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
                 maps.append({"map_id": mid, "name": mid, "floor": "Sảnh Tầng 1"})
 
     cloud_maps = {item["map_id"]: item for item in await _cloud_layouts(repo)}
-    local_ids = {item["map_id"].casefold() for item in maps}
+    local_ids = {str(item["map_id"]).casefold() for item in maps}
     for item in maps:
         if cloud := cloud_maps.pop(item["map_id"], None):
             item["cloud_version"] = cloud["version"]

@@ -55,6 +55,19 @@ robot:
     resume_margin_cm: 2
     resume_valid_packets: 2
 
+  mqtt:
+    # Cầu nối MQTT (Mosquitto) Backend <-> Pi 5 (QoS 1 lệnh, QoS 0 cảm biến, LWT báo offline).
+    # Mosquitto đang chạy trực tiếp trên Pi 5 -> dùng 127.0.0.1 (Backend nối tới 100.93.152.7:1883).
+    enabled: true
+    broker_host: "127.0.0.1"
+    broker_port: 1883
+    username: ""
+    password: ""
+    topic_prefix: "hcrobot"
+    keepalive: 10
+    sensor_interval_sec: 0.5
+    hardware_interval_sec: 2.0
+
 topics:
   cmd_vel: "/cmd_vel"
   cmd_text: "/robot/cmd_text"

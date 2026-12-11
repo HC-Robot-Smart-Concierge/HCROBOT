@@ -78,7 +78,7 @@ async def check_battery(sessions=None, read=run_percent, notify=notify_admin):
         same_previous = Robot.battery_level.is_(None) if previous is None else Robot.battery_level == previous
         result = await db.execute(update(Robot).where(Robot.id == robot.id, same_previous).values(
             battery_level=stored, updated_at=datetime.now(timezone.utc).replace(tzinfo=None)))
-        if result.rowcount != 1:  # Another backend recorded this change first.
+        if getattr(result, "rowcount", 0) != 1:  # Another backend recorded this change first.
             await db.rollback()
             return None
         level = crossed_level(previous, stored)

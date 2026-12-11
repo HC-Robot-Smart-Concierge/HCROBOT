@@ -32,11 +32,12 @@ def body_clearances_cm(
     A zone with no fresh point is None (nothing seen there = clear).
     """
     corner_radius = math.hypot(half_length, half_width)
-    best = dict.fromkeys(ZONES)
+    best: dict[str, float | None] = dict.fromkeys(ZONES)
 
     def keep(zone, gap_m):
         gap_cm = max(0.0, gap_m) * 100.0
-        if best[zone] is None or gap_cm < best[zone]:
+        cur = best[zone]
+        if cur is None or gap_cm < cur:
             best[zone] = gap_cm
 
     for deg in range(min(len(angle_distances), len(angle_timestamps))):

@@ -1,11 +1,12 @@
 import glob
 import getpass
+import importlib
 import logging
 import os
 import re
 import sys
 import time
-from typing import Optional
+from typing import Any, Optional
 
 if hasattr(sys.stdout, 'reconfigure'):
     try:
@@ -21,17 +22,19 @@ logging.basicConfig(
 logger = logging.getLogger("MotorController")
 
 # 1. Thử import lgpio (Driver native tốt nhất cho RP1 chip trên Pi 5)
+lgpio: Any = None
 HAS_LGPIO = False
 try:
-    import lgpio
+    lgpio = importlib.import_module("lgpio")
     HAS_LGPIO = True
 except ImportError:
     HAS_LGPIO = False
 
 # 2. Thử import gpiozero
+DigitalOutputDevice: Any = None
 HAS_GPIOZERO = False
 try:
-    from gpiozero import DigitalOutputDevice
+    DigitalOutputDevice = importlib.import_module("gpiozero").DigitalOutputDevice
     HAS_GPIOZERO = True
 except (ImportError, Exception):
     HAS_GPIOZERO = False
@@ -143,8 +146,8 @@ class LGPIOOutputDevice:
     """Một chân output dùng chung handle lgpio của MotorController, hỗ trợ PWM."""
     def __init__(self, pin: int, handle: int):
         self.pin = pin
-        self.handle = handle
-        self.value = 0
+        self.handle: Optional[int] = handle
+        self.value: float = 0.0
         self._pwm_active = False
 
     def on(self, duty_cycle: int = 100):
@@ -194,7 +197,7 @@ class MockDigitalOutputDevice:
     """Device giả lập khi chạy thử trên PC/Laptop không có chân GPIO."""
     def __init__(self, pin: int):
         self.pin = pin
-        self.value = 0
+        self.value: float = 0.0
 
     def on(self, duty_cycle: int = 100):
         self.value = max(0, min(100, duty_cycle)) / 100.0
@@ -259,10 +262,11 @@ class MotorController:
         self.motion = "stop"
         self.speed = max(20, min(100, int(default_speed)))
 
-        self.left_forward_dev = None
-        self.left_backward_dev = None
-        self.right_forward_dev = None
-        self.right_backward_dev = None
+        self.left_forward_dev: Any = None
+        self.left_backward_dev: Any = None
+        self.right_forward_dev: Any = None
+        self.right_backward_dev: Any = None
+        self._current_sig: Any = None
 
         self._init_devices()
         if not self.is_mock and self._lgpio_handle is not None:
@@ -372,10 +376,11 @@ class MotorController:
             self.right_backward_dev,
         )
         for device in devices:
-            device.off()
+            if device is not None:
+                device.off()
 
         for device, active, spd in zip(devices, states, speeds):
-            if active:
+            if active and device is not None:
                 device.on(spd)
 
         self._current_sig = new_sig
@@ -578,48 +583,50 @@ def get_char() -> str:
         time.sleep(0.1)
         return ""
 
-    try:
-        import tty
-        import termios
-        import select
-        fd = sys.stdin.fileno()
-        old_settings = termios.tcgetattr(fd)
+    if sys.platform != "win32":
         try:
-            tty.setraw(fd)
-            rlist, _, _ = select.select([fd], [], [], 0.05)
-            if rlist:
-                ch = sys.stdin.read(1)
-                if ch == '\x1b': # Xử lý phím Mũi tên (Escape sequence)
-                    rlist_seq, _, _ = select.select([fd], [], [], 0.05)
-                    if rlist_seq:
-                        seq = sys.stdin.read(2)
-                        if seq == '[A': return 'w'  # Up arrow -> Forward
-                        if seq == '[B': return 's'  # Down arrow -> Backward
-                        if seq == '[D': return 'a'  # Left arrow -> Turn left
-                        if seq == '[C': return 'd'  # Right arrow -> Turn right
-                return ch
-            return ''
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+            import tty
+            import termios
+            import select
+            fd = sys.stdin.fileno()
+            old_settings = termios.tcgetattr(fd)
+            try:
+                tty.setraw(fd)
+                rlist, _, _ = select.select([fd], [], [], 0.05)
+                if rlist:
+                    ch = sys.stdin.read(1)
+                    if ch == '\x1b': # Xử lý phím Mũi tên (Escape sequence)
+                        rlist_seq, _, _ = select.select([fd], [], [], 0.05)
+                        if rlist_seq:
+                            seq = sys.stdin.read(2)
+                            if seq == '[A': return 'w'  # Up arrow -> Forward
+                            if seq == '[B': return 's'  # Down arrow -> Backward
+                            if seq == '[D': return 'a'  # Left arrow -> Turn left
+                            if seq == '[C': return 'd'  # Right arrow -> Turn right
+                    return ch
+                return ''
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+        except Exception:
+            pass
+    try:
+        import msvcrt
+        if msvcrt.kbhit():
+            ch = msvcrt.getch().decode('utf-8', errors='ignore')
+            if ch == '\xe0' or ch == '\x00':
+                ch2 = msvcrt.getch().decode('utf-8', errors='ignore')
+                if ch2 == 'H': return 'w' # Up
+                if ch2 == 'P': return 's' # Down
+                if ch2 == 'K': return 'a' # Left
+                if ch2 == 'M': return 'd' # Right
+            return ch
+        return ''
     except Exception:
         try:
-            import msvcrt
-            if msvcrt.kbhit():
-                ch = msvcrt.getch().decode('utf-8', errors='ignore')
-                if ch == '\xe0' or ch == '\x00':
-                    ch2 = msvcrt.getch().decode('utf-8', errors='ignore')
-                    if ch2 == 'H': return 'w' # Up
-                    if ch2 == 'P': return 's' # Down
-                    if ch2 == 'K': return 'a' # Left
-                    if ch2 == 'M': return 'd' # Right
-                return ch
+            return input("\nNhập phím (w/a/s/d/x/q): ").strip()
+        except (EOFError, Exception):
+            time.sleep(0.1)
             return ''
-        except Exception:
-            try:
-                return input("\nNhập phím (w/a/s/d/x/q): ").strip()
-            except (EOFError, Exception):
-                time.sleep(0.1)
-                return ''
 
 
 def run_wasd_controller(controller: MotorController):
@@ -673,7 +680,7 @@ def run_wasd_controller(controller: MotorController):
 def run_joystick_controller(controller: MotorController):
     """Vòng lặp điều khiển bằng Tay cầm Gamepad / Joystick vật lý (USB/Bluetooth)."""
     try:
-        import pygame
+        pygame = importlib.import_module("pygame")
     except ImportError:
         logger.error("Chưa cài thư viện Pygame. Vui lòng cài đặt: pip install pygame")
         print("\n[LỖI] Cần thư viện Pygame để đọc Joystick. Hãy chạy: pip install pygame\n")

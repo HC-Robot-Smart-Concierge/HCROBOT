@@ -391,4 +391,4 @@ async def get_trace_by_correlation_id_async(db: AsyncSession, correlation_id: st
         .where(LogEvent.correlation_id == correlation_id)
         .order_by(LogEvent.timestamp.asc())
     )
-    return res.scalars().all()
+    return list(res.scalars().all())

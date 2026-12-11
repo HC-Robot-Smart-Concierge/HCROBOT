@@ -30,7 +30,7 @@ def segments_intersect(a, b, c, d):
     if ((ab_c > EPS and ab_d < -EPS) or (ab_c < -EPS and ab_d > EPS)) and \
             ((cd_a > EPS and cd_b < -EPS) or (cd_a < -EPS and cd_b > EPS)):
         return True
-    return any(abs(turn) <= EPS and segment_distance(*p, u, v) <= EPS for turn, p, u, v in (
+    return any(abs(turn) <= EPS and segment_distance(p[0], p[1], u, v) <= EPS for turn, p, u, v in (
         (ab_c, c, a, b), (ab_d, d, a, b), (cd_a, a, c, d), (cd_b, b, c, d)))
 
 
@@ -39,7 +39,12 @@ def validate_vertices(vertices):
     if not isinstance(vertices, (list, tuple)) or not 3 <= len(vertices) <= MAX_VERTICES:
         raise ValueError('Polygon needs 3 to 64 vertices.')
     try:
-        points = [(float(field(p, 'x')), float(field(p, 'y'))) for p in vertices]
+        points = []
+        for p in vertices:
+            px, py = field(p, 'x'), field(p, 'y')
+            if px is None or py is None:
+                raise ValueError('Missing coordinate')
+            points.append((float(px), float(py)))
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError('Polygon coordinates must be finite numbers.') from exc
     if not all(math.isfinite(x) and math.isfinite(y) for x, y in points):
@@ -66,7 +71,7 @@ def validate_vertices(vertices):
 def zone_points(zone):
     vertices = field(zone, 'vertices')
     if vertices is not None:
-        return [(float(field(p, 'x')), float(field(p, 'y'))) for p in vertices]
+        return [(float(field(p, 'x', 0.0) or 0.0), float(field(p, 'y', 0.0) or 0.0)) for p in vertices]
     x, y = float(field(zone, 'x', 0) or 0), float(field(zone, 'y', 0) or 0)
     w, h = float(field(zone, 'width', 0) or 0) / 2, float(field(zone, 'height', 0) or 0) / 2
     angle = math.radians(float(field(zone, 'yaw', 0) or 0))
@@ -116,7 +121,8 @@ def effective_speed_limit(x, y, zones):
         if field(zone, 'type') not in ('SPEED_ZONE', 'SLOW_SPEED') or not point_in_zone(x, y, zone):
             continue
         try:
-            limit = float(field(zone, 'speed_limit', 0.2))
+            raw_limit = field(zone, 'speed_limit', 0.2)
+            limit = float(0.2 if raw_limit is None else raw_limit)
         except (TypeError, ValueError):
             limit = 0.2
         limits.append(limit if math.isfinite(limit) and limit > 0 else 0.2)

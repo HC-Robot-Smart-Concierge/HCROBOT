@@ -58,9 +58,11 @@ async def guest_information_reply(
         reply = "Of course. Is there anything else I can help with?" if english else "Dạ vâng. Quý khách có cần em hỗ trợ thêm gì không ạ?"
     else:
         hit = scenario_service.match_fast_path(prompt, lang_code, scenario_ids=GUEST_INFORMATION_SCENARIO_IDS)
-        if not hit or hit[3] != "none" or not isinstance(hit[4], dict):
+        if not hit or hit[3] != "none":
             return None
         reply, _, _, action, payload = hit
+        if not isinstance(payload, dict):
+            return None
         eye_expr = payload.get("eye_expression")
         destination = payload.get("taxi_offer_destination")
         if isinstance(destination, dict) and all(

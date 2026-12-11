@@ -155,7 +155,7 @@ async def fetch_and_filter_admin_tasks(
 
             tasks = [
                 i for i in tasks
-                if any(_matches_single_status((i.get("status") or "").lower(), st_q) for st_q in st_parts)
+                if any(_matches_single_status(str(i.get("status") or "").lower(), st_q) for st_q in st_parts)
             ]
 
     if isinstance(search, str) and search.strip():

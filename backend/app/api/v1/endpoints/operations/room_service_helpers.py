@@ -133,29 +133,33 @@ async def execute_create_room_service_order(
                 existing_order.note = f"Gộp thêm: {clean_new_note}"
 
         # 3. Khử trùng và cộng dồn số lượng món vào đơn cũ (Deduplication & Quantity Aggregation)
-        existing_items_map = {}
+        existing_items_map: dict[str, OrderItemModel] = {}
         for oi in existing_order.order_items:
-            key = oi.food_item_id or oi.menu_item_id or oi.item_name.lower().strip()
+            key = str(oi.food_item_id or oi.menu_item_id or oi.item_name.lower().strip())
             existing_items_map[key] = oi
 
         for oi_data in order_items_to_create:
-            key = oi_data["food_item_id"] or oi_data["menu_item_id"] or oi_data["item_name"].lower().strip()
+            item_name = str(oi_data.get("item_name") or "")
+            key = str(oi_data.get("food_item_id") or oi_data.get("menu_item_id") or item_name.lower().strip())
+            qty = int(oi_data["quantity"]) if oi_data.get("quantity") is not None else 0
+            sub = float(oi_data["subtotal"]) if oi_data.get("subtotal") is not None else 0.0
+            note_val = str(oi_data["notes"]) if oi_data.get("notes") else None
             if key in existing_items_map:
                 existing_oi = existing_items_map[key]
-                existing_oi.quantity += oi_data["quantity"]
-                existing_oi.subtotal = float(existing_oi.subtotal or 0.0) + oi_data["subtotal"]
-                if oi_data["notes"] and oi_data["notes"] not in (existing_oi.notes or ""):
-                    existing_oi.notes = f"{existing_oi.notes}; {oi_data['notes']}" if existing_oi.notes else oi_data["notes"]
+                existing_oi.quantity += qty
+                existing_oi.subtotal = float(existing_oi.subtotal or 0.0) + sub
+                if note_val and note_val not in (existing_oi.notes or ""):
+                    existing_oi.notes = f"{existing_oi.notes}; {note_val}" if existing_oi.notes else note_val
             else:
                 order_item = OrderItemModel(
                     order_id=existing_order.id,
                     menu_item_id=oi_data["menu_item_id"],
                     food_item_id=oi_data["food_item_id"],
-                    item_name=oi_data["item_name"],
-                    quantity=oi_data["quantity"],
+                    item_name=item_name,
+                    quantity=qty,
                     unit_price=oi_data["unit_price"],
-                    subtotal=oi_data["subtotal"],
-                    notes=oi_data["notes"],
+                    subtotal=sub,
+                    notes=note_val,
                 )
                 db.add(order_item)
                 existing_items_map[key] = order_item

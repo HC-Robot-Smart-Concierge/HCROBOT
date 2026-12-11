@@ -259,6 +259,8 @@ class VideoCallManager:
 
                     import re
                     for t_ip in target_ips:
+                        if not t_ip:
+                            continue
                         unmdns_str = re.sub(r'([a-zA-Z0-9_\-]+\.local)', t_ip, cand_str)
                         if unmdns_str != cand_str:
                             logger.info(f"[VideoCall] Forwarding de-anonymized candidate ({t_ip}) for {sender_role}")

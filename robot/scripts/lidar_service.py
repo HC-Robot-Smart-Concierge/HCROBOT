@@ -15,26 +15,33 @@ import os
 import socket
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from unicodedata import normalize
 from uuid import uuid4
 
 import serial
 
-try:
+if TYPE_CHECKING:
     import uvicorn
     from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
     from fastapi.middleware.cors import CORSMiddleware
     from pydantic import BaseModel
     HAS_FASTAPI = True
-except ImportError:
-    HAS_FASTAPI = False
-    uvicorn = None
-    FastAPI = None
-    WebSocket = None
-    WebSocketDisconnect = Exception
-    CORSMiddleware = None
-    BaseModel = object
+else:
+    try:
+        import uvicorn
+        from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+        from fastapi.middleware.cors import CORSMiddleware
+        from pydantic import BaseModel
+        HAS_FASTAPI = True
+    except ImportError:
+        HAS_FASTAPI = False
+        uvicorn = None
+        FastAPI = None
+        WebSocket = None
+        WebSocketDisconnect = Exception
+        CORSMiddleware = None
+        BaseModel = object
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s] [LiDAR-SLAM] %(message)s")
 logger = logging.getLogger("RPLidarSLAM")
@@ -91,6 +98,7 @@ class RPLidarSLAMCore:
         self.last_error = ""
         self.last_scan_time = 0.0
         self.last_scan_points = 0
+        self.scan_hz = 0.0
 
         self.device_info = {
             "port": self.port,
@@ -197,7 +205,8 @@ class RPLidarSLAMCore:
         self.workflow_progress: Dict[str, Any] = {}
 
         # Direct Motor Control via Raspberry Pi 5 L298N (GPIO 17, 27, 22, 23)
-        self.pi_motor = None
+        self.pi_motor: Any = None
+        self.esp32_reader: Any = None
 
         # Hệ thống An toàn Vật cản LiDAR (360-degree Continuous Distance Buffer & Fail-Safe)
         self.angle_distances: List[float] = [99.0] * 360
@@ -1046,6 +1055,7 @@ free_thresh: 0.196
         self.last_error = ""
         self.last_scan_time = 0.0
         self.last_scan_points = 0
+        self.scan_hz = 0.0
         with self._lock:
             self._latest_scans = []
         self._scan_thread = threading.Thread(target=self._scan_loop, daemon=True)
@@ -1268,7 +1278,13 @@ free_thresh: 0.196
                                 self.robot_y = corrected_y
                                 self.robot_yaw = corrected_yaw
                             self._latest_scans = corrected_batch
-                            self.last_scan_time = time.time()
+                            now_scan = time.time()
+                            if self.last_scan_time > 0:
+                                dt_scan = now_scan - self.last_scan_time
+                                if 0.02 <= dt_scan <= 3.0:
+                                    inst_hz = 1.0 / dt_scan
+                                    self.scan_hz = inst_hz if self.scan_hz <= 0 else (0.7 * self.scan_hz + 0.3 * inst_hz)
+                            self.last_scan_time = now_scan
                             self.last_scan_points = len(self._latest_scans)
                             self.last_error = ""
                             if internal_slam:
@@ -2370,6 +2386,8 @@ free_thresh: 0.196
                     "x": float, "y": float, "wait_sec": float, "speed": int }
         """
         wf = self.active_workflow
+        if not wf:
+            return
         steps = wf.get("steps", [])
 
         for i, step in enumerate(steps):
@@ -2556,6 +2574,231 @@ def get_pi_power():
         "status": "SUCCESS",
         "power": pi_power_monitor.get(),
         "battery": pi_battery_estimator.snapshot(),
+    }
+
+
+def _read_pi_wifi_status() -> Dict[str, Any]:
+    """Đọc tình trạng kết nối, tên SSID và tốc độ liên kết Wi-Fi của Raspberry Pi 5."""
+    import glob
+    import re
+    import subprocess
+
+    iface = "wlan0"
+    if not os.path.exists(f"/sys/class/net/{iface}"):
+        wl_candidates = sorted(glob.glob("/sys/class/net/wl*"))
+        if wl_candidates:
+            iface = os.path.basename(wl_candidates[0])
+
+    operstate = ""
+    try:
+        with open(f"/sys/class/net/{iface}/operstate", "r", encoding="utf-8") as f:
+            operstate = f.read().strip().lower()
+    except OSError:
+        pass
+
+    ssid: Optional[str] = None
+    tx_mbps: Optional[float] = None
+    rx_mbps: Optional[float] = None
+    signal_dbm: Optional[int] = None
+    signal_percent: Optional[int] = None
+    band: Optional[str] = None
+    connected = False
+
+    # 1. Ưu tiên `iw dev <iface> link` (chuẩn trên Raspberry Pi OS)
+    try:
+        proc = subprocess.run(
+            ["iw", "dev", iface, "link"],
+            capture_output=True,
+            text=True,
+            timeout=1.2,
+            check=False,
+        )
+        out = proc.stdout or ""
+        if proc.returncode == 0 and out and "Not connected" not in out:
+            m_ssid = re.search(r"^\s*SSID:\s*(.+?)\s*$", out, re.MULTILINE)
+            if m_ssid:
+                ssid = m_ssid.group(1).strip()
+                connected = True
+            m_tx = re.search(r"tx bitrate:\s*([0-9]+(?:\.[0-9]+)?)\s*MBit/s", out, re.IGNORECASE)
+            if m_tx:
+                tx_mbps = round(float(m_tx.group(1)), 1)
+            m_rx = re.search(r"rx bitrate:\s*([0-9]+(?:\.[0-9]+)?)\s*MBit/s", out, re.IGNORECASE)
+            if m_rx:
+                rx_mbps = round(float(m_rx.group(1)), 1)
+            m_sig = re.search(r"signal:\s*(-?[0-9]+)\s*dBm", out, re.IGNORECASE)
+            if m_sig:
+                signal_dbm = int(m_sig.group(1))
+            m_freq = re.search(r"freq:\s*([0-9]+)", out, re.IGNORECASE)
+            if m_freq:
+                freq_mhz = int(m_freq.group(1))
+                band = "5 GHz" if freq_mhz >= 4900 else ("2.4 GHz" if freq_mhz >= 2400 else None)
+    except Exception:
+        pass
+
+    # 2. Fallback nmcli (Raspberry Pi OS Bookworm dùng NetworkManager)
+    if not ssid or tx_mbps is None:
+        try:
+            proc = subprocess.run(
+                ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,RATE", "dev", "wifi"],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+                check=False,
+            )
+            if proc.returncode == 0:
+                for line in (proc.stdout or "").splitlines():
+                    if not line.startswith("yes:"):
+                        continue
+                    parts = line.split(":")
+                    if len(parts) >= 4:
+                        connected = True
+                        if not ssid and parts[1]:
+                            ssid = parts[1].strip()
+                        if signal_percent is None and parts[2].isdigit():
+                            signal_percent = int(parts[2])
+                        if tx_mbps is None:
+                            m_rate = re.search(r"([0-9]+(?:\.[0-9]+)?)", parts[3])
+                            if m_rate:
+                                tx_mbps = round(float(m_rate.group(1)), 1)
+                        break
+        except Exception:
+            pass
+
+    # 3. Fallback iwgetid nếu vẫn thiếu SSID
+    if not ssid:
+        try:
+            proc = subprocess.run(
+                ["iwgetid", iface, "-r"],
+                capture_output=True,
+                text=True,
+                timeout=1.0,
+                check=False,
+            )
+            val = (proc.stdout or "").strip()
+            if proc.returncode == 0 and val:
+                ssid = val
+                connected = True
+        except Exception:
+            pass
+
+    if not connected and operstate == "up" and ssid:
+        connected = True
+
+    if signal_percent is None and signal_dbm is not None:
+        signal_percent = max(0, min(100, 2 * (signal_dbm + 100)))
+
+    link_speed_mbps = tx_mbps if tx_mbps is not None else rx_mbps
+    weak = (
+        connected
+        and (
+            (signal_dbm is not None and signal_dbm <= -78)
+            or (signal_percent is not None and signal_percent < 35)
+            or (link_speed_mbps is not None and link_speed_mbps < 20.0)
+        )
+    )
+
+    return {
+        "status": "WEAK" if weak else ("LIVE" if connected else "OFFLINE"),
+        "connected": connected,
+        "interface": iface,
+        "ssid": ssid,
+        "tx_mbps": tx_mbps,
+        "rx_mbps": rx_mbps,
+        "link_speed_mbps": link_speed_mbps,
+        "signal_dbm": signal_dbm,
+        "signal_percent": signal_percent,
+        "band": band,
+    }
+
+
+@app.get("/api/v1/system/hardware_status")
+def get_pi_hardware_status():
+    """Tổng hợp tình trạng & tốc độ kết nối của tất cả phần cứng trên Raspberry Pi 5."""
+    now = time.time()
+    scan_age = None if slam_core.last_scan_time <= 0 else max(0.0, now - slam_core.last_scan_time)
+    lidar_live = scan_age is not None and scan_age < 1.5 and slam_core.last_scan_points > 0
+    lidar_hz = round(slam_core.scan_hz, 1) if lidar_live and slam_core.scan_hz > 0 else 0.0
+
+    # ESP32 Serial Hub (Sonar + IMU + Encoder)
+    esp_reader = getattr(slam_core, "esp32_reader", None)
+    esp_connected = bool(esp_reader is not None and getattr(esp_reader, "connected", False))
+    esp_snapshot = None
+    if esp_reader is not None:
+        try:
+            esp_snapshot = esp_reader.latest()
+        except Exception:
+            esp_snapshot = None
+    esp_age = None
+    if esp_snapshot is not None:
+        try:
+            esp_age = round(max(0.0, esp_snapshot.age_seconds()), 2)
+        except Exception:
+            esp_age = None
+    esp_live = bool(esp_snapshot is not None and esp_age is not None and esp_age < 1.5)
+    esp_hz = getattr(esp_reader, "packet_hz", 0.0) if (esp_reader is not None and esp_live) else 0.0
+
+    distances = esp_snapshot.distances if esp_snapshot is not None else {}
+    sonar_active = [k for k in ("front", "rear", "left", "right") if distances.get(k) is not None]
+    imu_live = bool(esp_live and esp_snapshot is not None and esp_snapshot.mpu_available)
+    encoders_raw = esp_snapshot.encoders if (esp_live and esp_snapshot is not None and isinstance(esp_snapshot.encoders, dict)) else None
+    encoders_live = bool(encoders_raw)
+
+    # Motor Controller (L298N GPIO)
+    motor = getattr(slam_core, "pi_motor", None)
+    motor_is_mock = bool(getattr(motor, "is_mock", True)) if motor is not None else True
+    motor_has_lgpio = getattr(motor, "_lgpio_handle", None) is not None if motor is not None else False
+    motor_backend = "none" if motor is None else ("mock" if motor_is_mock else ("lgpio" if motor_has_lgpio else "gpiozero"))
+
+    return {
+        "status": "SUCCESS",
+        "timestamp": round(now, 3),
+        "wifi": _read_pi_wifi_status(),
+        "power": pi_power_monitor.get(),
+        "battery": pi_battery_estimator.snapshot(),
+        "lidar": {
+            "status": "LIVE" if lidar_live else ("NO_SCAN" if slam_core.is_connected else "OFFLINE"),
+            "connected": slam_core.is_connected,
+            "data_live": lidar_live,
+            "port": slam_core.port,
+            "baudrate": getattr(slam_core, "baudrate", 115200),
+            "scan_hz": lidar_hz,
+            "scan_points": slam_core.last_scan_points,
+            "last_scan_age_sec": None if scan_age is None else round(scan_age, 2),
+            "device_info": slam_core.device_info,
+            "last_error": slam_core.last_error,
+        },
+        "esp32": {
+            "status": "LIVE" if esp_live else ("CONNECTED_NO_DATA" if esp_connected else "OFFLINE"),
+            "connected": esp_connected,
+            "data_live": esp_live,
+            "port": esp_snapshot.port if esp_snapshot is not None else getattr(esp_reader, "configured_port", None),
+            "baudrate": getattr(esp_reader, "baudrate", 115200) if esp_reader is not None else None,
+            "packet_hz": esp_hz,
+            "age_sec": esp_age,
+            "sonar": {
+                "live": esp_live and len(sonar_active) > 0,
+                "active_count": len(sonar_active),
+                "total_count": 4,
+                "distances_cm": distances,
+            },
+            "imu": {
+                "live": imu_live,
+                "yaw_rate_dps": esp_snapshot.yaw_rate_dps if imu_live and esp_snapshot is not None else None,
+            },
+            "encoders": {
+                "live": encoders_live,
+                "channels": len(encoders_raw) if encoders_raw else 0,
+            },
+        },
+        "motor": {
+            "status": "LIVE" if (motor is not None and not motor_is_mock) else ("MOCK" if motor is not None else "OFFLINE"),
+            "connected": bool(motor is not None and not motor_is_mock),
+            "is_mock": motor_is_mock,
+            "backend": motor_backend,
+            "gpio_chip": getattr(motor, "gpio_chip_num", None) if motor is not None else None,
+            "speed_percent": getattr(motor, "speed", None) if motor is not None else None,
+            "motion": getattr(motor, "motion", "stop") if motor is not None else None,
+        },
     }
 
 
@@ -3108,7 +3351,7 @@ async def map_ws_endpoint(websocket: WebSocket):
 
 
 def run_lidar_server(host="0.0.0.0", port=8000):
-    if not HAS_FASTAPI:
+    if not HAS_FASTAPI or not isinstance(app, FastAPI):
         # Without this guard the LiDAR still connects and spins, then
         # uvicorn.run() dies on None and port 8000 silently never opens.
         raise RuntimeError(

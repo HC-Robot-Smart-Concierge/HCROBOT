@@ -15,6 +15,7 @@ import argparse
 import json
 import time
 import sys
+from typing import Optional
 import serial
 from ultrasonic_serial import detect_esp32_port
 
@@ -28,7 +29,7 @@ except Exception:
 
 
 def run_interactive_suite(port: str, baud: int = 115200, enable_control: bool = False,
-                          invert_left: bool = None, invert_right: bool = None):
+                          invert_left: Optional[bool] = None, invert_right: Optional[bool] = None):
     print("=" * 80)
     print(f"  HỆ THỐNG GIÁM SÁT SENSOR + ENCODER + TỰ DỪNG TRÁNH VẬT CẢN ({port})")
     print("=" * 80)

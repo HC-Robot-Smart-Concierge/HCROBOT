@@ -1,5 +1,5 @@
 // Thanh icon ben phai cua tab Physical Map: bam icon de mo popup tuong ung.
-// Toi gian con 5 nhom chuc nang cot loi + 1 nut dong/mo tat ca.
+// 6 nhom chuc nang cot loi + 1 nut dong/mo tat ca.
 
 export const PANEL_SECTIONS = [
   { key: 'SYSTEM', label: 'Hệ thống & Định vị', labelEn: 'System & Localization' },
@@ -7,6 +7,7 @@ export const PANEL_SECTIONS = [
   { key: 'MAP_ITEMS', label: 'Điểm mốc & Vùng', labelEn: 'Waypoints & Zones', tab: true },
   { key: 'ROUTES', label: 'Thư viện workflow', labelEn: 'Workflow Library', tab: true },
   { key: 'TELEOP', label: 'Lái tay', labelEn: 'Manual Teleop', tab: true },
+  { key: 'HARDWARE', label: 'Trạng thái phần cứng', labelEn: 'Hardware Status', tab: true },
 ];
 
 export function panelSectionLabel(section, language = 'VI') {

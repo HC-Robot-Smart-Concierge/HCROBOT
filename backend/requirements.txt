@@ -26,3 +26,4 @@ SpeechRecognition>=3.14.0
 faster-whisper>=1.1.0
 # PyAV 19 removed metadata_errors used by faster-whisper audio decoding.
 av>=11,<19
+paho-mqtt>=2.1.0

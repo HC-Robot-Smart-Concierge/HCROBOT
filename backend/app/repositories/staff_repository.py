@@ -1,4 +1,4 @@
-from typing import Optional, List, Sequence
+from typing import Any, Optional, List, Sequence
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, func
@@ -20,9 +20,9 @@ class StaffRepository(BaseRepository[Staff]):
 
     # ---------------- Staff Members ----------------
 
-    async def get_by_id(self, staff_id: str, load_department: bool = True) -> Optional[Staff]:
+    async def get_by_id(self, staff_id: Any, load_department: bool = True) -> Optional[Staff]:
         """Fetch staff member by ID with optional department eager loading."""
-        stmt = select(Staff).where(Staff.id == staff_id.strip())
+        stmt = select(Staff).where(Staff.id == str(staff_id).strip())
         if load_department:
             stmt = stmt.options(selectinload(Staff.department_rel))
         res = await self.db.execute(stmt)

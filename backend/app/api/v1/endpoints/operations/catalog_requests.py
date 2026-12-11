@@ -95,9 +95,9 @@ def scoped_query(catalog, department_id, *, details=False):
     model = CATALOGS[catalog][0]
     query = (catalog_query(model) if details else select(model)).where(live_catalog_entries(catalog, model))
     if catalog == "types":
-        query = query.where(model.department_id == department_id)
+        query = query.where(getattr(model, "department_id") == department_id)
     elif catalog in GUEST_CATALOGS:
-        query = query.where(model.catalog == catalog)
+        query = query.where(getattr(model, "catalog") == catalog)
     return query
 
 
@@ -204,11 +204,11 @@ async def submit_catalog_request(
     elif target is not None:
         target_name = getattr(target, "name_vi", None) or getattr(target, "name", None) or target.id
     else:
-        target_name = fields.get("name_vi") or fields["name"]
+        target_name = str(fields.get("name_vi") or fields["name"])
     ticket = CatalogChangeRequest(
         department_id=department_id, requester_id=user.id, requester_name=user.full_name,
         catalog=request.catalog, operation=request.operation, target_id=request.target_id,
-        target_name=target_name[:150], revision=request.revision, fields=fields, reason=reason,
+        target_name=str(target_name)[:150], revision=request.revision, fields=fields, reason=reason,
     )
     db.add(ticket)
     await db.flush()

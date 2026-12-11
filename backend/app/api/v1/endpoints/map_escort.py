@@ -189,7 +189,7 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
             reason=f"Robot chưa sẵn sàng trên bản đồ yêu cầu {map_id!r}. Bản đồ đã định vị: {current_map!r}.",
         )
     point = await repo.get_waypoint_by_id(claim["waypoint"])
-    if not guidance_point(point, map_id) or point_snapshot(point) != claim["snapshot"]:
+    if point is None or not guidance_point(point, map_id) or point_snapshot(point) != claim["snapshot"]:
         raise escort_start_conflict("Điểm đến đã thay đổi. Quý khách vui lòng yêu cầu lại.")
     try:
         name = ros2_runtime_service.normalize_map_name(map_id)

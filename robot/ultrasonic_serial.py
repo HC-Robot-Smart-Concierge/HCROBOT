@@ -8,7 +8,7 @@ import logging
 import math
 import threading
 import time
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 
 logger = logging.getLogger("UltrasonicSerial")
@@ -147,8 +147,8 @@ class SensorSnapshot:
     def age_seconds(self, now: Optional[float] = None) -> float:
         return (time.monotonic() if now is None else now) - self.received_at
 
-    def as_dict(self):
-        packet = dict(self.distances)
+    def as_dict(self) -> Dict[str, Any]:
+        packet: Dict[str, Any] = dict(self.distances)
         packet.update(
             {
                 "mpu_available": self.mpu_available,
@@ -211,6 +211,8 @@ class UltrasonicSerialReader:
         self._snapshot = None
         self._connection = None
         self._sequence = 0
+        self._packet_hz = 0.0
+        self._last_packet_mono = 0.0
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread = None
@@ -220,6 +222,13 @@ class UltrasonicSerialReader:
     def connected(self) -> bool:
         with self._lock:
             return self._connection is not None
+
+    @property
+    def packet_hz(self) -> float:
+        with self._lock:
+            if self._last_packet_mono <= 0 or (time.monotonic() - self._last_packet_mono) > 2.0:
+                return 0.0
+            return round(self._packet_hz, 1)
 
     def latest(self) -> Optional[SensorSnapshot]:
         with self._lock:
@@ -293,6 +302,8 @@ class UltrasonicSerialReader:
             self._last_warning_at[key] = now
 
     def _run(self):
+        if serial is None:
+            return
         while not self._stop_event.is_set():
             port = self._selected_port()
             if not port:
@@ -339,11 +350,18 @@ class UltrasonicSerialReader:
                         )
                         continue
 
+                    now_mono = time.monotonic()
                     with self._lock:
+                        if self._last_packet_mono > 0:
+                            dt = now_mono - self._last_packet_mono
+                            if 0.005 <= dt <= 2.0:
+                                inst_hz = 1.0 / dt
+                                self._packet_hz = inst_hz if self._packet_hz <= 0 else (0.75 * self._packet_hz + 0.25 * inst_hz)
+                        self._last_packet_mono = now_mono
                         self._sequence += 1
                         self._snapshot = SensorSnapshot(
                             distances=packet.distances,
-                            received_at=time.monotonic(),
+                            received_at=now_mono,
                             port=port,
                             sequence=self._sequence,
                             mpu_available=packet.mpu_available,

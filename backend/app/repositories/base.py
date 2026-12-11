@@ -15,7 +15,7 @@ class BaseRepository(Generic[ModelType]):
         self.db = db
         self.model = model
 
-    async def get_by_id(self, id: Any) -> Optional[ModelType]:
+    async def get_by_id(self, id: Any, /) -> Optional[ModelType]:
         """Fetch a single record by primary key."""
         return await self.db.get(self.model, id)
 

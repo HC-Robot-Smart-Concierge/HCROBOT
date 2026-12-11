@@ -54,11 +54,14 @@ def upgrade_legacy_move_step(step: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if params.get("map_id"):
         return None
     raw_key = params.get("target_waypoint_id") or params.get("target_value")
-    key = _LEGACY_TARGET_ALIASES.get(raw_key, raw_key)
-    if key not in LOBBY_WAYPOINTS:
+    key = _LEGACY_TARGET_ALIASES.get(raw_key, raw_key) if isinstance(raw_key, str) else raw_key
+    if not isinstance(key, str) or key not in LOBBY_WAYPOINTS:
+        return None
+    raw_x, raw_y = params.get("target_x"), params.get("target_y")
+    if raw_x is None or raw_y is None:
         return None
     try:
-        x, y = float(params.get("target_x")), float(params.get("target_y"))
+        x, y = float(raw_x), float(raw_y)
     except (TypeError, ValueError):
         return None
     old_points = _LEGACY_TARGET_POINTS.get(key, []) + [(0.0, 0.0)]

@@ -1,6 +1,7 @@
 import { RobotManualControls } from '../../../components/admin/RobotManualControls';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { formatSystemTime } from '../../../utils/systemTimezone';
+import { buildWebRTCOfferPayload, shouldPreferMjpegFromHealth } from './adminCameraHelpers';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Video,
@@ -56,10 +57,13 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   const [customUrl, setCustomUrl] = useState(streamUrl);
   const [snapshotUrl, setSnapshotUrl] = useState(null);
   const [streamKey, setStreamKey] = useState(() => Date.now());
-  const [streamMode, setStreamMode] = useState('mjpeg');
+  const [streamMode, setStreamMode] = useState('webrtc');
   const [webrtcStatus, setWebrtcStatus] = useState('connecting');
+  const [activeResolution, setActiveResolution] = useState(null);
   const videoRef = useRef(null);
   const pcRef = useRef(null);
+  const webrtcConnectTimerRef = useRef(null);
+  const webrtcAttemptRef = useRef(0);
 
   const reconnectTimeoutRef = useRef(null);
 
@@ -67,14 +71,68 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   const [activeMotion, setActiveMotion] = useState('stop');
   const [controlIp, setControlIp] = useState(() => import.meta.env.VITE_PI5_IP || '100.93.152.7');
 
-  const startWebRTC = useCallback(async () => {
+  const clearWebRTCTimer = useCallback(() => {
+    if (webrtcConnectTimerRef.current) {
+      clearTimeout(webrtcConnectTimerRef.current);
+      webrtcConnectTimerRef.current = null;
+    }
+  }, []);
+
+  const closeWebRTC = useCallback(() => {
+    clearWebRTCTimer();
     if (pcRef.current) {
       try {
         pcRef.current.close();
       } catch {}
       pcRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, [clearWebRTCTimer]);
+
+  const fallbackToMjpeg = useCallback(
+    (reason) => {
+      if (reason) {
+        console.warn('[AdminCameraTab] WebRTC unavailable, falling back to MJPEG:', reason);
+      }
+      closeWebRTC();
+      setWebrtcStatus('failed');
+      setStreamMode('mjpeg');
+      setStreamKey(Date.now());
+      setStreamError(false);
+    },
+    [closeWebRTC]
+  );
+
+  const startWebRTC = useCallback(async () => {
+    const attemptId = ++webrtcAttemptRef.current;
+    closeWebRTC();
     setWebrtcStatus('connecting');
+    setStreamError(false);
+
+    // Nếu Pi 5 không có aiortc (webrtc=false), chuyển thẳng sang MJPEG ngay thay vì chờ timeout ICE
+    try {
+      const healthRes = await fetch(
+        `/api/v1/operations/robot/camera/health?target_ip=${encodeURIComponent(controlIp)}&port=8554`,
+        { signal: AbortSignal.timeout(2500) }
+      );
+      if (attemptId !== webrtcAttemptRef.current) return;
+      if (healthRes.ok) {
+        const healthData = await healthRes.json().catch(() => null);
+        if (healthData?.details?.resolution) {
+          setActiveResolution(healthData.details.resolution);
+        }
+        if (shouldPreferMjpegFromHealth(healthData)) {
+          fallbackToMjpeg('Pi 5 reports webrtc=false');
+          return;
+        }
+      }
+    } catch {
+      // Tiếp tục thử WebRTC nếu health check tạm thời không phản hồi
+    }
+
+    if (attemptId !== webrtcAttemptRef.current) return;
 
     try {
       const pc = new RTCPeerConnection({
@@ -85,34 +143,53 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       });
       pcRef.current = pc;
 
+      // Watchdog 6 giây: nếu ICE/media không lên được (chặn UDP/NAT), tự fallback về MJPEG
+      webrtcConnectTimerRef.current = setTimeout(() => {
+        if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
+        fallbackToMjpeg('WebRTC media connection timeout (6s)');
+      }, 6000);
+
       pc.ontrack = (event) => {
-        if (videoRef.current && event.streams && event.streams[0]) {
-          videoRef.current.srcObject = event.streams[0];
-          setWebrtcStatus('connected');
-          setIsConnected(true);
-          setStreamError(false);
+        if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
+        clearWebRTCTimer();
+        const incomingStream =
+          (event.streams && event.streams[0]) || new MediaStream([event.track]);
+        const videoEl = videoRef.current;
+        if (videoEl) {
+          videoEl.srcObject = incomingStream;
+          videoEl.play().catch(() => {});
+          videoEl.onloadedmetadata = () => {
+            if (videoEl.videoWidth && videoEl.videoHeight) {
+              setActiveResolution(`${videoEl.videoWidth}x${videoEl.videoHeight}`);
+            }
+          };
         }
+        setWebrtcStatus('connected');
+        setIsConnected(true);
+        setStreamError(false);
       };
 
       pc.onconnectionstatechange = () => {
+        if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
         if (pc.connectionState === 'connected') {
+          clearWebRTCTimer();
           setWebrtcStatus('connected');
           setIsConnected(true);
           setStreamError(false);
         } else if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
-          setWebrtcStatus('failed');
-          setStreamMode('mjpeg');
+          fallbackToMjpeg(`connectionState=${pc.connectionState}`);
         }
       };
 
       pc.oniceconnectionstatechange = () => {
+        if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
         if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+          clearWebRTCTimer();
           setWebrtcStatus('connected');
           setIsConnected(true);
           setStreamError(false);
         } else if (pc.iceConnectionState === 'failed') {
-          setWebrtcStatus('failed');
-          setStreamMode('mjpeg');
+          fallbackToMjpeg('iceConnectionState=failed');
         }
       };
 
@@ -133,34 +210,33 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
           setTimeout(() => {
             pc.removeEventListener('icegatheringstatechange', checkState);
             resolve();
-          }, 2500);
+          }, 1200);
         });
       }
+
+      if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
 
       const res = await fetch('/api/v1/operations/robot/camera/webrtc-offer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sdp: pc.localDescription.sdp,
-          type: pc.localDescription.type,
-          target_ip: controlIp,
-          port: 8554,
-        }),
-        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify(buildWebRTCOfferPayload(pc.localDescription, controlIp, 8554)),
+        signal: AbortSignal.timeout(8000),
       });
+
+      if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
 
       if (!res.ok) {
         throw new Error(`WebRTC offer response status ${res.status}`);
       }
 
       const answer = await res.json();
+      if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
       await pc.setRemoteDescription(new RTCSessionDescription(answer));
     } catch (err) {
-      console.warn('[AdminCameraTab] WebRTC signaling error, switching to MJPEG fallback:', err);
-      setWebrtcStatus('failed');
-      setStreamMode('mjpeg');
+      if (attemptId !== webrtcAttemptRef.current) return;
+      fallbackToMjpeg(err?.message || err);
     }
-  }, [controlIp]);
+  }, [controlIp, closeWebRTC, clearWebRTCTimer, fallbackToMjpeg]);
 
   const reloadStream = useCallback(() => {
     if (reconnectTimeoutRef.current) {
@@ -178,22 +254,16 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   useEffect(() => {
     if (active && isStreaming && streamMode === 'webrtc') {
       startWebRTC();
-    } else if (streamMode !== 'webrtc' && pcRef.current) {
-      try {
-        pcRef.current.close();
-      } catch {}
-      pcRef.current = null;
+    } else {
+      webrtcAttemptRef.current += 1;
+      closeWebRTC();
     }
 
     return () => {
-      if (pcRef.current) {
-        try {
-          pcRef.current.close();
-        } catch {}
-        pcRef.current = null;
-      }
+      webrtcAttemptRef.current += 1;
+      closeWebRTC();
     };
-  }, [active, isStreaming, streamMode, startWebRTC]);
+  }, [active, isStreaming, streamMode, startWebRTC, closeWebRTC]);
   const [speed, setSpeed] = useState(75);
   const speedRef = useRef(75);
   // Giá trị tạm khi đang kéo thanh trượt; chỉ gửi lên Pi khi thả tay
@@ -455,20 +525,29 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
 
   const checkHealth = useCallback(async () => {
     try {
-      const healthUrl = streamUrl.replace('/stream', '/health');
-      const res = await fetch(healthUrl, { signal: AbortSignal.timeout(8000) });
+      const baseHealthUrl = streamUrl.replace('/stream', '/health');
+      const healthUrl =
+        streamUrl === DEFAULT_STREAM_URL
+          ? `${baseHealthUrl}?target_ip=${encodeURIComponent(controlIp)}&port=8554`
+          : baseHealthUrl;
+      const res = await fetch(healthUrl, { signal: AbortSignal.timeout(5000) });
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
         const ok = data.online !== false;
         setIsConnected(ok);
-        if (ok) setLastHealthCheck(new Date());
+        if (ok) {
+          setLastHealthCheck(new Date());
+          if (data?.details?.resolution) {
+            setActiveResolution((prev) => prev || data.details.resolution);
+          }
+        }
       } else {
         setIsConnected(false);
       }
     } catch {
       setIsConnected(false);
     }
-  }, [streamUrl]);
+  }, [streamUrl, controlIp]);
 
   useEffect(() => {
     checkHealth();
@@ -491,6 +570,9 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
+    }
+    if (imgRef.current?.naturalWidth && imgRef.current?.naturalHeight) {
+      setActiveResolution(`${imgRef.current.naturalWidth}x${imgRef.current.naturalHeight}`);
     }
     setStreamError(false);
     setIsConnected(true);
@@ -528,7 +610,11 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   const handleApplyUrl = (e) => {
     e.preventDefault();
     if (customUrl.trim()) {
-      setStreamUrl(customUrl.trim());
+      const trimmed = customUrl.trim();
+      setStreamUrl(trimmed);
+      if (trimmed !== DEFAULT_STREAM_URL) {
+        setStreamMode('mjpeg');
+      }
       setStreamError(false);
       setShowSettings(false);
     }
@@ -613,7 +699,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
             </div>
 
             <div className="px-2.5 py-1 rounded-full bg-[#252823]/85 backdrop-blur-md text-white/80 text-[9px] font-mono font-bold border border-white/20">
-              PI5 1080p
+              {activeResolution ? `PI5 ${activeResolution}` : 'PI5'}
             </div>
 
             {/* Connection Status Badge */}
@@ -639,16 +725,26 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
               onClick={() => {
                 const nextMode = streamMode === 'webrtc' ? 'mjpeg' : 'webrtc';
                 setStreamMode(nextMode);
-                if (nextMode === 'webrtc') {
-                  setWebrtcStatus('connecting');
-                  startWebRTC();
+                setStreamError(false);
+                if (nextMode === 'mjpeg') {
+                  setStreamKey(Date.now());
                 }
               }}
               className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#9E8055] text-[#FAF6EB] border-[#3A3D36] hover:bg-[#86693F]"
-              title={rc("Toggle stream mode")}
+              title={
+                streamMode === 'webrtc'
+                  ? rc('WebRTC active — click to switch to MJPEG')
+                  : rc('MJPEG fallback — click to retry WebRTC')
+              }
             >
               <Circle className={`w-2 h-2 fill-current ${isConnected ? 'text-[#FAF6EB]' : 'text-[#4E4A42]'}`} />
-              <span>{isConnected ? 'LIVE' : 'OFFLINE'}</span>
+              <span>
+                {streamMode === 'webrtc'
+                  ? webrtcStatus === 'connecting'
+                    ? 'WEBRTC…'
+                    : 'WEBRTC'
+                  : 'MJPEG'}
+              </span>
             </button>
             <button
               onClick={() => setShowSettings(!showSettings)}

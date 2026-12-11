@@ -3,8 +3,10 @@
 import argparse
 import logging
 import os
+import sys
 import threading
 import time
+from typing import Any
 
 from motor_controller import MotorController, get_char, load_config, run_wasd_controller
 from obstacle_safety import ObstacleSafetyController, classify_wheel_motion
@@ -12,9 +14,10 @@ from ultrasonic_serial import UltrasonicSerialReader
 
 
 logger = logging.getLogger("RobotMain")
+_instance_lock_file: Any = None
 
 
-def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554):
+def start_camera_stream(device=None, width=1280, height=720, fps=20, port=8554, jpeg_quality=78):
     """Khởi động Camera Stream Server (WebRTC + MJPEG) trên background thread với Frame Broadcaster."""
     try:
         from scripts.camera_stream import (
@@ -26,7 +29,13 @@ def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554):
         )
         import scripts.camera_stream as cam_module
 
-        broadcaster = CameraBroadcaster(width=width, height=height, fps=fps, device=device)
+        broadcaster = CameraBroadcaster(
+            width=width,
+            height=height,
+            fps=fps,
+            device=device,
+            jpeg_quality=jpeg_quality,
+        )
         broadcaster.start()
         cam_module.camera_broadcaster = broadcaster
         cam_module.camera_backend = broadcaster.backend
@@ -63,6 +72,43 @@ def _notify_wsl_motion(motion: str):
                 pass
     except Exception:
         pass
+
+
+def start_mqtt_bridge(safety, reader, robot_cfg):
+    """Khởi động MQTT Bridge trên Pi 5 (QoS 1 lệnh, QoS 0 cảm biến, LWT offline) song song với HTTP/UDP."""
+    mqtt_cfg = (robot_cfg or {}).get("mqtt") or {}
+    env_enabled = os.getenv("HCROBOT_MQTT_ENABLED")
+    enabled = (
+        env_enabled.strip().lower() in ("1", "true", "yes", "on")
+        if env_enabled is not None
+        else bool(mqtt_cfg.get("enabled", True))
+    )
+    broker_host = (os.getenv("HCROBOT_MQTT_BROKER") or str(mqtt_cfg.get("broker_host") or "")).strip()
+    broker_port = int(os.getenv("HCROBOT_MQTT_PORT") or mqtt_cfg.get("broker_port", 1883))
+    if not enabled or not broker_host:
+        return None
+    try:
+        from mqtt_bridge import PiMQTTBridge
+
+        bridge = PiMQTTBridge(
+            safety=safety,
+            sensor_reader=reader,
+            on_motion=_notify_wsl_motion,
+            enabled=enabled,
+            broker_host=broker_host,
+            broker_port=broker_port,
+            username=os.getenv("HCROBOT_MQTT_USERNAME") or mqtt_cfg.get("username") or None,
+            password=os.getenv("HCROBOT_MQTT_PASSWORD") or mqtt_cfg.get("password") or None,
+            robot_id=str((robot_cfg or {}).get("id") or "hc_pi5_01"),
+            topic_prefix=str(mqtt_cfg.get("topic_prefix") or "hcrobot"),
+            keepalive=int(mqtt_cfg.get("keepalive", 10)),
+            sensor_interval_sec=float(mqtt_cfg.get("sensor_interval_sec", 0.5)),
+            hardware_interval_sec=float(mqtt_cfg.get("hardware_interval_sec", 2.0)),
+        )
+        return bridge if bridge.start() else None
+    except Exception as exc:
+        logger.warning("Không thể khởi chạy Pi MQTT Bridge (%s); tiếp tục dùng HTTP/UDP.", exc)
+        return None
 
 
 def start_udp_control_listener(safety, port=9999):
@@ -198,13 +244,13 @@ class DirectMotorSafetyWrapper:
 
     def drive(self, left: int, right: int) -> bool:
         """Lệnh vi sai (Nav2) khi không có lớp an toàn cảm biến."""
-        motion = classify_wheel_motion(int(left), int(right))
+        motion = classify_wheel_motion(left, right)
         if motion == "stop":
             self.stop()
             return True
         if not hasattr(self.motor, "drive_wheels"):
             return self.command(motion)
-        self.motor.drive_wheels(int(left), int(right))
+        self.motor.drive_wheels(left, right)
         self.motion = motion
         return True
 
@@ -400,6 +446,30 @@ def build_argument_parser():
         default=None,
         help="Device index hoặc path cho USB camera (ví dụ: 0, 16 hoặc /dev/video16)",
     )
+    parser.add_argument(
+        "--camera-width",
+        type=int,
+        default=1280,
+        help="Chiều rộng khung hình camera stream (mặc định: 1280)",
+    )
+    parser.add_argument(
+        "--camera-height",
+        type=int,
+        default=720,
+        help="Chiều cao khung hình camera stream (mặc định: 720)",
+    )
+    parser.add_argument(
+        "--camera-fps",
+        type=int,
+        default=20,
+        help="FPS camera stream (mặc định: 20)",
+    )
+    parser.add_argument(
+        "--camera-quality",
+        type=int,
+        default=78,
+        help="Chất lượng nén JPEG 30-95 (mặc định: 78)",
+    )
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
         "--drive-test",
@@ -443,24 +513,25 @@ def build_argument_parser():
 
 def main(argv=None):
     # 0. Ngăn ngừa chạy trùng lặp tiến trình gây tranh chấp cổng Serial /dev/ttyUSB0
-    try:
-        import fcntl
-        global _instance_lock_file
-        lock_path = os.path.expanduser("~/.hcrobot_main.lock")
-        _instance_lock_file = open(lock_path, "w")
-        fcntl.flock(_instance_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        _instance_lock_file.write(str(os.getpid()))
-        _instance_lock_file.flush()
-    except (IOError, BlockingIOError) as e:
-        if isinstance(e, BlockingIOError) or "Resource temporarily unavailable" in str(e):
-            print("\n" + "=" * 65)
-            print("🚨 [LỖI] ĐÃ CÓ TIẾN TRÌNH HC-ROBOT ĐANG CHẠY TRÊN HỆ THỐNG!")
-            print("Cổng Serial và GPIO sẽ bị xung đột nếu chạy 2 instance cùng lúc.")
-            print("Vui lòng dừng tiến trình cũ trước bằng lệnh: sudo killall -9 python3")
-            print("=" * 65 + "\n")
-            return 1
-    except Exception:
-        pass
+    if sys.platform != "win32":
+        try:
+            import fcntl
+            global _instance_lock_file
+            lock_path = os.path.expanduser("~/.hcrobot_main.lock")
+            _instance_lock_file = open(lock_path, "w")
+            fcntl.flock(_instance_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _instance_lock_file.write(str(os.getpid()))
+            _instance_lock_file.flush()
+        except (IOError, BlockingIOError) as e:
+            if isinstance(e, BlockingIOError) or "Resource temporarily unavailable" in str(e):
+                print("\n" + "=" * 65)
+                print("🚨 [LỖI] ĐÃ CÓ TIẾN TRÌNH HC-ROBOT ĐANG CHẠY TRÊN HỆ THỐNG!")
+                print("Cổng Serial và GPIO sẽ bị xung đột nếu chạy 2 instance cùng lúc.")
+                print("Vui lòng dừng tiến trình cũ trước bằng lệnh: sudo killall -9 python3")
+                print("=" * 65 + "\n")
+                return 1
+        except Exception:
+            pass
 
     args = build_argument_parser().parse_args(argv)
     logging.basicConfig(
@@ -508,7 +579,13 @@ def main(argv=None):
         else:
             camera_thread = threading.Thread(
                 target=start_camera_stream,
-                args=(args.camera_device,),
+                kwargs={
+                    "device": args.camera_device,
+                    "width": args.camera_width,
+                    "height": args.camera_height,
+                    "fps": args.camera_fps,
+                    "jpeg_quality": args.camera_quality,
+                },
                 daemon=True,
             )
             camera_thread.start()
@@ -582,6 +659,7 @@ def main(argv=None):
             logger.warning("⚠️ Không mở được Serial ESP32 (%s).", e)
             reader = None
 
+    mqtt_bridge_instance = None
     if args.no_safety:
         logger.warning(
             "⚠️ NO-SAFETY: Đã tắt khóa an toàn cảm biến siêu âm. Điều khiển Web và bàn phím sẽ tác động trực tiếp tới motor."
@@ -594,6 +672,7 @@ def main(argv=None):
             daemon=True,
         )
         udp_thread.start()
+        mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
         _print_controls("disabled (--no-safety)", {}, 0.0, 0.0)
     else:
         if not reader:
@@ -608,8 +687,13 @@ def main(argv=None):
                 daemon=True,
             )
             udp_thread.start()
+            mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
             _print_controls("disabled (auto fallback: no ESP32 found)", {}, 0.0, 0.0)
-            run_wasd_controller(motor)
+            try:
+                run_wasd_controller(motor)
+            finally:
+                if mqtt_bridge_instance is not None:
+                    mqtt_bridge_instance.stop()
             return 0
 
         stale_timeout = float(
@@ -676,6 +760,7 @@ def main(argv=None):
             daemon=True,
         )
         udp_thread.start()
+        mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
 
     key_to_motion = {
         # 4 hướng cơ bản:
@@ -794,6 +879,8 @@ def main(argv=None):
     except KeyboardInterrupt:
         logger.info("Đã ngắt bằng Ctrl+C")
     finally:
+        if mqtt_bridge_instance is not None:
+            mqtt_bridge_instance.stop()
         safety.stop()
         if reader:
             reader.stop()

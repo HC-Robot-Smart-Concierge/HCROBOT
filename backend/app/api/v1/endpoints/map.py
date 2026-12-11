@@ -175,6 +175,7 @@ def cloud_map_failure(map_id: str, exc: Exception) -> dict:
 async def save_ros2_map(request: Ros2MapSaveRequest):
     async with map_write_lock:
         saved = None
+        map_id = request.name.strip()
         try:
             map_id = ros2_runtime_service.normalize_map_name(request.name)
             await asyncio.to_thread(require_available_local_map_name, map_id, request.name.strip())
@@ -296,8 +297,12 @@ async def connect_lidar_hardware():
 
 @router.post("/scan_360", summary="Kích hoạt robot quay 360 độ để quét toàn cảnh phòng", dependencies=[Depends(require_admin)])
 async def trigger_scan_360():
+    from app.services.hardware.mqtt_bridge import mqtt_bridge
+    mqtt_res = await asyncio.to_thread(mqtt_bridge.publish_system_command, "scan_360", None, wait_ack_sec=0.5)
+    if mqtt_res.get("ok"):
+        return {"status": "SUCCESS", "transport": "mqtt_qos1", "message": "Đã gửi lệnh quét 360 độ qua MQTT QoS 1"}
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
             res = await client.post("http://100.93.152.7:8000/api/v1/map/scan_360")
             return res.json()
     except Exception:
@@ -306,8 +311,14 @@ async def trigger_scan_360():
 
 @router.post("/teleop", summary="Điều khiển thủ công Robot di chuyển", dependencies=[Depends(require_admin)])
 async def trigger_teleop(payload: dict):
+    from app.services.hardware.mqtt_bridge import mqtt_bridge
+    cmd = str(payload.get("command") or "").strip()
+    if cmd:
+        mqtt_res = mqtt_bridge.publish_motion_command(cmd, speed=payload.get("speed"))
+        if mqtt_res.get("ok"):
+            return {"status": "SUCCESS", "transport": "mqtt_qos1", "command": cmd}
     try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
+        async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
             res = await client.post("http://100.93.152.7:8000/api/v1/map/teleop", json=payload)
             return res.json()
     except Exception:

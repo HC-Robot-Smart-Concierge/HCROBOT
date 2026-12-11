@@ -110,10 +110,10 @@ class FloorConfig(BaseModel):
     @field_validator("level", "name")
     @classmethod
     def _text(cls, v: str) -> str:
-        v = _clean_line(v)
-        if not v:
+        cleaned = _clean_line(v)
+        if not cleaned:
             raise ValueError("Không được để trống")
-        return v
+        return cleaned
 
     @field_validator("image")
     @classmethod
@@ -180,10 +180,10 @@ class DestinationConfig(BaseModel):
     @field_validator("name")
     @classmethod
     def _name(cls, v: str) -> str:
-        v = _clean_line(v)
-        if not v:
+        cleaned = _clean_line(v)
+        if not cleaned:
             raise ValueError("Tên điểm đến không được để trống")
-        return v
+        return cleaned
 
     @field_validator("category", "time", "distance", "step1_text", "step2_text", "step1_text_en", "step2_text_en")
     @classmethod

@@ -63,7 +63,7 @@ def main():
             pass
 
     devices.sort(key=lambda x: x["power_num"], reverse=True)
-    total_power = sum(d["power_num"] for d in devices)
+    total_power = sum(int(d["power_num"]) for d in devices)
 
     for i, dev in enumerate(devices, 1):
         print(f" {i}. [{dev['power_str']:>6}] {dev['product']:<28} ({dev['hwid']}) tại cổng {dev['port']}")

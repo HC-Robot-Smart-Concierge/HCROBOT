@@ -73,6 +73,17 @@ class Settings(BaseSettings):
     # Pi camera source used by the kiosk snapshot endpoint.
     PI5_CAMERA_STREAM_URL: str = "http://100.93.152.7:8554/stream"
 
+    # MQTT (Mosquitto) Bridge: Backend <-> Raspberry Pi 5 (QoS 1 commands, QoS 0 sensors, LWT offline)
+    # Tự động fallback về HTTP/UDP cũ nếu broker chưa chạy.
+    MQTT_ENABLED: bool = True
+    MQTT_BROKER_HOST: str = "127.0.0.1"
+    MQTT_BROKER_PORT: int = 1883
+    MQTT_USERNAME: Optional[str] = None
+    MQTT_PASSWORD: Optional[str] = None
+    MQTT_ROBOT_ID: str = "hc_pi5_01"
+    MQTT_TOPIC_PREFIX: str = "hcrobot"
+    MQTT_KEEPALIVE: int = 10
+
     # Cloudinary Video Call Recording Storage Configuration
     CLOUDINARY_CLOUD_NAME: Optional[str] = None
     CLOUDINARY_API_KEY: Optional[str] = None

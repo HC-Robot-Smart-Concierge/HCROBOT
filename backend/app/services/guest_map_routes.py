@@ -162,7 +162,7 @@ def describe_route(pts: List[Point], total_m: Optional[float] = None, lang: str 
     steps = _segments(_simplify(pts, JITTER_FRAC * max(size)))
     if not steps:
         return ""
-    words = _WORDS["en" if lang == "en" else "vi"]
+    words: Dict[str, Any] = _WORDS["en" if lang == "en" else "vi"]
     long_side = max(size)
     parts: List[str] = []
     skipped_first = False

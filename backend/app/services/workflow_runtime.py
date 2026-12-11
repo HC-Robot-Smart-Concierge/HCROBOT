@@ -754,7 +754,7 @@ class WorkflowRuntime:
                     locked = await repo.get_for_update(workflow.id)
                     clock = datetime.now(timezone.utc)
                     schedule = due_schedule(locked, clock) if locked else None
-                    if schedule:
+                    if locked is not None and schedule:
                         slot, end_at = schedule
                         config = WorkflowExecutionConfig.model_validate(locked.execution_config or {})
                         active = await db.scalar(select(WorkflowRun.payload)
@@ -786,7 +786,7 @@ class WorkflowRuntime:
                     WorkflowRun.id == run.id, claimable,
                 ).values(status='RUNNING', owner=self.owner, heartbeat_at=now, started_at=now))
                 await db.commit()
-                if claimed.rowcount:
+                if getattr(claimed, "rowcount", 0):
                     await self.launch(run)
 
     async def launch(self, run):

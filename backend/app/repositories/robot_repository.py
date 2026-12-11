@@ -232,7 +232,7 @@ class RobotRepository(BaseRepository[Robot]):
             RobotMaintenanceSchedule.scheduled_date < now,
         ).values(status="Overdue", updated_at=now)
         result = await self.db.execute(stmt)
-        if result.rowcount:
+        if getattr(result, "rowcount", 0):
             await self.db.commit()
 
     async def list_maintenance_schedules(

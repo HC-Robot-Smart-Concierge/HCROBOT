@@ -394,7 +394,7 @@ class SupportRequestRepository(BaseRepository[SupportRequest]):
             .order_by(desc(SupportRequest.created_at))
         )
         res = await self.db.execute(stmt)
-        return res.all()
+        return [(row[0], row[1], row[2]) for row in res.all()]
 
     async def ensure_taxi_catalog(self, backfill_orphans: bool = False) -> Tuple[str, str]:
         """Ensure DEP-TAXI and ST-TAXI exist in the database and optionally backfill TX-% rows."""

@@ -212,6 +212,8 @@ class VisionLoop:
 
 def load_detection_module():
     spec = importlib.util.spec_from_file_location('person_detection_node', DETECTION_MODULE)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load person_detection_node from {DETECTION_MODULE}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -227,7 +229,7 @@ def load_vision_config():
 
 
 def decode_jpeg(jpeg):
-    import cv2
+    cv2 = importlib.import_module('cv2')
     import numpy as np
     return cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
 
@@ -263,7 +265,7 @@ def parse_args():
 
 
 def main():
-    import cv2
+    cv2 = importlib.import_module('cv2')
 
     args = parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(name)s] %(levelname)s: %(message)s')

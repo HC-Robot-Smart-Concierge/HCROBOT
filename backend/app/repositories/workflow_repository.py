@@ -50,7 +50,7 @@ class WorkflowRepository(BaseRepository[RobotWorkflow]):
         stmt = select(RobotWorkflow).where(RobotWorkflow.execution_config['route']['map_id'].as_string() == map_id)
         return (await self.db.execute(stmt)).scalars().all()
 
-    async def get_by_id(self, workflow_id: str) -> Optional[RobotWorkflow]:
+    async def get_by_id(self, workflow_id: Any) -> Optional[RobotWorkflow]:
         """Fetch a single workflow by ID."""
         stmt = select(RobotWorkflow).where(
             RobotWorkflow.id == workflow_id, RobotWorkflow.trigger_type != GUEST_SCENARIO_TRIGGER)

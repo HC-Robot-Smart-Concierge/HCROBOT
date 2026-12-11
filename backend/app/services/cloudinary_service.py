@@ -80,7 +80,7 @@ class CloudinaryService:
                     )
                     return upload_res
 
-                res = await asyncio.to_thread(_do_upload)
+                res = (await asyncio.to_thread(_do_upload)) or {}
                 secure_url = res.get("secure_url", "")
                 public_id = res.get("public_id", "")
                 calc_duration = int(res.get("duration") or duration or 0)
@@ -242,7 +242,7 @@ class CloudinaryService:
                             overwrite=True,
                         )
 
-                res = await asyncio.to_thread(_do_upload)
+                res = (await asyncio.to_thread(_do_upload)) or {}
                 secure_url = res.get("secure_url", "")
                 public_id = res.get("public_id", "")
                 calc_duration = int(res.get("duration") or duration or (10 if norm_type == "IMAGE" else 15))

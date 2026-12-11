@@ -1,0 +1,22 @@
+# Pyrefly configuration for HC-Robot workspace (Windows dev environment)
+python-interpreter-path = "backend/venv/Scripts/python.exe"
+search-path = ["backend", "robot", "robot/scripts"]
+
+project-includes = [
+    "backend/app/**/*.py",
+    "robot/*.py",
+    "robot/scripts/*.py",
+]
+
+project-excludes = [
+    "**/__pycache__/**",
+    "backend/venv/**",
+    "frontend/**",
+    "rplidar_sdk_master/**",
+    # MicroPython firmware (ESP32) and ROS 2 Linux-only nodes (run on WSL/Ubuntu)
+    "robot/esp32/**",
+    "robot/ros2_configs/**",
+    "robot/src/**",
+    "robot/scripts/autonomous_navigator.py",
+    "robot/scripts/teleop_keyboard.py",
+]

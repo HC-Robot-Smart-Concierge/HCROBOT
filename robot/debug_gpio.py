@@ -1,23 +1,25 @@
+import importlib
 import time
 import sys
 import os
+from typing import Any
 
 print("=" * 60)
 print("  CHƯƠNG TRÌNH KIỂM TRA ĐIỆN ÁP TRỰC TIẾP GPIO PI 5")
 print("=" * 60)
 
-lgpio = None
-gpiozero = None
+lgpio: Any = None
+gpiozero: Any = None
 
 # Thử import lgpio
 try:
-    import lgpio
+    lgpio = importlib.import_module("lgpio")
 except ImportError:
     pass
 
 # Thử import gpiozero
 try:
-    import gpiozero
+    gpiozero = importlib.import_module("gpiozero")
 except ImportError:
     pass
 
@@ -46,7 +48,7 @@ if lgpio is not None:
 # 2. Thử dùng gpiozero nếu lgpio không có
 if h is None and gpiozero is not None:
     try:
-        from gpiozero import DigitalOutputDevice
+        DigitalOutputDevice = gpiozero.DigitalOutputDevice
         devices = [DigitalOutputDevice(p) for p in pins]
         print("[OK] Đã kết nối GPIO qua gpiozero")
     except Exception as e:

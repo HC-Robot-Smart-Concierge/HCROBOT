@@ -255,7 +255,7 @@ async def extract_service_intent(request: IntentRequest, db: AsyncSession = Depe
         lang_name, lang_code = select_turn_language(request.user_speech, "auto", session_manager.get_language(sid))
         blocked = screen_guest_turn(request.user_speech, sid, lang_name, lang_code)
         if blocked:
-            return IntentResponse(action=blocked.action, suggested_reply=blocked.response, session_id=sid, raw_output={})
+            return IntentResponse(action=blocked.action or "unknown", suggested_reply=blocked.response, session_id=sid, raw_output={})
 
         if request.room_number:
             session_manager.set_room_number(sid, request.room_number)

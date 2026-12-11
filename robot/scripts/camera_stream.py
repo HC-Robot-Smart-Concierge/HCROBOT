@@ -10,6 +10,7 @@ Usage tren Pi 5:
     python3 camera_stream.py --port 8554 --fps 15 --width 640 --height 480
 """
 import io
+import importlib
 import json
 import os
 import sys
@@ -20,28 +21,39 @@ import argparse
 import fractions
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from typing import Any, Optional
 
 # Auto re-exec using robot venv if aiortc is missing in current interpreter
 _VENV_PYTHON = os.path.expanduser("~/HCROBOT/robot/.venv/bin/python")
 if os.path.exists(_VENV_PYTHON) and sys.executable != _VENV_PYTHON:
     try:
-        import aiortc  # noqa: F401
+        importlib.import_module("aiortc")
     except ImportError:
         os.execv(_VENV_PYTHON, [_VENV_PYTHON] + sys.argv)
+
+asyncio: Any = None
+av: Any = None
+web: Any = None
+RTCPeerConnection: Any = None
+RTCSessionDescription: Any = None
+RTCConfiguration: Any = None
+RTCIceServer: Any = None
+VideoStreamTrack: Any = object
+MediaRelay: Any = None
 
 try:
     import asyncio
     import av
     from aiohttp import web
-    from aiortc import (
-        MediaStreamTrack,
-        RTCPeerConnection,
-        RTCSessionDescription,
-        RTCConfiguration,
-        RTCIceServer,
-        VideoStreamTrack,
-    )
-    from aiortc.contrib.media import MediaRelay
+
+    _aiortc = importlib.import_module("aiortc")
+    _aiortc_media = importlib.import_module("aiortc.contrib.media")
+    RTCPeerConnection = _aiortc.RTCPeerConnection
+    RTCSessionDescription = _aiortc.RTCSessionDescription
+    RTCConfiguration = _aiortc.RTCConfiguration
+    RTCIceServer = _aiortc.RTCIceServer
+    VideoStreamTrack = _aiortc.VideoStreamTrack
+    MediaRelay = _aiortc_media.MediaRelay
     WEBRTC_AVAILABLE = True
 except ImportError:
     WEBRTC_AVAILABLE = False
@@ -49,9 +61,10 @@ except ImportError:
 logger = logging.getLogger("pi5-camera")
 
 DEFAULT_PORT = 8554
-DEFAULT_FPS = 15
-DEFAULT_WIDTH = 640
-DEFAULT_HEIGHT = 480
+DEFAULT_FPS = 20
+DEFAULT_WIDTH = 1280
+DEFAULT_HEIGHT = 720
+DEFAULT_JPEG_QUALITY = 78
 
 
 def suppress_c_stderr():
@@ -69,7 +82,7 @@ def generate_placeholder_raw(text="CAMERA DISCONNECTED / RECONNECTING..."):
     """Tao mot numpy frame BGR thong bao trang thai khi camera dang ket noi lai."""
     try:
         import numpy as np
-        import cv2
+        cv2 = importlib.import_module("cv2")
 
         img = np.zeros((480, 640, 3), dtype=np.uint8)
         cv2.rectangle(img, (10, 10), (630, 470), (40, 40, 40), 2)
@@ -86,7 +99,7 @@ def generate_placeholder_raw(text="CAMERA DISCONNECTED / RECONNECTING..."):
 def generate_placeholder_jpeg(text="CAMERA DISCONNECTED / RECONNECTING..."):
     """Tao mot JPEG frame thong bao trang thai khi camera dang ket noi lai."""
     try:
-        import cv2
+        cv2 = importlib.import_module("cv2")
         raw = generate_placeholder_raw(text)
         _, jpeg = cv2.imencode(".jpg", raw, [cv2.IMWRITE_JPEG_QUALITY, 70])
         return jpeg.tobytes()
@@ -126,10 +139,10 @@ class Picamera2Backend(CameraBackend):
 
     def __init__(self, width, height, fps):
         super().__init__(width, height, fps)
-        self._camera = None
+        self._camera: Any = None
 
     def start(self):
-        from picamera2 import Picamera2
+        Picamera2 = importlib.import_module("picamera2").Picamera2
 
         self._camera = Picamera2()
         try:
@@ -153,7 +166,7 @@ class Picamera2Backend(CameraBackend):
         return buf.getvalue()
 
     def capture_raw_frame(self):
-        import cv2
+        cv2 = importlib.import_module("cv2")
         rgb = self._camera.capture_array()
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
@@ -164,10 +177,51 @@ class Picamera2Backend(CameraBackend):
             self._camera = None
 
 
+def _is_v4l2_capture_device(dev_path):
+    """Kiem tra /dev/videoN co thuc su ho tro V4L2 Video Capture (loai bo ISP/decoder/metadata nhu video19)."""
+    if sys.platform != "win32" and sys.platform.startswith("linux"):
+        try:
+            import errno
+            import fcntl
+            import struct
+
+            # VIDIOC_QUERYCAP = _IOR('V', 0, struct v4l2_capability[104 bytes])
+            VIDIOC_QUERYCAP = 0x80685600
+            V4L2_CAP_VIDEO_CAPTURE = 0x00000001
+            V4L2_CAP_VIDEO_M2M_MPLANE = 0x00004000
+            V4L2_CAP_VIDEO_M2M = 0x00008000
+            V4L2_CAP_DEVICE_CAPS = 0x80000000
+
+            flags = os.O_RDWR | getattr(os, "O_NONBLOCK", 0)
+            try:
+                fd = os.open(dev_path, flags)
+            except OSError as exc:
+                if exc.errno == errno.EBUSY:
+                    return True
+                fd = os.open(dev_path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+
+            try:
+                buf = bytearray(104)
+                fcntl.ioctl(fd, VIDIOC_QUERYCAP, buf)
+                capabilities, device_caps = struct.unpack_from("<II", buf, 84)
+                effective_caps = device_caps if (capabilities & V4L2_CAP_DEVICE_CAPS) else capabilities
+                if effective_caps & (V4L2_CAP_VIDEO_M2M | V4L2_CAP_VIDEO_M2M_MPLANE):
+                    return False
+                return bool(effective_caps & V4L2_CAP_VIDEO_CAPTURE)
+            finally:
+                os.close(fd)
+        except OSError as exc:
+            if getattr(exc, "errno", None) in (16,):  # EBUSY
+                return True
+            return False
+        except Exception:
+            return True
+    return True
+
+
 def get_v4l2_video_devices():
-    """Lay danh sach cac video device index tren Linux."""
+    """Lay danh sach cac video capture device index thuc su tren Linux."""
     import glob
-    import os
     import re
 
     indices = []
@@ -178,13 +232,24 @@ def get_v4l2_video_devices():
             m = re.search(r"/dev/video(\d+)$", target)
             if m:
                 idx = int(m.group(1))
-                if idx not in indices:
+                if idx not in indices and _is_v4l2_capture_device(target):
                     indices.append(idx)
         except Exception:
             pass
 
-    dev_paths = glob.glob("/dev/video*")
-    skip_keywords = ["pispbe", "rpi-hevc", "codec", "unicam-image", "metadata"]
+    dev_paths = sorted(glob.glob("/dev/video*"))
+    skip_keywords = [
+        "pispbe",
+        "rpi-hevc",
+        "hevc",
+        "rpivid",
+        "bcm2835-isp",
+        "bcm2835-codec",
+        "codec",
+        "unicam-image",
+        "metadata",
+        "rp1-cfe",
+    ]
 
     for p in dev_paths:
         m = re.search(r"/dev/video(\d+)$", p)
@@ -201,6 +266,8 @@ def get_v4l2_video_devices():
                         continue
                 except Exception:
                     pass
+            if not _is_v4l2_capture_device(p):
+                continue
             indices.append(idx)
 
     return indices
@@ -232,9 +299,17 @@ class OpenCVBackend(CameraBackend):
     - Dong thoi luu ca raw numpy frame (cho WebRTC) va JPEG bytes (cho MJPEG).
     """
 
-    def __init__(self, width=640, height=480, fps=15, device=None):
+    def __init__(
+        self,
+        width=DEFAULT_WIDTH,
+        height=DEFAULT_HEIGHT,
+        fps=DEFAULT_FPS,
+        device=None,
+        jpeg_quality=DEFAULT_JPEG_QUALITY,
+    ):
         super().__init__(width, height, fps)
         self.device = device
+        self.jpeg_quality = max(30, min(95, int(jpeg_quality)))
         self._cap = None
         self._cv2 = None
         self._fail_count = 0
@@ -242,14 +317,19 @@ class OpenCVBackend(CameraBackend):
         self._last_good_jpeg = None
         self._last_raw_frame = None
         self._last_frame_ts = 0.0
+        self._frame_seq = 0
+        self._jpeg_seq = -1
+        self._actual_width = width
+        self._actual_height = height
         self._lock = threading.Lock()
+        self._frame_cond = threading.Condition(self._lock)
         self._worker_running = False
         self._worker_thread = None
         self._reconnecting = False
 
     def start(self):
         with self._lock:
-            import cv2
+            cv2 = importlib.import_module("cv2")
 
             try:
                 cv2.setLogLevel(cv2.LOG_LEVEL_ERROR)
@@ -262,60 +342,68 @@ class OpenCVBackend(CameraBackend):
                 candidates = [normalize_video_device(self.device)]
             else:
                 system_devs = get_v4l2_video_devices()
-                candidates = system_devs if system_devs else [1, 0, 2, 4, 10, 14, 16, 18, 20]
+                if sys.platform.startswith("linux"):
+                    candidates = system_devs
+                else:
+                    candidates = system_devs if system_devs else [0, 1, 2]
 
             opened = False
             for dev in candidates:
                 logger.info(f"Dang thu ket noi USB camera device {dev}...")
                 cap = None
                 try:
-                    cap = cv2.VideoCapture(dev, cv2.CAP_V4L2)
-                    if not cap.isOpened():
-                        cap.release()
+                    if sys.platform.startswith("linux") and hasattr(cv2, "CAP_V4L2"):
+                        cap = cv2.VideoCapture(dev, cv2.CAP_V4L2)
+                    else:
                         cap = cv2.VideoCapture(dev)
                 except Exception:
                     cap = cv2.VideoCapture(dev)
 
                 if cap and cap.isOpened():
-                    try:
-                        fourcc = cv2.VideoWriter_fourcc(*"MJPG")
-                        cap.set(cv2.CAP_PROP_FOURCC, fourcc)
-                    except Exception:
-                        pass
-
-                    cap.set(cv2.CAP_PROP_FPS, self.fps)
-                    try:
-                        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                    except Exception:
-                        pass
-
                     res_candidates = [(self.width, self.height)]
-                    if (self.width, self.height) != (640, 480):
-                        res_candidates.append((640, 480))
-                    if (self.width, self.height) != (1280, 720):
-                        res_candidates.append((1280, 720))
+                    for fallback in ((1280, 720), (640, 480)):
+                        if fallback not in res_candidates:
+                            res_candidates.append(fallback)
 
                     for try_w, try_h in res_candidates:
+                        try:
+                            fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+                            cap.set(cv2.CAP_PROP_FOURCC, fourcc)
+                        except Exception:
+                            pass
+
                         cap.set(cv2.CAP_PROP_FRAME_WIDTH, try_w)
                         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, try_h)
-                        ret, frame = cap.read()
+                        cap.set(cv2.CAP_PROP_FPS, self.fps)
+                        try:
+                            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                        except Exception:
+                            pass
+
+                        ret, frame = False, None
+                        for _ in range(2):
+                            ret, frame = cap.read()
+                            if ret and frame is not None:
+                                break
+
                         if ret and frame is not None:
                             self._cap = cap
                             opened = True
-                            actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-                            actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                            actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or frame.shape[1]
+                            actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or frame.shape[0]
+                            actual_fps = cap.get(cv2.CAP_PROP_FPS) or self.fps
+                            self._actual_width = actual_w
+                            self._actual_height = actual_h
                             self._fail_count = 0
-                            try:
-                                _, jpeg = self._cv2.imencode(
-                                    ".jpg", frame, [self._cv2.IMWRITE_JPEG_QUALITY, 65]
-                                )
-                                self._last_good_jpeg = jpeg.tobytes()
-                                self._last_raw_frame = frame
-                                self._last_frame_ts = time.time()
-                            except Exception:
-                                pass
+                            self._last_raw_frame = frame
+                            self._last_good_jpeg = None
+                            self._jpeg_seq = -1
+                            self._last_frame_ts = time.time()
+                            self._frame_seq += 1
+                            self._frame_cond.notify_all()
                             logger.info(
-                                f"USB Camera ket noi thanh cong tai device {dev}: {actual_w}x{actual_h} @ {self.fps}fps"
+                                f"USB Camera ket noi thanh cong tai device {dev}: "
+                                f"{actual_w}x{actual_h} @ {actual_fps:.0f}fps (Q={self.jpeg_quality})"
                             )
                             break
 
@@ -334,7 +422,7 @@ class OpenCVBackend(CameraBackend):
             self._worker_thread.start()
 
     def _frame_grabber_loop(self):
-        """Worker thread lien tuc doc frame tu phan cung."""
+        """Worker thread lien tuc doc frame tu phan cung (khong sleep thua, lazy encode JPEG)."""
         while self._worker_running:
             cap = self._cap
             if cap is None or not cap.isOpened():
@@ -349,23 +437,23 @@ class OpenCVBackend(CameraBackend):
                 frame = None
 
             if ret and frame is not None:
-                try:
-                    _, jpeg = self._cv2.imencode(
-                        ".jpg", frame, [self._cv2.IMWRITE_JPEG_QUALITY, 65]
-                    )
-                    with self._lock:
-                        self._last_good_jpeg = jpeg.tobytes()
-                        self._last_raw_frame = frame
-                        self._last_frame_ts = time.time()
-                        self._fail_count = 0
-                except Exception:
-                    pass
+                with self._lock:
+                    self._last_raw_frame = frame
+                    self._last_frame_ts = time.time()
+                    self._fail_count = 0
+                    self._frame_seq += 1
+                    self._frame_cond.notify_all()
             else:
                 with self._lock:
                     self._fail_count += 1
                 time.sleep(0.04)
 
-            time.sleep(0.01)
+    def wait_for_frame(self, last_seq=0, timeout=0.25):
+        """Cho den khi co frame moi tu phan cung (thay cho polling sleep co dinh)."""
+        with self._frame_cond:
+            if self._frame_seq == last_seq and self._worker_running:
+                self._frame_cond.wait(timeout=timeout)
+            return self._frame_seq
 
     def _trigger_async_reconnect(self):
         with self._lock:
@@ -392,20 +480,47 @@ class OpenCVBackend(CameraBackend):
 
         threading.Thread(target=_reconnect_task, daemon=True).start()
 
+    def _get_or_encode_jpeg(self):
+        """Lazy-encode JPEG cho frame moi nhat va cache theo frame_seq de tranh encode lap."""
+        with self._lock:
+            seq = self._frame_seq
+            if self._last_good_jpeg is not None and self._jpeg_seq == seq:
+                return self._last_good_jpeg
+            raw = self._last_raw_frame
+            cv2_mod = self._cv2
+
+        if raw is None or cv2_mod is None:
+            return None
+
+        try:
+            ok, jpeg = cv2_mod.imencode(
+                ".jpg", raw, [cv2_mod.IMWRITE_JPEG_QUALITY, self.jpeg_quality]
+            )
+            if not ok:
+                return None
+            jpeg_bytes = jpeg.tobytes()
+            with self._lock:
+                self._last_good_jpeg = jpeg_bytes
+                self._jpeg_seq = seq
+            return jpeg_bytes
+        except Exception:
+            return None
+
     def capture_jpeg(self):
-        """Non-blocking: Lay JPEG frame moi nhat."""
+        """Non-blocking: Lay JPEG frame moi nhat (encode theo nhu cau, cache theo frame_seq)."""
         now = time.time()
         with self._lock:
             last_ts = self._last_frame_ts
-            last_frame = self._last_good_jpeg
             fail_cnt = self._fail_count
 
         if (now - last_ts > 1.5 and last_ts > 0.0) or fail_cnt >= 15:
             self._trigger_async_reconnect()
+            last_frame = self._get_or_encode_jpeg()
             if last_frame:
                 return last_frame
             return generate_placeholder_jpeg("RECOVERING CAMERA SENSOR...")
 
+        last_frame = self._get_or_encode_jpeg()
         if last_frame:
             return last_frame
 
@@ -439,6 +554,7 @@ class OpenCVBackend(CameraBackend):
                 except Exception:
                     pass
                 self._cap = None
+            self._frame_cond.notify_all()
 
 
 def has_csi_camera():
@@ -448,10 +564,12 @@ def has_csi_camera():
     return len(csi_nodes) > 0
 
 
-def create_camera_backend(width, height, fps, device=None):
+def create_camera_backend(width, height, fps, device=None, jpeg_quality=DEFAULT_JPEG_QUALITY):
     """Tu dong chon backend phu hop: OpenCV (USB webcam) -> Picamera2 (CSI camera)."""
     try:
-        backend = OpenCVBackend(width, height, fps, device=device)
+        backend = OpenCVBackend(
+            width, height, fps, device=device, jpeg_quality=jpeg_quality
+        )
         backend.start()
         logger.info("Dang su dung OpenCV V4L2 backend cho USB Camera.")
         return backend
@@ -471,8 +589,8 @@ def create_camera_backend(width, height, fps, device=None):
     raise RuntimeError("Khong tim thay camera backend nao kha dung")
 
 
-camera_backend = None
-camera_broadcaster = None
+camera_backend: Optional[CameraBackend] = None
+camera_broadcaster: Optional["CameraBroadcaster"] = None
 
 
 def camera_frame_age():
@@ -481,16 +599,25 @@ def camera_frame_age():
 
 
 class CameraBroadcaster:
-    """Thread doc camera duy nhat va broadcast frame cho ca WebRTC va MJPEG client."""
+    """Thread doc camera duy nhat va broadcast frame theo su kien cho ca WebRTC va MJPEG client."""
 
-    def __init__(self, width=640, height=480, fps=15, device=None):
+    def __init__(
+        self,
+        width=DEFAULT_WIDTH,
+        height=DEFAULT_HEIGHT,
+        fps=DEFAULT_FPS,
+        device=None,
+        jpeg_quality=DEFAULT_JPEG_QUALITY,
+    ):
         self.width = width
         self.height = height
         self.fps = fps
         self.device = device
+        self.jpeg_quality = max(30, min(95, int(jpeg_quality)))
         self.backend = None
         self._current_frame = None
         self._current_raw_frame = None
+        self._frame_seq = 0
         self._live_at = None
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
@@ -500,7 +627,11 @@ class CameraBroadcaster:
     def start(self):
         try:
             self.backend = create_camera_backend(
-                self.width, self.height, self.fps, device=self.device
+                self.width,
+                self.height,
+                self.fps,
+                device=self.device,
+                jpeg_quality=self.jpeg_quality,
             )
         except Exception as e:
             logger.warning("Camera backend chua san sang luc khoi dong (%s), se thu lai...", e)
@@ -512,19 +643,48 @@ class CameraBroadcaster:
 
     def _capture_loop(self):
         logger.info("Background Frame Broadcaster da khoi chay.")
-        target_interval = 1.0 / self.fps
+        target_interval = 1.0 / max(1, self.fps)
         last_reconnect_try = 0.0
+        last_backend_seq = 0
 
         while self._running:
+            loop_start = time.monotonic()
             now = time.time()
             if self.backend is None and (now - last_reconnect_try >= 2.0):
                 last_reconnect_try = now
                 try:
                     self.backend = create_camera_backend(
-                        self.width, self.height, self.fps, device=self.device
+                        self.width,
+                        self.height,
+                        self.fps,
+                        device=self.device,
+                        jpeg_quality=self.jpeg_quality,
                     )
+                    last_backend_seq = 0
                 except Exception:
                     self.backend = None
+
+            if self.backend and hasattr(self.backend, "wait_for_frame"):
+                # Event-driven: thuc day ngay khi USB camera tra frame moi (0ms sleep thua)
+                backend_seq = self.backend.wait_for_frame(last_backend_seq, timeout=0.25)
+                raw_frame = None
+                try:
+                    raw_frame = self.backend.capture_raw_frame()
+                    sensor_at = getattr(self.backend, "_last_frame_ts", None)
+                    self._live_at = time.time() if not sensor_at else sensor_at
+                except Exception as e:
+                    logger.debug("Loi capture raw frame: %s", e)
+
+                if backend_seq != last_backend_seq or self._current_raw_frame is None:
+                    last_backend_seq = backend_seq
+                    if raw_frame is None:
+                        raw_frame = generate_placeholder_raw("RECONNECTING CAMERA SENSOR...")
+                    with self._cond:
+                        self._current_raw_frame = raw_frame
+                        self._current_frame = None  # Encode JPEG theo nhu cau khi co client doc
+                        self._frame_seq += 1
+                        self._cond.notify_all()
+                continue
 
             jpeg_frame = None
             raw_frame = None
@@ -548,19 +708,51 @@ class CameraBroadcaster:
             with self._cond:
                 self._current_frame = jpeg_frame
                 self._current_raw_frame = raw_frame
+                self._frame_seq += 1
                 self._cond.notify_all()
 
-            time.sleep(target_interval)
+            elapsed = time.monotonic() - loop_start
+            sleep_for = target_interval - elapsed
+            if sleep_for > 0:
+                time.sleep(sleep_for)
 
     def frame_age(self):
         """Giay ke tu frame that cuoi cung cua cam bien; frame placeholder khong tinh."""
         return None if self._live_at is None else max(0.0, time.time() - self._live_at)
 
+    def actual_resolution(self):
+        w = getattr(self.backend, "_actual_width", self.width) if self.backend else self.width
+        h = getattr(self.backend, "_actual_height", self.height) if self.backend else self.height
+        return int(w), int(h)
+
+    def _resolve_jpeg(self, cached_frame):
+        if cached_frame is not None:
+            return cached_frame
+        backend = self.backend
+        if backend is not None:
+            try:
+                frame = backend.capture_jpeg()
+                if frame:
+                    return frame
+            except Exception as e:
+                logger.debug("Loi encode JPEG: %s", e)
+        return generate_placeholder_jpeg("INITIALIZING CAMERA...")
+
     def get_frame(self, timeout=0.2):
         with self._cond:
-            if self._current_frame is None:
+            if self._frame_seq == 0:
                 self._cond.wait(timeout=timeout)
-            return self._current_frame or generate_placeholder_jpeg("INITIALIZING CAMERA...")
+            cached = self._current_frame
+        return self._resolve_jpeg(cached)
+
+    def get_frame_with_seq(self, last_seq=0, timeout=0.5):
+        """Cho frame moi (seq khac last_seq) roi tra ve (jpeg_bytes, seq)."""
+        with self._cond:
+            if self._frame_seq == last_seq and self._running:
+                self._cond.wait(timeout=timeout)
+            seq = self._frame_seq
+            cached = self._current_frame
+        return self._resolve_jpeg(cached), seq
 
     def get_raw_frame(self, timeout=0.2):
         with self._cond:
@@ -570,6 +762,8 @@ class CameraBroadcaster:
 
     def stop(self):
         self._running = False
+        with self._cond:
+            self._cond.notify_all()
         if self.backend:
             try:
                 self.backend.stop()
@@ -592,8 +786,8 @@ if WEBRTC_AVAILABLE:
 
         async def next_timestamp(self):
             if self.readyState != "live":
-                import aiortc.mediastreams
-                raise aiortc.mediastreams.MediaStreamError
+                aiortc_mediastreams = importlib.import_module("aiortc.mediastreams")
+                raise aiortc_mediastreams.MediaStreamError
 
             clock_rate = 90000
             time_base = fractions.Fraction(1, clock_rate)
@@ -652,10 +846,11 @@ async def handle_offer(request):
                     pass
                 pcs.discard(pc)
 
-        if relay is None:
-            relay = MediaRelay()
-        if video_track is None and camera_broadcaster:
+        if (video_track is None or getattr(video_track, "readyState", None) != "live") and camera_broadcaster:
             video_track = RobotVideoTrack(camera_broadcaster)
+            relay = MediaRelay()
+        elif relay is None:
+            relay = MediaRelay()
 
         if video_track:
             pc.addTrack(relay.subscribe(video_track))
@@ -702,7 +897,7 @@ async def handle_offer_options(request):
 
 
 async def handle_stream(request):
-    """Phat MJPEG stream multipart/x-mixed-replace qua aiohttp."""
+    """Phat MJPEG stream multipart/x-mixed-replace qua aiohttp theo frame moi (khong sleep thua)."""
     global camera_broadcaster
     resp = web.StreamResponse(
         status=200,
@@ -715,29 +910,43 @@ async def handle_stream(request):
         },
     )
     await resp.prepare(request)
-    fps = camera_broadcaster.fps if camera_broadcaster else 15
-    interval = 1.0 / fps
+    last_seq = 0
+    last_sent_at = 0.0
 
     try:
         while True:
-            frame = camera_broadcaster.get_frame(timeout=0.2)
+            if camera_broadcaster is None:
+                frame = generate_placeholder_jpeg("INITIALIZING CAMERA...")
+                seq = last_seq
+                await asyncio.sleep(0.2)
+            else:
+                frame, seq = await asyncio.to_thread(
+                    camera_broadcaster.get_frame_with_seq, last_seq, 0.5
+                )
+
+            now = time.monotonic()
+            if seq == last_seq and (now - last_sent_at) < 1.0:
+                continue
+
+            last_seq = seq
+            last_sent_at = now
             await resp.write(
                 b"--frame\r\n"
                 b"Content-Type: image/jpeg\r\n"
                 b"Content-Length: " + str(len(frame)).encode() + b"\r\n\r\n"
                 + frame + b"\r\n"
             )
-            await asyncio.sleep(interval)
     except (ConnectionResetError, asyncio.CancelledError):
         pass
     return resp
 
 
 async def handle_health(request):
-    global pcs
+    global pcs, camera_broadcaster
     dead = [p for p in pcs if p.connectionState in ["failed", "closed", "disconnected"]]
     for p in dead:
         pcs.discard(p)
+    res_w, res_h = camera_broadcaster.actual_resolution() if camera_broadcaster else (DEFAULT_WIDTH, DEFAULT_HEIGHT)
     return web.json_response(
         {
             "status": "ok",
@@ -745,6 +954,9 @@ async def handle_health(request):
             "webrtc": WEBRTC_AVAILABLE,
             "active_webrtc_peers": len(pcs),
             "frame_age_s": camera_frame_age(),
+            "resolution": f"{res_w}x{res_h}",
+            "fps": camera_broadcaster.fps if camera_broadcaster else DEFAULT_FPS,
+            "jpeg_quality": camera_broadcaster.jpeg_quality if camera_broadcaster else DEFAULT_JPEG_QUALITY,
         },
         headers={"Access-Control-Allow-Origin": "*"},
     )
@@ -848,20 +1060,34 @@ class MJPEGHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
 
-        target_interval = 1.0 / (camera_broadcaster.fps if camera_broadcaster else 15)
+        last_seq = 0
+        last_sent_at = 0.0
         try:
             while True:
-                frame = camera_broadcaster.get_frame(timeout=0.2) if camera_broadcaster else generate_placeholder_jpeg()
-                self.wfile.write(b"--frame\r\n")
-                self.wfile.write(b"Content-Type: image/jpeg\r\n")
-                self.wfile.write(f"Content-Length: {len(frame)}\r\n\r\n".encode())
-                self.wfile.write(frame)
-                self.wfile.write(b"\r\n")
+                if camera_broadcaster is None:
+                    frame = generate_placeholder_jpeg()
+                    seq = last_seq
+                    time.sleep(0.2)
+                else:
+                    frame, seq = camera_broadcaster.get_frame_with_seq(last_seq, timeout=0.5)
+
+                now = time.monotonic()
+                if seq == last_seq and (now - last_sent_at) < 1.0:
+                    continue
+
+                last_seq = seq
+                last_sent_at = now
+                self.wfile.write(
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n"
+                    + f"Content-Length: {len(frame)}\r\n\r\n".encode()
+                    + frame
+                    + b"\r\n"
+                )
                 try:
                     self.wfile.flush()
                 except Exception:
                     pass
-                time.sleep(target_interval)
         except (BrokenPipeError, ConnectionResetError):
             logger.info("Client disconnected from stream")
 
@@ -915,6 +1141,12 @@ def parse_args():
     parser.add_argument("--fps", type=int, default=DEFAULT_FPS, help=f"Frame rate (default: {DEFAULT_FPS})")
     parser.add_argument("--width", type=int, default=DEFAULT_WIDTH, help=f"Frame width (default: {DEFAULT_WIDTH})")
     parser.add_argument("--height", type=int, default=DEFAULT_HEIGHT, help=f"Frame height (default: {DEFAULT_HEIGHT})")
+    parser.add_argument(
+        "--jpeg-quality",
+        type=int,
+        default=DEFAULT_JPEG_QUALITY,
+        help=f"JPEG quality 30-95 (default: {DEFAULT_JPEG_QUALITY})",
+    )
     parser.add_argument("--device", default=None, help="Device index / path cho USB camera")
     return parser.parse_args()
 
@@ -929,7 +1161,11 @@ def main():
     )
 
     broadcaster = CameraBroadcaster(
-        width=args.width, height=args.height, fps=args.fps, device=args.device
+        width=args.width,
+        height=args.height,
+        fps=args.fps,
+        device=args.device,
+        jpeg_quality=args.jpeg_quality,
     )
     broadcaster.start()
     camera_broadcaster = broadcaster
@@ -939,7 +1175,7 @@ def main():
     logger.info("   WebRTC Offer : http://0.0.0.0:%d/offer", args.port)
     logger.info("   MJPEG Stream : http://0.0.0.0:%d/stream", args.port)
     logger.info("   Health Check : http://0.0.0.0:%d/health", args.port)
-    logger.info("   Resolution   : %dx%d @ %dfps", args.width, args.height, args.fps)
+    logger.info("   Resolution   : %dx%d @ %dfps (JPEG Q=%d)", args.width, args.height, args.fps, args.jpeg_quality)
 
     if WEBRTC_AVAILABLE:
         app = create_aiohttp_app()

@@ -22,23 +22,25 @@ def get_key_nonblocking() -> str:
     except ImportError:
         pass
 
-    try:
-        import select
-        import tty
-        import termios
-        fd = sys.stdin.fileno()
-        old_settings = termios.tcgetattr(fd)
+    if sys.platform != "win32":
         try:
-            tty.setraw(fd)
-            rlist, _, _ = select.select([fd], [], [], 0.05)
-            if rlist:
-                ch = sys.stdin.read(1)
-                return ch.lower()
+            import select
+            import tty
+            import termios
+            fd = sys.stdin.fileno()
+            old_settings = termios.tcgetattr(fd)
+            try:
+                tty.setraw(fd)
+                rlist, _, _ = select.select([fd], [], [], 0.05)
+                if rlist:
+                    ch = sys.stdin.read(1)
+                    return ch.lower()
+                return ''
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+        except Exception:
             return ''
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
-    except Exception:
-        return ''
+    return ''
 
 
 def main():

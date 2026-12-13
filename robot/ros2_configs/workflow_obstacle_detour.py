@@ -1,4 +1,4 @@
-"""Wait for a blocked drawn route; after one minute try to drive around the obstacle.
+"""Wait for a blocked drawn route; after 30 seconds try to back up / turn and drive around the obstacle.
 
 The controller's collision check and the Pi's sonar/LiDAR brake stay active on the detour.
 """
@@ -7,7 +7,7 @@ import time
 
 from obstacle_detour import front_obstacle_blocked, plan_detour
 
-DETOUR_AFTER_SEC = 60.0
+DETOUR_AFTER_SEC = 30.0
 DETOUR_RETRY_SEC = 5.0
 DETOUR_TIMEOUT_SEC = 60.0
 REJOIN_TOLERANCE_M = 0.30
@@ -29,6 +29,7 @@ class ObstacleDetourMixin:
     detour_at = None            # when the current blockage may be driven round
     detour_tried = False
     turn_escape_tried = False
+    front_escape_tried = False
     stuck_notified = False
     sonar_requested_at = -math.inf
 
@@ -58,6 +59,7 @@ class ObstacleDetourMixin:
     def _clear_blocked(self):
         self.detour_at, self.detour_tried = None, False
         self.turn_escape_tried = False
+        self.front_escape_tried = False
         self.stuck_notified = False
 
     def _emit_stuck_once(self, message):
@@ -123,6 +125,59 @@ class ObstacleDetourMixin:
                     break
         self.emit('STEP_RETRY', 'Đã lùi ra. Chưa xác nhận được hướng quay an toàn; xe tiếp tục chờ.')
 
+    def _try_front_obstacle_escape(self):
+        """Khi vật cản chắn trước mặt và chưa có đường lách: ưu tiên lùi 15 cm rồi quay sang bên thoáng hơn.
+
+        Trả về True nếu đã lùi hoặc quay thành công để caller lập lại đường né ngay.
+        """
+        if self.front_escape_tried:
+            return False
+        readings = self._escape_readings()
+        if readings is None:
+            return False
+        gaps, thresholds, turn_gap = readings
+        side = _open_side(gaps, thresholds)
+        rear_limit = thresholds.get('backward')
+        can_backup = (
+            rear_limit is not None
+            and gaps.get('rear', 0) > ESCAPE_BACKUP_M * 100 + rear_limit + ESCAPE_MARGIN_CM
+        )
+        can_spin_now = side is not None and turn_gap is not None and turn_gap > ESCAPE_MARGIN_CM
+
+        if not can_backup and not can_spin_now:
+            return False
+
+        self.front_escape_tried = True
+        moved = False
+
+        if can_backup:
+            self.emit('STEP_RETRY', 'Gặp vật cản phía trước. Thử lùi lại 15 cm để lấy khoảng hở chuyển hướng.')
+            if self._back_up_for_escape(ESCAPE_BACKUP_M):
+                moved = True
+                scan = self.health.get('scan_packets')
+                until = time.monotonic() + 2.5
+                while time.monotonic() < until:
+                    self._keep_sonar_alive()
+                    if self.spin_checked(waiting_for_path=True):
+                        continue
+                    if self.health.get('scan_packets') == scan:
+                        continue
+                    fresh = self._escape_readings()
+                    if fresh is not None:
+                        gaps, thresholds, turn_gap = fresh
+                        side = _open_side(gaps, thresholds)
+                        can_spin_now = side is not None and turn_gap is not None and turn_gap > ESCAPE_MARGIN_CM
+                        break
+
+        if can_spin_now and side is not None:
+            label = 'trái' if side == 'left' else 'phải'
+            self.emit('STEP_RETRY', f'Quay sang hướng {label} (thoáng hơn) để né vật cản.')
+            yaw = ESCAPE_TURN_RAD if side == 'left' else -ESCAPE_TURN_RAD
+            if self._spin_for_escape(yaw):
+                moved = True
+
+        return moved
+
     def _wait_or_detour(self, samples, lengths, progress, deadline):
         """Returns (seconds that do not count against the route deadline, progress)."""
         since = time.monotonic()
@@ -139,6 +194,8 @@ class ObstacleDetourMixin:
     def _drive_detour(self, samples, lengths, progress):
         """Index on the route where the robot rejoined it, or None."""
         plan = plan_detour(self.costmap, self._route_robot_pose(), samples, lengths, progress, self._sonar())
+        if plan is None and self._try_front_obstacle_escape():
+            plan = plan_detour(self.costmap, self._route_robot_pose(), samples, lengths, progress, self._sonar())
         if plan is None:
             if not self.detour_tried:
                 self.emit('STEP_RETRY', 'Vật cản vẫn đứng đó nhưng chưa có lối lách an toàn. Xe tiếp tục chờ.')

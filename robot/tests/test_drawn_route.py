@@ -249,6 +249,7 @@ def test_route_entry_waits_for_valid_pose_before_retrying(mode, moves, error):
 
 @pytest.mark.parametrize('blocked_for, stopped_at, front_sensor_blocked, costmap_resumes_at, outage_until, outage_reason', [
     (6, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
+    (25, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
     (45, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
     (300, None, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
     (300, 75, True, 0, 0, LIDAR_UNAVAILABLE_REASON),
@@ -299,6 +300,7 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
                              _route_robot_xy=lambda: samples[robot_index][:2], emit=Mock(),
                              _send_follow_path=send_path, readiness=ReadinessDebouncer(),
                              check_control=Mock(), check_guest_interrupt=Mock(), check_battery=Mock(), get_logger=Mock(),
+                             sample_escort_navigation=Mock(),
                              _advance_route_progress=Mock(), _refresh_active_goals=Mock())
     scope['rclpy'] = SimpleNamespace(spin_once=lambda *_args, **_kwargs: spin())
     worker.spin_checked = lambda **kwargs: scope['spin_checked'](worker, **kwargs)
@@ -330,7 +332,8 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
         assert robot_index == len(samples) - 1
     assert [call.args[0] for call in worker.emit.call_args_list].count('STEP_RETRY') == 1 + bool(outage_until)
     assert not worker.route_collision_waiting
-    assert worker._drive_detour.called == (blocked_for > 60 and outage_until < 75)
+    assert detour_module.DETOUR_AFTER_SEC == 30.0
+    assert worker._drive_detour.called == (blocked_for > detour_module.DETOUR_AFTER_SEC and outage_until < 75)
 
 
 @pytest.mark.parametrize('waiting_for_path, reason', [
@@ -411,3 +414,64 @@ def test_endless_route_repeats_until_stopped(forever, laps):
         run(worker, steps, 2)
     assert runs == [(0, False)] + [(0, True)] * (laps - 1)
     assert worker.emit.call_count == 2 * (laps - 1)
+
+
+def test_front_obstacle_escape_backs_up_and_turns_toward_open_side(monkeypatch):
+    now = 10.0
+    monkeypatch.setattr(detour_module, 'time', SimpleNamespace(monotonic=lambda: now))
+
+    class FakeWorker(detour_module.ObstacleDetourMixin):
+        def __init__(self):
+            self.health_at = 10.0
+            self.health = {
+                'scan_packets': 1,
+                'last_scan_age_sec': 0.1,
+                'pi_sonar': {
+                    'sonar': {'front': 12.0, 'rear': 60.0, 'left': 80.0, 'right': 30.0},
+                    'thresholds': {'forward': 15.0, 'backward': 12.0, 'left': 15.0, 'right': 15.0},
+                },
+                'lidar_clearances_cm': {'front': 12.0, 'rear': 60.0, 'left': 80.0, 'right': 30.0, 'turn': 15.0},
+            }
+            self.emit = Mock()
+            self.request_sonar = Mock()
+            self._back_up_for_escape = Mock(return_value=True)
+            self._spin_for_escape = Mock(return_value=True)
+
+        def spin_checked(self, **_kwargs):
+            nonlocal now
+            now += 0.2
+            self.health['scan_packets'] += 1
+            self.health_at = now
+            return False
+
+    worker = FakeWorker()
+    assert worker._try_front_obstacle_escape() is True
+    worker._back_up_for_escape.assert_called_once_with(detour_module.ESCAPE_BACKUP_M)
+    worker._spin_for_escape.assert_called_once_with(detour_module.ESCAPE_TURN_RAD)
+    # Second call in same blockage does not repeat
+    assert worker._try_front_obstacle_escape() is False
+
+
+def test_front_obstacle_escape_spins_directly_when_rear_blocked_but_turn_clear(monkeypatch):
+    monkeypatch.setattr(detour_module, 'time', SimpleNamespace(monotonic=lambda: 10.0))
+
+    class FakeWorker(detour_module.ObstacleDetourMixin):
+        def __init__(self):
+            self.health_at = 10.0
+            self.health = {
+                'scan_packets': 1,
+                'last_scan_age_sec': 0.1,
+                'pi_sonar': {
+                    'sonar': {'front': 12.0, 'rear': 15.0, 'left': 20.0, 'right': 90.0},
+                    'thresholds': {'forward': 15.0, 'backward': 12.0, 'left': 15.0, 'right': 15.0},
+                },
+                'lidar_clearances_cm': {'front': 12.0, 'rear': 15.0, 'left': 20.0, 'right': 90.0, 'turn': 12.0},
+            }
+            self.emit = Mock()
+            self._back_up_for_escape = Mock(return_value=True)
+            self._spin_for_escape = Mock(return_value=True)
+
+    worker = FakeWorker()
+    assert worker._try_front_obstacle_escape() is True
+    worker._back_up_for_escape.assert_not_called()
+    worker._spin_for_escape.assert_called_once_with(-detour_module.ESCAPE_TURN_RAD)

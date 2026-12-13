@@ -41,7 +41,7 @@
             <ForceSuccess>
               <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap" server_timeout="1000"/>
             </ForceSuccess>
-            <BackUp backup_dist="0.15" backup_speed="0.10" error_code_id="{backup_code_id}"/>
+            <BackUp backup_dist="0.20" backup_speed="0.10" error_code_id="{backup_code_id}"/>
           </Sequence>
           <Wait wait_duration="3.0"/>
         </RoundRobin>

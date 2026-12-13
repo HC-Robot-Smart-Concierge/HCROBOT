@@ -1345,6 +1345,27 @@ free_thresh: 0.196
         """Khoảng cách vật cản bên phải xe (225° tới 315°)."""
         return self.get_obstacle_distance(225, 315)
 
+    def _fused_side_distances_m(self) -> Dict[str, float]:
+        """Hợp nhất khoảng cách vật cản 4 phía (mét): lấy giá trị gần hơn giữa LiDAR và Sonar ESP32."""
+        fused = {
+            "front": self.get_front_distance(),
+            "rear": self.get_rear_distance(),
+            "left": self.get_left_distance(),
+            "right": self.get_right_distance(),
+        }
+        esp_reader = getattr(self, "esp32_reader", None)
+        if esp_reader is not None:
+            try:
+                snap = esp_reader.latest()
+                if snap is not None and snap.age_seconds() <= 1.0 and isinstance(snap.distances, dict):
+                    for side in ("front", "rear", "left", "right"):
+                        cm_val = snap.distances.get(side)
+                        if isinstance(cm_val, (int, float)) and cm_val > 0:
+                            fused[side] = min(fused[side], float(cm_val) / 100.0)
+            except Exception:
+                pass
+        return fused
+
     def _safety_watchdog_loop(self):
         """Thread giám sát an toàn phần cứng (25Hz): Tự động ngắt motor nếu có vật cản gần."""
         while self.is_running:
@@ -1851,14 +1872,20 @@ free_thresh: 0.196
                 self.avoidance_locked_dir = None
                 break
 
-            # 2. Xử lý né vật cản an toàn: Lùi nhẹ nếu quá gần + Xoay dứt khoát (triệt tiêu rung giật 80ms)
-            front_obstacle_dist = self.get_front_distance()
+            # 2. Xử lý né vật cản an toàn (hợp nhất LiDAR + Sonar ESP32):
+            #    Dừng ngay -> Lùi nhẹ nếu quá sát hoặc 2 bên hẹp -> Quay sang hướng thoáng hơn -> Lập lại đường
+            side_dists = self._fused_side_distances_m()
+            front_obstacle_dist = side_dists["front"]
             if front_obstacle_dist < 0.40:
                 consecutive_avoid_count += 1
+                rear_dist = side_dists["rear"]
+                left_dist = side_dists["left"]
+                right_dist = side_dists["right"]
+
                 if consecutive_avoid_count >= max_consecutive_avoid:
                     stuck_reason = (
                         f"Robot gặp vật cản liên tiếp {consecutive_avoid_count} lần "
-                        f"(phía trước {front_obstacle_dist * 100:.0f} cm) và không tìm được lối thoát."
+                        f"(trước {front_obstacle_dist * 100:.0f} cm) và không tìm được lối thoát."
                     )
                     logger.error("🚨 %s — DỪNG TỰ HÀNH VÀ BÁO ADMIN!", stuck_reason)
                     self.send_udp_motor_command("stop", force=True)
@@ -1869,26 +1896,56 @@ free_thresh: 0.196
                     self.avoidance_locked_dir = None
                     self._notify_stuck(stuck_reason, source="pi5_nav")
                     break
-                logger.warning(f"⚠️ Phát hiện vật cản trước mặt ({front_obstacle_dist:.2f}m)! Đang rẽ tránh an toàn...")
+
+                logger.warning(
+                    "⚠️ Phát hiện vật cản trước mặt (%.2fm | sau=%.2fm trái=%.2fm phải=%.2fm)! Dừng để né...",
+                    front_obstacle_dist,
+                    rear_dist,
+                    left_dist,
+                    right_dist,
+                )
                 self.send_udp_motor_command("stop", force=True)
 
-                # Nếu khoảng cách quá sát (< 30cm): Lùi nhẹ 0.25s để tạo khoảng hở an toàn quay đầu
-                if front_obstacle_dist < 0.30:
-                    rear_dist = self.get_rear_distance()
-                    if rear_dist > 0.35:
-                        self.send_udp_motor_command("speed:35")
-                        self.send_udp_motor_command("backward", force=True)
-                        time.sleep(0.25)
-                        self.send_udp_motor_command("stop", force=True)
-                        time.sleep(0.08)
+                backed_up = False
+                need_backup = front_obstacle_dist < 0.30 or (left_dist < 0.35 and right_dist < 0.35)
+                if need_backup and rear_dist > 0.30:
+                    logger.info("↩️ Lùi nhẹ 0.30s (phía sau trống %.2fm) để tạo khoảng hở quay đầu...", rear_dist)
+                    self.send_udp_motor_command("speed:35")
+                    self.send_udp_motor_command("backward", force=True)
+                    time.sleep(0.30)
+                    self.send_udp_motor_command("stop", force=True)
+                    time.sleep(0.08)
+                    backed_up = True
+                    # Đọc lại khoảng hở hai bên sau khi đã lùi
+                    side_dists = self._fused_side_distances_m()
+                    left_dist = side_dists["left"]
+                    right_dist = side_dists["right"]
 
-                if not self.avoidance_locked_dir:
-                    left_dist = self.get_left_distance()
-                    right_dist = self.get_right_distance()
+                # Kiểm tra nếu bị vây kín cả 4 phía -> dừng an toàn & báo Admin thay vì ép quay
+                if not backed_up and left_dist < 0.25 and right_dist < 0.25 and rear_dist <= 0.30:
+                    stuck_reason = (
+                        f"Robot bị vật cản vây kín cả 4 phía "
+                        f"(trước {front_obstacle_dist * 100:.0f}cm, sau {rear_dist * 100:.0f}cm, "
+                        f"trái {left_dist * 100:.0f}cm, phải {right_dist * 100:.0f}cm)."
+                    )
+                    logger.error("🚨 %s — DỪNG VÀ BÁO ADMIN!", stuck_reason)
+                    self.send_udp_motor_command("stop", force=True)
+                    self.status = "STUCK"
+                    self.is_navigating = False
+                    self.active_goal = None
+                    self.nav_path = []
+                    self.avoidance_locked_dir = None
+                    self._notify_stuck(stuck_reason, source="pi5_nav")
+                    break
+
+                if not self.avoidance_locked_dir or (
+                    (self.avoidance_locked_dir == "left" and left_dist < 0.25 and right_dist >= 0.25)
+                    or (self.avoidance_locked_dir == "right" and right_dist < 0.25 and left_dist >= 0.25)
+                ):
                     self.avoidance_locked_dir = "left" if left_dist >= right_dist else "right"
 
                 turn_cmd = self.avoidance_locked_dir
-                # Xoay dứt khoát 0.35s để robot thực sự xoay được góc ~30-35 độ
+                # Xoay dứt khoát 0.35s để robot thực sự xoay sang hướng thoáng (~30-35 độ)
                 yaw_step = 30.0 if turn_cmd == "left" else -30.0
                 self.send_udp_motor_command("speed:32")
                 self.send_udp_motor_command(turn_cmd, force=True)

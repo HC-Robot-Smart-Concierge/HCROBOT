@@ -72,7 +72,32 @@ async def lifespan(app: FastAPI):
 
     robot_maintenance_task = asyncio.create_task(robot_maintenance_loop())
     try:
+        from app.services.robot_stuck_alerts import (
+            schedule_stuck_alert_from_thread,
+            set_event_loop as set_stuck_alert_loop,
+        )
+        set_stuck_alert_loop(asyncio.get_running_loop())
+    except Exception as e_stuck_init:
+        logger.warning(f"[WARN] Robot stuck alert loop init skipped: {e_stuck_init}")
+
+    try:
         from app.services.hardware.mqtt_bridge import mqtt_bridge
+        from app.services.robot_stuck_alerts import schedule_stuck_alert_from_thread
+
+        def _on_mqtt_robot_alert(payload: dict) -> None:
+            alert_type = str(payload.get("alert_type") or payload.get("type") or "stuck").strip().lower()
+            if alert_type != "stuck":
+                return
+            schedule_stuck_alert_from_thread(
+                str(payload.get("reason") or "Robot bị kẹt do vật cản, không thể tự thoát."),
+                robot_id=payload.get("robot_id"),
+                source=str(payload.get("source") or "pi5_nav"),
+                pose=payload.get("pose") if isinstance(payload.get("pose"), dict) else None,
+                location=payload.get("location"),
+                details=payload.get("details") if isinstance(payload.get("details"), dict) else None,
+            )
+
+        mqtt_bridge.set_alert_callback(_on_mqtt_robot_alert)
         mqtt_bridge.start()
     except Exception as e_mqtt_start:
         logger.warning(f"[WARN] MQTT bridge startup skipped (HTTP/UDP fallback active): {e_mqtt_start}")
@@ -83,7 +108,13 @@ async def lifespan(app: FastAPI):
         await asyncio.gather(robot_maintenance_task, return_exceptions=True)
         try:
             from app.services.hardware.mqtt_bridge import mqtt_bridge
+            mqtt_bridge.set_alert_callback(None)
             mqtt_bridge.stop()
+        except Exception:
+            pass
+        try:
+            from app.services.robot_stuck_alerts import set_event_loop as set_stuck_alert_loop
+            set_stuck_alert_loop(None)
         except Exception:
             pass
     if battery_alert_task is not None:

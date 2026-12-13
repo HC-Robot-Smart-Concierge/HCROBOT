@@ -592,6 +592,32 @@ async def get_robot_hardware_status(
         sonar: dict[str, Any] = raw_sonar if isinstance(raw_sonar, dict) else {}
         imu: dict[str, Any] = raw_imu if isinstance(raw_imu, dict) else {}
         encoders: dict[str, Any] = raw_encoders if isinstance(raw_encoders, dict) else {}
+
+        # Ưu tiên lấy số đo sonar tươi nhất (2 Hz từ MQTT telemetry/sensors), fallback sang hardware_status
+        mqtt_sensors = mqtt_bridge.get_latest_sensors(max_age_sec=3.0)
+        mqtt_sonar_raw = mqtt_sensors.get("sonar") if isinstance(mqtt_sensors, dict) else None
+        raw_distances = (
+            mqtt_sonar_raw
+            if isinstance(mqtt_sonar_raw, dict)
+            else (sonar.get("distances_cm") if isinstance(sonar.get("distances_cm"), dict) else {})
+        )
+        sonar_distances: dict[str, Optional[float]] = {}
+        for side in ("front", "rear", "left", "right"):
+            val = raw_distances.get(side) if isinstance(raw_distances, dict) else None
+            sonar_distances[side] = round(float(val), 1) if isinstance(val, (int, float)) else None
+        live_sonar_count = sum(1 for v in sonar_distances.values() if v is not None)
+        sonar_active_count = live_sonar_count if isinstance(mqtt_sonar_raw, dict) else int(sonar.get("active_count", live_sonar_count) or 0)
+        sonar_live_flag = bool(sonar.get("live")) or (isinstance(mqtt_sonar_raw, dict) and live_sonar_count > 0)
+
+        safety_meta = mqtt_sensors.get("safety") if isinstance(mqtt_sensors, dict) else None
+        th_raw = safety_meta.get("thresholds") if isinstance(safety_meta, dict) and isinstance(safety_meta.get("thresholds"), dict) else {}
+        sonar_thresholds = {
+            "front": float(th_raw.get("forward", 15.0)),
+            "rear": float(th_raw.get("backward", 12.0)),
+            "left": float(th_raw.get("left", 15.0)),
+            "right": float(th_raw.get("right", 15.0)),
+        }
+
         esp_speed = None
         if esp_live:
             esp_speed = f"{esp_hz} Hz · {esp_baud} baud" if esp_hz else f"{esp_baud} baud"
@@ -606,8 +632,8 @@ async def get_robot_hardware_status(
             {
                 "id": "sonar",
                 "name": "Sonar",
-                "ok": bool(sonar.get("live")),
-                "label": f"{sonar.get('active_count', 0)}/{sonar.get('total_count', 4)} mắt" if esp_live else "Offline",
+                "ok": sonar_live_flag,
+                "label": f"{sonar_active_count}/{sonar.get('total_count', 4)} mắt" if (esp_live or sonar_live_flag) else "Offline",
             },
             {
                 "id": "imu",
@@ -633,6 +659,8 @@ async def get_robot_hardware_status(
             "endpoint": esp_dict.get("port"),
             "metrics": esp_metrics,
             "sub_devices": sub_devices,
+            "sonar_distances": sonar_distances,
+            "sonar_thresholds": sonar_thresholds,
             "detail": (
                 "Đang nhận dữ liệu cảm biến từ ESP32"
                 if esp_live
@@ -732,6 +760,39 @@ async def get_robot_mqtt_status():
 )
 async def get_robot_telemetry_trace():
     return mqtt_bridge.get_diagnostics()
+
+
+class RobotStuckAlertRequest(BaseModel):
+    robot_id: Optional[str] = None
+    reason: str = "Robot bị kẹt do vật cản, không thể tự thoát."
+    source: str = "robot"
+    pose: Optional[dict[str, Any]] = None
+    location: Optional[str] = None
+    details: Optional[dict[str, Any]] = None
+    force: bool = False
+
+
+@router.post(
+    "/robot/stuck-alert",
+    tags=TAG_OPS,
+    summary="Nhận cảnh báo robot bị kẹt từ Pi 5 / ROS 2 (HTTP fallback) và gửi Notification tới Admin",
+)
+async def report_robot_stuck_alert(req: RobotStuckAlertRequest):
+    from app.services.robot_stuck_alerts import DEFAULT_COOLDOWN_SECONDS, notify_admin_robot_stuck
+
+    result = await notify_admin_robot_stuck(
+        req.reason,
+        robot_id=req.robot_id,
+        source=req.source,
+        pose=req.pose,
+        location=req.location,
+        details=req.details,
+        cooldown_sec=0.0 if req.force else DEFAULT_COOLDOWN_SECONDS,
+    )
+    return {
+        "status": "sent" if result is not None else "cooldown_skipped",
+        "notification": result,
+    }
 
 
 @router.post(

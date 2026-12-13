@@ -19,7 +19,7 @@ import logging
 import threading
 import time
 import uuid
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 logger = logging.getLogger("RobotMQTTBridge")
 
@@ -105,6 +105,13 @@ class BackendMQTTBridge:
         self._last_pi_sent_fail: Optional[int] = None
         self._last_error_source: Optional[str] = None
         self._last_error_stage: Optional[str] = None
+        self._latest_alert: Optional[dict[str, Any]] = None
+        self._alert_callback: Optional[Callable[[dict[str, Any]], None]] = None
+
+    def set_alert_callback(self, callback: Optional[Callable[[dict[str, Any]], None]]) -> None:
+        """Đăng ký callback xử lý khi Pi 5 gửi cảnh báo (ví dụ robot bị kẹt) trên topic alert."""
+        with self._lock:
+            self._alert_callback = callback
 
     def _record_event_locked(
         self,
@@ -246,6 +253,7 @@ class BackendMQTTBridge:
                 [
                     (self.topic("status"), 1),
                     (self.topic("ack"), 1),
+                    (self.topic("alert"), 1),
                     (self.topic("telemetry/sensors"), 0),
                     (self.topic("telemetry/hardware"), 0),
                 ]
@@ -454,6 +462,31 @@ class BackendMQTTBridge:
                     detail=ack_detail or "Pi 5 đã nhận và thực thi lệnh",
                     error_source=None if ack_ok else "pi5_command_exec",
                 )
+            return
+
+        if topic == self.topic("alert"):
+            alert_type = str(payload.get("alert_type") or payload.get("type") or "stuck").strip().lower()
+            reason = str(payload.get("reason") or "Robot bị kẹt cần hỗ trợ").strip()
+            source = str(payload.get("source") or "pi5_nav").strip()
+            with self._lock:
+                self._latest_alert = dict(payload)
+                cb = self._alert_callback
+                self._record_event_locked(
+                    stage="robot_alert",
+                    direction="Pi5 -> Mosquitto -> Backend",
+                    status="error",
+                    channel="mqtt_qos1",
+                    summary=f"Cảnh báo robot [{alert_type.upper()}]: {reason}",
+                    detail=f"Nguồn: {source} · Đã chuyển tiếp thông báo tới Admin",
+                    error_source="pi5_stuck" if alert_type == "stuck" else "pi5_alert",
+                )
+            logger.warning("[MQTT TRACE] 🚨 Nhận cảnh báo từ Pi 5 [%s/%s]: %s", alert_type, source, reason)
+            if cb is not None:
+                try:
+                    cb(dict(payload))
+                except Exception as exc:
+                    logger.warning("Lỗi callback xử lý cảnh báo MQTT từ Pi 5: %s", exc)
+            return
 
     # --- Inspection & Public query/command helpers ---
 

@@ -29,6 +29,7 @@ class ObstacleDetourMixin:
     detour_at = None            # when the current blockage may be driven round
     detour_tried = False
     turn_escape_tried = False
+    stuck_notified = False
     sonar_requested_at = -math.inf
 
     def _sonar(self):
@@ -57,6 +58,13 @@ class ObstacleDetourMixin:
     def _clear_blocked(self):
         self.detour_at, self.detour_tried = None, False
         self.turn_escape_tried = False
+        self.stuck_notified = False
+
+    def _emit_stuck_once(self, message):
+        if self.stuck_notified:
+            return
+        self.stuck_notified = True
+        self.emit('ROBOT_STUCK', message)
 
     def _escape_readings(self):
         received_age = time.monotonic() - self.health_at
@@ -134,6 +142,7 @@ class ObstacleDetourMixin:
         if plan is None:
             if not self.detour_tried:
                 self.emit('STEP_RETRY', 'Vật cản vẫn đứng đó nhưng chưa có lối lách an toàn. Xe tiếp tục chờ.')
+            self._emit_stuck_once('Robot bị chắn trên tuyến và không tìm được lối lách an toàn qua vật cản.')
             return None
         path, rejoin = plan
         self.emit('STEP_RETRY', 'Đang thử đường lách để quay lại tuyến.')
@@ -154,9 +163,11 @@ class ObstacleDetourMixin:
             detail = getattr(getattr(result, 'result', None), 'error_msg', '')
             reason = detail or f'trạng thái Nav2 {result.status}'
             self.emit('STEP_RETRY', f'Nav2 chưa hoàn thành đường lách ({reason}). Xe chờ đường thông để thử lại.')
+            self._emit_stuck_once(f'Robot bị kẹt, chưa hoàn thành đường lách vật cản ({reason}).')
             return None
         if math.dist(self._route_robot_xy(), samples[rejoin][:2]) > REJOIN_TOLERANCE_M:
             self.emit('STEP_RETRY', 'Xe chưa tới điểm nhập lại tuyến. Xe chờ đường thông để thử lại.')
+            self._emit_stuck_once('Robot bị kẹt khi nhập lại tuyến sau khi tránh vật cản.')
             return None
         self.emit('STEP_RETRY', 'Đã lách qua vật cản, xe đi tiếp trên tuyến.')
         return rejoin

@@ -70,6 +70,8 @@ const ERROR_SOURCE_LABELS = {
   pi5_not_publishing: { vi: 'Raspberry Pi 5 (chưa gửi)', en: 'Raspberry Pi 5 (not publishing)' },
   pi5_or_network: { vi: 'Pi 5 / Đường truyền mạng', en: 'Pi 5 / Network' },
   pi5_command_exec: { vi: 'Thực thi lệnh trên Pi 5', en: 'Pi 5 Command Exec' },
+  pi5_stuck: { vi: 'Robot bị kẹt (Pi 5)', en: 'Robot Stuck (Pi 5)' },
+  pi5_alert: { vi: 'Cảnh báo từ Pi 5', en: 'Pi 5 Alert' },
   telemetry_stale: { vi: 'Gián đoạn đường truyền', en: 'Stale Telemetry' },
   sensor_missing: { vi: 'Thiếu dữ liệu cảm biến/vị trí', en: 'Missing Sensor/Pose Data' },
   hardware_missing: { vi: 'Thiếu dữ liệu phần cứng', en: 'Missing Hardware Data' },

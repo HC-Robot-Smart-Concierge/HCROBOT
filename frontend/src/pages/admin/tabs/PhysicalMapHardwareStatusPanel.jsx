@@ -351,6 +351,55 @@ export default function PhysicalMapHardwareStatusPanel({
                   </div>
                 )}
 
+                {/* Khoang cach 4 mat sieu am (Sonar cm) realtime */}
+                {device.id === 'esp32' && device.sonar_distances && (
+                  <div className="pt-1 space-y-1">
+                    <div className="flex items-center justify-between text-[9.5px] text-[#4E4A42]">
+                      <span className="font-semibold">
+                        {isEn ? 'Ultrasonic Distance (cm)' : 'Khoảng cách siêu âm (cm)'}
+                      </span>
+                      <span className="font-mono text-[9px] opacity-85">
+                        {isEn
+                          ? `Stop ≤${device.sonar_thresholds?.front ?? 15}/${device.sonar_thresholds?.rear ?? 12}cm`
+                          : `Phanh ≤${device.sonar_thresholds?.front ?? 15}/${device.sonar_thresholds?.rear ?? 12}cm`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[
+                        { key: 'front', vi: 'Trước', en: 'Front' },
+                        { key: 'rear', vi: 'Sau', en: 'Rear' },
+                        { key: 'left', vi: 'Trái', en: 'Left' },
+                        { key: 'right', vi: 'Phải', en: 'Right' },
+                      ].map((s) => {
+                        const raw = device.sonar_distances[s.key];
+                        const hasVal = typeof raw === 'number' && Number.isFinite(raw);
+                        const stopLimit = Number(device.sonar_thresholds?.[s.key] ?? (s.key === 'rear' ? 12 : 15));
+                        const tone = !hasVal
+                          ? 'bg-[#FAF6EB] border-[#E5DCCD] text-[#8A8173]'
+                          : raw <= stopLimit
+                            ? 'bg-[#FBEAE8] border-[#E8C5C2] text-[#9C3B36]'
+                            : raw <= 60
+                              ? 'bg-[#FDF6E3] border-[#E8D5A3] text-[#7A5D18]'
+                              : 'bg-[#E7F3EC] border-[#C5DEC9] text-[#286342]';
+                        return (
+                          <div
+                            key={s.key}
+                            className={`px-1 py-1 rounded-lg border text-center ${tone}`}
+                            title={`${isEn ? s.en : s.vi}: ${hasVal ? `${raw.toFixed(1)} cm` : 'None'} (stop ≤ ${stopLimit} cm)`}
+                          >
+                            <div className="text-[9px] font-medium opacity-85">
+                              {isEn ? s.en : s.vi}
+                            </div>
+                            <div className="text-[10px] font-mono font-bold leading-tight">
+                              {hasVal ? `${raw.toFixed(0)}cm` : '—'}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Nut ket noi lai nhanh cho LiDAR khi Pi 5 online ma LiDAR offline */}
                 {device.id === 'lidar' && piOnline && !device.connected && (
                   <button

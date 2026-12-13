@@ -104,12 +104,14 @@ def battery_stop_reason(event):
     return f'{LOW_BATTERY_STOP} {detail}' if detail else LOW_BATTERY_STOP
 
 
-async def add_workflow_alert(db, run, title, severity):
+async def add_workflow_alert(db, run, title, severity, *, detail=None, request_type='workflow_run'):
     from app.api.v1.endpoints.operations.shared import create_department_notification
+    extra = (detail if detail is not None else run.error) or ''
+    desc = f'{run.name} · {run.robot_id} · {run.id}. {extra}'.strip()
     return await create_department_notification(
         db, department='Admin', title=f'{title} · {run.name}',
-        description=f'{run.name} · {run.robot_id} · {run.id}. {run.error}',
-        request_id=run.id, request_type='workflow_run', type=severity, send_realtime=False,
+        description=desc,
+        request_id=run.id, request_type=request_type, type=severity, send_realtime=False,
     )
 
 
@@ -836,7 +838,7 @@ class WorkflowRuntime:
 
     async def monitor(self, run_id):
         item = self.running[run_id]
-        alert = None
+        alerts = []
         async with self.sessions() as db:
             run = await db.get(WorkflowRun, run_id)
             cancel = run is None or run.status != 'RUNNING' or run.owner != self.owner
@@ -867,7 +869,24 @@ class WorkflowRuntime:
                                 item['battery_branch_triggered'] = True
                             if event['type'] == 'EVENT_TRIGGERED' and not run.error:
                                 run.error = battery_stop_reason(event)
-                                alert = await add_workflow_alert(db, run, 'Workflow dừng tuyến do pin yếu', 'UrgentAlert')
+                                item['alert_sent'] = True
+                                alerts.append(await add_workflow_alert(db, run, 'Workflow dừng tuyến do pin yếu', 'UrgentAlert'))
+                            if event['type'] == 'ROBOT_STUCK' and not item.get('stuck_alert_sent'):
+                                item['stuck_alert_sent'] = True
+                                item['alert_sent'] = True
+                                stuck_msg = event.get('message') or 'Robot bị kẹt do vật cản trên tuyến, cần Admin hỗ trợ.'
+                                alerts.append(
+                                    await add_workflow_alert(
+                                        db,
+                                        run,
+                                        '[KẸT] Robot bị kẹt khi chạy workflow',
+                                        'UrgentAlert',
+                                        detail=f'{stuck_msg} Vui lòng kiểm tra hoặc lái tay robot ra chỗ thoáng.',
+                                        request_type='robot_stuck',
+                                    )
+                                )
+                            if event['type'] in {'ROUTE_TRACKING', 'STEP_COMPLETED'}:
+                                item['stuck_alert_sent'] = False
                             if event['type'] == 'STEP_STARTED':
                                 item['step_title'] = event.get('message')
                                 if item['phase'] == 'CHARGING' and item.get('battery_custom'):
@@ -889,11 +908,30 @@ class WorkflowRuntime:
                                 run.completed_steps += 1
                             if event['type'] in {'COMPLETED', 'FAILED', 'CANCELLED'}:
                                 terminal = event
+                                if event['type'] == 'FAILED' and not item.get('alert_sent'):
+                                    item['alert_sent'] = True
+                                    fail_msg = str(event.get('message') or 'Workflow dừng đột ngột do lỗi di chuyển.')
+                                    lower_msg = fail_msg.lower()
+                                    is_stuck_fail = any(
+                                        k in lower_msg
+                                        for k in ('kẹt', 'chắn', 'vật cản', 'không đi tiếp', 'quá thời gian', 'lách', 'nav2')
+                                    )
+                                    alerts.append(
+                                        await add_workflow_alert(
+                                            db,
+                                            run,
+                                            '[KẸT] Robot bị kẹt / dừng tuyến workflow' if is_stuck_fail else 'Workflow dừng do sự cố',
+                                            'UrgentAlert',
+                                            detail=fail_msg,
+                                            request_type='robot_stuck' if is_stuck_fail else 'workflow_run',
+                                        )
+                                    )
                 await db.commit()
                 item.update(offset=offset, terminal=terminal)
-                if alert is not None:
+                if alerts:
                     from app.api.v1.endpoints.operations.shared import queue_notification_broadcast
-                    queue_notification_broadcast(alert)
+                    for notif in alerts:
+                        queue_notification_broadcast(notif)
                 await self.publish_status(run, item)
         if item['process'].poll() is not None:
             event = item['terminal'] or {'type': 'FAILED', 'message': 'ROS worker dừng mà chưa xác nhận kết quả.'}

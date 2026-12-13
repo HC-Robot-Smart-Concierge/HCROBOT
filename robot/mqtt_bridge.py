@@ -308,6 +308,44 @@ class PiMQTTBridge:
                 self._last_error = str(exc)
             logger.warning("[MQTT TRACE] ❌ Ngoại lệ khi gửi ACK cmd_id=%s: %s", cmd_id, exc)
 
+    def publish_alert(
+        self,
+        alert_type: str,
+        reason: str,
+        *,
+        source: str = "pi5_nav",
+        pose: Optional[dict[str, Any]] = None,
+        details: Optional[dict[str, Any]] = None,
+    ) -> bool:
+        """Gửi cảnh báo khẩn (ví dụ robot bị kẹt) qua MQTT QoS 1 tới Backend -> Admin."""
+        with self._lock:
+            client = self._client
+            connected = self._connected
+        if client is None or not connected:
+            logger.warning("[MQTT TRACE] ❌ Không gửi được cảnh báo '%s' qua MQTT: chưa kết nối Mosquitto", alert_type)
+            return False
+
+        body: dict[str, Any] = {
+            "alert_type": (alert_type or "stuck").strip().lower(),
+            "robot_id": self.robot_id,
+            "source": source,
+            "reason": (reason or "").strip() or "Robot bị kẹt do vật cản.",
+            "pose": pose if isinstance(pose, dict) else self._build_pose_snapshot(),
+            "details": details if isinstance(details, dict) else {},
+            "ts": round(time.time(), 3),
+        }
+        try:
+            info = client.publish(self.topic("alert"), json.dumps(body), qos=1, retain=False)
+            rc = getattr(info, "rc", 0)
+            if rc != 0:
+                logger.warning("[MQTT TRACE] ❌ Gửi cảnh báo '%s' THẤT BẠI (rc=%s)", alert_type, rc)
+                return False
+            logger.warning("[MQTT TRACE] 🚨 Đã gửi cảnh báo [%s/%s] qua MQTT QoS 1: %s", alert_type, source, body["reason"])
+            return True
+        except Exception as exc:
+            logger.warning("[MQTT TRACE] ❌ Ngoại lệ khi gửi cảnh báo '%s': %s", alert_type, exc)
+            return False
+
     def _handle_motion_payload(self, payload: dict[str, Any]) -> tuple[bool, str]:
         raw_cmd = str(payload.get("command") or "").strip().lower()
         speed_val = payload.get("speed")

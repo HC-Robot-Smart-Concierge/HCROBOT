@@ -105,7 +105,14 @@ def start_mqtt_bridge(safety, reader, robot_cfg):
             sensor_interval_sec=float(mqtt_cfg.get("sensor_interval_sec", 0.5)),
             hardware_interval_sec=float(mqtt_cfg.get("hardware_interval_sec", 2.0)),
         )
-        return bridge if bridge.start() else None
+        if bridge.start():
+            try:
+                from scripts.lidar_service import slam_core
+                slam_core.mqtt_bridge = bridge
+            except Exception:
+                pass
+            return bridge
+        return None
     except Exception as exc:
         logger.warning("Không thể khởi chạy Pi MQTT Bridge (%s); tiếp tục dùng HTTP/UDP.", exc)
         return None

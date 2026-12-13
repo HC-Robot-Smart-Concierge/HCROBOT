@@ -887,10 +887,46 @@ class FrontierExplorer(Node):
         t.angular.z = float(wz)
         self.cmd_pub.publish(t)
 
+    def _notify_backend_stuck(self, reason):
+        """Gửi cảnh báo kẹt không chặn (non-blocking) về Backend để thông báo cho Admin."""
+        backend_url = os.getenv("HCROBOT_BACKEND_URL", "http://127.0.0.1:8000").strip().rstrip("/")
+        if not backend_url:
+            return
+        pose = None
+        try:
+            op = self._odom_pose()
+            if op is not None:
+                pose = {"x": round(float(op[0]), 3), "y": round(float(op[1]), 3), "yaw": round(math.degrees(float(op[2])), 1)}
+        except Exception:
+            pose = None
+        payload = json.dumps({
+            "reason": str(reason or "Xe bị kẹt khi tự quét bản đồ."),
+            "source": "frontier_explorer",
+            "pose": pose,
+        }).encode("utf-8")
+
+        def _send():
+            try:
+                import urllib.request
+                req = urllib.request.Request(
+                    f"{backend_url}/api/v1/operations/robot/stuck-alert",
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=2.5):
+                    pass
+            except Exception:
+                pass
+
+        import threading
+        threading.Thread(target=_send, name="explorer-stuck-alert", daemon=True).start()
+
     def _stop_recovery(self, reason):
         self._publish_vx(0.0)
         self.maneuver = None
         self.recovery_blocked = True
+        self._notify_backend_stuck(reason)
         self.get_logger().error(f"⛔ Tạm dừng tự hành: {reason}. Kiểm tra/lái tay ra chỗ rộng rồi khởi động lại tự quét.")
         if self.visited > 0:
             # Nothing resumes a blocked session by itself; hand the map scanned so far to

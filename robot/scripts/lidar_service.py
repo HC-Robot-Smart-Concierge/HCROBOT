@@ -219,6 +219,9 @@ class RPLidarSLAMCore:
         # Hysteresis Lock cho thuật toán né vật cản an toàn (chống rung lắc trái-phải)
         self.avoidance_locked_dir: Optional[str] = None
         self.avoidance_steps: int = 0
+        # Cầu nối MQTT (gắn từ robot/main.py) và chống spam cảnh báo kẹt
+        self.mqtt_bridge: Any = None
+        self._last_stuck_alert_at: float = 0.0
 
     def init_direct_motor(self):
         """Khởi tạo MotorController trực tiếp nếu chưa có (dùng khi chạy standalone)."""
@@ -1599,6 +1602,79 @@ free_thresh: 0.196
         self.angular_velocity = 0.0
         self.send_udp_motor_command("stop")
 
+    def _notify_stuck(
+        self,
+        reason: str,
+        source: str = "pi5_nav",
+        details: Optional[Dict[str, Any]] = None,
+        cooldown_sec: float = 30.0,
+    ) -> bool:
+        """Gửi cảnh báo robot bị kẹt về Backend -> Admin (ưu tiên MQTT QoS 1, fallback HTTP)."""
+        now_mono = time.monotonic()
+        if cooldown_sec > 0 and (now_mono - self._last_stuck_alert_at) < cooldown_sec:
+            return False
+        self._last_stuck_alert_at = now_mono
+
+        pose = {
+            "x": round(float(self.robot_x), 3),
+            "y": round(float(self.robot_y), 3),
+            "yaw": round(float(self.robot_yaw), 1),
+        }
+        clearances: Dict[str, Any] = dict(details or {})
+        try:
+            for key, fn in (
+                ("front_cm", self.get_front_distance),
+                ("rear_cm", self.get_rear_distance),
+                ("left_cm", self.get_left_distance),
+                ("right_cm", self.get_right_distance),
+            ):
+                if key not in clearances:
+                    d_m = fn()
+                    if isinstance(d_m, (int, float)) and d_m < 90.0:
+                        clearances[key] = round(d_m * 100.0, 1)
+        except Exception:
+            pass
+
+        bridge = getattr(self, "mqtt_bridge", None)
+        if bridge is not None and hasattr(bridge, "publish_alert"):
+            try:
+                if bridge.publish_alert("stuck", reason, source=source, pose=pose, details=clearances):
+                    return True
+            except Exception as exc:
+                logger.warning("Không gửi được cảnh báo kẹt qua MQTT (%s); thử HTTP fallback.", exc)
+
+        backend_url = (os.getenv("HCROBOT_BACKEND_URL") or "").strip().rstrip("/")
+        if not backend_url:
+            return False
+
+        payload_bytes = json.dumps(
+            {
+                "reason": reason,
+                "source": source,
+                "pose": pose,
+                "details": clearances,
+            }
+        ).encode("utf-8")
+
+        def _post_http() -> None:
+            try:
+                import urllib.request
+
+                req = urllib.request.Request(
+                    f"{backend_url}/api/v1/operations/robot/stuck-alert",
+                    data=payload_bytes,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=3.0):
+                    pass
+                logger.info("🚨 Đã gửi cảnh báo robot bị kẹt qua HTTP fallback tới %s", backend_url)
+            except Exception as exc:
+                logger.warning("Gửi cảnh báo kẹt qua HTTP fallback thất bại: %s", exc)
+
+        threading.Thread(target=_post_http, name="pi-stuck-http", daemon=True).start()
+        return True
+
     def set_pose(self, x: float, y: float, yaw_deg: float, refine: bool = True) -> Dict[str, Any]:
         """
         Dat vi tri ban dau (initial pose) cho robot tren ban do da quet.
@@ -1713,9 +1789,34 @@ free_thresh: 0.196
         """
         rate_hz = 10
         dt = 1.0 / rate_hz
+        last_progress_pos = (self.robot_x, self.robot_y)
+        last_progress_time = time.monotonic()
+        consecutive_avoid_count = 0
+        stuck_timeout_sec = float(os.getenv("HCROBOT_NAV_STUCK_SEC", "12.0"))
+        max_consecutive_avoid = int(os.getenv("HCROBOT_NAV_MAX_AVOID", "6"))
 
         while self.is_navigating and self.active_goal:
             fake_odom = not self._has_live_odometry()
+            now_mono = time.monotonic()
+            moved_since_check = math.hypot(self.robot_x - last_progress_pos[0], self.robot_y - last_progress_pos[1])
+            if moved_since_check >= 0.05:
+                last_progress_pos = (self.robot_x, self.robot_y)
+                last_progress_time = now_mono
+                consecutive_avoid_count = 0
+            elif (now_mono - last_progress_time) >= stuck_timeout_sec:
+                stuck_reason = (
+                    f"Robot đứng yên quá {stuck_timeout_sec:.0f}s (chỉ nhích {moved_since_check * 100:.1f} cm) "
+                    f"khi tự hành tới ({self.active_goal['x']:.2f}m, {self.active_goal['y']:.2f}m)."
+                )
+                logger.error("🚨 %s — DỪNG TỰ HÀNH VÀ BÁO ADMIN!", stuck_reason)
+                self.send_udp_motor_command("stop", force=True)
+                self.status = "STUCK"
+                self.is_navigating = False
+                self.active_goal = None
+                self.nav_path = []
+                self.avoidance_locked_dir = None
+                self._notify_stuck(stuck_reason, source="pi5_nav")
+                break
 
             # 0. Lập lại đường sau khi phải né vật cản mới
             if self._nav_replan:
@@ -1753,6 +1854,21 @@ free_thresh: 0.196
             # 2. Xử lý né vật cản an toàn: Lùi nhẹ nếu quá gần + Xoay dứt khoát (triệt tiêu rung giật 80ms)
             front_obstacle_dist = self.get_front_distance()
             if front_obstacle_dist < 0.40:
+                consecutive_avoid_count += 1
+                if consecutive_avoid_count >= max_consecutive_avoid:
+                    stuck_reason = (
+                        f"Robot gặp vật cản liên tiếp {consecutive_avoid_count} lần "
+                        f"(phía trước {front_obstacle_dist * 100:.0f} cm) và không tìm được lối thoát."
+                    )
+                    logger.error("🚨 %s — DỪNG TỰ HÀNH VÀ BÁO ADMIN!", stuck_reason)
+                    self.send_udp_motor_command("stop", force=True)
+                    self.status = "STUCK"
+                    self.is_navigating = False
+                    self.active_goal = None
+                    self.nav_path = []
+                    self.avoidance_locked_dir = None
+                    self._notify_stuck(stuck_reason, source="pi5_nav")
+                    break
                 logger.warning(f"⚠️ Phát hiện vật cản trước mặt ({front_obstacle_dist:.2f}m)! Đang rẽ tránh an toàn...")
                 self.send_udp_motor_command("stop", force=True)
 
@@ -2141,6 +2257,7 @@ free_thresh: 0.196
 
         max_frontiers = 200  # Giới hạn số frontier để tránh chạy vô tận
         frontier_count = 0
+        consecutive_stuck_frontiers = 0
 
         while self.is_exploring and frontier_count < max_frontiers:
             frontier = self._find_frontier()
@@ -2172,15 +2289,28 @@ free_thresh: 0.196
             self.explored_frontiers.append(frontier_key)
 
             if success:
+                consecutive_stuck_frontiers = 0
                 # Đã tới frontier: Dừng yên 0.8s để RPLiDAR A1 quét ổn định toàn cảnh không gian mới
                 self.send_udp_motor_command("stop")
                 time.sleep(0.8)
             else:
+                consecutive_stuck_frontiers += 1
                 logger.warning(f"⚠️ Không đến được frontier ({fx:.2f}, {fy:.2f}) — tiếp tục điểm kế tiếp.")
+                if consecutive_stuck_frontiers >= 3:
+                    stuck_reason = (
+                        f"Robot bị kẹt liên tiếp {consecutive_stuck_frontiers} điểm frontier khi tự quét bản đồ."
+                    )
+                    logger.error("🚨 %s — TẠM DỪNG KHÁM PHÁ VÀ BÁO ADMIN!", stuck_reason)
+                    self._notify_stuck(stuck_reason, source="pi5_explore")
+                    self.send_udp_motor_command("stop", force=True)
+                    self.status = "STUCK"
+                    self.is_exploring = False
+                    break
 
         # Kết thúc khám phá
         self.send_udp_motor_command("stop")
-        self.status = "IDLE"
+        if self.status != "STUCK":
+            self.status = "IDLE"
         self.is_exploring = False
         logger.info(f"🗺️ Khám phá hoàn tất — đã thăm {frontier_count} frontier.")
 

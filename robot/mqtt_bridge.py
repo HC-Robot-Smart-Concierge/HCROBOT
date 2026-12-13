@@ -18,6 +18,7 @@ import logging
 import os
 import threading
 import time
+import uuid
 from typing import Any, Callable, Optional
 
 logger = logging.getLogger("PiMQTTBridge")
@@ -62,6 +63,7 @@ class PiMQTTBridge:
         sensor_reader: Any = None,
         on_motion: Optional[Callable[[str], None]] = None,
         hardware_provider: Optional[Callable[[], dict[str, Any]]] = None,
+        pose_provider: Optional[Callable[[], Optional[dict[str, Any]]]] = None,
         enabled: bool = True,
         broker_host: str = "",
         broker_port: int = 1883,
@@ -72,11 +74,13 @@ class PiMQTTBridge:
         keepalive: int = 10,
         sensor_interval_sec: float = 0.5,
         hardware_interval_sec: float = 2.0,
+        trace_log_interval_sec: float = 5.0,
     ) -> None:
         self.safety = safety
         self.sensor_reader = sensor_reader
         self.on_motion = on_motion
         self.hardware_provider = hardware_provider
+        self.pose_provider = pose_provider
         self.enabled = enabled
         self.broker_host = (broker_host or "").strip()
         self.broker_port = broker_port
@@ -87,12 +91,31 @@ class PiMQTTBridge:
         self.keepalive = max(5, keepalive)
         self.sensor_interval_sec = max(0.2, sensor_interval_sec)
         self.hardware_interval_sec = max(0.5, hardware_interval_sec)
+        self.trace_log_interval_sec = max(2.0, trace_log_interval_sec)
 
         self._lock = threading.Lock()
         self._client: Any = None
         self._connected = False
         self._stop_event = threading.Event()
         self._telemetry_thread: Optional[threading.Thread] = None
+
+        # Telemetry trace stats (theo doi gui thanh cong/that bai, loi o dau, thieu gi)
+        self._sensor_seq = 0
+        self._hw_seq = 0
+        self._sensors_sent_ok = 0
+        self._sensors_sent_fail = 0
+        self._hw_sent_ok = 0
+        self._hw_sent_fail = 0
+        self._ack_sent_ok = 0
+        self._ack_sent_fail = 0
+        self._last_error: Optional[str] = None
+        self._last_error_stage: Optional[str] = None
+        self._last_sensor_missing: list[str] = []
+        self._last_hw_missing: list[str] = []
+        self._last_pose_preview: Optional[dict[str, Any]] = None
+        self._last_battery_pct: Optional[float] = None
+        self._last_trace_log_at = 0.0
+        self._last_logged_missing_key: Optional[tuple[str, ...]] = None
 
         from udp_command_watchdog import UdpCommandWatchdog
         self._watchdog = UdpCommandWatchdog(float(os.getenv("HCROBOT_UDP_CMD_TIMEOUT", "1.0")))
@@ -117,7 +140,8 @@ class PiMQTTBridge:
             return False
 
         try:
-            client = _create_paho_client(f"hcrobot-pi5-{self.robot_id}")
+            client_id = f"hcrobot-pi5-{self.robot_id}-{os.getpid()}-{uuid.uuid4().hex[:4]}"
+            client = _create_paho_client(client_id)
             if self.username:
                 client.username_pw_set(self.username, self.password)
 
@@ -195,10 +219,20 @@ class PiMQTTBridge:
         if rc != 0:
             with self._lock:
                 self._connected = False
+                self._last_error_stage = "pi5_broker_connect"
+                self._last_error = f"Mosquitto từ chối kết nối (rc={rc})"
+            logger.warning(
+                "[MQTT TRACE] ❌ Pi5 -> Mosquitto(%s:%d) THẤT BẠI | lỗi tại: pi5_broker_connect (rc=%s)",
+                self.broker_host,
+                self.broker_port,
+                rc,
+            )
             return
 
         with self._lock:
             self._connected = True
+            self._last_error = None
+            self._last_error_stage = None
 
         client.subscribe(
             [
@@ -216,9 +250,25 @@ class PiMQTTBridge:
         client.publish(self.topic("status"), online_msg, qos=1, retain=True)
         logger.info("✅ Pi 5 đã kết nối Mosquitto %s:%d (published online retained)", self.broker_host, self.broker_port)
 
-    def _on_disconnect(self, _client: Any, _userdata: Any, *_args: Any) -> None:
+    def _on_disconnect(self, _client: Any, _userdata: Any, *args: Any) -> None:
+        rc = None
+        if args:
+            # paho v1: (rc,); paho v2: (disconnect_flags, reason_code, properties)
+            raw_rc = args[1] if len(args) >= 2 else args[0]
+            rc = getattr(raw_rc, "value", raw_rc)
         with self._lock:
+            was_connected = self._connected
             self._connected = False
+            if not self._stop_event.is_set():
+                self._last_error_stage = "pi5_broker_disconnect"
+                self._last_error = f"Mất kết nối Mosquitto (rc={rc})"
+        if was_connected and not self._stop_event.is_set():
+            logger.warning(
+                "[MQTT TRACE] ⚠️ Pi5 mất kết nối Mosquitto %s:%d (rc=%s) — đang tự kết nối lại...",
+                self.broker_host,
+                self.broker_port,
+                rc,
+            )
 
     def _publish_ack(self, cmd_id: Optional[str], ok: bool, detail: str = "") -> None:
         if not cmd_id:
@@ -227,6 +277,11 @@ class PiMQTTBridge:
             client = self._client
             connected = self._connected
         if client is None or not connected:
+            with self._lock:
+                self._ack_sent_fail += 1
+                self._last_error_stage = "pi5_publish_ack"
+                self._last_error = "Chưa kết nối Mosquitto để trả ACK"
+            logger.warning("[MQTT TRACE] ❌ Không gửi được ACK cmd_id=%s: chưa kết nối Mosquitto", cmd_id)
             return
         ack = {
             "cmd_id": cmd_id,
@@ -235,9 +290,23 @@ class PiMQTTBridge:
             "ts": round(time.time(), 3),
         }
         try:
-            client.publish(self.topic("ack"), json.dumps(ack), qos=1, retain=False)
-        except Exception:
-            pass
+            info = client.publish(self.topic("ack"), json.dumps(ack), qos=1, retain=False)
+            rc = getattr(info, "rc", 0)
+            if rc != 0:
+                with self._lock:
+                    self._ack_sent_fail += 1
+                    self._last_error_stage = "pi5_publish_ack"
+                    self._last_error = f"publish ack thất bại (rc={rc})"
+                logger.warning("[MQTT TRACE] ❌ Gửi ACK cmd_id=%s thất bại (rc=%s)", cmd_id, rc)
+            else:
+                with self._lock:
+                    self._ack_sent_ok += 1
+        except Exception as exc:
+            with self._lock:
+                self._ack_sent_fail += 1
+                self._last_error_stage = "pi5_publish_ack"
+                self._last_error = str(exc)
+            logger.warning("[MQTT TRACE] ❌ Ngoại lệ khi gửi ACK cmd_id=%s: %s", cmd_id, exc)
 
     def _handle_motion_payload(self, payload: dict[str, Any]) -> tuple[bool, str]:
         raw_cmd = str(payload.get("command") or "").strip().lower()
@@ -337,6 +406,70 @@ class PiMQTTBridge:
             ok, detail = self._handle_system_payload(payload)
             self._publish_ack(cmd_id, ok, detail)
 
+    def _build_pose_snapshot(self) -> Optional[dict[str, Any]]:
+        if self.pose_provider is not None:
+            try:
+                provided = self.pose_provider()
+                return dict(provided) if isinstance(provided, dict) else None
+            except Exception:
+                return None
+        try:
+            from scripts.lidar_service import slam_core
+            return {
+                "x": round(float(getattr(slam_core, "robot_x", 0.0)), 3),
+                "y": round(float(getattr(slam_core, "robot_y", 0.0)), 3),
+                "yaw": round(float(getattr(slam_core, "robot_yaw", 0.0)), 1),
+                "vx": round(float(getattr(slam_core, "linear_velocity", 0.0)), 3),
+                "wz": round(float(getattr(slam_core, "angular_velocity", 0.0)), 3),
+                "status": str(getattr(slam_core, "status", "IDLE")),
+                "map_mode": str(getattr(slam_core, "map_mode", "MAPPING")),
+                "source": "slam_core",
+            }
+        except Exception:
+            return None
+
+    @staticmethod
+    def _inspect_sensor_missing(data: dict[str, Any]) -> list[str]:
+        missing: list[str] = []
+        pose = data.get("pose")
+        if not isinstance(pose, dict) or pose.get("x") is None or pose.get("y") is None:
+            missing.append("pose")
+        sonar = data.get("sonar")
+        if not isinstance(sonar, dict):
+            missing.append("sonar")
+        else:
+            for side in ("front", "rear", "left", "right"):
+                if sonar.get(side) is None:
+                    missing.append(f"sonar.{side}")
+        imu = data.get("imu")
+        if not isinstance(imu, dict) or not imu.get("available"):
+            missing.append("imu")
+        encoders = data.get("encoders")
+        if not isinstance(encoders, dict) or len(encoders) == 0:
+            missing.append("encoders")
+        return missing
+
+    @staticmethod
+    def _inspect_hardware_missing(hw: Optional[dict[str, Any]]) -> list[str]:
+        if not isinstance(hw, dict):
+            return ["hardware_snapshot"]
+        missing: list[str] = []
+        battery = hw.get("battery")
+        if not isinstance(battery, dict) or battery.get("percent") is None:
+            missing.append("battery")
+        power = hw.get("power")
+        if not isinstance(power, dict) or not power.get("available", True):
+            missing.append("power")
+        wifi = hw.get("wifi")
+        if not isinstance(wifi, dict) or not wifi.get("connected"):
+            missing.append("wifi")
+        elif wifi.get("link_speed_mbps") is None:
+            missing.append("wifi.speed_mbps")
+        lidar = hw.get("lidar")
+        if not isinstance(lidar, dict) or not lidar.get("data_live"):
+            missing.append("lidar")
+        return missing
+
     def _build_sensor_telemetry(self) -> dict[str, Any]:
         snap = None
         if self.sensor_reader is not None:
@@ -354,24 +487,129 @@ class PiMQTTBridge:
                 "yaw_rate_dps": snap.yaw_rate_dps,
             }
             data["encoders"] = snap.encoders
+        pose = self._build_pose_snapshot()
+        if pose is not None:
+            data["pose"] = pose
         if hasattr(self.safety, "status"):
             try:
                 data["safety"] = self.safety.status()
             except Exception:
                 pass
+
+        missing = self._inspect_sensor_missing(data)
+        with self._lock:
+            self._sensor_seq += 1
+            self._last_sensor_missing = missing
+            self._last_pose_preview = pose
+            data["_trace"] = {
+                "seq": self._sensor_seq,
+                "pi_sent_ok": self._sensors_sent_ok + self._hw_sent_ok,
+                "pi_sent_fail": self._sensors_sent_fail + self._hw_sent_fail,
+                "pi_missing": missing,
+            }
         return data
 
     def _build_hardware_telemetry(self) -> Optional[dict[str, Any]]:
+        hw: Optional[dict[str, Any]] = None
         if self.hardware_provider is not None:
             try:
-                return self.hardware_provider()
-            except Exception:
+                hw = self.hardware_provider()
+            except Exception as exc:
+                with self._lock:
+                    self._last_error_stage = "pi5_collect_hardware"
+                    self._last_error = str(exc)
                 return None
-        try:
-            from scripts.lidar_service import get_pi_hardware_status
-            return get_pi_hardware_status()
-        except Exception:
+        else:
+            try:
+                from scripts.lidar_service import get_pi_hardware_status
+                hw = get_pi_hardware_status()
+            except Exception as exc:
+                with self._lock:
+                    self._last_error_stage = "pi5_collect_hardware"
+                    self._last_error = str(exc)
+                return None
+
+        if not isinstance(hw, dict):
             return None
+
+        payload = dict(hw)
+        missing = self._inspect_hardware_missing(payload)
+        bat = payload.get("battery") if isinstance(payload.get("battery"), dict) else None
+        bat_pct = bat.get("percent") if isinstance(bat, dict) else None
+        with self._lock:
+            self._hw_seq += 1
+            self._last_hw_missing = missing
+            if isinstance(bat_pct, (int, float)):
+                self._last_battery_pct = float(bat_pct)
+            payload["_trace"] = {
+                "seq": self._hw_seq,
+                "pi_sent_ok": self._sensors_sent_ok + self._hw_sent_ok,
+                "pi_sent_fail": self._sensors_sent_fail + self._hw_sent_fail,
+                "pi_missing": missing,
+            }
+        return payload
+
+    def _maybe_log_trace(self, now_mono: float, *, force: bool = False) -> None:
+        with self._lock:
+            connected = self._connected
+            s_ok = self._sensors_sent_ok
+            s_fail = self._sensors_sent_fail
+            h_ok = self._hw_sent_ok
+            h_fail = self._hw_sent_fail
+            err = self._last_error
+            err_stage = self._last_error_stage
+            pose = dict(self._last_pose_preview) if isinstance(self._last_pose_preview, dict) else None
+            bat = self._last_battery_pct
+            combined_missing = list(dict.fromkeys(self._last_sensor_missing + self._last_hw_missing))
+            missing_key = tuple(combined_missing)
+            missing_changed = self._last_logged_missing_key is not None and missing_key != self._last_logged_missing_key
+            if not force and not missing_changed and (now_mono - self._last_trace_log_at) < self.trace_log_interval_sec:
+                return
+            self._last_trace_log_at = now_mono
+            self._last_logged_missing_key = missing_key
+
+        if not connected:
+            logger.warning(
+                "[MQTT TRACE] ❌ Pi5 -> Mosquitto(%s:%d) CHƯA KẾT NỐI | lỗi tại: %s (%s) | ok=%d fail=%d",
+                self.broker_host,
+                self.broker_port,
+                err_stage or "pi5_broker_connect",
+                err or "đang chờ Mosquitto",
+                s_ok + h_ok,
+                s_fail + h_fail,
+            )
+            return
+
+        pose_str = (
+            f"({pose.get('x', 0):.2f},{pose.get('y', 0):.2f},{pose.get('yaw', 0):.0f}°)"
+            if pose is not None
+            else "THIẾU"
+        )
+        bat_str = f"{bat:.0f}%" if bat is not None else "THIẾU"
+        missing_str = ", ".join(combined_missing) if combined_missing else "đủ dữ liệu"
+        if combined_missing or (s_fail + h_fail) > 0:
+            logger.warning(
+                "[MQTT TRACE] ⚠️ Pi5 -> Mosquitto(%s:%d) | sensors ok=%d fail=%d | hw ok=%d fail=%d | pose=%s | pin=%s | THIẾU: [%s]",
+                self.broker_host,
+                self.broker_port,
+                s_ok,
+                s_fail,
+                h_ok,
+                h_fail,
+                pose_str,
+                bat_str,
+                missing_str,
+            )
+        else:
+            logger.info(
+                "[MQTT TRACE] ✅ Pi5 -> Mosquitto(%s:%d) | sensors ok=%d | hw ok=%d | pose=%s | pin=%s | đủ dữ liệu",
+                self.broker_host,
+                self.broker_port,
+                s_ok,
+                h_ok,
+                pose_str,
+                bat_str,
+            )
 
     def _telemetry_and_watchdog_loop(self) -> None:
         last_sensor_pub = 0.0
@@ -395,27 +633,63 @@ class PiMQTTBridge:
                 if now_mono - last_sensor_pub >= self.sensor_interval_sec:
                     last_sensor_pub = now_mono
                     try:
-                        client.publish(
+                        payload = self._build_sensor_telemetry()
+                        info = client.publish(
                             self.topic("telemetry/sensors"),
-                            json.dumps(self._build_sensor_telemetry()),
+                            json.dumps(payload),
                             qos=0,
                             retain=False,
                         )
-                    except Exception:
-                        pass
+                        rc = getattr(info, "rc", 0)
+                        if rc != 0:
+                            with self._lock:
+                                self._sensors_sent_fail += 1
+                                self._last_error_stage = "pi5_publish_sensors"
+                                self._last_error = f"publish telemetry/sensors lỗi (rc={rc})"
+                            logger.warning(
+                                "[MQTT TRACE] ❌ Pi5 gửi telemetry/sensors THẤT BẠI (rc=%s)",
+                                rc,
+                            )
+                        else:
+                            with self._lock:
+                                self._sensors_sent_ok += 1
+                    except Exception as exc:
+                        with self._lock:
+                            self._sensors_sent_fail += 1
+                            self._last_error_stage = "pi5_publish_sensors"
+                            self._last_error = str(exc)
+                        logger.warning("[MQTT TRACE] ❌ Lỗi gửi telemetry/sensors: %s", exc)
 
                 if now_mono - last_hw_pub >= self.hardware_interval_sec:
                     last_hw_pub = now_mono
                     hw = self._build_hardware_telemetry()
                     if hw is not None:
                         try:
-                            client.publish(
+                            info = client.publish(
                                 self.topic("telemetry/hardware"),
                                 json.dumps(hw),
                                 qos=0,
                                 retain=False,
                             )
-                        except Exception:
-                            pass
+                            rc = getattr(info, "rc", 0)
+                            if rc != 0:
+                                with self._lock:
+                                    self._hw_sent_fail += 1
+                                    self._last_error_stage = "pi5_publish_hardware"
+                                    self._last_error = f"publish telemetry/hardware lỗi (rc={rc})"
+                                logger.warning(
+                                    "[MQTT TRACE] ❌ Pi5 gửi telemetry/hardware THẤT BẠI (rc=%s)",
+                                    rc,
+                                )
+                            else:
+                                with self._lock:
+                                    self._hw_sent_ok += 1
+                        except Exception as exc:
+                            with self._lock:
+                                self._hw_sent_fail += 1
+                                self._last_error_stage = "pi5_publish_hardware"
+                                self._last_error = str(exc)
+                            logger.warning("[MQTT TRACE] ❌ Lỗi gửi telemetry/hardware: %s", exc)
 
+            self._maybe_log_trace(now_mono)
             self._stop_event.wait(0.15)

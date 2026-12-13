@@ -159,6 +159,13 @@ async def control_robot_movement(cmd: RobotMoveCommand):
         if is_speed_only:
             sock.sendto(raw_cmd.encode("utf-8"), (target_host, target_port))
             sock.close()
+            if not mqtt_sent:
+                mqtt_bridge.record_fallback(
+                    action=raw_cmd,
+                    transport="udp_9999",
+                    ok=True,
+                    reason=str(mqtt_res.get("reason") or "mqtt_not_ready"),
+                )
             return {
                 "status": "ok",
                 "transport": "udp_fallback",
@@ -168,6 +175,13 @@ async def control_robot_movement(cmd: RobotMoveCommand):
 
         sock.sendto(cmd_str.encode("utf-8"), (target_host, target_port))
         sock.close()
+        if not mqtt_sent:
+            mqtt_bridge.record_fallback(
+                action=cmd_str,
+                transport="udp_9999",
+                ok=True,
+                reason=str(mqtt_res.get("reason") or "mqtt_not_ready"),
+            )
         return {
             "status": "ok",
             "transport": "mqtt_qos1+udp" if mqtt_sent else "udp_fallback",
@@ -186,6 +200,12 @@ async def control_robot_movement(cmd: RobotMoveCommand):
                 "speed": cmd.speed,
                 "target": f"mqtt://{mqtt_bridge.broker_host}:{mqtt_bridge.broker_port}",
             }
+        mqtt_bridge.record_fallback(
+            action=cmd_str,
+            transport="udp_9999",
+            ok=False,
+            reason=f"{mqtt_res.get('reason') or 'mqtt_failed'} | UDP: {e}",
+        )
         raise HTTPException(status_code=500, detail=f"Không thể gửi lệnh di chuyển tới Pi 5: {e}")
 
 
@@ -702,6 +722,27 @@ async def get_robot_hardware_status(
 )
 async def get_robot_mqtt_status():
     return mqtt_bridge.get_status()
+
+
+@router.get(
+    "/robot/telemetry-trace",
+    tags=TAG_OPS,
+    summary="Xem Telemetry Trace Log & chẩn đoán luồng MQTT (Pi 5 <-> Mosquitto <-> Backend)",
+    dependencies=[Depends(require_admin)],
+)
+async def get_robot_telemetry_trace():
+    return mqtt_bridge.get_diagnostics()
+
+
+@router.post(
+    "/robot/telemetry-trace/clear",
+    tags=TAG_OPS,
+    summary="Xóa bộ đệm nhật ký Telemetry Trace MQTT",
+    dependencies=[Depends(require_admin)],
+)
+async def clear_robot_telemetry_trace():
+    mqtt_bridge.clear_trace_events()
+    return {"status": "ok"}
 
 
 @router.get("/robot/power", tags=TAG_OPS, summary="Đọc trạng thái pin ước tính từ Pi 5 (MQTT QoS 0 + HTTP Fallback)")

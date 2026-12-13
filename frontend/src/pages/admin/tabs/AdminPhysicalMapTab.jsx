@@ -85,6 +85,7 @@ import {
   PanelRightOpen,
   Gamepad2,
   Cpu,
+  ScrollText,
   DoorClosed,
   ZoomIn,
   ZoomOut,
@@ -97,6 +98,7 @@ import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapItemsPanel } from './PhysicalMapItemsPanel';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
 import PhysicalMapHardwareStatusPanel from './PhysicalMapHardwareStatusPanel';
+import PhysicalMapTelemetryTracePanel from './PhysicalMapTelemetryTracePanel';
 import { useCurrentWorkflows, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
 import { currentConversationActivity } from '../../../utils/workflowLiveStatus';
@@ -111,7 +113,7 @@ import {
   drawSchematicEndpoint, drawSchematicLabel, drawSchematicRoute, SCHEMATIC_ANNOTATIONS,
 } from './physicalMapSchematicAnnotations';
 
-// 6 icon nhom chuc nang cot loi
+// 7 icon nhom chuc nang cot loi
 const PANEL_ICONS = {
   SYSTEM: Compass,
   APPEARANCE: Layers,
@@ -119,6 +121,7 @@ const PANEL_ICONS = {
   ROUTES: Navigation,
   TELEOP: Gamepad2,
   HARDWARE: Cpu,
+  DIAGNOSTICS: ScrollText,
 };
 
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
@@ -4309,6 +4312,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                   nav2Runtime={nav2Runtime}
                   language={language}
                 />
+              )}
+
+              {sectionKey === 'DIAGNOSTICS' && (
+                <PhysicalMapTelemetryTracePanel language={language} />
               )}
 
             </PhysicalMapPopup>

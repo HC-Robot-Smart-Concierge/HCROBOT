@@ -80,7 +80,6 @@ export default function PhysicalMapHardwareStatusPanel({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [reconnectingLidar, setReconnectingLidar] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
   const [fetchError, setFetchError] = useState(null);
   const [clientRttMs, setClientRttMs] = useState(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
@@ -124,12 +123,11 @@ export default function PhysicalMapHardwareStatusPanel({
   }, [fetchStatus]);
 
   useEffect(() => {
-    if (!autoRefresh) return undefined;
     const id = setInterval(() => {
       fetchStatus();
     }, AUTO_REFRESH_MS);
     return () => clearInterval(id);
-  }, [autoRefresh, fetchStatus]);
+  }, [fetchStatus]);
 
   const handleReconnectLidar = async () => {
     setReconnectingLidar(true);
@@ -156,48 +154,6 @@ export default function PhysicalMapHardwareStatusPanel({
       metrics.push(isPiConnected ? 'WS Live' : 'WS Off');
       return { ...item, metrics };
     });
-
-    // Them card MQTT (Mosquitto) Bridge neu backend tra ve trang thai mqtt
-    const mqttInfo = payload?.mqtt;
-    if (mqttInfo && typeof mqttInfo === 'object') {
-      const brokerUp = Boolean(mqttInfo.broker_connected);
-      const robotUp = mqttInfo.robot_online === true;
-      const lwtOffline = brokerUp && mqttInfo.robot_online === false;
-      const mqttSpeedParts = [];
-      if (typeof mqttInfo.last_ack_rtt_ms === 'number') {
-        mqttSpeedParts.push(`ACK ${Math.round(mqttInfo.last_ack_rtt_ms)} ms`);
-      }
-      if (typeof mqttInfo.sensor_hz === 'number' && mqttInfo.sensor_hz > 0) {
-        mqttSpeedParts.push(`${mqttInfo.sensor_hz} Hz`);
-      }
-      const mqttMetrics = [`${mqttInfo.broker_host || '127.0.0.1'}:${mqttInfo.broker_port || 1883}`];
-      if (robotUp) {
-        mqttMetrics.push('QoS 1 Cmd', 'QoS 0 Sensors', 'LWT Ready');
-      } else if (lwtOffline) {
-        mqttMetrics.push(`LWT: ${mqttInfo.lwt_reason || 'offline'}`);
-      } else {
-        mqttMetrics.push('HTTP/UDP Fallback');
-      }
-      enriched.push({
-        id: 'mqtt',
-        name: 'MQTT Bridge (Mosquitto)',
-        category: 'bridge',
-        connected: brokerUp && robotUp,
-        status: brokerUp && robotUp ? 'online' : brokerUp ? 'degraded' : 'unknown',
-        speed: mqttSpeedParts.length > 0 ? mqttSpeedParts.join(' · ') : (brokerUp ? 'QoS 1 / QoS 0' : null),
-        latency_ms: typeof mqttInfo.last_ack_rtt_ms === 'number' ? mqttInfo.last_ack_rtt_ms : null,
-        endpoint: `${mqttInfo.broker_host || '127.0.0.1'}:${mqttInfo.broker_port || 1883}`,
-        metrics: mqttMetrics,
-        detail:
-          brokerUp && robotUp
-            ? (isEn ? 'Pi 5 online via MQTT (QoS 1 commands, QoS 0 sensors)' : 'Pi 5 đang online qua MQTT (QoS 1 lệnh, QoS 0 cảm biến)')
-            : lwtOffline
-              ? (isEn ? `Pi 5 reported offline by LWT (${mqttInfo.lwt_reason || 'disconnected'})` : `LWT báo Pi 5 mất kết nối (${mqttInfo.lwt_reason || 'disconnected'}) — fallback HTTP/UDP`)
-              : brokerUp
-                ? (isEn ? 'Mosquitto connected, waiting for Pi 5 MQTT client' : 'Đã nối Mosquitto, đang chờ Pi 5 kết nối (fallback HTTP/UDP)')
-                : (isEn ? 'Mosquitto offline — automatically using HTTP/UDP fallback' : 'Mosquitto chưa chạy — đang tự động dùng HTTP/UDP fallback'),
-      });
-    }
 
     // Them card ROS 2 / ROSBridge tu trang thai ket noi thuc te tren trinh duyet
     const navMode = nav2Runtime?.mode || 'OFFLINE';
@@ -263,18 +219,6 @@ export default function PhysicalMapHardwareStatusPanel({
             )}
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setAutoRefresh((v) => !v)}
-              className={`px-1.5 py-0.5 rounded border text-[10px] font-medium cursor-pointer transition-colors ${
-                autoRefresh
-                  ? 'bg-[#9E8055] text-[#FAF6EB] border-[#9E8055]'
-                  : 'bg-white text-[#4E4A42] border-[#D3BF9C] hover:bg-[#FAF6EB]'
-              }`}
-              title={isEn ? 'Auto refresh every 3s' : 'Tự cập nhật mỗi 3 giây'}
-            >
-              {autoRefresh ? 'Auto 3s' : (isEn ? 'Paused' : 'Tạm dừng')}
-            </button>
             <button
               type="button"
               onClick={() => fetchStatus({ manual: true })}

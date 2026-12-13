@@ -1725,11 +1725,16 @@ free_thresh: 0.196
         )
         return result
 
-    def localize_pose(self, xy_radius: float = 0.4, yaw_radius: float = 20.0) -> Dict[str, Any]:
+    def localize_pose(
+        self,
+        xy_radius: float = 0.5,
+        yaw_radius: float = 25.0,
+        allow_global_fallback: bool = True,
+    ) -> Dict[str, Any]:
         """
         Dinh vi lai pose hien tai bang cach khop vong quet LiDAR moi nhat voi
-        ban do tinh (grid search 2 buoc, rong hon _match_scan_to_map vi pose dat
-        tay co the lech vai chuc cm / vai chuc do).
+        ban do tinh (grid search 2 buoc quanh pose hien tai; neu diem khop van
+        thap < 0.35 nhu khi xe bi be sang cho khac thi tu dong tim toan ban do).
         """
         with self._lock:
             grid_snap = (
@@ -1748,6 +1753,7 @@ free_thresh: 0.196
             "y": round(init_y, 3),
             "yaw": round(init_yaw, 1),
             "refined": False,
+            "global_relocalized": False,
             "score_before": None,
             "score_after": None,
         }
@@ -1783,6 +1789,15 @@ free_thresh: 0.196
 
         base["score_before"] = round(init_score, 3)
         base["score_after"] = round(final_score, 3)
+
+        # Nếu tìm quanh vị trí cũ vẫn khớp kém (< 0.35, ví dụ bị bê sang vị trí khác xa > 50 cm)
+        # -> tự động quét tìm lại trên toàn bản đồ!
+        if allow_global_fallback and final_score < 0.35:
+            global_res = self.relocalize_global(min_accept_score=0.45)
+            if global_res.get("refined"):
+                global_res["score_before"] = round(init_score, 3)
+                return global_res
+
         # Chi chap nhan khi diem khop tang ro ret, tranh nhay sang vi tri sai.
         if final_score > init_score * 1.05 and final_score > 0.0:
             with self._lock:
@@ -1799,6 +1814,122 @@ free_thresh: 0.196
         else:
             base["message"] = "Pose đặt tay đã khớp tốt nhất với bản đồ, không cần chỉnh."
         return base
+
+    def relocalize_global(self, min_accept_score: float = 0.45) -> Dict[str, Any]:
+        """Tự tìm lại vị trí robot trên toàn bản đồ tĩnh (dùng khi xe bị bê sang vị trí khác)."""
+        with self._lock:
+            grid_snap = (
+                self.static_grid_data
+                if self.is_map_locked and self.static_grid_data
+                else self.grid_data
+            )
+            raw_batch = [
+                {"angle": p["angle"], "distance": p["distance"]}
+                for p in self._latest_scans
+            ]
+            w, h, res = self.grid_width, self.grid_height, self.resolution
+            ox, oy = self.origin_x, self.origin_y
+            init_x, init_y, init_yaw = self.robot_x, self.robot_y, self.robot_yaw
+
+        result: Dict[str, Any] = {
+            "x": round(init_x, 3),
+            "y": round(init_y, 3),
+            "yaw": round(init_yaw, 1),
+            "refined": False,
+            "global_relocalized": False,
+            "score_before": None,
+            "score_after": None,
+        }
+        if len(raw_batch) < 60 or not any(v == 100 for v in grid_snap):
+            result["message"] = "Chưa có vòng quét LiDAR hoặc bản đồ rỗng để tìm vị trí toàn bản đồ."
+            return result
+
+        # Bước thô: lấy mẫu ô trống (grid == 0) cách nhau ~0.25m & 24 góc (15°/bước) với 72 tia LiDAR
+        coarse_step = max(1, int(round(0.25 / max(res, 1e-4))))
+        coarse_stride = max(1, len(raw_batch) // 72)
+        coarse_rays = raw_batch[::coarse_stride]
+        fine_stride = max(1, len(raw_batch) // 180)
+        fine_rays = raw_batch[::fine_stride]
+
+        candidates: List[tuple[float, float, float, float]] = []
+        for gy in range(coarse_step, h - coarse_step, coarse_step):
+            row_off = gy * w
+            for gx in range(coarse_step, w - coarse_step, coarse_step):
+                if grid_snap[row_off + gx] != 0:
+                    continue
+                px = ox + (gx + 0.5) * res
+                py = oy + (gy + 0.5) * res
+                best_yaw = 0.0
+                best_s = -1.0
+                for deg in range(0, 360, 15):
+                    s = self._compute_scan_match_score(coarse_rays, px, py, float(deg), grid_snap)
+                    if s > best_s:
+                        best_s = s
+                        best_yaw = float(deg)
+                if best_s > 0.25:
+                    candidates.append((best_s, px, py, best_yaw))
+
+        if not candidates:
+            result["message"] = "Không tìm thấy vị trí khớp trên toàn bản đồ."
+            return result
+
+        # Lấy top-3 vị trí tốt nhất rồi tinh chỉnh 2 bước với 180 tia
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        top_k = candidates[:3]
+
+        best_pose = (init_x, init_y, init_yaw)
+        best_score = self._compute_scan_match_score(fine_rays, init_x, init_y, init_yaw % 360.0, grid_snap)
+        result["score_before"] = round(best_score, 3)
+
+        def _refine(cx: float, cy: float, cyaw: float, xy_step: float, xy_r: float, yaw_step: float, yaw_r: float):
+            n_xy = int(round(xy_r / xy_step))
+            n_yaw = int(round(yaw_r / yaw_step))
+            bp = (cx, cy, cyaw)
+            bs = self._compute_scan_match_score(fine_rays, cx, cy, cyaw % 360.0, grid_snap)
+            for i in range(-n_xy, n_xy + 1):
+                for j in range(-n_xy, n_xy + 1):
+                    for k in range(-n_yaw, n_yaw + 1):
+                        px = cx + i * xy_step
+                        py = cy + j * xy_step
+                        pyaw = (cyaw + k * yaw_step) % 360.0
+                        s = self._compute_scan_match_score(fine_rays, px, py, pyaw, grid_snap)
+                        if s > bs:
+                            bp, bs = (px, py, pyaw), s
+            return bp, bs
+
+        for _, cx, cy, cyaw in top_k:
+            (mx, my, myaw), _ = _refine(cx, cy, cyaw, 0.06, 0.18, 3.0, 12.0)
+            (fx, fy, fyaw), fs = _refine(mx, my, myaw, 0.02, 0.04, 1.0, 3.0)
+            if fs > best_score:
+                best_pose, best_score = (fx, fy, fyaw), fs
+
+        result["score_after"] = round(best_score, 3)
+        if best_score >= min_accept_score:
+            fx, fy, fyaw = best_pose
+            with self._lock:
+                self.robot_x = fx
+                self.robot_y = fy
+                self.robot_yaw = fyaw % 360.0
+            logger.info(
+                "🧭 Tự định vị toàn bản đồ thành công: X=%.2fm Y=%.2fm Yaw=%.1f° (score=%.3f)",
+                fx,
+                fy,
+                fyaw % 360.0,
+                best_score,
+            )
+            result.update({
+                "x": round(fx, 3),
+                "y": round(fy, 3),
+                "yaw": round(fyaw % 360.0, 1),
+                "refined": True,
+                "global_relocalized": True,
+                "message": f"Đã tự tìm lại vị trí trên toàn bản đồ (độ khớp {best_score:.0%}).",
+            })
+        else:
+            result["message"] = (
+                f"Chưa đủ độ tin cậy để tự xác nhận vị trí mới (độ khớp {best_score:.0%} < {min_accept_score:.0%})."
+            )
+        return result
 
     def _navigation_loop(self):
         """
@@ -3205,8 +3336,15 @@ async def set_initial_pose(req: SetPoseRequest):
 
 @app.post("/api/v1/map/localize")
 async def localize_current_pose():
-    """Khớp vòng quét LiDAR hiện tại với bản đồ quanh pose hiện tại để sửa trôi odometry."""
+    """Khớp vòng quét LiDAR hiện tại với bản đồ quanh pose hiện tại (tự mở rộng toàn bản đồ nếu lệch nặng)."""
     result = await asyncio.to_thread(slam_core.localize_pose)
+    return {"status": "SUCCESS", **result}
+
+
+@app.post("/api/v1/map/relocalize")
+async def relocalize_global_pose():
+    """Tự tìm lại vị trí robot trên toàn bản đồ (dùng khi xe bị bê đi chỗ khác)."""
+    result = await asyncio.to_thread(slam_core.relocalize_global)
     return {"status": "SUCCESS", **result}
 
 

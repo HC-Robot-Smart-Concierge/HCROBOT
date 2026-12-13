@@ -26,7 +26,7 @@ Grid = Tuple[int, int, float, float, float]  # (rong, cao, do phan giai, goc x, 
 
 
 def near_wall_mask(data: Sequence[int], width: int, height: int, resolution: float,
-                   tol_m: float = 0.12) -> bytearray:
+                   tol_m: float = 0.15) -> bytearray:
     """1 = o cach o tuong gan nhat <= tol_m (khoang cach Euclid giua tam o)."""
     mask = bytearray(width * height)
     r = math.ceil(tol_m / resolution)
@@ -91,9 +91,9 @@ def scan_match(ranges: Sequence[float], angle_min: float, angle_increment: float
 class LocalizationStateMachine:
     """Quyet dinh xe da dinh vi chua. Chi LOCALIZED moi duoc tu hanh (goal khac bi huy)."""
 
-    def __init__(self, good_score: float = 0.6, lost_score: float = 0.35, confirm_sec: float = 2.0,
-                 lost_sec: float = 3.0, localize_timeout_sec: float = 20.0,
-                 max_sigma_xy: float = 0.35, max_sigma_yaw: float = 0.35, min_sector_score: float = 0.3):
+    def __init__(self, good_score: float = 0.55, lost_score: float = 0.30, confirm_sec: float = 2.0,
+                 lost_sec: float = 3.5, localize_timeout_sec: float = 25.0,
+                 max_sigma_xy: float = 0.35, max_sigma_yaw: float = 0.35, min_sector_score: float = 0.25):
         self.good_score = good_score
         self.lost_score = lost_score
         self.min_sector_score = min_sector_score
@@ -118,6 +118,17 @@ class LocalizationStateMachine:
         self.state = LOCALIZING
         self.source = source
         self.reason = "Đang so LiDAR với bản đồ tại vị trí vừa đặt..."
+        self._input_reason = False
+        self._started = now
+        self._good_since = None
+        self._bad_since = None
+
+    def on_global_relocalize(self, now: float, source: str = "auto_relocalize") -> None:
+        """AMCL dang rai hat toan ban do de tu tim lai vi tri sau khi xe bi doi cho."""
+        self.state = LOCALIZING
+        self.source = source
+        self.reason = "Mất khớp vị trí — đang tự rải hạt AMCL tìm lại vị trí trên toàn bản đồ..."
+        self._input_reason = False
         self._started = now
         self._good_since = None
         self._bad_since = None

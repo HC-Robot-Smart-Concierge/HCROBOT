@@ -38,6 +38,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profi
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Empty, String
+from std_srvs.srv import Empty as EmptyService
 from tf2_ros import Buffer, TransformListener
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -63,16 +64,19 @@ class LocalizationManager(Node):
         self.persist_pose = bool(p("persist_pose", True).value)
         default_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "maps", "last_pose"))
         self.pose_path = os.path.join(str(p("pose_dir", default_dir).value), f"{self.map_name or 'map'}.json")
-        self.tolerance_m = float(p("match_tolerance_m", 0.12).value)
+        self.tolerance_m = float(p("match_tolerance_m", 0.15).value)
         self.input_timeout = float(p("input_timeout_sec", 1.5).value)
         self.save_period = float(p("save_period_sec", 2.0).value)
+        self.auto_relocalize = bool(p("auto_relocalize", True).value)
+        self.relocalize_cooldown_sec = float(p("relocalize_cooldown_sec", 12.0).value)
+        self.relocalize_nomotion_bursts = int(p("relocalize_nomotion_bursts", 12).value)
         self.sm = LocalizationStateMachine(
-            good_score=float(p("good_score", 0.6).value),
-            lost_score=float(p("lost_score", 0.35).value),
-            min_sector_score=float(p("min_sector_score", 0.3).value),
+            good_score=float(p("good_score", 0.55).value),
+            lost_score=float(p("lost_score", 0.30).value),
+            min_sector_score=float(p("min_sector_score", 0.25).value),
             confirm_sec=float(p("confirm_sec", 2.0).value),
-            lost_sec=float(p("lost_sec", 3.0).value),
-            localize_timeout_sec=float(p("localize_timeout_sec", 20.0).value),
+            lost_sec=float(p("lost_sec", 3.5).value),
+            localize_timeout_sec=float(p("localize_timeout_sec", 25.0).value),
             max_sigma_xy=float(p("max_sigma_xy", 0.35).value),
             max_sigma_yaw=float(p("max_sigma_yaw", 0.35).value),
         )
@@ -92,6 +96,10 @@ class LocalizationManager(Node):
         self.last_cancel = 0.0
         self.last_save = 0.0
         self.last_publish = 0.0
+        self.last_relocalize_at = -1e9
+        self.relocalize_nomotion_left = 0
+        self.relocalize_last_scan_at = 0.0
+        self.auto_relocalize_attempted_on_boot = False
 
         self.create_subscription(OccupancyGrid, "/map", self._on_map, LATCHED)
         self.create_subscription(LaserScan, "/scan", self._on_scan, qos_profile_sensor_data)
@@ -113,6 +121,9 @@ class LocalizationManager(Node):
         # Khoi phuc pose cu chi khi AMCL da active: gui som AMCL bo qua => khong co frame map,
         # global costmap cho TF qua lau va lifecycle manager huy ca Nav2.
         self.amcl_state_client = self.create_client(GetState, "/amcl/get_state")
+        self.global_loc_client = self.create_client(EmptyService, "/reinitialize_global_localization")
+        self.nomotion_client = self.create_client(EmptyService, "/request_nomotion_update")
+        self.create_service(EmptyService, "/localization/relocalize", self._on_manual_relocalize)
         self.amcl_active = False
         self.amcl_state_future = None
         self.tf_buffer = Buffer()
@@ -145,6 +156,7 @@ class LocalizationManager(Node):
         self.pending_source = None
         self.restore_tried = True  # nguoi dung da dat tay => khong khoi phuc pose cu nua
         self.amcl = None  # sigma cu khong con dung cho vi tri moi
+        self.relocalize_nomotion_left = 0
         self.sm.on_initial_pose(time.monotonic(), source)
         p = msg.pose.pose
         self.get_logger().info(
@@ -152,6 +164,50 @@ class LocalizationManager(Node):
             f"{math.degrees(_yaw(p.orientation)):.0f}°) - đang xác minh bằng LiDAR"
         )
         self._publish_state()
+
+    def _on_manual_relocalize(self, _request, response):
+        self._trigger_global_relocalize(time.monotonic(), trigger="manual_relocalize", force=True)
+        return response
+
+    def _trigger_global_relocalize(self, now: float, trigger: str = "auto_relocalize", force: bool = False) -> bool:
+        """Gọi /reinitialize_global_localization của AMCL + chuỗi nomotion_update để tự tìm lại vị trí."""
+        if not force and not self.auto_relocalize:
+            return False
+        if not force and (now - self.last_relocalize_at) < self.relocalize_cooldown_sec:
+            return False
+        if not self._amcl_is_active():
+            return False
+        if not self.global_loc_client.service_is_ready():
+            self.get_logger().warn("⚠️ Service /reinitialize_global_localization chưa sẵn sàng để tự định vị lại.")
+            return False
+
+        self.last_relocalize_at = now
+        self.amcl = None
+        self.relocalize_nomotion_left = max(1, self.relocalize_nomotion_bursts)
+        self.relocalize_last_scan_at = 0.0
+        self.global_loc_client.call_async(EmptyService.Request())
+        self.sm.on_global_relocalize(now, source=trigger)
+        self.get_logger().info(
+            f"🧭 Tự định vị lại toàn bản đồ ({trigger}): đã gọi /reinitialize_global_localization + "
+            f"{self.relocalize_nomotion_left} nhịp nomotion_update"
+        )
+        self._publish_state()
+        return True
+
+    def _step_relocalize_nomotion(self) -> None:
+        """Gửi /request_nomotion_update khi có scan mới để hạt AMCL hội tụ kể cả lúc xe đứng yên."""
+        if self.relocalize_nomotion_left <= 0:
+            return
+        if self.sm.state not in (LOST, "LOCALIZING"):
+            self.relocalize_nomotion_left = 0
+            return
+        if self.scan_at is None or self.scan_at <= self.relocalize_last_scan_at:
+            return
+        if not self.nomotion_client.service_is_ready():
+            return
+        self.relocalize_last_scan_at = self.scan_at
+        self.relocalize_nomotion_left -= 1
+        self.nomotion_client.call_async(EmptyService.Request())
 
     def _on_goal_status(self, msg, action='pose'):
         self.active_goals_by_action[action] = sum(1 for s in msg.status_list if s.status in ACTIVE_GOAL)
@@ -246,6 +302,7 @@ class LocalizationManager(Node):
         inputs_ok, missing = self._inputs(now)
         if inputs_ok and self.sm.state == UNLOCALIZED and not self.restore_tried and self._amcl_is_active():
             self._try_restore()
+        self._step_relocalize_nomotion()
         self.match = self._compute_match() if inputs_ok else None
         if inputs_ok and self.match is None and self.match_failure_reason:
             inputs_ok, missing = False, self.match_failure_reason
@@ -253,8 +310,16 @@ class LocalizationManager(Node):
         before, source = self.sm.state, self.sm.source
         if self.sm.update(now, inputs_ok, missing, self.match, sigma_xy, sigma_yaw):
             if self.sm.state == UNLOCALIZED and source == "restore":
+                if self.auto_relocalize and inputs_ok and not self.auto_relocalize_attempted_on_boot:
+                    self.auto_relocalize_attempted_on_boot = True
+                    if self._trigger_global_relocalize(now, trigger="auto_relocalize_boot"):
+                        self._gate_goals()
+                        return
                 self.sm.reason = ("Vị trí lưu lần trước không khớp LiDAR (xe đã bị dời?). "
                                   "Đặt vị trí ban đầu trên Web.")
+            elif self.sm.state == UNLOCALIZED and str(source).startswith("auto_relocalize"):
+                self.sm.reason = ("Chưa tự hội tụ được vị trí sau khi rải hạt AMCL. "
+                                  "Thử nhích nhẹ/xoay nhẹ xe hoặc đặt lại vị trí trên Web.")
             # rclpy cam doi muc log o cung 1 cho goi => 2 lenh rieng (tung lam node chet).
             text = f"🔁 {before} → {self.sm.state}: {self.sm.reason}"
             if self.sm.state in (UNLOCALIZED, LOST):
@@ -263,6 +328,10 @@ class LocalizationManager(Node):
                 self.get_logger().info(text)
             if self.sm.state == LOST:
                 self._cancel_goals("mất định vị")
+                # Nếu cảm biến LiDAR/odom vẫn tốt mà đột ngột mất khớp tường (bị bê đi chỗ khác)
+                # -> tự động rải hạt AMCL tìm lại vị trí trên toàn bản đồ.
+                if inputs_ok and self.auto_relocalize:
+                    self._trigger_global_relocalize(now, trigger="auto_relocalize_lost")
             self._publish_state()
         self._gate_goals()
         if now - self.last_publish >= 1.0:
@@ -312,6 +381,8 @@ class LocalizationManager(Node):
             "sigma_yaw": round(sigma_yaw, 3) if sigma_yaw is not None else None,
             "good_score": self.sm.good_score,
             "match_failure_reason": self.match_failure_reason,
+            "auto_relocalize": self.auto_relocalize,
+            "relocalizing": bool(self.sm.state == "LOCALIZING" and str(self.sm.source).startswith(("auto_relocalize", "manual_relocalize"))),
         }
         self.state_pub.publish(String(data=json.dumps(state, ensure_ascii=False)))
 

@@ -15,7 +15,7 @@ amcl:
     lambda_short: 0.1
     laser_likelihood_max_dist: 2.0
     laser_max_range: 12.0
-    laser_min_range: 0.12
+    laser_min_range: 0.18
     laser_model_type: likelihood_field
     max_beams: 60
     max_particles: 2000
@@ -240,7 +240,7 @@ local_costmap:
           # -> "vat can ma" con mai khi xe dung yen. Than xe da duoc loc boi obstacle_min_range.
           raytrace_min_range: 0.0
           obstacle_max_range: 3.0
-          obstacle_min_range: 0.12
+          obstacle_min_range: 0.18
           inf_is_valid: true
         plugin: nav2_costmap_2d::ObstacleLayer
 global_costmap:
@@ -294,7 +294,7 @@ global_costmap:
           # -> "vat can ma" con mai khi xe dung yen. Than xe da duoc loc boi obstacle_min_range.
           raytrace_min_range: 0.0
           obstacle_max_range: 3.0
-          obstacle_min_range: 0.12
+          obstacle_min_range: 0.18
           inf_is_valid: true
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer

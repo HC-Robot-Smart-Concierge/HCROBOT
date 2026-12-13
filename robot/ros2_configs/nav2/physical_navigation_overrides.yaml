@@ -4,8 +4,30 @@ amcl:
     # true: AMCL tam dat xe o initial_pose (0,0,0) de co frame map ngay. false thi global
     # costmap cho TF map qua lau va lifecycle manager HUY Nav2 (~12 s) truoc khi kip dat vi tri
     # tren Web (test 08/11). (0,0,0) khong chac la Dock nhung KHONG nguy hiem: localization_manager
-    # chan moi goal toi khi co /initialpose (Web/khoi phuc pose cu) VA LiDAR khop map.
+    # chan moi goal toi khi co /initialpose (Web/khoi phuc pose cu/tu dinh vi lai) VA LiDAR khop map.
     set_initial_pose: true
+    # Nhiễu động học hiệu chỉnh cho xe 4 bánh skid-steer (trượt ngang khi quay lớn hơn đi thẳng).
+    alpha1: 0.35
+    alpha2: 0.25
+    alpha3: 0.20
+    alpha4: 0.20
+    alpha5: 0.10
+    # Đủ hạt để tự hội tụ lại khi bị dời vị trí (global relocalization).
+    min_particles: 800
+    max_particles: 3000
+    # Bật Augmented AMCL: tự tiêm hạt ngẫu nhiên khi xác suất khớp LiDAR tụt đột ngột (xe bị bê đi).
+    recovery_alpha_slow: 0.001
+    recovery_alpha_fast: 0.1
+    # Bỏ qua các tia LiDAR trúng người/đồ vật mới khác bản đồ tĩnh để không kéo lệch định vị.
+    do_beamskip: true
+    beam_skip_distance: 0.35
+    beam_skip_threshold: 0.3
+    beam_skip_error_threshold: 0.9
+    # Đồng bộ với thân xe 33x17cm (bán kính góc ~18.6cm) và slam_toolbox_params.yaml.
+    laser_min_range: 0.18
+    laser_max_range: 12.0
+    # Đồng bộ transform_tolerance với controller/costmap khi xe xoay cắt xung bỏ scan ~4-5s.
+    transform_tolerance: 6.0
     # Correct small motions before a 10 cm / 6 degree error reaches costmaps.
     update_min_d: 0.025
     update_min_a: 0.04
@@ -41,10 +63,13 @@ controller_server:
 local_costmap:
   local_costmap:
     ros__parameters:
+      # Đồng bộ 0.05 m/ô với slam_toolbox_params.yaml (RPLiDAR A1M8 ~190 tia/vòng), giảm 4x tải CPU.
+      resolution: 0.05
       footprint_padding: 0.04
 global_costmap:
   global_costmap:
     ros__parameters:
+      resolution: 0.05
       footprint_padding: 0.04
 planner_server:
   ros__parameters:

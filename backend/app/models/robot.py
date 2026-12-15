@@ -28,6 +28,7 @@ class Robot(Base):
     current_location: Mapped[str] = mapped_column(String(100), default="Main Lobby")
     is_online: Mapped[bool] = mapped_column(Boolean, default=True)
     ip_address: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    mac_address: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     last_heartbeat: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 

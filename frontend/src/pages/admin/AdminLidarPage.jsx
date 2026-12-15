@@ -1720,9 +1720,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         currentUser={currentUser}
         active={activeView === 'camera'}
         telemetry={telemetry}
+        safetyInfo={safetyInfo}
+        piPower={piPower}
+        piPowerBadge={piPowerBadge}
+        piBattery={piBattery}
         emergencyStopVersion={emergencyStopVersion}
-        renderWorkspace={({ cameraView, cameraControls, cameraExtras, activeMotion }) => (
-          <main className="robot-workspace">
+        renderWorkspace={({ cameraView, cameraExtras }) => {
+          const hideSidebar = activeView === 'camera';
+          return (
+          <main className={`robot-workspace${hideSidebar ? ' is-sidebar-hidden' : ''}`}>
             <div className="robot-workspace-main">
               <section id="robot-slam-panel" role="tabpanel" aria-labelledby="robot-slam-tab" hidden={activeView !== 'slam'} className="robot-slam-view">
                 {mapMode === 'MAPPING' && lidarLive && !odometryMotionSeen && (
@@ -1796,6 +1802,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               </section>
             </div>
 
+            {!hideSidebar && (
             <aside className="robot-workspace-sidebar">
               {/* Card 1: Telemetry & Odometry */}
               <div className="robot-telemetry border rounded-xl p-3 flex flex-col gap-2" style={{ background: '#FFFFFF', borderColor: '#D3BF9C' }}>
@@ -1988,27 +1995,20 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 </div>
               </div>
 
-              {/* Card 2: Unified Manual Control */}
+              {/* Card 2: Unified Manual Control (SLAM tab only; Camera tab uses in-video HUD) */}
+              {activeView !== 'camera' && (
               <section className="robot-manual-card robot-card">
                 <div className="robot-card-heading">
                   <h2>{rc('Manual control')}</h2>
                   <span>
                     <i
                       className={`robot-status-dot ${
-                        activeView === 'camera'
-                          ? activeMotion !== 'stop'
-                            ? 'is-online'
-                            : ''
-                          : Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
+                        Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
                           ? 'is-online'
                           : ''
                       }`}
                     />
-                    {activeView === 'camera'
-                      ? activeMotion === 'stop'
-                        ? rc('Stopped')
-                        : rc('Moving')
-                      : Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
+                    {Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
                       ? rc('Moving')
                       : rc('Stopped')}
                   </span>
@@ -2018,20 +2018,16 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     NAV GOAL · X: {activeNavGoal.x.toFixed(2)}m · Y: {activeNavGoal.y.toFixed(2)}m
                   </div>
                 )}
-                {activeView === 'camera' ? (
-                  cameraControls
-                ) : (
-                  <RobotManualControls
-                    speed={slamSpeed}
-                    speedDraft={slamSpeedDraft}
-                    onSpeedDraftChange={setSlamSpeedDraft}
-                    onSpeedChange={handleSlamSpeedChange}
-                    activeMotion={slamActiveMotion}
-                    onMove={(key) => startTeleop({ w: 'forward', s: 'backward', a: 'left', d: 'right' }[key])}
-                    onStop={stopTeleop}
-                    stopOnLeave
-                  />
-                )}
+                <RobotManualControls
+                  speed={slamSpeed}
+                  speedDraft={slamSpeedDraft}
+                  onSpeedDraftChange={setSlamSpeedDraft}
+                  onSpeedChange={handleSlamSpeedChange}
+                  activeMotion={slamActiveMotion}
+                  onMove={(key) => startTeleop({ w: 'forward', s: 'backward', a: 'left', d: 'right' }[key])}
+                  onStop={stopTeleop}
+                  stopOnLeave
+                />
                 <button
                   type="button"
                   onClick={handleEmergencyStop}
@@ -2046,6 +2042,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <span>{rc('EMERGENCY STOP')}</span>
                 </button>
               </section>
+              )}
 
               {/* Card 3: 4-Wheel Encoder Telemetry (ESP32 JGA25-370) */}
               <details className="robot-encoders robot-card">
@@ -2073,8 +2070,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 </div>
               </details>
             </aside>
+            )}
           </main>
-        )}
+          );
+        }}
       />
 
       {/* MODAL: Lưu Bản Đồ SLAM LiDAR */}

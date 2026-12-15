@@ -1055,6 +1055,35 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               });
             };
 
+            export const verifyRobotConnection = async ({
+              robotId = 'RC-001',
+              ipAddress = null,
+              macAddress = null,
+              syncToProfile = true,
+            } = {}) => {
+              return await requestRobotJson(`${BASE_URL}/robot/verify-connection`, {
+                method: 'POST',
+                body: JSON.stringify({
+                  robot_id: robotId,
+                  ip_address: ipAddress || null,
+                  mac_address: macAddress || null,
+                  sync_to_profile: Boolean(syncToProfile),
+                }),
+              });
+            };
+
+            export const buildRobotSshWsUrl = ({ robotId = 'RC-001', host = '' } = {}) => {
+              const token = localStorage.getItem('aurora_jwt_token') || '';
+              const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+              const params = new URLSearchParams({ token, robot_id: robotId });
+              if (host && host.trim()) params.set('host', host.trim());
+              return `${protocol}//${window.location.host}${BASE_URL}/robot/ssh/ws?${params.toString()}`;
+            };
+
+            export const fetchRobotSshStatus = async (robotId = 'RC-001') => {
+              return await requestRobotJson(`${BASE_URL}/robot/ssh/status?robot_id=${encodeURIComponent(robotId)}`);
+            };
+
             export const fetchRobotJobs = async (params = {}) => {
               const query = new URLSearchParams();
               query.append('robot_id', params.robotId || 'RC-001');

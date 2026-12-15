@@ -3517,12 +3517,21 @@ async def workflow_status():
     }
 
 
+try:
+    from scripts.ros2_ws_frame import build_ros2_sensor_frame
+except ImportError:
+    from ros2_ws_frame import build_ros2_sensor_frame
+
+
 @app.websocket("/api/v1/map/ws")
 async def map_ws_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("🔌 Web Admin LiDAR Canvas đã kết nối WebSocket")
     ros2_consumer = websocket.query_params.get("consumer", "").lower() == "ros2"
     ws_cycle = 0
+    last_ros2_scan_id = None
+    last_ros2_enc_seq = None
+    last_ros2_send_at = 0.0
 
     if not slam_core.is_running:
         if slam_core.connect():
@@ -3555,34 +3564,36 @@ async def map_ws_endpoint(websocket: WebSocket):
             if imu_available and snap is not None:
                 yaw_rate_dps = float(snap.yaw_rate_dps)
 
-            # ROS 2 chỉ cần scan + encoder/IMU. Không copy/serialize occupancy
-            # grid 800x800 cho kết nối này vì payload lớn gây dồn gói 1-2 giây,
-            # khiến TF nhảy cục và cùng một vòng scan bị publish lặp nhiều lần.
+            # ROS 2 chỉ cần scan mới + encoder/IMU; không gửi lặp lại cùng một vòng scan
+            # ở 25 Hz để giảm ~75% băng thông Wi-Fi yếu (FPTU_Students) và tránh dồn gói TCP.
             if ros2_consumer:
-                payload = {
-                    "type": "ros2_sensor_frame",
-                    "scan_id": slam_core.last_scan_time,
-                    "scan_points": scans,
-                    "encoder_sequence": getattr(snap, "sequence", None) if snap else None,
-                    "encoder_received_at": getattr(snap, "received_at", None) if snap else None,
-                    "encoders": encoders_payload,
-                    "yaw_rate_dps": yaw_rate_dps,
-                    # Cho ROS bridge phân biệt "gyro đo 0" với "không có IMU".
-                    "imu_available": imu_available,
-                    # Tuổi dữ liệu đo bằng đồng hồ Pi ngay lúc gửi, để bridge
-                    # đặt timestamp scan đúng so với odom mà không cần đồng bộ
-                    # giờ Pi/laptop. last_scan_time là time.time() lúc xong vòng.
-                    "scan_age_sec": (
+                now_mono = time.monotonic()
+                enc_seq = getattr(snap, "sequence", None) if snap else None
+                enc_rx = getattr(snap, "received_at", None) if snap else None
+                frame_text, last_ros2_scan_id, last_ros2_enc_seq = build_ros2_sensor_frame(
+                    scan_id=slam_core.last_scan_time,
+                    scan_points=scans,
+                    encoder_sequence=enc_seq,
+                    encoder_received_at=enc_rx,
+                    encoders=encoders_payload,
+                    yaw_rate_dps=yaw_rate_dps,
+                    imu_available=imu_available,
+                    scan_age_sec=(
                         max(0.0, time.time() - slam_core.last_scan_time)
                         if slam_core.last_scan_time else None
                     ),
-                    "encoder_age_sec": (
-                        max(0.0, time.monotonic() - snap.received_at)
-                        if snap is not None and getattr(snap, "received_at", None) is not None
+                    encoder_age_sec=(
+                        max(0.0, now_mono - enc_rx)
+                        if enc_rx is not None
                         else None
                     ),
-                }
-                await websocket.send_text(json.dumps(payload))
+                    last_sent_scan_id=last_ros2_scan_id,
+                    last_sent_encoder_seq=last_ros2_enc_seq,
+                    elapsed_since_last_send_sec=now_mono - last_ros2_send_at,
+                )
+                if frame_text is not None:
+                    await websocket.send_text(frame_text)
+                    last_ros2_send_at = now_mono
                 await asyncio.sleep(0.04)
                 continue
 

@@ -73,6 +73,14 @@ class Settings(BaseSettings):
     # Pi camera source used by the kiosk snapshot endpoint.
     PI5_CAMERA_STREAM_URL: str = "http://100.93.152.7:8554/stream"
 
+    # Raspberry Pi 5 SSH & hardware verification (read credentials from .env or key file)
+    PI5_SSH_HOST: str = "100.93.152.7"
+    PI5_SSH_PORT: int = Field(default=22, ge=1, le=65535)
+    PI5_SSH_USER: str = "phuc"
+    PI5_SSH_KEY_PATH: Optional[str] = None
+    PI5_SSH_PASSWORD: Optional[str] = None
+    ENABLE_WEB_SSH: bool = True
+
     # MQTT (Mosquitto) Bridge: Backend <-> Raspberry Pi 5 (QoS 1 commands, QoS 0 sensors, LWT offline)
     # Tự động fallback về HTTP/UDP cũ nếu broker chưa chạy.
     MQTT_ENABLED: bool = True

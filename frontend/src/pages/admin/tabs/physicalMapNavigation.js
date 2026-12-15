@@ -24,19 +24,40 @@ export const LOCALIZATION_STALE_MS = 5000;
 
 export function localizationFromManager(msg, receivedAt, now = Date.now()) {
   if (!msg || !receivedAt || now - receivedAt > LOCALIZATION_STALE_MS) {
-    return { fresh: false, localized: false, label: '', reason: '', tone: 'neutral' };
+    return {
+      fresh: false,
+      localized: false,
+      relocalizing: false,
+      relocalizePhase: '',
+      candidates: [],
+      label: '',
+      reason: '',
+      tone: 'neutral',
+    };
   }
   const match = Number.isFinite(msg.score) ? ` · khớp bản đồ ${Math.round(msg.score * 100)}%` : '';
   const reason = friendlyLocalizationReason(msg.reason);
+  const relocalizing = Boolean(msg.relocalizing);
+  const relocalizePhase = typeof msg.relocalize_phase === 'string' ? msg.relocalize_phase : '';
+  const candidates = Array.isArray(msg.candidates) ? msg.candidates : [];
+  const meta = { relocalizing, relocalizePhase, candidates };
   switch (msg.state) {
     case 'LOCALIZED':
-      return { fresh: true, localized: true, label: `Đã định vị${match}`, reason, tone: 'good' };
-    case 'LOCALIZING':
-      return { fresh: true, localized: false, label: `Đang xác minh vị trí${match}`, reason, tone: 'busy' };
+      return { fresh: true, localized: true, ...meta, label: `Đã định vị${match}`, reason, tone: 'good' };
+    case 'LOCALIZING': {
+      const busyLabel = relocalizePhase === 'PROBE_TURN' || relocalizePhase === 'PROBE_ADVANCE'
+        ? 'Đang tự xoay/nhích phá đối xứng'
+        : relocalizePhase === 'SPIN_AMCL'
+          ? 'Đang tự xoay tìm vị trí'
+          : relocalizing
+            ? `Đang quét tìm vị trí${match}`
+            : `Đang xác minh vị trí${match}`;
+      return { fresh: true, localized: false, ...meta, label: busyLabel, reason, tone: 'busy' };
+    }
     case 'LOCALIZATION_LOST':
-      return { fresh: true, localized: false, label: 'Mất định vị', reason, tone: 'bad' };
+      return { fresh: true, localized: false, ...meta, label: 'Mất định vị', reason, tone: 'bad' };
     default:
-      return { fresh: true, localized: false, label: 'Chưa định vị', reason, tone: 'bad' };
+      return { fresh: true, localized: false, ...meta, label: 'Chưa định vị', reason, tone: 'bad' };
   }
 }
 

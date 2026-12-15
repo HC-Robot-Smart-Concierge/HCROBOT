@@ -353,7 +353,7 @@ class PiMQTTBridge:
         if speed_val is not None:
             try:
                 spd = max(20, min(100, int(speed_val)))
-                if hasattr(self.safety, "set_speed"):
+                if hasattr(self.safety, "set_speed") and spd != getattr(self.safety, "speed", None):
                     self.safety.set_speed(spd)
             except (TypeError, ValueError):
                 pass

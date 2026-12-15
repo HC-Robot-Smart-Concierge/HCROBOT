@@ -17,6 +17,7 @@ import {
 import { fetchChatSessions, fetchSessionMessages } from '../../../services/aiApi';
 import { getAuthHeaders } from '../../../services/authApi';
 import { AdminLogsAuditAndChatViews, AdminChatTranscriptModal } from './AdminLogsAuditAndChatViews';
+import AdminRuntimeErrorsView from './AdminRuntimeErrorsView';
 import {
   FilterBar,
   FilterClearButton,
@@ -89,7 +90,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
   useEffect(() => {
     if (
       subTabProp &&
-      ['operational', 'audit', 'conversations'].includes(subTabProp) &&
+      ['operational', 'audit', 'conversations', 'errors'].includes(subTabProp) &&
       subTabProp !== activeView
     ) {
       setActiveView(subTabProp);
@@ -820,6 +821,11 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
             />
           </div>
         </>
+      ) : activeView === 'errors' ? (
+        <AdminRuntimeErrorsView
+          language={language}
+          formatTimestamp={formatTimestamp}
+        />
       ) : (
         <AdminLogsAuditAndChatViews
           activeView={activeView}

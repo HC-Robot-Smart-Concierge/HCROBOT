@@ -827,13 +827,13 @@ async def handle_offer(request):
         params = await request.json()
         offer = RTCSessionDescription(sdp=params["sdp"], type=params["type"])
 
-        pc = RTCPeerConnection(
-            configuration=RTCConfiguration(
-                iceServers=[
-                    RTCIceServer(urls=["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"])
-                ]
-            )
+        stun_env = os.environ.get("HCROBOT_WEBRTC_STUN_URLS", "").strip()
+        ice_servers = (
+            [RTCIceServer(urls=[u.strip() for u in stun_env.split(",") if u.strip()])]
+            if stun_env
+            else []
         )
+        pc = RTCPeerConnection(configuration=RTCConfiguration(iceServers=ice_servers))
         pcs.add(pc)
 
         @pc.on("connectionstatechange")

@@ -99,6 +99,9 @@ import { PhysicalMapItemsPanel } from './PhysicalMapItemsPanel';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
 import PhysicalMapHardwareStatusPanel from './PhysicalMapHardwareStatusPanel';
 import PhysicalMapTelemetryTracePanel from './PhysicalMapTelemetryTracePanel';
+import HardwareFaultAlertModal from '../../../components/admin/HardwareFaultAlertModal';
+import { useHardwareFaultMonitor } from './useHardwareFaultMonitor';
+import { recordAdminError } from '../../../services/adminErrorLogger';
 import { useCurrentWorkflows, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
 import { currentConversationActivity } from '../../../utils/workflowLiveStatus';
@@ -530,6 +533,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     endpointRequestRef.current = null;
   }, [mapConfig.mapId]);
   const [loadedMapImage, setLoadedMapImage] = useState(null);
+  const [mapImageError, setMapImageError] = useState('');
+  const hardwareMonitor = useHardwareFaultMonitor({
+    pi5Ip,
+    isRosConnected,
+    rosbridgeUrl: ROSBRIDGE_DEFAULT_URL,
+    enabled: connectionMode === 'pi5',
+    language,
+  });
   const mapImage = loadedMapImage?.mapId === mapConfig.mapId ? loadedMapImage.image : null;
   const mapPixels = useMemo(() => mapImage?.getContext?.('2d')?.getImageData(0, 0, mapImage.width, mapImage.height), [mapImage]);
   const validateRoutePoint = useCallback((point, clearance) => {
@@ -648,7 +659,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         });
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setMapListError(err.message);
+        if (!controller.signal.aborted) {
+          setMapListError(err.message);
+          recordAdminError({
+            level: 'ERROR',
+            source: 'Map',
+            message: err.message || 'Không tải được danh sách bản đồ',
+          });
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setMapListLoading(false);
@@ -743,17 +761,37 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const mapId = mapConfig.mapId;
     let timer;
     setLoadedMapImage(null);
+    setMapImageError('');
     setEndpoints([]);
     setZones([]);
     setAnnotationError('');
 
-    fetchMapLayoutImage(mapId)
-      .then((img) => {
-        if (!controller.signal.aborted) setLoadedMapImage({ mapId, image: img });
-      })
-      .catch((err) => {
-        console.warn(`[AdminPhysicalMapTab] Failed to load map image "${mapId}":`, err);
-      });
+    let imageRetryTimer;
+    const loadImage = (attempt = 0) => {
+      fetchMapLayoutImage(mapId)
+        .then((img) => {
+          if (!controller.signal.aborted) {
+            setLoadedMapImage({ mapId, image: img });
+            setMapImageError('');
+          }
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          if (attempt < 1) {
+            imageRetryTimer = setTimeout(() => loadImage(attempt + 1), 2000);
+            return;
+          }
+          const msg = err?.message || `Không tải được ảnh bản đồ "${mapId}"`;
+          setMapImageError(msg);
+          recordAdminError({
+            level: 'ERROR',
+            source: 'Map Image',
+            message: msg,
+            meta: { mapId },
+          });
+        });
+    };
+    loadImage(0);
 
     const update = (records, setRecords, setSelected) => {
       const unchanged = (before, after) => JSON.stringify(before) === JSON.stringify(after);
@@ -794,8 +832,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return () => {
       controller.abort();
       clearTimeout(timer);
+      clearTimeout(imageRetryTimer);
     };
-  }, [mapConfig.mapId]);
+  }, [mapConfig.mapId, mapListReload]);
 
   useEffect(() => {
     if (!isRosConnected) return undefined;
@@ -3053,11 +3092,31 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   };
 
   const handleRelocalize = async () => {
-    if (!navigationRef.current.poseAt) {
-      setNavStatus('Chưa có vị trí trên map. Dùng “Chọn trên map” để đặt vị trí trước.');
-      return;
+    setIsSettingPose(true);
+    try {
+      if (!rosClientRef.current?.isConnected) {
+        throw new Error('Chế độ tự đi chưa bật. Bấm "Bật định vị bản đồ" cho khu vực này trước.');
+      }
+      if (nav2Runtime.mode !== 'NAVIGATION' || nav2Runtime.activeMap !== mapConfig.mapId) {
+        throw new Error('Bấm "Bật định vị bản đồ" cho đúng khu vực đang chọn trước khi tự định vị.');
+      }
+      const sent = rosClientRef.current.requestRelocalize({ allowMotion: true });
+      if (!sent) {
+        throw new Error('Không gửi được lệnh tự định vị tới robot. Kiểm tra kết nối rồi thử lại.');
+      }
+      localizationRef.current = { mapId: mapConfig.mapId, requestedAt: Date.now(), confirmed: false };
+      endpointScanRef.current = null;
+      setLocalizationReady(false);
+      setIsNavigating(false);
+      setNavPath([]);
+      setSelectedGoal(null);
+      setNavigatingEndpointId(null);
+      setNavStatus('Đã gửi lệnh tự định vị toàn bản đồ (robot sẽ quét LiDAR và tự xoay/nhích an toàn nếu cần)...');
+    } catch (err) {
+      setNavStatus(`Lỗi tự định vị: ${err.message}`);
+    } finally {
+      setIsSettingPose(false);
     }
-    await handleApplyInitialPose(robotPose.x, robotPose.y, robotPose.yaw);
   };
 
   // Every endpoint uses map-frame localization and Nav2's live obstacle costmap.
@@ -4188,11 +4247,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       <button
                         type="button"
                         onClick={handleRelocalize}
-                        disabled={isSettingPose || !navigationMapReady}
+                        disabled={isSettingPose || !navigationMapReady || Boolean(managerLoc.relocalizing)}
                         className="px-2 py-1 rounded-md text-[10px] font-semibold cursor-pointer transition-colors border bg-white text-[#252823] border-[#D3BF9C] hover:bg-[#FAF6EB] disabled:opacity-45 disabled:cursor-not-allowed"
-                        title="Khớp lại tia LiDAR với bản đồ"
+                        title="Tự động quét LiDAR toàn bản đồ và xoay/nhích an toàn nếu cần để tìm lại vị trí"
                       >
-                        Định vị lại
+                        {managerLoc.relocalizing ? 'Đang định vị...' : 'Định vị lại'}
                       </button>
                     </div>
 
@@ -4345,7 +4404,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             const label = panelSectionLabel(section, language);
             const Icon = PANEL_ICONS[key];
             const active = openSections.includes(key);
-            const count = key === 'MAP_ITEMS' ? endpoints.length + zones.length : null;
+            const count = key === 'MAP_ITEMS'
+              ? endpoints.length + zones.length
+              : key === 'HARDWARE' && hardwareMonitor.faults.length > 0
+                ? hardwareMonitor.faults.length
+                : null;
             const title = count == null ? label : `${label} (${count})`;
             return (
               <button
@@ -4356,16 +4419,50 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 aria-label={title}
                 aria-haspopup="dialog"
                 aria-expanded={active}
-                className={`w-9 h-9 rounded-lg flex items-center justify-center border cursor-pointer transition-colors ${active
+                className={`relative w-9 h-9 rounded-lg flex items-center justify-center border cursor-pointer transition-colors ${active
                   ? 'bg-[#9E8055] text-white border-[#9E8055]'
                   : 'bg-transparent text-[#4E4A42] border-[#D3BF9C] hover:bg-[#F2ECE1] hover:text-[#252823]'
                   }`}
               >
                 <Icon className="w-[18px] h-[18px]" />
+                {key === 'HARDWARE' && hardwareMonitor.faults.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#9C3B36] text-white text-[9px] font-bold flex items-center justify-center">
+                    {hardwareMonitor.faults.length}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
+
+        {(mapImageError || mapListError) && !loadedMapImage && (
+          <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-xl border border-[#E8C5C2] bg-[#FFF8F7] text-[#9C3B36] shadow-md text-xs">
+            <span className="font-semibold">{mapListError || mapImageError}</span>
+            <button
+              type="button"
+              onClick={() => setMapListReload((v) => v + 1)}
+              className="px-2.5 py-1 rounded-lg bg-[#9C3B36] text-white font-bold hover:opacity-90 cursor-pointer"
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
+        <HardwareFaultAlertModal
+          faults={hardwareMonitor.faults}
+          isOpen={hardwareMonitor.isPopupOpen}
+          refreshing={hardwareMonitor.refreshing}
+          onClose={hardwareMonitor.dismissPopup}
+          onOpenPopup={hardwareMonitor.openPopup}
+          onRefresh={hardwareMonitor.refreshNow}
+          onOpenHardwarePanel={() => {
+            hardwareMonitor.dismissPopup();
+            if (!openSections.includes('HARDWARE')) {
+              handlePanelRail('HARDWARE');
+            }
+          }}
+          language={language}
+        />
       </div>
     </div>
   );

@@ -38,6 +38,7 @@ from localization_support import LocalizationWarmup, sensor_frame_is_fresh  # no
 from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at  # noqa: E402
 from vision_udp_link import VisionUdpLink  # noqa: E402
 from robot_geometry import BODY_LENGTH_M, BODY_WIDTH_M, HALF_LENGTH_M, LIDAR_X_M  # noqa: E402
+from lidar_odometry import LidarScanOdometry  # noqa: E402
 from robot_status import (  # noqa: E402
     describe_drive_block, diagnose_stuck, format_status_line, lidar_clearances, threshold_warnings,
 )
@@ -259,6 +260,11 @@ class LidarWsToRos2Bridge(Node):
         self.prev_motor_ticks = None
         self.has_prev_encoder_ticks = False
         self.allow_cmd_vel_odom = os.getenv("HCROBOT_ALLOW_CMD_VEL_ODOM", "0") == "1"
+        self.allow_lidar_odom_fallback = os.getenv("HCROBOT_ALLOW_LIDAR_ODOM_FALLBACK", "1") == "1"
+        self.lidar_odom = LidarScanOdometry()
+        self.lidar_odom_active = False
+        self.lidar_motion_detected = False
+        self.last_lidar_odom_time = 0.0
         self.last_sent_udp_motion = "stop"
         self.last_sent_teleop_pwm = None
         # Mapping cần chạy chậm để mỗi vòng LiDAR có đủ overlap cho scan
@@ -407,16 +413,25 @@ class LidarWsToRos2Bridge(Node):
         scan_age = None if self.last_scan_time <= 0.0 else max(0.0, now - self.last_scan_time)
         published_age = None if self.last_published_scan_time <= 0 else now - self.last_published_scan_time
         lidar_live = published_age is not None and published_age < 1.5 and self.last_scan_points > 0
+        encoder_fresh = self.has_prev_encoder_ticks and (now - self.last_encoder_time) < 1.0
+        lidar_odom_active = (
+            self.allow_lidar_odom_fallback
+            and lidar_live
+            and not encoder_fresh
+            and not self.encoder_guard.fault
+        )
+        self.lidar_odom_active = lidar_odom_active
+        odom_source = "encoder" if encoder_fresh else ("lidar_fallback" if lidar_odom_active else "none")
         reasons = []
         if not self.pi_ws_connected:
             reasons.append("PI_WEBSOCKET_OFFLINE")
         if not lidar_live:
             reasons.append("NO_LIDAR_SCAN")
-        if self.encoder_packets == 0:
+        if self.encoder_packets == 0 and not lidar_odom_active:
             reasons.append("NO_ENCODER_TELEMETRY")
         if self.encoder_guard.fault:
             reasons.append(self.encoder_guard.fault)
-        elif not self.encoder_motion_detected:
+        elif not self.encoder_motion_detected and not (lidar_odom_active and self.lidar_motion_detected):
             reasons.append("NO_ODOMETRY_MOTION")
 
         pi_age = (now - self.pi_status_time) if self.pi_status is not None else None
@@ -445,9 +460,14 @@ class LidarWsToRos2Bridge(Node):
             "scan_period_sec": round(self.scan_period_sec, 3),
             "encoder_packets": self.encoder_packets,
             "last_encoder_age_sec": None if self.last_encoder_time <= 0 else round(now - self.last_encoder_time, 3),
-            "encoder_motion_detected": self.encoder_motion_detected,
+            "encoder_motion_detected": self.encoder_motion_detected or (lidar_odom_active and self.lidar_motion_detected),
+            "odom_source": odom_source,
+            "lidar_odom_active": lidar_odom_active,
             "ready_for_static_capture": lidar_live,
-            "ready_for_mobile_mapping": lidar_live and self.encoder_guard.valid and self.encoder_motion_detected,
+            "ready_for_mobile_mapping": lidar_live and (
+                (self.encoder_guard.valid and self.encoder_motion_detected)
+                or (lidar_odom_active and self.lidar_motion_detected)
+            ),
             "reasons": reasons,
             # Xe dung yen >= 2 s du Nav2/lai tay dang ra lenh: vi sao (Pi chan huong nao, cam bien
             # nao bao bao nhieu cm) + goi y. Web (tab Physical Map) hien thanh khung do.
@@ -468,6 +488,9 @@ class LidarWsToRos2Bridge(Node):
             self.current_vx = 0.0
             self.current_wz = 0.0
             self.measured_vx = 0.0
+            self.lidar_odom.reset()
+            self.lidar_motion_detected = False
+            self.last_lidar_odom_time = 0.0
             self.measured_wz = 0.0
             self.encoder_motion_detected = False
             self.has_prev_encoder_ticks = False
@@ -1233,8 +1256,15 @@ class LidarWsToRos2Bridge(Node):
                 self.current_pose['y'] += self.current_vx * math.sin(yaw_rad) * dt
 
             if not encoder_is_fresh:
-                self.measured_vx = self.current_vx if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
-                self.measured_wz = self.current_wz if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
+                lidar_odom_fresh = (
+                    self.allow_lidar_odom_fallback
+                    and not self.encoder_guard.fault
+                    and self.last_lidar_odom_time > 0.0
+                    and (now_mono - self.last_lidar_odom_time) < 0.6
+                )
+                if not lidar_odom_fresh:
+                    self.measured_vx = self.current_vx if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
+                    self.measured_wz = self.current_wz if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
 
             # Luôn phát /odom và TF odom -> base_link đều đặn 30Hz để robot model di chuyển mượt mà trên RViz2
             now = self.get_clock().now().to_msg()
@@ -1381,6 +1411,37 @@ class LidarWsToRos2Bridge(Node):
         self.last_scan_time = now_mono
         self.last_scan_points = len(points)
 
+        # Fallback LiDAR Scan-to-Scan Odometry khi ESP32 mất kết nối:
+        # tự ước lượng chuyển động (dx, dy, dyaw) từ hai vòng quét liên tiếp để
+        # SLAM, AMCL, Nav2 và Workflow vẫn chạy được mà không cần ESP32.
+        with self._pose_lock:
+            encoder_is_fresh = self.has_prev_encoder_ticks and (now_mono - self.last_encoder_time) < 0.6
+            if self.allow_lidar_odom_fallback and not encoder_is_fresh and not self.encoder_guard.fault:
+                dt_scan = (
+                    now_mono - self.last_lidar_odom_time
+                    if self.last_lidar_odom_time > 0.0
+                    else self.scan_period_sec
+                )
+                dx_l, dy_l, dyaw_l, _score = self.lidar_odom.estimate(
+                    points, dt_scan, self.current_vx, self.current_wz
+                )
+                self.last_lidar_odom_time = now_mono
+                yaw_rad = math.radians(self.current_pose['yaw'])
+                mid_yaw = yaw_rad + dyaw_l / 2.0
+                self.current_pose['x'] += dx_l * math.cos(mid_yaw) - dy_l * math.sin(mid_yaw)
+                self.current_pose['y'] += dx_l * math.sin(mid_yaw) + dy_l * math.cos(mid_yaw)
+                yaw_new = yaw_rad + dyaw_l
+                self.current_pose['yaw'] = math.degrees(math.atan2(math.sin(yaw_new), math.cos(yaw_new)))
+                dt_safe = max(0.04, min(dt_scan, 0.5))
+                self.measured_vx = dx_l / dt_safe
+                self.measured_wz = dyaw_l / dt_safe
+                if abs(dx_l) >= 0.005 or abs(dy_l) >= 0.005 or abs(dyaw_l) >= 0.01:
+                    self.lidar_motion_detected = True
+                if self.scan_max_turn_dps > 0.0 and abs(math.degrees(self.measured_wz)) > self.scan_max_turn_dps:
+                    self._last_fast_turn_time = now_mono
+            elif encoder_is_fresh:
+                self.lidar_odom.reset()
+
         lag = self._scan_lag_sec(scan_age_sec, encoder_age_sec)
         # Bỏ scan nếu xe quay nhanh trong lúc quét vòng này (+1 chu kỳ gyro 50 ms
         # dự phòng): scan bị méo vài độ, SLAM sẽ khớp sai và xoay map.
@@ -1490,10 +1551,30 @@ class LidarWsToRos2Bridge(Node):
             self.localization_warmup.sent(now, self.last_published_scan_time)
 
 
+def _unpack_ws_scan_points(data):
+    packed = data.get("scan_packed")
+    if isinstance(packed, list) and packed:
+        return [
+            {
+                "angle": float(item[0]),
+                "distance": float(item[1]),
+                "quality": int(item[2]) if len(item) >= 3 else 0,
+            }
+            for item in packed
+            if isinstance(item, (list, tuple)) and len(item) >= 2
+        ]
+    return data.get("scan_points", [])
+
+
 async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/v1/map/ws?consumer=ros2"):
     while rclpy.ok():
         try:
-            async with websockets.connect(ws_url, ping_interval=10, ping_timeout=5) as ws:
+            async with websockets.connect(
+                ws_url,
+                ping_interval=10,
+                ping_timeout=15,
+                max_queue=4,
+            ) as ws:
                 node.pi_ws_connected = True
                 node.get_logger().info("✅ Da ket noi thanh cong toi WebSocket LiDAR Pi 5!")
                 async for msg_str in ws:
@@ -1510,7 +1591,7 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
                         )
                         # Bỏ qua robot_pose noi suy tren Pi 5; odom phai den tu
                         # encoder/IMU de scan matching khong keo xeo static map.
-                        points = data.get("scan_points", [])
+                        points = _unpack_ws_scan_points(data)
                         scan_id = data.get("scan_id")
                         is_new_scan = scan_id is None or scan_id != node.last_scan_id
                         if points and is_new_scan:
@@ -1530,8 +1611,8 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
                         node.get_logger().warn(f"Loi parse frame: {e}")
         except Exception as e:
             node.pi_ws_connected = False
-            node.get_logger().warn(f"Mat ket noi WS toi Pi 5 ({e}), se thu lai sau 2s...")
-            await asyncio.sleep(2.0)
+            node.get_logger().warn(f"Mat ket noi WS toi Pi 5 ({e}), se thu lai sau 1s...")
+            await asyncio.sleep(1.0)
         finally:
             node.pi_ws_connected = False
 

@@ -3,15 +3,17 @@ import csv
 import json
 import datetime
 from typing import Optional, List, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from app.core.database import get_db
-from app.models.logging import ActorTypeEnum, LogEvent, AuditLog
+from app.models.logging import ActorTypeEnum, LogCategoryEnum, LogEvent, AuditLog, LogLevelEnum
 from app.repositories import AuditLogRepository, get_audit_log_repository
 from app.api.v1.endpoints.auth import require_admin
 from app.services.logger_service import (
+    log_event,
     query_logs_async,
     get_log_statistics_async,
     get_trace_by_correlation_id_async,
@@ -84,6 +86,54 @@ def serialize_audit(audit: AuditLog) -> dict:
         "correlation_id": audit.correlation_id,
         "ip_address": audit.ip_address,
     }
+
+class ClientErrorLogRequest(BaseModel):
+    level: str = Field(default="ERROR", max_length=20)
+    source: str = Field(default="AdminUI", max_length=80)
+    message: str = Field(..., min_length=1, max_length=500)
+    detail: Optional[str] = Field(default=None, max_length=2000)
+    meta: Optional[dict[str, Any]] = None
+
+
+def _resolve_client_error_category(source: str) -> LogCategoryEnum:
+    key = (source or "").strip().lower()
+    if any(token in key for token in ("hardware", "robot", "lidar", "esp32", "camera", "map", "ros", "mqtt")):
+        return LogCategoryEnum.ROBOT
+    return LogCategoryEnum.SYSTEM
+
+
+@router.post("/client-error")
+async def record_client_error(
+    payload: ClientErrorLogRequest,
+    request: Request,
+    current_user=Depends(require_admin),
+):
+    """Lưu lỗi runtime/API/phần cứng từ cổng Admin vào LogEvent hệ thống."""
+    level_upper = (payload.level or "ERROR").strip().upper()
+    if level_upper == "WARN":
+        level_upper = "WARNING"
+    if level_upper not in ("WARNING", "ERROR", "CRITICAL", "INFO"):
+        level_upper = "ERROR"
+
+    actor_id = str(getattr(current_user, "username", None) or getattr(current_user, "id", "admin"))
+    log_event(
+        level=level_upper,
+        category=_resolve_client_error_category(payload.source),
+        event_type="ADMIN_CLIENT_ERROR",
+        module=f"admin.{payload.source.lower().replace(' ', '_')}",
+        message=f"[{payload.source}] {payload.message}",
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        metadata={
+            "source": payload.source,
+            "detail": payload.detail,
+            **(payload.meta or {}),
+        },
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    return {"status": "success"}
+
 
 @router.get("")
 async def get_logs(

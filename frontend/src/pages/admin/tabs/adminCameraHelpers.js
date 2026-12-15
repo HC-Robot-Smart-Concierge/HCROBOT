@@ -68,6 +68,69 @@ export function shouldPreferMjpegFromHealth(healthPayload) {
 }
 
 /**
+ * Skip external STUN servers for direct Tailscale (100.64.0.0/10) and RFC1918 LAN targets
+ * to avoid multi-second ICE gathering timeouts that previously broke WebRTC handshakes.
+ */
+export function resolveWebRTCIceServers(targetIp) {
+  const host = String(targetIp || '').trim();
+  const isDirectPrivate =
+    /^(10\.|192\.168\.|127\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+    host === 'localhost';
+  if (isDirectPrivate) {
+    return [];
+  }
+  return [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ];
+}
+
+/**
+ * Return true only when the Camera tab is actively viewed and the browser tab is visible.
+ * Ensures zero WebRTC/MJPEG bandwidth when Admin switches to SLAM, Map, or another browser tab.
+ */
+export function shouldStreamCamera({ active = true, isStreaming = true, isPageVisible = true } = {}) {
+  return Boolean(active && isStreaming && isPageVisible);
+}
+
+/**
+ * Format real-time camera ping (ms) and quality tone for FPV HUD badges.
+ */
+export function formatCameraPing(pingMs, isConnected) {
+  if (!isConnected || !Number.isFinite(pingMs) || pingMs < 0) {
+    return { label: 'Ping --', tone: 'offline' };
+  }
+  const rounded = Math.max(1, Math.round(pingMs));
+  if (rounded <= 60) return { label: `Ping ${rounded} ms`, tone: 'good' };
+  if (rounded <= 150) return { label: `Ping ${rounded} ms`, tone: 'warn' };
+  return { label: `Ping ${rounded} ms`, tone: 'bad' };
+}
+
+/**
+ * Prefer backend-measured direct TCP ping_ms to Pi 5 over browser-to-proxy HTTP roundtrip.
+ */
+export function resolveCameraPingMs(healthPayload, fallbackRttMs) {
+  const serverPing = healthPayload?.ping_ms;
+  if (typeof serverPing === 'number' && Number.isFinite(serverPing) && serverPing >= 0) {
+    return serverPing;
+  }
+  if (typeof fallbackRttMs === 'number' && Number.isFinite(fallbackRttMs) && fallbackRttMs >= 0) {
+    return fallbackRttMs;
+  }
+  return null;
+}
+
+/**
+ * Format numeric telemetry/power values consistently for the camera HUD overlay.
+ */
+export function formatTelemetryMetric(value, decimals = 2, suffix = '') {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return '---';
+  }
+  return `${value.toFixed(decimals)}${suffix}`;
+}
+
+/**
  * Format badge va tieu de cho feed source
  */
 export function resolveFeedBadgeText(feedSource, controlIp) {

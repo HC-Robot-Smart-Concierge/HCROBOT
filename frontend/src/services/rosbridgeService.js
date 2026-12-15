@@ -16,6 +16,7 @@ export const ROS_TOPICS = {
   AMCL_POSE: '/amcl_pose',
   GOAL_POSE: '/goal_pose',
   INITIAL_POSE: '/initialpose',
+  LOCALIZATION_RELOCALIZE_CMD: '/localization/relocalize_cmd',
   CMD_VEL: '/cmd_vel',
   MANUAL_CMD_VEL: '/robot/manual_cmd_vel',
   MANUAL_OVERRIDE: '/robot/manual_override',
@@ -385,6 +386,12 @@ export class RosbridgeClient {
 
   togglePauseMap() {
     return this.publish('/robot/pause_map', 'std_msgs/Empty', {});
+  }
+
+  requestRelocalize({ allowMotion = true } = {}) {
+    return this.publish(ROS_TOPICS.LOCALIZATION_RELOCALIZE_CMD, ROS_MSG_TYPES.STRING, {
+      data: JSON.stringify({ allow_motion: Boolean(allowMotion) }),
+    });
   }
 }
 

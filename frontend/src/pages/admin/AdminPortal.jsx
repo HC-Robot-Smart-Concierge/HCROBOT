@@ -9,6 +9,10 @@ import { AdminDepartmentTab } from './tabs/AdminDepartmentTab';
 import { AdminStaffTab } from './tabs/AdminStaffTab';
 import { AdminSettingsTab } from './tabs/AdminSettingsTab';
 import { AdminLogsTab } from './tabs/AdminLogsTab';
+import {
+  installGlobalAdminErrorListeners,
+  subscribeAdminErrorLogs,
+} from '../../services/adminErrorLogger';
 import { AdminAdvertisementsTab } from './tabs/AdminAdvertisementsTab';
 import { AdminVideoCallsTab } from './tabs/AdminVideoCallsTab';
 import { AdminNotificationsTab } from './tabs/AdminNotificationsTab';
@@ -67,6 +71,12 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
   const [manageRobotSubTab, setManageRobotSubTab] = useState('robot_profile');
   const [knowledgeSubTab, setKnowledgeSubTab] = useState(() => getKnowledgeView(new URLSearchParams(window.location.search)));
   const [logsSubTab, setLogsSubTab] = useState('operational');
+  const [runtimeErrorCount, setRuntimeErrorCount] = useState(0);
+
+  useEffect(() => {
+    installGlobalAdminErrorListeners();
+    return subscribeAdminErrorLogs((items) => setRuntimeErrorCount(items.length));
+  }, []);
 
   // Real-time Notifications Center State
   const [notifications, setNotifications] = useState([]);
@@ -237,7 +247,7 @@ return (
               <div key={item.id} className="space-y-0.5">
                 <button
                   onClick={() => handleSelectTab(item.id)}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-between gap-2"
                   style={{
                     background: isActive ? '#252823' : 'transparent',
                     color: isActive ? '#FFFFFF' : '#8A8173',
@@ -245,7 +255,12 @@ return (
                   onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = '#E2D8C8'; e.currentTarget.style.color = '#252823'; } }}
                   onMouseLeave={e => { if (!isActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8A8173'; } }}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.id === 'Logs' && runtimeErrorCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#9C3B36] text-white">
+                      {runtimeErrorCount}
+                    </span>
+                  )}
                 </button>
 
                 {/* Robot Control sub-items */}
@@ -410,6 +425,21 @@ return (
                       }}
                     >
                       {t('logsTabAiChat')}
+                    </button>
+                    <button
+                      onClick={() => setLogsSubTab('errors')}
+                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-between gap-2"
+                      style={{
+                        background: logsSubTab === 'errors' ? '#252823' : 'transparent',
+                        color: logsSubTab === 'errors' ? '#FFFFFF' : '#8A8173',
+                      }}
+                    >
+                      <span>{language === 'EN' ? 'System Errors' : 'Lỗi hệ thống'}</span>
+                      {runtimeErrorCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#9C3B36] text-white">
+                          {runtimeErrorCount}
+                        </span>
+                      )}
                     </button>
                   </div>
                 )}

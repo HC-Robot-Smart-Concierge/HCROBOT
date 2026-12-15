@@ -1,7 +1,16 @@
 import { RobotManualControls } from '../../../components/admin/RobotManualControls';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { formatSystemTime } from '../../../utils/systemTimezone';
-import { buildWebRTCOfferPayload, shouldPreferMjpegFromHealth } from './adminCameraHelpers';
+import { recordAdminError } from '../../../services/adminErrorLogger';
+import {
+  buildWebRTCOfferPayload,
+  formatCameraPing,
+  formatTelemetryMetric,
+  resolveCameraPingMs,
+  resolveWebRTCIceServers,
+  shouldPreferMjpegFromHealth,
+  shouldStreamCamera,
+} from './adminCameraHelpers';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Video,
@@ -23,10 +32,20 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
+  Activity,
+  Gamepad2,
+  Wifi,
 } from 'lucide-react';
 
 const DEFAULT_STREAM_URL = '/api/v1/operations/robot/camera/stream';
-const HEALTH_CHECK_INTERVAL_MS = 5000;
+const ACTIVE_HEALTH_CHECK_INTERVAL_MS = 2500;
+const OVERLAY_SPEED_PRESETS = [30, 50, 75, 100];
+const PING_TONE_CLASSES = {
+  good: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  warn: 'bg-amber-50 text-amber-800 border-amber-200',
+  bad: 'bg-rose-50 text-rose-800 border-rose-200',
+  offline: 'bg-white text-[#8A8173] border-[#D3BF9C]',
+};
 // Pi dừng động cơ nếu quá HCROBOT_UDP_CMD_TIMEOUT (mặc định 1.0 s) không có lệnh chạy mới
 // (robot/udp_command_watchdog.py) -> phải gửi lại lệnh nhanh hơn ngưỡng đó khi đang giữ phím.
 const MOTION_RESEND_INTERVAL_MS = 250;
@@ -43,22 +62,268 @@ const MOTION_CONFIG = {
   stop: { label: 'Stop', eng: 'Stop', icon: Square, color: 'text-rose-400' },
 };
 
-export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergencyStopVersion = 0, renderWorkspace }) => {
+const CameraOverlayControls = ({
+  speed,
+  activeMotion,
+  onSpeedChange,
+  onMove,
+  onStop,
+  stopLabel,
+}) => {
+  const isMoving = (cmd) => activeMotion === cmd || activeMotion.includes(cmd);
+  const startMove = (cmd) => (e) => {
+    e.preventDefault();
+    onMove(cmd);
+  };
+  const endMove = (e) => {
+    e.preventDefault();
+    onStop();
+  };
+  const moveBtnClass = (cmd) =>
+    `w-10 h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition-all cursor-pointer select-none ${
+      isMoving(cmd)
+        ? 'bg-[#252823] text-[#FAF6EB] border-[#252823] scale-95'
+        : 'bg-white/95 text-[#252823] border-[#D3BF9C] hover:bg-[#FAF6EB]'
+    }`;
+
+  return (
+    <div className="robot-camera-overlay-controls">
+      <div className="flex items-center justify-between gap-1">
+        {OVERLAY_SPEED_PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            onClick={() => onSpeedChange(preset)}
+            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border transition-all cursor-pointer ${
+              speed === preset
+                ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
+                : 'bg-white/90 text-[#4E4A42] border-[#D3BF9C] hover:bg-[#FAF6EB]'
+            }`}
+          >
+            {preset}%
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-1.5 justify-items-center">
+        <div />
+        <button
+          type="button"
+          aria-label="Forward (W)"
+          onMouseDown={startMove('w')}
+          onMouseUp={endMove}
+          onMouseLeave={() => { if (activeMotion !== 'stop') onStop(); }}
+          onTouchStart={startMove('w')}
+          onTouchEnd={endMove}
+          onTouchCancel={endMove}
+          className={moveBtnClass('w')}
+        >
+          <ArrowUp className="w-3.5 h-3.5" />
+          <span className="text-[9px] font-mono font-bold">W</span>
+        </button>
+        <div />
+        <button
+          type="button"
+          aria-label="Turn Left (A)"
+          onMouseDown={startMove('a')}
+          onMouseUp={endMove}
+          onMouseLeave={() => { if (activeMotion !== 'stop') onStop(); }}
+          onTouchStart={startMove('a')}
+          onTouchEnd={endMove}
+          onTouchCancel={endMove}
+          className={moveBtnClass('a')}
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span className="text-[9px] font-mono font-bold">A</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Stop"
+          onClick={onStop}
+          className="w-10 h-10 rounded-lg border bg-[#9E8055] text-[#FAF6EB] border-[#86693F] hover:bg-[#86693F] active:scale-95 flex flex-col items-center justify-center leading-none transition-all cursor-pointer"
+          title={stopLabel}
+        >
+          <Square className="w-3 h-3 fill-current" />
+          <span className="text-[8px] font-bold uppercase mt-0.5">{stopLabel}</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Turn Right (D)"
+          onMouseDown={startMove('d')}
+          onMouseUp={endMove}
+          onMouseLeave={() => { if (activeMotion !== 'stop') onStop(); }}
+          onTouchStart={startMove('d')}
+          onTouchEnd={endMove}
+          onTouchCancel={endMove}
+          className={moveBtnClass('d')}
+        >
+          <ArrowRight className="w-3.5 h-3.5" />
+          <span className="text-[9px] font-mono font-bold">D</span>
+        </button>
+        <div />
+        <button
+          type="button"
+          aria-label="Backward (S)"
+          onMouseDown={startMove('s')}
+          onMouseUp={endMove}
+          onMouseLeave={() => { if (activeMotion !== 'stop') onStop(); }}
+          onTouchStart={startMove('s')}
+          onTouchEnd={endMove}
+          onTouchCancel={endMove}
+          className={moveBtnClass('s')}
+        >
+          <ArrowDown className="w-3.5 h-3.5" />
+          <span className="text-[9px] font-mono font-bold">S</span>
+        </button>
+        <div />
+      </div>
+    </div>
+  );
+};
+
+const CameraTelemetryOverlay = ({ telemetry, safetyInfo, piPower, piPowerBadge, piBattery, rc }) => {
+  const isDangerFront = Boolean(safetyInfo?.front_cm && safetyInfo.front_cm < 35);
+  const batteryPercent = typeof piBattery?.percent === 'number' ? Math.round(piBattery.percent) : null;
+  const formatCm = (val) => (val !== null && val !== undefined ? `${val}cm` : '---');
+
+  return (
+    <div className="robot-camera-telemetry-hud">
+      <div className="flex items-center justify-between border-b border-[#E0D0B4] pb-1">
+        <span className="text-[10px] font-bold text-[#252823]">{rc('Telemetry & Odometry')}</span>
+        <span className="text-[8.5px] font-mono text-[#4E4A42]">{telemetry?.source || 'ROS2'}</span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-1 text-center font-mono">
+        <div className="px-1 py-1 rounded bg-white/90 border border-[#E0D0B4]">
+          <div className="text-[8px] font-sans text-[#4E4A42]">X</div>
+          <div className="text-[10.5px] font-bold">{telemetry?.x ?? 0}m</div>
+        </div>
+        <div className="px-1 py-1 rounded bg-white/90 border border-[#E0D0B4]">
+          <div className="text-[8px] font-sans text-[#4E4A42]">Y</div>
+          <div className="text-[10.5px] font-bold">{telemetry?.y ?? 0}m</div>
+        </div>
+        <div className="px-1 py-1 rounded bg-white/90 border border-[#E0D0B4]">
+          <div className="text-[8px] font-sans text-[#4E4A42]">YAW</div>
+          <div className="text-[10.5px] font-bold">{telemetry?.yaw ?? 0}°</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1 text-center font-mono">
+        <div className="px-1.5 py-0.5 rounded bg-white/90 border border-[#E0D0B4] flex items-center justify-between text-[9.5px]">
+          <span className="font-sans text-[8px] text-[#4E4A42]">Vx</span>
+          <span className="font-bold">{telemetry?.linearVelocity ?? 0} m/s</span>
+        </div>
+        <div className="px-1.5 py-0.5 rounded bg-white/90 border border-[#E0D0B4] flex items-center justify-between text-[9.5px]">
+          <span className="font-sans text-[8px] text-[#4E4A42]">Wz</span>
+          <span className="font-bold">{telemetry?.angularVelocity ?? 0} r/s</span>
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center justify-between text-[8.5px]">
+          <span className="font-bold uppercase text-[#252823]">LiDAR</span>
+          <span
+            className={`px-1.5 py-0.5 rounded text-[8px] font-bold border ${
+              isDangerFront
+                ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
+                : 'bg-white/90 text-[#252823] border-[#D3BF9C]'
+            }`}
+          >
+            {isDangerFront ? rc('DANGER (<35cm)') : rc('Safe')}
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-1 text-center font-mono text-[9px]">
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7.5px] font-sans text-[#4E4A42]">{rc('Front')}</div>
+            <div className="font-bold">{formatCm(safetyInfo?.front_cm)}</div>
+          </div>
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7.5px] font-sans text-[#4E4A42]">{rc('Rear')}</div>
+            <div className="font-bold">{formatCm(safetyInfo?.rear_cm)}</div>
+          </div>
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7.5px] font-sans text-[#4E4A42]">{rc('Left')}</div>
+            <div className="font-bold">{formatCm(safetyInfo?.left_cm)}</div>
+          </div>
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7.5px] font-sans text-[#4E4A42]">{rc('Right')}</div>
+            <div className="font-bold">{formatCm(safetyInfo?.right_cm)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-1 border-t border-[#E0D0B4] pt-1">
+        <div className="flex items-center justify-between text-[8.5px]">
+          <span className="font-bold uppercase text-[#252823]">{rc('Pi 5 Power (PMIC)')}</span>
+          {piPowerBadge && (
+            <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold border border-[#D3BF9C] ${piPowerBadge.className}`}>
+              {rc(piPowerBadge.label)}
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-4 gap-1 text-center font-mono text-[9px]">
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7px] font-sans text-[#4E4A42]">V</div>
+            <div className="font-bold">{formatTelemetryMetric(piPower?.ext5v_v, 2, 'V')}</div>
+          </div>
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7px] font-sans text-[#4E4A42]">W</div>
+            <div className="font-bold">{formatTelemetryMetric(piPower?.pmic_power_w, 2, 'W')}</div>
+          </div>
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7px] font-sans text-[#4E4A42]">A</div>
+            <div className="font-bold">{formatTelemetryMetric(piPower?.est_current_a, 2, 'A')}</div>
+          </div>
+          <div className="py-0.5 rounded bg-white/90 border border-[#E0D0B4]">
+            <div className="text-[7px] font-sans text-[#4E4A42]">CPU</div>
+            <div className="font-bold">{formatTelemetryMetric(piPower?.cpu_temp_c, 0, '°C')}</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 pt-0.5">
+          <span className="text-[8px] font-bold text-[#4E4A42]">{rc('Battery ≈')}</span>
+          <div className="flex-1 h-1.5 rounded-full overflow-hidden bg-[#E8DEC9]">
+            <div className="h-full bg-[#9E8055] transition-all duration-300" style={{ width: `${batteryPercent ?? 0}%` }} />
+          </div>
+          <span className="text-[9px] font-mono font-bold text-[#252823]">
+            {batteryPercent !== null ? `${batteryPercent}%` : '---'}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const AdminCameraTab = ({
+  currentUser,
+  active = true,
+  telemetry,
+  safetyInfo,
+  piPower,
+  piPowerBadge,
+  piBattery,
+  emergencyStopVersion = 0,
+  renderWorkspace,
+}) => {
   const rc = useRobotControlText();
   const [streamUrl, setStreamUrl] = useState(
     () => import.meta.env.VITE_PI5_CAMERA_URL || DEFAULT_STREAM_URL
   );
   const [isConnected, setIsConnected] = useState(false);
   const [isStreaming, setIsStreaming] = useState(true);
+  const [isPageVisible, setIsPageVisible] = useState(
+    () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+  );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastHealthCheck, setLastHealthCheck] = useState(null);
+  const [pingMs, setPingMs] = useState(null);
+  const [showOverlayControls, setShowOverlayControls] = useState(true);
+  const [showTelemetryOverlay, setShowTelemetryOverlay] = useState(true);
   const [streamError, setStreamError] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [customUrl, setCustomUrl] = useState(streamUrl);
   const [snapshotUrl, setSnapshotUrl] = useState(null);
   const [streamKey, setStreamKey] = useState(() => Date.now());
-  const [streamMode, setStreamMode] = useState('webrtc');
-  const [webrtcStatus, setWebrtcStatus] = useState('connecting');
+  const [streamMode, setStreamMode] = useState('mjpeg');
+  const [webrtcStatus, setWebrtcStatus] = useState('idle');
   const [activeResolution, setActiveResolution] = useState(null);
   const videoRef = useRef(null);
   const pcRef = useRef(null);
@@ -136,60 +401,52 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
 
     try {
       const pc = new RTCPeerConnection({
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-        ],
+        iceServers: resolveWebRTCIceServers(controlIp),
       });
       pcRef.current = pc;
 
-      // Watchdog 6 giây: nếu ICE/media không lên được (chặn UDP/NAT), tự fallback về MJPEG
+      // Watchdog 3.5 giây: chỉ hủy khi có khung hình video giải mã thật (videoWidth > 0);
+      // nếu DTLS/ICE lỗi hoặc không nhận được frame -> tự fallback về MJPEG ngay.
       webrtcConnectTimerRef.current = setTimeout(() => {
         if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-        fallbackToMjpeg('WebRTC media connection timeout (6s)');
-      }, 6000);
+        fallbackToMjpeg('WebRTC decoded video timeout (3.5s)');
+      }, 3500);
 
       pc.ontrack = (event) => {
         if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-        clearWebRTCTimer();
         const incomingStream =
           (event.streams && event.streams[0]) || new MediaStream([event.track]);
         const videoEl = videoRef.current;
         if (videoEl) {
           videoEl.srcObject = incomingStream;
           videoEl.play().catch(() => {});
-          videoEl.onloadedmetadata = () => {
-            if (videoEl.videoWidth && videoEl.videoHeight) {
+          const markVideoReady = () => {
+            if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
+            if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+              clearWebRTCTimer();
               setActiveResolution(`${videoEl.videoWidth}x${videoEl.videoHeight}`);
+              setWebrtcStatus('connected');
+              setIsConnected(true);
+              setStreamError(false);
             }
           };
+          videoEl.onloadedmetadata = markVideoReady;
+          videoEl.onloadeddata = markVideoReady;
+          videoEl.onplaying = markVideoReady;
         }
-        setWebrtcStatus('connected');
-        setIsConnected(true);
-        setStreamError(false);
       };
 
       pc.onconnectionstatechange = () => {
         if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-        if (pc.connectionState === 'connected') {
-          clearWebRTCTimer();
-          setWebrtcStatus('connected');
-          setIsConnected(true);
-          setStreamError(false);
-        } else if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
+        if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
           fallbackToMjpeg(`connectionState=${pc.connectionState}`);
         }
       };
 
       pc.oniceconnectionstatechange = () => {
         if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-          clearWebRTCTimer();
-          setWebrtcStatus('connected');
-          setIsConnected(true);
-          setStreamError(false);
-        } else if (pc.iceConnectionState === 'failed') {
-          fallbackToMjpeg('iceConnectionState=failed');
+        if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+          fallbackToMjpeg(`iceConnectionState=${pc.iceConnectionState}`);
         }
       };
 
@@ -251,8 +508,28 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
     }
   }, [streamMode, startWebRTC]);
 
+  const isStreamActive = shouldStreamCamera({ active, isStreaming, isPageVisible });
+
   useEffect(() => {
-    if (active && isStreaming && streamMode === 'webrtc') {
+    if (typeof document === 'undefined') return undefined;
+    const onVisibilityChange = () => {
+      setIsPageVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isStreamActive) {
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
+      if (imgRef.current) {
+        imgRef.current.src = '';
+      }
+    }
+    if (isStreamActive && streamMode === 'webrtc') {
       startWebRTC();
     } else {
       webrtcAttemptRef.current += 1;
@@ -263,7 +540,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
       webrtcAttemptRef.current += 1;
       closeWebRTC();
     };
-  }, [active, isStreaming, streamMode, startWebRTC, closeWebRTC]);
+  }, [isStreamActive, streamMode, startWebRTC, closeWebRTC]);
   const [speed, setSpeed] = useState(75);
   const speedRef = useRef(75);
   // Giá trị tạm khi đang kéo thanh trượt; chỉ gửi lên Pi khi thả tay
@@ -390,7 +667,13 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
           }),
         });
       } catch (err) {
-        console.warn('Control command error:', err);
+        recordAdminError({
+          level: 'ERROR',
+          source: 'Camera Teleop',
+          message: `Gửi lệnh di chuyển "${cmd}" thất bại`,
+          detail: err?.message || '',
+          meta: { cmd, targetIp: controlIp, speed: cmdSpeed },
+        });
       }
     },
     [controlIp]
@@ -524,6 +807,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
   }, [active, computeMotionCommand, sendControlCommand]);
 
   const checkHealth = useCallback(async () => {
+    const startedAt = performance.now();
     try {
       const baseHealthUrl = streamUrl.replace('/stream', '/health');
       const healthUrl =
@@ -532,9 +816,11 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
           : baseHealthUrl;
       const res = await fetch(healthUrl, { signal: AbortSignal.timeout(5000) });
       if (res.ok) {
+        const rttMs = Math.round(performance.now() - startedAt);
         const data = await res.json().catch(() => ({}));
         const ok = data.online !== false;
         setIsConnected(ok);
+        setPingMs(ok ? resolveCameraPingMs(data, rttMs) : null);
         if (ok) {
           setLastHealthCheck(new Date());
           if (data?.details?.resolution) {
@@ -543,28 +829,37 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
         }
       } else {
         setIsConnected(false);
+        setPingMs(null);
       }
     } catch {
       setIsConnected(false);
+      setPingMs(null);
     }
   }, [streamUrl, controlIp]);
 
   useEffect(() => {
+    if (!active || !isPageVisible) return undefined;
     checkHealth();
-    const interval = setInterval(checkHealth, HEALTH_CHECK_INTERVAL_MS);
+    const interval = setInterval(checkHealth, ACTIVE_HEALTH_CHECK_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [checkHealth]);
+  }, [checkHealth, active, isPageVisible]);
 
   const handleStreamError = useCallback(() => {
     setStreamError(true);
     setIsConnected(false);
+    recordAdminError({
+      level: 'WARNING',
+      source: 'Camera Stream',
+      message: 'Luồng video Camera Pi 5 bị gián đoạn, đang thử kết nối lại',
+      meta: { streamUrl, streamMode, targetIp: controlIp },
+    });
     if (!reconnectTimeoutRef.current) {
       reconnectTimeoutRef.current = setTimeout(() => {
         reconnectTimeoutRef.current = null;
         reloadStream();
       }, 2500);
     }
-  }, [reloadStream]);
+  }, [reloadStream, streamUrl, streamMode, controlIp]);
 
   const handleStreamLoad = () => {
     if (reconnectTimeoutRef.current) {
@@ -644,6 +939,10 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
     }
   };
 
+  const pingInfo = formatCameraPing(pingMs, isConnected);
+  const toolbarBtnClass =
+    'p-1.5 rounded-lg bg-white text-[#252823] hover:bg-[#F2ECE1] border border-[#D3BF9C] transition-all cursor-pointer';
+
   const cameraView = (
     <div className="robot-camera-view">
       <canvas ref={canvasRef} className="hidden" />
@@ -720,8 +1019,18 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
           </div>
 
           {/* Right: Action HUD Buttons */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span
+              className={`px-2 py-1 rounded-lg text-[10.5px] font-mono font-bold flex items-center gap-1 border ${
+                PING_TONE_CLASSES[pingInfo.tone] || PING_TONE_CLASSES.offline
+              }`}
+              title={rc('Camera ping latency')}
+            >
+              <Wifi className="w-3 h-3" />
+              <span>{pingInfo.label}</span>
+            </span>
             <button
+              type="button"
               onClick={() => {
                 const nextMode = streamMode === 'webrtc' ? 'mjpeg' : 'webrtc';
                 setStreamMode(nextMode);
@@ -730,7 +1039,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
                   setStreamKey(Date.now());
                 }
               }}
-              className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#9E8055] text-[#FAF6EB] border-[#3A3D36] hover:bg-[#86693F]"
+              className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#9E8055] text-[#FAF6EB] border-[#86693F] hover:bg-[#86693F]"
               title={
                 streamMode === 'webrtc'
                   ? rc('WebRTC active — click to switch to MJPEG')
@@ -747,34 +1056,64 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
               </span>
             </button>
             <button
+              type="button"
+              onClick={() => setShowOverlayControls((prev) => !prev)}
+              aria-pressed={showOverlayControls}
+              className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
+                showOverlayControls
+                  ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
+                  : 'bg-white text-[#252823] hover:bg-[#F2ECE1] border-[#D3BF9C]'
+              }`}
+              title={showOverlayControls ? rc('Hide motion controls') : rc('Show motion controls')}
+            >
+              <Gamepad2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowTelemetryOverlay((prev) => !prev)}
+              aria-pressed={showTelemetryOverlay}
+              className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
+                showTelemetryOverlay
+                  ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
+                  : 'bg-white text-[#252823] hover:bg-[#F2ECE1] border-[#D3BF9C]'
+              }`}
+              title={showTelemetryOverlay ? rc('Hide telemetry') : rc('Show telemetry')}
+            >
+              <Activity className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => setShowSettings(!showSettings)}
-              className={`p-1.5 rounded-lg backdrop-blur-md border transition-all cursor-pointer ${
+              className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                 showSettings
-                  ? 'bg-white text-black border-white'
-                  : 'bg-[#252823]/85 text-white/80 hover:text-white border-white/20'
+                  ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
+                  : 'bg-white text-[#252823] hover:bg-[#F2ECE1] border-[#D3BF9C]'
               }`}
               title={rc("Configure stream URL")}
             >
               <Settings2 className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={reloadStream}
-              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
+              className={toolbarBtnClass}
               title={rc("Reconnect camera stream")}
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={takeSnapshot}
               disabled={!isStreaming || streamError}
-              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+              className={`${toolbarBtnClass} disabled:opacity-35 disabled:cursor-not-allowed`}
               title={rc("Take snapshot")}
             >
               <Camera className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={toggleStream}
-              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
+              className={toolbarBtnClass}
               title={isStreaming ? rc("Pause stream") : rc("Resume stream")}
             >
               {isStreaming ? (
@@ -784,8 +1123,9 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
               )}
             </button>
             <button
+              type="button"
               onClick={toggleFullscreen}
-              className="p-1.5 rounded-lg bg-[#252823]/85 backdrop-blur-md text-white/80 hover:text-white border border-white/20 transition-all cursor-pointer"
+              className={toolbarBtnClass}
               title={isFullscreen ? rc("Exit fullscreen") : rc("Fullscreen")}
             >
               {isFullscreen ? (
@@ -798,7 +1138,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
         </div>
 
         {/* WebRTC Video Stream (Primary, Zero Latency) */}
-        {isStreaming && streamMode === 'webrtc' ? (
+        {isStreamActive && streamMode === 'webrtc' ? (
           <video
             ref={videoRef}
             autoPlay
@@ -811,7 +1151,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
         ) : null}
 
         {/* MJPEG Stream Image (Fallback / HTTP) */}
-        {isStreaming && streamMode === 'mjpeg' ? (
+        {isStreamActive && streamMode === 'mjpeg' ? (
           <img
             key={streamKey}
             ref={imgRef}
@@ -826,10 +1166,32 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
           />
         ) : null}
 
+        {showTelemetryOverlay && (
+          <CameraTelemetryOverlay
+            telemetry={telemetry}
+            safetyInfo={safetyInfo}
+            piPower={piPower}
+            piPowerBadge={piPowerBadge}
+            piBattery={piBattery}
+            rc={rc}
+          />
+        )}
+
         <div className="robot-camera-osd">
           <strong>{Number(telemetry?.linearVelocity ?? 0).toFixed(2)} <small>m/s</small></strong>
           <span>{activeMotion === 'stop' ? rc("Stopped") : rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)}</span>
         </div>
+
+        {showOverlayControls && (
+          <CameraOverlayControls
+            speed={speed}
+            activeMotion={activeMotion}
+            onSpeedChange={handleSpeedChange}
+            onMove={sendControlCommand}
+            onStop={() => sendControlCommand('stop')}
+            stopLabel={rc('Stop')}
+          />
+        )}
 
         {/* Offline / Error Overlay */}
         {(!isStreaming || streamError) && (
@@ -875,7 +1237,7 @@ export const AdminCameraTab = ({ currentUser, active = true, telemetry, emergenc
         )}
         <div className="robot-camera-footer" title={streamUrl}>
           <span><span className={`robot-status-dot ${isConnected ? 'is-online' : ''}`} /> {isConnected ? rc('Pi5 Online') : rc('Pi5 Offline')}</span>
-          <span>{isConnected ? 'HD · Live' : 'Offline'}</span>
+          <span className="font-mono">{pingInfo.label} · {isConnected ? 'HD · Live' : 'Offline'}</span>
         </div>
       </div>
 

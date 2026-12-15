@@ -60,6 +60,10 @@ def readiness_reason(localization, loc_at, health, health_at, map_id, now):
         return HEALTH_UNAVAILABLE_REASON
     if not health.get('pi_ws_connected') or not health.get('lidar_live'):
         return LIDAR_UNAVAILABLE_REASON
+    # Khi ESP32 offline nhung cau ROS 2 da bat LiDAR scan-to-scan odometry fallback,
+    # cho phep Workflow chay thuan LiDAR (chi chan neu co loi encoder phan cung that).
+    if health.get('lidar_odom_active') is True and not health.get('encoder_fault'):
+        return None
     if health.get('encoder_valid') is not True:
         return health.get('encoder_fault') or 'Encoder chưa được xác nhận hợp lệ.'
     age = health.get('last_encoder_age_sec')

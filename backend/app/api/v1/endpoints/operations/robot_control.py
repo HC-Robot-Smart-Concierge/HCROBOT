@@ -22,10 +22,13 @@ from app.schemas.robot import (
     RobotProfileUpdate,
 )
 from .robot_hardware import router as hardware_router
+from .robot_ssh import router as ssh_router
 from .shared import TAG_OPS, create_department_notification
+from app.services.hardware.pi5_ssh_service import normalize_mac
 
 router = APIRouter(route_class=RouteInterceptor)
 router.include_router(hardware_router)
+router.include_router(ssh_router)
 
 
 def _get_live_hardware_status() -> Optional[str]:
@@ -54,6 +57,7 @@ def _build_profile_payload(robot: Any, counts: Dict[str, int]) -> Dict[str, Any]
         "current_location": robot.current_location,
         "is_online": robot.is_online,
         "ip_address": robot.ip_address,
+        "mac_address": getattr(robot, "mac_address", None),
         "last_heartbeat": robot.last_heartbeat,
         "notes": getattr(robot, "notes", None),
         "created_at": robot.created_at,
@@ -103,6 +107,7 @@ async def get_robot_fleet(repo: RobotRepository = Depends(get_robot_repository))
                 "current_location": r.current_location,
                 "is_online": r.is_online,
                 "ip_address": r.ip_address,
+                "mac_address": getattr(r, "mac_address", None),
                 "last_heartbeat": r.last_heartbeat.isoformat() if r.last_heartbeat else None,
                 "total_jobs": counts["total_jobs"],
                 "upcoming_maintenance": counts["upcoming_maintenance"],
@@ -156,6 +161,11 @@ async def update_robot_profile(
     for field, val in updates.items():
         if field == "status" and isinstance(val, str):
             setattr(robot, field, val.strip().upper())
+        elif field == "mac_address":
+            try:
+                setattr(robot, field, normalize_mac(val))
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
         else:
             setattr(robot, field, val)
 

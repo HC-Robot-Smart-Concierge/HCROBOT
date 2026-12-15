@@ -14,6 +14,7 @@ class RobotProfileUpdate(BaseModel):
     current_location: Optional[str] = Field(None, max_length=100)
     is_online: Optional[bool] = None
     ip_address: Optional[str] = Field(None, max_length=50)
+    mac_address: Optional[str] = Field(None, max_length=32)
     notes: Optional[str] = None
 
 
@@ -30,6 +31,7 @@ class RobotProfileResponse(BaseModel):
     current_location: str
     is_online: bool
     ip_address: Optional[str] = None
+    mac_address: Optional[str] = None
     last_heartbeat: Optional[datetime] = None
     notes: Optional[str] = None
     created_at: Optional[datetime] = None

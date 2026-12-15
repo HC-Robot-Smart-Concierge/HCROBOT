@@ -591,7 +591,12 @@ const vietnamese = {
   "Stream URL:": "URL luồng:",
   "Front camera · FPV": "Camera trước · FPV",
   "Live": "Trực tiếp",
-  "No data": "Chưa có dữ liệu"
+  "No data": "Chưa có dữ liệu",
+  "Show telemetry": "Hiện thông số",
+  "Hide telemetry": "Ẩn thông số",
+  "Show motion controls": "Hiện điều khiển trên video",
+  "Hide motion controls": "Ẩn điều khiển trên video",
+  "Camera ping latency": "Độ trễ đường truyền camera"
 };
 
 export const formatRobotControlText = (language, text, values = []) => {

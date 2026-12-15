@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import socket
 import time
 from urllib.parse import urljoin
@@ -12,10 +13,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.api.v1.endpoints.auth import require_admin
+from app.api.v1.endpoints.auth import require_admin_fast
 
 from app.core.config import settings
-from app.interceptors import RouteInterceptor, audit_action, measure_performance
+from app.interceptors import RouteInterceptor, measure_performance
 from app.services.hardware.mqtt_bridge import mqtt_bridge
 from .shared import TAG_OPS
 
@@ -112,9 +113,8 @@ async def sync_guest_perception(payload: GuestPerceptionSync):
     return {"status": "ok", "synced": event_data}
 
 
-@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (MQTT QoS 1 + UDP Fallback)", dependencies=[Depends(require_admin)])
-@audit_action(action="ROBOT_MOVE", resource_type="ROBOT", default_actor_id="operator")
-@measure_performance(action_name="control_robot_movement", slow_threshold_ms=300.0)
+@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (MQTT QoS 1 + UDP Fallback)", dependencies=[Depends(require_admin_fast)])
+@measure_performance(action_name="control_robot_movement", slow_threshold_ms=150.0)
 async def control_robot_movement(cmd: RobotMoveCommand):
     """Gửi lệnh di chuyển qua MQTT QoS 1 tới Pi 5 (tự động fallback UDP 9999 nếu MQTT chưa sẵn sàng)."""
     target_host = cmd.target_ip or "100.93.152.7"
@@ -230,7 +230,7 @@ async def proxy_camera_stream(
             async with client.stream("GET", pi_camera_url) as response:
                 if response.status_code != 200:
                     return
-                async for chunk in response.aiter_raw(chunk_size=32768):
+                async for chunk in response.aiter_raw(chunk_size=4096):
                     yield chunk
         except Exception:
             return
@@ -250,6 +250,39 @@ async def proxy_camera_stream(
     )
 
 
+_camera_health_client: Optional[httpx.AsyncClient] = None
+
+
+def _get_camera_health_client() -> httpx.AsyncClient:
+    global _camera_health_client
+    if _camera_health_client is None or _camera_health_client.is_closed:
+        _camera_health_client = httpx.AsyncClient(
+            timeout=3.0,
+            trust_env=False,
+            limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
+        )
+    return _camera_health_client
+
+
+async def measure_tcp_ping_ms(host: str, port: int, timeout: float = 1.5) -> Optional[float]:
+    """Đo độ trễ mạng thực tế (TCP connect RTT, ms) trực tiếp từ Backend tới Pi 5."""
+    started = time.perf_counter()
+    writer = None
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        return round(elapsed_ms, 1)
+    except Exception:
+        return None
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await asyncio.wait_for(writer.wait_closed(), timeout=0.2)
+            except Exception:
+                pass
+
+
 @router.get(
     "/robot/camera/health",
     tags=TAG_OPS,
@@ -259,16 +292,21 @@ async def check_camera_health(
     target_ip: Optional[str] = "100.93.152.7",
     port: Optional[int] = 8554,
 ):
-    """Kiểm tra xem service camera_stream.py trên Pi 5 có đang online không."""
-    pi_health_url = f"http://{target_ip}:{port}/health"
+    """Kiểm tra service camera_stream.py trên Pi 5 kèm đo TCP Ping RTT trực tiếp."""
+    host = (target_ip or "100.93.152.7").strip()
+    cam_port = int(port or 8554)
+    pi_health_url = f"http://{host}:{cam_port}/health"
     try:
-        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
-            resp = await client.get(pi_health_url)
-            if resp.status_code == 200:
-                return {"online": True, "details": resp.json()}
+        client = _get_camera_health_client()
+        ping_ms, resp = await asyncio.gather(
+            measure_tcp_ping_ms(host, cam_port),
+            client.get(pi_health_url),
+        )
+        if resp.status_code == 200:
+            return {"online": True, "ping_ms": ping_ms, "details": resp.json()}
     except Exception as e:
-        return {"online": False, "error": str(e)}
-    return {"online": False}
+        return {"online": False, "ping_ms": None, "error": str(e)}
+    return {"online": False, "ping_ms": None}
 
 
 async def _read_camera_jpeg(client: httpx.AsyncClient, stream_url: str) -> bytes:
@@ -312,11 +350,29 @@ async def _timed_get_json(client: httpx.AsyncClient, url: str) -> tuple[Optional
         return None, latency_ms, None, str(exc)
 
 
+_IW_HEX_ESCAPE_RE = re.compile(r"(?:\\x[0-9a-fA-F]{2})+")
+
+
+def decode_wifi_ssid(raw_ssid: Optional[str]) -> Optional[str]:
+    """Decode Linux `iw link` UTF-8 hex escapes (e.g. `C\\xc3\\xb4 Nga` -> `Cô Nga`)."""
+    if not isinstance(raw_ssid, str) or not raw_ssid:
+        return raw_ssid
+
+    def _replace_hex(match: re.Match) -> str:
+        hex_pairs = match.group(0).split("\\x")[1:]
+        try:
+            return bytes(int(h, 16) for h in hex_pairs).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return match.group(0)
+
+    return _IW_HEX_ESCAPE_RE.sub(_replace_hex, raw_ssid)
+
+
 @router.get(
     "/robot/hardware-status",
     tags=TAG_OPS,
     summary="Tổng hợp tình trạng & tốc độ kết nối tất cả thiết bị phần cứng robot",
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin_fast)],
 )
 async def get_robot_hardware_status(
     target_ip: Optional[str] = None,
@@ -332,56 +388,63 @@ async def get_robot_hardware_status(
     mqtt_hw_cache = mqtt_bridge.get_latest_hardware(max_age_sec=6.0)
     hw_transport = "mqtt" if mqtt_hw_cache is not None else "http"
 
-    timeout = httpx.Timeout(3.5, connect=2.0)
-    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-        if mqtt_hw_cache is not None:
-            hw_data = mqtt_hw_cache
-            hw_latency_ms = mqtt_status.get("last_ack_rtt_ms")
-            hw_code = 200
-            hw_err = None
-            cam_data, cam_latency_ms, cam_code, cam_err = await _timed_get_json(client, cam_url)
-        else:
-            (hw_data, hw_latency_ms, hw_code, hw_err), (cam_data, cam_latency_ms, cam_code, cam_err) = await asyncio.gather(
-                _timed_get_json(client, hw_url),
-                _timed_get_json(client, cam_url),
-            )
+    client = _get_camera_health_client()
+    if mqtt_hw_cache is not None:
+        hw_data = mqtt_hw_cache
+        hw_latency_ms = mqtt_status.get("last_ack_rtt_ms")
+        hw_code = 200
+        hw_err = None
+        cam_data, cam_latency_ms, cam_code, cam_err = await _timed_get_json(client, cam_url)
+    else:
+        (hw_data, hw_latency_ms, hw_code, hw_err), (cam_data, cam_latency_ms, cam_code, cam_err) = await asyncio.gather(
+            _timed_get_json(client, hw_url),
+            _timed_get_json(client, cam_url),
+        )
 
-        # Tương thích ngược nếu Pi 5 chưa cập nhật endpoint /api/v1/system/hardware_status
-        legacy_mode = False
-        if hw_data is None and hw_code == 404:
-            legacy_mode = True
-            (lidar_legacy, lidar_ms, _, lidar_err), (power_legacy, _, _, _) = await asyncio.gather(
-                _timed_get_json(client, f"http://{host}:{api_port}/api/v1/map/lidar_status"),
-                _timed_get_json(client, f"http://{host}:{api_port}/api/v1/system/power"),
-            )
-            if lidar_legacy is not None or power_legacy is not None:
-                hw_latency_ms = lidar_ms or hw_latency_ms
-                hw_err = None
-                hw_data = {
-                    "wifi": None,
-                    "power": (power_legacy or {}).get("power"),
-                    "battery": (power_legacy or {}).get("battery"),
-                    "lidar": {
-                        "status": (lidar_legacy or {}).get("status", "OFFLINE"),
-                        "connected": bool((lidar_legacy or {}).get("is_connected")),
-                        "data_live": bool((lidar_legacy or {}).get("data_live")),
-                        "port": ((lidar_legacy or {}).get("device_info") or {}).get("port"),
-                        "baudrate": 115200,
-                        "scan_hz": None,
-                        "scan_points": (lidar_legacy or {}).get("scan_points", 0),
-                        "last_scan_age_sec": (lidar_legacy or {}).get("last_scan_age_sec"),
-                        "last_error": (lidar_legacy or {}).get("last_error") or lidar_err,
-                    },
-                    "esp32": None,
-                    "motor": None,
-                }
+    # Tương thích ngược nếu Pi 5 chưa cập nhật endpoint /api/v1/system/hardware_status
+    legacy_mode = False
+    if hw_data is None and hw_code == 404:
+        legacy_mode = True
+        (lidar_legacy, lidar_ms, _, lidar_err), (power_legacy, _, _, _) = await asyncio.gather(
+            _timed_get_json(client, f"http://{host}:{api_port}/api/v1/map/lidar_status"),
+            _timed_get_json(client, f"http://{host}:{api_port}/api/v1/system/power"),
+        )
+        if lidar_legacy is not None or power_legacy is not None:
+            hw_latency_ms = lidar_ms or hw_latency_ms
+            hw_err = None
+            hw_data = {
+                "wifi": None,
+                "power": (power_legacy or {}).get("power"),
+                "battery": (power_legacy or {}).get("battery"),
+                "lidar": {
+                    "status": (lidar_legacy or {}).get("status", "OFFLINE"),
+                    "connected": bool((lidar_legacy or {}).get("is_connected")),
+                    "data_live": bool((lidar_legacy or {}).get("data_live")),
+                    "port": ((lidar_legacy or {}).get("device_info") or {}).get("port"),
+                    "baudrate": 115200,
+                    "scan_hz": None,
+                    "scan_points": (lidar_legacy or {}).get("scan_points", 0),
+                    "last_scan_age_sec": (lidar_legacy or {}).get("last_scan_age_sec"),
+                    "last_error": (lidar_legacy or {}).get("last_error") or lidar_err,
+                },
+                "esp32": None,
+                "motor": None,
+            }
 
     pi_online = hw_data is not None
     power_info = (hw_data or {}).get("power") or {}
     battery_info = (hw_data or {}).get("battery") or {}
-    voltage_v = power_info.get("input_voltage_v")
+    voltage_v = power_info.get("ext5v_v") if power_info.get("ext5v_v") is not None else power_info.get("input_voltage_v")
     cpu_temp_c = power_info.get("cpu_temp_c")
-    undervoltage = bool(power_info.get("undervoltage_now") or power_info.get("undervoltage_occurred"))
+    power_flags = power_info.get("flags") if isinstance(power_info.get("flags"), dict) else {}
+    undervoltage = bool(
+        power_info.get("undervoltage_now")
+        or power_info.get("undervoltage_occurred")
+        or power_flags.get("under_voltage_now")
+        or power_flags.get("under_voltage_occurred")
+        or power_info.get("hwmon_undervoltage")
+        or power_info.get("status") in ("UNDERVOLTAGE", "LOW_VOLTAGE")
+    )
 
     devices: list[dict[str, Any]] = []
 
@@ -405,7 +468,7 @@ async def get_robot_hardware_status(
         wifi_dict: dict[str, Any] = raw_wifi if isinstance(raw_wifi, dict) else {}
         wifi_conn = bool(pi_online and wifi_dict.get("connected"))
         wifi_weak = bool(wifi_conn and wifi_dict.get("status") == "WEAK")
-        wifi_ssid = wifi_dict.get("ssid") if wifi_conn else None
+        wifi_ssid = decode_wifi_ssid(wifi_dict.get("ssid")) if wifi_conn else None
         tx_mbps = wifi_dict.get("tx_mbps")
         rx_mbps = wifi_dict.get("rx_mbps")
         link_mbps = wifi_dict.get("link_speed_mbps")
@@ -746,7 +809,7 @@ async def get_robot_hardware_status(
     "/robot/mqtt-status",
     tags=TAG_OPS,
     summary="Kiểm tra trạng thái cầu nối MQTT (Mosquitto) giữa Backend và Pi 5",
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin_fast)],
 )
 async def get_robot_mqtt_status():
     return mqtt_bridge.get_status()
@@ -756,7 +819,7 @@ async def get_robot_mqtt_status():
     "/robot/telemetry-trace",
     tags=TAG_OPS,
     summary="Xem Telemetry Trace Log & chẩn đoán luồng MQTT (Pi 5 <-> Mosquitto <-> Backend)",
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin_fast)],
 )
 async def get_robot_telemetry_trace():
     return mqtt_bridge.get_diagnostics()
@@ -799,7 +862,7 @@ async def report_robot_stuck_alert(req: RobotStuckAlertRequest):
     "/robot/telemetry-trace/clear",
     tags=TAG_OPS,
     summary="Xóa bộ đệm nhật ký Telemetry Trace MQTT",
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin_fast)],
 )
 async def clear_robot_telemetry_trace():
     mqtt_bridge.clear_trace_events()
@@ -906,7 +969,7 @@ def _pi5_proxy_timeout(method: str, path: str) -> httpx.Timeout:
     methods=["GET", "POST", "PUT", "DELETE"],
     tags=TAG_OPS,
     summary="Reverse Proxy các request điều khiển phần cứng Pi 5 (tránh Mixed Content trên HTTPS)",
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin_fast)],
 )
 async def proxy_pi5_hardware_api(request: Request, path: str):
     target_url = f"http://100.93.152.7:8000/api/v1/{path}"

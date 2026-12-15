@@ -193,6 +193,7 @@ async def init_db() -> None:
             ("support_requests", "priority", "VARCHAR(20) DEFAULT 'NORMAL'"),
             ("robots", "serial_number", "VARCHAR(80)"),
             ("robots", "firmware_version", "VARCHAR(50)"),
+            ("robots", "mac_address", "VARCHAR(32)"),
             ("robots", "notes", "TEXT"),
         )
         try:

@@ -387,8 +387,11 @@ class MotorController:
         return tuple(states)
 
     def set_speed(self, speed_percent: int) -> int:
-        """Cài đặt vận tốc động cơ (20% đến 100%)."""
-        self.speed = max(20, min(100, int(speed_percent)))
+        """Cài đặt vận tốc động cơ (20% đến 100%). Bỏ qua nếu vận tốc không đổi."""
+        clamped = max(20, min(100, int(speed_percent)))
+        if clamped == self.speed:
+            return self.speed
+        self.speed = clamped
         logger.info("Đã đổi vận tốc Motor sang: %d%%", self.speed)
         if self.motion != "stop":
             action_map = {

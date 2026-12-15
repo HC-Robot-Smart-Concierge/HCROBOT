@@ -29,16 +29,23 @@ import {
   Clock,
   Wifi,
   WifiOff,
+  Terminal,
+  ShieldCheck,
+  ShieldAlert,
+  RefreshCw,
 } from 'lucide-react';
 import {
   fetchRobotProfile,
   updateRobotProfile,
+  verifyRobotConnection,
+  fetchRobotSshStatus,
   fetchRobotMaintenance,
   createRobotMaintenance,
   updateRobotMaintenance,
   deleteRobotMaintenance,
   sendRobotControlCommand,
 } from '../../../services/operationsApi';
+import { Pi5SshTerminalModal } from '../../../components/admin/Pi5SshTerminalModal';
 import { fetchBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
 
@@ -124,9 +131,14 @@ export const AdminRobotManagementTab = ({
     current_location: 'Main Lobby',
     is_online: true,
     ip_address: PI5_IP,
+    mac_address: '',
     notes: '',
   });
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [connProbe, setConnProbe] = useState(null);
+  const [isVerifyingConn, setIsVerifyingConn] = useState(false);
+  const [isSshModalOpen, setIsSshModalOpen] = useState(false);
+  const [hasActiveSsh, setHasActiveSsh] = useState(false);
   const [piBattery, setPiBattery] = useState(null);
   const [simulatedBattery, setSimulatedBattery] = useState(null);
 
@@ -175,9 +187,44 @@ export const AdminRobotManagementTab = ({
       current_location: data.current_location || 'Main Lobby',
       is_online: Boolean(data.is_online),
       ip_address: data.ip_address || PI5_IP,
+      mac_address: data.mac_address || '',
       notes: data.notes || '',
     });
   }, []);
+
+  const handleVerifyConnection = useCallback(async ({ silent = false, ipOverride = null, macOverride = null } = {}) => {
+    setIsVerifyingConn(true);
+    try {
+      const res = await verifyRobotConnection({
+        robotId: 'RC-001',
+        ipAddress: ipOverride ?? profileForm.ip_address,
+        macAddress: macOverride ?? profileForm.mac_address,
+        syncToProfile: true,
+      });
+      setConnProbe(res);
+      setProfile((prev) => (prev ? {
+        ...prev,
+        is_online: Boolean(res.online),
+        mac_address: res.saved_mac_address ?? prev.mac_address,
+        serial_number: res.saved_serial_number ?? prev.serial_number,
+      } : prev));
+      setProfileForm((prev) => ({
+        ...prev,
+        is_online: Boolean(res.online),
+        mac_address: res.saved_mac_address || prev.mac_address,
+        serial_number: res.saved_serial_number || prev.serial_number,
+      }));
+      if (!silent) {
+        showToast(res.message || (res.online ? 'Pi 5 đang Online.' : 'Pi 5 đang Offline.'), !res.online || res.mac_matched === false);
+      }
+    } catch (err) {
+      if (!silent) {
+        showToast(err.message || (isEN ? 'Connection verification failed.' : 'Không thể kiểm tra kết nối Pi 5.'), true);
+      }
+    } finally {
+      setIsVerifyingConn(false);
+    }
+  }, [profileForm.ip_address, profileForm.mac_address, isEN]);
 
   const loadMaintenance = useCallback(async () => {
     const res = await fetchRobotMaintenance({
@@ -202,6 +249,37 @@ export const AdminRobotManagementTab = ({
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    let active = true;
+    const runInitialVerify = async () => {
+      try {
+        const [res, sshStat] = await Promise.all([
+          verifyRobotConnection({ robotId: 'RC-001', syncToProfile: true }),
+          fetchRobotSshStatus('RC-001').catch(() => ({ active: false })),
+        ]);
+        if (!active) return;
+        setHasActiveSsh(Boolean(sshStat?.active));
+        setConnProbe(res);
+        setProfile((prev) => (prev ? {
+          ...prev,
+          is_online: Boolean(res.online),
+          mac_address: res.saved_mac_address ?? prev.mac_address,
+          serial_number: res.saved_serial_number ?? prev.serial_number,
+        } : prev));
+        setProfileForm((prev) => ({
+          ...prev,
+          is_online: Boolean(res.online),
+          mac_address: res.saved_mac_address || prev.mac_address,
+          serial_number: res.saved_serial_number || prev.serial_number,
+        }));
+      } catch {
+        // Ignore background probe errors on initial load
+      }
+    };
+    runInitialVerify();
+    return () => { active = false; };
+  }, []);
 
   // Đọc thêm nguồn pin Pi 5 thực tế nếu Pi 5 đang online (không block nếu offline)
   useEffect(() => {
@@ -537,7 +615,30 @@ export const AdminRobotManagementTab = ({
                   {profile?.hardware_status ? ` · LiDAR: ${profile.hardware_status}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleVerifyConnection({ silent: false })}
+                  disabled={isVerifyingConn}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2ECE1] disabled:opacity-50 flex items-center gap-1.5"
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isVerifyingConn ? 'animate-spin' : ''}`} />
+                  {isVerifyingConn
+                    ? (isEN ? 'Checking Pi 5...' : 'Đang kiểm tra...')
+                    : (isEN ? 'Verify Pi 5' : 'Kiểm tra Pi 5')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSshModalOpen(true)}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2ECE1] flex items-center gap-1.5"
+                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
+                  title={hasActiveSsh ? (isEN ? 'Re-attach running SSH terminal' : 'Mở lại phiên SSH đang chạy nền') : 'SSH Pi 5'}
+                >
+                  <Terminal className="w-3.5 h-3.5 text-[#9E8055]" />
+                  SSH Pi 5
+                  {hasActiveSsh && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
+                </button>
                 <button
                   type="button"
                   onClick={() => handleQuickAction('dock', 'CHARGING', 'Trạm Sạc Robot Sảnh')}
@@ -638,6 +739,43 @@ export const AdminRobotManagementTab = ({
               </div>
 
               <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[10px] font-bold uppercase" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Pi 5 MAC Address (Hardware ID)' : 'Địa chỉ MAC Pi 5 (Định danh phần cứng)'}
+                  </label>
+                  {connProbe?.verified && connProbe?.mac_matched !== false && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
+                      <ShieldCheck className="w-3 h-3" />
+                      {isEN ? 'Verified' : 'Đã xác thực'}
+                    </span>
+                  )}
+                  {connProbe?.mac_matched === false && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700">
+                      <ShieldAlert className="w-3 h-3" />
+                      {isEN ? 'MAC Mismatch' : 'Sai MAC'}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={profileForm.mac_address}
+                  onChange={(e) => setProfileForm({ ...profileForm, mac_address: e.target.value.toUpperCase() })}
+                  placeholder="AA:BB:CC:DD:EE:FF"
+                  className="w-full px-3 py-2 rounded-lg border font-mono"
+                  style={{ borderColor: connProbe?.mac_matched === false ? '#E11D48' : '#D3BF9C' }}
+                />
+                {connProbe?.detected_mac && connProbe.detected_mac !== profileForm.mac_address && (
+                  <button
+                    type="button"
+                    onClick={() => setProfileForm((prev) => ({ ...prev, mac_address: connProbe.detected_mac }))}
+                    className="mt-1 text-[10px] font-semibold text-[#86693F] hover:underline cursor-pointer"
+                  >
+                    {isEN ? `Use detected MAC: ${connProbe.detected_mac}` : `Dùng MAC đọc từ Pi 5: ${connProbe.detected_mac}`}
+                  </button>
+                )}
+              </div>
+
+              <div>
                 <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
                 </label>
@@ -683,16 +821,25 @@ export const AdminRobotManagementTab = ({
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                    {isEN ? 'Connection' : 'Kết nối'}
+                    {isEN ? 'Live Connection' : 'Kết nối thực tế'}
                   </label>
                   <button
                     type="button"
-                    onClick={() => setProfileForm({ ...profileForm, is_online: !profileForm.is_online })}
-                    className={`w-full px-3 py-2 rounded-lg border font-bold cursor-pointer ${
-                      profileForm.is_online ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-stone-100 text-stone-600 border-[#D3BF9C]'
+                    onClick={() => handleVerifyConnection({ silent: false })}
+                    disabled={isVerifyingConn}
+                    title={connProbe?.message || (isEN ? 'Click to verify real connection with Pi 5' : 'Bấm để kiểm tra kết nối thực tế với Pi 5')}
+                    className={`w-full px-3 py-2 rounded-lg border font-bold cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
+                      profileForm.is_online ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-300'
                     }`}
                   >
-                    {profileForm.is_online ? 'Online' : 'Offline'}
+                    {profileForm.is_online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+                    <span>
+                      {isVerifyingConn
+                        ? (isEN ? 'Checking...' : 'Đang đo...')
+                        : profileForm.is_online
+                          ? `Online${connProbe?.latency_ms != null ? ` · ${connProbe.latency_ms}ms` : ''}`
+                          : 'Offline'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1078,6 +1225,14 @@ export const AdminRobotManagementTab = ({
           </form>
         </div>
       )}
+      <Pi5SshTerminalModal
+        isOpen={isSshModalOpen}
+        onClose={() => setIsSshModalOpen(false)}
+        onSessionChange={setHasActiveSsh}
+        robotId={profile?.id || 'RC-001'}
+        host={profileForm.ip_address}
+        isEN={isEN}
+      />
     </div>
   );
 };

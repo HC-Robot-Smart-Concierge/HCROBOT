@@ -12,6 +12,7 @@ import {
   getLaptopWebcamConstraints,
   buildWebRTCOfferPayload,
   resolveFeedBadgeText,
+  resolveWebRTCIceServers,
   estimateFacialDemographics,
   shouldPreferMjpegFromHealth,
 } from './adminCameraHelpers';
@@ -33,7 +34,7 @@ export const AdminPhoneCameraTab = () => {
 
   // Connection States
   const [feedSource, setFeedSource] = useState('pi5_tailscale'); // 'pi5_tailscale' | 'local_webcam'
-  const [streamMode, setStreamMode] = useState('webrtc'); // 'webrtc' | 'mjpeg'
+  const [streamMode, setStreamMode] = useState('mjpeg'); // 'webrtc' | 'mjpeg'
   const [mjpegStreamKey, setMjpegStreamKey] = useState(() => Date.now());
   const [controlIp, setControlIp] = useState(() => import.meta.env.VITE_PI5_IP || '100.93.152.7');
   const [pi5Port, setPi5Port] = useState(8554);
@@ -106,6 +107,7 @@ export const AdminPhoneCameraTab = () => {
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
   const pcRef = useRef(null);
+  const webrtcTimerRef = useRef(null);
   const wsRef = useRef(null);
   const landmarkerRef = useRef(null);
   const noFaceCountRef = useRef(0);
@@ -166,6 +168,10 @@ export const AdminPhoneCameraTab = () => {
 
   // 2. Don dep ket noi WebRTC va Local Streams
   const cleanupWebRTC = useCallback(() => {
+    if (webrtcTimerRef.current) {
+      clearTimeout(webrtcTimerRef.current);
+      webrtcTimerRef.current = null;
+    }
     if (wsRef.current) {
       try {
         wsRef.current.close();
@@ -186,6 +192,9 @@ export const AdminPhoneCameraTab = () => {
     }
     if (videoRef.current) {
       videoRef.current.srcObject = null;
+    }
+    if (imgRef.current) {
+      imgRef.current.src = '';
     }
     remoteStreamRef.current = null;
     iceCandidateQueueRef.current = [];
@@ -232,12 +241,14 @@ export const AdminPhoneCameraTab = () => {
       }
 
       const pc = new RTCPeerConnection({
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-        ],
+        iceServers: resolveWebRTCIceServers(controlIp),
       });
       pcRef.current = pc;
+
+      webrtcTimerRef.current = setTimeout(() => {
+        if (pcRef.current !== pc) return;
+        fallbackToMjpeg();
+      }, 3500);
 
       pc.ontrack = (event) => {
         event.track.enabled = true;
@@ -262,26 +273,32 @@ export const AdminPhoneCameraTab = () => {
           videoEl.muted = true;
           videoEl.playsInline = true;
 
+          const markReady = () => {
+            if (pcRef.current !== pc) return;
+            if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+              if (webrtcTimerRef.current) {
+                clearTimeout(webrtcTimerRef.current);
+                webrtcTimerRef.current = null;
+              }
+              setActiveResolution({ width: videoEl.videoWidth, height: videoEl.videoHeight });
+              setHasRemoteVideo(true);
+              setConnectionStatus('connected');
+            }
+          };
+
           const playPromise = videoEl.play();
           if (playPromise !== undefined) {
             playPromise.catch(() => {});
           }
 
-          videoEl.onloadedmetadata = () => {
-            setActiveResolution({ width: videoEl.videoWidth, height: videoEl.videoHeight });
-            videoEl.play().catch(() => {});
-          };
+          videoEl.onloadedmetadata = markReady;
+          videoEl.onloadeddata = markReady;
+          videoEl.onplaying = markReady;
         }
-
-        setHasRemoteVideo(true);
-        setConnectionStatus('connected');
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'connected') {
-          setConnectionStatus('connected');
-          setHasRemoteVideo(true);
-        } else if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
+        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
           fallbackToMjpeg();
         }
       };
@@ -291,8 +308,6 @@ export const AdminPhoneCameraTab = () => {
           setIceConnectionState(pc.iceConnectionState);
         }
         if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-          setConnectionStatus('connected');
-          setHasRemoteVideo(true);
           if (videoRef.current) {
             videoRef.current.play().catch(() => {});
           }
@@ -318,7 +333,7 @@ export const AdminPhoneCameraTab = () => {
           setTimeout(() => {
             pc.removeEventListener('icegatheringstatechange', checkState);
             resolve();
-          }, 2500);
+          }, 1200);
         });
       }
 
@@ -438,14 +453,14 @@ export const AdminPhoneCameraTab = () => {
 
   useEffect(() => {
     if (feedSource === 'pi5_tailscale') {
-      connectPi5WebRTC();
+      fallbackToMjpeg();
     } else if (feedSource === 'local_webcam') {
       connectLocalWebcam();
     }
     return () => {
       cleanupWebRTC();
     };
-  }, [feedSource, connectPi5WebRTC, connectLocalWebcam, cleanupWebRTC]);
+  }, [feedSource, controlIp, pi5Port, fallbackToMjpeg, connectLocalWebcam, cleanupWebRTC]);
 
   // Dam bao video thuc su play khi remote video duoc bat
   useEffect(() => {
@@ -1132,8 +1147,12 @@ export const AdminPhoneCameraTab = () => {
           <button
             type="button"
             onClick={() => {
-              if (feedSource === 'pi5_tailscale') connectPi5WebRTC();
-              else if (feedSource === 'local_webcam') connectLocalWebcam();
+              if (feedSource === 'pi5_tailscale') {
+                if (streamMode === 'webrtc') connectPi5WebRTC();
+                else fallbackToMjpeg();
+              } else if (feedSource === 'local_webcam') {
+                connectLocalWebcam();
+              }
             }}
             className="p-1.5 rounded-lg border transition-colors cursor-pointer hover:bg-[#F2ECE1]/80"
             style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C', color: '#252823' }}
@@ -1238,8 +1257,8 @@ export const AdminPhoneCameraTab = () => {
                     <p className="text-xs text-stone-500 mt-1">
                       {feedSource === 'pi5_tailscale'
                         ? tr(
-                            `Đang kết nối WebRTC tới http://${controlIp}:${pi5Port}`,
-                            `Connecting via WebRTC to http://${controlIp}:${pi5Port}`
+                            `Đang kết nối ${streamMode === 'webrtc' ? 'WebRTC' : 'MJPEG'} tới http://${controlIp}:${pi5Port}`,
+                            `Connecting via ${streamMode === 'webrtc' ? 'WebRTC' : 'MJPEG'} to http://${controlIp}:${pi5Port}`
                           )
                         : tr(
                             'Bấm nút Kết nối lại để cấp quyền camera trên trình duyệt',

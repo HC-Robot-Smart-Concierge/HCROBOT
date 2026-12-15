@@ -326,6 +326,32 @@ async def require_admin(user=Depends(get_current_user)):
     return user
 
 
+async def require_admin_fast(authorization: str = Header(None)):
+    """Xác thực quyền Admin trực tiếp từ JWT đã ký trong RAM (0 truy vấn DB) cho luồng điều khiển real-time."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid Bearer token",
+        )
+
+    token = authorization.split(" ", 1)[1].strip()
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        )
+
+    dashboard = payload.get("default_dashboard")
+    role = str(payload.get("role") or "").strip().lower()
+    if dashboard != "admin_portal" and role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator access required",
+        )
+    return payload
+
+
 @router.post(
     "/change-password",
     summary="Đổi mật khẩu tài khoản nhân viên",

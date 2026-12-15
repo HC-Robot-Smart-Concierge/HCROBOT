@@ -18,6 +18,14 @@ ESCAPE_TURN_RAD = math.radians(30)
 ESCAPE_MARGIN_CM = 2.0
 
 
+DEFAULT_LIDAR_ESCAPE_THRESHOLDS = {
+    'front': 28.0,
+    'backward': 22.0,
+    'left': 18.0,
+    'right': 18.0,
+}
+
+
 def _open_side(gaps, thresholds):
     if any(gaps.get(side) is None or thresholds.get(side) is None for side in ('left', 'right')):
         return None
@@ -71,11 +79,19 @@ class ObstacleDetourMixin:
     def _escape_readings(self):
         received_age = time.monotonic() - self.health_at
         scan_age = self.health.get('last_scan_age_sec')
-        snapshot = self._sonar()
-        if snapshot is None or scan_age is None or scan_age + received_age > 1.5:
+        if scan_age is None or scan_age + received_age > 1.5:
             return None
-        sonar = snapshot.get('sonar') or {}
         lidar = self.health.get('lidar_clearances_cm') or {}
+        snapshot = self._sonar()
+        if snapshot is None:
+            # Fallback thuần LiDAR khi ESP32 (siêu âm) mất kết nối
+            if not self.health.get('lidar_odom_active'):
+                return None
+            gaps = {side: lidar[side] for side in ('left', 'right', 'rear') if lidar.get(side) is not None}
+            if not gaps:
+                return None
+            return gaps, dict(DEFAULT_LIDAR_ESCAPE_THRESHOLDS), lidar.get('turn')
+        sonar = snapshot.get('sonar') or {}
         gaps = {}
         for side in ('left', 'right', 'rear'):
             sonar_gap, lidar_gap = sonar.get(side), lidar.get(side)

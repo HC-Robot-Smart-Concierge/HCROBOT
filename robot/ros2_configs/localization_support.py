@@ -9,6 +9,16 @@ def sensor_frame_is_fresh(scan_age, encoder_age, max_age=0.5):
                for age in (scan_age, encoder_age))
 
 
+def has_fresh_encoder_sample(frame):
+    if not isinstance(frame.get("encoders"), dict) or not frame["encoders"]:
+        return False
+    # The Pi can send zero-filled channels with null metadata when the ESP32 is offline.
+    if frame.get("encoder_sequence") is None and frame.get("encoder_received_at") is None:
+        if "encoder_sequence" in frame or "encoder_received_at" in frame:
+            return False
+    return sensor_frame_is_fresh(None, frame.get("encoder_age_sec"))
+
+
 class LocalizationWarmup:
     """Request a few real scan updates after /initialpose, without moving."""
 

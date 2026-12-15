@@ -87,9 +87,13 @@ const PI_POWER_BADGES = {
   OFFLINE: { label: 'Pi offline', className: 'bg-[#FAF6EB] text-[#4E4A42]' },
 };
 
-const formatPowerValue = (value, digits, unit) => (
+const formatMeasurement = (value, digits, unit) => (
   typeof value === 'number' ? `${value.toFixed(digits)}${unit}` : '---'
 );
+
+const formatEncoder = (encoder) => encoder && Number.isFinite(encoder.rpm) && Number.isFinite(encoder.ticks)
+  ? `${encoder.rpm} RPM · ${encoder.ticks} tick`
+  : '—';
 
 const formatDuration = (minutes, rc) => {
   if (typeof minutes !== 'number') return '---';
@@ -126,7 +130,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   });
 
   // Nguồn cấp Pi 5 (PMIC); null khi chưa gọi được Pi.
-  const [piPower, setPiPower] = useState(null);
+  const [piHardware, setPiHardware] = useState(undefined);
   // % pin dự phòng ước tính theo thời gian cấp nguồn (robot/scripts/pi_battery_estimator.py).
   const [piBattery, setPiBattery] = useState(null);
   const [isBatteryEditOpen, setIsBatteryEditOpen] = useState(false);
@@ -134,12 +138,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [batteryInputRate, setBatteryInputRate] = useState('');
   const [isSyncingBattery, setIsSyncingBattery] = useState(false);
 
-  const [encoders, setEncoders] = useState({
-    m1: { ticks: 0, rpm: 0.0, dir: 0 },
-    m2: { ticks: 0, rpm: 0.0, dir: 0 },
-    m3: { ticks: 0, rpm: 0.0, dir: 0 },
-    m4: { ticks: 0, rpm: 0.0, dir: 0 },
-  });
+  const [encoders, setEncoders] = useState(null);
 
   const [activeNavGoal, setActiveNavGoal] = useState(null);
   const [navNotification, setNavNotification] = useState('');
@@ -193,16 +192,28 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   const [isOverlayModalOpen, setIsOverlayModalOpen] = useState(false);
   const [overlayMapName, setOverlayMapName] = useState('floor_plan_overlay');
 
-  // Real-time LiDAR Safety & Obstacle Clearances
-  const [safetyInfo, setSafetyInfo] = useState({ front_cm: null, rear_cm: null, left_cm: null, right_cm: null, alert: ''});
-
   const rosClientRef = useRef(null);
   const exploreStartedAtRef = useRef(0); // Date.now() luc bam "Quet Full Phong" (0 = khong cho)
   const exploreSeenRef = useRef(false); // da thay backend bao EXPLORING trong phien nay
   const [isMenuDropdownOpen, setIsMenuDropdownOpen] = useState(false);
   const menuDropdownRef = useRef(null);
 
-  const lidarLive = Boolean(sensorHealth?.lidar_live && scanPoints.length > 0);
+  const lidarLive = Boolean(isWsConnected && sensorHealth?.lidar_live && scanPoints.length > 0);
+  const safetyInfo = lidarLive ? sensorHealth.lidar_clearances_cm : null;
+  const piPower = piHardware?.power;
+  const esp32 = piHardware?.esp32;
+  const espOffline = esp32?.status === 'OFFLINE';
+  const espNoData = esp32?.status === 'CONNECTED_NO_DATA';
+  const espLive = esp32?.status === 'LIVE';
+  const usingLidarOdom = lidarLive && sensorHealth.odom_source === 'lidar_fallback';
+  const usingEncoderOdom = isWsConnected && sensorHealth?.odom_source === 'encoder' && sensorHealth.encoder_valid !== false;
+  const odomAvailable = usingLidarOdom || usingEncoderOdom;
+  const robotMoving = odomAvailable && (telemetry.linearVelocity !== 0 || telemetry.angularVelocity !== 0);
+  const odomLabel = usingLidarOdom ? rc('LiDAR only') : usingEncoderOdom ? rc('Encoder') : rc('No data');
+  const espLabel = espOffline ? rc('Disconnected') : espNoData ? rc('No data') : espLive ? rc('Connected') : rc('Unverified');
+  const encoderLive = espLive && isWsConnected && Number.isFinite(sensorHealth?.last_encoder_age_sec)
+    && sensorHealth.last_encoder_age_sec < 1 && esp32.encoders?.live !== false;
+  const showSensorNotice = espOffline || espNoData || piHardware === null;
   const odometryMotionSeen = Boolean(sensorHealth?.encoder_motion_detected);
   const mapHasContent = useMemo(() => gridData.some((cell) => cell === 0 || cell >= 65), [gridData]);
   const mappingReadyToSave = true; // Luôn cho phép lưu map tự do bất kỳ lúc nào
@@ -313,31 +324,48 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     };
   }, []);
 
-  // Nguồn Pi 5 đọc thẳng từ Pi (port 8000), không phụ thuộc ROS 2 có chạy hay không.
+  // Read the Pi directly so ESP32 status is available before ROS 2 starts.
   useEffect(() => {
-    let isMounted = true;
-    const pollPiPower = async () => {
+    let stopped = false;
+    let nextPoll;
+    let timeout;
+    let controller;
+    let usePowerEndpoint = false;
+    const pollPiHardware = async () => {
+      controller = new AbortController();
+      timeout = setTimeout(() => controller.abort(), 6500);
       try {
-        const res = await fetch(`${PI5_API}/system/power`);
+        let res = usePowerEndpoint ? null : await fetch(`${PI5_API}/system/hardware_status?include_wifi=false`, {
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+        if (!res || res.status === 404) {
+          usePowerEndpoint = true;
+          res = await fetch(`${PI5_API}/system/power`, { signal: controller.signal, cache: 'no-store' });
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (isMounted) {
-          setPiPower(data.power || null);
+        if (!stopped) {
+          setPiHardware(data.online === false ? null : data);
           setPiBattery(data.battery || null);
         }
       } catch {
-        if (isMounted) {
-          setPiPower(null);
+        if (!stopped) {
+          setPiHardware(null);
           setPiBattery(null);
         }
+      } finally {
+        clearTimeout(timeout);
+        if (!stopped) nextPoll = setTimeout(pollPiHardware, 2000);
       }
     };
 
-    const timer = setInterval(pollPiPower, 2000);
-    pollPiPower();
+    pollPiHardware();
     return () => {
-      isMounted = false;
-      clearInterval(timer);
+      stopped = true;
+      clearTimeout(nextPoll);
+      clearTimeout(timeout);
+      controller?.abort();
     };
   }, []);
 
@@ -398,8 +426,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
   // ROS 2 Rosbridge connection
   useEffect(() => {
     setIsWsConnected(false);
-    let waitingNoticeTimer = null;
-    const waitingNotice = rc("[ROS 2] Rosbridge connected ({0}); waiting for live LiDAR data...", [rosbridgeUrl]);
+    setSensorHealth(null);
+    let sensorHealthTimer;
 
     const client = new RosbridgeClient(rosbridgeUrl, {
       autoReconnect: true,
@@ -418,17 +446,16 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           status: 'ROS2_CONNECTED',
           source: 'ROS2_SLAM_NAV2',
         }));
-        setNavNotification(waitingNotice);
-        if (waitingNoticeTimer) clearTimeout(waitingNoticeTimer);
-        waitingNoticeTimer = setTimeout(() => {
-          setNavNotification((prev) => (prev === waitingNotice ? '' : prev));
-        }, 5000);
       },
       onClose: () => {
         setIsWsConnected(false);
+        setSensorHealth(null);
+        setEncoders(null);
       },
       onError: () => {
         setIsWsConnected(false);
+        setSensorHealth(null);
+        setEncoders(null);
       },
     });
 
@@ -446,11 +473,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
     // 2. Subscribe 2D Laser Scan (/scan)
     const unsubScan = client.subscribe(ROS_TOPICS.SCAN, ROS_MSG_TYPES.LASER_SCAN, (msg) => {
-      const points = parseLaserScan(msg);
-      setScanPoints(points);
-      if (points.length > 0) {
-        setNavNotification((prev) => (prev === waitingNotice ? '' : prev));
-      }
+      setScanPoints(parseLaserScan(msg));
     });
 
     // 3. Subscribe Odometry (/odom)
@@ -537,6 +560,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       try {
         const health = typeof msg.data === 'string' ? JSON.parse(msg.data) : msg.data;
         setSensorHealth(health || null);
+        clearTimeout(sensorHealthTimer);
+        sensorHealthTimer = setTimeout(() => {
+          setSensorHealth(null);
+          setEncoders(null);
+        }, 3500);
       } catch {
         setSensorHealth(null);
       }
@@ -554,7 +582,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     });
 
     return () => {
-      if (waitingNoticeTimer) clearTimeout(waitingNoticeTimer);
+      clearTimeout(sensorHealthTimer);
       unsubMap();
       unsubScan();
       unsubOdom();
@@ -1402,8 +1430,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
     setActiveView(view);
   };
 
-  const isRealHardwareActive = telemetry.source === 'REAL_RPLIDAR_HARDWARE';
-
   return (
     <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#FAF6EB', color: '#252823' }}>
       <header className="robot-page-heading">
@@ -1421,47 +1447,19 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         className="robot-status-bar w-full border-b px-5 py-2 flex items-center justify-between text-xs font-mono"
         style={{ background: '#F2ECE1', borderColor: '#D3BF9C', color: '#4E4A42' }}
       >
-        <div className="flex items-center gap-3">
-          <span
-            className="font-bold px-2.5 py-1 rounded-md border text-[10px] flex items-center gap-1.5"
-            style={
-              isWsConnected
-                ? { background: '#252823', color: '#FAF6EB', borderColor: '#252823' }
-                : { background: '#FAF6EB', color: '#4E4A42', borderColor: '#D3BF9C' }
-            }
-          >
-            <span>
-              {isWsConnected
-                ? `ROSBRIDGE ONLINE — ${rosbridgeUrl}`
-                : `ROSBRIDGE OFFLINE — ${rosbridgeUrl}`}
-            </span>
+        <div className="flex items-center gap-2">
+          <span className={`robot-health-chip${isWsConnected ? ' is-live' : ''}`} title={rosbridgeUrl}>
+            Rosbridge · {rc(isWsConnected ? 'Connected' : 'Disconnected')}
           </span>
-
-          {isWsConnected && (
-            <span
-              className="text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block"
-              style={
-                lidarLive
-                  ? { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }
-                  : { backgroundColor: '#FFFFFF', color: '#4E4A42', borderColor: '#D3BF9C' }
-              }
-            >
-              {lidarLive ? `LIDAR LIVE: ${scanPoints.length} PTS` : rc('LIDAR: NO SCAN')}
-            </span>
-          )}
-
-          {isWsConnected && (
-            <span
-              className="text-[10px] px-2 py-0.5 rounded border font-bold hidden sm:inline-block"
-              style={
-                odometryMotionSeen
-                  ? { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }
-                  : { backgroundColor: '#FFFFFF', color: '#4E4A42', borderColor: '#D3BF9C' }
-              }
-            >
-              {odometryMotionSeen ? rc('ODOM: MOTION DETECTED') : rc('ODOM: STATIONARY')}
-            </span>
-          )}
+          <span className={`robot-health-chip${lidarLive ? ' is-live' : ''}`}>
+            LiDAR · {rc(lidarLive ? 'Receiving scans' : 'No scans')}
+          </span>
+          <span className={`robot-health-chip${espOffline || espNoData ? ' is-warning' : espLive ? ' is-live' : ''}`}>
+            <Cpu size={13} aria-hidden="true" /> ESP32 · {espLabel}
+          </span>
+          <span className={`robot-health-chip${usingLidarOdom ? ' is-warning' : usingEncoderOdom ? ' is-live' : ''}`}>
+            Odometry · {odomLabel}
+          </span>
         </div>
 
         <div className="flex items-center gap-2 relative" ref={menuDropdownRef}>
@@ -1684,6 +1682,23 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         </div>
       </div>
 
+      <div role="status" aria-atomic="true">
+        {showSensorNotice && (
+          <div className={`robot-sensor-notice${piHardware === null ? ' is-unverified' : ''}`}>
+            <AlertTriangle size={17} className="shrink-0" aria-hidden="true" />
+            <strong>{piHardware === null ? rc('Pi 5 unavailable') : `ESP32 · ${espLabel}`}</strong>
+            <span>{piHardware === null
+              ? rc('ESP32 status cannot be checked until the Pi 5 connection returns.')
+              : rc('Sonar, IMU and encoder data are unavailable.')}
+              {piHardware !== null && ' '}
+              {piHardware !== null && rc(usingLidarOdom
+                ? 'Robot position is estimated from LiDAR.'
+                : lidarLive ? 'LiDAR is scanning. Waiting for odometry.' : 'Waiting for LiDAR scans.')}
+            </span>
+          </div>
+        )}
+      </div>
+
       {/* Loi bat tu quet */}
       {exploreError && (
         <div
@@ -1719,7 +1734,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       <AdminCameraTab
         currentUser={currentUser}
         active={activeView === 'camera'}
-        telemetry={telemetry}
+        telemetry={odomAvailable ? { ...telemetry, source: odomLabel } : null}
         safetyInfo={safetyInfo}
         piPower={piPower}
         piPowerBadge={piPowerBadge}
@@ -1731,12 +1746,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           <main className={`robot-workspace${hideSidebar ? ' is-sidebar-hidden' : ''}`}>
             <div className="robot-workspace-main">
               <section id="robot-slam-panel" role="tabpanel" aria-labelledby="robot-slam-tab" hidden={activeView !== 'slam'} className="robot-slam-view">
-                {mapMode === 'MAPPING' && lidarLive && !odometryMotionSeen && (
+                {mapMode === 'MAPPING' && lidarLive && !odometryMotionSeen && !showSensorNotice && (
                   <div
                     className="shrink-0 rounded-lg border px-3 py-2 text-[11px] font-medium"
                     style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
                   >
-                    {rc('LiDAR is scanning while stationary. Encoders must report motion to extend the map. If the robot has moved and this message remains, stop scanning and check encoders/odometry before saving.')}
+                    {rc('LiDAR is scanning. Odometry has yet to detect movement.')}
                   </div>
                 )}
 
@@ -1811,7 +1826,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     {rc('Telemetry & Odometry')}
                   </span>
                   <span className="text-[8.5px] font-mono font-bold px-1.5 py-0.2 rounded border" style={{ color: '#4E4A42' }}>
-                    {telemetry.source}
+                    {odomLabel}
                   </span>
                 </div>
 
@@ -1819,26 +1834,26 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 <div className="grid grid-cols-5 gap-1 text-center font-mono">
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">X</div>
-                    <div className="text-[11px] font-black text-[#252823]">{telemetry.x}m</div>
+                    <div className="text-[11px] font-black text-[#252823]">{odomAvailable ? `${telemetry.x} m` : '—'}</div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">Y</div>
-                    <div className="text-[11px] font-black text-[#252823]">{telemetry.y}m</div>
+                    <div className="text-[11px] font-black text-[#252823]">{odomAvailable ? `${telemetry.y} m` : '—'}</div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">YAW</div>
-                    <div className="text-[11px] font-black text-[#252823]">{telemetry.yaw}°</div>
+                    <div className="text-[11px] font-black text-[#252823]">{odomAvailable ? `${telemetry.yaw}°` : '—'}</div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">Vx</div>
                     <div className="text-[10px] font-bold text-[#252823]">
-                      {telemetry.linearVelocity} <span className="text-[7px]">m/s</span>
+                      {odomAvailable ? `${telemetry.linearVelocity} m/s` : '—'}
                     </div>
                   </div>
                   <div className="p-1 rounded border">
                     <div className="text-[7.5px] font-bold font-sans">Wz</div>
                     <div className="text-[10px] font-bold text-[#252823]">
-                      {telemetry.angularVelocity} <span className="text-[7px]">r/s</span>
+                      {odomAvailable ? `${telemetry.angularVelocity} rad/s` : '—'}
                     </div>
                   </div>
                 </div>
@@ -1849,33 +1864,24 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                     <span className="font-bold uppercase font-sans" style={{ color: '#252823' }}>
                       {rc('Obstacle distance (LiDAR)')}
                     </span>
-                    <span
-                      className="font-bold px-1.5 py-0.5 rounded text-[8px] border"
-                      style={
-                        safetyInfo.front_cm && safetyInfo.front_cm < 35
-                          ? { backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }
-                          : { backgroundColor: '#F2ECE1', color: '#252823', borderColor: '#D3BF9C' }
-                      }
-                    >
-                      {safetyInfo.front_cm && safetyInfo.front_cm < 35 ? rc('DANGER (<35cm)') : rc('Safe')}
-                    </span>
+                    {!lidarLive && <span className="text-[#4E4A42]">{rc('No scans')}</span>}
                   </div>
                   <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
                     <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Front')}</div>
-                      <div className="font-bold">{safetyInfo.front_cm !== null && safetyInfo.front_cm !== undefined ? `${safetyInfo.front_cm}cm` : '---'}</div>
+                      <div className="font-bold">{formatMeasurement(safetyInfo?.front_cm, 0, ' cm')}</div>
                     </div>
                     <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Rear')}</div>
-                      <div className="font-bold">{safetyInfo.rear_cm !== null && safetyInfo.rear_cm !== undefined ? `${safetyInfo.rear_cm}cm` : '---'}</div>
+                      <div className="font-bold">{formatMeasurement(safetyInfo?.rear_cm, 0, ' cm')}</div>
                     </div>
                     <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Left')}</div>
-                      <div className="font-bold">{safetyInfo.left_cm !== null && safetyInfo.left_cm !== undefined ? `${safetyInfo.left_cm}cm` : '---'}</div>
+                      <div className="font-bold">{formatMeasurement(safetyInfo?.left_cm, 0, ' cm')}</div>
                     </div>
                     <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Right')}</div>
-                      <div className="font-bold">{safetyInfo.right_cm !== null && safetyInfo.right_cm !== undefined ? `${safetyInfo.right_cm}cm` : '---'}</div>
+                      <div className="font-bold">{formatMeasurement(safetyInfo?.right_cm, 0, ' cm')}</div>
                     </div>
                   </div>
                 </div>
@@ -1897,25 +1903,25 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <div className="grid grid-cols-4 gap-1 text-[9px] text-center font-mono">
                     <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('Input voltage')}</div>
-                      <div className="font-bold">{formatPowerValue(piPower?.ext5v_v, 2, 'V')}</div>
+                      <div className="font-bold">{formatMeasurement(piPower?.ext5v_v, 2, 'V')}</div>
                     </div>
                     <div
                       className="py-0.5 rounded border text-[#252823]"
                       title={rc('Total PMIC rails, excluding USB devices (LiDAR, ESP32, camera).')}
                     >
                       <div className="text-[7px] font-sans">{rc('Power')}</div>
-                      <div className="font-bold">{formatPowerValue(piPower?.pmic_power_w, 2, 'W')}</div>
+                      <div className="font-bold">{formatMeasurement(piPower?.pmic_power_w, 2, 'W')}</div>
                     </div>
                     <div
                       className="py-0.5 rounded border text-[#252823]"
                       title={rc('PMIC power divided by input voltage. Actual current is higher due to USB devices.')}
                     >
                       <div className="text-[7px] font-sans">{rc('Current ≈')}</div>
-                      <div className="font-bold">{formatPowerValue(piPower?.est_current_a, 2, 'A')}</div>
+                      <div className="font-bold">{formatMeasurement(piPower?.est_current_a, 2, 'A')}</div>
                     </div>
                     <div className="py-0.5 rounded border text-[#252823]">
                       <div className="text-[7px] font-sans">{rc('CPU temp')}</div>
-                      <div className="font-bold">{formatPowerValue(piPower?.cpu_temp_c, 0, '°C')}</div>
+                      <div className="font-bold">{formatMeasurement(piPower?.cpu_temp_c, 0, '°C')}</div>
                     </div>
                   </div>
                   {/* Pin dự phòng */}
@@ -2003,14 +2009,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   <span>
                     <i
                       className={`robot-status-dot ${
-                        Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
-                          ? 'is-online'
-                          : ''
+                        robotMoving ? 'is-online' : ''
                       }`}
                     />
-                    {Number(telemetry.linearVelocity) !== 0 || Number(telemetry.angularVelocity) !== 0
-                      ? rc('Moving')
-                      : rc('Stopped')}
+                    {rc(odomAvailable ? (robotMoving ? 'Moving' : 'Stopped') : 'No data')}
                   </span>
                 </div>
                 {activeNavGoal && (
@@ -2048,24 +2050,24 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               <details className="robot-encoders robot-card">
                 <summary className="flex items-center justify-between text-[11px]">
                   <span className="font-bold tracking-wider uppercase font-sans">{rc('4-wheel encoders (ESP32)')}</span>
-                  <span className="font-mono font-bold px-1 rounded border text-[7.5px]">CPR 330</span>
+                  <span className="text-[10px] text-[#4E4A42]">{encoderLive ? 'CPR 330' : rc('No data')}</span>
                 </summary>
                 <div className="grid grid-cols-2 gap-1 text-[8px] font-mono">
                   <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
                     <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M1 (Front left):')}</span>
-                    <span className="font-bold text-[#252823]">{encoders.m1?.rpm || 0} RPM · {encoders.m1?.ticks || 0} tick</span>
+                    <span className="font-bold text-[#252823]">{formatEncoder(encoderLive ? encoders?.m1 : null)}</span>
                   </div>
                   <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
                     <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M3 (Front right):')}</span>
-                    <span className="font-bold text-[#252823]">{encoders.m3?.rpm || 0} RPM · {encoders.m3?.ticks || 0} tick</span>
+                    <span className="font-bold text-[#252823]">{formatEncoder(encoderLive ? encoders?.m3 : null)}</span>
                   </div>
                   <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
                     <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M2 (Rear left):')}</span>
-                    <span className="font-bold text-[#252823]">{encoders.m2?.rpm || 0} RPM · {encoders.m2?.ticks || 0} tick</span>
+                    <span className="font-bold text-[#252823]">{formatEncoder(encoderLive ? encoders?.m2 : null)}</span>
                   </div>
                   <div className="px-1.5 py-1 rounded border bg-[#FCFAF4] border-[#E2D3B9] flex justify-between items-center">
                     <span className="font-sans" style={{ color: '#4E4A42' }}>{rc('M4 (Rear right):')}</span>
-                    <span className="font-bold text-[#252823]">{encoders.m4?.rpm || 0} RPM · {encoders.m4?.ticks || 0} tick</span>
+                    <span className="font-bold text-[#252823]">{formatEncoder(encoderLive ? encoders?.m4 : null)}</span>
                   </div>
                 </div>
               </details>

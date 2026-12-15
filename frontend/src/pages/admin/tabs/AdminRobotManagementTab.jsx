@@ -7,6 +7,7 @@ import {
 } from '../../../components/common/FilterBar';
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
+import { resolveRobotPowerUrl } from '../../../hooks/useRobotBattery';
 import { useSystemSettings } from '../../../context/SystemSettingsContext';
 import { formatSystemDateTime, parseUtcDate } from '../../../utils/systemTimezone';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -50,7 +51,6 @@ import { fetchBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
 
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
-const PI5_API = `http://${PI5_IP}:8000/api/v1`;
 
 const ROBOT_STATUS_OPTIONS = ['IDLE', 'NAVIGATING', 'INTERACTING', 'CHARGING', 'MAINTENANCE', 'ERROR', 'OFFLINE'];
 
@@ -286,11 +286,11 @@ export const AdminRobotManagementTab = ({
     let mounted = true;
     const pollPi = async () => {
       try {
-        const res = await fetch(`${PI5_API}/system/power`);
-        if (!res.ok) return;
+        const res = await fetch(resolveRobotPowerUrl());
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (mounted && data?.battery) {
-          setPiBattery(data.battery);
+        if (mounted) {
+          setPiBattery(data?.battery ?? null);
         }
       } catch {
         if (mounted) setPiBattery(null);

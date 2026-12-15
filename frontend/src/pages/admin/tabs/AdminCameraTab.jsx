@@ -39,6 +39,8 @@ import {
 
 const DEFAULT_STREAM_URL = '/api/v1/operations/robot/camera/stream';
 const ACTIVE_HEALTH_CHECK_INTERVAL_MS = 2500;
+const WEBRTC_FRAME_TIMEOUT_MS = 8000;
+const WEBRTC_DISCONNECT_GRACE_MS = 4000;
 const OVERLAY_SPEED_PRESETS = [30, 50, 75, 100];
 const PING_TONE_CLASSES = {
   good: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -189,32 +191,32 @@ const CameraTelemetryOverlay = ({ telemetry, safetyInfo, piPower, piPowerBadge, 
     <div className="robot-camera-telemetry-hud">
       <div className="flex items-center justify-between border-b border-[#E0D0B4] pb-1">
         <span className="text-[10px] font-bold text-[#252823]">{rc('Telemetry & Odometry')}</span>
-        <span className="text-[8.5px] font-mono text-[#4E4A42]">{telemetry?.source || 'ROS2'}</span>
+        <span className="text-[8.5px] font-mono text-[#4E4A42]">{telemetry?.source || rc('No data')}</span>
       </div>
 
       <div className="grid grid-cols-3 gap-1 text-center font-mono">
         <div className="px-1 py-1 rounded bg-white/90 border border-[#E0D0B4]">
           <div className="text-[8px] font-sans text-[#4E4A42]">X</div>
-          <div className="text-[10.5px] font-bold">{telemetry?.x ?? 0}m</div>
+          <div className="text-[10.5px] font-bold">{telemetry ? `${telemetry.x} m` : '—'}</div>
         </div>
         <div className="px-1 py-1 rounded bg-white/90 border border-[#E0D0B4]">
           <div className="text-[8px] font-sans text-[#4E4A42]">Y</div>
-          <div className="text-[10.5px] font-bold">{telemetry?.y ?? 0}m</div>
+          <div className="text-[10.5px] font-bold">{telemetry ? `${telemetry.y} m` : '—'}</div>
         </div>
         <div className="px-1 py-1 rounded bg-white/90 border border-[#E0D0B4]">
           <div className="text-[8px] font-sans text-[#4E4A42]">YAW</div>
-          <div className="text-[10.5px] font-bold">{telemetry?.yaw ?? 0}°</div>
+          <div className="text-[10.5px] font-bold">{telemetry ? `${telemetry.yaw}°` : '—'}</div>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-1 text-center font-mono">
         <div className="px-1.5 py-0.5 rounded bg-white/90 border border-[#E0D0B4] flex items-center justify-between text-[9.5px]">
           <span className="font-sans text-[8px] text-[#4E4A42]">Vx</span>
-          <span className="font-bold">{telemetry?.linearVelocity ?? 0} m/s</span>
+          <span className="font-bold">{telemetry ? `${telemetry.linearVelocity} m/s` : '—'}</span>
         </div>
         <div className="px-1.5 py-0.5 rounded bg-white/90 border border-[#E0D0B4] flex items-center justify-between text-[9.5px]">
           <span className="font-sans text-[8px] text-[#4E4A42]">Wz</span>
-          <span className="font-bold">{telemetry?.angularVelocity ?? 0} r/s</span>
+          <span className="font-bold">{telemetry ? `${telemetry.angularVelocity} rad/s` : '—'}</span>
         </div>
       </div>
 
@@ -228,7 +230,7 @@ const CameraTelemetryOverlay = ({ telemetry, safetyInfo, piPower, piPowerBadge, 
                 : 'bg-white/90 text-[#252823] border-[#D3BF9C]'
             }`}
           >
-            {isDangerFront ? rc('DANGER (<35cm)') : rc('Safe')}
+            {isDangerFront ? rc('DANGER (<35cm)') : rc(safetyInfo ? 'Receiving scans' : 'No scans')}
           </span>
         </div>
         <div className="grid grid-cols-4 gap-1 text-center font-mono text-[9px]">
@@ -328,6 +330,8 @@ export const AdminCameraTab = ({
   const videoRef = useRef(null);
   const pcRef = useRef(null);
   const webrtcConnectTimerRef = useRef(null);
+  const webrtcDisconnectTimerRef = useRef(null);
+  const webrtcRequestRef = useRef(null);
   const webrtcAttemptRef = useRef(0);
 
   const reconnectTimeoutRef = useRef(null);
@@ -345,13 +349,20 @@ export const AdminCameraTab = ({
 
   const closeWebRTC = useCallback(() => {
     clearWebRTCTimer();
-    if (pcRef.current) {
+    clearTimeout(webrtcDisconnectTimerRef.current);
+    webrtcDisconnectTimerRef.current = null;
+    webrtcRequestRef.current?.abort();
+    webrtcRequestRef.current = null;
+    const pc = pcRef.current;
+    pcRef.current = null;
+    if (pc) {
       try {
-        pcRef.current.close();
+        pc.close();
       } catch {}
-      pcRef.current = null;
     }
     if (videoRef.current) {
+      videoRef.current.onloadeddata = null;
+      videoRef.current.onplaying = null;
       videoRef.current.srcObject = null;
     }
   }, [clearWebRTCTimer]);
@@ -373,6 +384,12 @@ export const AdminCameraTab = ({
   const startWebRTC = useCallback(async () => {
     const attemptId = ++webrtcAttemptRef.current;
     closeWebRTC();
+    const request = new AbortController();
+    webrtcRequestRef.current = request;
+    const requestSignal = (timeoutMs) => {
+      const timeout = AbortSignal.timeout(timeoutMs);
+      return AbortSignal.any ? AbortSignal.any([request.signal, timeout]) : timeout;
+    };
     setWebrtcStatus('connecting');
     setStreamError(false);
 
@@ -380,11 +397,11 @@ export const AdminCameraTab = ({
     try {
       const healthRes = await fetch(
         `/api/v1/operations/robot/camera/health?target_ip=${encodeURIComponent(controlIp)}&port=8554`,
-        { signal: AbortSignal.timeout(2500) }
+        { signal: requestSignal(2500) }
       );
-      if (attemptId !== webrtcAttemptRef.current) return;
       if (healthRes.ok) {
         const healthData = await healthRes.json().catch(() => null);
+        if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
         if (healthData?.details?.resolution) {
           setActiveResolution(healthData.details.resolution);
         }
@@ -397,20 +414,14 @@ export const AdminCameraTab = ({
       // Tiếp tục thử WebRTC nếu health check tạm thời không phản hồi
     }
 
-    if (attemptId !== webrtcAttemptRef.current) return;
+    if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
 
     try {
       const pc = new RTCPeerConnection({
         iceServers: resolveWebRTCIceServers(controlIp),
       });
       pcRef.current = pc;
-
-      // Watchdog 3.5 giây: chỉ hủy khi có khung hình video giải mã thật (videoWidth > 0);
-      // nếu DTLS/ICE lỗi hoặc không nhận được frame -> tự fallback về MJPEG ngay.
-      webrtcConnectTimerRef.current = setTimeout(() => {
-        if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-        fallbackToMjpeg('WebRTC decoded video timeout (3.5s)');
-      }, 3500);
+      let receivedFrame = false;
 
       pc.ontrack = (event) => {
         if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
@@ -422,7 +433,8 @@ export const AdminCameraTab = ({
           videoEl.play().catch(() => {});
           const markVideoReady = () => {
             if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-            if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+            if (videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && videoEl.videoWidth > 0) {
+              receivedFrame = true;
               clearWebRTCTimer();
               setActiveResolution(`${videoEl.videoWidth}x${videoEl.videoHeight}`);
               setWebrtcStatus('connected');
@@ -430,25 +442,35 @@ export const AdminCameraTab = ({
               setStreamError(false);
             }
           };
-          videoEl.onloadedmetadata = markVideoReady;
           videoEl.onloadeddata = markVideoReady;
           videoEl.onplaying = markVideoReady;
         }
       };
 
-      pc.onconnectionstatechange = () => {
+      const isDisconnected = () => pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected';
+      const checkConnection = () => {
         if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-        if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
-          fallbackToMjpeg(`connectionState=${pc.connectionState}`);
+        if (['failed', 'closed'].includes(pc.connectionState) || pc.iceConnectionState === 'failed') {
+          fallbackToMjpeg(`connection=${pc.connectionState}, ICE=${pc.iceConnectionState}`);
+        } else if (receivedFrame && isDisconnected() && !webrtcDisconnectTimerRef.current) {
+          setWebrtcStatus('connecting');
+          webrtcDisconnectTimerRef.current = setTimeout(() => {
+            webrtcDisconnectTimerRef.current = null;
+            if (pcRef.current !== pc) return;
+            if (pc.connectionState === 'connected' && !isDisconnected()) {
+              setWebrtcStatus('connected');
+            } else {
+              fallbackToMjpeg('WebRTC did not reconnect within 4s');
+            }
+          }, WEBRTC_DISCONNECT_GRACE_MS);
+        } else if (receivedFrame && pc.connectionState === 'connected' && !isDisconnected()) {
+          clearTimeout(webrtcDisconnectTimerRef.current);
+          webrtcDisconnectTimerRef.current = null;
+          setWebrtcStatus('connected');
         }
       };
-
-      pc.oniceconnectionstatechange = () => {
-        if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
-        if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
-          fallbackToMjpeg(`iceConnectionState=${pc.iceConnectionState}`);
-        }
-      };
+      pc.onconnectionstatechange = checkConnection;
+      pc.oniceconnectionstatechange = checkConnection;
 
       pc.addTransceiver('video', { direction: 'recvonly' });
 
@@ -477,7 +499,7 @@ export const AdminCameraTab = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildWebRTCOfferPayload(pc.localDescription, controlIp, 8554)),
-        signal: AbortSignal.timeout(8000),
+        signal: requestSignal(8000),
       });
 
       if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
@@ -488,9 +510,14 @@ export const AdminCameraTab = ({
 
       const answer = await res.json();
       if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
+      // Signaling has its own timeout. Start the frame budget with ICE and decoding.
+      webrtcConnectTimerRef.current = setTimeout(() => {
+        if (pcRef.current !== pc) return;
+        fallbackToMjpeg('WebRTC produced no decoded video within 8s of the answer');
+      }, WEBRTC_FRAME_TIMEOUT_MS);
       await pc.setRemoteDescription(new RTCSessionDescription(answer));
     } catch (err) {
-      if (attemptId !== webrtcAttemptRef.current) return;
+      if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
       fallbackToMjpeg(err?.message || err);
     }
   }, [controlIp, closeWebRTC, clearWebRTCTimer, fallbackToMjpeg]);
@@ -1178,7 +1205,7 @@ export const AdminCameraTab = ({
         )}
 
         <div className="robot-camera-osd">
-          <strong>{Number(telemetry?.linearVelocity ?? 0).toFixed(2)} <small>m/s</small></strong>
+          <strong>{telemetry ? <>{telemetry.linearVelocity.toFixed(2)} <small>m/s</small></> : '—'}</strong>
           <span>{activeMotion === 'stop' ? rc("Stopped") : rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)}</span>
         </div>
 

@@ -13,8 +13,33 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ros2_configs'))
 from encoder_guard import PARTNER, EncoderSampleGuard, side_tick_deltas
+from lidar_odometry import LidarScanOdometry
+from localization_support import has_fresh_encoder_sample
 
 WHEEL_CIRCUMFERENCE = math.pi * .065
+
+
+def test_offline_encoder_placeholder_does_not_take_priority_over_lidar():
+    encoders = {motor: {'ticks': 0} for motor in PARTNER}
+    frame = {'encoders': encoders, 'encoder_sequence': None, 'encoder_received_at': None}
+    assert not has_fresh_encoder_sample(frame)
+    assert not has_fresh_encoder_sample(dict(frame, encoder_sequence=5, encoder_age_sec=1))
+    assert has_fresh_encoder_sample(dict(frame, encoder_sequence=5, encoder_age_sec=0.1))
+    assert has_fresh_encoder_sample({'encoders': encoders})
+
+
+def test_lidar_scan_matching_tracks_motion_without_a_drive_command():
+    landmarks = [(1 + i * 0.07, 1 + i * 0.08) for i in range(32)]
+
+    def scan(x):
+        return [(math.degrees(math.atan2(py, px - x)), math.hypot(px - x, py))
+                for px, py in landmarks]
+
+    odom = LidarScanOdometry()
+    odom.estimate(scan(0), dt=0.14)
+    assert odom.estimate(scan(0), dt=0.14)[:3] == (0, 0, 0)
+    dx, _, _, _ = odom.estimate(scan(0.08), dt=0.14)
+    assert dx == pytest.approx(0.08, abs=0.02)
 
 
 def method(path, class_name, name):

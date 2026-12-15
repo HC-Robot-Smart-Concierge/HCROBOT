@@ -3030,7 +3030,7 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
 
 
 @app.get("/api/v1/system/hardware_status")
-def get_pi_hardware_status():
+def get_pi_hardware_status(include_wifi: bool = True):
     """Tổng hợp tình trạng & tốc độ kết nối của tất cả phần cứng trên Raspberry Pi 5."""
     now = time.time()
     scan_age = None if slam_core.last_scan_time <= 0 else max(0.0, now - slam_core.last_scan_time)
@@ -3070,7 +3070,7 @@ def get_pi_hardware_status():
     return {
         "status": "SUCCESS",
         "timestamp": round(now, 3),
-        "wifi": _read_pi_wifi_status(),
+        "wifi": _read_pi_wifi_status() if include_wifi else None,
         "power": pi_power_monitor.get(),
         "battery": pi_battery_estimator.snapshot(),
         "lidar": {

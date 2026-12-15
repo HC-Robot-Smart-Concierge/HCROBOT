@@ -34,7 +34,7 @@ from diff_drive import (  # noqa: E402
 from nav_result_tracker import NavResultTracker  # noqa: E402
 from encoder_guard import PARTNER, EncoderSampleGuard, side_tick_deltas  # noqa: E402
 from sonar_escape import pi_sonar_snapshot  # noqa: E402
-from localization_support import LocalizationWarmup, sensor_frame_is_fresh  # noqa: E402
+from localization_support import LocalizationWarmup, has_fresh_encoder_sample, sensor_frame_is_fresh  # noqa: E402
 from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at  # noqa: E402
 from vision_udp_link import VisionUdpLink  # noqa: E402
 from robot_geometry import BODY_LENGTH_M, BODY_WIDTH_M, HALF_LENGTH_M, LIDAR_X_M  # noqa: E402
@@ -341,7 +341,8 @@ class LidarWsToRos2Bridge(Node):
 
         self.get_logger().info(
             f"🚀 LidarWsToRos2Bridge san sang - mode={self.robot_mode}, "
-            f"odom={'encoder/IMU' if not self.allow_cmd_vel_odom else 'encoder + cmd_vel fallback'}"
+            f"odom=encoder/IMU, lidar_fallback={self.allow_lidar_odom_fallback}, "
+            f"cmd_vel_fallback={self.allow_cmd_vel_odom}"
         )
 
     def _load_foxglove_robot_description(self):
@@ -1398,7 +1399,7 @@ class LidarWsToRos2Bridge(Node):
         if not points:
             return
         # Never stamp old Pi sensor snapshots as current wall observations.
-        if not sensor_frame_is_fresh(scan_age_sec, encoder_age_sec):
+        if not sensor_frame_is_fresh(scan_age_sec, None):
             self.dropped_stale_scans += 1
             return
         # Khoang ho 4 phia cho dong trang thai (ke ca scan bi bo khi xoay).
@@ -1422,6 +1423,8 @@ class LidarWsToRos2Bridge(Node):
                     if self.last_lidar_odom_time > 0.0
                     else self.scan_period_sec
                 )
+                if dt_scan > 0.6:
+                    self.lidar_odom.reset()
                 dx_l, dy_l, dyaw_l, _score = self.lidar_odom.estimate(
                     points, dt_scan, self.current_vx, self.current_wz
                 )
@@ -1441,6 +1444,7 @@ class LidarWsToRos2Bridge(Node):
                     self._last_fast_turn_time = now_mono
             elif encoder_is_fresh:
                 self.lidar_odom.reset()
+                self.last_lidar_odom_time = 0.0
 
         lag = self._scan_lag_sec(scan_age_sec, encoder_age_sec)
         # Bỏ scan nếu xe quay nhanh trong lúc quét vòng này (+1 chu kỳ gyro 50 ms
@@ -1582,13 +1586,15 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
                         break
                     try:
                         data = json.loads(msg_str)
-                        node.update_from_encoder_telemetry(
-                            data.get("encoders"),
-                            data.get("yaw_rate_dps", 0.0),
-                            data.get("encoder_sequence"),
-                            imu_available=data.get("imu_available"),
-                            sample_time=data.get("encoder_received_at"),
-                        )
+                        encoder_fresh = has_fresh_encoder_sample(data)
+                        if encoder_fresh:
+                            node.update_from_encoder_telemetry(
+                                data["encoders"],
+                                data.get("yaw_rate_dps", 0.0),
+                                data.get("encoder_sequence"),
+                                imu_available=data.get("imu_available"),
+                                sample_time=data.get("encoder_received_at"),
+                            )
                         # Bỏ qua robot_pose noi suy tren Pi 5; odom phai den tu
                         # encoder/IMU de scan matching khong keo xeo static map.
                         points = _unpack_ws_scan_points(data)
@@ -1605,7 +1611,7 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
                             node.publish_scan(
                                 points,
                                 scan_age_sec=data.get("scan_age_sec"),
-                                encoder_age_sec=data.get("encoder_age_sec"),
+                                encoder_age_sec=data.get("encoder_age_sec") if encoder_fresh else None,
                             )
                     except Exception as e:
                         node.get_logger().warn(f"Loi parse frame: {e}")

@@ -995,7 +995,9 @@ async def proxy_pi5_hardware_api(request: Request, path: str):
             )
     except Exception as exc:
         # Graceful fallback cho telemetry / status endpoint khi Pi 5 ngoai tuyen de tranh spam loi 503 tren browser console
-        if request.method == "GET" and any(k in path.lower() for k in ["system/power", "system/battery"]):
+        if request.method == "GET" and path.strip("/").lower() in {
+            "system/power", "system/battery", "system/hardware_status",
+        }:
             fallback_payload = {
                 "status": "offline",
                 "online": False,

@@ -14,6 +14,7 @@ MIN_RANGE_M = 0.18
 MAX_RANGE_M = 8.0
 MIN_POINTS = 20
 MIN_MATCH_RATIO = 0.35
+MIN_STOPPED_SCORE_GAIN = 0.05
 
 
 def _points_to_xy(points: Iterable[dict]) -> list[tuple[float, float]]:
@@ -105,18 +106,10 @@ class LidarScanOdometry:
         dt_clamped = max(0.02, min(float(dt), 0.6))
         is_commanded_stop = abs(cmd_vx) < 1e-3 and abs(cmd_wz) < 1e-3
 
-        # Zero-velocity lock: avoid scan-noise drift while commanded stationary.
-        if is_commanded_stop:
-            self._prev_xy = curr_xy
-            self._prev_score_map = _build_score_map(curr_xy, self.grid_res_m)
-            return 0.0, 0.0, 0.0, 1.0
-
         prior_dx = max(-0.20, min(0.20, cmd_vx * dt_clamped))
         prior_dyaw = max(-0.45, min(0.45, cmd_wz * dt_clamped))
 
         # Stage 1: Coarse search around cmd_vel prior (and around zero in case robot is blocked)
-        best_score = -1.0
-        best_pose = (prior_dx, 0.0, prior_dyaw)
         angle_steps = (-0.12, -0.06, 0.0, 0.06, 0.12)
         dist_steps = (-0.08, -0.04, 0.0, 0.04, 0.08)
 
@@ -154,8 +147,10 @@ class LidarScanOdometry:
         self._prev_xy = curr_xy
         self._prev_score_map = _build_score_map(curr_xy, self.grid_res_m)
 
-        if best_score < MIN_MATCH_RATIO:
-            # Sparse/featureless corridor fallback: damped cmd_vel prior
-            return prior_dx * 0.7, 0.0, prior_dyaw * 0.7, best_score
+        if best_score < MIN_MATCH_RATIO or (
+            is_commanded_stop and best_score - zero_score < MIN_STOPPED_SCORE_GAIN
+        ):
+            # Keep the pose when the scans do not establish movement.
+            return 0.0, 0.0, 0.0, best_score
 
         return best_pose[0], best_pose[1], best_pose[2], best_score

@@ -131,10 +131,20 @@ def create_ssh_client(
 ) -> paramiko.SSHClient:
     """Open an authenticated Paramiko SSH client using key first, then env password."""
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     user = (username or settings.PI5_SSH_USER or "phuc").strip()
     resolved_key = resolve_ssh_key_path(key_path)
-    pwd = password if password is not None else settings.PI5_SSH_PASSWORD
+    use_saved_password = (
+        password is None
+        and bool(settings.PI5_SSH_PASSWORD)
+        and host == settings.PI5_SSH_HOST
+        and int(port) == settings.PI5_SSH_PORT
+        and user == settings.PI5_SSH_USER
+    )
+    pwd = settings.PI5_SSH_PASSWORD if use_saved_password else password
+    if use_saved_password:
+        client.load_system_host_keys()
+    else:
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
     connect_kwargs: Dict[str, Any] = {
         "hostname": host,

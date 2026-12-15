@@ -2038,7 +2038,7 @@ export const WorkflowSimulatorStudio = ({
                                 onClick={() => { finishPolygon(); setIsMapMenuOpen(false); }}
                                 className="w-full mt-1 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold cursor-pointer hover:bg-emerald-800"
                               >
-                                ✓ Xong — Tạo vùng đa giác ({zoneDraft.vertices.length} đỉnh)
+                                Tạo vùng ({zoneDraft.vertices.length} đỉnh)
                               </button>
                             )}
                             {zoneDrawType && (

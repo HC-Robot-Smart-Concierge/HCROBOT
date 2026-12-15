@@ -67,7 +67,11 @@ async def _resolve_robot_target(
     async with AsyncSessionLocal() as session:
         repo = RobotRepository(session)
         robot = await repo.get_by_id_or_code(robot_id)
-        host = (robot.ip_address if robot and robot.ip_address else settings.PI5_SSH_HOST).strip()
+        host = ((robot.ip_address if robot else None) or "").strip()
+        if not host and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+            host = settings.PI5_SSH_HOST.strip()
+        if not host:
+            raise ValueError("Chua cau hinh dia chi Pi cho robot nay.")
         return host, settings.PI5_SSH_PORT, user
 
 
@@ -92,7 +96,11 @@ async def verify_robot_connection(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
-    target_host = (payload.ip_address or robot.ip_address or settings.PI5_SSH_HOST).strip()
+    target_host = (payload.ip_address or robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ Pi cho robot này.")
     probe = await asyncio.to_thread(
         probe_pi5_connection,
         target_host,
@@ -199,11 +207,16 @@ async def robot_ssh_websocket(
         return
 
     handshake = await _read_connect_handshake(websocket)
-    target_host, target_port, target_user = await _resolve_robot_target(
-        robot_id,
-        handshake.get("host") or host,
-        handshake.get("user"),
-    )
+    try:
+        target_host, target_port, target_user = await _resolve_robot_target(
+            robot_id,
+            handshake.get("host") or host,
+            handshake.get("user"),
+        )
+    except ValueError as exc:
+        await websocket.send_json({"type": "error", "code": "MISSING_ROBOT_HOST", "message": str(exc)})
+        await websocket.close(code=4400, reason="MISSING_ROBOT_HOST")
+        return
     ssh_password = handshake.get("password") or None
     force_new = bool(handshake.get("force_new"))
 

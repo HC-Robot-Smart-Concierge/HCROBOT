@@ -13,17 +13,13 @@ import {
 } from './adminCameraHelpers';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Video,
-  VideoOff,
   Camera,
   Pause,
   Play,
   RefreshCw,
   Maximize2,
   Minimize2,
-  SignalZero,
   Settings2,
-  Circle,
   ChevronUp,
   ChevronDown,
   Square,
@@ -34,7 +30,6 @@ import {
   ArrowRight,
   Activity,
   Gamepad2,
-  Wifi,
 } from 'lucide-react';
 
 const DEFAULT_STREAM_URL = '/api/v1/operations/robot/camera/stream';
@@ -42,12 +37,6 @@ const ACTIVE_HEALTH_CHECK_INTERVAL_MS = 2500;
 const WEBRTC_FRAME_TIMEOUT_MS = 8000;
 const WEBRTC_DISCONNECT_GRACE_MS = 4000;
 const OVERLAY_SPEED_PRESETS = [30, 50, 75, 100];
-const PING_TONE_CLASSES = {
-  good: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  warn: 'bg-amber-50 text-amber-800 border-amber-200',
-  bad: 'bg-rose-50 text-rose-800 border-rose-200',
-  offline: 'bg-white text-[#8A8173] border-[#D3BF9C]',
-};
 // Pi dừng động cơ nếu quá HCROBOT_UDP_CMD_TIMEOUT (mặc định 1.0 s) không có lệnh chạy mới
 // (robot/udp_command_watchdog.py) -> phải gửi lại lệnh nhanh hơn ngưỡng đó khi đang giữ phím.
 const MOTION_RESEND_INTERVAL_MS = 250;
@@ -317,8 +306,10 @@ export const AdminCameraTab = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastHealthCheck, setLastHealthCheck] = useState(null);
   const [pingMs, setPingMs] = useState(null);
-  const [showOverlayControls, setShowOverlayControls] = useState(true);
-  const [showTelemetryOverlay, setShowTelemetryOverlay] = useState(true);
+  const [showOverlayControls, setShowOverlayControls] = useState(() => (
+    typeof window === 'undefined' || !window.matchMedia('(max-width: 580px)').matches
+  ));
+  const [showTelemetryOverlay, setShowTelemetryOverlay] = useState(false);
   const [streamError, setStreamError] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [customUrl, setCustomUrl] = useState(streamUrl);
@@ -327,6 +318,7 @@ export const AdminCameraTab = ({
   const [streamMode, setStreamMode] = useState('mjpeg');
   const [webrtcStatus, setWebrtcStatus] = useState('idle');
   const [activeResolution, setActiveResolution] = useState(null);
+  const [mjpegFrame, setMjpegFrame] = useState(null);
   const videoRef = useRef(null);
   const pcRef = useRef(null);
   const webrtcConnectTimerRef = useRef(null);
@@ -375,13 +367,11 @@ export const AdminCameraTab = ({
       closeWebRTC();
       setWebrtcStatus('failed');
       setStreamMode('mjpeg');
-      setStreamKey(Date.now());
-      setStreamError(false);
     },
     [closeWebRTC]
   );
 
-  const startWebRTC = useCallback(async () => {
+  const startWebRTC = useCallback(async function connectWebRTC(isRetry = false) {
     const attemptId = ++webrtcAttemptRef.current;
     closeWebRTC();
     const request = new AbortController();
@@ -391,27 +381,38 @@ export const AdminCameraTab = ({
       return AbortSignal.any ? AbortSignal.any([request.signal, timeout]) : timeout;
     };
     setWebrtcStatus('connecting');
-    setStreamError(false);
+    let canRetry = !isRetry;
 
-    // Nếu Pi 5 không có aiortc (webrtc=false), chuyển thẳng sang MJPEG ngay thay vì chờ timeout ICE
-    try {
-      const healthRes = await fetch(
-        `/api/v1/operations/robot/camera/health?target_ip=${encodeURIComponent(controlIp)}&port=8554`,
-        { signal: requestSignal(2500) }
-      );
-      if (healthRes.ok) {
-        const healthData = await healthRes.json().catch(() => null);
-        if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
-        if (healthData?.details?.resolution) {
-          setActiveResolution(healthData.details.resolution);
-        }
-        if (shouldPreferMjpegFromHealth(healthData)) {
-          fallbackToMjpeg('Pi 5 reports webrtc=false');
-          return;
-        }
+    const recover = (reason) => {
+      if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
+      if (canRetry) {
+        console.info('[AdminCameraTab] Retrying WebRTC:', reason);
+        void connectWebRTC(true);
+      } else {
+        fallbackToMjpeg(reason);
       }
-    } catch {
-      // Tiếp tục thử WebRTC nếu health check tạm thời không phản hồi
+    };
+
+    if (!isRetry) {
+      try {
+        const healthRes = await fetch(
+          `/api/v1/operations/robot/camera/health?target_ip=${encodeURIComponent(controlIp)}&port=8554`,
+          { signal: requestSignal(2500) }
+        );
+        if (healthRes.ok) {
+          const healthData = await healthRes.json().catch(() => null);
+          if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
+          if (healthData?.details?.resolution) {
+            setActiveResolution(healthData.details.resolution);
+          }
+          if (shouldPreferMjpegFromHealth(healthData)) {
+            fallbackToMjpeg('Pi 5 reports webrtc=false');
+            return;
+          }
+        }
+      } catch {
+        // The offer may still work when the health probe times out.
+      }
     }
 
     if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
@@ -435,7 +436,10 @@ export const AdminCameraTab = ({
             if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
             if (videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && videoEl.videoWidth > 0) {
               receivedFrame = true;
+              canRetry = true;
               clearWebRTCTimer();
+              clearTimeout(reconnectTimeoutRef.current);
+              reconnectTimeoutRef.current = null;
               setActiveResolution(`${videoEl.videoWidth}x${videoEl.videoHeight}`);
               setWebrtcStatus('connected');
               setIsConnected(true);
@@ -444,6 +448,7 @@ export const AdminCameraTab = ({
           };
           videoEl.onloadeddata = markVideoReady;
           videoEl.onplaying = markVideoReady;
+          markVideoReady();
         }
       };
 
@@ -451,7 +456,7 @@ export const AdminCameraTab = ({
       const checkConnection = () => {
         if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
         if (['failed', 'closed'].includes(pc.connectionState) || pc.iceConnectionState === 'failed') {
-          fallbackToMjpeg(`connection=${pc.connectionState}, ICE=${pc.iceConnectionState}`);
+          recover(`connection=${pc.connectionState}, ICE=${pc.iceConnectionState}`);
         } else if (receivedFrame && isDisconnected() && !webrtcDisconnectTimerRef.current) {
           setWebrtcStatus('connecting');
           webrtcDisconnectTimerRef.current = setTimeout(() => {
@@ -460,7 +465,7 @@ export const AdminCameraTab = ({
             if (pc.connectionState === 'connected' && !isDisconnected()) {
               setWebrtcStatus('connected');
             } else {
-              fallbackToMjpeg('WebRTC did not reconnect within 4s');
+              recover('WebRTC did not reconnect within 4s');
             }
           }, WEBRTC_DISCONNECT_GRACE_MS);
         } else if (receivedFrame && pc.connectionState === 'connected' && !isDisconnected()) {
@@ -479,17 +484,17 @@ export const AdminCameraTab = ({
 
       if (pc.iceGatheringState !== 'complete') {
         await new Promise((resolve) => {
-          const checkState = () => {
-            if (pc.iceGatheringState === 'complete') {
-              pc.removeEventListener('icegatheringstatechange', checkState);
-              resolve();
-            }
-          };
-          pc.addEventListener('icegatheringstatechange', checkState);
-          setTimeout(() => {
+          const finish = () => {
+            clearTimeout(timer);
             pc.removeEventListener('icegatheringstatechange', checkState);
             resolve();
-          }, 1200);
+          };
+          const checkState = () => {
+            if (pc.iceGatheringState === 'complete') finish();
+          };
+          const timer = setTimeout(finish, 1200);
+          pc.addEventListener('icegatheringstatechange', checkState);
+          checkState();
         });
       }
 
@@ -511,14 +516,19 @@ export const AdminCameraTab = ({
       const answer = await res.json();
       if (attemptId !== webrtcAttemptRef.current || pcRef.current !== pc) return;
       // Signaling has its own timeout. Start the frame budget with ICE and decoding.
-      webrtcConnectTimerRef.current = setTimeout(() => {
-        if (pcRef.current !== pc) return;
-        fallbackToMjpeg('WebRTC produced no decoded video within 8s of the answer');
+      webrtcConnectTimerRef.current = setTimeout(async () => {
+        if (pcRef.current !== pc || receivedFrame) return;
+        const stats = await pc.getStats().catch(() => null);
+        if (pcRef.current !== pc || receivedFrame) return;
+        const videoStats = stats && [...stats.values()].find((report) => report.type === 'inbound-rtp'
+          && (report.kind === 'video' || report.mediaType === 'video'));
+        const media = videoStats ? `packets=${videoStats.packetsReceived}, frames=${videoStats.framesDecoded}` : 'no inbound video stats';
+        recover(`No video displayed within ${WEBRTC_FRAME_TIMEOUT_MS / 1000}s of the answer (connection=${pc.connectionState}, ICE=${pc.iceConnectionState}, ${media})`);
       }, WEBRTC_FRAME_TIMEOUT_MS);
       await pc.setRemoteDescription(new RTCSessionDescription(answer));
     } catch (err) {
       if (request.signal.aborted || attemptId !== webrtcAttemptRef.current) return;
-      fallbackToMjpeg(err?.message || err);
+      recover(err?.message || err);
     }
   }, [controlIp, closeWebRTC, clearWebRTCTimer, fallbackToMjpeg]);
 
@@ -536,6 +546,7 @@ export const AdminCameraTab = ({
   }, [streamMode, startWebRTC]);
 
   const isStreamActive = shouldStreamCamera({ active, isStreaming, isPageVisible });
+  const showWebRTCVideo = streamMode === 'webrtc' && webrtcStatus === 'connected';
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -548,6 +559,7 @@ export const AdminCameraTab = ({
 
   useEffect(() => {
     if (!isStreamActive) {
+      setMjpegFrame(null);
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
         reconnectTimeoutRef.current = null;
@@ -883,10 +895,10 @@ export const AdminCameraTab = ({
     if (!reconnectTimeoutRef.current) {
       reconnectTimeoutRef.current = setTimeout(() => {
         reconnectTimeoutRef.current = null;
-        reloadStream();
+        setStreamKey(Date.now());
       }, 2500);
     }
-  }, [reloadStream, streamUrl, streamMode, controlIp]);
+  }, [streamUrl, streamMode, controlIp]);
 
   const handleStreamLoad = () => {
     if (reconnectTimeoutRef.current) {
@@ -895,6 +907,7 @@ export const AdminCameraTab = ({
     }
     if (imgRef.current?.naturalWidth && imgRef.current?.naturalHeight) {
       setActiveResolution(`${imgRef.current.naturalWidth}x${imgRef.current.naturalHeight}`);
+      setMjpegFrame({ key: streamKey, url: streamUrl });
     }
     setStreamError(false);
     setIsConnected(true);
@@ -943,13 +956,13 @@ export const AdminCameraTab = ({
   };
 
   const takeSnapshot = () => {
-    const mediaEl = streamMode === 'webrtc' ? videoRef.current : imgRef.current;
+    const mediaEl = showWebRTCVideo ? videoRef.current : imgRef.current;
     if (!mediaEl) return;
     try {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const w = streamMode === 'webrtc' ? (mediaEl.videoWidth || 640) : (mediaEl.naturalWidth || 640);
-      const h = streamMode === 'webrtc' ? (mediaEl.videoHeight || 480) : (mediaEl.naturalHeight || 480);
+      const w = showWebRTCVideo ? (mediaEl.videoWidth || 640) : (mediaEl.naturalWidth || 640);
+      const h = showWebRTCVideo ? (mediaEl.videoHeight || 480) : (mediaEl.naturalHeight || 480);
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
@@ -967,6 +980,11 @@ export const AdminCameraTab = ({
   };
 
   const pingInfo = formatCameraPing(pingMs, isConnected);
+  const hasCameraFrame = isStreamActive && (showWebRTCVideo
+    || (!streamError && mjpegFrame?.key === streamKey && mjpegFrame.url === streamUrl));
+  const cameraStatus = !isStreaming ? rc('Camera stream paused')
+    : hasCameraFrame ? rc('Live video')
+      : streamError ? rc('Camera unavailable') : rc('Waiting for video');
   const toolbarBtnClass =
     'p-1.5 rounded-lg bg-white text-[#252823] hover:bg-[#F2ECE1] border border-[#D3BF9C] transition-all cursor-pointer';
 
@@ -1010,82 +1028,33 @@ export const AdminCameraTab = ({
       >
         {/* Stream Controls Overlay - Top Floating HUD */}
         <div className="robot-camera-toolbar flex items-center justify-between gap-2">
-          <span className="robot-camera-title">Camera FPV <small>Pi 5</small></span>
-          {/* Left: Stream Status & Resolution Badges */}
-          <div className="flex items-center gap-1.5">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md text-[10px] font-bold border bg-[#252823]/85 text-[#FAF6EB] border-white/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#FAF6EB] opacity-90" />
-              <span>
-                {isStreaming
-                  ? streamError
-                    ? 'ERROR'
-                    : 'LIVE'
-                  : 'PAUSED'}
-              </span>
-            </div>
-
-            <div className="px-2.5 py-1 rounded-full bg-[#252823]/85 backdrop-blur-md text-white/80 text-[9px] font-mono font-bold border border-white/20">
-              {activeResolution ? `PI5 ${activeResolution}` : 'PI5'}
-            </div>
-
-            {/* Connection Status Badge */}
-            <div
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border backdrop-blur-md transition-colors"
-              style={{
-                backgroundColor: isConnected ? 'rgba(250, 246, 235, 0.9)' : 'rgba(37, 40, 35, 0.85)',
-                color: isConnected ? '#252823' : '#E2D8C8',
-                borderColor: isConnected ? '#E2D8C8' : 'rgba(255, 255, 255, 0.2)',
-              }}
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: isConnected ? '#252823' : '#8A8173' }}
-              />
-              <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
-            </div>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="robot-camera-title">Camera Pi 5</span>
+            <span role="status" className="text-xs text-[#4E4A42]">{cameraStatus}</span>
           </div>
-
-          {/* Right: Action HUD Buttons */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span
-              className={`px-2 py-1 rounded-lg text-[10.5px] font-mono font-bold flex items-center gap-1 border ${
-                PING_TONE_CLASSES[pingInfo.tone] || PING_TONE_CLASSES.offline
-              }`}
-              title={rc('Camera ping latency')}
-            >
-              <Wifi className="w-3 h-3" />
-              <span>{pingInfo.label}</span>
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              disabled={!isStreaming}
               onClick={() => {
                 const nextMode = streamMode === 'webrtc' ? 'mjpeg' : 'webrtc';
                 setStreamMode(nextMode);
                 setStreamError(false);
-                if (nextMode === 'mjpeg') {
+                if (nextMode === 'webrtc') {
+                  setWebrtcStatus('connecting');
+                } else if (showWebRTCVideo) {
                   setStreamKey(Date.now());
                 }
               }}
-              className="px-2.5 py-1 rounded-lg text-[10.5px] font-mono tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border bg-[#9E8055] text-[#FAF6EB] border-[#86693F] hover:bg-[#86693F]"
-              title={
-                streamMode === 'webrtc'
-                  ? rc('WebRTC active — click to switch to MJPEG')
-                  : rc('MJPEG fallback — click to retry WebRTC')
-              }
+              className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1 text-xs font-semibold text-[#252823] hover:bg-[#F2ECE1] disabled:opacity-50"
             >
-              <Circle className={`w-2 h-2 fill-current ${isConnected ? 'text-[#FAF6EB]' : 'text-[#4E4A42]'}`} />
-              <span>
-                {streamMode === 'webrtc'
-                  ? webrtcStatus === 'connecting'
-                    ? 'WEBRTC…'
-                    : 'WEBRTC'
-                  : 'MJPEG'}
-              </span>
+              {streamMode === 'webrtc' ? rc('Use MJPEG') : rc('Try WebRTC')}
             </button>
             <button
               type="button"
               onClick={() => setShowOverlayControls((prev) => !prev)}
               aria-pressed={showOverlayControls}
+              aria-label={rc('Motion controls')}
               className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                 showOverlayControls
                   ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
@@ -1099,6 +1068,7 @@ export const AdminCameraTab = ({
               type="button"
               onClick={() => setShowTelemetryOverlay((prev) => !prev)}
               aria-pressed={showTelemetryOverlay}
+              aria-label={rc('Telemetry')}
               className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                 showTelemetryOverlay
                   ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
@@ -1111,6 +1081,8 @@ export const AdminCameraTab = ({
             <button
               type="button"
               onClick={() => setShowSettings(!showSettings)}
+              aria-label={rc('Configure stream URL')}
+              aria-expanded={showSettings}
               className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                 showSettings
                   ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
@@ -1123,6 +1095,7 @@ export const AdminCameraTab = ({
             <button
               type="button"
               onClick={reloadStream}
+              aria-label={rc('Reconnect camera stream')}
               className={toolbarBtnClass}
               title={rc("Reconnect camera stream")}
             >
@@ -1131,7 +1104,8 @@ export const AdminCameraTab = ({
             <button
               type="button"
               onClick={takeSnapshot}
-              disabled={!isStreaming || streamError}
+              disabled={!hasCameraFrame}
+              aria-label={rc('Take snapshot')}
               className={`${toolbarBtnClass} disabled:opacity-35 disabled:cursor-not-allowed`}
               title={rc("Take snapshot")}
             >
@@ -1140,6 +1114,7 @@ export const AdminCameraTab = ({
             <button
               type="button"
               onClick={toggleStream}
+              aria-label={rc(isStreaming ? 'Pause stream' : 'Resume stream')}
               className={toolbarBtnClass}
               title={isStreaming ? rc("Pause stream") : rc("Resume stream")}
             >
@@ -1152,6 +1127,7 @@ export const AdminCameraTab = ({
             <button
               type="button"
               onClick={toggleFullscreen}
+              aria-label={rc(isFullscreen ? 'Exit fullscreen' : 'Fullscreen')}
               className={toolbarBtnClass}
               title={isFullscreen ? rc("Exit fullscreen") : rc("Fullscreen")}
             >
@@ -1164,107 +1140,83 @@ export const AdminCameraTab = ({
           </div>
         </div>
 
-        {/* WebRTC Video Stream (Primary, Zero Latency) */}
-        {isStreamActive && streamMode === 'webrtc' ? (
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            className={`robot-camera-image w-full h-full object-contain ${
-              streamError || webrtcStatus === 'failed' ? 'opacity-0' : 'opacity-100'
-            }`}
-          />
-        ) : null}
+        <div className="robot-camera-stage relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* WebRTC Video Stream */}
+          {isStreamActive && streamMode === 'webrtc' ? (
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className={`robot-camera-image w-full h-full object-contain ${
+                showWebRTCVideo ? 'opacity-100' : 'absolute inset-0 opacity-0 pointer-events-none'
+              }`}
+            />
+          ) : null}
 
-        {/* MJPEG Stream Image (Fallback / HTTP) */}
-        {isStreamActive && streamMode === 'mjpeg' ? (
-          <img
-            key={streamKey}
-            ref={imgRef}
-            src={`${streamUrl}${streamUrl.includes('?') ? '&' : '?'}t=${streamKey}`}
-            alt="Pi5 Camera Stream"
-            crossOrigin="anonymous"
-            onError={handleStreamError}
-            onLoad={handleStreamLoad}
-            className={`robot-camera-image w-full h-full object-contain ${
-              streamError ? 'opacity-0' : 'opacity-100'
-            }`}
-          />
-        ) : null}
+          {/* MJPEG Stream Image (Fallback / HTTP) */}
+          {isStreamActive && !showWebRTCVideo ? (
+            <img
+              key={streamKey}
+              ref={imgRef}
+              src={`${streamUrl}${streamUrl.includes('?') ? '&' : '?'}t=${streamKey}`}
+              alt="Pi5 Camera Stream"
+              crossOrigin="anonymous"
+              onError={handleStreamError}
+              onLoad={handleStreamLoad}
+              className={`robot-camera-image w-full h-full object-contain ${
+                streamError ? 'opacity-0' : 'opacity-100'
+              }`}
+            />
+          ) : null}
 
-        {showTelemetryOverlay && (
-          <CameraTelemetryOverlay
-            telemetry={telemetry}
-            safetyInfo={safetyInfo}
-            piPower={piPower}
-            piPowerBadge={piPowerBadge}
-            piBattery={piBattery}
-            rc={rc}
-          />
-        )}
+          {showTelemetryOverlay && (
+            <CameraTelemetryOverlay
+              telemetry={telemetry}
+              safetyInfo={safetyInfo}
+              piPower={piPower}
+              piPowerBadge={piPowerBadge}
+              piBattery={piBattery}
+              rc={rc}
+            />
+          )}
 
-        <div className="robot-camera-osd">
-          <strong>{telemetry ? <>{telemetry.linearVelocity.toFixed(2)} <small>m/s</small></> : '—'}</strong>
-          <span>{activeMotion === 'stop' ? rc("Stopped") : rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)}</span>
-        </div>
-
-        {showOverlayControls && (
-          <CameraOverlayControls
-            speed={speed}
-            activeMotion={activeMotion}
-            onSpeedChange={handleSpeedChange}
-            onMove={sendControlCommand}
-            onStop={() => sendControlCommand('stop')}
-            stopLabel={rc('Stop')}
-          />
-        )}
-
-        {/* Offline / Error Overlay */}
-        {(!isStreaming || streamError) && (
-          <div className="robot-camera-empty absolute inset-0 flex flex-col items-center justify-center gap-4 bg-stone-950/95">
-            <div className="w-16 h-16 rounded-2xl bg-stone-800 flex items-center justify-center">
-              {streamError ? (
-                <SignalZero className="w-8 h-8 text-stone-500" />
-              ) : (
-                <VideoOff className="w-8 h-8 text-stone-500" />
-              )}
-            </div>
-            <div className="text-center space-y-1">
-              <h3 className="text-sm font-bold text-white">
-                {streamError
-                  ? rc("Camera unavailable")
-                  : rc("Camera stream paused")}
-              </h3>
-              <p className="text-[11px] text-stone-500 max-w-xs">
-                {streamError
-                  ? rc("Check that the camera stream and its connection to Pi 5 are running.")
-                  : rc("Press Play to resume the stream.")}
-              </p>
-            </div>
-            {streamError && (
-              <button
-                onClick={reloadStream}
-                className="flex items-center gap-2 px-4 py-2 bg-[#FAF6EB] text-[#252823] rounded-xl text-xs font-bold hover:bg-white transition-all cursor-pointer shadow-xs"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span> {rc("Reconnect")} </span>
-              </button>
-            )}
-            {!isStreaming && !streamError && (
-              <button
-                onClick={toggleStream}
-                className="flex items-center gap-2 px-4 py-2 bg-[#9E8055] text-[#FAF6EB] border border-[#D3BF9C] rounded-xl text-xs font-bold hover:bg-[#86693F] transition-all cursor-pointer"
-              >
-                <Video className="w-3.5 h-3.5" />
-                <span> {rc("Resume Camera Stream")} </span>
-              </button>
-            )}
+          <div className="robot-camera-osd">
+            <strong>{telemetry ? <>{telemetry.linearVelocity.toFixed(2)} <small>m/s</small></> : '—'}</strong>
+            <span>{activeMotion === 'stop' ? rc("Stopped") : rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)}</span>
           </div>
-        )}
+
+          {showOverlayControls && (
+            <CameraOverlayControls
+              speed={speed}
+              activeMotion={activeMotion}
+              onSpeedChange={handleSpeedChange}
+              onMove={sendControlCommand}
+              onStop={() => sendControlCommand('stop')}
+              stopLabel={rc('Stop')}
+            />
+          )}
+
+          {/* Offline / Error Overlay */}
+          {(!isStreaming || streamError) && !hasCameraFrame && (
+            <div className="robot-camera-empty absolute inset-0 flex flex-col items-center justify-center gap-3 bg-stone-950/95">
+              <button
+                type="button"
+                onClick={isStreaming ? reloadStream : toggleStream}
+                className="rounded-lg bg-[#FAF6EB] px-4 py-2 text-xs font-bold text-[#252823] hover:bg-white"
+              >
+                {rc(isStreaming ? 'Reconnect' : 'Resume stream')}
+              </button>
+            </div>
+          )}
+        </div>
         <div className="robot-camera-footer" title={streamUrl}>
-          <span><span className={`robot-status-dot ${isConnected ? 'is-online' : ''}`} /> {isConnected ? rc('Pi5 Online') : rc('Pi5 Offline')}</span>
-          <span className="font-mono">{pingInfo.label} · {isConnected ? 'HD · Live' : 'Offline'}</span>
+          <span>
+            {showWebRTCVideo ? 'WebRTC' : 'MJPEG'}
+            {hasCameraFrame && activeResolution ? ` · ${activeResolution}` : ''}
+            {webrtcStatus === 'connecting' && streamMode === 'webrtc' ? ' · WebRTC…' : ''}
+          </span>
+          <span className="font-mono" title={rc('Camera ping latency')}>{pingInfo.label}</span>
         </div>
       </div>
 

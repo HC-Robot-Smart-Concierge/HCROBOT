@@ -385,7 +385,11 @@ async def get_robot_hardware_status(
     cam_url = f"http://{host}:{camera_port}/health"
 
     mqtt_status = mqtt_bridge.get_status()
-    mqtt_hw_cache = mqtt_bridge.get_latest_hardware(max_age_sec=6.0)
+    mqtt_hw_cache = (
+        mqtt_bridge.get_latest_hardware(max_age_sec=6.0)
+        if not target_ip or host == settings.MQTT_BROKER_HOST
+        else None
+    )
     hw_transport = "mqtt" if mqtt_hw_cache is not None else "http"
 
     client = _get_camera_health_client()

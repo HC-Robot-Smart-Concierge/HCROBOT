@@ -1068,7 +1068,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           if (block) {
             if (!prev || prev.code !== block.code || prev.message !== block.message) {
               const friendly = friendlyDriveBlock(block);
-              setNavStatus(`⛔ Robot đang dừng: ${friendly.title}. ${friendly.hint}`);
+              setNavStatus(`Robot đang dừng. ${friendly.title}. ${friendly.hint}`);
             }
             return { ...block, at: now };
           }
@@ -1268,7 +1268,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // ==========================================
   // Vi pham luat vung cam dung/cam vao <-> endpoint: hop thoai (de admin khong bo lo) + dong trang thai
   const rejectZoneRule = (message) => {
-    setNavStatus(`⛔ ${message}`);
+    setNavStatus(message);
     void askDialog(message, { tone: 'notice' });
   };
 
@@ -2049,7 +2049,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           ctx.font = 'bold 9px sans-serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = mapSchematic ? '#895209' : '#FBBF24';
-          ctx.fillText(`⚠ sát vật ${Math.round(epClearance * 100)}cm`, wpx, wpy + 26);
+          ctx.fillText(`Sát vật · ${Math.round(epClearance * 100)} cm`, wpx, wpy + 26);
           ctx.restore();
         }
 
@@ -2093,7 +2093,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         ctx.stroke();
 
         // Nhãn tên điểm mốc nhỏ gọn, tinh tế
-        const nameText = isNavTarget ? `🎯 ${ep.name}` : ep.name || 'Điểm mốc';
+        const pointName = ep.name || 'Điểm mốc';
+        const nameText = isNavTarget ? `Đích · ${pointName}` : pointName;
         const badgeW = Math.max(22, nameText.length * 5.2 + 12);
         const badgeH = 14;
         const bx = wpx - badgeW / 2;

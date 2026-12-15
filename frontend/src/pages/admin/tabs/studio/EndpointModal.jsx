@@ -202,7 +202,7 @@ export const EndpointModal = ({
                 }}
                 className="px-3 py-1.5 rounded-lg text-xs font-bold border border-red-300 text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
               >
-                🗑 Xóa Điểm Này
+                Xóa điểm
               </button>
             ) : (
               <div />

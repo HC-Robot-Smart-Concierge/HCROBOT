@@ -272,7 +272,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
                         Đang chạy...
                       </span>
                     )}
-                    {isDone && <span className="text-[10px] font-bold text-emerald-400">✓ Xong</span>}
+                    {isDone && <span className="text-[10px] font-bold text-emerald-400">Xong</span>}
                   </div>
                 );
               })}

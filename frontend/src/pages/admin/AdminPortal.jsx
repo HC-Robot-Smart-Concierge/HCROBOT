@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, LogOut, Bell, Menu } from 'lucide-react';
+import { LogOut, Menu, ChevronRight } from 'lucide-react';
 import { AdminDashboardTab } from './tabs/AdminDashboardTab';
 import { AdminOperationsTab } from './tabs/AdminOperationsTab';
 import { AdminRobotControlTab } from './tabs/AdminRobotControlTab';
 import { AdminRobotManagementTab } from './tabs/AdminRobotManagementTab';
+import { AdminPhysicalMapTab } from './tabs/AdminPhysicalMapTab';
+import { AdminWorkflowTab } from './tabs/AdminWorkflowTab';
 import { AdminKnowledgePage } from './tabs/AdminKnowledgePage';
 import { AdminDepartmentTab } from './tabs/AdminDepartmentTab';
 import { AdminStaffTab } from './tabs/AdminStaffTab';
@@ -24,53 +26,42 @@ import {
   deleteNotification,
 } from '../../services/operationsApi';
 
-const knowledgeViews = ['sources', 'service_catalog', 'scenarios', 'persona', 'floor_maps'];
+const mobileSidebarQuery = '(max-width: 767px)';
+const adminMenus = new Set([
+  'Dashboard', 'Operations', 'Robot Control', 'Manage Robot', 'Automation', 'Knowledge',
+  'Advertisements', 'Department', 'Account', 'Video Calls', 'Logs', 'Settings', 'Notifications',
+]);
+const adminMenuAliases = { Analytics: 'Dashboard', 'Service Requests': 'Operations', Staff: 'Account', 'Hotel Content': 'Advertisements' };
+const adminSubViews = {
+  'Robot Control': { query: 'robot_view', views: ['lidar', 'phone_camera', 'camera'] },
+  'Manage Robot': { query: 'robot_view', views: ['robot_profile', 'physical_map', 'robot_maintenance'] },
+  Knowledge: { query: 'knowledge_view', views: ['sources', 'service_catalog', 'scenarios', 'persona', 'floor_maps'] },
+  Logs: { query: 'logs_view', views: ['operational', 'audit', 'conversations', 'errors'] },
+};
 
-const getKnowledgeView = (params) => {
-  if (params.get('tab') === 'Department' && params.get('department_view') === 'catalog') return 'service_catalog';
-  const view = params.get('knowledge_view');
-  return knowledgeViews.includes(view) ? view : 'sources';
+const readAdminNavigation = () => {
+  const params = new URLSearchParams(window.location.search);
+  const tab = params.get('tab');
+  const robotView = params.get('robot_view');
+  if (tab === 'Department' && params.get('department_view') === 'catalog') {
+    return { menu: 'Knowledge', view: 'service_catalog' };
+  }
+  if (tab === 'Robot Control' && robotView === 'physical_map') return { menu: 'Manage Robot', view: 'physical_map' };
+  if (tab === 'Robot Control' && robotView === 'workflows') return { menu: 'Automation' };
+
+  const menu = adminMenus.has(tab) ? tab : (Object.hasOwn(adminMenuAliases, tab) ? adminMenuAliases[tab] : 'Dashboard');
+  const subViews = adminSubViews[menu];
+  const view = subViews ? params.get(subViews.query) : undefined;
+  return { menu, view: subViews?.views.includes(view) ? view : subViews?.views[0] };
 };
 
 export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () => { } }) => {
   const { language, t } = useLanguage();
-  const getInitialTab = () => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab');
-      if (tab === 'Department' && params.get('department_view') === 'catalog') return 'Knowledge';
-      const validTabs = [
-        'Dashboard',
-        'Operations',
-        'Robot Control',
-        'Manage Robot',
-        'Knowledge',
-        'Hotel Content',
-        'Advertisements',
-        'Department',
-        'Account',
-        'Staff',
-        'Video Calls',
-        'Logs',
-        'Settings',
-        'Notifications',
-      ];
-      if (tab === 'Analytics') return 'Dashboard';
-      if (tab === 'Service Requests') return 'Operations';
-      if (tab === 'Staff') return 'Account';
-      if (tab === 'Hotel Content') return 'Advertisements';
-      return validTabs.includes(tab) ? tab : 'Dashboard';
-    } catch {
-      return 'Dashboard';
-    }
-  };
-
-  const [activeMenu, setActiveMenu] = useState(getInitialTab);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [robotSubTab, setRobotSubTab] = useState('lidar');
-  const [manageRobotSubTab, setManageRobotSubTab] = useState('robot_profile');
-  const [knowledgeSubTab, setKnowledgeSubTab] = useState(() => getKnowledgeView(new URLSearchParams(window.location.search)));
-  const [logsSubTab, setLogsSubTab] = useState('operational');
+  const [{ menu: activeMenu, view: activeView }, setNavigation] = useState(readAdminNavigation);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => window.matchMedia(mobileSidebarQuery).matches);
+  const [isActiveGroupCollapsed, setIsActiveGroupCollapsed] = useState(false);
+  const sidebarToggleRef = useRef(null);
+  const mainRef = useRef(null);
   const [runtimeErrorCount, setRuntimeErrorCount] = useState(0);
 
   useEffect(() => {
@@ -82,6 +73,10 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
   const [notifications, setNotifications] = useState([]);
   const wsRef = useRef(null);
   const viewerId = currentUser?.id || currentUser?.username || null;
+  const viewerName = language === 'EN' && currentUser?.full_name === 'Bộ phận Quản trị'
+    ? 'Operations Admin' : (currentUser?.full_name || t('adminRoleAdmin'));
+  const viewerRole = ['Admin', 'Operations Admin'].includes(currentUser?.role)
+    ? t('adminRoleAdmin') : currentUser?.role;
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -156,33 +151,32 @@ const handleDeleteNotif = async (notifId) => {
   } catch { }
 };
 
-const handleSelectTab = (tabId, knowledgeView = knowledgeSubTab) => {
-  setActiveMenu(tabId);
-  try {
-    const params = new URLSearchParams(window.location.search);
-    params.set('tab', tabId);
-    params.delete('page');
-    params.delete('department_view');
-    if (tabId === 'Knowledge' && knowledgeView !== 'sources') params.set('knowledge_view', knowledgeView);
-    else params.delete('knowledge_view');
-    window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}`);
-  } catch { }
+const handleSelectTab = (menu, subView, { keepSidebarOpen = false } = {}) => {
+  const config = adminSubViews[menu];
+  const view = subView ?? config?.views[0];
+  setNavigation({ menu, view });
+  setIsActiveGroupCollapsed(false);
+  if (!keepSidebarOpen && window.matchMedia(mobileSidebarQuery).matches) {
+    setIsSidebarCollapsed(true);
+    mainRef.current?.focus({ preventScroll: true });
+  }
+
+  const url = new URL(window.location.href);
+  url.searchParams.set('tab', menu);
+  ['page', 'department_view', 'robot_view', 'knowledge_view', 'logs_view'].forEach((key) => url.searchParams.delete(key));
+  if (config && view !== config.views[0]) url.searchParams.set(config.query, view);
+  if (url.href !== window.location.href) window.history.pushState(null, '', url);
 };
 
-const handleSelectKnowledgeView = (view) => {
-  if (view === knowledgeSubTab) return;
-  setKnowledgeSubTab(view);
-  handleSelectTab('Knowledge', view);
+const closeMobileSidebar = () => {
+  setIsSidebarCollapsed(true);
+  sidebarToggleRef.current?.focus();
 };
 
 useEffect(() => {
   const onPopState = () => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab');
-      if (tab) setActiveMenu(tab === 'Department' && params.get('department_view') === 'catalog' ? 'Knowledge' : tab);
-      setKnowledgeSubTab(getKnowledgeView(params));
-    } catch { }
+    setNavigation(readAdminNavigation());
+    setIsActiveGroupCollapsed(false);
   };
   window.addEventListener('popstate', onPopState);
   return () => window.removeEventListener('popstate', onPopState);
@@ -191,25 +185,56 @@ useEffect(() => {
 const menuItems = [
   { id: 'Dashboard', label: t('adminDashboard') },
   { id: 'Operations', label: t('adminOperations') },
-  { id: 'Robot Control', label: t('adminRobotControl') },
-  { id: 'Manage Robot', label: t('adminManageRobot') },
-  { id: 'Knowledge', label: t('adminKnowledge') },
+  { id: 'Robot Control', label: t('adminRobotControl'), subItems: [
+    { id: 'lidar', label: t('adminSubControlCamera'), matches: ['lidar', 'camera'] },
+    { id: 'phone_camera', label: t('adminSubPhoneCamera') },
+  ] },
+  { id: 'Manage Robot', label: t('adminManageRobot'), subItems: [
+    { id: 'robot_profile', label: t('adminSubRobotProfile') },
+    { id: 'physical_map', label: t('adminSubPhysicalMap') },
+    { id: 'robot_maintenance', label: t('adminSubRobotMaintenance') },
+  ] },
+  { id: 'Automation', label: t('adminRobotAutomation') },
+  { id: 'Knowledge', label: t('adminKnowledge'), subItems: [
+    { id: 'sources', label: t('adminSubKnowledgeVault') },
+    { id: 'service_catalog', label: t('adminSubServiceCatalog') },
+    { id: 'scenarios', label: t('adminSubFastPath') },
+    { id: 'persona', label: t('adminSubPersona') },
+    { id: 'floor_maps', label: t('adminSubFloorMaps') },
+  ] },
   { id: 'Advertisements', label: t('adminAdvertisements') },
   { id: 'Department', label: t('adminDepartment') },
   { id: 'Video Calls', label: language === 'EN' ? 'Video Calls' : 'Cuộc gọi Video' },
   { id: 'Account', label: t('adminAccount') },
-  { id: 'Logs', label: t('adminLogs') },
+  { id: 'Logs', label: t('adminLogs'), subItems: [
+    { id: 'operational', label: t('logsTabOperational') },
+    { id: 'audit', label: t('logsTabAudit') },
+    { id: 'conversations', label: t('logsTabAiChat') },
+    { id: 'errors', label: language === 'EN' ? 'System Errors' : 'Lỗi hệ thống', count: runtimeErrorCount },
+  ], count: runtimeErrorCount },
 ];
 
 return (
   <div className="w-full h-screen overflow-hidden text-[#252823] flex font-sans select-none" style={{ background: '#FAF6EB', '--admin-header-height': '4rem', '--admin-header-border': '#D3BF9C' }}>
 
+    {!isSidebarCollapsed && (
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={t('adminCollapseSidebar')}
+        onClick={closeMobileSidebar}
+        className="fixed inset-0 z-20 bg-black/30 md:hidden"
+      />
+    )}
     {/* SIDEBAR */}
-    <aside className="h-full flex flex-col justify-between shrink-0 border-r z-30 transition-[width] duration-200 motion-reduce:transition-none"
+    <aside className={`h-full flex flex-col shrink-0 border-r z-30 transition-[width] duration-200 motion-reduce:transition-none ${!isSidebarCollapsed ? 'max-md:fixed max-md:inset-y-0 max-md:left-0' : ''}`}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !isSidebarCollapsed && window.matchMedia(mobileSidebarQuery).matches) closeMobileSidebar();
+      }}
       style={{ width: isSidebarCollapsed ? '3.5rem' : '14rem', background: '#F2ECE1', borderColor: '#D3BF9C' }}>
 
       {/* Brand */}
-      <div>
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="px-3 border-b flex items-center gap-2 shrink-0" style={{ height: 'var(--admin-header-height)', borderColor: 'var(--admin-header-border)' }}>
           {!isSidebarCollapsed && <>
             <img
@@ -227,6 +252,7 @@ return (
             </div>
           </>}
           <button
+            ref={sidebarToggleRef}
             type="button"
             onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
             aria-expanded={!isSidebarCollapsed}
@@ -239,209 +265,77 @@ return (
           </button>
         </div>
 
-        {/* Nav Items */}
-        <nav id="admin-sidebar-navigation" hidden={isSidebarCollapsed} className="p-3 space-y-0.5">
-          {menuItems.map((item) => {
+        <nav
+          id="admin-sidebar-navigation"
+          aria-label={t('adminNavigation')}
+          hidden={isSidebarCollapsed}
+          className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-3 custom-scrollbar"
+        >
+          {menuItems.map((item, index) => {
             const isActive = activeMenu === item.id;
+            const isGroup = Boolean(item.subItems);
+            const isOpen = isGroup && isActive && !isActiveGroupCollapsed;
+            const isCurrentPage = isActive && !isGroup;
+            const subMenuId = 'admin-sidebar-group-' + index;
+            const menuStyle = isCurrentPage ? 'bg-[#252823] font-semibold text-white'
+              : isActive ? 'font-bold text-[#252823] hover:bg-[#E2D8C8]'
+              : 'font-medium text-[#5A5143] hover:bg-[#E2D8C8]';
             return (
               <div key={item.id} className="space-y-0.5">
                 <button
-                  onClick={() => handleSelectTab(item.id)}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-between gap-2"
-                  style={{
-                    background: isActive ? '#252823' : 'transparent',
-                    color: isActive ? '#FFFFFF' : '#8A8173',
+                  type="button"
+                  onClick={() => {
+                    if (isGroup && isActive) {
+                      setIsActiveGroupCollapsed((collapsed) => !collapsed);
+                    } else {
+                      handleSelectTab(item.id, undefined, { keepSidebarOpen: isGroup });
+                    }
                   }}
-                  onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = '#E2D8C8'; e.currentTarget.style.color = '#252823'; } }}
-                  onMouseLeave={e => { if (!isActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8A8173'; } }}
+                  aria-expanded={isGroup ? isOpen : undefined}
+                  aria-controls={isGroup ? subMenuId : undefined}
+                  aria-current={isCurrentPage ? 'page' : undefined}
+                  className={'flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#86693F] ' + menuStyle}
                 >
                   <span>{item.label}</span>
-                  {item.id === 'Logs' && runtimeErrorCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#9C3B36] text-white">
-                      {runtimeErrorCount}
-                    </span>
-                  )}
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {item.count > 0 && (
+                      <span className="rounded-full bg-[#9C3B36] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                        {item.count}
+                      </span>
+                    )}
+                    {isGroup && (
+                      <ChevronRight
+                        aria-hidden="true"
+                        className={'h-3.5 w-3.5 transition-transform motion-reduce:transition-none ' + (isOpen ? 'rotate-90' : '')}
+                      />
+                    )}
+                  </span>
                 </button>
 
-                {/* Robot Control sub-items */}
-                {item.id === 'Robot Control' && activeMenu === 'Robot Control' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
-                    <button
-                      onClick={() => setRobotSubTab('lidar')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: ['lidar', 'teleop_odom', 'camera'].includes(robotSubTab) ? '#252823' : 'transparent',
-                        color: ['lidar', 'teleop_odom', 'camera'].includes(robotSubTab) ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubControlCamera')}
-                    </button>
-                    <button
-                      onClick={() => setRobotSubTab('phone_camera')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: robotSubTab === 'phone_camera' ? '#252823' : 'transparent',
-                        color: robotSubTab === 'phone_camera' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubPhoneCamera')}
-                    </button>
-                    <button
-                      onClick={() => setRobotSubTab('physical_map')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: robotSubTab === 'physical_map' ? '#252823' : 'transparent',
-                        color: robotSubTab === 'physical_map' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubPhysicalMap')}
-                    </button>
-                    <button
-                      onClick={() => setRobotSubTab('workflows')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: robotSubTab === 'workflows' ? '#252823' : 'transparent',
-                        color: robotSubTab === 'workflows' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubWorkflow')}
-                    </button>
-                  </div>
-                )}
-
-                {/* Manage Robot sub-items */}
-                {item.id === 'Manage Robot' && activeMenu === 'Manage Robot' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
-                    <button
-                      onClick={() => setManageRobotSubTab('robot_profile')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: ['robot_profile', 'profile'].includes(manageRobotSubTab) ? '#252823' : 'transparent',
-                        color: ['robot_profile', 'profile'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubRobotProfile')}
-                    </button>
-                    <button
-                      onClick={() => setManageRobotSubTab('robot_maintenance')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: ['robot_maintenance', 'maintenance'].includes(manageRobotSubTab) ? '#252823' : 'transparent',
-                        color: ['robot_maintenance', 'maintenance'].includes(manageRobotSubTab) ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubRobotMaintenance')}
-                    </button>
-                  </div>
-                )}
-
-                {/* Knowledge sub-items */}
-                {item.id === 'Knowledge' && activeMenu === 'Knowledge' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
-                    <button
-                      onClick={() => handleSelectKnowledgeView('sources')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: knowledgeSubTab === 'sources' || knowledgeSubTab === 'vault' ? '#252823' : 'transparent',
-                        color: knowledgeSubTab === 'sources' || knowledgeSubTab === 'vault' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubKnowledgeVault')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectKnowledgeView('service_catalog')}
-                      aria-current={knowledgeSubTab === 'service_catalog' || undefined}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: knowledgeSubTab === 'service_catalog' ? '#252823' : 'transparent',
-                        color: knowledgeSubTab === 'service_catalog' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubServiceCatalog')}
-                    </button>
-                    <button
-                      onClick={() => handleSelectKnowledgeView('scenarios')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: knowledgeSubTab === 'scenarios' ? '#252823' : 'transparent',
-                        color: knowledgeSubTab === 'scenarios' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubFastPath')}
-                    </button>
-                    <button
-                      onClick={() => handleSelectKnowledgeView('persona')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: knowledgeSubTab === 'persona' ? '#252823' : 'transparent',
-                        color: knowledgeSubTab === 'persona' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubPersona')}
-                    </button>
-                    <button
-                      onClick={() => handleSelectKnowledgeView('floor_maps')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: knowledgeSubTab === 'floor_maps' ? '#252823' : 'transparent',
-                        color: knowledgeSubTab === 'floor_maps' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('adminSubFloorMaps')}
-                    </button>
-                  </div>
-                )}
-
-                {/* Logs sub-items */}
-                {item.id === 'Logs' && activeMenu === 'Logs' && (
-                  <div className="ml-3 pl-3 border-l my-0.5 space-y-0.5" style={{ borderColor: '#252823' }}>
-                    <button
-                      onClick={() => setLogsSubTab('operational')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: logsSubTab === 'operational' ? '#252823' : 'transparent',
-                        color: logsSubTab === 'operational' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('logsTabOperational')}
-                    </button>
-                    <button
-                      onClick={() => setLogsSubTab('audit')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: logsSubTab === 'audit' ? '#252823' : 'transparent',
-                        color: logsSubTab === 'audit' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('logsTabAudit')}
-                    </button>
-                    <button
-                      onClick={() => setLogsSubTab('conversations')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer"
-                      style={{
-                        background: logsSubTab === 'conversations' ? '#252823' : 'transparent',
-                        color: logsSubTab === 'conversations' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      {t('logsTabAiChat')}
-                    </button>
-                    <button
-                      onClick={() => setLogsSubTab('errors')}
-                      className="w-full text-left px-2 py-1.5 rounded text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-between gap-2"
-                      style={{
-                        background: logsSubTab === 'errors' ? '#252823' : 'transparent',
-                        color: logsSubTab === 'errors' ? '#FFFFFF' : '#8A8173',
-                      }}
-                    >
-                      <span>{language === 'EN' ? 'System Errors' : 'Lỗi hệ thống'}</span>
-                      {runtimeErrorCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#9C3B36] text-white">
-                          {runtimeErrorCount}
-                        </span>
-                      )}
-                    </button>
-                  </div>
+                {isGroup && (
+                  <ul id={subMenuId} hidden={!isOpen} className="ml-4 space-y-0.5 border-l border-[#D3BF9C] pl-2">
+                    {item.subItems.map((subItem) => {
+                      const isCurrent = isActive && (activeView === subItem.id || subItem.matches?.includes(activeView));
+                      const subStyle = isCurrent ? 'bg-[#252823] text-white' : 'text-[#5A5143] hover:bg-[#E2D8C8]';
+                      return (
+                        <li key={subItem.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectTab(item.id, subItem.id)}
+                            aria-current={isCurrent ? 'page' : undefined}
+                            className={'flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#86693F] ' + subStyle}
+                          >
+                            <span>{subItem.label}</span>
+                            {subItem.count > 0 && (
+                              <span className="shrink-0 rounded-full bg-[#9C3B36] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                {subItem.count}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
               </div>
             );
@@ -450,10 +344,11 @@ return (
       </div>
 
       {/* Bottom Sidebar: Notifications, Settings & Admin Profile */}
-      <div id="admin-sidebar-actions" hidden={isSidebarCollapsed} className="p-3 border-t space-y-1.5 relative" style={{ borderColor: '#D3BF9C' }}>
+    <div id="admin-sidebar-actions" hidden={isSidebarCollapsed} className="p-3 shrink-0 border-t space-y-1.5 relative" style={{ borderColor: '#D3BF9C' }}>
         {/* Notifications Nav Item (Full Tab synchronized with Department Roles) */}
         <button
           onClick={() => handleSelectTab('Notifications')}
+          aria-current={activeMenu === 'Notifications' ? 'page' : undefined}
           className="w-full text-left flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
           style={{
             background: activeMenu === 'Notifications' ? '#252823' : 'transparent',
@@ -462,10 +357,7 @@ return (
           onMouseEnter={e => { if (activeMenu !== 'Notifications') { e.currentTarget.style.background = '#E2D8C8'; e.currentTarget.style.color = '#252823'; } }}
           onMouseLeave={e => { if (activeMenu !== 'Notifications') { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8A8173'; } }}
         >
-          <div className="flex items-center gap-2">
-            <Bell className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('adminNotifications')}</span>
-          </div>
+          <span>{t('adminNotifications')}</span>
           {unreadCount > 0 && (
             <span
               className="px-1.5 py-0.2 rounded-full text-[10px] font-bold"
@@ -482,6 +374,7 @@ return (
         {/* Settings Nav */}
         <button
           onClick={() => handleSelectTab('Settings')}
+          aria-current={activeMenu === 'Settings' ? 'page' : undefined}
           className="w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
           style={{
             background: activeMenu === 'Settings' ? '#252823' : 'transparent',
@@ -490,7 +383,6 @@ return (
           onMouseEnter={e => { if (activeMenu !== 'Settings') { e.currentTarget.style.background = '#E2D8C8'; e.currentTarget.style.color = '#252823'; } }}
           onMouseLeave={e => { if (activeMenu !== 'Settings') { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#8A8173'; } }}
         >
-          <Settings className="w-3.5 h-3.5 shrink-0" />
           <span>{t('adminSettings')}</span>
         </button>
 
@@ -499,31 +391,20 @@ return (
           className="p-2 rounded-xl border flex items-center justify-between gap-1.5 shadow-sm mt-1"
           style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
         >
-          {/* User Avatar & Info */}
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div
-              className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-              style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
-            >
-              {currentUser?.full_name ? currentUser.full_name.charAt(0).toUpperCase() : 'A'}
-            </div>
-            <div className="min-w-0 leading-tight">
-              <div className="text-xs font-bold truncate" style={{ color: '#252823' }}>
-                {language === 'EN' && currentUser?.full_name === 'Bộ phận Quản trị'
-                  ? 'Operations Admin'
-                  : (currentUser?.full_name || t('adminRoleAdmin'))}
-              </div>
+          <div className="min-w-0 flex-1 px-1 leading-tight">
+            <div className="text-xs font-bold truncate" style={{ color: '#252823' }}>{viewerName}</div>
+            {viewerRole && viewerRole !== viewerName && (
               <div className="text-[10px] font-medium truncate" style={{ color: '#4E4A42' }}>
-                {language === 'EN' && (currentUser?.role === 'Admin' || currentUser?.role === 'Operations Admin')
-                  ? 'Operations Admin'
-                  : (currentUser?.role === 'Admin' ? t('adminRoleAdmin') : currentUser?.role || t('adminRoleAdmin'))}
+                {viewerRole}
               </div>
-            </div>
+            )}
           </div>
 
           {/* Logout button */}
           <button
+            type="button"
             onClick={onLogout}
+            aria-label={t('adminLogout')}
             title={t('adminLogout')}
             className="p-1.5 rounded-lg border hover:bg-[#F2ECE1] transition-all cursor-pointer shrink-0"
             style={{ borderColor: '#D3BF9C', color: '#4E4A42', backgroundColor: '#FAF6EB' }}
@@ -535,14 +416,14 @@ return (
     </aside>
 
     {/* MAIN CONTENT AREA */}
-    <div className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden">
+    <div className={`flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden ${!isSidebarCollapsed ? 'max-md:pl-14' : ''}`}>
       {/* Dynamic Tab Body */}
-      <main className={`flex-1 min-h-0 ${activeMenu === 'Robot Control' || activeMenu === 'Manage Robot' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'} relative`}>
+      <main ref={mainRef} tabIndex={-1} className={`flex-1 min-h-0 ${activeMenu === 'Robot Control' || activeMenu === 'Manage Robot' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'} relative`}>
 
         {activeMenu === 'Dashboard' && (
           <AdminDashboardTab
-            onNavigateToOperations={() => setActiveMenu('Operations')}
-            onNavigateToRobots={() => { setActiveMenu('Robot Control'); setRobotSubTab('lidar'); }}
+            onNavigateToOperations={() => handleSelectTab('Operations')}
+            onNavigateToRobots={() => handleSelectTab('Robot Control', 'lidar')}
           />
         )}
 
@@ -556,21 +437,20 @@ return (
         {activeMenu === 'Robot Control' && (
           <AdminRobotControlTab
             currentUser={currentUser}
-            subTabProp={robotSubTab}
-            onSelectSubTab={setRobotSubTab}
+            subTabProp={activeView}
           />
         )}
 
-        {activeMenu === 'Manage Robot' && (
-          <AdminRobotManagementTab
-            initialView={manageRobotSubTab}
-            onSwitchSubTab={setManageRobotSubTab}
-          />
+        {activeMenu === 'Manage Robot' && (activeView === 'physical_map'
+          ? <AdminPhysicalMapTab currentUser={currentUser} />
+          : <AdminRobotManagementTab initialView={activeView} onSwitchSubTab={(view) => handleSelectTab('Manage Robot', view)} />
         )}
+
+        {activeMenu === 'Automation' && <AdminWorkflowTab />}
 
         {activeMenu === 'Knowledge' && (
           <AdminKnowledgePage
-            activeSubView={knowledgeSubTab}
+            activeSubView={activeView}
           />
         )}
 
@@ -603,8 +483,8 @@ return (
         {activeMenu === 'Logs' && (
           <AdminLogsTab
             currentUser={currentUser}
-            subTabProp={logsSubTab}
-            onSelectSubTab={setLogsSubTab}
+            subTabProp={activeView}
+            onSelectSubTab={(view) => handleSelectTab('Logs', view)}
           />
         )}
 

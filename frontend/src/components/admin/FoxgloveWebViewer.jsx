@@ -2,13 +2,7 @@ import { useRobotControlText } from '../../context/RobotControlLanguage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchRos2RuntimeStatus } from '../../services/workflowApi';
 import { FOXGLOVE_PORT } from '../../services/rosbridgeService';
-import {
-  Download,
-  ExternalLink,
-  Loader2,
-  MonitorUp,
-  RefreshCw,
-} from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 
 export const buildFoxgloveWsUrl = (host = '127.0.0.1', port = FOXGLOVE_PORT) =>
   `ws://${host}:${port}`;
@@ -66,150 +60,83 @@ export const FoxgloveWebViewer = ({
   }, [checkConnection]);
 
   return (
-    <div className="relative w-full h-full flex flex-col rounded-xl overflow-hidden border border-[#D3BF9C] bg-[#252823]">
-      <div className="min-h-10 py-2 px-3.5 bg-[#252823] border-b border-[#252823] flex flex-wrap gap-2 items-center justify-between text-xs text-[#EDE7DD] shrink-0 select-none">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="font-bold tracking-wide text-[#FAF6EB] text-[11px]">
-            {rc('FOXGLOVE ROS 2 · EXTERNAL VIEWER')}
-          </span>
-          <span
-            className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold border"
-            style={
-              isBridgeReachable
-                ? { backgroundColor: '#FAF6EB', color: '#252823', borderColor: '#FAF6EB' }
-                : { backgroundColor: '#252823', color: '#E2D8C8', borderColor: '#3A3D36' }
-            }
-          >
-            {isBridgeReachable
-              ? `BRIDGE ONLINE (:${port})`
-              : isChecking
-              ? rc('CHECKING...')
-              : `BRIDGE OFFLINE (:${port})`}
+    <section aria-label="Foxglove" className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[#D3BF9C] bg-[#252823] text-[#FAF6EB]">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-2.5">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h2 className="text-sm font-bold">Foxglove</h2>
+          <span role="status" className="text-xs text-[#EDE7DD]">
+            {isBridgeReachable === null ? rc('Checking bridge…') : isBridgeReachable ? rc('Bridge online') : rc('Bridge offline')}
           </span>
         </div>
-
         <button
           type="button"
           onClick={checkConnection}
-          className="px-2.5 py-1 text-[11px] font-semibold rounded bg-[#9E8055] hover:bg-[#86693F] text-[#FAF6EB] border border-[#3A3D36] flex items-center gap-1.5 transition-all cursor-pointer"
+          disabled={isChecking}
+          className="rounded-md border border-white/25 px-3 py-1.5 text-xs font-semibold hover:bg-white/10 disabled:opacity-50"
         >
-          <RefreshCw className={`w-3 h-3 ${isChecking ? 'animate-spin' : ''}`} />
-          <span>{rc('Check connection')}</span>
+          {rc('Check connection')}
         </button>
-      </div>
+      </header>
 
-      <div className="relative flex-1 min-h-0 overflow-y-auto bg-[#252823] px-4 py-6 flex items-start justify-center">
-        <div className="w-full max-w-3xl rounded-2xl border border-[#252823] bg-[#252823] p-6 text-[#FAF6EB]">
-          <div className="flex flex-col items-center text-center">
-            <div className="w-14 h-14 rounded-2xl bg-[#9E8055] border border-[#3A3D36] flex items-center justify-center mb-4">
-              <MonitorUp className="w-6 h-6 text-[#FAF6EB]" />
-            </div>
-            <h2 className="text-lg font-bold text-[#FAF6EB]">{rc('Open the live map in Foxglove')}</h2>
-            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#EDE7DD]">
-              {rc("View the live ROS 2 map in Foxglove. Connect to the robot's Foxglove Bridge at")}{' '}
-              <strong className="text-[#FAF6EB] font-mono">{websocketUrl}</strong>.
-            </p>
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+        <div className="mx-auto w-full max-w-xl space-y-5">
+          <a
+            href={foxgloveWebUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#FAF6EB] px-4 py-2.5 text-xs font-bold text-[#252823] hover:bg-white"
+          >
+            {rc('Open live map')}
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <a
-                href={foxgloveWebUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2.5 rounded-xl bg-[#FAF6EB] hover:bg-white text-[#252823] font-bold text-xs flex items-center gap-2 transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>{rc('OPEN FOXGLOVE')}</span>
-              </a>
-              <a
-                href="/foxglove/hcrobot-slam-layout.json"
-                download="hcrobot-slam-layout.json"
-                className="px-4 py-2.5 rounded-xl border border-[#3A3D36] bg-[#9E8055] hover:bg-[#86693F] text-[#FAF6EB] font-semibold text-xs flex items-center gap-2 transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{rc('DOWNLOAD 2D LAYOUT')}</span>
-              </a>
-              <a
-                href={foxgloveDesktopUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2.5 rounded-xl border border-[#3A3D36] bg-[#9E8055] hover:bg-[#86693F] text-[#FAF6EB] font-semibold text-xs flex items-center gap-2 transition-colors"
-              >
-                <MonitorUp className="w-3.5 h-3.5" />
-                <span>{rc('OPEN DESKTOP APP')}</span>
-              </a>
-            </div>
+          <div role="group" aria-label="ROS 2" className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onStartMapping}
+              disabled={isRuntimeBusy || !onStartMapping}
+              className="rounded-lg border border-white/25 px-3 py-2 text-xs font-semibold hover:bg-white/10 disabled:opacity-50"
+            >
+              {rc('Scan map')}
+            </button>
+            <button
+              type="button"
+              onClick={onStartNavigation}
+              disabled={isRuntimeBusy || !onStartNavigation}
+              className="rounded-lg border border-white/25 px-3 py-2 text-left text-xs font-semibold hover:bg-white/10 disabled:opacity-50"
+            >
+              {rc('Start navigation')}
+            </button>
+            {activeMapName && (
+              <span className="max-w-full break-words self-center text-xs text-[#EDE7DD]">
+                {rc('Map')} · <bdi>{activeMapName}</bdi>
+              </span>
+            )}
           </div>
+          {isRuntimeBusy && <p role="status" className="text-xs text-[#EDE7DD]">{rc('Starting ROS 2...')}</p>}
 
-          <div className="mt-6 grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-[#252823] bg-[#252823] p-4">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#FAF6EB]">
-                {rc('ONE-TIME SETUP')}
-              </h3>
-              <ol className="mt-2.5 list-decimal pl-5 space-y-1.5 text-xs leading-relaxed text-[#EDE7DD]">
-                <li>
-                  {rc('Download')} <strong className="text-[#FAF6EB]">hcrobot-slam-layout.json</strong>.
-                </li>
-                <li>
-                  {rc('In Foxglove, choose')} <strong className="text-[#FAF6EB]">Layouts → Import from file</strong>.
-                </li>
-                <li>
-                  {rc('Select layout')} <strong className="text-[#FAF6EB]">HCROBOT SLAM 2D</strong>.
-                </li>
-                <li>
-                  {rc('Set Fixed frame and Display frame to')} <strong className="text-[#FAF6EB]">map</strong>
-                  {rc(', and Follow mode to')} <strong className="text-[#FAF6EB]">Off</strong>.
-                </li>
-                <li>
-                  {rc('Enable topic')} <strong className="text-[#FAF6EB]">/foxglove/robot_marker</strong>
-                  {rc('; keep the URDF custom layer disabled to avoid incorrectly scaled shapes.')}
-                </li>
-                <li>{rc('Local/global costmaps, the grid and TF labels are hidden for a clearer map.')}</li>
+          <details className="border-t border-white/15 pt-3 text-xs text-[#EDE7DD]">
+            <summary className="cursor-pointer font-semibold hover:text-white">{rc('Foxglove setup')}</summary>
+            <div className="mt-3 space-y-3">
+              <p className="break-all font-mono">{websocketUrl}</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                <a className="font-semibold underline" href="/foxglove/hcrobot-slam-layout.json" download="hcrobot-slam-layout.json">
+                  {rc('Download 2D layout')}
+                </a>
+                <a className="font-semibold underline" href={foxgloveDesktopUrl} target="_blank" rel="noopener noreferrer">
+                  {rc('Open desktop app')}
+                </a>
+              </div>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>{rc('In Foxglove, choose')} <strong>Layouts → Import from file</strong>.</li>
+                <li>{rc('Select layout')} <strong>HCROBOT SLAM 2D</strong>.</li>
+                <li>{rc('Set Fixed frame and Display frame to')} <strong>map</strong>{rc(', and Follow mode to')} <strong>Off</strong>.</li>
+                <li>{rc('Enable topic')} <strong>/foxglove/robot_marker</strong>. {rc('Keep the URDF layer disabled.')}</li>
               </ol>
             </div>
-
-            <div className="rounded-xl border border-[#252823] bg-[#252823] p-4">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#FAF6EB]">
-                {rc('START ROS 2')}
-              </h3>
-              <div className="mt-2.5 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={onStartMapping}
-                  disabled={isRuntimeBusy || !onStartMapping}
-                  className="p-3 rounded-xl border border-[#3A3D36] bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-50 text-left transition-colors cursor-pointer"
-                >
-                  <span className="block text-xs font-bold text-[#FAF6EB]">{rc('SCAN MAP')}</span>
-                  <span className="block text-[10px] font-medium text-white mt-1">SLAM Toolbox realtime</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onStartNavigation}
-                  disabled={isRuntimeBusy || !onStartNavigation}
-                  className="p-3 rounded-xl border border-[#3A3D36] bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-50 text-left transition-colors cursor-pointer"
-                >
-                  <span className="block text-xs font-bold text-[#FAF6EB]">NAVIGATION</span>
-                  <span className="block text-[10px] font-medium text-white mt-1">
-                    Map: {activeMapName || rc('not selected')}
-                  </span>
-                </button>
-              </div>
-              {isRuntimeBusy && (
-                <div className="mt-3 flex items-center gap-2 text-xs text-[#EDE7DD]">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{rc('Starting ROS 2...')}</span>
-                </div>
-              )}
-            </div>
-          </div>
+          </details>
         </div>
       </div>
-
-      <div className="min-h-7 py-1 px-3.5 bg-[#252823] border-t border-[#252823] flex flex-wrap gap-1 items-center justify-between text-[9px] text-[#EDE7DD] font-mono shrink-0 select-none">
-        <span>
-          <strong className="text-[#EDE7DD]">TOPICS:</strong> /map • /scan • /tf • /foxglove/robot_marker
-        </span>
-        <span>Viewer: app.foxglove.dev</span>
-      </div>
-    </div>
+    </section>
   );
 };

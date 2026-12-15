@@ -43,9 +43,6 @@ import {
   BatteryCharging,
   Radio,
   ShieldAlert,
-  Sparkles,
-  Layers,
-  Cpu,
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
@@ -103,7 +100,7 @@ const formatDuration = (minutes, rc) => {
   return hours > 0 ? `${hours}h${String(mins).padStart(2, '0')}` : `${mins} ${rc('min')}`;
 };
 
-export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
+export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) => {
   const askDialog = useAppDialog();
   const rc = useRobotControlText();
   const { timezone: systemTimezone } = useSystemSettings();
@@ -1349,7 +1346,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       const res = await fetch(`http://${PI5_IP}:8000/api/v1/workflow/execute/${wid}`, { method: 'POST'});
       const data = await res.json();
       setIsWorkflowRunning(true);
-      setNavNotification(`▶️ ${data.message}`);
+      setNavNotification(data.message);
       setIsWorkflowModalOpen(false);
     } catch (err) {
       setNavNotification(rc("Execution error: {0}", [err.message]));
@@ -1435,12 +1432,18 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
       <header className="robot-page-heading">
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
-            {rc('Robot Control')}
+            {rc('Robot Control')}{robotId && ` · ${robotId}`}
           </h2>
-          <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
-            {rc('Control & SLAM')} · {rc('Live Camera')}
-          </p>
         </div>
+        <button
+          type="button"
+          onClick={handleEmergencyStop}
+          className="shrink-0 rounded-lg border border-[#8A2929] bg-[#A33131] px-3 py-2 text-xs font-bold text-white hover:bg-[#872828] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8A2929]"
+          aria-label={rc('Emergency Stop')}
+          title={rc('EMERGENCY STOP: stop all wheel motion and autonomous navigation immediately')}
+        >
+          E-STOP
+        </button>
       </header>
       {/* Status Banner — Dedicated ROS 2 Connection */}
       <div
@@ -1455,7 +1458,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             LiDAR · {rc(lidarLive ? 'Receiving scans' : 'No scans')}
           </span>
           <span className={`robot-health-chip${espOffline || espNoData ? ' is-warning' : espLive ? ' is-live' : ''}`}>
-            <Cpu size={13} aria-hidden="true" /> ESP32 · {espLabel}
+            ESP32 · {espLabel}
           </span>
           <span className={`robot-health-chip${usingLidarOdom ? ' is-warning' : usingEncoderOdom ? ' is-live' : ''}`}>
             Odometry · {odomLabel}
@@ -1463,17 +1466,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         </div>
 
         <div className="flex items-center gap-2 relative" ref={menuDropdownRef}>
-          {/* Nút Dừng Khẩn Cấp (E-STOP) nhanh trên thanh công cụ */}
-          <button
-            type="button"
-            onClick={handleEmergencyStop}
-            className="px-3 py-1 text-[11px] font-bold rounded-md border flex items-center gap-1.5 transition-all cursor-pointer hover:opacity-90"
-            style={{ backgroundColor: '#252823', color: '#FAF6EB', borderColor: '#252823' }}
-            title={rc('EMERGENCY STOP: stop all wheel motion and autonomous navigation immediately')}
-          >
-            <span>E-STOP</span>
-          </button>
-
           {/* Icon Menu Dropdown gom toàn bộ các lệnh thao tác bản đồ & robot */}
           <button
             type="button"
@@ -1707,7 +1699,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           style={{ background: '#252823', borderColor: '#D3BF9C', color: '#FAF6EB' }}
         >
           <span className="leading-relaxed">{exploreError}</span>
-          <button onClick={() => setExploreError('')} className="ml-2 opacity-70 hover:opacity-100 font-bold text-xs cursor-pointer">✕</button>
+          <button type="button" aria-label={rc('Close')} onClick={() => setExploreError('')} className="ml-2 opacity-70 hover:opacity-100 cursor-pointer">
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -1718,17 +1712,34 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           style={{ background: '#252823', borderColor: '#D3BF9C', color: '#FAF6EB' }}
         >
           <span>{navNotification}</span>
-          <button onClick={() => setNavNotification('')} className="ml-2 opacity-70 hover:opacity-100 font-bold text-xs cursor-pointer">✕</button>
+          <button type="button" aria-label={rc('Close')} onClick={() => setNavNotification('')} className="ml-2 opacity-70 hover:opacity-100 cursor-pointer">
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      <div className="robot-view-tabs" role="tablist" aria-label="Robot Control">
-        <button type="button" role="tab" id="robot-slam-tab" aria-selected={activeView === 'slam'} aria-controls="robot-slam-panel" onClick={() => switchView('slam')}>
-          {rc('Control & SLAM')}
-        </button>
-        <button type="button" role="tab" id="robot-camera-tab" aria-selected={activeView === 'camera'} aria-controls="robot-camera-panel" onClick={() => switchView('camera')}>
-          {rc('Live Camera')}
-        </button>
+      <div className="robot-view-nav">
+        <div className="robot-view-tabs" role="group" aria-label={rc('Robot Control')}>
+          <button type="button" aria-pressed={activeView === 'slam'} aria-controls="robot-slam-panel" onClick={() => switchView('slam')}>
+            {rc('Control & SLAM')}
+          </button>
+          <button type="button" aria-pressed={activeView === 'camera'} aria-controls="robot-camera-panel" onClick={() => switchView('camera')}>
+            {rc('Live Camera')}
+          </button>
+        </div>
+        {activeView === 'slam' && (
+          <button
+            type="button"
+            className="robot-manual-jump rounded-md px-2 py-2 text-xs font-semibold text-[#252823] underline"
+            onClick={() => {
+              const controls = document.getElementById('robot-manual-card');
+              controls?.focus({ preventScroll: true });
+              controls?.scrollIntoView({ block: 'start' });
+            }}
+          >
+            {rc('Manual control')}
+          </button>
+        )}
       </div>
 
       <AdminCameraTab
@@ -1743,9 +1754,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
         renderWorkspace={({ cameraView, cameraExtras }) => {
           const hideSidebar = activeView === 'camera';
           return (
-          <main className={`robot-workspace${hideSidebar ? ' is-sidebar-hidden' : ''}`}>
+          <div className={`robot-workspace${hideSidebar ? ' is-sidebar-hidden' : ''}`}>
             <div className="robot-workspace-main">
-              <section id="robot-slam-panel" role="tabpanel" aria-labelledby="robot-slam-tab" hidden={activeView !== 'slam'} className="robot-slam-view">
+              <section id="robot-slam-panel" aria-label={rc('Control & SLAM')} hidden={activeView !== 'slam'} className="robot-slam-view">
                 {mapMode === 'MAPPING' && lidarLive && !odometryMotionSeen && !showSensorNotice && (
                   <div
                     className="shrink-0 rounded-lg border px-3 py-2 text-[11px] font-medium"
@@ -1755,25 +1766,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                   </div>
                 )}
 
-                <div className="w-full flex-1 relative overflow-hidden">
-                  <FoxgloveWebViewer
-                    activeMapName={selectedMapId}
-                    isRuntimeBusy={isRos2RuntimeBusy}
-                    onStartMapping={handleStartMappingFromWeb}
-                    onStartNavigation={() => handleStartNavigationFromWeb()}
-                  />
-                  {/* Floating Status HUD khi dang tu hanh quet full phong */}
-                  {isExploring && (
-                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 bg-[#252823] border border-[#3A3D36] rounded-full shadow-2xl text-[#FAF6EB] text-xs font-semibold pointer-events-auto">
-                      <span className="w-2 h-2 rounded-full bg-[#FAF6EB] animate-pulse shrink-0" />
-                      <span className="font-mono font-bold">{rc('AUTONOMOUS SLAM:')}</span>
-                      <span>
+                {isExploring && (
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 text-xs">
+                      <span role="status" className="font-semibold">
                         {exploreResult?.state === 'BLOCKED'
                           ? exploreResult.message
                           : rc('The robot is scanning the entire room...')}
                       </span>
                       {exploredCount > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#9E8055] border border-[#3A3D36] text-[10px] font-mono">
+                        <span className="text-[#4E4A42]">
                           {exploredCount} {rc('locations')}
                         </span>
                       )}
@@ -1781,21 +1782,20 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                         <button
                           type="button"
                           onClick={handleStopExplore}
-                          className="ml-1.5 px-3 py-1 rounded-full border border-[#FAF6EB] hover:bg-[#3A3D36] text-[#FAF6EB] font-bold text-[11px] cursor-pointer transition-colors"
+                          className="rounded-md border border-[#D3BF9C] px-3 py-1.5 font-semibold hover:bg-[#F2ECE1]"
                         >
                           {rc('Switch to manual mapping')}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={handleEmergencyStop}
-                        className="ml-1.5 px-3 py-1 rounded-full bg-[#FAF6EB] hover:bg-white text-[#252823] font-bold text-[11px] cursor-pointer transition-colors"
-                        title={rc('Stop all autonomous navigation and motors immediately')}
-                      >
-                        {rc('Emergency Stop')}
-                      </button>
                     </div>
-                  )}
+                )}
+                <div className="w-full flex-1 relative overflow-hidden">
+                  <FoxgloveWebViewer
+                    activeMapName={selectedMapId}
+                    isRuntimeBusy={isRos2RuntimeBusy}
+                    onStartMapping={handleStartMappingFromWeb}
+                    onStartNavigation={() => handleStartNavigationFromWeb()}
+                  />
                   {!isExploring && showManualMappingNotice && mapMode === 'MAPPING' && (
                     <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-start gap-3 w-[calc(100%_-_1.5rem)] max-w-md rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 shadow-md">
                       <div role="status" className="flex-1">
@@ -1811,7 +1811,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 </div>
               </section>
 
-              <section id="robot-camera-panel" role="tabpanel" aria-labelledby="robot-camera-tab" hidden={activeView !== 'camera'} className="robot-camera-panel">
+              <section id="robot-camera-panel" aria-label={rc('Live Camera')} hidden={activeView !== 'camera'} className="robot-camera-panel">
                 {cameraView}
                 {cameraExtras}
               </section>
@@ -1819,6 +1819,35 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
 
             {!hideSidebar && (
             <aside className="robot-workspace-sidebar">
+              <section id="robot-manual-card" tabIndex={-1} className="robot-manual-card robot-card scroll-mt-3">
+                <div className="robot-card-heading">
+                  <h2>{rc('Manual control')}</h2>
+                  <span>
+                    <i
+                      className={`robot-status-dot ${
+                        robotMoving ? 'is-online' : ''
+                      }`}
+                    />
+                    {rc(odomAvailable ? (robotMoving ? 'Moving' : 'Stopped') : 'No data')}
+                  </span>
+                </div>
+                {activeNavGoal && (
+                  <div className="robot-nav-goal">
+                    NAV GOAL · X: {activeNavGoal.x.toFixed(2)}m · Y: {activeNavGoal.y.toFixed(2)}m
+                  </div>
+                )}
+                <RobotManualControls
+                  speed={slamSpeed}
+                  speedDraft={slamSpeedDraft}
+                  onSpeedDraftChange={setSlamSpeedDraft}
+                  onSpeedChange={handleSlamSpeedChange}
+                  activeMotion={slamActiveMotion}
+                  onMove={(key) => startTeleop({ w: 'forward', s: 'backward', a: 'left', d: 'right' }[key])}
+                  onStop={stopTeleop}
+                  stopOnLeave
+                />
+              </section>
+
               {/* Card 1: Telemetry & Odometry */}
               <div className="robot-telemetry border rounded-xl p-3 flex flex-col gap-2" style={{ background: '#FFFFFF', borderColor: '#D3BF9C' }}>
                 <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: '#D3BF9C' }}>
@@ -2001,51 +2030,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 </div>
               </div>
 
-              {/* Card 2: Unified Manual Control (SLAM tab only; Camera tab uses in-video HUD) */}
-              {activeView !== 'camera' && (
-              <section className="robot-manual-card robot-card">
-                <div className="robot-card-heading">
-                  <h2>{rc('Manual control')}</h2>
-                  <span>
-                    <i
-                      className={`robot-status-dot ${
-                        robotMoving ? 'is-online' : ''
-                      }`}
-                    />
-                    {rc(odomAvailable ? (robotMoving ? 'Moving' : 'Stopped') : 'No data')}
-                  </span>
-                </div>
-                {activeNavGoal && (
-                  <div className="robot-nav-goal">
-                    NAV GOAL · X: {activeNavGoal.x.toFixed(2)}m · Y: {activeNavGoal.y.toFixed(2)}m
-                  </div>
-                )}
-                <RobotManualControls
-                  speed={slamSpeed}
-                  speedDraft={slamSpeedDraft}
-                  onSpeedDraftChange={setSlamSpeedDraft}
-                  onSpeedChange={handleSlamSpeedChange}
-                  activeMotion={slamActiveMotion}
-                  onMove={(key) => startTeleop({ w: 'forward', s: 'backward', a: 'left', d: 'right' }[key])}
-                  onStop={stopTeleop}
-                  stopOnLeave
-                />
-                <button
-                  type="button"
-                  onClick={handleEmergencyStop}
-                  className="mt-3.5 w-full py-2.5 text-[11px] font-bold rounded-xl transition-all active:scale-[0.98] cursor-pointer uppercase tracking-wider flex items-center justify-center gap-2 border hover:opacity-90"
-                  style={{
-                    backgroundColor: '#252823',
-                    color: '#FAF6EB',
-                    borderColor: '#252823',
-                  }}
-                  title={rc('EMERGENCY STOP: stop all wheel motion, mapping and autonomous navigation immediately')}
-                >
-                  <span>{rc('EMERGENCY STOP')}</span>
-                </button>
-              </section>
-              )}
-
               {/* Card 3: 4-Wheel Encoder Telemetry (ESP32 JGA25-370) */}
               <details className="robot-encoders robot-card">
                 <summary className="flex items-center justify-between text-[11px]">
@@ -2073,7 +2057,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
               </details>
             </aside>
             )}
-          </main>
+          </div>
           );
         }}
       />
@@ -2276,36 +2260,12 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             className="w-full max-w-md rounded-xl shadow-2xl p-6 flex flex-col gap-4 border"
             style={{ backgroundColor: '#FCFAF4', borderColor: '#D3BF9C'}}
           >
-            <div className="flex items-center justify-between pb-3 border-b"style={{ borderColor: '#D3BF9C'}}>
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-emerald-600"/>
-                <h3 className="text-base font-bold text-stone-900"> {rc("Scan Entire Room (Autonomous SLAM)")} </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsExploreModalOpen(false)}
-                className="text-stone-500 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="text-xs text-stone-600 space-y-2.5">
-              <p> {rc("The robot combines")} <strong>ROS 2 SLAM Toolbox</strong> {rc("with the algorithm")} <strong>Frontier Exploration</strong>:
-              </p>
-              <ul className="list-disc pl-5 space-y-1 text-stone-700">
-                <li> {rc("Automatically identify reachable frontiers of unexplored space.")} </li>
-                <li> {rc("Navigate to room corners and corridors to extend the map.")} </li>
-                <li> {rc("Avoid obstacles in real time using 360° LiDAR A1 and ultrasonic sensors.")} </li>
-                <li> {rc("Extend the live SLAM map in Foxglove until the room is covered.")} </li>
-              </ul>
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-[11px]"> {rc("Ensure the floor has no steep steps or holes. You can select \"STOP EXPLORATION\" at any time.")} </div>
-            </div>
-
-            <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-800 flex items-start gap-2">
-              <Save className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"/>
-              <span>{rc('When automatic scanning completes, you can name and save the map. If scanning stops early, you can continue driving manually.')}</span>
-            </div>
+            <h3 className="text-base font-bold text-stone-900">{rc('Autonomous scan')}</h3>
+            <p className="text-xs text-stone-700">{rc('The robot will move on its own to map the room.')}</p>
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              {rc('Ensure the floor has no steep steps or holes. You can select "STOP EXPLORATION" at any time.')}
+            </p>
+            <p className="text-xs text-stone-700">{rc('Save the map after scanning. If scanning stops early, continue manually.')}</p>
 
             <div className="flex justify-end gap-2 pt-3 border-t"style={{ borderColor: '#D3BF9C'}}>
               <button
@@ -2319,7 +2279,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                 onClick={handleStartExplore}
                 className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm"
               >
-                <Sparkles className="w-3.5 h-3.5"/>
                 <span> {rc("Start Full Room Scan")} </span>
               </button>
             </div>
@@ -2336,15 +2295,15 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
           >
             <div className="flex items-center justify-between pb-3 border-b shrink-0"style={{ borderColor: '#D3BF9C'}}>
               <div className="flex items-center gap-2">
-                <Layers className="w-5 h-5 text-purple-600"/>
                 <h3 className="text-base font-bold text-stone-900"> {rc("Automatic Workflow Manager")} </h3>
               </div>
               <button
                 type="button"
+                aria-label={rc('Close')}
                 onClick={() => setIsWorkflowModalOpen(false)}
                 className="text-stone-500 hover:text-stone-600 font-bold text-lg cursor-pointer px-2"
               >
-                ✕
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
@@ -2382,7 +2341,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
                               onClick={() => handleExecuteWorkflow(wf.id)}
                               className="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded text-[10px] font-bold cursor-pointer"
                               title={rc("Run workflow")}
-                            > {rc("▶ Run")} </button>
+                            > {rc('Run')} </button>
                             <button
                               onClick={() => handleDeleteWorkflow(wf.id)}
                               className="p-1 text-red-500 hover:text-red-700 rounded text-[10px] cursor-pointer"
@@ -2561,7 +2520,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam' }) => {
             <div className="text-xs text-stone-600 space-y-2">
               <p> {rc("Overlay the designed floor plan (permanent walls, restricted zones and departments) on the LiDAR SLAM grid.")} </p>
               <div className="p-2.5 bg-teal-50 border border-teal-200 rounded-lg text-teal-900 text-[11px]">
-                ️ <strong> {rc("How it works:")} </strong> {rc("Overlay walls are treated as solid obstacles (100%), ensuring A* navigation never routes through them.")} </div>
+                {rc('Navigation treats overlay walls as obstacles.')} </div>
             </div>
 
             <div className="space-y-3 pt-1">

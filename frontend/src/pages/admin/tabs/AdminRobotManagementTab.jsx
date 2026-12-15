@@ -12,31 +12,11 @@ import { useSystemSettings } from '../../../context/SystemSettingsContext';
 import { formatSystemDateTime, parseUtcDate } from '../../../utils/systemTimezone';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAppDialog } from '../../../context/AppDialogContext';
+import { Trash2, Edit3, X } from 'lucide-react';
 import {
-  Bot,
-  BatteryCharging,
-  MapPin,
-  Cpu,
-  History,
-  Wrench,
-  Save,
-  Plus,
-  CheckCircle2,
-  Play,
-  Trash2,
-  Edit3,
-  X,
-  AlertTriangle,
-  Clock,
-  Wifi,
-  WifiOff,
-  Terminal,
-  ShieldCheck,
-  ShieldAlert,
-  RefreshCw,
-} from 'lucide-react';
-import {
+  createRobotProfile,
   fetchRobotProfile,
+  listRobotProfiles,
   updateRobotProfile,
   verifyRobotConnection,
   fetchRobotSshStatus,
@@ -44,13 +24,28 @@ import {
   createRobotMaintenance,
   updateRobotMaintenance,
   deleteRobotMaintenance,
-  sendRobotControlCommand,
 } from '../../../services/operationsApi';
 import { Pi5SshTerminalModal } from '../../../components/admin/Pi5SshTerminalModal';
+import { getAuthHeaders } from '../../../services/authApi';
 import { fetchBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
 
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
+const DEFAULT_ROBOT_ID = 'RC-001';
+const WIFI_REFRESH_INTERVAL_MS = 15000;
+
+const makeProfileFields = (profile, fallbackIp = '') => ({
+  name: profile?.name ?? '',
+  model_type: profile?.model_type ?? 'Differential Drive Concierge',
+  serial_number: profile?.serial_number ?? '',
+  firmware_version: profile?.firmware_version ?? '',
+  status: profile?.status ?? 'IDLE',
+  battery_level: profile?.battery_level ?? 0,
+  current_location: profile?.current_location ?? '',
+  ip_address: profile?.ip_address || fallbackIp,
+  mac_address: profile?.mac_address ?? '',
+  notes: profile?.notes ?? '',
+});
 
 const ROBOT_STATUS_OPTIONS = ['IDLE', 'NAVIGATING', 'INTERACTING', 'CHARGING', 'MAINTENANCE', 'ERROR', 'OFFLINE'];
 
@@ -106,14 +101,162 @@ const toDatetimeLocalInput = (iso) => {
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
 };
 
-export const AdminRobotManagementTab = ({
+export const AdminRobotManagementTab = (props) => {
+  const { language } = useLanguage();
+  const isEN = language === 'EN';
+  const [robots, setRobots] = useState([]);
+  const [robotId, setRobotId] = useState(DEFAULT_ROBOT_ID);
+  const [fleetError, setFleetError] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [createError, setCreateError] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+
+  const loadRobots = useCallback(async (signal) => {
+    try {
+      const list = await listRobotProfiles({ signal });
+      if (signal?.aborted) return;
+      setRobots(list);
+      setFleetError(false);
+    } catch {
+      if (!signal?.aborted) setFleetError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadRobots(controller.signal);
+    return () => controller.abort();
+  }, [loadRobots]);
+
+  const updateFleetEntry = (robot) => setRobots((previous) => (
+    previous.some((item) => item.id === robot.id)
+      ? previous.map((item) => item.id === robot.id ? { ...item, ...robot } : item)
+      : [...previous, robot]
+  ));
+
+  const handleCreate = async (event) => {
+    event.preventDefault();
+    const { code, name, model_type, ip_address } = draft;
+    if (!code.trim() || !name.trim()) {
+      setCreateError(isEN ? 'Enter a robot code and display name.' : 'Nhập mã robot và tên hiển thị.');
+      return;
+    }
+    setIsCreating(true);
+    setCreateError('');
+    try {
+      const robot = await createRobotProfile({
+        code: code.trim(), name: name.trim(), ip_address: ip_address.trim() || null,
+        ...(model_type.trim() ? { model_type: model_type.trim() } : {}),
+      });
+      updateFleetEntry(robot);
+      setRobotId(robot.id);
+      setDraft(null);
+      loadRobots();
+    } catch (error) {
+      setCreateError(error.message || (isEN ? 'Could not create the profile.' : 'Không thể tạo hồ sơ robot.'));
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const fleetActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label={isEN ? 'Select robot' : 'Chọn robot'}
+        value={robotId}
+        onChange={(event) => setRobotId(event.target.value)}
+        className="min-w-0 max-w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-1.5 text-xs font-semibold sm:max-w-60"
+      >
+        {!robots.some((robot) => robot.id === robotId) && <option value={robotId}>{robotId}</option>}
+        {robots.map((robot) => <option key={robot.id} value={robot.id}>{robot.id} — {robot.name}</option>)}
+      </select>
+      <button
+        type="button"
+        onClick={() => {
+          setDraft({ code: '', name: '', model_type: '', ip_address: '' });
+          setCreateError('');
+        }}
+        className="rounded-lg bg-[#9E8055] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#86693F]"
+      >
+        {isEN ? 'Add robot' : 'Thêm robot'}
+      </button>
+    </div>
+  );
+
+  return (
+    <>
+      <RobotProfileWorkspace
+        key={robotId}
+        {...props}
+        robotId={robotId}
+        fleetActions={fleetActions}
+        fleetError={fleetError}
+        onRefreshFleet={loadRobots}
+        onProfileSaved={updateFleetEntry}
+      />
+      {draft && (
+        <dialog
+          ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+          aria-labelledby="create-robot-heading"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!isCreating) setDraft(null);
+          }}
+          className="m-auto w-11/12 max-w-md rounded-2xl border border-[#D3BF9C] bg-white p-0 text-[#252823] backdrop:bg-black/50"
+        >
+          <form onSubmit={handleCreate} className="space-y-4 p-5">
+            <h3 id="create-robot-heading" className="text-sm font-bold">{isEN ? 'Add robot profile' : 'Thêm hồ sơ robot'}</h3>
+            {[
+              ['code', isEN ? 'Robot code' : 'Mã robot', 30, true, 'RC-002'],
+              ['name', isEN ? 'Display name' : 'Tên hiển thị', 100, true, ''],
+              ['model_type', isEN ? 'Model' : 'Dòng thiết bị / Model', 50, false, 'Differential Drive Concierge'],
+              ['ip_address', isEN ? 'Pi 5 address' : 'Địa chỉ Pi 5', 50, false, '100.x.x.x'],
+            ].map(([field, label, maxLength, required, placeholder]) => (
+              <label key={field} className="block space-y-1 text-xs font-semibold">
+                <span>{label}</span>
+                <input
+                  autoFocus={field === 'code'}
+                  value={draft[field]}
+                  onChange={(event) => setDraft((previous) => ({ ...previous, [field]: event.target.value }))}
+                  maxLength={maxLength}
+                  required={required}
+                  pattern={field === 'code' ? String.raw`[A-Za-z0-9][A-Za-z0-9_\-]{0,29}` : undefined}
+                  placeholder={placeholder}
+                  disabled={isCreating}
+                  className="w-full rounded-lg border border-[#D3BF9C] px-3 py-2 font-normal"
+                />
+              </label>
+            ))}
+            {createError && <p role="alert" className="text-xs text-rose-700">{createError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={isCreating} onClick={() => setDraft(null)} className="rounded-lg border border-[#D3BF9C] px-4 py-2 text-xs font-semibold">
+                {isEN ? 'Cancel' : 'Hủy'}
+              </button>
+              <button type="submit" disabled={isCreating} className="rounded-lg bg-[#9E8055] px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+                {isCreating ? (isEN ? 'Saving...' : 'Đang lưu...') : (isEN ? 'Create profile' : 'Tạo hồ sơ')}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
+    </>
+  );
+};
+
+const RobotProfileWorkspace = ({
   initialView = 'profile',
   onSwitchSubTab,
+  robotId,
+  fleetActions,
+  fleetError,
+  onRefreshFleet,
+  onProfileSaved,
 }) => {
   const askDialog = useAppDialog();
   const { language } = useLanguage();
   const { timezone: systemTimezone } = useSystemSettings();
   const isEN = language === 'EN';
+  const isDefaultRobot = robotId === DEFAULT_ROBOT_ID;
 
   const [activeView, setActiveView] = useState(() => mapSubTabToView(initialView));
   const [toast, showTemporaryMessage, dismissToast] = useTemporaryNotification();
@@ -121,19 +264,21 @@ export const AdminRobotManagementTab = ({
 
   // Profile & Live Pi5 Power
   const [profile, setProfile] = useState(null);
-  const [profileForm, setProfileForm] = useState({
-    name: '',
-    model_type: '',
-    serial_number: '',
-    firmware_version: '',
-    status: 'IDLE',
-    battery_level: 100,
-    current_location: 'Main Lobby',
-    is_online: true,
-    ip_address: PI5_IP,
-    mac_address: '',
-    notes: '',
+  const draftKey = `hcrobot:profile-draft:${robotId}`;
+  const [profileDraft, setProfileDraft] = useState(() => {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey));
+      return Object.fromEntries(Object.keys(makeProfileFields()).filter((key) => (
+        typeof draft?.[key] === 'string' || (key === 'battery_level' && typeof draft?.[key] === 'number')
+      )).map((key) => [key, draft[key]]));
+    } catch {
+      return {};
+    }
   });
+  const savedFields = makeProfileFields(profile, isDefaultRobot ? PI5_IP : '');
+  const profileForm = { ...savedFields, ...profileDraft };
+  const profileChanges = Object.fromEntries(Object.entries(profileDraft).filter(([key, value]) => String(savedFields[key]) !== String(value)));
+  const hasProfileChanges = Object.keys(profileChanges).length > 0;
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [connProbe, setConnProbe] = useState(null);
   const [isVerifyingConn, setIsVerifyingConn] = useState(false);
@@ -141,6 +286,28 @@ export const AdminRobotManagementTab = ({
   const [hasActiveSsh, setHasActiveSsh] = useState(false);
   const [piBattery, setPiBattery] = useState(null);
   const [simulatedBattery, setSimulatedBattery] = useState(null);
+  const [wifiNetwork, setWifiNetwork] = useState(null);
+  const [wifiRefreshVersion, setWifiRefreshVersion] = useState(0);
+  const wifiTarget = savedFields.ip_address.trim();
+  const hasPiTarget = Boolean(wifiTarget);
+
+  useEffect(() => {
+    try {
+      if (Object.keys(profileDraft).length) sessionStorage.setItem(draftKey, JSON.stringify(profileDraft));
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      // Drafts remain editable if browser storage is blocked.
+    }
+  }, [draftKey, profileDraft]);
+
+  const editProfile = (field, value) => {
+    setProfileDraft((previous) => {
+      const next = { ...previous };
+      if (String(savedFields[field]) === String(value)) delete next[field];
+      else next[field] = value;
+      return next;
+    });
+  };
 
   // Maintenance Schedules
   const [maintData, setMaintData] = useState({ total: 0, scheduled: 0, in_progress: 0, completed: 0, overdue: 0, items: [] });
@@ -175,114 +342,87 @@ export const AdminRobotManagementTab = ({
   };
 
   const loadProfile = useCallback(async () => {
-    const data = await fetchRobotProfile('RC-001');
+    const data = await fetchRobotProfile(robotId);
     setProfile(data);
-    setProfileForm({
-      name: data.name || 'Aurora Concierge Unit 01',
-      model_type: data.model_type || 'Differential Drive Concierge',
-      serial_number: data.serial_number || '',
-      firmware_version: data.firmware_version || '',
-      status: data.status || 'IDLE',
-      battery_level: typeof data.battery_level === 'number' ? data.battery_level : 100,
-      current_location: data.current_location || 'Main Lobby',
-      is_online: Boolean(data.is_online),
-      ip_address: data.ip_address || PI5_IP,
-      mac_address: data.mac_address || '',
-      notes: data.notes || '',
-    });
-  }, []);
+  }, [robotId]);
 
-  const handleVerifyConnection = useCallback(async ({ silent = false, ipOverride = null, macOverride = null } = {}) => {
+  const handleVerifyConnection = useCallback(async () => {
+    if (!wifiTarget) return;
     setIsVerifyingConn(true);
+    setWifiRefreshVersion((version) => version + 1);
     try {
       const res = await verifyRobotConnection({
-        robotId: 'RC-001',
-        ipAddress: ipOverride ?? profileForm.ip_address,
-        macAddress: macOverride ?? profileForm.mac_address,
+        robotId,
         syncToProfile: true,
       });
-      setConnProbe(res);
+      setConnProbe({ ...res, target: wifiTarget });
       setProfile((prev) => (prev ? {
         ...prev,
         is_online: Boolean(res.online),
         mac_address: res.saved_mac_address ?? prev.mac_address,
         serial_number: res.saved_serial_number ?? prev.serial_number,
       } : prev));
-      setProfileForm((prev) => ({
-        ...prev,
-        is_online: Boolean(res.online),
-        mac_address: res.saved_mac_address || prev.mac_address,
-        serial_number: res.saved_serial_number || prev.serial_number,
-      }));
-      if (!silent) {
-        showToast(res.message || (res.online ? 'Pi 5 đang Online.' : 'Pi 5 đang Offline.'), !res.online || res.mac_matched === false);
-      }
+      if (res.mac_matched === false) showToast(res.message, true);
     } catch (err) {
-      if (!silent) {
-        showToast(err.message || (isEN ? 'Connection verification failed.' : 'Không thể kiểm tra kết nối Pi 5.'), true);
-      }
+      showToast(err.message || (isEN ? 'Connection verification failed.' : 'Không thể kiểm tra kết nối Pi 5.'), true);
     } finally {
       setIsVerifyingConn(false);
     }
-  }, [profileForm.ip_address, profileForm.mac_address, isEN]);
+  }, [robotId, wifiTarget, isEN]);
 
   const loadMaintenance = useCallback(async () => {
     const res = await fetchRobotMaintenance({
-      robotId: 'RC-001',
+      robotId,
       status: maintStatusFilters.length > 0 ? maintStatusFilters : 'all',
       component: maintComponentFilters.length > 0 ? maintComponentFilters : 'all',
     });
     setMaintData(res);
-  }, [maintStatusFilters, maintComponentFilters]);
+  }, [robotId, maintStatusFilters, maintComponentFilters]);
 
   const loadAll = useCallback(async () => {
     setIsLoading(true);
     try {
       await Promise.all([loadProfile(), loadMaintenance()]);
     } catch (err) {
-      showToast(err.message || (isEN ? 'Failed to load RC-001 data.' : 'Không thể tải dữ liệu RC-001.'), true);
+      showToast(err.message || (isEN ? `Failed to load ${robotId}.` : `Không thể tải dữ liệu ${robotId}.`), true);
     } finally {
       setIsLoading(false);
     }
-  }, [loadProfile, loadMaintenance, isEN]);
+  }, [loadProfile, loadMaintenance, robotId, isEN]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
   useEffect(() => {
+    if (!wifiTarget) return undefined;
     let active = true;
     const runInitialVerify = async () => {
       try {
         const [res, sshStat] = await Promise.all([
-          verifyRobotConnection({ robotId: 'RC-001', syncToProfile: true }),
-          fetchRobotSshStatus('RC-001').catch(() => ({ active: false })),
+          verifyRobotConnection({ robotId, syncToProfile: true }),
+          fetchRobotSshStatus(robotId).catch(() => ({ active: false })),
         ]);
         if (!active) return;
         setHasActiveSsh(Boolean(sshStat?.active));
-        setConnProbe(res);
+        setConnProbe((previous) => previous?.target === wifiTarget ? previous : { ...res, target: wifiTarget });
         setProfile((prev) => (prev ? {
           ...prev,
           is_online: Boolean(res.online),
           mac_address: res.saved_mac_address ?? prev.mac_address,
           serial_number: res.saved_serial_number ?? prev.serial_number,
         } : prev));
-        setProfileForm((prev) => ({
-          ...prev,
-          is_online: Boolean(res.online),
-          mac_address: res.saved_mac_address || prev.mac_address,
-          serial_number: res.saved_serial_number || prev.serial_number,
-        }));
       } catch {
         // Ignore background probe errors on initial load
       }
     };
     runInitialVerify();
     return () => { active = false; };
-  }, []);
+  }, [robotId, wifiTarget]);
 
   // Đọc thêm nguồn pin Pi 5 thực tế nếu Pi 5 đang online (không block nếu offline)
   useEffect(() => {
+    if (!isDefaultRobot) return undefined;
     let mounted = true;
     const pollPi = async () => {
       try {
@@ -312,55 +452,108 @@ export const AdminRobotManagementTab = ({
       mounted = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [isDefaultRobot]);
+
+  useEffect(() => {
+    if (activeView !== 'profile' || !wifiTarget) return undefined;
+
+    const controller = new AbortController();
+    const storageKey = `hcrobot:last-wifi:${robotId}:${wifiTarget}`;
+    let lastSsid = null;
+    let timer;
+    try {
+      lastSsid = localStorage.getItem(storageKey);
+    } catch {
+      // Live Wi-Fi status is still available if the browser blocks storage.
+    }
+    setWifiNetwork((previous) => (
+      previous?.target === wifiTarget ? previous : { target: wifiTarget, status: 'unknown', ssid: lastSsid }
+    ));
+
+    const pollWifi = async () => {
+      let status = 'unknown';
+      let battery = null;
+      let piReachable = null;
+      let latencyMs = null;
+      try {
+        const query = new URLSearchParams({ target_ip: wifiTarget });
+        const response = await fetch(`/api/v1/operations/robot/hardware-status?${query}`, {
+          headers: getAuthHeaders(),
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+
+        const wifi = data.devices?.find((device) => device.id === 'wifi');
+        const pi = data.devices?.find((device) => device.id === 'pi5');
+        if (pi) {
+          piReachable = Boolean(pi.connected);
+          latencyMs = pi.latency_ms ?? null;
+        }
+        if (pi?.connected) battery = pi.raw?.battery ?? null;
+        if (wifi?.connected && typeof wifi.ssid === 'string' && wifi.ssid.trim()) {
+          status = 'connected';
+          if (lastSsid !== wifi.ssid) {
+            lastSsid = wifi.ssid;
+            try {
+              localStorage.setItem(storageKey, lastSsid);
+            } catch {
+              // Keep the last network in memory if it cannot be persisted.
+            }
+          }
+        } else if (pi?.connected && wifi?.status === 'offline') {
+          status = 'disconnected';
+        }
+      } catch {
+        // Show the last known network when a new reading is unavailable.
+      }
+      if (controller.signal.aborted) return;
+      if (!isDefaultRobot) setPiBattery(battery);
+      setWifiNetwork((previous) => ({
+        target: wifiTarget,
+        status,
+        piReachable,
+        latencyMs,
+        ssid: lastSsid ?? (previous?.target === wifiTarget ? previous.ssid : null),
+      }));
+      timer = setTimeout(pollWifi, WIFI_REFRESH_INTERVAL_MS);
+    };
+
+    pollWifi();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [activeView, isDefaultRobot, robotId, wifiTarget, wifiRefreshVersion]);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    if (!profile || !hasProfileChanges || isSavingProfile) return;
+    if ('name' in profileChanges && !profileChanges.name.trim()) {
+      showToast(isEN ? 'Enter a display name.' : 'Nhập tên hiển thị.', true);
+      return;
+    }
     setIsSavingProfile(true);
     try {
       const updated = await updateRobotProfile(
         {
-          ...profileForm,
-          battery_level: Math.max(0, Math.min(100, Number(profileForm.battery_level) || 0)),
+          ...profileChanges,
+          ...('name' in profileChanges && { name: profileChanges.name.trim() }),
+          ...('ip_address' in profileChanges && { ip_address: profileChanges.ip_address.trim() || null }),
+          ...('battery_level' in profileChanges && { battery_level: Number(profileChanges.battery_level) }),
         },
-        'RC-001'
+        robotId
       );
       setProfile(updated);
-      showToast(isEN ? 'RC-001 profile & status saved.' : 'Đã cập nhật hồ sơ & trạng thái RC-001.');
+      setProfileDraft({});
+      onProfileSaved(updated);
+      showToast(isEN ? `${robotId} profile & status saved.` : `Đã cập nhật hồ sơ & trạng thái ${robotId}.`);
     } catch (err) {
       showToast(err.message || 'Lỗi lưu hồ sơ robot', true);
     } finally {
       setIsSavingProfile(false);
-    }
-  };
-
-  const handleQuickAction = async (cmd, nextStatus, nextLocation) => {
-    try {
-      await sendRobotControlCommand(cmd);
-    } catch {
-      // UDP may be unreachable in dev; still update DB status cleanly
-    }
-    try {
-      const updated = await updateRobotProfile(
-        {
-          status: nextStatus,
-          ...(nextLocation ? { current_location: nextLocation } : {}),
-        },
-        'RC-001'
-      );
-      setProfile(updated);
-      setProfileForm((prev) => ({
-        ...prev,
-        status: updated.status,
-        current_location: updated.current_location,
-      }));
-      showToast(
-        isEN
-          ? `RC-001 status updated to ${nextStatus}.`
-          : `Đã chuyển trạng thái RC-001 sang ${nextStatus}.`
-      );
-    } catch (err) {
-      showToast(err.message || 'Lỗi gửi lệnh điều khiển', true);
     }
   };
 
@@ -405,7 +598,7 @@ export const AdminRobotManagementTab = ({
     setIsSavingMaint(true);
     try {
       const payload = {
-        robot_id: 'RC-001',
+        robot_id: robotId,
         title: maintForm.title.trim(),
         maintenance_type: maintForm.maintenance_type,
         component: maintForm.component,
@@ -468,8 +661,25 @@ export const AdminRobotManagementTab = ({
     return found ? (isEN ? found.en : found.vi) : val;
   };
 
+  const measuredBattery = wifiTarget ? piBattery?.percent : null;
   const liveBattery = simulatedBattery !== null ? Math.round(simulatedBattery)
-    : typeof piBattery?.percent === 'number' ? Math.round(piBattery.percent) : (profile?.battery_level ?? 100);
+    : typeof measuredBattery === 'number' ? Math.round(measuredBattery) : profile?.battery_level;
+  const robotWifi = wifiNetwork?.target === wifiTarget ? wifiNetwork : null;
+  const activeProbe = connProbe?.target === wifiTarget ? connProbe : null;
+  const macMismatch = profileForm.mac_address === savedFields.mac_address && activeProbe?.mac_matched === false;
+  const macVerified = profileForm.mac_address === savedFields.mac_address && activeProbe?.verified && activeProbe.mac_matched !== false;
+  const piOnline = robotWifi?.piReachable === true || (robotWifi?.piReachable == null && activeProbe?.online === true);
+  const piOffline = !piOnline && activeProbe?.online === false;
+  const latency = robotWifi?.latencyMs ?? (robotWifi?.piReachable == null ? activeProbe?.latency_ms : null);
+  const connectionLabel = !hasPiTarget ? (isEN ? 'No address' : 'Chưa có địa chỉ')
+    : isVerifyingConn ? (isEN ? 'Checking…' : 'Đang kiểm tra…')
+      : piOnline ? `${isEN ? 'Online' : 'Trực tuyến'}${latency != null ? ` · ${Math.round(latency)} ms` : ''}`
+        : piOffline ? (isEN ? 'Offline' : 'Ngoại tuyến')
+          : (isEN ? 'Unconfirmed' : 'Chưa xác nhận');
+  const wifiIsCurrent = robotWifi?.status === 'connected';
+  const wifiStatusText = robotWifi?.status === 'disconnected'
+    ? (isEN ? 'Wi-Fi disconnected' : 'Chưa kết nối Wi-Fi')
+    : (isEN ? 'No data yet' : 'Chưa có dữ liệu');
 
   return (
     <div className="w-full h-full flex flex-col overflow-hidden" style={{ backgroundColor: '#FAF6EB', color: '#252823' }}>
@@ -477,23 +687,24 @@ export const AdminRobotManagementTab = ({
 
       {/* Header */}
       <div
-        className="h-16 px-5 border-b flex items-center justify-between gap-3 shrink-0"
+        className="min-h-16 px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 lg:flex-nowrap"
         style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
       >
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight truncate">
-            {profile?.id || 'RC-001'}
-            {profile?.code && profile.code !== profile.id ? ` (${profile.code})` : ''} — {profile?.name || 'Aurora Concierge Unit 01'}
+            {robotId}
+            {profile?.code && profile.code !== profile.id ? ` (${profile.code})` : ''}{profile?.name ? ` — ${profile.name}` : ''}
           </h2>
-          <p className="text-[11px] truncate mt-0.5" style={{ color: '#4E4A42' }}>
-            {isEN
-              ? 'Robot profile, operating status & maintenance schedule'
-              : 'Quản lý hồ sơ RC-001, trạng thái vận hành và lịch bảo trì định kỳ'}
-          </p>
+          {fleetError && <p role="alert" className="mt-1 text-[11px] text-rose-700">{isEN ? 'Robot list unavailable.' : 'Chưa tải được danh sách robot.'}</p>}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <RefreshButton onClick={loadAll} loading={isLoading} />
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          {fleetActions}
+          <RefreshButton onClick={() => {
+            setWifiRefreshVersion((version) => version + 1);
+            onRefreshFleet();
+            loadAll();
+          }} loading={isLoading} />
         </div>
       </div>
 
@@ -519,82 +730,25 @@ export const AdminRobotManagementTab = ({
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
-        {/* KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div
-            className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
-                {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
-              </span>
-              <MapPin className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-3 sm:p-5 space-y-3">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#D3BF9C] bg-[#D3BF9C] lg:grid-cols-4">
+          {[
+            { label: isEN ? 'Status' : 'Trạng thái', value: profile?.status || '—' },
+            { label: isEN ? 'Battery' : 'Pin', value: liveBattery == null ? '—' : `${liveBattery}%`, source: simulatedBattery !== null
+              ? (isEN ? 'Simulated' : 'Giả lập')
+              : typeof measuredBattery === 'number' || liveBattery == null ? null : (isEN ? 'Saved' : 'Đã lưu') },
+            { label: isEN ? 'Jobs run' : 'Tác vụ đã chạy', value: profile?.total_jobs ?? '—' },
+            { label: isEN ? 'Open maintenance' : 'Việc bảo trì', value: maintData.scheduled + maintData.in_progress + maintData.overdue },
+          ].map(({ label, value, source }) => (
+            <div key={label} className="min-w-0 bg-white px-3 py-2">
+              <dt className="text-xs font-medium text-[#4E4A42]">{label}</dt>
+              <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-sm font-bold tabular-nums">
+                {value}
+                {source && <span className="text-[11px] font-medium text-[#4E4A42]">{source}</span>}
+              </dd>
             </div>
-            <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
-                {profile?.status || 'IDLE'}
-              </span>
-            </div>
-          </div>
-
-          <div
-            className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
-                {isEN ? 'Battery Level' : 'Mức Pin Hiện Tại'}
-              </span>
-              <BatteryCharging className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
-                {liveBattery}%
-              </span>
-              {simulatedBattery !== null && (
-                <span className="text-[11px] font-semibold" style={{ color: '#B45309' }}>
-                  {isEN ? 'Simulated' : 'Giả lập'}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div
-            className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
-                {isEN ? 'Executed Jobs' : 'Tổng Job Đã Chạy'}
-              </span>
-              <History className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
-                {profile?.total_jobs ?? 0}
-              </span>
-            </div>
-          </div>
-
-          <div
-            className="p-3.5 rounded-xl border flex flex-col justify-between"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase" style={{ color: '#4E4A42' }}>
-                {isEN ? 'Maintenance Queue' : 'Lịch Bảo Trì'}
-              </span>
-              <Wrench className="w-3.5 h-3.5" style={{ color: '#4E4A42' }} />
-            </div>
-            <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-2xl font-bold font-mono" style={{ color: '#252823' }}>
-                {maintData.scheduled + maintData.in_progress + maintData.overdue}
-              </span>
-            </div>
-          </div>
-        </div>
+          ))}
+        </dl>
 
         {/* ============================================================
             VIEW 1: ROBOT PROFILE & OPERATING STATUS
@@ -602,28 +756,28 @@ export const AdminRobotManagementTab = ({
         {activeView === 'profile' && (
           <form
             onSubmit={handleSaveProfile}
-            className="rounded-xl border bg-white p-5 space-y-4"
+            className="rounded-xl border bg-white p-3 sm:p-5 space-y-4"
             style={{ borderColor: '#D3BF9C' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: '#E0D0B4' }}>
               <div>
                 <h3 className="text-sm font-bold">
-                  {isEN ? 'RC-001 Profile & Hardware Configuration' : 'Thông tin Hồ sơ & Trạng thái Robot RC-001'}
+                  {isEN ? 'Robot profile' : 'Hồ sơ robot'}
                 </h3>
-                <p className="text-[11px]" style={{ color: '#4E4A42' }}>
-                  {isEN ? `Last heartbeat: ${formatDateTime(profile?.last_heartbeat)}` : `Cập nhật cuối: ${formatDateTime(profile?.last_heartbeat)}`}
-                  {profile?.hardware_status ? ` · LiDAR: ${profile.hardware_status}` : ''}
-                </p>
+                {profile?.last_heartbeat && (
+                  <p className="text-[11px] text-[#4E4A42]">
+                    {isEN ? 'Last update' : 'Cập nhật'} · {formatDateTime(profile.last_heartbeat, systemTimezone)}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleVerifyConnection({ silent: false })}
-                  disabled={isVerifyingConn}
+                  onClick={handleVerifyConnection}
+                  disabled={isVerifyingConn || !hasPiTarget}
                   className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2ECE1] disabled:opacity-50 flex items-center gap-1.5"
                   style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isVerifyingConn ? 'animate-spin' : ''}`} />
                   {isVerifyingConn
                     ? (isEN ? 'Checking Pi 5...' : 'Đang kiểm tra...')
                     : (isEN ? 'Verify Pi 5' : 'Kiểm tra Pi 5')}
@@ -631,242 +785,260 @@ export const AdminRobotManagementTab = ({
                 <button
                   type="button"
                   onClick={() => setIsSshModalOpen(true)}
-                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2ECE1] flex items-center gap-1.5"
+                  disabled={!hasPiTarget}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2ECE1] flex items-center gap-1.5 disabled:opacity-50"
                   style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
                   title={hasActiveSsh ? (isEN ? 'Re-attach running SSH terminal' : 'Mở lại phiên SSH đang chạy nền') : 'SSH Pi 5'}
                 >
-                  <Terminal className="w-3.5 h-3.5 text-[#9E8055]" />
                   SSH Pi 5
-                  {hasActiveSsh && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
+                  {hasActiveSsh && <span className="text-[10px] text-emerald-700">{isEN ? 'Active' : 'Đang mở'}</span>}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickAction('dock', 'CHARGING', 'Trạm Sạc Robot Sảnh')}
-                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#F2ECE1]"
-                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}
-                >
-                  {isEN ? 'Send to Dock / Charging' : 'Về trạm sạc'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickAction('stop', 'IDLE', null)}
-                  className="px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer bg-[#9E8055] text-white hover:bg-[#86693F]"
-                  style={{ borderColor: '#252823' }}
-                >
-                  {isEN ? 'Emergency Stop -> IDLE' : 'Dừng & Đặt IDLE'}
-                </button>
+                {isDefaultRobot && (
+                  <a
+                    href="?tab=Robot+Control"
+                    className="rounded-lg bg-[#252823] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3A3D36]"
+                  >
+                    {isEN ? 'Live control' : 'Điều khiển trực tiếp'}
+                  </a>
+                )}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Robot ID / Code' : 'Mã định danh Robot'}
-                </label>
-                <input
-                  type="text"
-                  value={profile?.code && profile.code !== profile.id ? `${profile.id} (${profile.code})` : (profile?.id || 'RC-001')}
-                  disabled
-                  className="w-full px-3 py-2 rounded-lg border font-mono font-bold bg-[#FAF6EB]"
-                  style={{ borderColor: '#D3BF9C', color: '#5A544A' }}
-                />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+              <div className="min-w-0 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] px-3 py-2">
+                <div id="robot-connection-label" className="font-medium text-[#4E4A42]">{isEN ? 'Live Connection' : 'Kết nối thực tế'}</div>
+                <div
+                  role="status"
+                  aria-labelledby="robot-connection-label"
+                  title={activeProbe?.message}
+                  className={`mt-0.5 font-semibold ${isVerifyingConn ? 'text-[#4E4A42]' : piOnline ? 'text-emerald-800' : piOffline ? 'text-rose-700' : 'text-[#4E4A42]'}`}
+                >
+                  {connectionLabel}
+                </div>
               </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Display Name' : 'Tên hiển thị'}
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.name}
-                  onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border font-semibold"
-                  style={{ borderColor: '#D3BF9C' }}
-                  required
-                />
+              <div className="min-w-0 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] px-3 py-2">
+                <div id="robot-wifi-label" className="font-medium text-[#4E4A42]">{isEN ? 'Current Wi-Fi' : 'Wi-Fi đang dùng'}</div>
+                <div role="status" aria-labelledby="robot-wifi-label" className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                  {robotWifi?.ssid ? (
+                    <>
+                      <bdi className="max-w-full break-words font-semibold">{robotWifi.ssid}</bdi>
+                      {!wifiIsCurrent && <span className="text-[11px] text-[#4E4A42]">{isEN ? 'Last known network' : 'Mạng gần nhất'}</span>}
+                    </>
+                  ) : <span className="text-[#4E4A42]">{wifiStatusText}</span>}
+                </div>
               </div>
+            </div>
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Model Type' : 'Dòng thiết bị / Model'}
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.model_type}
-                  onChange={(e) => setProfileForm({ ...profileForm, model_type: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border"
-                  style={{ borderColor: '#D3BF9C' }}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Serial Number' : 'Số Serial'}
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.serial_number}
-                  onChange={(e) => setProfileForm({ ...profileForm, serial_number: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border font-mono"
-                  style={{ borderColor: '#D3BF9C' }}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Firmware Version' : 'Phiên bản Firmware'}
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.firmware_version}
-                  onChange={(e) => setProfileForm({ ...profileForm, firmware_version: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border font-mono"
-                  style={{ borderColor: '#D3BF9C' }}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Raspberry Pi 5 IP' : 'Địa chỉ IP Pi 5'}
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.ip_address}
-                  onChange={(e) => setProfileForm({ ...profileForm, ip_address: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border font-mono"
-                  style={{ borderColor: '#D3BF9C' }}
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[10px] font-bold uppercase" style={{ color: '#4E4A42' }}>
-                    {isEN ? 'Pi 5 MAC Address (Hardware ID)' : 'Địa chỉ MAC Pi 5 (Định danh phần cứng)'}
+            <fieldset disabled={!profile || isSavingProfile} className="min-w-0 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                <div>
+                  <label htmlFor="robot-profile-id" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Robot ID / Code' : 'Mã định danh Robot'}
                   </label>
-                  {connProbe?.verified && connProbe?.mac_matched !== false && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
-                      <ShieldCheck className="w-3 h-3" />
-                      {isEN ? 'Verified' : 'Đã xác thực'}
-                    </span>
-                  )}
-                  {connProbe?.mac_matched === false && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700">
-                      <ShieldAlert className="w-3 h-3" />
-                      {isEN ? 'MAC Mismatch' : 'Sai MAC'}
-                    </span>
+                  <input id="robot-profile-id"
+                    type="text"
+                    value={profile?.code && profile.code !== profile.id ? `${profile.id} (${profile.code})` : robotId}
+                    disabled
+                    className="w-full px-3 py-2 rounded-lg border font-mono font-bold bg-[#FAF6EB]"
+                    style={{ borderColor: '#D3BF9C', color: '#5A544A' }}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="robot-profile-name" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Display Name' : 'Tên hiển thị'}
+                  </label>
+                  <input id="robot-profile-name"
+                    type="text"
+                    value={profileForm.name}
+                    maxLength={100}
+                    onChange={(e) => editProfile('name', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border font-semibold"
+                    style={{ borderColor: '#D3BF9C' }}
+                    required
+                  />
+                </div>
+
+
+
+
+                <div>
+                  <label htmlFor="robot-profile-address" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Raspberry Pi 5 IP' : 'Địa chỉ IP Pi 5'}
+                  </label>
+                  <input id="robot-profile-address"
+                    type="text"
+                    value={profileForm.ip_address}
+                    maxLength={50}
+                    aria-describedby={profileForm.ip_address !== savedFields.ip_address ? 'robot-address-draft' : undefined}
+                    onChange={(e) => editProfile('ip_address', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border font-mono"
+                    style={{ borderColor: '#D3BF9C' }}
+                  />
+                  {profileForm.ip_address !== savedFields.ip_address && (
+                    <p id="robot-address-draft" className="mt-1 text-[11px] text-[#6C532E]">
+                      {isEN ? 'Save to use this address.' : 'Lưu để dùng địa chỉ mới.'}
+                    </p>
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={profileForm.mac_address}
-                  onChange={(e) => setProfileForm({ ...profileForm, mac_address: e.target.value.toUpperCase() })}
-                  placeholder="AA:BB:CC:DD:EE:FF"
-                  className="w-full px-3 py-2 rounded-lg border font-mono"
-                  style={{ borderColor: connProbe?.mac_matched === false ? '#E11D48' : '#D3BF9C' }}
-                />
-                {connProbe?.detected_mac && connProbe.detected_mac !== profileForm.mac_address && (
-                  <button
-                    type="button"
-                    onClick={() => setProfileForm((prev) => ({ ...prev, mac_address: connProbe.detected_mac }))}
-                    className="mt-1 text-[10px] font-semibold text-[#86693F] hover:underline cursor-pointer"
-                  >
-                    {isEN ? `Use detected MAC: ${connProbe.detected_mac}` : `Dùng MAC đọc từ Pi 5: ${connProbe.detected_mac}`}
-                  </button>
-                )}
-              </div>
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
-                </label>
-                <select
-                  value={profileForm.status}
-                  onChange={(e) => setProfileForm({ ...profileForm, status: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border font-bold bg-white"
-                  style={{ borderColor: '#D3BF9C' }}
-                >
-                  {ROBOT_STATUS_OPTIONS.map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
-              </div>
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                  {isEN ? 'Current Location' : 'Vị trí hiện tại'}
-                </label>
-                <input
-                  type="text"
-                  value={profileForm.current_location}
-                  onChange={(e) => setProfileForm({ ...profileForm, current_location: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border"
-                  style={{ borderColor: '#D3BF9C' }}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                    {isEN ? 'Battery (%)' : 'Pin (%)'}
+                  <label htmlFor="robot-profile-status" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
                   </label>
-                  <input
+                  <select id="robot-profile-status"
+                    value={profileForm.status}
+                    onChange={(e) => editProfile('status', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border font-bold bg-white"
+                    style={{ borderColor: '#D3BF9C' }}
+                  >
+                    {ROBOT_STATUS_OPTIONS.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="robot-profile-location" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Current Location' : 'Vị trí hiện tại'}
+                  </label>
+                  <input id="robot-profile-location"
+                    type="text"
+                    value={profileForm.current_location}
+                    onChange={(e) => editProfile('current_location', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border"
+                    style={{ borderColor: '#D3BF9C' }}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="robot-profile-battery" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Saved battery (%)' : 'Pin lưu hồ sơ (%)'}
+                  </label>
+                  <input id="robot-profile-battery"
                     type="number"
                     min={0}
                     max={100}
+                      required
                     value={profileForm.battery_level}
-                    onChange={(e) => setProfileForm({ ...profileForm, battery_level: e.target.value })}
+                    onChange={(e) => editProfile('battery_level', e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border font-bold"
                     style={{ borderColor: '#D3BF9C' }}
                   />
                 </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                    {isEN ? 'Live Connection' : 'Kết nối thực tế'}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => handleVerifyConnection({ silent: false })}
-                    disabled={isVerifyingConn}
-                    title={connProbe?.message || (isEN ? 'Click to verify real connection with Pi 5' : 'Bấm để kiểm tra kết nối thực tế với Pi 5')}
-                    className={`w-full px-3 py-2 rounded-lg border font-bold cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
-                      profileForm.is_online ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-300'
-                    }`}
-                  >
-                    {profileForm.is_online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-                    <span>
-                      {isVerifyingConn
-                        ? (isEN ? 'Checking...' : 'Đang đo...')
-                        : profileForm.is_online
-                          ? `Online${connProbe?.latency_ms != null ? ` · ${connProbe.latency_ms}ms` : ''}`
-                          : 'Offline'}
-                    </span>
-                  </button>
-                </div>
               </div>
-            </div>
 
-            <div className="text-xs">
-              <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                {isEN ? 'Technical Notes' : 'Ghi chú kỹ thuật & Vận hành'}
-              </label>
-              <textarea
-                rows={3}
-                value={profileForm.notes}
-                onChange={(e) => setProfileForm({ ...profileForm, notes: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border"
-                style={{ borderColor: '#D3BF9C' }}
-                placeholder={isEN ? 'Hardware notes, calibration details...' : 'Thông số phần cứng, ghi chú vận hành...'}
-              />
-            </div>
+              <details className="rounded-lg border border-[#D3BF9C] px-3" open={macMismatch || undefined}>
+                <summary className="cursor-pointer py-2.5 text-xs font-semibold">
+                  {isEN ? "Hardware details" : "Phần cứng"}
+                </summary>
+                <div className="grid grid-cols-1 gap-3 pb-3 text-xs sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="robot-profile-model" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Model Type' : 'Dòng thiết bị / Model'}
+                    </label>
+                    <input id="robot-profile-model"
+                      type="text"
+                      value={profileForm.model_type}
+                      onChange={(e) => editProfile('model_type', e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border"
+                      style={{ borderColor: '#D3BF9C' }}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="robot-profile-serial" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Serial Number' : 'Số Serial'}
+                    </label>
+                    <input id="robot-profile-serial"
+                      type="text"
+                      value={profileForm.serial_number}
+                      onChange={(e) => editProfile('serial_number', e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border font-mono"
+                      style={{ borderColor: '#D3BF9C' }}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="robot-profile-firmware" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Firmware Version' : 'Phiên bản Firmware'}
+                    </label>
+                    <input id="robot-profile-firmware"
+                      type="text"
+                      value={profileForm.firmware_version}
+                      onChange={(e) => editProfile('firmware_version', e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border font-mono"
+                      style={{ borderColor: '#D3BF9C' }}
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="robot-profile-mac" className="block text-[10px] font-bold uppercase" style={{ color: '#4E4A42' }}>
+                        {isEN ? 'Hardware MAC' : 'MAC phần cứng'}
+                      </label>
+                      {macVerified && (
+                        <span className="text-[10px] font-bold text-emerald-700">
+                          {isEN ? 'Verified' : 'Đã xác thực'}
+                        </span>
+                      )}
+                      {macMismatch && (
+                        <span className="text-[10px] font-bold text-rose-700">
+                          {isEN ? 'MAC Mismatch' : 'Sai MAC'}
+                        </span>
+                      )}
+                    </div>
+                    <input id="robot-profile-mac"
+                      type="text"
+                      value={profileForm.mac_address}
+                      onChange={(e) => editProfile('mac_address', e.target.value.toUpperCase())}
+                      placeholder="AA:BB:CC:DD:EE:FF"
+                      className="w-full px-3 py-2 rounded-lg border font-mono"
+                      style={{ borderColor: macMismatch ? '#E11D48' : '#D3BF9C' }}
+                    />
+                    {activeProbe?.detected_mac && activeProbe.detected_mac !== profileForm.mac_address && (
+                      <button
+                        type="button"
+                        onClick={() => editProfile('mac_address', activeProbe.detected_mac)}
+                        className="mt-1 text-[10px] font-semibold text-[#86693F] hover:underline cursor-pointer"
+                      >
+                        {isEN ? `Use detected MAC: ${activeProbe.detected_mac}` : `Dùng MAC đọc từ Pi 5: ${activeProbe.detected_mac}`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </details>
 
-            <div className="flex justify-end pt-2">
+              <div className="text-xs">
+                <label htmlFor="robot-profile-notes" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                  {isEN ? 'Notes' : 'Ghi chú'}
+                </label>
+                <textarea
+                  id="robot-profile-notes"
+                  rows={3}
+                  value={profileForm.notes}
+                  onChange={(e) => editProfile('notes', e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border"
+                  style={{ borderColor: '#D3BF9C' }}
+                  placeholder={isEN ? 'Hardware notes, calibration details...' : 'Thông số phần cứng, ghi chú vận hành...'}
+                />
+              </div>
+
+            </fieldset>
+
+            <div className={`flex flex-wrap items-center justify-end gap-2 border-t border-[#E0D0B4] bg-white py-2 ${hasProfileChanges ? 'sticky bottom-0 z-10' : ''}`}>
+              {hasProfileChanges && (
+                <>
+                  <span role="status" className="mr-auto text-xs font-medium text-[#6C532E]">{isEN ? 'Unsaved changes' : 'Chưa lưu'}</span>
+                  <button type="button" disabled={isSavingProfile} onClick={() => setProfileDraft({})} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#4E4A42] hover:bg-[#F2ECE1] disabled:opacity-50">
+                    {isEN ? 'Discard' : 'Bỏ thay đổi'}
+                  </button>
+                </>
+              )}
               <button
                 type="submit"
-                disabled={isSavingProfile}
+                disabled={isSavingProfile || isLoading || isVerifyingConn || !profile || !hasProfileChanges}
                 className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer text-white bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-60"
               >
-                <Save className="w-3.5 h-3.5" />
-                <span>{isSavingProfile ? (isEN ? 'Saving...' : 'Đang lưu...') : (isEN ? 'Save Profile & Status' : 'Lưu Hồ sơ & Trạng thái')}</span>
+                {isSavingProfile ? (isEN ? 'Saving…' : 'Đang lưu…') : (isEN ? 'Save profile' : 'Lưu hồ sơ')}
               </button>
             </div>
           </form>
@@ -876,17 +1048,8 @@ export const AdminRobotManagementTab = ({
             VIEW 2: ROBOT MAINTENANCE SCHEDULES
            ============================================================ */}
         {activeView === 'maintenance' && (
-          <div className="rounded-xl border bg-white p-5 space-y-4" style={{ borderColor: '#D3BF9C' }}>
-            <div>
-              <h3 className="text-sm font-bold">
-                {isEN ? 'Robot Hardware & Software Maintenance Schedule' : 'Lịch Bảo Trì & Kiểm Tra Định Kỳ RC-001'}
-              </h3>
-              <p className="text-[11px]" style={{ color: '#4E4A42' }}>
-                {isEN
-                  ? 'Maintenance receives a request and notification when an item is due. Recurring items keep the scheduled time.'
-                  : 'Bộ phận Kỹ thuật nhận phiếu và thông báo khi đến hạn. Lịch định kỳ lặp lại theo ngày giờ đã đặt.'}
-              </p>
-            </div>
+          <div className="rounded-xl border bg-white p-3 sm:p-5 space-y-4" style={{ borderColor: '#D3BF9C' }}>
+            <h3 className="text-sm font-bold">{isEN ? 'Maintenance' : 'Lịch bảo trì'}</h3>
             <FilterBar>
               <FilterMultiChoices
                 label={isEN ? 'Maintenance status' : 'Trạng thái bảo trì'}
@@ -926,15 +1089,16 @@ export const AdminRobotManagementTab = ({
                 onClick={openCreateMaintModal}
                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#9E8055] text-white hover:bg-[#86693F] cursor-pointer inline-flex items-center gap-1.5"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isEN ? 'Schedule Maintenance' : 'Thêm lịch bảo trì'}</span>
+                {isEN ? 'Add schedule' : 'Thêm lịch'}
               </button>
             </FilterBar>
 
             <div className="space-y-2.5">
               {maintData.items.length === 0 ? (
                 <div className="py-10 text-center text-xs rounded-xl border border-dashed" style={{ borderColor: '#D3BF9C', color: '#4E4A42' }}>
-                  {isEN ? 'No maintenance schedules found.' : 'Chưa có lịch bảo trì nào khớp bộ lọc.'}
+                  {maintStatusFilters.length || maintComponentFilters.length
+                    ? (isEN ? 'No matching schedules.' : 'Không có lịch khớp bộ lọc.')
+                    : (isEN ? 'No maintenance scheduled.' : 'Chưa có lịch bảo trì.')}
                 </div>
               ) : (
                 maintData.items.map((item) => {
@@ -962,7 +1126,6 @@ export const AdminRobotManagementTab = ({
                                 : 'bg-[#FAF6EB] text-[#252823] border-[#D3BF9C]'
                             }`}
                           >
-                            {isOverdue && <AlertTriangle className="w-3 h-3 inline mr-1" />}
                             {item.status}
                           </span>
                           <span className="px-2 py-0.5 rounded text-[10px] font-semibold border bg-[#F2ECE1]" style={{ borderColor: '#D3BF9C' }}>
@@ -983,7 +1146,6 @@ export const AdminRobotManagementTab = ({
                         )}
                         <div className="flex flex-wrap items-center gap-3 text-[11px]" style={{ color: '#4E4A42' }}>
                           <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
                             {isEN ? 'Scheduled:' : 'Dự kiến:'} {formatDateTime(item.scheduled_date)}
                           </span>
                           {item.completed_date && (
@@ -1003,7 +1165,6 @@ export const AdminRobotManagementTab = ({
                             className="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer hover:bg-[#F2ECE1] inline-flex items-center gap-1"
                             style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
                           >
-                            <Play className="w-3 h-3" />
                             <span>{isEN ? 'Start' : 'Bắt đầu'}</span>
                           </button>
                         )}
@@ -1013,7 +1174,6 @@ export const AdminRobotManagementTab = ({
                             onClick={() => handleQuickMaintStatus(item, 'Completed')}
                             className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer bg-[#9E8055] text-white hover:bg-[#86693F] inline-flex items-center gap-1"
                           >
-                            <CheckCircle2 className="w-3 h-3" />
                             <span>{isEN ? 'Complete' : 'Hoàn thành'}</span>
                           </button>
                         )}
@@ -1022,6 +1182,7 @@ export const AdminRobotManagementTab = ({
                           onClick={() => openEditMaintModal(item)}
                           className="p-1.5 rounded-lg border cursor-pointer hover:bg-[#F2ECE1]"
                           style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
+                          aria-label={isEN ? `Edit ${item.title}` : `Sửa ${item.title}`}
                           title={isEN ? 'Edit' : 'Sửa'}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -1031,6 +1192,7 @@ export const AdminRobotManagementTab = ({
                           onClick={() => handleDeleteMaint(item)}
                           className="p-1.5 rounded-lg border cursor-pointer hover:bg-red-50 hover:text-red-700"
                           style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF', color: '#4E4A42' }}
+                          aria-label={isEN ? `Delete ${item.title}` : `Xóa ${item.title}`}
                           title={isEN ? 'Delete' : 'Xóa'}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1057,10 +1219,10 @@ export const AdminRobotManagementTab = ({
             <div className="px-5 py-3.5 border-b flex items-center justify-between" style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C' }}>
               <h4 className="text-sm font-bold">
                 {editingMaint
-                  ? (isEN ? 'Edit Robot Maintenance Schedule' : 'Cập nhật Lịch Bảo Trì RC-001')
-                  : (isEN ? 'New Robot Maintenance Schedule' : 'Tạo Lịch Bảo Trì RC-001')}
+                  ? (isEN ? 'Edit Robot Maintenance Schedule' : `Cập nhật lịch bảo trì ${robotId}`)
+                  : (isEN ? 'New Robot Maintenance Schedule' : `Tạo lịch bảo trì ${robotId}`)}
               </h4>
-              <button type="button" onClick={() => setIsMaintModalOpen(false)} className="p-1.5 rounded-lg hover:bg-black/5 cursor-pointer">
+              <button type="button" aria-label={isEN ? 'Close' : 'Đóng'} onClick={() => setIsMaintModalOpen(false)} className="p-1.5 rounded-lg hover:bg-black/5 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1229,8 +1391,8 @@ export const AdminRobotManagementTab = ({
         isOpen={isSshModalOpen}
         onClose={() => setIsSshModalOpen(false)}
         onSessionChange={setHasActiveSsh}
-        robotId={profile?.id || 'RC-001'}
-        host={profileForm.ip_address}
+        robotId={robotId}
+        host={wifiTarget}
         isEN={isEN}
       />
     </div>

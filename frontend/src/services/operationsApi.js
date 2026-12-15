@@ -1048,6 +1048,13 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               return await requestRobotJson(`${BASE_URL}/robot/profile?robot_id=${encodeURIComponent(robotId)}`);
             };
 
+            export const listRobotProfiles = async (options) => requestRobotJson(`${BASE_URL}/fleet`, options);
+
+            export const createRobotProfile = async (profileData) => requestRobotJson(`${BASE_URL}/robot/profile`, {
+              method: 'POST',
+              body: JSON.stringify(profileData),
+            });
+
             export const updateRobotProfile = async (profileData, robotId = 'RC-001') => {
               return await requestRobotJson(`${BASE_URL}/robot/profile?robot_id=${encodeURIComponent(robotId)}`, {
                 method: 'PUT',

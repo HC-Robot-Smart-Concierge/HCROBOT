@@ -32,6 +32,7 @@ class AsyncSessionAdapter:
     async def scalar(self, stmt): return self.session.scalar(stmt)
     async def scalars(self, stmt): return self.session.scalars(stmt)
     async def get(self, model, key): return self.session.get(model, key)
+    def get_bind(self): return self.session.get_bind()
     async def commit(self): self.session.commit()
     async def rollback(self): self.session.rollback()
     async def refresh(self, obj): self.session.refresh(obj)
@@ -119,6 +120,7 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
         'run_id': queued['id'],
         'workflow_id': 'patrol', 'workflow_name': 'Patrol', 'status': 'PENDING',
         'step_index': None, 'step_title': None, 'step_id': None,
+        'map_id': 'room', 'has_looping_route': False, 'looping_route_active': False,
     }
     async with runtime.sessions() as db:
         run = await db.get(WorkflowRun, queued['id'])
@@ -139,7 +141,7 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
     assert active == {**pending, 'status': 'RUNNING', 'step_index': 0, 'step_title': 'A', 'step_id': 'route'}
     overlay = (await runtime.current_workflows(include_route=True))['robot']['route']
     assert overlay == {
-        'map_id': map_id, 'point_index': 0,
+        'map_id': map_id, 'point_index': 0, 'name': 'A',
         'points': [
             {'x': first['params']['target_x'], 'y': first['params']['target_y']},
             {'x': 1.5, 'y': 2.0},

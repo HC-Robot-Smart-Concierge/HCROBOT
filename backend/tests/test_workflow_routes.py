@@ -80,6 +80,7 @@ async def test_api_validates_references_and_guards_in_use_route_deletion():
     flow = SimpleNamespace(id="workflow", name="Patrol", steps=[{"type": "FOLLOW_ROUTE", "params": {"route_id": "route-1"}}])
     repo = SimpleNamespace(get_by_id=AsyncMock(return_value=route), get_for_update=AsyncMock(return_value=route),
                            list_active_run_ids=AsyncMock(return_value=[]),
+                           has_active_robot_run=AsyncMock(return_value=False),
                            list_workflows=AsyncMock(return_value=[flow, route]))
     app = FastAPI()
     app.include_router(router, prefix="/workflows")

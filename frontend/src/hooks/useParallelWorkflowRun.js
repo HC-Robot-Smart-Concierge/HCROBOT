@@ -8,6 +8,10 @@ const NEW_HOLD = Object.freeze({ started: false, done: false });
 const CAMERA_SAMPLE_MAX_AGE_MS = 3000;
 export const MIN_NO_FACE_HOLD_SEC = 300;
 
+export function buildGuestCameraSample(runId, { present, status }, source, at) {
+  return status === 'ready' && runId ? { runId, present, at, source } : null;
+}
+
 /**
  * Plays the screen lane and guest branch of a parallel run through the normal workflow runner.
  * If this screen closes or loses the backend, the vehicle's own timeout lets it continue.
@@ -51,8 +55,8 @@ export function useParallelWorkflowRun({
 
   const updateGuestCamera = useCallback((runId, { present, status }, source) => {
     const at = Date.now();
-    cameraSampleRef.current = status === 'ready' && runId ? { runId, present, at, source } : null;
-    if (status === 'ready' && runId && present) {
+    cameraSampleRef.current = buildGuestCameraSample(runId, { present, status }, source, at);
+    if (cameraSampleRef.current?.present) {
       lastFaceSeenAtRef.current = at;
     }
   }, []);

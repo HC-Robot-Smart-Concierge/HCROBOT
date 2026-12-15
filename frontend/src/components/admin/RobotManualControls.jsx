@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Square } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRobotControlText } from '../../context/RobotControlLanguage';
 
 // Shared monochrome Manual Control presentation used identically across Control & SLAM and Live Camera.
@@ -77,7 +77,8 @@ export const RobotManualControls = ({
               key={lvl.val}
               type="button"
               onClick={() => onSpeedChange(lvl.val)}
-              className="py-1.5 rounded-lg font-mono text-[11px] font-semibold border transition-all cursor-pointer"
+              aria-pressed={isSelected}
+              className="min-h-10 py-1.5 rounded-lg font-mono text-[11px] font-semibold border transition-all cursor-pointer"
               style={{
                 backgroundColor: isSelected ? '#252823' : '#FCFAF4',
                 color: isSelected ? '#FAF6EB' : '#252823',
@@ -92,7 +93,7 @@ export const RobotManualControls = ({
       </div>
 
       {/* Row 4: Cross D-Pad Cluster (W, A, S, D + STOP) */}
-      <div className="relative w-[138px] h-[138px] my-1 flex items-center justify-center">
+      <div className="relative size-[156px] my-1 flex items-center justify-center">
         {/* W - Forward */}
         <button
           type="button"
@@ -105,7 +106,8 @@ export const RobotManualControls = ({
           }}
           onTouchEnd={onStop}
           onTouchCancel={onStop}
-          className="absolute top-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          aria-label={rc('Forward (W / Up arrow)')}
+          className="absolute top-0 size-12 touch-none rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
             backgroundColor: isForwardActive ? '#252823' : '#FCFAF4',
             color: isForwardActive ? '#FAF6EB' : '#252823',
@@ -129,7 +131,8 @@ export const RobotManualControls = ({
           }}
           onTouchEnd={onStop}
           onTouchCancel={onStop}
-          className="absolute left-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          aria-label={rc('Turn Left (A / Left arrow)')}
+          className="absolute left-0 size-12 touch-none rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
             backgroundColor: isLeftActive ? '#252823' : '#FCFAF4',
             color: isLeftActive ? '#FAF6EB' : '#252823',
@@ -145,7 +148,7 @@ export const RobotManualControls = ({
         <button
           type="button"
           onClick={onStop}
-          className="w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border z-10"
+          className="size-12 rounded-lg flex flex-col items-center justify-center transition-all cursor-pointer border z-10"
           style={{
             backgroundColor: '#252823',
             color: '#FAF6EB',
@@ -153,8 +156,7 @@ export const RobotManualControls = ({
           }}
           title={rc('Stop (Space / X)')}
         >
-          <Square className="w-3 h-3 fill-current" />
-          <span className="text-[8px] font-bold uppercase leading-none">{rc('Stop')}</span>
+          <span className="text-[10px] font-bold uppercase leading-none">{rc('Stop')}</span>
         </button>
 
         {/* D - Turn Right */}
@@ -169,7 +171,8 @@ export const RobotManualControls = ({
           }}
           onTouchEnd={onStop}
           onTouchCancel={onStop}
-          className="absolute right-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          aria-label={rc('Turn Right (D / Right arrow)')}
+          className="absolute right-0 size-12 touch-none rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
             backgroundColor: isRightActive ? '#252823' : '#FCFAF4',
             color: isRightActive ? '#FAF6EB' : '#252823',
@@ -193,7 +196,8 @@ export const RobotManualControls = ({
           }}
           onTouchEnd={onStop}
           onTouchCancel={onStop}
-          className="absolute bottom-0 w-[42px] h-[42px] rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
+          aria-label={rc('Backward (S / Down arrow)')}
+          className="absolute bottom-0 size-12 touch-none rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border"
           style={{
             backgroundColor: isBackwardActive ? '#252823' : '#FCFAF4',
             color: isBackwardActive ? '#FAF6EB' : '#252823',

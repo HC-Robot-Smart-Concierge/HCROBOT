@@ -74,7 +74,7 @@ export const StudioHeader = ({
           className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-opacity cursor-pointer disabled:opacity-50"
           style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
         >
-          {isSimulating ? 'Đang chạy mô phỏng...' : '▶ Chạy kịch bản trên Map'}
+          {isSimulating ? 'Đang chạy…' : 'Chạy mô phỏng'}
         </button>
       </div>
     </div>

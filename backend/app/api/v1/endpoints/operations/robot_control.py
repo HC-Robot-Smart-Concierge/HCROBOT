@@ -4,9 +4,12 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import null
+from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.interceptors import RouteInterceptor, audit_action
+from app.models.robot import Robot
 from app.repositories import RobotRepository, get_robot_repository
 from app.repositories.robot_repository import DEFAULT_ROBOT_ID
 from app.schemas.robot import (
@@ -18,6 +21,7 @@ from app.schemas.robot import (
     RobotMaintenanceScheduleCreate,
     RobotMaintenanceScheduleResponse,
     RobotMaintenanceScheduleUpdate,
+    RobotProfileCreate,
     RobotProfileResponse,
     RobotProfileUpdate,
 )
@@ -66,7 +70,7 @@ def _build_profile_payload(robot: Any, counts: Dict[str, int]) -> Dict[str, Any]
         "completed_jobs": counts.get("completed_jobs", 0),
         "upcoming_maintenance": counts.get("upcoming_maintenance", 0),
         "overdue_maintenance": counts.get("overdue_maintenance", 0),
-        "hardware_status": _get_live_hardware_status(),
+        "hardware_status": _get_live_hardware_status() if robot.id == DEFAULT_ROBOT_ID else None,
     }
 
 
@@ -90,7 +94,7 @@ async def _get_or_ensure_robot(
     dependencies=[Depends(get_current_user)],
 )
 async def get_robot_fleet(repo: RobotRepository = Depends(get_robot_repository)):
-    """Trả về hồ sơ & trạng thái hiện tại của Robot RC-001 từ cơ sở dữ liệu."""
+    """Trả về hồ sơ và trạng thái của các robot đã đăng ký."""
     robots = await repo.list_robots()
     fleet: List[Dict[str, Any]] = []
     for r in robots:
@@ -117,11 +121,42 @@ async def get_robot_fleet(repo: RobotRepository = Depends(get_robot_repository))
     return fleet
 
 
+@router.post(
+    "/robot/profile",
+    response_model=RobotProfileResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=TAG_OPS,
+    summary="Tạo hồ sơ robot",
+)
+@audit_action(action="CREATE", resource_type="ROBOT_PROFILE", default_actor_id="admin")
+async def create_robot_profile(
+    payload: RobotProfileCreate,
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+):
+    code = payload.code.upper()
+    duplicate = HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Mã robot '{code}' đã tồn tại.")
+    if code in {DEFAULT_ROBOT_ID, "HC_PI5_01"} or await repo.get_by_id_or_code(code):
+        raise duplicate
+
+    robot = Robot(
+        id=code, code=code, name=payload.name, model_type=payload.model_type,
+        ip_address=payload.ip_address or None, status="OFFLINE", is_online=False,
+        battery_level=0, current_location="", serial_number=null(), firmware_version=null(),
+    )
+    try:
+        await repo.create(robot, autocommit=True)
+    except IntegrityError as exc:
+        await repo.db.rollback()
+        raise duplicate from exc
+    return _build_profile_payload(robot, {})
+
+
 @router.get(
     "/robot/profile",
     response_model=RobotProfileResponse,
     tags=TAG_OPS,
-    summary="Lấy hồ sơ và trạng thái vận hành của Robot RC-001",
+    summary="Lấy hồ sơ và trạng thái vận hành của robot",
     dependencies=[Depends(get_current_user)],
 )
 async def get_robot_profile(
@@ -140,7 +175,7 @@ async def get_robot_profile(
     "/robot/profile",
     response_model=RobotProfileResponse,
     tags=TAG_OPS,
-    summary="Cập nhật hồ sơ & trạng thái vận hành của Robot RC-001",
+    summary="Cập nhật hồ sơ và trạng thái vận hành của robot",
     dependencies=[Depends(require_admin)],
 )
 @audit_action(action="UPDATE", resource_type="ROBOT_PROFILE", default_actor_id="admin")

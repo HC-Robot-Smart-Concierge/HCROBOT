@@ -349,12 +349,12 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
 
   const handleScan360 = async () => {
     setIsScanning360(true);
-    showNotification('🔄 Bắt đầu xoay 360° quét toàn cảnh phòng...');
+    showNotification('Đang quét phòng 360°…');
     try {
       await fetch(`${PI5_API}/map/scan_360`, { method: 'POST' });
       setTimeout(() => {
         setIsScanning360(false);
-        showNotification('✅ Đã hoàn thành quét 360° phòng!');
+        showNotification('Đã quét xong.');
       }, 9000);
     } catch (err) {
       setIsScanning360(false);
@@ -859,7 +859,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
       }
     }
 
-    setSimLogs((prev) => [...prev, '✅ Hoàn thành toàn bộ kịch bản! Robot sẵn sàng cho chu trình mới.']);
+    setSimLogs((prev) => [...prev, 'Đã hoàn thành kịch bản.']);
     setIsSimulating(false);
     setSimStepIndex(-1);
     setHighlightedWpId(null);
@@ -979,7 +979,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
             className="px-3 py-1 rounded text-xs font-bold transition-opacity cursor-pointer disabled:opacity-50 hover:opacity-90"
             style={{ backgroundColor: '#252823', color: '#FAF6EB' }}
           >
-            {isSimulating ? 'Đang chạy...' : '▶ Mô Phỏng'}
+            {isSimulating ? 'Đang chạy…' : 'Mô phỏng'}
           </button>
 
           {/* Toggle Workflow Studio Pop-up Button */}
@@ -1939,7 +1939,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
                     }}
                     className="px-3 py-1.5 rounded-lg text-xs font-bold border border-red-300 text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
                   >
-                    🗑 Xóa Điểm Này
+                    Xóa điểm
                   </button>
                 ) : (
                   <div />

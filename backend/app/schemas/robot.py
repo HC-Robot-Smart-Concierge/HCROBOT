@@ -1,6 +1,13 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, Any, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+
+class RobotProfileCreate(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,29}$")]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    model_type: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)] = "Differential Drive Concierge"
+    ip_address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] | None = None
 
 
 class RobotProfileUpdate(BaseModel):

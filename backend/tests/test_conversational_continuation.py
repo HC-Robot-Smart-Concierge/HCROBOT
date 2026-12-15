@@ -235,6 +235,9 @@ class TestFastPathWorkflowRagAlignment:
 
     @pytest.mark.asyncio
     async def test_ollama_respects_allow_fast_path_false_when_rag_empty(self, monkeypatch):
+        from unittest.mock import AsyncMock
+        from app.core.config import settings
+
         called_fast = False
 
         def fail_if_called(*args, **kwargs):
@@ -243,7 +246,10 @@ class TestFastPathWorkflowRagAlignment:
             return ("STALE FAST PATH", "Tiếng Việt", "vi-VN")
 
         monkeypatch.setattr(ollama_service, "check_fast_path", fail_if_called)
-        monkeypatch.setattr(ollama_service, "_call_groq", lambda *a, **k: _async_return("LLM reply"))
+        monkeypatch.setattr(settings, "LLM_PROVIDER", "ollama")
+        monkeypatch.setattr(ollama_service, "_ollama_offline_until", 0)
+        ollama_chat = AsyncMock(return_value={"message": {"content": "LLM reply"}})
+        monkeypatch.setattr(ollama_service._client, "chat", ollama_chat)
 
         reply, _, _ = await ollama_service.generate_response(
             prompt="Xin chào",
@@ -253,6 +259,7 @@ class TestFastPathWorkflowRagAlignment:
         )
         assert called_fast is False
         assert "LLM reply" in reply
+        ollama_chat.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_sync_facility_ads_triggers_chroma_reindex_on_change(self, tmp_path, monkeypatch):
@@ -489,7 +496,3 @@ class TestVideoCallRecordingAndServerTimestamps:
 
         monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: "")
         assert "100.94.28.91" not in vcm.get_lan_peer_ips()
-
-
-async def _async_return(value):
-    return value

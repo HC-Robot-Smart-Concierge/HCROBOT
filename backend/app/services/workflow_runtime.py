@@ -131,11 +131,13 @@ def atomic_json(path, data):
 
 
 class WorkflowRuntime:
-    def __init__(self, sessions=None, root=None):
+    def __init__(self, sessions=None, root=None, record_logs=None):
+        uses_default = sessions is None
         if sessions is None:
             from app.core.database import AsyncSessionLocal
             sessions = AsyncSessionLocal
         self.sessions = sessions
+        self.record_logs = uses_default if record_logs is None else bool(record_logs)
         self.root = root or Path(__file__).resolve().parents[3]
         self.directory = self.root / 'output/runtime/workflow-runs'
         self.owner = uuid.uuid4().hex
@@ -150,7 +152,27 @@ class WorkflowRuntime:
         self.battery_task = None
         self.monitor_task = None
 
-    async def enqueue(self, workflow, repo, robot_id='RC-001', slot=None, *,
+    def _emit_robot_log(self, *, event_type: str, robot_id: str, message: str, level: str = 'INFO', metadata=None):
+        if not self.record_logs:
+            return
+        try:
+            from app.models.logging import ActorTypeEnum, LogCategoryEnum
+            from app.services.logger_service import log_event
+            log_event(
+                level=level,
+                category=LogCategoryEnum.ROBOT,
+                event_type=event_type,
+                module='services.workflow_runtime',
+                actor_type=ActorTypeEnum.SYSTEM,
+                actor_id='workflow_runtime',
+                robot_id=robot_id or 'RC-001',
+                message=message,
+                metadata=metadata or {},
+            )
+        except Exception:
+            pass
+
+    async def enqueue(self, workflow, repo, robot_id=None, slot=None, *,
                       run_id=None, local_only=False, map_id=None, schedule_end_at=None):
         if not map_id and has_map_bindings(workflow.steps or []):
             map_id = await self.localized_map()
@@ -172,15 +194,17 @@ class WorkflowRuntime:
                     step['params']['target_x'], step['params']['target_y'], zone
                 ):
                     raise ValueError(f"Điểm đến nằm trong vùng {zone.name} ({zone.type}).")
-        if robot_id != plan['config']['robot_id']:
-            raise ValueError("Robot được chọn không khớp cấu hình workflow.")
+        configured_robot_id = plan['config'].get('robot_id') or 'RC-001'
+        target_robot_id = robot_id or configured_robot_id
+        if target_robot_id != configured_robot_id:
+            raise ValueError(f"Robot được chọn ({target_robot_id}) không khớp cấu hình workflow ({configured_robot_id}).")
         async with self.sessions() as db:
             if run_id and (existing := await db.get(WorkflowRun, run_id)) is not None:
                 return run_view(existing)
             if slot and await db.scalar(select(WorkflowRun.id).where(WorkflowRun.schedule_slot == slot)):
                 return None
             run = WorkflowRun(id=run_id or f"RUN-{uuid.uuid4().hex[:16]}", workflow_id=workflow.id,
-                              name=workflow.name, robot_id=robot_id, active_robot_id=robot_id,
+                              name=workflow.name, robot_id=target_robot_id, active_robot_id=target_robot_id,
                               schedule_slot=slot, status=LOCAL_PENDING if local_only else 'PENDING',
                               owner=self.owner if local_only else None, payload=plan,
                               total_steps=len(plan['steps']), events=[])
@@ -197,7 +221,7 @@ class WorkflowRuntime:
                 if await db.scalar(select(WorkflowRun.id).where(WorkflowRun.schedule_slot == slot)):
                     return None
                 run = WorkflowRun(id=f"RUN-{uuid.uuid4().hex[:16]}", workflow_id=workflow.id,
-                                  name=workflow.name, robot_id=robot_id, schedule_slot=slot,
+                                  name=workflow.name, robot_id=target_robot_id, schedule_slot=slot,
                                   status='SKIPPED', payload=plan, total_steps=len(plan['steps']),
                                   events=[], error='Robot đang bận tại giờ chạy.', completed_at=datetime.utcnow())
                 db.add(run)
@@ -209,6 +233,19 @@ class WorkflowRuntime:
                     await db.rollback()
                     return None
                 queue_notification_broadcast(alert)
+            else:
+                self._emit_robot_log(
+                    event_type='WORKFLOW_RUN_STARTED',
+                    robot_id=run.robot_id,
+                    message=f"[{run.robot_id}] Bắt đầu workflow '{workflow.name}' ({run.id}) trên bản đồ '{plan.get('map_id') or 'N/A'}'.",
+                    metadata={
+                        'run_id': run.id,
+                        'workflow_id': workflow.id,
+                        'workflow_name': workflow.name,
+                        'map_name': plan.get('map_id'),
+                        'status': run.status,
+                    },
+                )
             return run_view(run)
 
     async def get_run(self, run_id):
@@ -333,12 +370,15 @@ class WorkflowRuntime:
             if report.workflow_id == workflow_id and not report.run_id:
                 self.screen_stops[key] = (workflow_id, None)
 
-    async def current_workflows(self, include_route=False):
+    async def current_workflows(self, include_route=False, robot_id=None):
         async with self.sessions() as db:
-            run = await db.scalar(select(WorkflowRun).where(
-                WorkflowRun.active_robot_id == 'RC-001',
-                WorkflowRun.status.in_(ACTIVE_RUN_STATUSES),
-            ))
+            stmt = select(WorkflowRun).where(WorkflowRun.status.in_(ACTIVE_RUN_STATUSES))
+            if robot_id:
+                stmt = stmt.where(WorkflowRun.active_robot_id == robot_id)
+            else:
+                stmt = stmt.where(WorkflowRun.active_robot_id.is_not(None))
+            active_runs = (await db.scalars(stmt.order_by(WorkflowRun.created_at.desc()))).all()
+        run = active_runs[0] if active_runs else None
         robot = None
         if run:
             steps = run.payload.get('steps') or []
@@ -347,7 +387,8 @@ class WorkflowRuntime:
             step = steps[index] if index is not None and 0 <= index < len(steps) else {}
             params = step.get('params') or {}
             robot = {
-                'run_id': run.id, 'workflow_id': run.workflow_id, 'workflow_name': run.name,
+                'run_id': run.id, 'robot_id': run.robot_id,
+                'workflow_id': run.workflow_id, 'workflow_name': run.name,
                 'map_id': run.payload.get('map_id'),
                 'status': 'PENDING' if pending else run.status,
                 'step_index': index, 'step_title': step.get('title'),
@@ -359,8 +400,8 @@ class WorkflowRuntime:
                 robot['route'] = current_route_snapshot(steps, index, run.payload.get('map_id'))
 
         active_ids = {report.workflow_id for report in self.active_screen_reports().values()}
-        if run:
-            active_ids.add(run.workflow_id)
+        for active_run in active_runs:
+            active_ids.add(active_run.workflow_id)
         result = {'robot': robot, 'active_workflow_ids': sorted(active_ids)}
         for source in ('kiosk', 'phone_test'):
             reports = (entry for entry in self.screen_reports.values() if entry[1].source == source)
@@ -831,10 +872,28 @@ class WorkflowRuntime:
 
     async def finish(self, run_id, status, error=None):
         async with self.sessions() as db:
-            await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.owner == self.owner,
-                                                     WorkflowRun.status.in_(['RUNNING', 'CANCELLING']))
-                             .values(status=status, error=error, active_robot_id=None, completed_at=datetime.utcnow()))
+            run = await db.get(WorkflowRun, run_id)
+            res = await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.owner == self.owner,
+                                                             WorkflowRun.status.in_(['RUNNING', 'CANCELLING']))
+                                   .values(status=status, error=error, active_robot_id=None, completed_at=datetime.utcnow()))
             await db.commit()
+        if getattr(res, 'rowcount', 0) and run is not None:
+            level = 'ERROR' if status == 'FAILED' else ('WARNING' if status == 'CANCELLED' else 'INFO')
+            suffix = f" ({error})" if error else ""
+            self._emit_robot_log(
+                event_type='WORKFLOW_RUN_FINISHED',
+                robot_id=run.robot_id,
+                level=level,
+                message=f"[{run.robot_id}] Workflow '{run.name}' kết thúc với trạng thái {status}{suffix}.",
+                metadata={
+                    'run_id': run.id,
+                    'workflow_id': run.workflow_id,
+                    'workflow_name': run.name,
+                    'map_name': (run.payload or {}).get('map_id'),
+                    'status': status,
+                    'error': error,
+                },
+            )
 
     async def monitor(self, run_id):
         item = self.running[run_id]

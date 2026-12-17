@@ -10,7 +10,7 @@ import { displayStepTitle } from './workflow/workflowConstants';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAppDialog } from '../../../context/AppDialogContext';
 
-export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
+export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
   selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
   editingLocked = false, lockMessage, onRunStarted, currentRunStatus, initialWorkflows = [] }) {
   const { language } = useLanguage();
@@ -84,6 +84,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       const latest = list.find((item) => item.id === workflow.id);
       if (!latest) throw new Error('Workflow không còn tồn tại.');
       if (editingLockedRef.current) return;
+      const targetRobotId = robotId || latest.execution_config?.robot_id || 'RC-001';
       const latestScreenOnly = !workflowUsesVehicle(latest);
       if (latestScreenOnly) {
         if (activate) {
@@ -92,7 +93,7 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
           setMessage('Đã bật workflow trên màn hình robot. Bấm “Bắt đầu workflow” khi sẵn sàng.');
         } else {
           if (!latest.is_active) throw new Error('Bật workflow trước khi bắt đầu.');
-          const result = await executeWorkflow(latest.id, { robot_id: latest.execution_config?.robot_id || 'RC-001', map_id: mapId });
+          const result = await executeWorkflow(latest.id, { robot_id: targetRobotId, map_id: mapId });
           onRunStarted?.();
           setMessage(result.message || 'Đã gửi workflow lên màn hình robot.');
         }
@@ -100,20 +101,30 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
       }
       const candidate = physicalWorkflowForMap(latest, latestRoutes, mapId,
         { allowPendingRoutes: activate });
+      const candidateForRobot = {
+        ...candidate,
+        execution_config: { ...candidate.execution_config, robot_id: targetRobotId },
+      };
       if (activate) {
         if (needsSave && !unconfiguredRouteSteps(latest, latestRoutes, mapId).length) throw new Error('Lưu gán tuyến đang chỉnh trước khi bật workflow.');
-        const updated = latest.execution_config?.execution_mode === 'ROBOT'
-          ? await setWorkflowActive(latest.id, true)
-          : await activatePhysicalWorkflow(candidate);
+        const needsConfigUpdate = latest.execution_config?.execution_mode !== 'ROBOT'
+          || (latest.execution_config?.robot_id || 'RC-001') !== targetRobotId;
+        const updated = needsConfigUpdate
+          ? await activatePhysicalWorkflow(candidateForRobot)
+          : await setWorkflowActive(latest.id, true);
         setWorkflows((previous) => previous.map((item) => item.id === updated.id ? updated : item));
         setMessage(unconfiguredRouteSteps(updated, latestRoutes, mapId).length
           ? 'Đã bật workflow. Gán các tuyến còn thiếu trước khi chạy.'
-          : 'Đã bật workflow trên xe thật. Bấm “Bắt đầu workflow” khi sẵn sàng.');
+          : `Đã bật workflow trên xe thật (${targetRobotId}). Bấm “Bắt đầu workflow” khi sẵn sàng.`);
       } else {
         if (!latest.is_active || latest.execution_config?.execution_mode !== 'ROBOT') throw new Error('Kích hoạt workflow trên xe thật trước khi bắt đầu.');
-        const result = await executeWorkflow(latest.id, { robot_id: latest.execution_config.robot_id || 'RC-001', map_id: mapId });
+        if ((latest.execution_config?.robot_id || 'RC-001') !== targetRobotId) {
+          const synced = await activatePhysicalWorkflow(candidateForRobot);
+          setWorkflows((previous) => previous.map((item) => item.id === synced.id ? synced : item));
+        }
+        const result = await executeWorkflow(latest.id, { robot_id: targetRobotId, map_id: mapId });
         onRunStarted?.();
-        setMessage(result.message || 'Đã tạo lượt chạy workflow.');
+        setMessage(result.message || `Đã tạo lượt chạy workflow cho ${targetRobotId}.`);
       }
     } catch (err) { setMessage(err.message); }
     finally { setBusy(false); }
@@ -250,8 +261,13 @@ export function PhysicalMapRoutePlanner({ mapId, endpoints, draft, onDraftChange
 
   const showRunControls = Boolean(!runningWorkflowId && workflow && (!workflowHasRouteSteps || selectedStep));
 
+  const activeRobotLabel = robotId || workflow?.execution_config?.robot_id || 'RC-001';
+
   return <div className="space-y-3 text-xs">
-    <p className="text-[#4E4A42]">{vi ? 'Bản đồ' : 'Map'}: <strong className="text-[#252823]">{mapId}</strong></p>
+    <p className="text-[#4E4A42]">
+      {vi ? 'Bản đồ' : 'Map'}: <strong className="text-[#252823]">{mapId}</strong>
+      {' · '}Robot: <strong className="font-mono text-[#252823]">{activeRobotLabel}</strong>
+    </p>
     <div className="rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-3 space-y-3">
       <label className="block space-y-1"><span className="font-bold">{vi ? 'Thư viện workflow' : 'Workflow library'}</span>
         <select aria-label={vi ? 'Thư viện workflow' : 'Workflow library'} value={detailWorkflow?.id || ''} disabled={busy || locked} onChange={(e) => {

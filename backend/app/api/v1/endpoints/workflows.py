@@ -425,9 +425,9 @@ async def workflow_run_history(
 
 
 @router.get("/runs/current", summary="Workflow hiện tại trên xe và màn hình robot")
-async def current_workflows(include_route: bool = False):
+async def current_workflows(include_route: bool = False, robot_id: Optional[str] = None):
     from app.services.workflow_runtime import workflow_runtime
-    return await workflow_runtime.current_workflows(include_route=include_route)
+    return await workflow_runtime.current_workflows(include_route=include_route, robot_id=robot_id)
 
 
 @router.get("/runs/{run_id}/escort-navigation", dependencies=[Depends(require_admin)])
@@ -517,12 +517,13 @@ async def execute_workflow(
     if not wf.is_active:
         raise HTTPException(status_code=409, detail="Workflow đang tắt")
     config = WorkflowExecutionConfig.model_validate(wf.execution_config or {})
+    target_robot_id = payload.robot_id or config.robot_id or "RC-001"
     if config.execution_mode == "ROBOT":
         if payload.speed_factor != 1.0:
             raise HTTPException(status_code=422, detail="Xe thật sử dụng vận tốc cấu hình trong Nav2 và vùng giảm tốc.")
         from app.services.workflow_runtime import workflow_runtime
         try:
-            run = await workflow_runtime.enqueue(wf, repo, payload.robot_id or config.robot_id,
+            run = await workflow_runtime.enqueue(wf, repo, target_robot_id,
                                                  local_only=True, map_id=payload.map_id)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -534,9 +535,25 @@ async def execute_workflow(
     if not steps:
         raise HTTPException(status_code=422, detail="Workflow chưa có bước")
     await notification_manager.broadcast_to_department(None, {
-        "type": "WORKFLOW_DISPATCH", "robot_id": payload.robot_id or "RC-001",
+        "type": "WORKFLOW_DISPATCH", "robot_id": target_robot_id,
         "workflow": {"id": wf.id, "name": wf.name, "steps": steps},
     })
+    try:
+        from app.models.logging import ActorTypeEnum, LogCategoryEnum, LogLevelEnum
+        from app.services.logger_service import log_event
+        log_event(
+            level=LogLevelEnum.INFO,
+            category=LogCategoryEnum.ROBOT,
+            event_type="WORKFLOW_RUN_STARTED",
+            module="api.workflows",
+            actor_type=ActorTypeEnum.ADMIN,
+            actor_id="admin",
+            robot_id=target_robot_id,
+            message=f"[{target_robot_id}] Đã gửi workflow màn hình '{wf.name}' ({wf.id}) tới Kiosk.",
+            metadata={"workflow_id": wf.id, "workflow_name": wf.name, "mode": "SCREEN", "map_name": payload.map_id},
+        )
+    except Exception:
+        pass
     # A broadcast is not a completion acknowledgment from the kiosk or vehicle.
     return WorkflowExecuteResponse(status="DISPATCHED", message="Đã gửi tới màn hình Robot; chưa xác nhận hoàn thành.",
                                    workflow_id=wf.id, executed_steps=0,

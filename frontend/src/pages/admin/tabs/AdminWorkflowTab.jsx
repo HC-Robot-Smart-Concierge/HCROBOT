@@ -1,6 +1,7 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
+import { Pagination } from '../../../components/common/Pagination';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAppDialog } from '../../../context/AppDialogContext';
 import { Edit3, Trash2, Power } from 'lucide-react';
 import {
@@ -41,6 +42,8 @@ function stepsForRun(workflow) {
   return steps.filter((step) => step.type !== 'FOLLOW_ROUTE' || connected.has(step.step_id));
 }
 
+const WORKFLOW_PAGE_SIZE = 8;
+
 const triggerLabels = {
   AUTO_DETECT: 'Manual', // camera trigger was removed; old workflows start manually
   GUEST_TAP: 'Guest touch',
@@ -68,6 +71,8 @@ export const AdminWorkflowTab = () => {
   const currentWorkflows = useCurrentWorkflows();
 
   const [activeView, setActiveView] = useState('list');
+  const [currentPage, setCurrentPage] = useState(1);
+  const listScrollRef = useRef(null);
 
   // Editor State
   const [viewingWorkflow, setViewingWorkflow] = useState(null);
@@ -238,7 +243,8 @@ export const AdminWorkflowTab = () => {
   const handleDispatchToRobot = async (wf) => {
     if (!hasRunConfiguration(wf)) return;
     try {
-      const result = await executeWorkflow(wf.id, { robot_id: 'RC-001' });
+      const targetRobotId = wf.execution_config?.robot_id || 'RC-001';
+      const result = await executeWorkflow(wf.id, { robot_id: targetRobotId });
       currentWorkflows.refresh();
       if (result.run_id) setStartedRunId(result.run_id);
       showNotification(result.message || (vi ? 'Đã gửi workflow.' : 'Workflow dispatched.'));
@@ -255,7 +261,24 @@ export const AdminWorkflowTab = () => {
     }
   };
 
-  const listedWorkflows = [...workflows, ...guestScenarios];
+  const listedWorkflows = useMemo(() => [...workflows, ...guestScenarios], [workflows, guestScenarios]);
+  const totalPages = Math.max(1, Math.ceil(listedWorkflows.length / WORKFLOW_PAGE_SIZE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedWorkflows = useMemo(() => {
+    const start = (safeCurrentPage - 1) * WORKFLOW_PAGE_SIZE;
+    return listedWorkflows.slice(start, start + WORKFLOW_PAGE_SIZE);
+  }, [listedWorkflows, safeCurrentPage]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const handlePageChange = (page) => {
+    setCurrentPage(page);
+    listScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div
@@ -333,12 +356,13 @@ export const AdminWorkflowTab = () => {
           <WorkflowRunHistory />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4" style={{ backgroundColor: '#FAF6EB' }}>
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ backgroundColor: '#FAF6EB' }}>
+          <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4">
           <WorkflowCurrentStatus current={currentWorkflows} onViewWorkflow={handleViewWorkflow} />
           <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />
           {/* Workflow Cards Grid - 2 Cột rộng rãi, màu xám #F2ECE1 đồng bộ */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {listedWorkflows.map((wf) => {
+            {paginatedWorkflows.map((wf) => {
               const running = workflowIsRunning(currentWorkflows.data, wf.id);
               const stepCount = wf.steps?.length || 0;
               const displayName = workflowName(wf, language);
@@ -377,6 +401,7 @@ export const AdminWorkflowTab = () => {
                     <p className="mt-2 text-[11px] text-[#4E4A42]">
                       {stepCount} {vi ? 'bước' : stepCount === 1 ? 'step' : 'steps'}
                       {!wf.guestDemo && ` · ${executionSummary(wf, language)}`}
+                      {!wf.guestDemo && ` · Robot ${wf.execution_config?.robot_id || 'RC-001'}`}
                     </p>
                     {running && <p className="mt-1 text-xs font-semibold text-amber-900">
                       {vi
@@ -454,6 +479,17 @@ export const AdminWorkflowTab = () => {
               );
             })}
           </div>
+          </div>
+          {listedWorkflows.length > 0 && (
+            <Pagination
+              currentPage={safeCurrentPage}
+              totalItems={listedWorkflows.length}
+              pageSize={WORKFLOW_PAGE_SIZE}
+              onPageChange={handlePageChange}
+              itemName="mục"
+              className="shrink-0"
+            />
+          )}
         </div>
       )}
 

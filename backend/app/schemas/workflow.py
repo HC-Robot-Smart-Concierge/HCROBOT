@@ -153,7 +153,12 @@ class WorkflowScreenScheduleReport(BaseModel):
 
 class WorkflowExecutionConfig(BaseModel):
     execution_mode: Literal["SCREEN", "ROBOT"] = "SCREEN"
-    robot_id: Literal["RC-001"] = "RC-001"
+    robot_id: str = Field(
+        default="RC-001",
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    )
     repeat_mode: Literal["COUNT", "CONTINUOUS"] = "COUNT"
     repeat_count: int = Field(default=1, ge=1, le=1000, strict=True)
     interval_seconds: int = Field(default=0, ge=0, le=86400, strict=True)
@@ -288,7 +293,12 @@ class GuestScenarioCopy(BaseModel):
 
 
 class WorkflowExecuteRequest(BaseModel):
-    robot_id: Optional[str] = "RC-001"
+    robot_id: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    )
     speed_factor: Optional[float] = 1.0
     map_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
 

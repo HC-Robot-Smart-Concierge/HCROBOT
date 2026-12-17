@@ -199,8 +199,11 @@ export async function reportBatterySpeechDone(runId, presentationId) {
   return response.json();
 }
 
-export async function fetchCurrentWorkflows(signal, { includeRoute = false } = {}) {
-  const query = includeRoute ? '?include_route=true' : '';
+export async function fetchCurrentWorkflows(signal, { includeRoute = false, robotId = null } = {}) {
+  const params = new URLSearchParams();
+  if (includeRoute) params.set('include_route', 'true');
+  if (robotId) params.set('robot_id', robotId);
+  const query = params.toString() ? `?${params.toString()}` : '';
   const res = await fetch(`${API_BASE}/workflows/runs/current${query}`, { signal, cache: 'no-store' });
   if (!res.ok) throw await errorFromResponse(res, 'Không tải được workflow đang chạy');
   return res.json();

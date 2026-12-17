@@ -15,7 +15,7 @@ const STATUS_LABELS = {
   EN: { PENDING: 'Pending', RUNNING: 'Running', CANCELLING: 'Stopping' },
 };
 
-export function useCurrentWorkflows({ enabled = true, includeRoute = false } = {}) {
+export function useCurrentWorkflows({ enabled = true, includeRoute = false, robotId = null } = {}) {
   const [current, setCurrent] = useState({ data: null, error: '' });
   const [refreshCount, setRefreshCount] = useState(0);
 
@@ -25,7 +25,7 @@ export function useCurrentWorkflows({ enabled = true, includeRoute = false } = {
     let timer;
     const refresh = async () => {
       try {
-        const data = await fetchCurrentWorkflows(controller.signal, { includeRoute });
+        const data = await fetchCurrentWorkflows(controller.signal, { includeRoute, robotId });
         if (!controller.signal.aborted) setCurrent({ data, error: '' });
       } catch (error) {
         if (!controller.signal.aborted) setCurrent((previous) => ({ ...previous, error: error.message }));
@@ -38,7 +38,7 @@ export function useCurrentWorkflows({ enabled = true, includeRoute = false } = {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [enabled, includeRoute, refreshCount]);
+  }, [enabled, includeRoute, robotId, refreshCount]);
 
   return { ...current, refresh: () => setRefreshCount((count) => count + 1) };
 }
@@ -96,7 +96,10 @@ export function WorkflowDeviceCards({ current, workflow, deviceKeys, onViewWorkf
           const node = nodeIndex < 0 ? null : workflow.steps[nodeIndex];
           const title = node ? displayStepTitle(node, language) : device?.step_title || device?.step_id;
           return <div key={key} className="min-w-0 rounded-lg border border-[#E0D0B4] bg-stone-50 p-3 text-xs">
-            <dt className="font-semibold text-stone-600">{workflowDeviceLabel(key, language)}</dt>
+            <dt className="font-semibold text-stone-600">
+              {workflowDeviceLabel(key, language)}
+              {key === 'robot' && device?.robot_id ? ` · ${device.robot_id}` : ''}
+            </dt>
             {device?.workflow_id ? <dd className="mt-1 space-y-1">
               <p className="break-words font-bold text-stone-900">{device.workflow_name || device.workflow_id}</p>
               <p className="break-words text-emerald-800">

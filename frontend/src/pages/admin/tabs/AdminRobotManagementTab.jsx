@@ -48,8 +48,6 @@ const makeProfileFields = (profile, fallbackIp = '') => ({
   notes: profile?.notes ?? '',
 });
 
-const ROBOT_STATUS_OPTIONS = ['IDLE', 'NAVIGATING', 'INTERACTING', 'CHARGING', 'MAINTENANCE', 'ERROR', 'OFFLINE'];
-
 const COMPONENT_OPTIONS = [
   { value: 'lidar', vi: 'Cảm biến LiDAR', en: 'LiDAR Sensor' },
   { value: 'battery', vi: 'Pin & Nguồn Pi 5', en: 'Battery & Power' },
@@ -886,7 +884,8 @@ const RobotProfileWorkspace = ({
             </div>
 
             <fieldset disabled={!profile || isSavingProfile} className="min-w-0 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+              {/* Row 1: Fixed Pi 5 connection & identity fields (Read-only to protect connection) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
                   <label htmlFor="robot-profile-id" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                     {isEN ? 'Robot ID / Code' : 'Mã định danh Robot'}
@@ -894,29 +893,12 @@ const RobotProfileWorkspace = ({
                   <input id="robot-profile-id"
                     type="text"
                     value={profile?.code && profile.code !== profile.id ? `${profile.id} (${profile.code})` : robotId}
+                    readOnly
                     disabled
-                    className="w-full px-3 py-2 rounded-lg border font-mono font-bold bg-[#FAF6EB]"
+                    className="w-full px-3 py-2 rounded-lg border font-mono font-bold bg-[#FAF6EB] cursor-not-allowed"
                     style={{ borderColor: '#D3BF9C', color: '#5A544A' }}
                   />
                 </div>
-
-                <div>
-                  <label htmlFor="robot-profile-name" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                    {isEN ? 'Display Name' : 'Tên hiển thị'}
-                  </label>
-                  <input id="robot-profile-name"
-                    type="text"
-                    value={profileForm.name}
-                    maxLength={100}
-                    onChange={(e) => editProfile('name', e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border font-semibold"
-                    style={{ borderColor: '#D3BF9C' }}
-                    required
-                  />
-                </div>
-
-
-
 
                 <div>
                   <label htmlFor="robot-profile-address" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
@@ -925,17 +907,11 @@ const RobotProfileWorkspace = ({
                   <input id="robot-profile-address"
                     type="text"
                     value={profileForm.ip_address}
-                    maxLength={50}
-                    aria-describedby={profileForm.ip_address !== savedFields.ip_address ? 'robot-address-draft' : undefined}
-                    onChange={(e) => editProfile('ip_address', e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border font-mono"
-                    style={{ borderColor: '#D3BF9C' }}
+                    readOnly
+                    disabled
+                    className="w-full px-3 py-2 rounded-lg border font-mono bg-[#FAF6EB] cursor-not-allowed"
+                    style={{ borderColor: '#D3BF9C', color: '#5A544A' }}
                   />
-                  {profileForm.ip_address !== savedFields.ip_address && (
-                    <p id="robot-address-draft" className="mt-1 text-[11px] text-[#6C532E]">
-                      {isEN ? 'Save to use this address.' : 'Lưu để dùng địa chỉ mới.'}
-                    </p>
-                  )}
                 </div>
 
                 <div>
@@ -957,26 +933,61 @@ const RobotProfileWorkspace = ({
                   <input id="robot-profile-mac"
                     type="text"
                     value={profileForm.mac_address}
-                    onChange={(e) => editProfile('mac_address', e.target.value.toUpperCase())}
                     placeholder="AA:BB:CC:DD:EE:FF"
-                    className="w-full px-3 py-2 rounded-lg border font-mono"
-                    style={{ borderColor: macMismatch ? '#E11D48' : '#D3BF9C' }}
+                    readOnly
+                    disabled
+                    className="w-full px-3 py-2 rounded-lg border font-mono bg-[#FAF6EB] cursor-not-allowed"
+                    style={{ borderColor: macMismatch ? '#E11D48' : '#D3BF9C', color: '#5A544A' }}
                   />
-                  {activeProbe?.detected_mac && activeProbe.detected_mac !== profileForm.mac_address && (
-                    <button
-                      type="button"
-                      onClick={() => editProfile('mac_address', activeProbe.detected_mac)}
-                      className="mt-1 text-[10px] font-semibold text-[#86693F] hover:underline cursor-pointer"
-                    >
-                      {isEN ? `Use detected MAC: ${activeProbe.detected_mac}` : `Dùng MAC đọc từ Pi 5: ${activeProbe.detected_mac}`}
-                    </button>
-                  )}
+                </div>
+              </div>
+
+              {/* Row 2: Editable robot metadata */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                <div>
+                  <label htmlFor="robot-profile-name" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Display Name' : 'Tên hiển thị'}
+                  </label>
+                  <input id="robot-profile-name"
+                    type="text"
+                    value={profileForm.name}
+                    maxLength={100}
+                    onChange={(e) => editProfile('name', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border font-semibold"
+                    style={{ borderColor: '#D3BF9C' }}
+                    required
+                  />
                 </div>
 
+                <div>
+                  <label htmlFor="robot-profile-model" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Model Type' : 'Dòng thiết bị / Model'}
+                  </label>
+                  <input id="robot-profile-model"
+                    type="text"
+                    value={profileForm.model_type}
+                    onChange={(e) => editProfile('model_type', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border"
+                    style={{ borderColor: '#D3BF9C' }}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="robot-profile-serial" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'CPU Serial Number' : 'Số Serial Pi 5'}
+                  </label>
+                  <input id="robot-profile-serial"
+                    type="text"
+                    value={profileForm.serial_number}
+                    onChange={(e) => editProfile('serial_number', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border font-mono"
+                    style={{ borderColor: '#D3BF9C' }}
+                  />
+                </div>
 
                 <div>
                   <label htmlFor="robot-profile-status" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                    {isEN ? 'Operating Status' : 'Trạng thái vận hành'}
+                    {isEN ? 'Operating Mode' : 'Chế độ vận hành'}
                   </label>
                   <select id="robot-profile-status"
                     value={profileForm.status}
@@ -984,93 +995,24 @@ const RobotProfileWorkspace = ({
                     className="w-full px-3 py-2 rounded-lg border font-bold bg-white"
                     style={{ borderColor: '#D3BF9C' }}
                   >
-                    {ROBOT_STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st}>{st}</option>
-                    ))}
+                    {!['IDLE', 'MAINTENANCE', 'CHARGING'].includes(profileForm.status) && profileForm.status && (
+                      <option value={profileForm.status}>{profileForm.status}</option>
+                    )}
+                    <option value="IDLE">IDLE</option>
+                    <option value="CHARGING">CHARGING</option>
+                    <option value="MAINTENANCE">MAINTENANCE</option>
                   </select>
-                </div>
-
-                <div>
-                  <label htmlFor="robot-profile-location" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                    {isEN ? 'Current Location' : 'Vị trí hiện tại'}
-                  </label>
-                  <input id="robot-profile-location"
-                    type="text"
-                    value={profileForm.current_location}
-                    onChange={(e) => editProfile('current_location', e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border"
-                    style={{ borderColor: '#D3BF9C' }}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="robot-profile-battery" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                      {isEN ? 'Saved battery (%)' : 'Pin lưu hồ sơ (%)'}
-                  </label>
-                  <input id="robot-profile-battery"
-                    type="number"
-                    min={0}
-                    max={100}
-                      required
-                    value={profileForm.battery_level}
-                    onChange={(e) => editProfile('battery_level', e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border font-bold"
-                    style={{ borderColor: '#D3BF9C' }}
-                  />
                 </div>
               </div>
 
-              <details className="rounded-lg border border-[#D3BF9C] px-3" open={macMismatch || undefined}>
-                <summary className="cursor-pointer py-2.5 text-xs font-semibold">
-                  {isEN ? "Hardware details" : "Phần cứng"}
-                </summary>
-                <div className="grid grid-cols-1 gap-3 pb-3 text-xs sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="robot-profile-model" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                      {isEN ? 'Model Type' : 'Dòng thiết bị / Model'}
-                    </label>
-                    <input id="robot-profile-model"
-                      type="text"
-                      value={profileForm.model_type}
-                      onChange={(e) => editProfile('model_type', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border"
-                      style={{ borderColor: '#D3BF9C' }}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="robot-profile-serial" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                      {isEN ? 'Serial Number' : 'Số Serial'}
-                    </label>
-                    <input id="robot-profile-serial"
-                      type="text"
-                      value={profileForm.serial_number}
-                      onChange={(e) => editProfile('serial_number', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border font-mono"
-                      style={{ borderColor: '#D3BF9C' }}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="robot-profile-firmware" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
-                      {isEN ? 'Firmware Version' : 'Phiên bản Firmware'}
-                    </label>
-                    <input id="robot-profile-firmware"
-                      type="text"
-                      value={profileForm.firmware_version}
-                      onChange={(e) => editProfile('firmware_version', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border font-mono"
-                      style={{ borderColor: '#D3BF9C' }}
-                    />
-                  </div>
-                </div>
-              </details>
-
+              {/* Row 3: Notes */}
               <div className="text-xs">
                 <label htmlFor="robot-profile-notes" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
                   {isEN ? 'Notes' : 'Ghi chú'}
                 </label>
                 <textarea
                   id="robot-profile-notes"
-                  rows={3}
+                  rows={2}
                   value={profileForm.notes}
                   onChange={(e) => editProfile('notes', e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border"
@@ -1078,7 +1020,6 @@ const RobotProfileWorkspace = ({
                   placeholder={isEN ? 'Hardware notes, calibration details...' : 'Thông số phần cứng, ghi chú vận hành...'}
                 />
               </div>
-
             </fieldset>
 
             <div className={`flex flex-wrap items-center justify-end gap-2 border-t border-[#E0D0B4] bg-white py-2 ${hasProfileChanges ? 'sticky bottom-0 z-10' : ''}`}>
@@ -1113,11 +1054,9 @@ const RobotProfileWorkspace = ({
             onPiStatusSync={(online) => {
               setProfile((prev) => {
                 if (!prev) return prev;
-                const next = {
-                  ...prev,
-                  is_online: online,
-                  status: online ? (prev.status === 'OFFLINE' ? 'IDLE' : prev.status) : 'OFFLINE',
-                };
+                const nextStatus = online ? (prev.status === 'OFFLINE' ? 'IDLE' : prev.status) : 'OFFLINE';
+                if (prev.is_online === online && prev.status === nextStatus) return prev;
+                const next = { ...prev, is_online: online, status: nextStatus };
                 onProfileSaved(next);
                 return next;
               });

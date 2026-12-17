@@ -25,6 +25,12 @@ const QUICK_COMMANDS = [
     cmd: 'hostname && hostname -I && for d in /sys/class/net/*; do n=$(basename "$d"); [ "$n" != "lo" ] && [ -r "$d/address" ] && echo "$n=$(cat "$d/address")"; done',
   },
   {
+    id: 'settings_yaml',
+    labelVi: 'Xem settings.yaml',
+    labelEn: 'View settings.yaml',
+    cmd: 'cat ~/HCROBOT/robot/settings.yaml',
+  },
+  {
     id: 'wifi',
     labelVi: 'Trạng thái Wi-Fi',
     labelEn: 'Wi-Fi Status',

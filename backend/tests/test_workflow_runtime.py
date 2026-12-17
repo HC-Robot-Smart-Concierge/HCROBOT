@@ -117,7 +117,7 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
     queued = await enqueue(runtime)
     pending = (await runtime.current_workflows())['robot']
     assert pending == {
-        'run_id': queued['id'],
+        'run_id': queued['id'], 'robot_id': 'RC-001',
         'workflow_id': 'patrol', 'workflow_name': 'Patrol', 'status': 'PENDING',
         'step_index': None, 'step_title': None, 'step_id': None,
         'map_id': 'room', 'has_looping_route': False, 'looping_route_active': False,
@@ -158,6 +158,30 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
         run.active_robot_id = None
         await db.commit()
     assert (await runtime.current_workflows())['robot'] is None
+
+
+@pytest.mark.asyncio
+async def test_multi_robot_workflow_enqueue_and_current_status_filtering(runtime):
+    async with runtime.sessions() as db:
+        wf2 = RobotWorkflow(
+            id='patrol-rc002',
+            name='Patrol RC-002',
+            is_active=True,
+            trigger_type='MANUAL',
+            execution_config={'execution_mode': 'ROBOT', 'robot_id': 'RC-002'},
+            steps=[{'step_id': 'a', 'type': 'MOVE', 'title': 'A', 'params': {
+                'map_id': 'room', 'target_x': 1, 'target_y': 2}}],
+        )
+        db.add(wf2)
+        await db.commit()
+        repo = WorkflowRepository(db)
+        run2 = await runtime.enqueue(wf2, repo, robot_id='RC-002')
+    assert run2['robot_id'] == 'RC-002'
+    all_current = await runtime.current_workflows()
+    assert all_current['robot']['robot_id'] == 'RC-002'
+    assert 'patrol-rc002' in all_current['active_workflow_ids']
+    assert (await runtime.current_workflows(robot_id='RC-002'))['robot']['workflow_id'] == 'patrol-rc002'
+    assert (await runtime.current_workflows(robot_id='RC-001'))['robot'] is None
 
 
 @pytest.mark.asyncio

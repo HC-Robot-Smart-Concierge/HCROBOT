@@ -49,6 +49,7 @@ current_robot_pose = Pose2D(x=0.0, y=0.0, yaw=0.0)
 class Ros2MapRequest(BaseModel):
     name: str
     pi_ip: Optional[IPv4Address] = None
+    robot_id: Optional[str] = None
 
 
 class Ros2MapSaveRequest(BaseModel):
@@ -223,8 +224,15 @@ async def publish_saved_ros2_map(map_id: str):
         return {"map_name": map_id, **cloud}
 
 
-@router.post("/ros2/start_navigation", summary="Bật Map Server, AMCL, Nav2 và Foxglove", dependencies=[Depends(require_admin)])
-async def start_ros2_navigation(request: Ros2MapRequest, repo: MapRepository = Depends(get_map_repository)):
+@router.post("/ros2/start_navigation", summary="Bật Map Server, AMCL, Nav2 và Foxglove")
+async def start_ros2_navigation(
+    request: Ros2MapRequest,
+    repo: MapRepository = Depends(get_map_repository),
+    current_user=Depends(require_admin),
+):
+    from app.models.logging import ActorTypeEnum, LogCategoryEnum, LogLevelEnum
+    from app.services.logger_service import log_event
+
     try:
         if ros2_runtime_service.normalize_map_name(request.name) != request.name:
             raise Ros2RuntimeError("Mã bản đồ không hợp lệ cho Navigation. Hãy chọn mã map chính xác đã lưu.")
@@ -239,7 +247,24 @@ async def start_ros2_navigation(request: Ros2MapRequest, repo: MapRepository = D
                     await asyncio.to_thread(install_map_for_navigation, row, files, maps_dir)
         zones = await _nav2_zones_for(repo, request.name)
         kwargs = {"pi_ip": str(request.pi_ip)} if request.pi_ip is not None else {}
-        return await asyncio.to_thread(ros2_runtime_service.start_navigation, request.name, zones, **kwargs)
+        result = await asyncio.to_thread(ros2_runtime_service.start_navigation, request.name, zones, **kwargs)
+        actor_id = str(getattr(current_user, "username", None) or getattr(current_user, "id", "admin"))
+        robot_id = (request.robot_id or "RC-001").strip() or "RC-001"
+        log_event(
+            level=LogLevelEnum.INFO,
+            category=LogCategoryEnum.ROBOT,
+            event_type="MULTI_MAP_NAVIGATION_START",
+            module="api.map",
+            message=(
+                f"[{robot_id}] Nạp bản đồ '{request.name}' cho chế độ tự hành Nav2"
+                + (f" (Pi {request.pi_ip})" if request.pi_ip else "")
+            ),
+            actor_type=ActorTypeEnum.ADMIN,
+            actor_id=actor_id,
+            robot_id=robot_id,
+            metadata={"map_name": request.name, "pi_ip": str(request.pi_ip) if request.pi_ip else None, "zones_count": len(zones)},
+        )
+        return result
     except (Ros2RuntimeError, MapStorageError) as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except OSError as exc:

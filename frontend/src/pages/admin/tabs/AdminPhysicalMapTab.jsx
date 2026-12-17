@@ -13,6 +13,10 @@ import {
   getRosbridgeUrl,
 } from '../../../services/rosbridgeService';
 import {
+  fetchRobotActivityLogs,
+  listRobotProfiles,
+} from '../../../services/operationsApi';
+import {
   fetchWaypoints,
   saveWaypoint,
   deleteWaypoint,
@@ -288,6 +292,67 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Hardware telemetry is direct from Pi; both views navigate through Nav2.
   const [connectionMode, setConnectionMode] = useState('pi5');
   const [pi5Ip, setPi5Ip] = useState(PI5_IP);
+  const [fleetRobots, setFleetRobots] = useState([]);
+  const [selectedRobotId, setSelectedRobotId] = useState('RC-001');
+  const [multiMapHistory, setMultiMapHistory] = useState([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listRobotProfiles({ signal: controller.signal })
+      .then((list) => {
+        if (controller.signal.aborted || !Array.isArray(list)) return;
+        setFleetRobots(list);
+        const current = list.find((r) => r.id === selectedRobotId) || list[0];
+        if (current?.ip_address) setPi5Ip(current.ip_address);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    fetchRobotActivityLogs(selectedRobotId, 30)
+      .then((res) => {
+        if (!alive || !Array.isArray(res?.items)) return;
+        const navLogs = res.items
+          .filter((item) => item.event_type === 'MULTI_MAP_NAVIGATION_START' && item.metadata?.map_name)
+          .map((item) => ({
+            mapId: item.metadata.map_name,
+            robotId: item.robot_id || selectedRobotId,
+            piIp: item.metadata.pi_ip || null,
+            at: item.timestamp,
+          }));
+        setMultiMapHistory(navLogs);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [selectedRobotId]);
+
+  const selectedRobot = useMemo(
+    () => fleetRobots.find((r) => r.id === selectedRobotId) || null,
+    [fleetRobots, selectedRobotId]
+  );
+
+  const visitedMultiMaps = useMemo(() => {
+    const unique = [];
+    const seen = new Set();
+    for (const item of multiMapHistory) {
+      if (!item?.mapId || seen.has(item.mapId)) continue;
+      seen.add(item.mapId);
+      unique.push(item);
+    }
+    return unique;
+  }, [multiMapHistory]);
+
+  const handleSelectFleetRobot = (nextRobotId) => {
+    setSelectedRobotId(nextRobotId);
+    const found = fleetRobots.find((r) => r.id === nextRobotId);
+    if (found?.ip_address) {
+      setPi5Ip(found.ip_address);
+    } else if (nextRobotId === 'RC-001') {
+      setPi5Ip(PI5_IP);
+    }
+  };
 
   // Trang thai ket noi
   const [isPiConnected, setIsPiConnected] = useState(false);
@@ -1237,10 +1302,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     navigationRef.current.costmapAt = 0;
     setNavStatus(`Đang bật chế độ tự đi cho khu vực "${mapConfig.mapId}" (khoảng 20-30 giây)...`);
     try {
-      await startRos2Navigation(mapConfig.mapId, connectionMode === 'pi5' ? pi5Ip : null);
+      await startRos2Navigation(mapConfig.mapId, connectionMode === 'pi5' ? pi5Ip : null, selectedRobotId);
       setNav2Runtime({ mode: 'STARTING', activeMap: mapConfig.mapId });
+      setMultiMapHistory((prev) => [
+        { mapId: mapConfig.mapId, robotId: selectedRobotId, piIp: connectionMode === 'pi5' ? pi5Ip : null, at: new Date().toISOString() },
+        ...prev,
+      ].slice(0, 30));
       setNavStatus(
-        `Đang khởi động chế độ tự đi cho "${mapConfig.mapId}". Khi sẵn sàng: bấm “Chọn trên map” để đặt vị trí robot, kiểm tra các chấm quét nằm đè lên tường, rồi bấm Tới.`
+        `Đang khởi động chế độ tự đi cho "${mapConfig.mapId}" (${selectedRobotId}). Khi sẵn sàng: bấm “Chọn trên map” để đặt vị trí robot, kiểm tra các chấm quét nằm đè lên tường, rồi bấm Tới.`
       );
     } catch (err) {
       setNavStatus(`Không bật được chế độ tự đi: ${err.message}`);
@@ -4063,11 +4132,36 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
                   {/* Bản đồ & Nav2 */}
                   <div className="p-3 rounded-xl bg-[#F2ECE1] border border-[#D3BF9C] space-y-2">
+                    <label className="flex items-center w-full bg-white px-2.5 py-1.5 rounded-lg border border-[#D3BF9C] text-xs">
+                      <span className="text-[11px] font-semibold text-[#4E4A42] mr-1.5 shrink-0">Robot</span>
+                      <select
+                        aria-label="Chọn robot điều hướng"
+                        value={selectedRobotId}
+                        onChange={(e) => handleSelectFleetRobot(e.target.value)}
+                        className="bg-white text-[11px] font-semibold text-[#252823] outline-none cursor-pointer flex-1 min-w-0"
+                      >
+                        {fleetRobots.length === 0 && (
+                          <option value={selectedRobotId}>{selectedRobotId}</option>
+                        )}
+                        {fleetRobots.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.is_online ? '● Online' : '○ Offline'} · {r.code || r.id} — {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {selectedRobot && (
+                      <div className="flex flex-wrap items-center justify-between gap-1 px-1 text-[10px] font-mono text-[#4E4A42]">
+                        <span>IP: {selectedRobot.ip_address || pi5Ip}</span>
+                        <span>MAC: {selectedRobot.mac_address || 'chưa xác thực'}</span>
+                      </div>
+                    )}
+
                     <label
                       className="flex items-center w-full bg-white px-2.5 py-1.5 rounded-lg border border-[#D3BF9C] text-xs"
                       title={`${mapConfig.widthMeters}m × ${mapConfig.heightMeters}m • ${mapConfig.resolution}m/ô • gốc (${mapConfig.originX}, ${mapConfig.originY})`}
                     >
-                      <span className="text-[11px] font-semibold text-[#4E4A42] mr-1.5 shrink-0">Bản đồ</span>
+                      <span className="text-[11px] font-semibold text-[#4E4A42] mr-1.5 shrink-0">Bản đồ ({mapLayouts.length})</span>
                       <select
                         value={mapConfig.mapId}
                         onChange={(e) => handleSelectMap(e.target.value)}
@@ -4084,6 +4178,57 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                         ))}
                       </select>
                     </label>
+
+                    {mapLayouts.length > 1 && (
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-semibold text-[#4E4A42]">
+                          Chuyển nhanh đa bản đồ ({mapLayouts.length} khu vực):
+                        </div>
+                        <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                          {mapLayouts.map((m) => {
+                            const isSelected = m.map_id === mapConfig.mapId;
+                            const isActiveNav = nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === m.map_id;
+                            return (
+                              <button
+                                key={`pill-${m.map_id}`}
+                                type="button"
+                                onClick={() => handleSelectMap(m.map_id)}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                                  isActiveNav
+                                    ? 'bg-[#E7F3EC] text-[#286342] border-[#9EC9AF]'
+                                    : isSelected
+                                      ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
+                                      : 'bg-white text-[#252823] border-[#D3BF9C] hover:bg-[#FAF6EB]'
+                                }`}
+                                title={`${m.name} (${m.width_m}×${m.height_m}m)${isActiveNav ? ' • Đang chạy Nav2' : ''}`}
+                              >
+                                {isActiveNav ? '● ' : ''}{m.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {visitedMultiMaps.length > 0 && (
+                      <div className="px-2 py-1.5 rounded-lg bg-white border border-[#D3BF9C] text-[10px] space-y-0.5">
+                        <div className="font-semibold text-[#252823]">
+                          Lịch sử đa bản đồ của {selectedRobotId} ({visitedMultiMaps.length} map):
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {visitedMultiMaps.slice(0, 6).map((entry) => (
+                            <button
+                              key={`hist-${entry.mapId}`}
+                              type="button"
+                              onClick={() => handleSelectMap(entry.mapId)}
+                              className="px-1.5 py-0.5 rounded bg-[#FAF6EB] border border-[#D3BF9C] font-mono text-[9.5px] text-[#252823] hover:bg-[#F2ECE1] cursor-pointer"
+                            >
+                              {entry.mapId}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => setMapListReload((value) => value + 1)}

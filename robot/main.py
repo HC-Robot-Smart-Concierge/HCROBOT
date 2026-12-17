@@ -76,6 +76,11 @@ def _notify_wsl_motion(motion: str):
 
 def start_mqtt_bridge(safety, reader, robot_cfg):
     """Khởi động MQTT Bridge trên Pi 5 (QoS 1 lệnh, QoS 0 cảm biến, LWT offline) song song với HTTP/UDP."""
+    try:
+        from scripts.lidar_service import slam_core
+        slam_core.safety = safety
+    except Exception:
+        pass
     mqtt_cfg = (robot_cfg or {}).get("mqtt") or {}
     env_enabled = os.getenv("HCROBOT_MQTT_ENABLED")
     enabled = (

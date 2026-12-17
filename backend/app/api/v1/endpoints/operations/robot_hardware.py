@@ -975,10 +975,13 @@ def _pi5_proxy_timeout(method: str, path: str) -> httpx.Timeout:
     summary="Reverse Proxy các request điều khiển phần cứng Pi 5 (tránh Mixed Content trên HTTPS)",
     dependencies=[Depends(require_admin_fast)],
 )
-async def proxy_pi5_hardware_api(request: Request, path: str):
-    target_url = f"http://100.93.152.7:8000/api/v1/{path}"
-    if request.url.query:
-        target_url = f"{target_url}?{request.url.query}"
+async def proxy_pi5_hardware_api(request: Request, path: str, target_ip: Optional[str] = None):
+    host = (target_ip or "").strip() or _default_pi5_host()
+    target_url = f"http://{host}:8000/api/v1/{path}"
+    query_items = [(k, v) for k, v in request.query_params.multi_items() if k != "target_ip"]
+    if query_items:
+        from urllib.parse import urlencode
+        target_url = f"{target_url}?{urlencode(query_items)}"
 
     body = await request.body() if request.method in ["POST", "PUT", "PATCH"] else None
 

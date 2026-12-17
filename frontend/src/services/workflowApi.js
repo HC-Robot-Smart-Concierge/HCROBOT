@@ -568,11 +568,15 @@ export async function stopRos2Explore() {
   return parseRos2RuntimeResponse(res, 'Không dừng được chế độ tự quét map');
 }
 
-export async function startRos2Navigation(mapName, piIp = null) {
+export async function startRos2Navigation(mapName, piIp = null, robotId = null) {
   const res = await fetch(`${API_BASE}/map/ros2/start_navigation`, {
     method: 'POST',
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ name: mapName, ...(piIp ? { pi_ip: piIp } : {}) }),
+    body: JSON.stringify({
+      name: mapName,
+      ...(piIp ? { pi_ip: piIp } : {}),
+      ...(robotId ? { robot_id: robotId } : {}),
+    }),
   });
   return parseRos2RuntimeResponse(res, 'Không bật được chế độ tự đi');
 }

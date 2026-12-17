@@ -12,6 +12,7 @@ import json
 import logging
 import math
 import os
+from pathlib import Path
 import socket
 import threading
 import time
@@ -207,6 +208,7 @@ class RPLidarSLAMCore:
         # Direct Motor Control via Raspberry Pi 5 L298N (GPIO 17, 27, 22, 23)
         self.pi_motor: Any = None
         self.esp32_reader: Any = None
+        self.safety: Any = None
 
         # Hệ thống An toàn Vật cản LiDAR (360-degree Continuous Distance Buffer & Fail-Safe)
         self.angle_distances: List[float] = [99.0] * 360
@@ -2778,6 +2780,7 @@ else:
     class DummyApp:
         def get(self, *args, **kwargs): return lambda f: f
         def post(self, *args, **kwargs): return lambda f: f
+        def put(self, *args, **kwargs): return lambda f: f
         def delete(self, *args, **kwargs): return lambda f: f
         def websocket(self, *args, **kwargs): return lambda f: f
     app = DummyApp()
@@ -3130,6 +3133,251 @@ def sync_pi_battery(req: BatterySyncRequest):
     except RuntimeError as exc:
         return {"status": "FAILED", "message": str(exc)}
     return {"status": "SUCCESS", "battery": battery}
+
+
+class PiSystemConfigUpdateRequest(BaseModel):
+    robot_id: Optional[str] = None
+    robot_name: Optional[str] = None
+    default_speed_percent: Optional[int] = None
+    invert_left_direction: Optional[bool] = None
+    invert_right_direction: Optional[bool] = None
+    front_stop_cm: Optional[float] = None
+    rear_stop_cm: Optional[float] = None
+    left_stop_cm: Optional[float] = None
+    right_stop_cm: Optional[float] = None
+    turn_clearance_cm: Optional[float] = None
+    lidar_safety: Optional[bool] = None
+    mqtt_enabled: Optional[bool] = None
+    mqtt_broker_host: Optional[str] = None
+    mqtt_broker_port: Optional[int] = None
+    sensor_interval_sec: Optional[float] = None
+    hardware_interval_sec: Optional[float] = None
+
+
+def _pi_settings_yaml_path() -> Path:
+    robot_dir = Path(__file__).resolve().parents[1]
+    primary = robot_dir / "settings.yaml"
+    if primary.is_file():
+        return primary
+    fallback = robot_dir / "config" / "settings.yaml"
+    return fallback if fallback.is_file() else primary
+
+
+def _read_pi_network_macs() -> Dict[str, str]:
+    macs: Dict[str, str] = {}
+    net_dir = Path("/sys/class/net")
+    if not net_dir.is_dir():
+        return macs
+    for iface_dir in sorted(net_dir.iterdir()):
+        name = iface_dir.name
+        if name == "lo":
+            continue
+        addr_file = iface_dir / "address"
+        try:
+            raw = addr_file.read_text(encoding="utf-8").strip().upper()
+            if raw and raw != "00:00:00:00:00:00":
+                macs[name] = raw
+        except OSError:
+            continue
+    return macs
+
+
+def _extract_pi_config_dict(raw_yaml: Dict[str, Any]) -> Dict[str, Any]:
+    robot_cfg = raw_yaml.get("robot") if isinstance(raw_yaml.get("robot"), dict) else {}
+    gpio_cfg = robot_cfg.get("gpio") if isinstance(robot_cfg.get("gpio"), dict) else {}
+    safety_cfg = robot_cfg.get("safety") if isinstance(robot_cfg.get("safety"), dict) else {}
+    mqtt_cfg = robot_cfg.get("mqtt") if isinstance(robot_cfg.get("mqtt"), dict) else {}
+    motor = getattr(slam_core, "pi_motor", None)
+    default_spd = gpio_cfg.get("default_speed_percent")
+    if default_spd is None and motor is not None:
+        default_spd = getattr(motor, "speed", 50)
+    return {
+        "robot_id": str(robot_cfg.get("id") or "hc_pi5_01"),
+        "robot_name": str(robot_cfg.get("name") or "HCRobot Concierge"),
+        "default_speed_percent": int(default_spd if default_spd is not None else 50),
+        "invert_left_direction": bool(gpio_cfg.get("invert_left_direction", False)),
+        "invert_right_direction": bool(gpio_cfg.get("invert_right_direction", True)),
+        "front_stop_cm": float(safety_cfg.get("front_stop_cm", 15.0)),
+        "rear_stop_cm": float(safety_cfg.get("rear_stop_cm", 12.0)),
+        "left_stop_cm": float(safety_cfg.get("left_stop_cm", 15.0)),
+        "right_stop_cm": float(safety_cfg.get("right_stop_cm", 15.0)),
+        "turn_clearance_cm": float(safety_cfg.get("turn_clearance_cm", 6.0)),
+        "lidar_safety": bool(safety_cfg.get("lidar_safety", True)),
+        "mqtt_enabled": bool(mqtt_cfg.get("enabled", True)),
+        "mqtt_broker_host": str(mqtt_cfg.get("broker_host") or "127.0.0.1"),
+        "mqtt_broker_port": int(mqtt_cfg.get("broker_port", 1883)),
+        "sensor_interval_sec": float(mqtt_cfg.get("sensor_interval_sec", 0.5)),
+        "hardware_interval_sec": float(mqtt_cfg.get("hardware_interval_sec", 2.0)),
+    }
+
+
+def _read_pi_yaml_file(path: Path) -> Dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        import yaml
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+@app.get("/api/v1/system/config")
+def get_pi_system_config():
+    """Đọc cấu hình thực tế trên Raspberry Pi 5 (settings.yaml + trạng thái runtime)."""
+    import socket as _socket
+
+    path = _pi_settings_yaml_path()
+    raw = _read_pi_yaml_file(path)
+    cfg = _extract_pi_config_dict(raw)
+    motor = getattr(slam_core, "pi_motor", None)
+    safety = getattr(slam_core, "safety", None)
+    return {
+        "status": "SUCCESS",
+        "source": "pi5_http_api",
+        "config_path": str(path),
+        "hostname": _socket.gethostname(),
+        "mac_addresses": _read_pi_network_macs(),
+        "config": cfg,
+        "runtime": {
+            "motor_speed_percent": getattr(motor, "speed", None) if motor is not None else None,
+            "safety_active": safety is not None and hasattr(safety, "thresholds_cm"),
+            "safety_thresholds_cm": dict(getattr(safety, "thresholds_cm", {})) if safety is not None and hasattr(safety, "thresholds_cm") else None,
+        },
+        "timestamp": round(time.time(), 3),
+    }
+
+
+@app.put("/api/v1/system/config")
+def update_pi_system_config(req: PiSystemConfigUpdateRequest):
+    """Ghi cấu hình từ Web xuống settings.yaml trên Pi 5 và áp dụng nóng (hot-apply) vào runtime."""
+    import socket as _socket
+    import yaml
+
+    path = _pi_settings_yaml_path()
+    raw = _read_pi_yaml_file(path)
+    robot_cfg = raw.setdefault("robot", {})
+    if not isinstance(robot_cfg, dict):
+        robot_cfg = {}
+        raw["robot"] = robot_cfg
+    gpio_cfg = robot_cfg.setdefault("gpio", {})
+    safety_cfg = robot_cfg.setdefault("safety", {})
+    mqtt_cfg = robot_cfg.setdefault("mqtt", {})
+
+    updates = req.model_dump(exclude_none=True)
+    applied_fields: List[str] = []
+    runtime_applied: List[str] = []
+
+    if "robot_id" in updates:
+        robot_cfg["id"] = str(updates["robot_id"]).strip()
+        applied_fields.append("robot_id")
+    if "robot_name" in updates:
+        robot_cfg["name"] = str(updates["robot_name"]).strip()
+        applied_fields.append("robot_name")
+    if "default_speed_percent" in updates:
+        spd = max(20, min(100, int(updates["default_speed_percent"])))
+        gpio_cfg["default_speed_percent"] = spd
+        applied_fields.append("default_speed_percent")
+        motor = getattr(slam_core, "pi_motor", None)
+        if motor is not None and hasattr(motor, "set_speed"):
+            try:
+                motor.set_speed(spd)
+                runtime_applied.append("motor.speed")
+            except Exception:
+                pass
+    if "invert_left_direction" in updates:
+        val = bool(updates["invert_left_direction"])
+        gpio_cfg["invert_left_direction"] = val
+        applied_fields.append("invert_left_direction")
+        motor = getattr(slam_core, "pi_motor", None)
+        if motor is not None and hasattr(motor, "invert_left_direction"):
+            motor.invert_left_direction = val
+            runtime_applied.append("motor.invert_left_direction")
+    if "invert_right_direction" in updates:
+        val = bool(updates["invert_right_direction"])
+        gpio_cfg["invert_right_direction"] = val
+        applied_fields.append("invert_right_direction")
+        motor = getattr(slam_core, "pi_motor", None)
+        if motor is not None and hasattr(motor, "invert_right_direction"):
+            motor.invert_right_direction = val
+            runtime_applied.append("motor.invert_right_direction")
+
+    safety_map = {
+        "front_stop_cm": "forward",
+        "rear_stop_cm": "backward",
+        "left_stop_cm": "left",
+        "right_stop_cm": "right",
+    }
+    safety = getattr(slam_core, "safety", None)
+    for field_name, threshold_key in safety_map.items():
+        if field_name in updates:
+            val = round(max(5.0, min(150.0, float(updates[field_name]))), 1)
+            safety_cfg[field_name] = val
+            applied_fields.append(field_name)
+            if safety is not None and hasattr(safety, "thresholds_cm"):
+                safety.thresholds_cm[threshold_key] = val
+                runtime_applied.append(f"safety.{threshold_key}")
+    if "turn_clearance_cm" in updates:
+        val = round(max(0.0, min(80.0, float(updates["turn_clearance_cm"]))), 1)
+        safety_cfg["turn_clearance_cm"] = val
+        applied_fields.append("turn_clearance_cm")
+        if safety is not None and hasattr(safety, "turn_clearance_cm"):
+            safety.turn_clearance_cm = val
+            runtime_applied.append("safety.turn_clearance_cm")
+    if "lidar_safety" in updates:
+        val = bool(updates["lidar_safety"])
+        safety_cfg["lidar_safety"] = val
+        applied_fields.append("lidar_safety")
+        if safety is not None and hasattr(safety, "lidar_clearances"):
+            safety.lidar_clearances = slam_core.safety_clearances_cm if val else None
+            runtime_applied.append("safety.lidar_safety")
+
+    if "mqtt_enabled" in updates:
+        mqtt_cfg["enabled"] = bool(updates["mqtt_enabled"])
+        applied_fields.append("mqtt_enabled")
+    if "mqtt_broker_host" in updates:
+        mqtt_cfg["broker_host"] = str(updates["mqtt_broker_host"]).strip()
+        applied_fields.append("mqtt_broker_host")
+    if "mqtt_broker_port" in updates:
+        mqtt_cfg["mqtt_broker_port"] = max(1, min(65535, int(updates["mqtt_broker_port"])))
+        applied_fields.append("mqtt_broker_port")
+    if "sensor_interval_sec" in updates:
+        val = round(max(0.2, min(10.0, float(updates["sensor_interval_sec"]))), 2)
+        mqtt_cfg["sensor_interval_sec"] = val
+        applied_fields.append("sensor_interval_sec")
+        bridge = getattr(slam_core, "mqtt_bridge", None)
+        if bridge is not None and hasattr(bridge, "sensor_interval_sec"):
+            bridge.sensor_interval_sec = val
+            runtime_applied.append("mqtt.sensor_interval_sec")
+    if "hardware_interval_sec" in updates:
+        val = round(max(0.5, min(30.0, float(updates["hardware_interval_sec"]))), 2)
+        mqtt_cfg["hardware_interval_sec"] = val
+        applied_fields.append("hardware_interval_sec")
+        bridge = getattr(slam_core, "mqtt_bridge", None)
+        if bridge is not None and hasattr(bridge, "hardware_interval_sec"):
+            bridge.hardware_interval_sec = val
+            runtime_applied.append("mqtt.hardware_interval_sec")
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(".yaml.tmp")
+    tmp_path.write_text(yaml.safe_dump(raw, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    tmp_path.replace(path)
+
+    verified_raw = _read_pi_yaml_file(path)
+    verified_cfg = _extract_pi_config_dict(verified_raw)
+    logger.info("⚙️ Đã cập nhật cấu hình Pi 5 từ Web: fields=%s runtime=%s", applied_fields, runtime_applied)
+    return {
+        "status": "SUCCESS",
+        "source": "pi5_http_api",
+        "config_path": str(path),
+        "hostname": _socket.gethostname(),
+        "mac_addresses": _read_pi_network_macs(),
+        "applied_fields": applied_fields,
+        "runtime_applied": runtime_applied,
+        "verified_from_disk": True,
+        "config": verified_cfg,
+        "updated_at": round(time.time(), 3),
+    }
 
 
 @app.post("/api/v1/system/restart")

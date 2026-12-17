@@ -13,16 +13,24 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.endpoints.auth import require_admin, resolve_dashboard_for_staff
 from app.core.config import settings
-from app.core.database import AsyncSessionLocal
+from app.core.database import AsyncSessionLocal, get_db
 from app.core.security import decode_access_token
 from app.interceptors import RouteInterceptor
+from app.models.logging import ActorTypeEnum, LogCategoryEnum, LogLevelEnum
 from app.repositories import RobotRepository, StaffRepository, get_robot_repository
 from app.repositories.robot_repository import DEFAULT_ROBOT_ID
+from app.services.hardware.pi5_config_service import (
+    Pi5ConfigUpdate,
+    apply_pi5_config,
+    fetch_pi5_config,
+)
 from app.services.hardware.pi5_ssh_service import (
     normalize_mac,
     probe_pi5_connection,
 )
 from app.services.hardware.pi5_ssh_session_manager import ssh_session_manager
+from app.services.logger_service import audit, log_event, query_logs_async
+from sqlalchemy.ext.asyncio import AsyncSession
 from .shared import TAG_OPS
 
 logger = logging.getLogger("hcrobot.pi5_ssh")
@@ -79,11 +87,11 @@ async def _resolve_robot_target(
     "/robot/verify-connection",
     tags=TAG_OPS,
     summary="Kiem tra ket noi thuc te, do ping va xac thuc dia chi MAC cua Raspberry Pi 5",
-    dependencies=[Depends(require_admin)],
 )
 async def verify_robot_connection(
     payload: RobotVerifyConnectionRequest,
     repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
 ) -> Dict[str, Any]:
     robot = await repo.get_by_id_or_code(payload.robot_id)
     if not robot and payload.robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
@@ -109,28 +117,285 @@ async def verify_robot_connection(
     )
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    robot.is_online = bool(probe["online"])
-    if probe["online"]:
+    is_online = bool(probe["online"])
+    robot.is_online = is_online
+    if is_online:
         robot.last_heartbeat = now
+        if (robot.status or "").upper() == "OFFLINE":
+            robot.status = "IDLE"
         if payload.sync_to_profile:
             if payload.ip_address:
                 robot.ip_address = target_host
             if probe.get("detected_mac") and not robot.mac_address:
-                robot.mac_address = probe["detected_mac"]
+                existing_owner = await repo.get_by_mac(probe["detected_mac"])
+                if not existing_owner or existing_owner.id == robot.id:
+                    robot.mac_address = probe["detected_mac"]
+                else:
+                    probe["message"] = (
+                        f"{probe.get('message', '')} (Lưu ý: MAC {probe['detected_mac']} đã thuộc robot {existing_owner.code})"
+                    ).strip()
             if probe.get("serial_number") and (not robot.serial_number or robot.serial_number.startswith("SN-HCR-")):
                 robot.serial_number = probe["serial_number"]
+    else:
+        robot.status = "OFFLINE"
     robot.updated_at = now
     await repo.commit()
     await repo.refresh(robot)
 
+    actor_id = getattr(current_user, "username", None) or getattr(current_user, "id", "admin")
+    log_level = LogLevelEnum.INFO if (is_online and probe.get("mac_matched") is not False) else LogLevelEnum.WARNING
+    log_event(
+        level=log_level,
+        category=LogCategoryEnum.ROBOT,
+        event_type="PI5_VERIFY_CONNECTION",
+        module="operations.robot_ssh",
+        message=(
+            f"[{robot.code}] Kiểm tra kết nối Pi 5 ({target_host}): "
+            f"{'ONLINE' if is_online else 'OFFLINE'}"
+            + (f" · {probe['latency_ms']}ms" if probe.get("latency_ms") is not None else "")
+            + (f" · MAC={probe['detected_mac']}" if probe.get("detected_mac") else "")
+            + (" · KHỚP MAC" if probe.get("mac_matched") is True else (" · SAI MAC" if probe.get("mac_matched") is False else ""))
+        ),
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=str(actor_id),
+        robot_id=robot.id,
+        metadata={
+            "host": target_host,
+            "online": is_online,
+            "latency_ms": probe.get("latency_ms"),
+            "expected_mac": probe.get("expected_mac"),
+            "detected_mac": probe.get("detected_mac"),
+            "mac_matched": probe.get("mac_matched"),
+            "verified": probe.get("verified"),
+            "hostname": probe.get("hostname"),
+        },
+    )
+
     return {
         **probe,
         "robot_id": robot.id,
+        "status": robot.status,
         "saved_mac_address": robot.mac_address,
         "saved_ip_address": robot.ip_address,
         "saved_serial_number": robot.serial_number,
         "is_online": robot.is_online,
     }
+
+
+@router.get(
+    "/robot/pi-config",
+    tags=TAG_OPS,
+    summary="Đọc cấu hình phần cứng & runtime trực tiếp từ Raspberry Pi 5 của từng robot",
+)
+async def get_robot_pi_config(
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+) -> Dict[str, Any]:
+    robot = await repo.get_by_id_or_code(robot_id)
+    if not robot and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+        robot = await repo.ensure_default_robot()
+    if not robot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy robot '{robot_id}'")
+
+    target_host = (robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ IP Pi 5 cho robot này.")
+
+    res = await asyncio.to_thread(fetch_pi5_config, target_host)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    robot.is_online = bool(res.get("ok"))
+    if res.get("ok"):
+        robot.last_heartbeat = now
+        if (robot.status or "").upper() == "OFFLINE":
+            robot.status = "IDLE"
+    else:
+        robot.status = "OFFLINE"
+    robot.updated_at = now
+    await repo.commit()
+
+    return {
+        **res,
+        "robot_id": robot.id,
+        "robot_code": robot.code,
+        "robot_mac": robot.mac_address,
+        "is_online": robot.is_online,
+    }
+
+
+@router.put(
+    "/robot/pi-config",
+    tags=TAG_OPS,
+    summary="Cập nhật & đẩy cấu hình từ Web xuống trực tiếp Raspberry Pi 5 và ghi log kiểm chứng",
+)
+async def update_robot_pi_config(
+    payload: Pi5ConfigUpdate,
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+) -> Dict[str, Any]:
+    robot = await repo.get_by_id_or_code(robot_id)
+    if not robot and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+        robot = await repo.ensure_default_robot()
+    if not robot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy robot '{robot_id}'")
+
+    updates = payload.model_dump(exclude_none=True)
+    if not updates:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa có tham số cấu hình nào thay đổi.")
+
+    target_host = (robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ IP Pi 5 cho robot này.")
+
+    # Đọc snapshot trước khi ghi để log rõ before -> after
+    before_res = await asyncio.to_thread(fetch_pi5_config, target_host)
+    before_cfg = before_res.get("config") if isinstance(before_res.get("config"), dict) else {}
+
+    res = await asyncio.to_thread(apply_pi5_config, target_host, updates)
+    after_cfg = res.get("config") if isinstance(res.get("config"), dict) else {}
+
+    actor_id = str(getattr(current_user, "username", None) or getattr(current_user, "id", "admin"))
+    actor_name = str(getattr(current_user, "full_name", None) or actor_id)
+    before_diff = {k: before_cfg.get(k) for k in updates.keys() if k in before_cfg}
+    after_diff = {k: after_cfg.get(k, updates[k]) for k in updates.keys()}
+    diff_text = ", ".join(
+        f"{k}: {before_diff.get(k)} → {after_diff.get(k)}"
+        if k in before_diff
+        else f"{k}={after_diff.get(k)}"
+        for k in updates.keys()
+    )
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if res.get("ok"):
+        robot.is_online = True
+        robot.last_heartbeat = now
+        if (robot.status or "").upper() == "OFFLINE":
+            robot.status = "IDLE"
+        robot.updated_at = now
+        await repo.commit()
+
+        runtime_list = res.get("runtime_applied") or []
+        summary_msg = (
+            f"[{robot.code} · {target_host}] Đã đẩy cấu hình xuống Pi 5 ({res.get('transport')} · "
+            f"{res.get('latency_ms')}ms · Verified): {diff_text}"
+            + (f" | Hot-applied: {', '.join(runtime_list)}" if runtime_list else "")
+        )
+        audit(
+            action="UPDATE",
+            resource_type="PI5_CONFIG",
+            resource_id=robot.id,
+            actor_type=ActorTypeEnum.ADMIN,
+            actor_id=actor_id,
+            actor_name=actor_name,
+            before_state=before_diff,
+            after_state=after_diff,
+        )
+        log_event(
+            level=LogLevelEnum.INFO,
+            category=LogCategoryEnum.ROBOT,
+            event_type="PI5_CONFIG_APPLIED",
+            module="operations.robot_ssh",
+            message=summary_msg,
+            actor_type=ActorTypeEnum.ADMIN,
+            actor_id=actor_id,
+            robot_id=robot.id,
+            metadata={
+                "host": target_host,
+                "mac": robot.mac_address,
+                "pi_hostname": res.get("hostname"),
+                "pi_macs": res.get("mac_addresses") or {},
+                "transport": res.get("transport"),
+                "latency_ms": res.get("latency_ms"),
+                "verified_from_disk": res.get("verified_from_disk"),
+                "runtime_applied": runtime_list,
+                "before": before_diff,
+                "after": after_diff,
+            },
+        )
+        return {
+            **res,
+            "robot_id": robot.id,
+            "robot_code": robot.code,
+            "robot_mac": robot.mac_address,
+            "before": before_diff,
+            "after": after_diff,
+            "log_entry": {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "level": "INFO",
+                "event_type": "PI5_CONFIG_APPLIED",
+                "actor_id": actor_id,
+                "robot_id": robot.id,
+                "message": summary_msg,
+                "metadata": {
+                    "transport": res.get("transport"),
+                    "latency_ms": res.get("latency_ms"),
+                    "verified_from_disk": res.get("verified_from_disk"),
+                    "runtime_applied": runtime_list,
+                    "pi_hostname": res.get("hostname"),
+                },
+            },
+        }
+
+    robot.is_online = False
+    robot.status = "OFFLINE"
+    robot.updated_at = now
+    await repo.commit()
+
+    err_msg = f"[{robot.code} · {target_host}] Đẩy cấu hình Pi 5 THẤT BẠI ({diff_text}): {res.get('error')}"
+    log_event(
+        level=LogLevelEnum.ERROR,
+        category=LogCategoryEnum.ROBOT,
+        event_type="PI5_CONFIG_FAILED",
+        module="operations.robot_ssh",
+        message=err_msg,
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        robot_id=robot.id,
+        metadata={"host": target_host, "attempted": updates, "error": res.get("error")},
+    )
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=res.get("error") or "Không thể đẩy cấu hình xuống Raspberry Pi 5.",
+    )
+
+
+@router.get(
+    "/robot/logs",
+    tags=TAG_OPS,
+    summary="Lấy nhật ký kết nối, xác thực MAC, cấu hình Pi 5 và đổi map của một robot",
+    dependencies=[Depends(require_admin)],
+)
+async def get_robot_activity_logs(
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    limit: int = Query(default=30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    res = await query_logs_async(
+        db=db,
+        skip=0,
+        limit=limit,
+        category="ROBOT",
+        robot_id=robot_id,
+    )
+    items = [
+        {
+            "id": item.id,
+            "timestamp": item.timestamp.isoformat() if item.timestamp else None,
+            "level": item.level.value if hasattr(item.level, "value") else str(item.level),
+            "event_type": item.event_type,
+            "actor_id": item.actor_id,
+            "robot_id": item.robot_id,
+            "message": item.message,
+            "metadata": item.metadata_payload or {},
+        }
+        for item in res["items"]
+    ]
+    return {"robot_id": robot_id, "total": res["total"], "items": items}
 
 
 @router.get(

@@ -1091,6 +1091,23 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               return await requestRobotJson(`${BASE_URL}/robot/ssh/status?robot_id=${encodeURIComponent(robotId)}`);
             };
 
+            export const fetchRobotPiConfig = async (robotId = 'RC-001') => {
+              return await requestRobotJson(`${BASE_URL}/robot/pi-config?robot_id=${encodeURIComponent(robotId)}`);
+            };
+
+            export const updateRobotPiConfig = async (robotId = 'RC-001', configPayload = {}) => {
+              return await requestRobotJson(`${BASE_URL}/robot/pi-config?robot_id=${encodeURIComponent(robotId)}`, {
+                method: 'PUT',
+                body: JSON.stringify(configPayload),
+              });
+            };
+
+            export const fetchRobotActivityLogs = async (robotId = 'RC-001', limit = 30) => {
+              return await requestRobotJson(
+                `${BASE_URL}/robot/logs?robot_id=${encodeURIComponent(robotId)}&limit=${encodeURIComponent(limit)}`
+              );
+            };
+
             export const fetchRobotJobs = async (params = {}) => {
               const query = new URLSearchParams();
               query.append('robot_id', params.robotId || 'RC-001');

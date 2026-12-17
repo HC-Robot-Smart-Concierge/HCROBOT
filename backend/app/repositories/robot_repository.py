@@ -33,6 +33,14 @@ class RobotRepository(BaseRepository[Robot]):
         res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 
+    async def get_by_mac(self, mac_address: str) -> Optional[Robot]:
+        norm = (mac_address or "").strip().replace("-", ":").upper()
+        if not norm:
+            return None
+        stmt = select(Robot).where(func.upper(Robot.mac_address) == norm)
+        res = await self.db.execute(stmt)
+        return res.scalar_one_or_none()
+
     async def ensure_default_robot(self) -> Robot:
         """Đảm bảo bản ghi robot mặc định RC-001 luôn tồn tại trong DB."""
         existing = await self.get_by_id_or_code(DEFAULT_ROBOT_ID)

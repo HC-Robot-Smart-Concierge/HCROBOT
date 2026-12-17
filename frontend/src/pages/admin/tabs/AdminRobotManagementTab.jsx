@@ -26,6 +26,7 @@ import {
   deleteRobotMaintenance,
 } from '../../../services/operationsApi';
 import { Pi5SshTerminalModal } from '../../../components/admin/Pi5SshTerminalModal';
+import { Pi5ConfigAndLogPanel } from '../../../components/admin/Pi5ConfigAndLogPanel';
 import { getAuthHeaders } from '../../../services/authApi';
 import { fetchBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -136,7 +137,7 @@ export const AdminRobotManagementTab = (props) => {
 
   const handleCreate = async (event) => {
     event.preventDefault();
-    const { code, name, model_type, ip_address } = draft;
+    const { code, name, model_type, ip_address, mac_address } = draft;
     if (!code.trim() || !name.trim()) {
       setCreateError(isEN ? 'Enter a robot code and display name.' : 'Nhập mã robot và tên hiển thị.');
       return;
@@ -145,7 +146,10 @@ export const AdminRobotManagementTab = (props) => {
     setCreateError('');
     try {
       const robot = await createRobotProfile({
-        code: code.trim(), name: name.trim(), ip_address: ip_address.trim() || null,
+        code: code.trim(),
+        name: name.trim(),
+        ip_address: ip_address.trim() || null,
+        mac_address: mac_address.trim() ? mac_address.trim().toUpperCase() : null,
         ...(model_type.trim() ? { model_type: model_type.trim() } : {}),
       });
       updateFleetEntry(robot);
@@ -165,15 +169,19 @@ export const AdminRobotManagementTab = (props) => {
         aria-label={isEN ? 'Select robot' : 'Chọn robot'}
         value={robotId}
         onChange={(event) => setRobotId(event.target.value)}
-        className="min-w-0 max-w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-1.5 text-xs font-semibold sm:max-w-60"
+        className="min-w-0 max-w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-1.5 text-xs font-semibold sm:max-w-72"
       >
         {!robots.some((robot) => robot.id === robotId) && <option value={robotId}>{robotId}</option>}
-        {robots.map((robot) => <option key={robot.id} value={robot.id}>{robot.id} — {robot.name}</option>)}
+        {robots.map((robot) => (
+          <option key={robot.id} value={robot.id}>
+            {robot.is_online ? '● Online' : '○ Offline'} · {robot.id} — {robot.name}
+          </option>
+        ))}
       </select>
       <button
         type="button"
         onClick={() => {
-          setDraft({ code: '', name: '', model_type: '', ip_address: '' });
+          setDraft({ code: '', name: '', model_type: '', ip_address: '', mac_address: '' });
           setCreateError('');
         }}
         className="rounded-lg bg-[#9E8055] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#86693F]"
@@ -210,20 +218,24 @@ export const AdminRobotManagementTab = (props) => {
               ['code', isEN ? 'Robot code' : 'Mã robot', 30, true, 'RC-002'],
               ['name', isEN ? 'Display name' : 'Tên hiển thị', 100, true, ''],
               ['model_type', isEN ? 'Model' : 'Dòng thiết bị / Model', 50, false, 'Differential Drive Concierge'],
-              ['ip_address', isEN ? 'Pi 5 address' : 'Địa chỉ Pi 5', 50, false, '100.x.x.x'],
+              ['ip_address', isEN ? 'Pi 5 address (IP)' : 'Địa chỉ IP Pi 5', 50, false, '100.x.x.x'],
+              ['mac_address', isEN ? 'Hardware MAC address' : 'Địa chỉ MAC phần cứng', 32, false, 'AA:BB:CC:DD:EE:FF'],
             ].map(([field, label, maxLength, required, placeholder]) => (
               <label key={field} className="block space-y-1 text-xs font-semibold">
                 <span>{label}</span>
                 <input
                   autoFocus={field === 'code'}
                   value={draft[field]}
-                  onChange={(event) => setDraft((previous) => ({ ...previous, [field]: event.target.value }))}
+                  onChange={(event) => setDraft((previous) => ({
+                    ...previous,
+                    [field]: field === 'mac_address' ? event.target.value.toUpperCase() : event.target.value,
+                  }))}
                   maxLength={maxLength}
                   required={required}
                   pattern={field === 'code' ? String.raw`[A-Za-z0-9][A-Za-z0-9_\-]{0,29}` : undefined}
                   placeholder={placeholder}
                   disabled={isCreating}
-                  className="w-full rounded-lg border border-[#D3BF9C] px-3 py-2 font-normal"
+                  className={`w-full rounded-lg border border-[#D3BF9C] px-3 py-2 font-normal ${field === 'mac_address' || field === 'ip_address' ? 'font-mono' : ''}`}
                 />
               </label>
             ))}
@@ -288,8 +300,22 @@ const RobotProfileWorkspace = ({
   const [simulatedBattery, setSimulatedBattery] = useState(null);
   const [wifiNetwork, setWifiNetwork] = useState(null);
   const [wifiRefreshVersion, setWifiRefreshVersion] = useState(0);
+  const [liveActivityLogs, setLiveActivityLogs] = useState([]);
   const wifiTarget = savedFields.ip_address.trim();
   const hasPiTarget = Boolean(wifiTarget);
+
+  const pushActivityLog = useCallback((entry) => {
+    setLiveActivityLogs((prev) => [
+      {
+        id: `fe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        robot_id: robotId,
+        actor_id: 'admin',
+        ...entry,
+      },
+      ...prev,
+    ].slice(0, 30));
+  }, [robotId]);
 
   useEffect(() => {
     try {
@@ -356,19 +382,36 @@ const RobotProfileWorkspace = ({
         syncToProfile: true,
       });
       setConnProbe({ ...res, target: wifiTarget });
-      setProfile((prev) => (prev ? {
-        ...prev,
-        is_online: Boolean(res.online),
-        mac_address: res.saved_mac_address ?? prev.mac_address,
-        serial_number: res.saved_serial_number ?? prev.serial_number,
-      } : prev));
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next = {
+          ...prev,
+          is_online: Boolean(res.online),
+          status: res.status || prev.status,
+          mac_address: res.saved_mac_address ?? prev.mac_address,
+          serial_number: res.saved_serial_number ?? prev.serial_number,
+        };
+        onProfileSaved(next);
+        return next;
+      });
+      pushActivityLog({
+        level: res.online && res.mac_matched !== false ? 'INFO' : 'WARNING',
+        event_type: 'PI5_VERIFY_CONNECTION',
+        message: res.message || `[${robotId}] Pi 5 ${res.online ? 'ONLINE' : 'OFFLINE'}`,
+        metadata: {
+          latency_ms: res.latency_ms,
+          detected_mac: res.detected_mac,
+          pi_hostname: res.hostname,
+        },
+      });
       if (res.mac_matched === false) showToast(res.message, true);
+      else showToast(res.message || (res.online ? (isEN ? 'Pi 5 is Online.' : 'Pi 5 đang trực tuyến.') : (isEN ? 'Pi 5 is Offline.' : 'Pi 5 đang ngoại tuyến.')), !res.online);
     } catch (err) {
       showToast(err.message || (isEN ? 'Connection verification failed.' : 'Không thể kiểm tra kết nối Pi 5.'), true);
     } finally {
       setIsVerifyingConn(false);
     }
-  }, [robotId, wifiTarget, isEN]);
+  }, [robotId, wifiTarget, isEN, onProfileSaved, pushActivityLog]);
 
   const loadMaintenance = useCallback(async () => {
     const res = await fetchRobotMaintenance({
@@ -406,12 +449,18 @@ const RobotProfileWorkspace = ({
         if (!active) return;
         setHasActiveSsh(Boolean(sshStat?.active));
         setConnProbe((previous) => previous?.target === wifiTarget ? previous : { ...res, target: wifiTarget });
-        setProfile((prev) => (prev ? {
-          ...prev,
-          is_online: Boolean(res.online),
-          mac_address: res.saved_mac_address ?? prev.mac_address,
-          serial_number: res.saved_serial_number ?? prev.serial_number,
-        } : prev));
+        setProfile((prev) => {
+          if (!prev) return prev;
+          const next = {
+            ...prev,
+            is_online: Boolean(res.online),
+            status: res.status || prev.status,
+            mac_address: res.saved_mac_address ?? prev.mac_address,
+            serial_number: res.saved_serial_number ?? prev.serial_number,
+          };
+          onProfileSaved(next);
+          return next;
+        });
       } catch {
         // Ignore background probe errors on initial load
       }
@@ -549,6 +598,13 @@ const RobotProfileWorkspace = ({
       setProfile(updated);
       setProfileDraft({});
       onProfileSaved(updated);
+      pushActivityLog({
+        level: 'INFO',
+        event_type: 'ROBOT_PROFILE_UPDATED',
+        message: isEN
+          ? `[${robotId}] Updated profile fields: ${Object.keys(profileChanges).join(', ')}`
+          : `[${robotId}] Đã cập nhật hồ sơ robot: ${Object.entries(profileChanges).map(([k, v]) => `${k}=${v}`).join(', ')}`,
+      });
       showToast(isEN ? `${robotId} profile & status saved.` : `Đã cập nhật hồ sơ & trạng thái ${robotId}.`);
     } catch (err) {
       showToast(err.message || 'Lỗi lưu hồ sơ robot', true);
@@ -882,6 +938,41 @@ const RobotProfileWorkspace = ({
                   )}
                 </div>
 
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="robot-profile-mac" className="block text-[10px] font-bold uppercase" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Hardware MAC' : 'Địa chỉ MAC Pi 5'}
+                    </label>
+                    {macVerified && (
+                      <span className="text-[10px] font-bold text-emerald-700">
+                        {isEN ? 'Verified' : 'Đã xác thực'}
+                      </span>
+                    )}
+                    {macMismatch && (
+                      <span className="text-[10px] font-bold text-rose-700">
+                        {isEN ? 'MAC Mismatch' : 'Sai MAC'}
+                      </span>
+                    )}
+                  </div>
+                  <input id="robot-profile-mac"
+                    type="text"
+                    value={profileForm.mac_address}
+                    onChange={(e) => editProfile('mac_address', e.target.value.toUpperCase())}
+                    placeholder="AA:BB:CC:DD:EE:FF"
+                    className="w-full px-3 py-2 rounded-lg border font-mono"
+                    style={{ borderColor: macMismatch ? '#E11D48' : '#D3BF9C' }}
+                  />
+                  {activeProbe?.detected_mac && activeProbe.detected_mac !== profileForm.mac_address && (
+                    <button
+                      type="button"
+                      onClick={() => editProfile('mac_address', activeProbe.detected_mac)}
+                      className="mt-1 text-[10px] font-semibold text-[#86693F] hover:underline cursor-pointer"
+                    >
+                      {isEN ? `Use detected MAC: ${activeProbe.detected_mac}` : `Dùng MAC đọc từ Pi 5: ${activeProbe.detected_mac}`}
+                    </button>
+                  )}
+                </div>
+
 
                 <div>
                   <label htmlFor="robot-profile-status" className="block text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
@@ -970,40 +1061,6 @@ const RobotProfileWorkspace = ({
                       style={{ borderColor: '#D3BF9C' }}
                     />
                   </div>
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label htmlFor="robot-profile-mac" className="block text-[10px] font-bold uppercase" style={{ color: '#4E4A42' }}>
-                        {isEN ? 'Hardware MAC' : 'MAC phần cứng'}
-                      </label>
-                      {macVerified && (
-                        <span className="text-[10px] font-bold text-emerald-700">
-                          {isEN ? 'Verified' : 'Đã xác thực'}
-                        </span>
-                      )}
-                      {macMismatch && (
-                        <span className="text-[10px] font-bold text-rose-700">
-                          {isEN ? 'MAC Mismatch' : 'Sai MAC'}
-                        </span>
-                      )}
-                    </div>
-                    <input id="robot-profile-mac"
-                      type="text"
-                      value={profileForm.mac_address}
-                      onChange={(e) => editProfile('mac_address', e.target.value.toUpperCase())}
-                      placeholder="AA:BB:CC:DD:EE:FF"
-                      className="w-full px-3 py-2 rounded-lg border font-mono"
-                      style={{ borderColor: macMismatch ? '#E11D48' : '#D3BF9C' }}
-                    />
-                    {activeProbe?.detected_mac && activeProbe.detected_mac !== profileForm.mac_address && (
-                      <button
-                        type="button"
-                        onClick={() => editProfile('mac_address', activeProbe.detected_mac)}
-                        className="mt-1 text-[10px] font-semibold text-[#86693F] hover:underline cursor-pointer"
-                      >
-                        {isEN ? `Use detected MAC: ${activeProbe.detected_mac}` : `Dùng MAC đọc từ Pi 5: ${activeProbe.detected_mac}`}
-                      </button>
-                    )}
-                  </div>
                 </div>
               </details>
 
@@ -1042,6 +1099,30 @@ const RobotProfileWorkspace = ({
               </button>
             </div>
           </form>
+        )}
+
+        {activeView === 'profile' && (
+          <Pi5ConfigAndLogPanel
+            robotId={robotId}
+            host={wifiTarget}
+            macAddress={savedFields.mac_address}
+            isEN={isEN}
+            systemTimezone={systemTimezone}
+            externalLogs={liveActivityLogs}
+            onToast={showToast}
+            onPiStatusSync={(online) => {
+              setProfile((prev) => {
+                if (!prev) return prev;
+                const next = {
+                  ...prev,
+                  is_online: online,
+                  status: online ? (prev.status === 'OFFLINE' ? 'IDLE' : prev.status) : 'OFFLINE',
+                };
+                onProfileSaved(next);
+                return next;
+              });
+            }}
+          />
         )}
 
         {/* ============================================================

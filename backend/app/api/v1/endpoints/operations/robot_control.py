@@ -9,9 +9,11 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.endpoints.auth import get_current_user, require_admin
 from app.interceptors import RouteInterceptor, audit_action
+from app.models.logging import ActorTypeEnum, LogCategoryEnum, LogLevelEnum
 from app.models.robot import Robot
 from app.repositories import RobotRepository, get_robot_repository
 from app.repositories.robot_repository import DEFAULT_ROBOT_ID
+from app.services.logger_service import audit, log_event
 from app.schemas.robot import (
     RobotJobCreate,
     RobotJobDetailResponse,
@@ -128,7 +130,6 @@ async def get_robot_fleet(repo: RobotRepository = Depends(get_robot_repository))
     tags=TAG_OPS,
     summary="Tạo hồ sơ robot",
 )
-@audit_action(action="CREATE", resource_type="ROBOT_PROFILE", default_actor_id="admin")
 async def create_robot_profile(
     payload: RobotProfileCreate,
     repo: RobotRepository = Depends(get_robot_repository),
@@ -139,9 +140,23 @@ async def create_robot_profile(
     if code in {DEFAULT_ROBOT_ID, "HC_PI5_01"} or await repo.get_by_id_or_code(code):
         raise duplicate
 
+    try:
+        normalized_mac = normalize_mac(payload.mac_address) if payload.mac_address else None
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    if normalized_mac:
+        existing_mac = await repo.get_by_mac(normalized_mac)
+        if existing_mac:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Địa chỉ MAC '{normalized_mac}' đã được khai báo cho robot '{existing_mac.code}'.",
+            )
+
     robot = Robot(
         id=code, code=code, name=payload.name, model_type=payload.model_type,
-        ip_address=payload.ip_address or None, status="OFFLINE", is_online=False,
+        ip_address=payload.ip_address or None, mac_address=normalized_mac,
+        status="OFFLINE", is_online=False,
         battery_level=0, current_location="", serial_number=null(), firmware_version=null(),
     )
     try:
@@ -149,6 +164,40 @@ async def create_robot_profile(
     except IntegrityError as exc:
         await repo.db.rollback()
         raise duplicate from exc
+
+    actor_id = getattr(current_user, "username", None) or getattr(current_user, "id", "admin")
+    actor_name = getattr(current_user, "full_name", None) or str(actor_id)
+    after_state = {
+        "code": robot.code,
+        "name": robot.name,
+        "model_type": robot.model_type,
+        "ip_address": robot.ip_address,
+        "mac_address": robot.mac_address,
+    }
+    audit(
+        action="CREATE",
+        resource_type="ROBOT_PROFILE",
+        resource_id=robot.id,
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=str(actor_id),
+        actor_name=str(actor_name),
+        after_state=after_state,
+    )
+    log_event(
+        level=LogLevelEnum.INFO,
+        category=LogCategoryEnum.ROBOT,
+        event_type="ROBOT_PROFILE_CREATED",
+        module="operations.robot_control",
+        message=(
+            f"Khai báo robot mới {robot.code} ({robot.name})"
+            f" · IP: {robot.ip_address or 'chưa đặt'}"
+            f" · MAC: {robot.mac_address or 'chưa đặt'}"
+        ),
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=str(actor_id),
+        robot_id=robot.id,
+        metadata=after_state,
+    )
     return _build_profile_payload(robot, {})
 
 
@@ -176,13 +225,12 @@ async def get_robot_profile(
     response_model=RobotProfileResponse,
     tags=TAG_OPS,
     summary="Cập nhật hồ sơ và trạng thái vận hành của robot",
-    dependencies=[Depends(require_admin)],
 )
-@audit_action(action="UPDATE", resource_type="ROBOT_PROFILE", default_actor_id="admin")
 async def update_robot_profile(
     payload: RobotProfileUpdate,
     robot_id: str = Query(DEFAULT_ROBOT_ID, description="Mã hoặc ID robot (mặc định RC-001)"),
     repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
 ):
     robot = await _get_or_ensure_robot(repo, robot_id, ensure_aliases=(DEFAULT_ROBOT_ID, "hc_pi5_01"))
     if not robot:
@@ -193,16 +241,32 @@ async def update_robot_profile(
     prev_online = bool(robot.is_online)
 
     updates = payload.model_dump(exclude_unset=True)
+    before_state: Dict[str, Any] = {}
+    after_state: Dict[str, Any] = {}
     for field, val in updates.items():
+        old_val = getattr(robot, field, None)
         if field == "status" and isinstance(val, str):
-            setattr(robot, field, val.strip().upper())
+            new_val = val.strip().upper()
+            setattr(robot, field, new_val)
         elif field == "mac_address":
             try:
-                setattr(robot, field, normalize_mac(val))
+                new_val = normalize_mac(val)
             except ValueError as exc:
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            if new_val:
+                existing_mac = await repo.get_by_mac(new_val)
+                if existing_mac and existing_mac.id != robot.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Địa chỉ MAC '{new_val}' đã được khai báo cho robot '{existing_mac.code}'.",
+                    )
+            setattr(robot, field, new_val)
         else:
-            setattr(robot, field, val)
+            new_val = val
+            setattr(robot, field, new_val)
+        if old_val != new_val:
+            before_state[field] = old_val
+            after_state[field] = new_val
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     robot.last_heartbeat = now
@@ -243,6 +307,32 @@ async def update_robot_profile(
 
     await repo.commit()
     await repo.refresh(robot)
+
+    if after_state:
+        actor_id = getattr(current_user, "username", None) or getattr(current_user, "id", "admin")
+        actor_name = getattr(current_user, "full_name", None) or str(actor_id)
+        changed_summary = ", ".join(f"{k}: {before_state.get(k)} → {v}" for k, v in after_state.items())
+        audit(
+            action="UPDATE",
+            resource_type="ROBOT_PROFILE",
+            resource_id=robot.id,
+            actor_type=ActorTypeEnum.ADMIN,
+            actor_id=str(actor_id),
+            actor_name=str(actor_name),
+            before_state=before_state,
+            after_state=after_state,
+        )
+        log_event(
+            level=LogLevelEnum.INFO,
+            category=LogCategoryEnum.ROBOT,
+            event_type="ROBOT_PROFILE_UPDATED",
+            module="operations.robot_control",
+            message=f"Cập nhật hồ sơ robot {robot.code}: {changed_summary}",
+            actor_type=ActorTypeEnum.ADMIN,
+            actor_id=str(actor_id),
+            robot_id=robot.id,
+            metadata={"before": before_state, "after": after_state},
+        )
 
     counts = await repo.get_summary_counts(robot.id)
     return _build_profile_payload(robot, counts)

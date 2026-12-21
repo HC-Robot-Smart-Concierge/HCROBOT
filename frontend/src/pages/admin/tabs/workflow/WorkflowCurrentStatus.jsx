@@ -119,8 +119,7 @@ export function WorkflowDeviceCards({ current, workflow, deviceKeys, onViewWorkf
           const title = node ? displayStepTitle(node, language) : device?.step_title || device?.step_id;
           return <div key={key} className="min-w-0 rounded-lg border border-[#E0D0B4] bg-stone-50 p-3 text-xs">
             <dt className="font-semibold text-stone-600">
-              {workflowDeviceLabel(key, language)}
-              {key === 'robot' && device?.robot_id ? ` · ${device.robot_id}` : ''}
+              {workflowDeviceLabel(key, language, device?.robot_id)}
             </dt>
             {device?.workflow_id ? <dd className="mt-1 space-y-1">
               <p className="break-words font-bold text-stone-900">{device.workflow_name || device.workflow_id}</p>
@@ -171,7 +170,7 @@ export function WorkflowCurrentStatus({ current, compact = false, workflowId, on
         const device = data[key];
         return <div className="flex flex-wrap items-center gap-2" key={key}>
           <span>
-            {workflowDeviceLabel(key, language)} · <strong>{device.workflow_name || device.workflow_id}</strong> · {statusLabels[device.status]}
+            {workflowDeviceLabel(key, language, device?.robot_id)} · <strong>{device.workflow_name || device.workflow_id}</strong> · {statusLabels[device.status]}
             {device.looping_route_active ? (vi ? ' · Tuyến lặp vô hạn' : ' · Continuous route') : device.step_title && ` · ${device.step_title}`}
           </span>
           <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} vi={vi} />

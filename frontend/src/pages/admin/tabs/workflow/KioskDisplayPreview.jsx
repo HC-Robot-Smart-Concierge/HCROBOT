@@ -45,6 +45,7 @@ export const KioskDisplayPreview = ({
   onSkipFeedback = null,
   language = 'Tiếng Việt',
   onSelectLanguage = null,
+  robotId = null,
 }) => {
   const [previewRating, setPreviewRating] = useState(5);
   const [hasPreviewRated, setHasPreviewRated] = useState(false);
@@ -221,7 +222,7 @@ export const KioskDisplayPreview = ({
         ) : params.show_media_on_move || params.media_type || params.media_url || params.screen_mode === 'PROMO_VIDEO' || params.screen_mode === 'PROMO_IMAGE' ? (
           <KioskMediaPromo activeStep={activeStep} isMoving={true} />
         ) : (
-          <Kiosk2DMapPreview activeStep={activeStep} preview={preview} />
+          <Kiosk2DMapPreview activeStep={activeStep} preview={preview} robotId={robotId} />
         )
       )}
 

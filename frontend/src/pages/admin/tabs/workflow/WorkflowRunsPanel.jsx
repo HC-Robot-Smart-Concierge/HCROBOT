@@ -301,7 +301,7 @@ export function WorkflowRunsPanel({ workflowId, runId, defaultTab = 'workflow' }
             return (
               <li key={source} className="rounded-lg border border-[#E0D0B4] p-3 text-xs space-y-1">
                 <div className="flex items-center justify-between gap-3">
-                  <strong>{workflowDeviceLabel(source, language)} · {report.workflow_name || report.workflow_id}</strong>
+                  <strong>{workflowDeviceLabel(source, language, report.robot_id)} · {report.workflow_name || report.workflow_id}</strong>
                   <span className="text-emerald-700 font-semibold">{rc(labels[report.status] || report.status)}</span>
                 </div>
                 <p className="text-stone-600">

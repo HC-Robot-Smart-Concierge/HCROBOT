@@ -3,11 +3,18 @@
 // Connects React Frontend with FastAPI Backend (http://localhost:8000)
 // =====================================================================
 
-import {
-  INITIAL_RECEPTION_DATA,
-  INITIAL_ROOM_SERVICE_DATA,
-  INITIAL_HOUSEKEEPING_DATA,
-} from '../data/mockHotelData';
+const EMPTY_ROOM_SERVICE_DATA = {
+  orders: [],
+  delivery_fleet: [],
+  deliveryFleet: [],
+};
+
+const EMPTY_HOUSEKEEPING_DATA = {
+  kpis: { pendingRequests: 0, inProgress: 0, completedToday: 0, staffOnDuty: 0 },
+  requests: [],
+  floorStatus: { activeFloor: '', roomsCleaned: 0, totalRooms: 0 },
+  availableStaff: [],
+};
 
 const BASE_URL = '/api/v1/operations';
 const AUTH_URL = '/api/v1/auth';
@@ -70,7 +77,7 @@ export const updateReceptionRequest = async (requestId, updateData) => {
       method: 'PATCH',
       body: JSON.stringify(updateData),
     },
-    { ...INITIAL_RECEPTION_DATA, ...updateData }
+    { id: requestId, ...updateData }
   );
 };
 
@@ -99,7 +106,7 @@ export const fetchReceptionRequestById = async (requestId) => {
 export const fetchRoomServiceDashboard = async (params = {}) => {
   const query = new URLSearchParams(params).toString();
   const url = query ? `${BASE_URL}/dashboard/room-service?${query}` : `${BASE_URL}/dashboard/room-service`;
-  return await fetchWithFallback(url, {}, INITIAL_ROOM_SERVICE_DATA);
+  return await fetchWithFallback(url, {}, EMPTY_ROOM_SERVICE_DATA);
 };
 
 export const createRoomServiceOrder = async (orderData) => {
@@ -236,7 +243,7 @@ export const toggleRoomServiceCatalogItem = async (itemId) => {
 // 2. Housekeeping
 // ---------------------------------------------------------
 export const fetchHousekeepingDashboard = async () => {
-  return await fetchWithFallback(`${BASE_URL}/dashboard/housekeeping`, {}, INITIAL_HOUSEKEEPING_DATA);
+  return await fetchWithFallback(`${BASE_URL}/dashboard/housekeeping`, {}, EMPTY_HOUSEKEEPING_DATA);
 };
 
 export const createHousekeepingRequest = async (requestData) => {
@@ -535,7 +542,7 @@ export const updateStaffProfile = async (profileData) => {
 // 8. Common Fleet & Staff
 // ---------------------------------------------------------
 export const fetchRobotFleet = async () => {
-  return await fetchWithFallback(`${BASE_URL}/fleet`, {}, INITIAL_ROOM_SERVICE_DATA.deliveryFleet);
+  return await fetchWithFallback(`${BASE_URL}/fleet`, {}, []);
 };
 
 export const fetchStaffRoster = async () => {

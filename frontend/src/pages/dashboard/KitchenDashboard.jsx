@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { RejectReasonModal } from '../../components/dashboard/RejectReasonModal';
 import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
-import { INITIAL_ROOM_SERVICE_DATA } from '../../data/mockHotelData';
 import {
   fetchRoomServiceDashboard,
   updateRoomServiceOrderStatus,
@@ -20,29 +19,23 @@ import { useLanguage } from '../../context/LanguageContext';
 import { staffStatusLabel, useStaffText } from '../../context/StaffLanguage';
 import { formatTimeAgo } from '../../utils/timeAgo';
 
-const initialOrdersByNumber = new Map(
-  INITIAL_ROOM_SERVICE_DATA.orders.map((order) => [order.id, order])
-);
-
 const normalizeOrder = (order) => {
   const orderNumber = order.order_number || order.id;
-  const initialOrder = initialOrdersByNumber.get(orderNumber) || {};
 
   return {
-    ...initialOrder,
     ...order,
     id: orderNumber,
     rawId: order.id,
-    room: order.room_number || order.room || initialOrder.room,
-    guestName: order.guest_name || order.guestName || initialOrder.guestName || 'Khách lưu trú',
-    guestPhone: order.guest_phone || order.guestPhone || initialOrder.guestPhone || '',
-    roomPhone: order.room_phone || order.roomPhone || initialOrder.roomPhone || '',
-    imageUrl: order.image_url || order.imageUrl || initialOrder.imageUrl,
+    room: order.room_number || order.room,
+    guestName: order.guest_name || order.guestName || 'Khách lưu trú',
+    guestPhone: order.guest_phone || order.guestPhone || '',
+    roomPhone: order.room_phone || order.roomPhone || '',
+    imageUrl: order.image_url || order.imageUrl,
     isServiceRequest:
-      order.is_service_request ?? order.isServiceRequest ?? initialOrder.isServiceRequest ?? false,
-    estCompletion: order.est_completion || order.estCompletion || initialOrder.estCompletion || '15 mins',
-    created_at: order.created_at || order.createdAt || initialOrder.created_at,
-    orderedAt: formatTimeAgo(order.created_at || order.createdAt, order.orderedAt || initialOrder.orderedAt || 'Vừa đặt', 'vi'),
+      order.is_service_request ?? order.isServiceRequest ?? false,
+    estCompletion: order.est_completion || order.estCompletion || '15 mins',
+    created_at: order.created_at || order.createdAt,
+    orderedAt: formatTimeAgo(order.created_at || order.createdAt, order.orderedAt || 'Vừa đặt', 'vi'),
   };
 };
 
@@ -61,9 +54,8 @@ export const KitchenDashboard = ({ onNotify = () => {}, onNavigate }) => {
   const st = useStaffText();
 
   const [data, setData] = useState({
-    ...INITIAL_ROOM_SERVICE_DATA,
     orders: [],
-    deliveryFleet: INITIAL_ROOM_SERVICE_DATA.deliveryFleet.map(normalizeFleet),
+    deliveryFleet: [],
   });
 
   const [rejectingOrder, setRejectingOrder] = useState(null);

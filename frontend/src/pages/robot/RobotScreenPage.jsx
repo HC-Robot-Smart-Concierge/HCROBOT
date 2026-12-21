@@ -178,6 +178,23 @@ const FloatingCinemaSubtitle = ({ fullText, isSpeaking, onClose, isEn = false })
 };
 
 export const RobotScreenPage = ({ onLogout = () => { } }) => {
+  const activeRobotId = useMemo(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('robot_id') || params.get('robot') || '').trim();
+      if (fromUrl) {
+        sessionStorage.setItem('hcrobot_selected_robot_id', fromUrl);
+        return fromUrl;
+      }
+      const fromSession = (sessionStorage.getItem('hcrobot_selected_robot_id') || '').trim();
+      if (fromSession) return fromSession;
+      const fromLocal = (localStorage.getItem('hcrobot_selected_robot_id') || '').trim();
+      if (fromLocal) return fromLocal;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'RC-001';
+  }, []);
   const { config: guestMapConfig } = useGuestMapConfig();
   const guestMap = useMemo(
     () => buildDynamicMapData(guestMapConfig, HOTEL_FLOORS, HOTEL_DESTINATIONS),
@@ -491,7 +508,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
     },
     onRobotRunStatus: (payload) => {
-      if (payload?.robot_id !== 'RC-001') return;
+      if (payload?.robot_id !== activeRobotId) return;
       parallelRun.handleRunStatus(payload);
       if (!payload.battery_branch) return;
 
@@ -745,6 +762,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         room_number: activeRoomNumber || 'Main Lobby Robot',
         guest_name: activeRoomNumber ? `Guest (Room ${activeRoomNumber})` : 'Khách tại Sảnh',
         description: `Kết nối Live Call trực tiếp từ Robot tại ${roomLoc}.`,
+        robot_id: activeRobotId,
         notify: false,
       });
       const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
@@ -3347,6 +3365,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 room_number: updatedRoom || 'Main Lobby Robot',
                 guest_name: updatedRoom ? `Guest (Room ${updatedRoom})` : 'Khách tại Sảnh',
                 description: query || `Kết nối Live Call từ giọng nói tại ${roomLoc}.`,
+                robot_id: activeRobotId,
                 notify: true,
               });
               const canonicalCode = req?.ticket_code || req?.id || `CCG-${Date.now()}`;
@@ -4998,6 +5017,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               room_number: activeRoomNumber || 'Main Lobby Robot',
               guest_name: 'Khách tại Sảnh',
               description: 'Khách bấm gọi hỗ trợ trực tiếp từ màn hình Robot Concierge',
+              robot_id: activeRobotId,
             });
             const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
             setVideoCallSessionId(canonicalCode);
@@ -5443,6 +5463,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                         room_number: activeRoomNumber || 'Main Lobby Robot',
                         guest_name: 'Khách tại Sảnh',
                         description: 'Khách bấm gọi hỗ trợ trực tiếp từ màn hình Robot Concierge',
+                        robot_id: activeRobotId,
                       });
                       const canonicalCode = req.ticket_code || req.id || `SUP-${Date.now()}`;
                       setVideoCallSessionId(canonicalCode);

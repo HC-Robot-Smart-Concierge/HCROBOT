@@ -29,6 +29,7 @@ import {
   updateAdminTask,
   fetchAdminTaskDetail,
   fetchStaffRoster,
+  listRobotProfiles,
 } from '../../../services/operationsApi';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -57,6 +58,7 @@ export const AdminOperationsTab = ({
 
   const [tasks, setTasks] = useState([]);
   const [staffList, setStaffList] = useState([]);
+  const [robotFleet, setRobotFleet] = useState([]);
 
   const [summary, setSummary] = useState({
     total_active: 0,
@@ -101,7 +103,7 @@ export const AdminOperationsTab = ({
     guest_name: 'Hotel Guest',
     description: '',
     assigned_staff_name: '',
-    assigned_robot_code: 'RC-001',
+    assigned_robot_code: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -111,7 +113,7 @@ export const AdminOperationsTab = ({
     const effectiveStatuses = overrides.status !== undefined ? overrides.status : statusFilters;
     const effectiveSearch = overrides.search !== undefined ? overrides.search : searchQuery;
     try {
-      const [tasksData, summaryData, rosterData] = await Promise.all([
+      const [tasksData, summaryData, rosterData, fleetData] = await Promise.all([
         fetchAdminTasks({
           department: effectiveDepts.length > 0 ? effectiveDepts : 'All',
           status: effectiveStatuses.length > 0 ? effectiveStatuses : 'All',
@@ -119,6 +121,7 @@ export const AdminOperationsTab = ({
         }),
         fetchAdminSummary(),
         fetchStaffRoster(),
+        listRobotProfiles().catch(() => []),
       ]);
 
       if (Array.isArray(tasksData)) {
@@ -129,6 +132,15 @@ export const AdminOperationsTab = ({
       }
       if (Array.isArray(rosterData)) {
         setStaffList(rosterData);
+      }
+      if (Array.isArray(fleetData)) {
+        setRobotFleet(fleetData);
+        const firstCode = fleetData[0]?.code || fleetData[0]?.unit_code || fleetData[0]?.id || '';
+        if (firstCode) {
+          setDispatchForm((prev) => (
+            prev.assigned_robot_code ? prev : { ...prev, assigned_robot_code: firstCode }
+          ));
+        }
       }
     } catch (err) {
       console.error('Error loading operations data:', err);
@@ -232,6 +244,7 @@ export const AdminOperationsTab = ({
       const res = await dispatchAdminTask(dispatchForm);
       if (res && res.id) {
         onNotify(t('opsNotifyDispatched').replace('{id}', res.id));
+        const defaultRobotCode = robotFleet[0]?.code || robotFleet[0]?.unit_code || robotFleet[0]?.id || '';
         setDispatchForm({
           department: 'Room Service',
           title: '',
@@ -239,7 +252,7 @@ export const AdminOperationsTab = ({
           guest_name: 'Hotel Guest',
           description: '',
           assigned_staff_name: '',
-          assigned_robot_code: 'RC-001',
+          assigned_robot_code: defaultRobotCode,
         });
         setIsCreateModalOpen(false);
         loadData();
@@ -668,8 +681,15 @@ export const AdminOperationsTab = ({
                   }
                   className="w-full px-3 py-2 bg-stone-50 border border-[#E0D0B4] rounded-xl text-xs text-stone-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                 >
-                  <option value="RC-001">{t('opsDispatchRobotOpt1')}</option>
-                  <option value="Bot Unit Alpha">{t('opsDispatchRobotOpt2')}</option>
+                  {robotFleet.map((robot) => {
+                    const code = robot.code || robot.unit_code || robot.id;
+                    const displayName = robot.name || robot.display_name || robot.model || code;
+                    return (
+                      <option key={code} value={code}>
+                        {displayName !== code ? `${displayName} (${code})` : code}
+                      </option>
+                    );
+                  })}
                   <option value="">{t('opsDispatchRobotOptNone')}</option>
                 </select>
               </div>

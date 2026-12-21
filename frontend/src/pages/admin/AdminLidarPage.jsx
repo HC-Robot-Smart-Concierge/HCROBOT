@@ -6,6 +6,7 @@ import { useAppDialog } from '../../context/AppDialogContext';
 import { useSystemSettings } from '../../context/SystemSettingsContext';
 import { formatSystemIsoDateTime } from '../../utils/systemTimezone';
 import { AdminCameraTab } from './tabs/AdminCameraTab';
+import { useFleetRobotSelector } from '../../hooks/useFleetRobotSelector';
 import './robot-control.css';
 import { FoxgloveWebViewer } from '../../components/admin/FoxgloveWebViewer';
 import {
@@ -104,6 +105,17 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   const askDialog = useAppDialog();
   const rc = useRobotControlText();
   const { timezone: systemTimezone } = useSystemSettings();
+  const fleetState = useFleetRobotSelector(robotId);
+  const {
+    fleetRobots,
+    selectedRobotId,
+    robotIp: activePiIp,
+    selectRobot: handleSelectFleetRobot,
+  } = fleetState;
+  const activePiApi =
+    typeof window !== 'undefined' && window.location.protocol === 'https:'
+      ? '/api/v1/operations/robot/pi5'
+      : `http://${activePiIp}:8000/api/v1`;
   const [activeView, setActiveView] = useState(initialView);
   const [emergencyStopVersion, setEmergencyStopVersion] = useState(0);
   const [hardwareInfo, setHardwareInfo] = useState(null);
@@ -635,8 +647,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       // Yêu cầu Pi mở lại motor/luồng đọc RPLiDAR nếu chưa live. ROS bridge sau đó
       // vẫn tự kiểm tra dữ liệu thực; phản hồi SUCCESS ở đây không được xem là đủ.
       await ensurePiLidarReady({
-        piApiBase: PI5_API,
-        piIp: PI5_IP,
+        piApiBase: activePiApi,
+        piIp: activePiIp,
         fallbackMessage: rc("Pi opened the port but RPLiDAR is not producing scan data."),
       });
       pauseRosbridgeReconnect(rosClientRef.current);
@@ -1201,7 +1213,8 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
         headers: { 'Content-Type': 'application/json'},
         body: JSON.stringify({
           command: 'stop',
-          target_ip: PI5_IP,
+          target_ip: activePiIp,
+          robot_id: selectedRobotId,
           port: 9999,
         }),
       });
@@ -1225,11 +1238,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
     let failed = false;
     try {
       // Tat bo tu quet cu tren Pi neu dang chay (bo qua loi neu Pi khong co).
-      await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST', signal: AbortSignal.timeout(4000) })
+      await fetch(`${activePiApi}/map/explore/stop`, { method: 'POST', signal: AbortSignal.timeout(4000) })
         .catch(() => null);
       await ensurePiLidarReady({
-        piApiBase: PI5_API,
-        piIp: PI5_IP,
+        piApiBase: activePiApi,
+        piIp: activePiIp,
         fallbackMessage: 'Pi đã mở cổng nhưng RPLiDAR không phát dữ liệu scan.',
       });
       setGridData(new Array(200 * 200).fill(-1));
@@ -1309,7 +1322,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
     try {
       const res = await fetch(`${PI5_API.replace('map', 'workflow')}/list`.replace('/map/list', '').replace(/\/map$/, '') + '/../workflow/list');
       // Simplified direct URL:
-      const res2 = await fetch(`http://${PI5_IP}:8000/api/v1/workflow/list`);
+      const res2 = await fetch(`http://${activePiIp}:8000/api/v1/workflow/list`);
       if (res2.ok) {
         const data = await res2.json();
         setWorkflowList(data.workflows || []);
@@ -1326,7 +1339,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
 
   const handleSaveWorkflow = async () => {
     try {
-      const res = await fetch(`http://${PI5_IP}:8000/api/v1/workflow/create`, {
+      const res = await fetch(`http://${activePiIp}:8000/api/v1/workflow/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json'},
         body: JSON.stringify(newWorkflow),
@@ -1343,7 +1356,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
 
   const handleExecuteWorkflow = async (wid) => {
     try {
-      const res = await fetch(`http://${PI5_IP}:8000/api/v1/workflow/execute/${wid}`, { method: 'POST'});
+      const res = await fetch(`http://${activePiIp}:8000/api/v1/workflow/execute/${wid}`, { method: 'POST'});
       const data = await res.json();
       setIsWorkflowRunning(true);
       setNavNotification(data.message);
@@ -1356,7 +1369,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
 
   const handleStopWorkflow = async () => {
     try {
-      await fetch(`http://${PI5_IP}:8000/api/v1/workflow/stop`, { method: 'POST'});
+      await fetch(`http://${activePiIp}:8000/api/v1/workflow/stop`, { method: 'POST'});
       setIsWorkflowRunning(false);
       setNavNotification(rc("Workflow stopped."));
     } catch (err) {
@@ -1368,7 +1381,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   const handleDeleteWorkflow = async (wid) => {
     if (!(await askDialog(rc("Delete workflow \"{0}\"?", [wid]), { tone: 'delete' }))) return;
     try {
-      await fetch(`http://${PI5_IP}:8000/api/v1/workflow/${wid}`, { method: 'DELETE'});
+      await fetch(`http://${activePiIp}:8000/api/v1/workflow/${wid}`, { method: 'DELETE'});
       await loadWorkflows();
     } catch (err) {
       console.warn('Lỗi xóa workflow:', err);
@@ -1430,10 +1443,27 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   return (
     <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#FAF6EB', color: '#252823' }}>
       <header className="robot-page-heading">
-        <div className="min-w-0">
+        <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
-            {rc('Robot Control')}{robotId && ` · ${robotId}`}
+            {rc('Robot Control')}
           </h2>
+          <select
+            aria-label={rc('Select robot')}
+            value={selectedRobotId}
+            onChange={(e) => handleSelectFleetRobot(e.target.value)}
+            className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1 text-xs font-mono font-semibold text-[#252823] focus:outline-none focus:border-[#9E8055]"
+            title={`Pi 5 IP: ${activePiIp}`}
+          >
+            {fleetRobots.length === 0 ? (
+              <option value={selectedRobotId}>{selectedRobotId} · {activePiIp}</option>
+            ) : (
+              fleetRobots.map((robot) => (
+                <option key={robot.id} value={robot.id}>
+                  {robot.is_online ? '●' : '○'} {robot.id}{robot.ip_address ? ` · ${robot.ip_address}` : ''}
+                </option>
+              ))
+            )}
+          </select>
         </div>
         <button
           type="button"
@@ -1745,6 +1775,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       <AdminCameraTab
         currentUser={currentUser}
         active={activeView === 'camera'}
+        fleetState={fleetState}
         telemetry={odomAvailable ? { ...telemetry, source: odomLabel } : null}
         safetyInfo={safetyInfo}
         piPower={piPower}

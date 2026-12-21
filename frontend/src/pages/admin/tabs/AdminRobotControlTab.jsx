@@ -7,6 +7,6 @@ export const AdminRobotControlTab = ({ currentUser, subTabProp = 'lidar' }) => (
   <Suspense fallback={null}>
     {subTabProp === 'phone_camera'
       ? <AdminPhoneCameraTab currentUser={currentUser} />
-      : <AdminLidarPage currentUser={currentUser} initialView={subTabProp === 'camera' ? 'camera' : 'slam'} robotId="RC-001" />}
+      : <AdminLidarPage currentUser={currentUser} initialView={subTabProp === 'camera' ? 'camera' : 'slam'} />}
   </Suspense>
 );

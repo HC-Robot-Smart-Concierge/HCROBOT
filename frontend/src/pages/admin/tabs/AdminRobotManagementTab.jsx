@@ -27,6 +27,7 @@ import {
 } from '../../../services/operationsApi';
 import { Pi5SshTerminalModal } from '../../../components/admin/Pi5SshTerminalModal';
 import { Pi5ConfigAndLogPanel } from '../../../components/admin/Pi5ConfigAndLogPanel';
+import { SELECTED_ROBOT_STORAGE_KEY } from '../../../hooks/useFleetRobotSelector';
 import { getAuthHeaders } from '../../../services/authApi';
 import { fetchBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -104,8 +105,22 @@ export const AdminRobotManagementTab = (props) => {
   const { language } = useLanguage();
   const isEN = language === 'EN';
   const [robots, setRobots] = useState([]);
-  const [robotId, setRobotId] = useState(DEFAULT_ROBOT_ID);
+  const [robotId, setRobotId] = useState(() => {
+    try {
+      return sessionStorage.getItem(SELECTED_ROBOT_STORAGE_KEY) || DEFAULT_ROBOT_ID;
+    } catch {
+      return DEFAULT_ROBOT_ID;
+    }
+  });
   const [fleetError, setFleetError] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (robotId) sessionStorage.setItem(SELECTED_ROBOT_STORAGE_KEY, robotId);
+    } catch {
+      // ignore storage errors
+    }
+  }, [robotId]);
   const [draft, setDraft] = useState(null);
   const [createError, setCreateError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
@@ -847,14 +862,6 @@ const RobotProfileWorkspace = ({
                   SSH Pi 5
                   {hasActiveSsh && <span className="text-[10px] text-emerald-700">{isEN ? 'Active' : 'Đang mở'}</span>}
                 </button>
-                {isDefaultRobot && (
-                  <a
-                    href="?tab=Robot+Control"
-                    className="rounded-lg bg-[#252823] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3A3D36]"
-                  >
-                    {isEN ? 'Live control' : 'Điều khiển trực tiếp'}
-                  </a>
-                )}
               </div>
             </div>
 

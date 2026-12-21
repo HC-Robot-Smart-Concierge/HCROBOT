@@ -98,7 +98,7 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
 
   const loadNotifications = async () => {
     try {
-      const data = await fetchNotifications('All', 100, viewerId);
+      const data = await fetchNotifications('All', 50, viewerId);
       if (Array.isArray(data)) {
         setNotifications(data);
       }
@@ -132,10 +132,12 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
       };
     } catch { }
 
-    // Fallback polling every 15s
+    // Fallback polling every 60s (skip when tab is hidden or live WebSocket is already connected)
     const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (ws && ws.readyState === WebSocket.OPEN) return;
       loadNotifications();
-    }, 15000);
+    }, 60000);
 
     return () => {
       if (ws) ws.close();

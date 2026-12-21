@@ -12,7 +12,7 @@ from app.models.support_request import SupportRequest
 from app.repositories.robot_repository import RobotRepository
 
 logger = logging.getLogger(__name__)
-POLL_SECONDS = 10
+POLL_SECONDS = 60
 BATCH_SIZE = 20
 SOURCE = "Robot maintenance schedule"
 OPEN_SCHEDULE_STATUSES = ("Scheduled", "Overdue", "In Progress")

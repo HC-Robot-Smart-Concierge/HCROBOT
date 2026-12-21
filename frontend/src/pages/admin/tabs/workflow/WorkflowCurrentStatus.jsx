@@ -23,20 +23,42 @@ export function useCurrentWorkflows({ enabled = true, includeRoute = false, robo
     if (!enabled) return undefined;
     const controller = new AbortController();
     let timer;
+    const scheduleNext = (delayMs) => {
+      clearTimeout(timer);
+      if (!controller.signal.aborted) {
+        timer = setTimeout(refresh, delayMs);
+      }
+    };
     const refresh = async () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+      let nextDelay = 15000;
       try {
         const data = await fetchCurrentWorkflows(controller.signal, { includeRoute, robotId });
-        if (!controller.signal.aborted) setCurrent({ data, error: '' });
+        if (!controller.signal.aborted) {
+          setCurrent({ data, error: '' });
+          const isActive = Boolean(data?.robot?.workflow_id || data?.kiosk?.workflow_id || data?.active_workflow_ids?.length);
+          nextDelay = isActive ? 3000 : 15000;
+        }
       } catch (error) {
         if (!controller.signal.aborted) setCurrent((previous) => ({ ...previous, error: error.message }));
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 3000);
+        scheduleNext(nextDelay);
       }
     };
+    const handleVisibility = () => {
+      if (!document.hidden && !controller.signal.aborted) {
+        clearTimeout(timer);
+        refresh();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
     refresh();
     return () => {
       controller.abort();
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [enabled, includeRoute, robotId, refreshCount]);
 

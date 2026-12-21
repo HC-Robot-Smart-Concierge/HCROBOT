@@ -94,6 +94,7 @@ export function WorkflowRunHistory() {
     const controller = new AbortController();
     let timer;
     const load = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const data = await fetchWorkflowRunHistory(before, controller.signal);
         if (!controller.signal.aborted) {
@@ -103,13 +104,21 @@ export function WorkflowRunHistory() {
       } catch {
         if (!controller.signal.aborted) setError(true);
       } finally {
-        if (!before && !controller.signal.aborted) timer = setTimeout(load, 5000);
+        if (!before && !controller.signal.aborted) timer = setTimeout(load, 20000);
       }
     };
+    const handleVisibility = () => {
+      if (!before && !document.hidden && !controller.signal.aborted) {
+        clearTimeout(timer);
+        load();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
     load();
     return () => {
       controller.abort();
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [before, refreshCount]);
 
@@ -167,30 +176,52 @@ export function WorkflowRunsPanel({ workflowId, runId, defaultTab = 'workflow' }
     setRuns([]); setError(''); setScreenError(''); setBusy(null);
     let timer;
     const poll = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      let nextDelay = 20000;
       try {
         const [runsResult, currentResult] = await Promise.allSettled([
           fetchWorkflowRuns(controller.signal),
           fetchCurrentWorkflows(controller.signal),
         ]);
         if (controller.signal.aborted) return;
+        let hasActive = false;
         if (runsResult.status === 'fulfilled') {
-          setRuns(currentWorkflowRunLog(runsResult.value, workflowId, runId));
+          const filtered = currentWorkflowRunLog(runsResult.value, workflowId, runId);
+          setRuns(filtered);
           setError('');
+          if (filtered.some((r) => ['PENDING', 'RUNNING', 'CANCELLING'].includes(r.status))) {
+            hasActive = true;
+          }
         } else {
           setError('Could not load robot runs.');
         }
         if (currentResult.status === 'fulfilled') {
           setScreenState(currentResult.value);
           setScreenError('');
+          if (currentResult.value?.robot?.workflow_id || currentResult.value?.kiosk?.workflow_id) {
+            hasActive = true;
+          }
         } else {
           setScreenError(vi ? 'Không tải được trạng thái màn hình.' : 'Could not load screen status.');
         }
+        nextDelay = hasActive ? 3000 : 20000;
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 3000);
+        if (!controller.signal.aborted) timer = setTimeout(poll, nextDelay);
       }
     };
+    const handleVisibility = () => {
+      if (!document.hidden && !controller.signal.aborted) {
+        clearTimeout(timer);
+        poll();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
     poll();
-    return () => { controller.abort(); clearTimeout(timer); };
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [workflowId, runId, vi]);
 
   const stop = async (id) => {

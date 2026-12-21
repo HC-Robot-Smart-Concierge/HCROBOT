@@ -1,6 +1,20 @@
 from datetime import datetime
+import ipaddress
 from typing import Annotated, Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+
+def _validate_ip_address(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    try:
+        ipaddress.ip_address(cleaned)
+    except ValueError as exc:
+        raise ValueError("Địa chỉ IP Pi 5 không hợp lệ (định dạng chuẩn, VD: 100.93.152.7).") from exc
+    return cleaned
 
 
 class RobotProfileCreate(BaseModel):
@@ -9,6 +23,11 @@ class RobotProfileCreate(BaseModel):
     model_type: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)] = "Differential Drive Concierge"
     ip_address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] | None = None
     mac_address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)] | None = None
+
+    @field_validator("ip_address")
+    @classmethod
+    def validate_ip(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_ip_address(value)
 
 
 class RobotProfileUpdate(BaseModel):
@@ -24,6 +43,11 @@ class RobotProfileUpdate(BaseModel):
     ip_address: Optional[str] = Field(None, max_length=50)
     mac_address: Optional[str] = Field(None, max_length=32)
     notes: Optional[str] = None
+
+    @field_validator("ip_address")
+    @classmethod
+    def validate_ip(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_ip_address(value)
 
 
 class RobotProfileResponse(BaseModel):

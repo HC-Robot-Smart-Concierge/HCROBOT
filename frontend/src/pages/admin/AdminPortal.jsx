@@ -1,23 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { LogOut, Menu, ChevronRight } from 'lucide-react';
-import { AdminDashboardTab } from './tabs/AdminDashboardTab';
-import { AdminOperationsTab } from './tabs/AdminOperationsTab';
-import { AdminRobotControlTab } from './tabs/AdminRobotControlTab';
-import { AdminRobotManagementTab } from './tabs/AdminRobotManagementTab';
-import { AdminPhysicalMapTab } from './tabs/AdminPhysicalMapTab';
-import { AdminWorkflowTab } from './tabs/AdminWorkflowTab';
-import { AdminKnowledgePage } from './tabs/AdminKnowledgePage';
-import { AdminDepartmentTab } from './tabs/AdminDepartmentTab';
-import { AdminStaffTab } from './tabs/AdminStaffTab';
-import { AdminSettingsTab } from './tabs/AdminSettingsTab';
-import { AdminLogsTab } from './tabs/AdminLogsTab';
 import {
   installGlobalAdminErrorListeners,
   subscribeAdminErrorLogs,
 } from '../../services/adminErrorLogger';
-import { AdminAdvertisementsTab } from './tabs/AdminAdvertisementsTab';
-import { AdminVideoCallsTab } from './tabs/AdminVideoCallsTab';
-import { AdminNotificationsTab } from './tabs/AdminNotificationsTab';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   fetchNotifications,
@@ -25,6 +11,36 @@ import {
   markAllNotificationsRead,
   deleteNotification,
 } from '../../services/operationsApi';
+
+// Lazy-loaded Admin tabs so initial AdminPortal load only downloads the active view
+const AdminDashboardTab = lazy(() => import('./tabs/AdminDashboardTab').then((m) => ({ default: m.AdminDashboardTab })));
+const AdminOperationsTab = lazy(() => import('./tabs/AdminOperationsTab').then((m) => ({ default: m.AdminOperationsTab })));
+const AdminRobotControlTab = lazy(() => import('./tabs/AdminRobotControlTab').then((m) => ({ default: m.AdminRobotControlTab })));
+const AdminRobotManagementTab = lazy(() => import('./tabs/AdminRobotManagementTab').then((m) => ({ default: m.AdminRobotManagementTab })));
+const AdminPhysicalMapTab = lazy(() => import('./tabs/AdminPhysicalMapTab').then((m) => ({ default: m.AdminPhysicalMapTab })));
+const AdminWorkflowTab = lazy(() => import('./tabs/AdminWorkflowTab').then((m) => ({ default: m.AdminWorkflowTab })));
+const AdminKnowledgePage = lazy(() => import('./tabs/AdminKnowledgePage').then((m) => ({ default: m.AdminKnowledgePage })));
+const AdminDepartmentTab = lazy(() => import('./tabs/AdminDepartmentTab').then((m) => ({ default: m.AdminDepartmentTab })));
+const AdminStaffTab = lazy(() => import('./tabs/AdminStaffTab').then((m) => ({ default: m.AdminStaffTab })));
+const AdminSettingsTab = lazy(() => import('./tabs/AdminSettingsTab').then((m) => ({ default: m.AdminSettingsTab })));
+const AdminLogsTab = lazy(() => import('./tabs/AdminLogsTab').then((m) => ({ default: m.AdminLogsTab })));
+const AdminAdvertisementsTab = lazy(() => import('./tabs/AdminAdvertisementsTab').then((m) => ({ default: m.AdminAdvertisementsTab })));
+const AdminVideoCallsTab = lazy(() => import('./tabs/AdminVideoCallsTab').then((m) => ({ default: m.AdminVideoCallsTab })));
+const AdminNotificationsTab = lazy(() => import('./tabs/AdminNotificationsTab').then((m) => ({ default: m.AdminNotificationsTab })));
+
+const AdminTabFallback = ({ label }) => (
+  <div
+    className="flex h-full min-h-[240px] w-full items-center justify-center p-6"
+    style={{ backgroundColor: '#FAF6EB', color: '#4E4A42' }}
+    role="status"
+    aria-live="polite"
+  >
+    <div className="flex items-center gap-2.5 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] px-4 py-2.5 text-xs font-semibold shadow-2xs">
+      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#D3BF9C] border-t-[#9E8055]" />
+      <span>{label}</span>
+    </div>
+  </div>
+);
 
 const mobileSidebarQuery = '(max-width: 767px)';
 const adminMenus = new Set([
@@ -419,7 +435,7 @@ return (
     <div className={`flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden ${!isSidebarCollapsed ? 'max-md:pl-14' : ''}`}>
       {/* Dynamic Tab Body */}
       <main ref={mainRef} tabIndex={-1} className={`flex-1 min-h-0 ${activeMenu === 'Robot Control' || activeMenu === 'Manage Robot' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'} relative`}>
-
+        <Suspense fallback={<AdminTabFallback label={language === 'EN' ? 'Loading module…' : 'Đang tải giao diện…'} />}>
         {activeMenu === 'Dashboard' && (
           <AdminDashboardTab
             onNavigateToOperations={() => handleSelectTab('Operations')}
@@ -492,6 +508,7 @@ return (
         {(activeMenu === 'Advertisements' || activeMenu === 'Hotel Content') && (
           <AdminAdvertisementsTab currentUser={currentUser} onNotify={onNotify} />
         )}
+        </Suspense>
       </main>
     </div>
   </div>

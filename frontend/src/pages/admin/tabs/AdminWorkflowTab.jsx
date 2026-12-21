@@ -1,7 +1,7 @@
 import { ToastNotification } from '../../../components/dashboard/ToastNotification';
 import { Pagination } from '../../../components/common/Pagination';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { useAppDialog } from '../../../context/AppDialogContext';
 import { Edit3, Trash2, Power } from 'lucide-react';
 import {
@@ -18,9 +18,12 @@ import {
 import { OTTO_STEP_TYPES } from './workflow/workflowConstants';
 import { WorkflowBuilderModal } from './workflow/WorkflowBuilderModal';
 import { WorkflowSimulatorModal } from './workflow/WorkflowSimulatorModal';
-import { WorkflowSimulatorStudio } from './workflow/WorkflowSimulatorStudio';
 import { buildGuestJourneys, guestScenarioCopy } from './workflow/simulatorGuestJourneys';
 import { GuestScenarioEditor } from './workflow/GuestScenarioEditor';
+
+const WorkflowSimulatorStudio = lazy(() =>
+  import('./workflow/WorkflowSimulatorStudio').then((m) => ({ default: m.WorkflowSimulatorStudio }))
+);
 
 import { useLanguage } from '../../../context/LanguageContext';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
@@ -333,23 +336,31 @@ export const AdminWorkflowTab = () => {
       {/* Content Body: Simulator Studio hoặc Workflow Cards Grid */}
       {activeView === 'simulator' ? (
         <div className="flex-1 min-h-0 overflow-hidden">
-          <WorkflowSimulatorStudio
-            workflows={workflows}
-            routes={routes}
-            guestScenarios={guestScenarios}
-            initialWorkflowId={simulatingWorkflow?.id || (workflows.length > 0 ? workflows[0].id : null)}
-            onClose={() => {
-              setActiveView('list');
-              if (!simulatingWorkflow?.guestDemo) loadData();
-            }}
-            onNotify={showNotification}
-            onWorkflowUpdated={(updatedWf) => {
-              if (!updatedWf || !updatedWf.id) return;
-              setWorkflows((prev) =>
-                prev.map((w) => (w.id === updatedWf.id ? updatedWf : w))
-              );
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-xs font-semibold text-[#4E4A42]" style={{ backgroundColor: '#FAF6EB' }}>
+                {vi ? 'Đang tải trình mô phỏng…' : 'Loading simulator…'}
+              </div>
+            }
+          >
+            <WorkflowSimulatorStudio
+              workflows={workflows}
+              routes={routes}
+              guestScenarios={guestScenarios}
+              initialWorkflowId={simulatingWorkflow?.id || (workflows.length > 0 ? workflows[0].id : null)}
+              onClose={() => {
+                setActiveView('list');
+                if (!simulatingWorkflow?.guestDemo) loadData();
+              }}
+              onNotify={showNotification}
+              onWorkflowUpdated={(updatedWf) => {
+                if (!updatedWf || !updatedWf.id) return;
+                setWorkflows((prev) =>
+                  prev.map((w) => (w.id === updatedWf.id ? updatedWf : w))
+                );
+              }}
+            />
+          </Suspense>
         </div>
       ) : activeView === 'history' ? (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5" style={{ backgroundColor: '#FAF6EB' }}>

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Cpu,
+  Edit3,
   RefreshCw,
   ScrollText,
   Send,
@@ -14,6 +15,7 @@ import {
   fetchRobotPiConfig,
   updateRobotPiConfig,
 } from '../../services/operationsApi';
+import { useAppDialog } from '../../context/AppDialogContext';
 import { formatSystemDateTime } from '../../utils/systemTimezone';
 
 const DEFAULT_PI_CONFIG = {
@@ -52,19 +54,56 @@ const EVENT_TYPE_BADGES = {
   WORKFLOW_RUN_FINISHED: { vi: 'Xong Workflow', en: 'Workflow Done', cls: 'bg-teal-50 text-teal-900 border-teal-200' },
 };
 
+const PI_CONFIG_CACHE_PREFIX = 'hcrobot_pi5_last_config:';
+
+const readCachedPiConfig = (robotId) => {
+  if (!robotId) return null;
+  try {
+    const raw = localStorage.getItem(`${PI_CONFIG_CACHE_PREFIX}${robotId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.config === 'object' && parsed.config) {
+      return {
+        config: { ...DEFAULT_PI_CONFIG, ...parsed.config },
+        syncedAt: parsed.syncedAt || null,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+};
+
+const writeCachedPiConfig = (robotId, config) => {
+  if (!robotId || !config) return;
+  try {
+    localStorage.setItem(
+      `${PI_CONFIG_CACHE_PREFIX}${robotId}`,
+      JSON.stringify({ config, syncedAt: new Date().toISOString() })
+    );
+  } catch {
+    // ignore storage errors
+  }
+};
+
 export const Pi5ConfigAndLogPanel = ({
   robotId,
   host,
   macAddress,
+  isRobotOnline = false,
   isEN = false,
   systemTimezone,
   externalLogs = [],
   onToast,
   onPiStatusSync,
 }) => {
-  const [loadedConfig, setLoadedConfig] = useState(null);
-  const [form, setForm] = useState(DEFAULT_PI_CONFIG);
+  const askDialog = useAppDialog();
+  const initialCache = readCachedPiConfig(robotId);
+  const [loadedConfig, setLoadedConfig] = useState(() => initialCache?.config || null);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => initialCache?.syncedAt || null);
+  const [form, setForm] = useState(() => initialCache?.config || DEFAULT_PI_CONFIG);
   const [piMeta, setPiMeta] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
   const [isLoadingConfig, setIsLoadingConfig] = useState(false);
   const [isPushing, setIsPushing] = useState(false);
   const [lastReceipt, setLastReceipt] = useState(null);
@@ -120,6 +159,8 @@ export const Pi5ConfigAndLogPanel = ({
         const merged = { ...DEFAULT_PI_CONFIG, ...res.config };
         setLoadedConfig(merged);
         setForm(merged);
+        setLastSyncedAt(new Date().toISOString());
+        writeCachedPiConfig(robotId, merged);
         if (!silent) {
           appendLocalLog({
             level: 'INFO',
@@ -138,8 +179,8 @@ export const Pi5ConfigAndLogPanel = ({
         }
       } else {
         const err = res?.error || (isEN ? 'Pi 5 is offline.' : 'Pi 5 đang ngoại tuyến.');
-        setConfigError(err);
         if (!silent) {
+          setConfigError(err);
           appendLocalLog({
             level: 'WARNING',
             event_type: 'PI5_CONFIG_FAILED',
@@ -150,8 +191,8 @@ export const Pi5ConfigAndLogPanel = ({
       }
     } catch (err) {
       const msg = err?.message || (isEN ? 'Failed to read Pi 5 config.' : 'Không đọc được cấu hình Pi 5.');
-      setConfigError(msg);
       if (!silent) {
+        setConfigError(msg);
         appendLocalLog({
           level: 'ERROR',
           event_type: 'PI5_CONFIG_FAILED',
@@ -164,18 +205,34 @@ export const Pi5ConfigAndLogPanel = ({
     }
   }, [host, robotId, isEN, appendLocalLog]);
 
+  // Load cached previous config & logs when switching robot
   useEffect(() => {
+    const cached = readCachedPiConfig(robotId);
     setLocalLogs([]);
     setLastReceipt(null);
-    setLoadedConfig(null);
-    setForm(DEFAULT_PI_CONFIG);
+    setPiMeta(null);
+    setConfigError('');
+    setIsEditing(false);
+    setLoadedConfig(cached?.config || null);
+    setLastSyncedAt(cached?.syncedAt || null);
+    setForm(cached?.config || DEFAULT_PI_CONFIG);
     loadLogs();
-    if (host) loadConfigFromPi({ silent: true });
-  }, [robotId, host, loadLogs, loadConfigFromPi]);
+  }, [robotId, host, loadLogs]);
+
+  // Only fetch fresh live config from Pi 5 when the robot is Online; keep previous data when Offline
+  useEffect(() => {
+    if (isRobotOnline && host) {
+      loadConfigFromPi({ silent: true });
+    } else {
+      setPiMeta(null);
+      setConfigError('');
+      setIsEditing(false);
+    }
+  }, [isRobotOnline, host, robotId, loadConfigFromPi]);
 
   const changedFields = useMemo(() => {
     const base = loadedConfig || DEFAULT_PI_CONFIG;
-    const readOnlyKeys = new Set(['robot_id', 'robot_name', 'mqtt_enabled', 'mqtt_broker_host', 'mqtt_broker_port']);
+    const readOnlyKeys = new Set(['robot_id', 'robot_name']);
     const diff = {};
     for (const key of Object.keys(DEFAULT_PI_CONFIG)) {
       if (readOnlyKeys.has(key)) continue;
@@ -188,9 +245,36 @@ export const Pi5ConfigAndLogPanel = ({
 
   const hasChanges = Object.keys(changedFields).length > 0;
 
+  const handleCancelEdit = () => {
+    setForm(loadedConfig || DEFAULT_PI_CONFIG);
+    setConfigError('');
+    setIsEditing(false);
+  };
+
   const handlePushConfig = async (e) => {
     e.preventDefault();
-    if (!host || isPushing) return;
+    if (!host || isPushing || !isEditing) return;
+
+    const base = loadedConfig || DEFAULT_PI_CONFIG;
+    const mqttHostChanged = String(form.mqtt_broker_host || '').trim() !== String(base.mqtt_broker_host || '').trim();
+    const mqttPortChanged = Number(form.mqtt_broker_port) !== Number(base.mqtt_broker_port);
+    const mqttEnabledChanged = Boolean(form.mqtt_enabled) !== Boolean(base.mqtt_enabled);
+
+    if (mqttHostChanged || mqttPortChanged || mqttEnabledChanged) {
+      const changedMqttLabels = [
+        mqttHostChanged ? 'MQTT Broker Host' : null,
+        mqttPortChanged ? 'MQTT Port' : null,
+        mqttEnabledChanged ? (isEN ? 'MQTT Bridge Enabled' : 'Bật cầu nối MQTT') : null,
+      ].filter(Boolean).join(', ');
+      const confirmed = await askDialog(
+        isEN
+          ? `You changed MQTT settings (${changedMqttLabels}) for ${robotId}. If this does not match Mosquitto, MQTT telemetry and control may stop working. Save & Apply anyway?`
+          : `Bạn đang thay đổi cấu hình MQTT (${changedMqttLabels}) cho ${robotId}. Nếu không khớp với Mosquitto, kết nối MQTT giữa Pi 5 và server có thể bị gián đoạn. Bạn có chắc muốn lưu & áp dụng không?`,
+        { tone: 'warning' }
+      );
+      if (!confirmed) return;
+    }
+
     const payloadToSend = hasChanges ? changedFields : {
       default_speed_percent: Number(form.default_speed_percent),
       front_stop_cm: Number(form.front_stop_cm),
@@ -208,6 +292,7 @@ export const Pi5ConfigAndLogPanel = ({
     for (const [k, v] of Object.entries(payloadToSend)) {
       if (['default_speed_percent', 'mqtt_broker_port'].includes(k)) normalized[k] = Number(v);
       else if (['front_stop_cm', 'rear_stop_cm', 'left_stop_cm', 'right_stop_cm', 'turn_clearance_cm', 'sensor_interval_sec', 'hardware_interval_sec'].includes(k)) normalized[k] = Number(v);
+      else if (k === 'mqtt_broker_host') normalized[k] = String(v || '').trim();
       else normalized[k] = v;
     }
 
@@ -221,7 +306,10 @@ export const Pi5ConfigAndLogPanel = ({
         const synced = { ...DEFAULT_PI_CONFIG, ...res.config };
         setLoadedConfig(synced);
         setForm(synced);
+        setLastSyncedAt(new Date().toISOString());
+        writeCachedPiConfig(robotId, synced);
       }
+      setIsEditing(false);
       if (onPiStatusSync) onPiStatusSync(true);
       if (res?.log_entry) {
         appendLocalLog(res.log_entry);
@@ -294,6 +382,7 @@ export const Pi5ConfigAndLogPanel = ({
   };
 
   const transportInfo = TRANSPORT_LABELS[piMeta?.transport] || null;
+  const canEditPiConfig = Boolean(host && isRobotOnline && piMeta?.ok && !isLoadingConfig);
 
   return (
     <div className="space-y-3">
@@ -310,45 +399,68 @@ export const Pi5ConfigAndLogPanel = ({
               <h3 className="text-sm font-bold">
                 {isEN ? `Pi 5 Hardware & Runtime Config — ${robotId}` : `Cấu hình trực tiếp trên Pi 5 — ${robotId}`}
               </h3>
-              {piMeta?.ok ? (
+              {piMeta?.ok && isRobotOnline ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                   <CheckCircle2 className="w-3 h-3" />
                   {transportInfo ? (isEN ? transportInfo.en : transportInfo.vi) : 'Connected'}
                   {piMeta.latency_ms != null ? ` · ${piMeta.latency_ms}ms` : ''}
                 </span>
+              ) : isRobotOnline && isLoadingConfig ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                  {isEN ? 'Syncing from Pi 5…' : 'Đang đồng bộ từ Pi 5…'}
+                </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FAF6EB] text-[#4E4A42] border border-[#D3BF9C]">
                   <Cpu className="w-3 h-3" />
-                  {host ? (isEN ? 'Not synced / Offline' : 'Chưa đồng bộ / Ngoại tuyến') : (isEN ? 'No Pi IP' : 'Chưa có IP Pi')}
+                  {!host
+                    ? (isEN ? 'No Pi IP' : 'Chưa có IP Pi')
+                    : lastSyncedAt
+                      ? (isEN ? `Offline · Last synced ${formatTime(lastSyncedAt)}` : `Ngoại tuyến · Dữ liệu lúc ${formatTime(lastSyncedAt)}`)
+                      : (isEN ? 'Offline · Previous data' : 'Ngoại tuyến · Dữ liệu trước')}
                 </span>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {hasChanges && (
+            {!isEditing ? (
               <button
                 type="button"
-                disabled={isPushing || isLoadingConfig}
-                onClick={() => {
-                  setForm(loadedConfig || DEFAULT_PI_CONFIG);
-                  setConfigError('');
-                }}
-                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#4E4A42] hover:bg-[#F2ECE1] disabled:opacity-50 cursor-pointer"
+                disabled={!canEditPiConfig}
+                onClick={() => setIsEditing(true)}
+                title={
+                  canEditPiConfig
+                    ? (isEN ? 'Edit Pi 5 config' : 'Chỉnh sửa cấu hình Pi 5')
+                    : (isEN ? 'Robot must be Online and synced to edit Pi 5 config' : 'Chỉ mở chỉnh sửa khi robot đang Online và đã đồng bộ')
+                }
+                className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1.5"
               >
-                {isEN ? 'Discard' : 'Bỏ thay đổi'}
+                <Edit3 className="w-3.5 h-3.5" />
+                {isEN ? 'Edit' : 'Chỉnh sửa'}
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isPushing || isLoadingConfig}
+                  onClick={handleCancelEdit}
+                  className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#4E4A42] hover:bg-[#F2ECE1] disabled:opacity-50 cursor-pointer"
+                >
+                  {isEN ? 'Cancel' : 'Hủy'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!host || isPushing || isLoadingConfig}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#252823] hover:bg-[#3A3D36] disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {isPushing
+                    ? (isEN ? 'Saving & Applying…' : 'Đang lưu & áp dụng…')
+                    : (isEN ? 'Save & Apply' : 'Lưu & Áp dụng')}
+                </button>
+              </>
             )}
-            <button
-              type="submit"
-              disabled={!host || isPushing || isLoadingConfig}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#252823] hover:bg-[#3A3D36] disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Send className="w-3.5 h-3.5" />
-              {isPushing
-                ? (isEN ? 'Applying to Pi 5…' : 'Đang đẩy xuống Pi 5…')
-                : (isEN ? 'Push & Apply to Pi 5' : 'Đẩy & Áp dụng xuống Pi 5')}
-            </button>
           </div>
         </div>
 
@@ -380,6 +492,88 @@ export const Pi5ConfigAndLogPanel = ({
           </div>
         )}
 
+        {!isEditing ? (
+          <div className="space-y-4 text-xs">
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Default Speed (PWM %)' : 'Tốc độ mặc định (PWM %)'}
+                </dt>
+                <dd className="font-mono font-bold text-sm text-[#252823]">{form.default_speed_percent}%</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Front Brake (cm)' : 'Phanh trước Sonar (cm)'}
+                </dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.front_stop_cm} cm</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Rear Brake (cm)' : 'Phanh sau Sonar (cm)'}
+                </dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.rear_stop_cm} cm</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Left Brake (cm)' : 'Phanh trái Sonar (cm)'}
+                </dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.left_stop_cm} cm</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Right Brake (cm)' : 'Phanh phải Sonar (cm)'}
+                </dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.right_stop_cm} cm</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Turn Clearance (cm)' : 'Khoảng trống xoay (cm)'}
+                </dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.turn_clearance_cm} cm</dd>
+              </div>
+            </dl>
+
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-[#EFE6D7]">
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">MQTT Broker Host</dt>
+                <dd className="font-mono text-sm text-[#252823] break-words">{form.mqtt_broker_host || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">MQTT Port</dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.mqtt_broker_port}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Sensor Interval (s)' : 'Chu kỳ cảm biến (giây)'}
+                </dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.sensor_interval_sec}s</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
+                  {isEN ? 'Hardware Interval (s)' : 'Chu kỳ phần cứng (giây)'}
+                </dt>
+                <dd className="font-mono text-sm text-[#252823]">{form.hardware_interval_sec}s</dd>
+              </div>
+            </dl>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 border-t border-[#EFE6D7]">
+              {[
+                { label: isEN ? 'LiDAR Safety Guard' : 'Khóa an toàn LiDAR', value: Boolean(form.lidar_safety) },
+                { label: isEN ? 'Invert Left Motor' : 'Đảo chiều Motor trái', value: Boolean(form.invert_left_direction) },
+                { label: isEN ? 'Invert Right Motor' : 'Đảo chiều Motor phải', value: Boolean(form.invert_right_direction) },
+                { label: isEN ? 'MQTT Bridge' : 'Cầu nối MQTT', value: Boolean(form.mqtt_enabled) },
+              ].map((item) => (
+                <div key={item.label} className="inline-flex items-center gap-1.5">
+                  <span className="text-[#4E4A42] font-medium">{item.label}:</span>
+                  <span className={`font-bold ${item.value ? 'text-emerald-700' : 'text-[#5A544A]'}`}>
+                    {item.value ? (isEN ? 'ON' : 'Bật') : (isEN ? 'OFF' : 'Tắt')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+        <>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
           <div>
             <label className="block text-[10px] font-bold uppercase mb-1 text-[#4E4A42]">
@@ -474,9 +668,8 @@ export const Pi5ConfigAndLogPanel = ({
             <input
               type="text"
               value={form.mqtt_broker_host}
-              readOnly
-              disabled
-              className="w-full px-2.5 py-1.5 rounded-lg border font-mono border-[#D3BF9C] bg-[#FAF6EB] text-[#5A544A] cursor-not-allowed"
+              onChange={(e) => setForm((p) => ({ ...p, mqtt_broker_host: e.target.value }))}
+              className="w-full px-2.5 py-1.5 rounded-lg border font-mono border-[#D3BF9C] bg-white text-[#252823]"
             />
           </div>
           <div>
@@ -485,10 +678,11 @@ export const Pi5ConfigAndLogPanel = ({
             </label>
             <input
               type="number"
+              min={1}
+              max={65535}
               value={form.mqtt_broker_port}
-              readOnly
-              disabled
-              className="w-full px-2.5 py-1.5 rounded-lg border font-mono border-[#D3BF9C] bg-[#FAF6EB] text-[#5A544A] cursor-not-allowed"
+              onChange={(e) => setForm((p) => ({ ...p, mqtt_broker_port: e.target.value }))}
+              className="w-full px-2.5 py-1.5 rounded-lg border font-mono border-[#D3BF9C] bg-white text-[#252823]"
             />
           </div>
           <div>
@@ -549,18 +743,20 @@ export const Pi5ConfigAndLogPanel = ({
             />
             <span>{isEN ? 'Invert Right Motor' : 'Đảo chiều Motor phải'}</span>
           </label>
-          <label className="inline-flex items-center gap-2 font-medium text-[#5A544A] cursor-not-allowed">
+          <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
             <input
               type="checkbox"
               checked={Boolean(form.mqtt_enabled)}
-              disabled
-              className="rounded border-[#D3BF9C] cursor-not-allowed"
+              onChange={(e) => setForm((p) => ({ ...p, mqtt_enabled: e.target.checked }))}
+              className="rounded border-[#D3BF9C]"
             />
             <span>
-              {isEN ? 'MQTT Bridge Enabled (Read-only)' : 'Bật cầu nối MQTT (Chỉ đọc)'}
+              {isEN ? 'MQTT Bridge Enabled' : 'Bật cầu nối MQTT'}
             </span>
           </label>
         </div>
+        </>
+        )}
       </form>
 
       {/* 2. FRONTEND LIVE ACTIVITY & CONFIGURATION LOG PANEL */}

@@ -12,6 +12,7 @@ MQTT (Mosquitto) Bridge cho Backend FastAPI <-> Raspberry Pi 5.
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import dataclass
 from datetime import datetime
 import importlib
 import json
@@ -41,8 +42,43 @@ def _create_paho_client(client_id: str) -> Any:
     return mqtt.Client(client_id=client_id, clean_session=True)
 
 
+@dataclass
+class _RobotMQTTState:
+    """Trạng thái MQTT độc lập cho từng robot (theo robot_id)."""
+
+    robot_id: str
+    online: Optional[bool] = None
+    status_reason: Optional[str] = None
+    status_at: float = 0.0
+
+    latest_sensors: Optional[dict[str, Any]] = None
+    latest_sensors_at: float = 0.0
+    sensor_hz: float = 0.0
+    sensors_received: int = 0
+
+    latest_hardware: Optional[dict[str, Any]] = None
+    latest_hardware_at: float = 0.0
+    hardware_received: int = 0
+
+    last_ack_rtt_ms: Optional[float] = None
+    commands_sent: int = 0
+    commands_failed: int = 0
+    acks_received: int = 0
+    fallback_used: int = 0
+
+    last_sensor_trace_at: float = 0.0
+    last_hw_trace_at: float = 0.0
+    last_sensor_missing_sig: Optional[tuple[str, ...]] = None
+    last_hw_missing_sig: Optional[tuple[str, ...]] = None
+    last_pi_sent_ok: Optional[int] = None
+    last_pi_sent_fail: Optional[int] = None
+    last_error_source: Optional[str] = None
+    last_error_stage: Optional[str] = None
+    latest_alert: Optional[dict[str, Any]] = None
+
+
 class BackendMQTTBridge:
-    """Cầu nối MQTT phía Backend tới Raspberry Pi 5 qua Mosquitto broker."""
+    """Cầu nối MQTT đa robot phía Backend tới các Raspberry Pi 5 qua Mosquitto broker."""
 
     def __init__(
         self,
@@ -70,43 +106,50 @@ class BackendMQTTBridge:
         self._started = False
         self._broker_connected = False
         self._last_error: Optional[str] = None
-
-        # Trạng thái Pi 5 từ LWT / status retained
-        self._robot_online: Optional[bool] = None
-        self._robot_status_reason: Optional[str] = None
-        self._robot_status_at: float = 0.0
-
-        # Telemetry QoS 0 nhận từ Pi 5
-        self._latest_sensors: Optional[dict[str, Any]] = None
-        self._latest_sensors_at: float = 0.0
-        self._sensor_hz: float = 0.0
-        self._sensors_received: int = 0
-
-        self._latest_hardware: Optional[dict[str, Any]] = None
-        self._latest_hardware_at: float = 0.0
-        self._hardware_received: int = 0
-
-        # Theo dõi ACK (QoS 1) và đo RTT lệnh
-        self._pending_acks: dict[str, tuple[threading.Event, float]] = {}
-        self._ack_results: dict[str, dict[str, Any]] = {}
-        self._last_ack_rtt_ms: Optional[float] = None
-        self._commands_sent: int = 0
-        self._commands_failed: int = 0
-        self._acks_received: int = 0
-        self._fallback_used: int = 0
-
-        # Trace log & chẩn đoán dữ liệu (ring buffer 80 sự kiện gần nhất)
-        self._trace_events: deque[dict[str, Any]] = deque(maxlen=80)
-        self._last_sensor_trace_at: float = 0.0
-        self._last_hw_trace_at: float = 0.0
-        self._last_sensor_missing_sig: Optional[tuple[str, ...]] = None
-        self._last_hw_missing_sig: Optional[tuple[str, ...]] = None
-        self._last_pi_sent_ok: Optional[int] = None
-        self._last_pi_sent_fail: Optional[int] = None
         self._last_error_source: Optional[str] = None
         self._last_error_stage: Optional[str] = None
-        self._latest_alert: Optional[dict[str, Any]] = None
+
+        # Trạng thái riêng theo từng robot_id (hỗ trợ đồng thời nhiều Pi 5)
+        self._robots: dict[str, _RobotMQTTState] = {
+            self.robot_id: _RobotMQTTState(robot_id=self.robot_id)
+        }
+
+        # Theo dõi ACK (QoS 1): cmd_id -> (Event, sent_monotonic, robot_id)
+        self._pending_acks: dict[str, tuple[threading.Event, float, str]] = {}
+        self._ack_results: dict[str, dict[str, Any]] = {}
+
+        # Trace log & chẩn đoán dữ liệu (ring buffer 120 sự kiện gần nhất cho toàn đội robot)
+        self._trace_events: deque[dict[str, Any]] = deque(maxlen=120)
         self._alert_callback: Optional[Callable[[dict[str, Any]], None]] = None
+
+    def _resolve_robot_id(self, robot_id: Optional[str] = None) -> str:
+        rid = (robot_id or "").strip()
+        return rid if rid else self.robot_id
+
+    def _get_state_locked(self, robot_id: Optional[str] = None, *, create: bool = True) -> _RobotMQTTState:
+        rid = self._resolve_robot_id(robot_id)
+        state = self._robots.get(rid)
+        if state is None:
+            if not create:
+                return _RobotMQTTState(robot_id=rid)
+            state = _RobotMQTTState(robot_id=rid)
+            self._robots[rid] = state
+        return state
+
+    def _parse_topic(self, topic: str) -> Optional[tuple[str, str]]:
+        """Tách (robot_id, suffix) từ topic dạng `{prefix}/{robot_id}/{suffix}`."""
+        prefix_slash = f"{self.topic_prefix}/"
+        if not topic or not topic.startswith(prefix_slash):
+            return None
+        rest = topic[len(prefix_slash):]
+        if "/" not in rest:
+            return None
+        rid, suffix = rest.split("/", 1)
+        rid = rid.strip()
+        suffix = suffix.strip("/")
+        if not rid or not suffix:
+            return None
+        return rid, suffix
 
     def set_alert_callback(self, callback: Optional[Callable[[dict[str, Any]], None]]) -> None:
         """Đăng ký callback xử lý khi Pi 5 gửi cảnh báo (ví dụ robot bị kẹt) trên topic alert."""
@@ -124,6 +167,7 @@ class BackendMQTTBridge:
         detail: str = "",
         error_source: Optional[str] = None,
         missing_fields: Optional[list[str]] = None,
+        robot_id: Optional[str] = None,
     ) -> None:
         """Ghi 1 dòng trace sự kiện vào ring buffer (phải gọi khi đang giữ self._lock)."""
         now_wall = time.time()
@@ -132,6 +176,7 @@ class BackendMQTTBridge:
                 "id": uuid.uuid4().hex[:8],
                 "ts": round(now_wall, 3),
                 "time_str": datetime.fromtimestamp(now_wall).strftime("%H:%M:%S"),
+                "robot_id": robot_id,
                 "stage": stage,
                 "direction": direction,
                 "status": status,
@@ -143,9 +188,16 @@ class BackendMQTTBridge:
             }
         )
 
-    def clear_trace_events(self) -> None:
+    def clear_trace_events(self, robot_id: Optional[str] = None) -> None:
         with self._lock:
-            self._trace_events.clear()
+            if robot_id is None:
+                self._trace_events.clear()
+            else:
+                rid = self._resolve_robot_id(robot_id)
+                self._trace_events = deque(
+                    (ev for ev in self._trace_events if ev.get("robot_id") != rid),
+                    maxlen=self._trace_events.maxlen,
+                )
 
     def record_fallback(
         self,
@@ -154,26 +206,31 @@ class BackendMQTTBridge:
         transport: str,
         ok: bool,
         reason: str = "",
+        robot_id: Optional[str] = None,
     ) -> None:
         """Ghi nhận khi Backend phải fallback sang UDP/HTTP vì MQTT chưa sẵn sàng."""
+        rid = self._resolve_robot_id(robot_id)
         with self._lock:
-            self._fallback_used += 1
+            state = self._get_state_locked(rid)
+            state.fallback_used += 1
             self._record_event_locked(
                 stage="fallback_transport",
                 direction="Backend -> Pi5",
                 status="warn" if ok else "error",
                 channel=transport,
-                summary=f"Fallback {transport.upper()} ({action}): {'thành công' if ok else 'THẤT BẠI'}",
+                summary=f"[{rid}] Fallback {transport.upper()} ({action}): {'thành công' if ok else 'THẤT BẠI'}",
                 detail=reason or ("MQTT chưa sẵn sàng nên tự chuyển sang kênh dự phòng" if ok else "Cả MQTT và kênh dự phòng đều lỗi"),
                 error_source=None if ok else "network_or_pi5",
+                robot_id=rid,
             )
         if ok:
-            logger.info("[MQTT TRACE] ↪️ Fallback %s cho '%s' thành công (lý do: %s)", transport, action, reason or "mqtt_not_ready")
+            logger.info("[MQTT TRACE] ↪️ [%s] Fallback %s cho '%s' thành công (lý do: %s)", rid, transport, action, reason or "mqtt_not_ready")
         else:
-            logger.warning("[MQTT TRACE] ❌ Fallback %s cho '%s' THẤT BẠI (lỗi: %s)", transport, action, reason)
+            logger.warning("[MQTT TRACE] ❌ [%s] Fallback %s cho '%s' THẤT BẠI (lỗi: %s)", rid, transport, action, reason)
 
-    def topic(self, suffix: str) -> str:
-        return f"{self.topic_prefix}/{self.robot_id}/{suffix.lstrip('/')}"
+    def topic(self, suffix: str, robot_id: Optional[str] = None) -> str:
+        rid = self._resolve_robot_id(robot_id)
+        return f"{self.topic_prefix}/{rid}/{suffix.lstrip('/')}"
 
     def start(self) -> bool:
         """Khởi động MQTT client trên background network thread (non-blocking)."""
@@ -247,8 +304,9 @@ class BackendMQTTBridge:
                     status="ok",
                     channel="mqtt",
                     summary=f"Backend đã kết nối Mosquitto {self.broker_host}:{self.broker_port}",
-                    detail=f"Subscribed status, ack, telemetry/sensors, telemetry/hardware ({self.topic_prefix}/{self.robot_id})",
+                    detail=f"Subscribed multi-robot status, ack, alert, telemetry ({self.topic_prefix}/+/#)",
                 )
+            # Subscribe cả topic mặc định (tương thích ngược) và wildcard đa robot `{prefix}/+/{suffix}`
             client.subscribe(
                 [
                     (self.topic("status"), 1),
@@ -256,6 +314,11 @@ class BackendMQTTBridge:
                     (self.topic("alert"), 1),
                     (self.topic("telemetry/sensors"), 0),
                     (self.topic("telemetry/hardware"), 0),
+                    (f"{self.topic_prefix}/+/status", 1),
+                    (f"{self.topic_prefix}/+/ack", 1),
+                    (f"{self.topic_prefix}/+/alert", 1),
+                    (f"{self.topic_prefix}/+/telemetry/sensors", 0),
+                    (f"{self.topic_prefix}/+/telemetry/hardware", 0),
                 ]
             )
             logger.info("[MQTT TRACE] ✅ Backend đã kết nối Mosquitto %s:%d", self.broker_host, self.broker_port)
@@ -312,93 +375,104 @@ class BackendMQTTBridge:
 
         now_mono = time.monotonic()
         topic = getattr(msg, "topic", "")
+        parsed = self._parse_topic(topic)
+        if parsed is None:
+            return
+        rid, suffix = parsed
 
-        if topic == self.topic("status"):
+        if suffix == "status":
             is_online = bool(payload.get("online"))
             reason = payload.get("reason")
             with self._lock:
-                self._robot_online = is_online
-                self._robot_status_reason = reason
-                self._robot_status_at = now_mono
+                state = self._get_state_locked(rid)
+                state.online = is_online
+                state.status_reason = reason
+                state.status_at = now_mono
                 if not is_online:
-                    self._last_error_source = "pi5_lwt"
-                    self._last_error_stage = "lwt_status"
+                    state.last_error_source = "pi5_lwt"
+                    state.last_error_stage = "lwt_status"
                 self._record_event_locked(
                     stage="lwt_status",
                     direction="Pi5 -> Mosquitto -> Backend",
                     status="ok" if is_online else "error",
                     channel="mqtt_lwt",
-                    summary=f"Pi 5 ({self.robot_id}) {'ONLINE' if is_online else 'OFFLINE (LWT)'}",
+                    summary=f"Pi 5 ({rid}) {'ONLINE' if is_online else 'OFFLINE (LWT)'}",
                     detail="Pi 5 đã sẵn sàng nhận lệnh QoS 1 và đẩy cảm biến" if is_online else f"Nguyên nhân: {reason or 'lwt_disconnect'} (mất điện, rớt Wi-Fi hoặc tắt main.py)",
                     error_source=None if is_online else "pi5_lwt",
+                    robot_id=rid,
                 )
             if not is_online:
                 logger.warning(
                     "[MQTT TRACE] ❌ LWT: Pi 5 (%s) chuyển sang OFFLINE (reason=%s)",
-                    self.robot_id,
+                    rid,
                     reason or "unknown",
                 )
             else:
-                logger.info("[MQTT TRACE] ✅ Status: Pi 5 (%s) ONLINE trên Mosquitto", self.robot_id)
+                logger.info("[MQTT TRACE] ✅ Status: Pi 5 (%s) ONLINE trên Mosquitto", rid)
             return
 
-        if topic == self.topic("telemetry/sensors"):
+        if suffix == "telemetry/sensors":
             missing = self._inspect_sensors_missing(payload)
             missing_sig = tuple(missing)
             trace_meta = payload.get("_trace") if isinstance(payload.get("_trace"), dict) else {}
             pose = payload.get("pose") if isinstance(payload.get("pose"), dict) else None
             log_event = False
+            sensors_received = 0
             with self._lock:
-                if self._latest_sensors_at > 0:
-                    dt = now_mono - self._latest_sensors_at
+                state = self._get_state_locked(rid)
+                if state.latest_sensors_at > 0:
+                    dt = now_mono - state.latest_sensors_at
                     if 0.02 <= dt <= 5.0:
                         inst = 1.0 / dt
-                        self._sensor_hz = inst if self._sensor_hz <= 0 else (0.7 * self._sensor_hz + 0.3 * inst)
-                self._latest_sensors = payload
-                self._latest_sensors_at = now_mono
-                self._sensors_received += 1
+                        state.sensor_hz = inst if state.sensor_hz <= 0 else (0.7 * state.sensor_hz + 0.3 * inst)
+                state.latest_sensors = payload
+                state.latest_sensors_at = now_mono
+                state.sensors_received += 1
+                sensors_received = state.sensors_received
                 if isinstance(trace_meta.get("pi_sent_ok"), int):
-                    self._last_pi_sent_ok = trace_meta["pi_sent_ok"]
+                    state.last_pi_sent_ok = trace_meta["pi_sent_ok"]
                 if isinstance(trace_meta.get("pi_sent_fail"), int):
-                    self._last_pi_sent_fail = trace_meta["pi_sent_fail"]
-                if self._robot_online is None:
-                    self._robot_online = True
+                    state.last_pi_sent_fail = trace_meta["pi_sent_fail"]
+                if state.online is None:
+                    state.online = True
 
-                missing_changed = self._last_sensor_missing_sig is not None and missing_sig != self._last_sensor_missing_sig
+                missing_changed = state.last_sensor_missing_sig is not None and missing_sig != state.last_sensor_missing_sig
                 should_trace = (
-                    self._sensors_received == 1
+                    state.sensors_received == 1
                     or missing_changed
-                    or (now_mono - self._last_sensor_trace_at) >= 4.0
+                    or (now_mono - state.last_sensor_trace_at) >= 4.0
                 )
-                self._last_sensor_missing_sig = missing_sig
+                state.last_sensor_missing_sig = missing_sig
                 if should_trace:
-                    self._last_sensor_trace_at = now_mono
+                    state.last_sensor_trace_at = now_mono
                     log_event = True
                     pose_txt = (
                         f"pose=({pose.get('x', 0):.2f}, {pose.get('y', 0):.2f}, {pose.get('yaw', 0):.0f}°)"
                         if pose is not None
                         else "pose=THIẾU"
                     )
-                    hz_txt = f"{self._sensor_hz:.1f}Hz" if self._sensor_hz > 0 else "—"
+                    hz_txt = f"{state.sensor_hz:.1f}Hz" if state.sensor_hz > 0 else "—"
                     self._record_event_locked(
                         stage="telemetry_sensors",
                         direction="Pi5 -> Mosquitto -> Backend",
                         status="warn" if missing else "ok",
                         channel="mqtt_qos0",
-                        summary=f"Nhận cảm biến + vị trí #{self._sensors_received} ({hz_txt}) | {pose_txt}",
+                        summary=f"[{rid}] Nhận cảm biến + vị trí #{state.sensors_received} ({hz_txt}) | {pose_txt}",
                         detail=(f"Đang thiếu: {', '.join(missing)}" if missing else "Đủ dữ liệu: pose, sonar (4 hướng), IMU, encoder"),
                         error_source="sensor_missing" if missing else None,
                         missing_fields=missing,
+                        robot_id=rid,
                     )
             if log_event and missing:
                 logger.warning(
-                    "[MQTT TRACE] ⚠️ Backend nhận sensors #%d nhưng THIẾU: [%s]",
-                    self._sensors_received,
+                    "[MQTT TRACE] ⚠️ [%s] Backend nhận sensors #%d nhưng THIẾU: [%s]",
+                    rid,
+                    sensors_received,
                     ", ".join(missing),
                 )
             return
 
-        if topic == self.topic("telemetry/hardware"):
+        if suffix == "telemetry/hardware":
             missing = self._inspect_hardware_missing(payload)
             missing_sig = tuple(missing)
             trace_meta = payload.get("_trace") if isinstance(payload.get("_trace"), dict) else {}
@@ -406,25 +480,26 @@ class BackendMQTTBridge:
             bat_pct = bat.get("percent")
             wifi = payload.get("wifi") if isinstance(payload.get("wifi"), dict) else {}
             with self._lock:
-                self._latest_hardware = payload
-                self._latest_hardware_at = now_mono
-                self._hardware_received += 1
+                state = self._get_state_locked(rid)
+                state.latest_hardware = payload
+                state.latest_hardware_at = now_mono
+                state.hardware_received += 1
                 if isinstance(trace_meta.get("pi_sent_ok"), int):
-                    self._last_pi_sent_ok = trace_meta["pi_sent_ok"]
+                    state.last_pi_sent_ok = trace_meta["pi_sent_ok"]
                 if isinstance(trace_meta.get("pi_sent_fail"), int):
-                    self._last_pi_sent_fail = trace_meta["pi_sent_fail"]
-                if self._robot_online is None:
-                    self._robot_online = True
+                    state.last_pi_sent_fail = trace_meta["pi_sent_fail"]
+                if state.online is None:
+                    state.online = True
 
-                missing_changed = self._last_hw_missing_sig is not None and missing_sig != self._last_hw_missing_sig
+                missing_changed = state.last_hw_missing_sig is not None and missing_sig != state.last_hw_missing_sig
                 should_trace = (
-                    self._hardware_received == 1
+                    state.hardware_received == 1
                     or missing_changed
-                    or (now_mono - self._last_hw_trace_at) >= 6.0
+                    or (now_mono - state.last_hw_trace_at) >= 6.0
                 )
-                self._last_hw_missing_sig = missing_sig
+                state.last_hw_missing_sig = missing_sig
                 if should_trace:
-                    self._last_hw_trace_at = now_mono
+                    state.last_hw_trace_at = now_mono
                     bat_txt = f"Pin {bat_pct}%" if bat_pct is not None else "Pin=THIẾU"
                     wifi_txt = wifi.get("ssid") or "Wi-Fi=THIẾU"
                     self._record_event_locked(
@@ -432,25 +507,27 @@ class BackendMQTTBridge:
                         direction="Pi5 -> Mosquitto -> Backend",
                         status="warn" if missing else "ok",
                         channel="mqtt_qos0",
-                        summary=f"Nhận phần cứng #{self._hardware_received} | {bat_txt} · {wifi_txt}",
+                        summary=f"[{rid}] Nhận phần cứng #{state.hardware_received} | {bat_txt} · {wifi_txt}",
                         detail=(f"Đang thiếu: {', '.join(missing)}" if missing else "Đủ dữ liệu: pin, nguồn PMIC, Wi-Fi, LiDAR, ESP32, motor"),
                         error_source="hardware_missing" if missing else None,
                         missing_fields=missing,
+                        robot_id=rid,
                     )
             return
 
-        if topic == self.topic("ack"):
+        if suffix == "ack":
             cmd_id = str(payload.get("cmd_id") or "")
             ack_ok = bool(payload.get("ok", True))
             ack_detail = str(payload.get("detail") or "")
             with self._lock:
-                self._acks_received += 1
+                state = self._get_state_locked(rid)
+                state.acks_received += 1
                 pending = self._pending_acks.pop(cmd_id, None) if cmd_id else None
                 rtt_ms: Optional[float] = None
                 if pending is not None:
-                    ev, sent_mono = pending
+                    ev, sent_mono, _pending_rid = pending
                     rtt_ms = round((now_mono - sent_mono) * 1000.0, 1)
-                    self._last_ack_rtt_ms = rtt_ms
+                    state.last_ack_rtt_ms = rtt_ms
                     self._ack_results[cmd_id] = payload
                     ev.set()
                 self._record_event_locked(
@@ -458,34 +535,40 @@ class BackendMQTTBridge:
                     direction="Pi5 -> Mosquitto -> Backend",
                     status="ok" if ack_ok else "error",
                     channel="mqtt_qos1",
-                    summary=f"ACK lệnh {cmd_id[:6] or '—'}: {'OK' if ack_ok else 'LỖI'}" + (f" ({rtt_ms}ms)" if rtt_ms is not None else ""),
+                    summary=f"[{rid}] ACK lệnh {cmd_id[:6] or '—'}: {'OK' if ack_ok else 'LỖI'}" + (f" ({rtt_ms}ms)" if rtt_ms is not None else ""),
                     detail=ack_detail or "Pi 5 đã nhận và thực thi lệnh",
                     error_source=None if ack_ok else "pi5_command_exec",
+                    robot_id=rid,
                 )
             return
 
-        if topic == self.topic("alert"):
+        if suffix == "alert":
             alert_type = str(payload.get("alert_type") or payload.get("type") or "stuck").strip().lower()
             reason = str(payload.get("reason") or "Robot bị kẹt cần hỗ trợ").strip()
             source = str(payload.get("source") or "pi5_nav").strip()
+            alert_payload = dict(payload)
+            if not alert_payload.get("robot_id"):
+                alert_payload["robot_id"] = rid
             with self._lock:
-                self._latest_alert = dict(payload)
+                state = self._get_state_locked(rid)
+                state.latest_alert = dict(alert_payload)
                 cb = self._alert_callback
                 self._record_event_locked(
                     stage="robot_alert",
                     direction="Pi5 -> Mosquitto -> Backend",
                     status="error",
                     channel="mqtt_qos1",
-                    summary=f"Cảnh báo robot [{alert_type.upper()}]: {reason}",
+                    summary=f"[{rid}] Cảnh báo robot [{alert_type.upper()}]: {reason}",
                     detail=f"Nguồn: {source} · Đã chuyển tiếp thông báo tới Admin",
                     error_source="pi5_stuck" if alert_type == "stuck" else "pi5_alert",
+                    robot_id=rid,
                 )
-            logger.warning("[MQTT TRACE] 🚨 Nhận cảnh báo từ Pi 5 [%s/%s]: %s", alert_type, source, reason)
+            logger.warning("[MQTT TRACE] 🚨 [%s] Nhận cảnh báo từ Pi 5 [%s/%s]: %s", rid, alert_type, source, reason)
             if cb is not None:
                 try:
-                    cb(dict(payload))
+                    cb(alert_payload)
                 except Exception as exc:
-                    logger.warning("Lỗi callback xử lý cảnh báo MQTT từ Pi 5: %s", exc)
+                    logger.warning("Lỗi callback xử lý cảnh báo MQTT từ Pi 5 (%s): %s", rid, exc)
             return
 
     # --- Inspection & Public query/command helpers ---
@@ -541,32 +624,57 @@ class BackendMQTTBridge:
         with self._lock:
             return self._broker_connected and self._client is not None
 
-    def is_robot_online(self) -> bool:
+    def is_robot_online(self, robot_id: Optional[str] = None) -> bool:
         with self._lock:
-            return bool(self._broker_connected and self._client is not None and self._robot_online is True)
+            state = self._get_state_locked(robot_id, create=False)
+            return bool(self._broker_connected and self._client is not None and state.online is True)
 
-    def get_latest_hardware(self, max_age_sec: float = 6.0) -> Optional[dict[str, Any]]:
+    def list_robots(self) -> dict[str, dict[str, Any]]:
+        """Trả về tóm tắt trạng thái của tất cả robot đã xuất hiện trên Mosquitto."""
+        now_mono = time.monotonic()
         with self._lock:
-            if not self._broker_connected or self._robot_online is False:
-                return None
-            if self._latest_hardware is None or self._latest_hardware_at <= 0:
-                return None
-            if (time.monotonic() - self._latest_hardware_at) > max_age_sec:
-                return None
-            return dict(self._latest_hardware)
+            out: dict[str, dict[str, Any]] = {}
+            for rid, state in self._robots.items():
+                hw_age = round(now_mono - state.latest_hardware_at, 2) if state.latest_hardware_at > 0 else None
+                sensor_age = round(now_mono - state.latest_sensors_at, 2) if state.latest_sensors_at > 0 else None
+                sensor_hz = round(state.sensor_hz, 1) if (sensor_age is not None and sensor_age <= 3.0) else 0.0
+                out[rid] = {
+                    "robot_id": rid,
+                    "online": state.online,
+                    "lwt_reason": state.status_reason,
+                    "sensor_hz": sensor_hz,
+                    "sensor_age_sec": sensor_age,
+                    "hardware_age_sec": hw_age,
+                    "last_ack_rtt_ms": state.last_ack_rtt_ms,
+                    "sensors_received": state.sensors_received,
+                    "hardware_received": state.hardware_received,
+                }
+            return out
 
-    def get_latest_sensors(self, max_age_sec: float = 3.0) -> Optional[dict[str, Any]]:
+    def get_latest_hardware(self, max_age_sec: float = 6.0, robot_id: Optional[str] = None) -> Optional[dict[str, Any]]:
         with self._lock:
-            if not self._broker_connected or self._robot_online is False:
+            state = self._get_state_locked(robot_id, create=False)
+            if not self._broker_connected or state.online is False:
                 return None
-            if self._latest_sensors is None or self._latest_sensors_at <= 0:
+            if state.latest_hardware is None or state.latest_hardware_at <= 0:
                 return None
-            if (time.monotonic() - self._latest_sensors_at) > max_age_sec:
+            if (time.monotonic() - state.latest_hardware_at) > max_age_sec:
                 return None
-            return dict(self._latest_sensors)
+            return dict(state.latest_hardware)
 
-    def get_latest_pose(self, max_age_sec: float = 3.0) -> Optional[dict[str, Any]]:
-        sensors = self.get_latest_sensors(max_age_sec=max_age_sec)
+    def get_latest_sensors(self, max_age_sec: float = 3.0, robot_id: Optional[str] = None) -> Optional[dict[str, Any]]:
+        with self._lock:
+            state = self._get_state_locked(robot_id, create=False)
+            if not self._broker_connected or state.online is False:
+                return None
+            if state.latest_sensors is None or state.latest_sensors_at <= 0:
+                return None
+            if (time.monotonic() - state.latest_sensors_at) > max_age_sec:
+                return None
+            return dict(state.latest_sensors)
+
+    def get_latest_pose(self, max_age_sec: float = 3.0, robot_id: Optional[str] = None) -> Optional[dict[str, Any]]:
+        sensors = self.get_latest_sensors(max_age_sec=max_age_sec, robot_id=robot_id)
         if not isinstance(sensors, dict):
             return None
         pose = sensors.get("pose")
@@ -578,25 +686,29 @@ class BackendMQTTBridge:
         speed: Optional[int] = None,
         *,
         wait_ack_sec: float = 0.0,
+        robot_id: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Gửi lệnh chuyển động bằng MQTT QoS 1 tới Pi 5. Trả về ok=False để caller fallback UDP."""
+        """Gửi lệnh chuyển động bằng MQTT QoS 1 tới Pi 5 theo robot_id. Trả về ok=False để caller fallback UDP."""
+        rid = self._resolve_robot_id(robot_id)
         with self._lock:
-            if not (self._broker_connected and self._client is not None and self._robot_online is True):
+            state = self._get_state_locked(rid)
+            if not (self._broker_connected and self._client is not None and state.online is True):
                 reason = (
                     "broker_disconnected"
                     if not self._broker_connected
-                    else ("robot_offline_lwt" if self._robot_online is False else "robot_not_seen_yet")
+                    else ("robot_offline_lwt" if state.online is False else "robot_not_seen_yet")
                 )
-                return {"ok": False, "reason": f"mqtt_not_ready:{reason}"}
+                return {"ok": False, "robot_id": rid, "reason": f"mqtt_not_ready:{reason}"}
             client = self._client
             cmd_id = uuid.uuid4().hex[:12]
             ev = threading.Event()
             sent_mono = time.monotonic()
-            self._pending_acks[cmd_id] = (ev, sent_mono)
-            self._commands_sent += 1
+            self._pending_acks[cmd_id] = (ev, sent_mono, rid)
+            state.commands_sent += 1
 
         body: dict[str, Any] = {
             "cmd_id": cmd_id,
+            "robot_id": rid,
             "command": command,
             "ts": round(time.time(), 3),
         }
@@ -604,34 +716,37 @@ class BackendMQTTBridge:
             body["speed"] = max(20, min(100, speed))
 
         try:
-            info = client.publish(self.topic("cmd/motion"), json.dumps(body), qos=1, retain=False)
+            info = client.publish(self.topic("cmd/motion", robot_id=rid), json.dumps(body), qos=1, retain=False)
             rc = getattr(info, "rc", 0)
             if rc != 0:
                 with self._lock:
+                    state = self._get_state_locked(rid)
                     self._pending_acks.pop(cmd_id, None)
-                    self._commands_failed += 1
+                    state.commands_failed += 1
                     self._last_error = f"publish cmd/motion failed (rc={rc})"
-                    self._last_error_source = "broker"
-                    self._last_error_stage = "cmd_motion"
+                    state.last_error_source = "broker"
+                    state.last_error_stage = "cmd_motion"
                     self._record_event_locked(
                         stage="cmd_motion",
                         direction="Backend -> Mosquitto -> Pi5",
                         status="error",
                         channel="mqtt_qos1",
-                        summary=f"Gửi lệnh '{command}' THẤT BẠI (rc={rc})",
+                        summary=f"[{rid}] Gửi lệnh '{command}' THẤT BẠI (rc={rc})",
                         detail=f"Mosquitto trả mã lỗi rc={rc}; sẽ fallback sang UDP 9999",
                         error_source="broker",
+                        robot_id=rid,
                     )
-                logger.warning("[MQTT TRACE] ❌ Gửi cmd/motion '%s' thất bại (rc=%s)", command, rc)
-                return {"ok": False, "reason": f"publish_rc_{rc}"}
+                logger.warning("[MQTT TRACE] ❌ [%s] Gửi cmd/motion '%s' thất bại (rc=%s)", rid, command, rc)
+                return {"ok": False, "robot_id": rid, "reason": f"publish_rc_{rc}"}
             with self._lock:
                 self._record_event_locked(
                     stage="cmd_motion",
                     direction="Backend -> Mosquitto -> Pi5",
                     status="ok",
                     channel="mqtt_qos1",
-                    summary=f"Đã gửi lệnh '{command}'" + (f" (speed={speed}%)" if speed is not None else ""),
+                    summary=f"[{rid}] Đã gửi lệnh '{command}'" + (f" (speed={speed}%)" if speed is not None else ""),
                     detail=f"cmd_id={cmd_id[:6]} · đang chờ ACK QoS 1 từ Pi 5",
+                    robot_id=rid,
                 )
             if wait_ack_sec > 0:
                 acked = ev.wait(timeout=wait_ack_sec)
@@ -644,29 +759,32 @@ class BackendMQTTBridge:
                             direction="Pi5 -> Mosquitto -> Backend",
                             status="warn",
                             channel="mqtt_qos1",
-                            summary=f"Quá hạn chờ ACK lệnh '{command}' ({wait_ack_sec:.1f}s)",
+                            summary=f"[{rid}] Quá hạn chờ ACK lệnh '{command}' ({wait_ack_sec:.1f}s)",
                             detail="Mosquitto đã nhận gói nhưng Pi 5 chưa phản hồi ACK kịp thời",
                             error_source="pi5_or_network",
+                            robot_id=rid,
                         )
-                return {"ok": True, "cmd_id": cmd_id, "acked": acked, "ack": ack_data}
-            return {"ok": True, "cmd_id": cmd_id}
+                return {"ok": True, "robot_id": rid, "cmd_id": cmd_id, "acked": acked, "ack": ack_data}
+            return {"ok": True, "robot_id": rid, "cmd_id": cmd_id}
         except Exception as exc:
             with self._lock:
+                state = self._get_state_locked(rid)
                 self._pending_acks.pop(cmd_id, None)
-                self._commands_failed += 1
+                state.commands_failed += 1
                 self._last_error = str(exc)
-                self._last_error_source = "backend"
-                self._last_error_stage = "cmd_motion"
+                state.last_error_source = "backend"
+                state.last_error_stage = "cmd_motion"
                 self._record_event_locked(
                     stage="cmd_motion",
                     direction="Backend -> Mosquitto -> Pi5",
                     status="error",
                     channel="mqtt_qos1",
-                    summary=f"Lỗi ngoại lệ khi gửi lệnh '{command}'",
+                    summary=f"[{rid}] Lỗi ngoại lệ khi gửi lệnh '{command}'",
                     detail=str(exc),
                     error_source="backend",
+                    robot_id=rid,
                 )
-            return {"ok": False, "reason": str(exc)}
+            return {"ok": False, "robot_id": rid, "reason": str(exc)}
 
     def publish_system_command(
         self,
@@ -674,57 +792,64 @@ class BackendMQTTBridge:
         payload: Optional[dict[str, Any]] = None,
         *,
         wait_ack_sec: float = 0.8,
+        robot_id: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Gửi lệnh hệ thống (scan_360, stop, connect_lidar...) bằng MQTT QoS 1."""
+        """Gửi lệnh hệ thống (scan_360, stop, connect_lidar...) bằng MQTT QoS 1 theo robot_id."""
+        rid = self._resolve_robot_id(robot_id)
         with self._lock:
-            if not (self._broker_connected and self._client is not None and self._robot_online is True):
+            state = self._get_state_locked(rid)
+            if not (self._broker_connected and self._client is not None and state.online is True):
                 reason = (
                     "broker_disconnected"
                     if not self._broker_connected
-                    else ("robot_offline_lwt" if self._robot_online is False else "robot_not_seen_yet")
+                    else ("robot_offline_lwt" if state.online is False else "robot_not_seen_yet")
                 )
-                return {"ok": False, "reason": f"mqtt_not_ready:{reason}"}
+                return {"ok": False, "robot_id": rid, "reason": f"mqtt_not_ready:{reason}"}
             client = self._client
             cmd_id = uuid.uuid4().hex[:12]
             ev = threading.Event()
             sent_mono = time.monotonic()
-            self._pending_acks[cmd_id] = (ev, sent_mono)
-            self._commands_sent += 1
+            self._pending_acks[cmd_id] = (ev, sent_mono, rid)
+            state.commands_sent += 1
 
         body = {
             "cmd_id": cmd_id,
+            "robot_id": rid,
             "action": action,
             "payload": payload or {},
             "ts": round(time.time(), 3),
         }
         try:
-            info = client.publish(self.topic("cmd/system"), json.dumps(body), qos=1, retain=False)
+            info = client.publish(self.topic("cmd/system", robot_id=rid), json.dumps(body), qos=1, retain=False)
             rc = getattr(info, "rc", 0)
             if rc != 0:
                 with self._lock:
+                    state = self._get_state_locked(rid)
                     self._pending_acks.pop(cmd_id, None)
-                    self._commands_failed += 1
+                    state.commands_failed += 1
                     self._last_error = f"publish cmd/system failed (rc={rc})"
-                    self._last_error_source = "broker"
-                    self._last_error_stage = "cmd_system"
+                    state.last_error_source = "broker"
+                    state.last_error_stage = "cmd_system"
                     self._record_event_locked(
                         stage="cmd_system",
                         direction="Backend -> Mosquitto -> Pi5",
                         status="error",
                         channel="mqtt_qos1",
-                        summary=f"Gửi lệnh hệ thống '{action}' THẤT BẠI (rc={rc})",
+                        summary=f"[{rid}] Gửi lệnh hệ thống '{action}' THẤT BẠI (rc={rc})",
                         detail=f"Mosquitto trả mã lỗi rc={rc}; sẽ fallback sang HTTP",
                         error_source="broker",
+                        robot_id=rid,
                     )
-                return {"ok": False, "reason": f"publish_rc_{rc}"}
+                return {"ok": False, "robot_id": rid, "reason": f"publish_rc_{rc}"}
             with self._lock:
                 self._record_event_locked(
                     stage="cmd_system",
                     direction="Backend -> Mosquitto -> Pi5",
                     status="ok",
                     channel="mqtt_qos1",
-                    summary=f"Đã gửi lệnh hệ thống '{action}'",
+                    summary=f"[{rid}] Đã gửi lệnh hệ thống '{action}'",
                     detail=f"cmd_id={cmd_id[:6]} · chờ ACK QoS 1",
+                    robot_id=rid,
                 )
             if wait_ack_sec > 0:
                 acked = ev.wait(timeout=wait_ack_sec)
@@ -737,90 +862,113 @@ class BackendMQTTBridge:
                             direction="Pi5 -> Mosquitto -> Backend",
                             status="warn",
                             channel="mqtt_qos1",
-                            summary=f"Quá hạn chờ ACK lệnh '{action}' ({wait_ack_sec:.1f}s)",
+                            summary=f"[{rid}] Quá hạn chờ ACK lệnh '{action}' ({wait_ack_sec:.1f}s)",
                             detail="Pi 5 chưa phản hồi ACK trong thời gian chờ; fallback sang HTTP",
                             error_source="pi5_or_network",
+                            robot_id=rid,
                         )
-                return {"ok": True, "cmd_id": cmd_id, "acked": acked, "ack": ack_data}
-            return {"ok": True, "cmd_id": cmd_id}
+                return {"ok": True, "robot_id": rid, "cmd_id": cmd_id, "acked": acked, "ack": ack_data}
+            return {"ok": True, "robot_id": rid, "cmd_id": cmd_id}
         except Exception as exc:
             with self._lock:
+                state = self._get_state_locked(rid)
                 self._pending_acks.pop(cmd_id, None)
-                self._commands_failed += 1
+                state.commands_failed += 1
                 self._last_error = str(exc)
-                self._last_error_source = "backend"
-                self._last_error_stage = "cmd_system"
+                state.last_error_source = "backend"
+                state.last_error_stage = "cmd_system"
                 self._record_event_locked(
                     stage="cmd_system",
                     direction="Backend -> Mosquitto -> Pi5",
                     status="error",
                     channel="mqtt_qos1",
-                    summary=f"Lỗi ngoại lệ khi gửi lệnh hệ thống '{action}'",
+                    summary=f"[{rid}] Lỗi ngoại lệ khi gửi lệnh hệ thống '{action}'",
                     detail=str(exc),
                     error_source="backend",
+                    robot_id=rid,
                 )
-            return {"ok": False, "reason": str(exc)}
+            return {"ok": False, "robot_id": rid, "reason": str(exc)}
 
-    def get_status(self) -> dict[str, Any]:
-        """Snapshot trạng thái MQTT bridge cho bảng Hardware Connectivity."""
+    def get_status(self, robot_id: Optional[str] = None) -> dict[str, Any]:
+        """Snapshot trạng thái MQTT bridge cho bảng Hardware Connectivity (hỗ trợ đa robot)."""
         now_mono = time.monotonic()
+        rid = self._resolve_robot_id(robot_id)
         with self._lock:
-            hw_age = round(now_mono - self._latest_hardware_at, 2) if self._latest_hardware_at > 0 else None
-            sensor_age = round(now_mono - self._latest_sensors_at, 2) if self._latest_sensors_at > 0 else None
-            sensor_hz = round(self._sensor_hz, 1) if (sensor_age is not None and sensor_age <= 3.0) else 0.0
+            state = self._get_state_locked(rid, create=False)
+            hw_age = round(now_mono - state.latest_hardware_at, 2) if state.latest_hardware_at > 0 else None
+            sensor_age = round(now_mono - state.latest_sensors_at, 2) if state.latest_sensors_at > 0 else None
+            sensor_hz = round(state.sensor_hz, 1) if (sensor_age is not None and sensor_age <= 3.0) else 0.0
             pose = (
-                dict(self._latest_sensors["pose"])
-                if isinstance(self._latest_sensors, dict) and isinstance(self._latest_sensors.get("pose"), dict)
+                dict(state.latest_sensors["pose"])
+                if isinstance(state.latest_sensors, dict) and isinstance(state.latest_sensors.get("pose"), dict)
                 else None
             )
+            robots_summary = {
+                other_id: {
+                    "online": other.online,
+                    "lwt_reason": other.status_reason,
+                    "sensor_hz": round(other.sensor_hz, 1)
+                    if (other.latest_sensors_at > 0 and (now_mono - other.latest_sensors_at) <= 3.0)
+                    else 0.0,
+                    "last_ack_rtt_ms": other.last_ack_rtt_ms,
+                }
+                for other_id, other in self._robots.items()
+            }
             return {
                 "enabled": self.enabled,
                 "paho_installed": PAHO_AVAILABLE,
                 "broker_host": self.broker_host,
                 "broker_port": self.broker_port,
                 "broker_connected": self._broker_connected,
-                "robot_id": self.robot_id,
-                "robot_online": self._robot_online,
-                "lwt_reason": self._robot_status_reason,
-                "last_ack_rtt_ms": self._last_ack_rtt_ms,
+                "robot_id": rid,
+                "robot_online": state.online,
+                "lwt_reason": state.status_reason,
+                "last_ack_rtt_ms": state.last_ack_rtt_ms,
                 "sensor_hz": sensor_hz,
                 "sensor_age_sec": sensor_age,
                 "hardware_age_sec": hw_age,
-                "sensors_received": self._sensors_received,
-                "hardware_received": self._hardware_received,
-                "commands_sent": self._commands_sent,
-                "commands_failed": self._commands_failed,
-                "acks_received": self._acks_received,
-                "fallback_used": self._fallback_used,
+                "sensors_received": state.sensors_received,
+                "hardware_received": state.hardware_received,
+                "commands_sent": state.commands_sent,
+                "commands_failed": state.commands_failed,
+                "acks_received": state.acks_received,
+                "fallback_used": state.fallback_used,
                 "latest_pose": pose,
                 "last_error": self._last_error,
+                "robots": robots_summary,
             }
 
-    def get_diagnostics(self) -> dict[str, Any]:
-        """Chẩn đoán toàn diện 4 chặng dữ liệu MQTT, nguồn lỗi và danh sách thông tin bị thiếu."""
+    def get_diagnostics(self, robot_id: Optional[str] = None) -> dict[str, Any]:
+        """Chẩn đoán toàn diện 4 chặng dữ liệu MQTT, nguồn lỗi và danh sách thông tin bị thiếu theo robot_id."""
         now_mono = time.monotonic()
+        rid = self._resolve_robot_id(robot_id)
         with self._lock:
+            state = self._get_state_locked(rid, create=False)
             enabled = self.enabled
             broker_connected = self._broker_connected
-            robot_online = self._robot_online
-            lwt_reason = self._robot_status_reason
+            robot_online = state.online
+            lwt_reason = state.status_reason
             last_error = self._last_error
-            last_error_source = self._last_error_source
-            sensors = dict(self._latest_sensors) if isinstance(self._latest_sensors, dict) else None
-            hardware = dict(self._latest_hardware) if isinstance(self._latest_hardware, dict) else None
-            sensor_age = round(now_mono - self._latest_sensors_at, 2) if self._latest_sensors_at > 0 else None
-            hw_age = round(now_mono - self._latest_hardware_at, 2) if self._latest_hardware_at > 0 else None
-            sensor_hz = round(self._sensor_hz, 1) if (sensor_age is not None and sensor_age <= 3.0) else 0.0
-            sensors_received = self._sensors_received
-            hardware_received = self._hardware_received
-            commands_sent = self._commands_sent
-            commands_failed = self._commands_failed
-            acks_received = self._acks_received
-            fallback_used = self._fallback_used
-            last_ack_rtt_ms = self._last_ack_rtt_ms
-            pi_sent_ok = self._last_pi_sent_ok
-            pi_sent_fail = self._last_pi_sent_fail
-            events = list(self._trace_events)
+            last_error_source = state.last_error_source or self._last_error_source
+            sensors = dict(state.latest_sensors) if isinstance(state.latest_sensors, dict) else None
+            hardware = dict(state.latest_hardware) if isinstance(state.latest_hardware, dict) else None
+            sensor_age = round(now_mono - state.latest_sensors_at, 2) if state.latest_sensors_at > 0 else None
+            hw_age = round(now_mono - state.latest_hardware_at, 2) if state.latest_hardware_at > 0 else None
+            sensor_hz = round(state.sensor_hz, 1) if (sensor_age is not None and sensor_age <= 3.0) else 0.0
+            sensors_received = state.sensors_received
+            hardware_received = state.hardware_received
+            commands_sent = state.commands_sent
+            commands_failed = state.commands_failed
+            acks_received = state.acks_received
+            fallback_used = state.fallback_used
+            last_ack_rtt_ms = state.last_ack_rtt_ms
+            pi_sent_ok = state.last_pi_sent_ok
+            pi_sent_fail = state.last_pi_sent_fail
+            known_robots = sorted(self._robots.keys())
+            events = [
+                ev for ev in self._trace_events
+                if robot_id is None or ev.get("robot_id") in (None, rid)
+            ]
 
         sensors_fresh = sensor_age is not None and sensor_age <= 3.5
         hw_fresh = hw_age is not None and hw_age <= 7.0
@@ -1096,7 +1244,8 @@ class BackendMQTTBridge:
         return {
             "checked_at": round(time.time(), 3),
             "broker": f"{self.broker_host}:{self.broker_port}",
-            "robot_id": self.robot_id,
+            "robot_id": rid,
+            "known_robots": known_robots,
             "overall_status": (
                 "healthy"
                 if not diagnosis["has_issue"]

@@ -38,7 +38,8 @@ from localization_support import LocalizationWarmup, has_fresh_encoder_sample, s
 from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at  # noqa: E402
 from vision_udp_link import VisionUdpLink  # noqa: E402
 from robot_geometry import BODY_LENGTH_M, BODY_WIDTH_M, HALF_LENGTH_M, LIDAR_X_M  # noqa: E402
-from lidar_odometry import LidarScanOdometry  # noqa: E402
+from lidar_odometry import LidarScanOdometry, is_autonomous_odom_ready  # noqa: E402
+from ros2_mqtt_cmd import Ros2MqttMotionClient  # noqa: E402
 from robot_status import (  # noqa: E402
     describe_drive_block, diagnose_stuck, format_status_line, lidar_clearances, threshold_warnings,
 )
@@ -317,9 +318,13 @@ class LidarWsToRos2Bridge(Node):
         self.dropped_turn_scans = 0
         self.scan_period_sec = 0.125  # cập nhật từ khoảng cách scan_id thật
 
-        # Cấu hình UDP gửi lệnh sang Pi 5
+        # Cấu hình MQTT (ưu tiên TCP chống rớt gói) + UDP 9999 fallback gửi lệnh sang Pi 5
         self.pi5_ip = os.getenv("PI5_IP", "100.93.152.7")
         self.pi5_port = int(os.getenv("PI5_PORT", "9999"))
+        self.max_sensor_age_sec = max(0.5, float(os.getenv("HCROBOT_MAX_SENSOR_AGE_SEC", "1.5")))
+        self.encoder_network_gap_sec = max(1.5, float(os.getenv("HCROBOT_ENCODER_NETWORK_GAP_SEC", "5.0")))
+        self.mqtt_cmd = Ros2MqttMotionClient.from_env(default_host=self.pi5_ip, logger=self.get_logger())
+        self.mqtt_cmd.start()
         self.udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         # Bind cong tam ngay de luong nhan pi_status (Pi tra loi ve dung cong nguon cua lenh).
         self.udp_sock.bind(("0.0.0.0", 0))
@@ -413,8 +418,9 @@ class LidarWsToRos2Bridge(Node):
         now = time.monotonic()
         scan_age = None if self.last_scan_time <= 0.0 else max(0.0, now - self.last_scan_time)
         published_age = None if self.last_published_scan_time <= 0 else now - self.last_published_scan_time
-        lidar_live = published_age is not None and published_age < 1.5 and self.last_scan_points > 0
-        encoder_fresh = self.has_prev_encoder_ticks and (now - self.last_encoder_time) < 1.0
+        lidar_live_window = max(2.5, getattr(self, "max_sensor_age_sec", 1.5) + 1.0)
+        lidar_live = scan_age is not None and scan_age < lidar_live_window and self.last_scan_points > 0
+        encoder_fresh = self.has_prev_encoder_ticks and (now - self.last_encoder_time) < self.max_sensor_age_sec
         lidar_odom_active = (
             self.allow_lidar_odom_fallback
             and lidar_live
@@ -464,6 +470,7 @@ class LidarWsToRos2Bridge(Node):
             "encoder_motion_detected": self.encoder_motion_detected or (lidar_odom_active and self.lidar_motion_detected),
             "odom_source": odom_source,
             "lidar_odom_active": lidar_odom_active,
+            "cmd_transport": "mqtt_qos1" if self.mqtt_cmd.connected else "udp_9999",
             "ready_for_static_capture": lidar_live,
             "ready_for_mobile_mapping": lidar_live and (
                 (self.encoder_guard.valid and self.encoder_motion_detected)
@@ -639,7 +646,7 @@ class LidarWsToRos2Bridge(Node):
         _cmd_active, sent, stuck_for = self._drive_state(now)
         pi_age = (now - self.pi_status_time) if self.pi_status is not None else None
         encoder_fresh = self.has_prev_encoder_ticks and (now - self.last_encoder_time) < 0.5
-        return describe_drive_block(stuck_for, sent, encoder_fresh, self.pi_status, pi_age)
+        return describe_drive_block(stuck_for, sent, encoder_fresh or self.lidar_odom_active, self.pi_status, pi_age)
 
     def print_drive_status(self):
         if not self.status_log_enabled:
@@ -665,7 +672,7 @@ class LidarWsToRos2Bridge(Node):
             encoder_fresh = self.has_prev_encoder_ticks and (now - self.last_encoder_time) < 0.5
             self.get_logger().warn(
                 f"⛔ XE ĐỨNG YÊN {stuck_for:.0f}s dù có lệnh chạy -> "
-                + diagnose_stuck(encoder_fresh, self.pi_status, pi_age, sent)
+                + diagnose_stuck(encoder_fresh or self.lidar_odom_active, self.pi_status, pi_age, sent)
             )
 
     def on_nav_cancel(self, _msg=None):
@@ -890,7 +897,25 @@ class LidarWsToRos2Bridge(Node):
                 dt = sample_clock - self.last_encoder_sample_time
             self.last_encoder_time = now_mono
             self.last_encoder_sample_time = sample_clock
-            if dt <= 0.0 or dt > 1.0:
+            network_gap_sec = getattr(self, "encoder_network_gap_sec", 5.0)
+            if 1.0 < dt <= network_gap_sec:
+                # Mang Wi-Fi yeu / roaming AP (FPTU_Students) nghen 1..5s:
+                # dat lai moc ticks va cho goi ke tiep, KHONG coi la loi encoder phan cung
+                # va KHONG huy tuyen Nav2 / Workflow.
+                self.prev_left_ticks = left_ticks
+                self.prev_right_ticks = right_ticks
+                self.prev_motor_ticks = motor_ticks
+                self.predicted_distance_since_encoder = 0.0
+                self.predicted_yaw_since_encoder = 0.0
+                self.measured_vx = 0.0
+                self.measured_wz = 0.0
+                if hasattr(self, "get_logger"):
+                    self.get_logger().warn(
+                        f"Mang Wi-Fi tre {dt:.2f}s giua 2 goi encoder: tam reset moc ticks, giu nguyen tuyen tu hanh.",
+                        throttle_duration_sec=2.0,
+                    )
+                return
+            if dt <= 0.0 or dt > network_gap_sec:
                 self.prev_left_ticks = left_ticks
                 self.prev_right_ticks = right_ticks
                 self.prev_motor_ticks = motor_ticks
@@ -1012,6 +1037,27 @@ class LidarWsToRos2Bridge(Node):
             self.zone_speed_blocked = False
         self.zone_speed_limit = limit
 
+    def _is_lidar_odom_ready_locked(self, now):
+        scan_age = None if self.last_scan_time <= 0.0 else (now - self.last_scan_time)
+        lidar_live = scan_age is not None and scan_age < 1.5 and self.last_scan_points > 0
+        return bool(
+            self.allow_lidar_odom_fallback
+            and lidar_live
+            and not self.encoder_guard.fault
+        )
+
+    def _is_autonomous_odom_ready(self, now=None):
+        now_val = time.monotonic() if now is None else now
+        with self._pose_lock:
+            scan_age = None if self.last_scan_time <= 0.0 else (now_val - self.last_scan_time)
+            lidar_live = scan_age is not None and scan_age < 1.5 and self.last_scan_points > 0
+            return is_autonomous_odom_ready(
+                encoder_valid=self.encoder_guard.valid,
+                encoder_fault=self.encoder_guard.fault,
+                allow_lidar_odom_fallback=self.allow_lidar_odom_fallback,
+                lidar_live=lidar_live,
+            )
+
     def _limit_zone_pwm(self, left, right, config):
         self._refresh_zone_speed_limit()
         limited = limit_wheel_pwm(left, right, self.zone_speed_limit,
@@ -1022,8 +1068,9 @@ class LidarWsToRos2Bridge(Node):
 
         with self._pose_lock:
             encoder_ready = (self.has_prev_encoder_ticks and self.encoder_guard.valid
-                             and self.last_cmd_time - self.last_encoder_time < 0.5)
-        return limited if encoder_ready else (0, 0)
+                             and self.last_cmd_time - self.last_encoder_time < self.max_sensor_age_sec)
+            odom_ready = encoder_ready or self._is_lidar_odom_ready_locked(self.last_cmd_time)
+        return limited if odom_ready else (0, 0)
 
     def _freeze_invalid_encoder(self):
         with self._pose_lock:
@@ -1054,7 +1101,7 @@ class LidarWsToRos2Bridge(Node):
     def on_cmd_vel_received(self, msg: Twist):
         if time.monotonic() < self.manual_active_until:
             return
-        if not self.encoder_guard.valid:
+        if not self._is_autonomous_odom_ready():
             self.current_vx = self.current_wz = 0.0
             self.desired_motion = 'stop'
             self._send_udp_to_pi5('stop')
@@ -1184,6 +1231,9 @@ class LidarWsToRos2Bridge(Node):
         if pwm == self.last_sent_teleop_pwm:
             return
         self.last_sent_teleop_pwm = pwm
+        mqtt_cmd = getattr(self, "mqtt_cmd", None)
+        if mqtt_cmd is not None and mqtt_cmd.publish_command(f"speed:{pwm}", speed=pwm, qos=1):
+            return
         try:
             self.udp_sock.sendto(f"speed:{pwm}".encode("utf-8"), (self.pi5_ip, self.pi5_port))
         except Exception as e:
@@ -1201,10 +1251,14 @@ class LidarWsToRos2Bridge(Node):
         if should_send:
             self.last_sent_udp_motion = motion
             self._last_udp_send_time = now
-            try:
-                self.udp_sock.sendto(motion.encode("utf-8"), (self.pi5_ip, self.pi5_port))
-            except Exception as e:
-                self.get_logger().debug(f"Loi gui UDP Pi 5: {e}")
+            mqtt_cmd = getattr(self, "mqtt_cmd", None)
+            mqtt_sent = mqtt_cmd.publish_command(motion, qos=1) if mqtt_cmd is not None else False
+            # Luon gui them UDP 9999 cho 'stop' (defense-in-depth) hoac khi MQTT chua ket noi.
+            if not mqtt_sent or motion == "stop":
+                try:
+                    self.udp_sock.sendto(motion.encode("utf-8"), (self.pi5_ip, self.pi5_port))
+                except Exception as e:
+                    self.get_logger().debug(f"Loi gui UDP Pi 5: {e}")
 
     def update_kinematics(self):
         now_mono = time.monotonic()
@@ -1226,7 +1280,7 @@ class LidarWsToRos2Bridge(Node):
             self._send_udp_to_pi5(self._gate_turn_pulse(self.desired_motion, now_mono))
 
         with self._pose_lock:
-            encoder_is_fresh = self.has_prev_encoder_ticks and (now_mono - self.last_encoder_time) < 0.5
+            encoder_is_fresh = self.has_prev_encoder_ticks and (now_mono - self.last_encoder_time) < self.max_sensor_age_sec
 
             # Nội suy pose bằng vận tốc đo từ hai mẫu encoder/gyro gần nhất. Ở
             # mẫu kế tiếp, update_from_encoder_telemetry chỉ bù phần sai số,
@@ -1399,7 +1453,7 @@ class LidarWsToRos2Bridge(Node):
         if not points:
             return
         # Never stamp old Pi sensor snapshots as current wall observations.
-        if not sensor_frame_is_fresh(scan_age_sec, None):
+        if not sensor_frame_is_fresh(scan_age_sec, None, max_age=self.max_sensor_age_sec):
             self.dropped_stale_scans += 1
             return
         # Khoang ho 4 phia cho dong trang thai (ke ca scan bi bo khi xoay).
@@ -1586,7 +1640,7 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
                         break
                     try:
                         data = json.loads(msg_str)
-                        encoder_fresh = has_fresh_encoder_sample(data)
+                        encoder_fresh = has_fresh_encoder_sample(data, max_age=node.max_sensor_age_sec)
                         if encoder_fresh:
                             node.update_from_encoder_telemetry(
                                 data["encoders"],
@@ -1642,6 +1696,10 @@ def main(args=None):
     except (KeyboardInterrupt, Exception):
         pass
     finally:
+        try:
+            node.mqtt_cmd.close()
+        except Exception:
+            pass
         try:
             node.destroy_node()
         except Exception:

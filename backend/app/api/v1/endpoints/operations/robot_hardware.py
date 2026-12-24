@@ -40,6 +40,7 @@ class RobotMoveCommand(BaseModel):
     target_ip: Optional[str] = "100.93.152.7"
     port: Optional[int] = 9999
     speed: Optional[int] = None
+    robot_id: Optional[str] = None
 
 
 class WebRTCOfferRequest(BaseModel):
@@ -125,7 +126,7 @@ async def control_robot_movement(cmd: RobotMoveCommand):
     is_emergency_stop = (not is_speed_only) and cmd_str == "stop"
 
     # 1. Ưu tiên MQTT QoS 1 nếu Mosquitto & Pi 5 đang online
-    mqtt_res = mqtt_bridge.publish_motion_command(cmd_str, speed=cmd.speed)
+    mqtt_res = mqtt_bridge.publish_motion_command(cmd_str, speed=cmd.speed, robot_id=cmd.robot_id)
     mqtt_sent = bool(mqtt_res.get("ok"))
 
     # Với E-STOP ('stop'), luôn gửi thêm qua UDP 9999 (defense-in-depth).
@@ -165,6 +166,7 @@ async def control_robot_movement(cmd: RobotMoveCommand):
                     transport="udp_9999",
                     ok=True,
                     reason=str(mqtt_res.get("reason") or "mqtt_not_ready"),
+                    robot_id=cmd.robot_id,
                 )
             return {
                 "status": "ok",
@@ -181,6 +183,7 @@ async def control_robot_movement(cmd: RobotMoveCommand):
                 transport="udp_9999",
                 ok=True,
                 reason=str(mqtt_res.get("reason") or "mqtt_not_ready"),
+                robot_id=cmd.robot_id,
             )
         return {
             "status": "ok",
@@ -205,6 +208,7 @@ async def control_robot_movement(cmd: RobotMoveCommand):
             transport="udp_9999",
             ok=False,
             reason=f"{mqtt_res.get('reason') or 'mqtt_failed'} | UDP: {e}",
+            robot_id=cmd.robot_id,
         )
         raise HTTPException(status_code=500, detail=f"Không thể gửi lệnh di chuyển tới Pi 5: {e}")
 
@@ -378,16 +382,17 @@ async def get_robot_hardware_status(
     target_ip: Optional[str] = None,
     api_port: int = 8000,
     camera_port: int = 8554,
+    robot_id: Optional[str] = None,
 ):
     """Kiểm tra song song Pi 5 (LiDAR, ESP32, Sonar/IMU/Encoder, Motor, Power) và Camera Stream, kèm đo RTT."""
     host = (target_ip or "").strip() or _default_pi5_host()
     hw_url = f"http://{host}:{api_port}/api/v1/system/hardware_status"
     cam_url = f"http://{host}:{camera_port}/health"
 
-    mqtt_status = mqtt_bridge.get_status()
+    mqtt_status = mqtt_bridge.get_status(robot_id=robot_id)
     mqtt_hw_cache = (
-        mqtt_bridge.get_latest_hardware(max_age_sec=6.0)
-        if not target_ip or host == settings.MQTT_BROKER_HOST
+        mqtt_bridge.get_latest_hardware(max_age_sec=6.0, robot_id=robot_id)
+        if robot_id or not target_ip or host == settings.MQTT_BROKER_HOST
         else None
     )
     hw_transport = "mqtt" if mqtt_hw_cache is not None else "http"
@@ -661,7 +666,7 @@ async def get_robot_hardware_status(
         encoders: dict[str, Any] = raw_encoders if isinstance(raw_encoders, dict) else {}
 
         # Ưu tiên lấy số đo sonar tươi nhất (2 Hz từ MQTT telemetry/sensors), fallback sang hardware_status
-        mqtt_sensors = mqtt_bridge.get_latest_sensors(max_age_sec=3.0)
+        mqtt_sensors = mqtt_bridge.get_latest_sensors(max_age_sec=3.0, robot_id=robot_id)
         mqtt_sonar_raw = mqtt_sensors.get("sonar") if isinstance(mqtt_sensors, dict) else None
         raw_distances = (
             mqtt_sonar_raw
@@ -815,8 +820,8 @@ async def get_robot_hardware_status(
     summary="Kiểm tra trạng thái cầu nối MQTT (Mosquitto) giữa Backend và Pi 5",
     dependencies=[Depends(require_admin_fast)],
 )
-async def get_robot_mqtt_status():
-    return mqtt_bridge.get_status()
+async def get_robot_mqtt_status(robot_id: Optional[str] = None):
+    return mqtt_bridge.get_status(robot_id=robot_id)
 
 
 @router.get(
@@ -825,8 +830,8 @@ async def get_robot_mqtt_status():
     summary="Xem Telemetry Trace Log & chẩn đoán luồng MQTT (Pi 5 <-> Mosquitto <-> Backend)",
     dependencies=[Depends(require_admin_fast)],
 )
-async def get_robot_telemetry_trace():
-    return mqtt_bridge.get_diagnostics()
+async def get_robot_telemetry_trace(robot_id: Optional[str] = None):
+    return mqtt_bridge.get_diagnostics(robot_id=robot_id)
 
 
 class RobotStuckAlertRequest(BaseModel):
@@ -868,15 +873,15 @@ async def report_robot_stuck_alert(req: RobotStuckAlertRequest):
     summary="Xóa bộ đệm nhật ký Telemetry Trace MQTT",
     dependencies=[Depends(require_admin_fast)],
 )
-async def clear_robot_telemetry_trace():
-    mqtt_bridge.clear_trace_events()
+async def clear_robot_telemetry_trace(robot_id: Optional[str] = None):
+    mqtt_bridge.clear_trace_events(robot_id=robot_id)
     return {"status": "ok"}
 
 
 @router.get("/robot/power", tags=TAG_OPS, summary="Đọc trạng thái pin ước tính từ Pi 5 (MQTT QoS 0 + HTTP Fallback)")
-async def get_robot_power_status():
+async def get_robot_power_status(robot_id: Optional[str] = None):
     """Public read-only proxy for Pi 5 battery telemetry so HTTPS kiosks never hit Mixed Content."""
-    mqtt_hw = mqtt_bridge.get_latest_hardware(max_age_sec=6.0)
+    mqtt_hw = mqtt_bridge.get_latest_hardware(max_age_sec=6.0, robot_id=robot_id)
     if mqtt_hw is not None and (mqtt_hw.get("power") is not None or mqtt_hw.get("battery") is not None):
         return {
             "status": "SUCCESS",

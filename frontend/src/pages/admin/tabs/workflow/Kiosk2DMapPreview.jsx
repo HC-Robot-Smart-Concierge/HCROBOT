@@ -17,7 +17,7 @@ const kioskObstacles = [
   [17.80, 19.60, 0, 3], [15.30, 18, 0, 1.90],
 ].map(([minX, maxX, minY, maxY]) => ({ minX, maxX, minY, maxY }));
 
-export const Kiosk2DMapPreview = ({ activeStep, preview = false }) => {
+export const Kiosk2DMapPreview = ({ activeStep, preview = false, robotId = 'Robot' }) => {
   const params = activeStep?.params || {};
   const isMove = activeStep?.type === 'MOVE';
   const waypointName = params.waypoint_name || params.target_value || 'Quầy Lễ Tân';
@@ -62,7 +62,7 @@ export const Kiosk2DMapPreview = ({ activeStep, preview = false }) => {
                 height={LOBBY_SVG_HEIGHT} preserveAspectRatio="none" pointerEvents="none" />}
           {route && <polyline points={route} fill="none" stroke="#0891b2" strokeWidth="2.5" strokeDasharray="4 4" />}
           <circle cx={startPixel.x} cy={startPixel.y} r="5" fill="#0891b2" stroke="white" strokeWidth="2">
-            <title>RC-001</title>
+            <title>{robotId || 'Robot'}</title>
           </circle>
           {targetPixel && <circle cx={targetPixel.x} cy={targetPixel.y} r="5" fill="#f59e0b" stroke="white" strokeWidth="2">
             <title>{waypointName}</title>

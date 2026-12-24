@@ -44,12 +44,8 @@ ENV/
 env/
 .pytest_cache/
 **/.pytest_cache/
-# Temporary pytest runtime directories
-/output/pytest-*/
-/output/runtime/pytest-*/
-/output/runtime/cloud-maps/
-# Per-run files exchanged between the backend and the WSL worker; run history lives in the database.
-/output/runtime/workflow-runs/
+# Temporary runtime, benchmark, and exported report outputs
+/output/
 .mypy_cache/
 .ruff_cache/
 .coverage

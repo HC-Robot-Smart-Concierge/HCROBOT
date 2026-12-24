@@ -596,13 +596,29 @@ def build_html_preview(md_path: str, output_path: str):
     print(f"Successfully generated HTML: {output_path}")
 
 if __name__ == "__main__":
-    src_md = r"f:\DoAn\HC-Robot\docs\SWP490_FA26SE905_R2_DesignBrief.md"
-    out_docx_1 = r"f:\DoAn\HC-Robot\docs\SWP490_FA26SE905_R2_DesignBrief.docx"
-    out_docx_3 = r"c:\Users\user\Downloads\SWP490_FA26SE905_R2_DesignBrief_Styled.docx"
-    out_html_1 = r"f:\DoAn\HC-Robot\docs\SWP490_FA26SE905_R2_DesignBrief.html"
-    out_html_2 = r"c:\Users\user\Downloads\SWP490_FA26SE905_R2_DesignBrief.html"
+    import argparse
+    from pathlib import Path
 
-    build_docx_from_markdown(src_md, out_docx_1)
-    build_docx_from_markdown(src_md, out_docx_3)
-    build_html_preview(src_md, out_html_1)
-    build_html_preview(src_md, out_html_2)
+    repo_root = Path(__file__).resolve().parents[1]
+    default_docs_dir = repo_root / "docs"
+
+    parser = argparse.ArgumentParser(description="Build styled DOCX and HTML from a Markdown design brief.")
+    parser.add_argument(
+        "--input",
+        default=str(default_docs_dir / "SWP490_FA26SE905_R2_DesignBrief.md"),
+        help="Path to source Markdown file",
+    )
+    parser.add_argument(
+        "--out-docx",
+        default=str(default_docs_dir / "SWP490_FA26SE905_R2_DesignBrief.docx"),
+        help="Path to output DOCX file",
+    )
+    parser.add_argument(
+        "--out-html",
+        default=str(default_docs_dir / "SWP490_FA26SE905_R2_DesignBrief.html"),
+        help="Path to output HTML file",
+    )
+    args = parser.parse_args()
+
+    build_docx_from_markdown(args.input, args.out_docx)
+    build_html_preview(args.input, args.out_html)

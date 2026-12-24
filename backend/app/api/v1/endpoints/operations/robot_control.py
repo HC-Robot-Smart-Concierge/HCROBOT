@@ -140,6 +140,23 @@ async def create_robot_profile(
     if code in {DEFAULT_ROBOT_ID, "HC_PI5_01"} or await repo.get_by_id_or_code(code):
         raise duplicate
 
+    clean_name = payload.name.strip()
+    existing_name = await repo.get_by_name(clean_name)
+    if existing_name:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Tên robot '{clean_name}' đã được sử dụng cho robot '{existing_name.code}'.",
+        )
+
+    clean_ip = (payload.ip_address or "").strip() or None
+    if clean_ip:
+        existing_ip = await repo.get_by_ip(clean_ip)
+        if existing_ip:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Địa chỉ IP Pi 5 '{clean_ip}' đã được khai báo cho robot '{existing_ip.code}'.",
+            )
+
     try:
         normalized_mac = normalize_mac(payload.mac_address) if payload.mac_address else None
     except ValueError as exc:
@@ -154,8 +171,8 @@ async def create_robot_profile(
             )
 
     robot = Robot(
-        id=code, code=code, name=payload.name, model_type=payload.model_type,
-        ip_address=payload.ip_address or None, mac_address=normalized_mac,
+        id=code, code=code, name=clean_name, model_type=payload.model_type,
+        ip_address=clean_ip, mac_address=normalized_mac,
         status="OFFLINE", is_online=False,
         battery_level=0, current_location="", serial_number=null(), firmware_version=null(),
     )
@@ -247,6 +264,26 @@ async def update_robot_profile(
         old_val = getattr(robot, field, None)
         if field == "status" and isinstance(val, str):
             new_val = val.strip().upper()
+            setattr(robot, field, new_val)
+        elif field == "name" and isinstance(val, str):
+            new_val = val.strip()
+            if new_val:
+                existing_name = await repo.get_by_name(new_val)
+                if existing_name and existing_name.id != robot.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Tên robot '{new_val}' đã được sử dụng cho robot '{existing_name.code}'.",
+                    )
+            setattr(robot, field, new_val)
+        elif field == "ip_address":
+            new_val = (val or "").strip() or None if isinstance(val, str) else val
+            if new_val:
+                existing_ip = await repo.get_by_ip(new_val)
+                if existing_ip and existing_ip.id != robot.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Địa chỉ IP Pi 5 '{new_val}' đã được khai báo cho robot '{existing_ip.code}'.",
+                    )
             setattr(robot, field, new_val)
         elif field == "mac_address":
             try:

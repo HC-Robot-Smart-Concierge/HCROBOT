@@ -1,5 +1,6 @@
 import { RobotManualControls } from '../../../components/admin/RobotManualControls';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
+import { useFleetRobotSelector } from '../../../hooks/useFleetRobotSelector';
 import { formatSystemTime } from '../../../utils/systemTimezone';
 import { recordAdminError } from '../../../services/adminErrorLogger';
 import {
@@ -292,6 +293,7 @@ export const AdminCameraTab = ({
   piPowerBadge,
   piBattery,
   emergencyStopVersion = 0,
+  fleetState: externalFleetState,
   renderWorkspace,
 }) => {
   const rc = useRobotControlText();
@@ -328,9 +330,21 @@ export const AdminCameraTab = ({
 
   const reconnectTimeoutRef = useRef(null);
 
-  // Teleop Motion state
+  // Teleop Motion & Fleet Robot IP sync
   const [activeMotion, setActiveMotion] = useState('stop');
-  const [controlIp, setControlIp] = useState(() => import.meta.env.VITE_PI5_IP || '100.93.152.7');
+  const localFleetState = useFleetRobotSelector(undefined, { enabled: !externalFleetState });
+  const {
+    fleetRobots,
+    selectedRobotId,
+    robotIp: controlIp,
+    selectRobot: handleSelectFleetRobot,
+  } = externalFleetState || localFleetState;
+
+  // Reload MJPEG stream when switching target robot IP
+  useEffect(() => {
+    setStreamKey(Date.now());
+    setStreamError(false);
+  }, [controlIp]);
 
   const clearWebRTCTimer = useCallback(() => {
     if (webrtcConnectTimerRef.current) {
@@ -640,6 +654,7 @@ export const AdminCameraTab = ({
           body: JSON.stringify({
             command: `speed:${clamped}`,
             target_ip: controlIp,
+            robot_id: selectedRobotId,
             port: 9999,
             speed: clamped,
           }),
@@ -648,7 +663,7 @@ export const AdminCameraTab = ({
         console.warn('Speed set error:', err);
       }
     },
-    [controlIp]
+    [controlIp, selectedRobotId]
   );
 
   const computeMotionCommand = useCallback((keysSet) => {
@@ -701,6 +716,7 @@ export const AdminCameraTab = ({
           body: JSON.stringify({
             command: cmd,
             target_ip: controlIp,
+            robot_id: selectedRobotId,
             port: 9999,
             speed: cmdSpeed,
           }),
@@ -711,11 +727,11 @@ export const AdminCameraTab = ({
           source: 'Camera Teleop',
           message: `Gửi lệnh di chuyển "${cmd}" thất bại`,
           detail: err?.message || '',
-          meta: { cmd, targetIp: controlIp, speed: cmdSpeed },
+          meta: { cmd, targetIp: controlIp, robotId: selectedRobotId, speed: cmdSpeed },
         });
       }
     },
-    [controlIp]
+    [controlIp, selectedRobotId]
   );
 
   // Đang giữ phím/nút -> gửi lại lệnh hiện tại định kỳ để watchdog trên Pi không cắt động cơ.
@@ -731,7 +747,13 @@ export const AdminCameraTab = ({
       fetch('/api/v1/operations/robot/control', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ command, target_ip: controlIp, port: 9999, speed: speedVal }),
+        body: JSON.stringify({
+          command,
+          target_ip: controlIp,
+          robot_id: selectedRobotId,
+          port: 9999,
+          speed: speedVal,
+        }),
       });
 
     const intervalId = setInterval(() => {
@@ -752,7 +774,7 @@ export const AdminCameraTab = ({
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [activeMotion, controlIp]);
+  }, [activeMotion, controlIp, selectedRobotId]);
 
   useEffect(() => {
     if (!active) return;
@@ -1028,28 +1050,30 @@ export const AdminCameraTab = ({
       >
         {/* Stream Controls Overlay - Top Floating HUD */}
         <div className="robot-camera-toolbar flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="robot-camera-title">Camera Pi 5</span>
+            {!externalFleetState && (
+              <select
+                aria-label={rc('Select robot')}
+                value={selectedRobotId}
+                onChange={(e) => handleSelectFleetRobot(e.target.value)}
+                className="rounded-lg border border-[#D3BF9C] bg-white px-2 py-0.5 text-[11px] font-mono font-semibold text-[#252823] focus:outline-none focus:border-[#9E8055]"
+                title={`Pi 5 IP: ${controlIp}`}
+              >
+                {fleetRobots.length === 0 ? (
+                  <option value={selectedRobotId}>{selectedRobotId} · {controlIp}</option>
+                ) : (
+                  fleetRobots.map((robot) => (
+                    <option key={robot.id} value={robot.id}>
+                      {robot.is_online ? '●' : '○'} {robot.id}{robot.ip_address ? ` · ${robot.ip_address}` : ''}
+                    </option>
+                  ))
+                )}
+              </select>
+            )}
             <span role="status" className="text-xs text-[#4E4A42]">{cameraStatus}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!isStreaming}
-              onClick={() => {
-                const nextMode = streamMode === 'webrtc' ? 'mjpeg' : 'webrtc';
-                setStreamMode(nextMode);
-                setStreamError(false);
-                if (nextMode === 'webrtc') {
-                  setWebrtcStatus('connecting');
-                } else if (showWebRTCVideo) {
-                  setStreamKey(Date.now());
-                }
-              }}
-              className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1 text-xs font-semibold text-[#252823] hover:bg-[#F2ECE1] disabled:opacity-50"
-            >
-              {streamMode === 'webrtc' ? rc('Use MJPEG') : rc('Try WebRTC')}
-            </button>
             <button
               type="button"
               onClick={() => setShowOverlayControls((prev) => !prev)}
@@ -1063,43 +1087,6 @@ export const AdminCameraTab = ({
               title={showOverlayControls ? rc('Hide motion controls') : rc('Show motion controls')}
             >
               <Gamepad2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowTelemetryOverlay((prev) => !prev)}
-              aria-pressed={showTelemetryOverlay}
-              aria-label={rc('Telemetry')}
-              className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
-                showTelemetryOverlay
-                  ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
-                  : 'bg-white text-[#252823] hover:bg-[#F2ECE1] border-[#D3BF9C]'
-              }`}
-              title={showTelemetryOverlay ? rc('Hide telemetry') : rc('Show telemetry')}
-            >
-              <Activity className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSettings(!showSettings)}
-              aria-label={rc('Configure stream URL')}
-              aria-expanded={showSettings}
-              className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
-                showSettings
-                  ? 'bg-[#252823] text-[#FAF6EB] border-[#252823]'
-                  : 'bg-white text-[#252823] hover:bg-[#F2ECE1] border-[#D3BF9C]'
-              }`}
-              title={rc("Configure stream URL")}
-            >
-              <Settings2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={reloadStream}
-              aria-label={rc('Reconnect camera stream')}
-              className={toolbarBtnClass}
-              title={rc("Reconnect camera stream")}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
@@ -1157,9 +1144,13 @@ export const AdminCameraTab = ({
           {/* MJPEG Stream Image (Fallback / HTTP) */}
           {isStreamActive && !showWebRTCVideo ? (
             <img
-              key={streamKey}
+              key={`${controlIp}-${streamKey}`}
               ref={imgRef}
-              src={`${streamUrl}${streamUrl.includes('?') ? '&' : '?'}t=${streamKey}`}
+              src={
+                streamUrl === DEFAULT_STREAM_URL
+                  ? `${streamUrl}?target_ip=${encodeURIComponent(controlIp)}&port=8554&t=${streamKey}`
+                  : `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}t=${streamKey}`
+              }
               alt="Pi5 Camera Stream"
               crossOrigin="anonymous"
               onError={handleStreamError}

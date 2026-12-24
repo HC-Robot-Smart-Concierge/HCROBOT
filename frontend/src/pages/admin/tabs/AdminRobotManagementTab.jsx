@@ -27,6 +27,7 @@ import {
 } from '../../../services/operationsApi';
 import { Pi5SshTerminalModal } from '../../../components/admin/Pi5SshTerminalModal';
 import { Pi5ConfigAndLogPanel } from '../../../components/admin/Pi5ConfigAndLogPanel';
+import { SELECTED_ROBOT_STORAGE_KEY } from '../../../hooks/useFleetRobotSelector';
 import { getAuthHeaders } from '../../../services/authApi';
 import { fetchBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -34,6 +35,15 @@ import { useLanguage } from '../../../context/LanguageContext';
 const PI5_IP = import.meta.env.VITE_PI5_IP || '100.93.152.7';
 const DEFAULT_ROBOT_ID = 'RC-001';
 const WIFI_REFRESH_INTERVAL_MS = 15000;
+
+const MAC_REGEX = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/;
+const isValidIpv4 = (raw) => {
+  const value = String(raw || '').trim();
+  const parts = value.split('.');
+  if (parts.length !== 4) return false;
+  return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255 && String(Number(part)) === part);
+};
+const isValidMac = (raw) => MAC_REGEX.test(String(raw || '').trim());
 
 const makeProfileFields = (profile, fallbackIp = '') => ({
   name: profile?.name ?? '',
@@ -104,8 +114,22 @@ export const AdminRobotManagementTab = (props) => {
   const { language } = useLanguage();
   const isEN = language === 'EN';
   const [robots, setRobots] = useState([]);
-  const [robotId, setRobotId] = useState(DEFAULT_ROBOT_ID);
+  const [robotId, setRobotId] = useState(() => {
+    try {
+      return sessionStorage.getItem(SELECTED_ROBOT_STORAGE_KEY) || DEFAULT_ROBOT_ID;
+    } catch {
+      return DEFAULT_ROBOT_ID;
+    }
+  });
   const [fleetError, setFleetError] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (robotId) sessionStorage.setItem(SELECTED_ROBOT_STORAGE_KEY, robotId);
+    } catch {
+      // ignore storage errors
+    }
+  }, [robotId]);
   const [draft, setDraft] = useState(null);
   const [createError, setCreateError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
@@ -136,18 +160,86 @@ export const AdminRobotManagementTab = (props) => {
   const handleCreate = async (event) => {
     event.preventDefault();
     const { code, name, model_type, ip_address, mac_address } = draft;
-    if (!code.trim() || !name.trim()) {
+    const cleanCode = code.trim().toUpperCase();
+    const cleanName = name.trim();
+    const cleanIp = ip_address.trim();
+    const cleanMac = mac_address.trim().replace(/-/g, ':').toUpperCase();
+
+    if (!cleanCode || !cleanName) {
       setCreateError(isEN ? 'Enter a robot code and display name.' : 'Nhập mã robot và tên hiển thị.');
       return;
     }
+
+    const dupCode = robots.find((r) => (r.code || r.id || '').trim().toUpperCase() === cleanCode);
+    if (dupCode) {
+      setCreateError(
+        isEN
+          ? `Robot code "${cleanCode}" already exists.`
+          : `Mã robot "${cleanCode}" đã tồn tại.`
+      );
+      return;
+    }
+
+    const dupName = robots.find((r) => (r.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+    if (dupName) {
+      setCreateError(
+        isEN
+          ? `Display name "${cleanName}" is already used by robot "${dupName.code || dupName.id}".`
+          : `Tên robot "${cleanName}" đã được sử dụng cho robot "${dupName.code || dupName.id}".`
+      );
+      return;
+    }
+
+    if (cleanIp) {
+      if (!isValidIpv4(cleanIp)) {
+        setCreateError(
+          isEN
+            ? `Invalid Pi 5 IPv4 address "${cleanIp}" (expected format like 100.93.152.7).`
+            : `Địa chỉ IP Pi 5 "${cleanIp}" không hợp lệ (định dạng IPv4 chuẩn, VD: 100.93.152.7).`
+        );
+        return;
+      }
+      const dupIp = robots.find((r) => (r.ip_address || '').trim().toLowerCase() === cleanIp.toLowerCase());
+      if (dupIp) {
+        setCreateError(
+          isEN
+            ? `Pi 5 IP "${cleanIp}" is already assigned to robot "${dupIp.code || dupIp.id}".`
+            : `Địa chỉ IP Pi 5 "${cleanIp}" đã được khai báo cho robot "${dupIp.code || dupIp.id}".`
+        );
+        return;
+      }
+    }
+
+    if (cleanMac) {
+      if (!isValidMac(cleanMac)) {
+        setCreateError(
+          isEN
+            ? `Invalid MAC address "${cleanMac}" (expected format AA:BB:CC:DD:EE:FF).`
+            : `Địa chỉ MAC "${cleanMac}" không hợp lệ (định dạng chuẩn: AA:BB:CC:DD:EE:FF).`
+        );
+        return;
+      }
+      const dupMac = robots.find(
+        (r) => (r.mac_address || '').trim().replace(/-/g, ':').toUpperCase() === cleanMac
+      );
+      if (dupMac) {
+        setCreateError(
+          isEN
+            ? `MAC address "${cleanMac}" is already assigned to robot "${dupMac.code || dupMac.id}".`
+            : `Địa chỉ MAC "${cleanMac}" đã được khai báo cho robot "${dupMac.code || dupMac.id}".`
+        );
+        return;
+      }
+    }
+
     setIsCreating(true);
     setCreateError('');
     try {
       const robot = await createRobotProfile({
-        code: code.trim(),
-        name: name.trim(),
-        ip_address: ip_address.trim() || null,
-        mac_address: mac_address.trim() ? mac_address.trim().toUpperCase() : null,
+        code: cleanCode,
+        name: cleanName,
+        ip_address: cleanIp || null,
+        mac_address: cleanMac || null,
         ...(model_type.trim() ? { model_type: model_type.trim() } : {}),
       });
       updateFleetEntry(robot);
@@ -351,6 +443,16 @@ const RobotProfileWorkspace = ({
     notes: '',
   });
   const [isSavingMaint, setIsSavingMaint] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+
+  useEffect(() => {
+    setIsEditingProfile(false);
+  }, [robotId]);
+
+  const handleCancelEditProfile = () => {
+    setProfileDraft({});
+    setIsEditingProfile(false);
+  };
 
   useEffect(() => {
     setActiveView(mapSubTabToView(initialView));
@@ -582,6 +684,50 @@ const RobotProfileWorkspace = ({
       showToast(isEN ? 'Enter a display name.' : 'Nhập tên hiển thị.', true);
       return;
     }
+    if ('ip_address' in profileChanges) {
+      const cleanIp = String(profileChanges.ip_address || '').trim();
+      if (cleanIp && !isValidIpv4(cleanIp)) {
+        showToast(
+          isEN
+            ? `Invalid Pi 5 IPv4 address "${cleanIp}" (e.g. 100.93.152.7).`
+            : `Địa chỉ IP Pi 5 "${cleanIp}" không hợp lệ (VD: 100.93.152.7).`,
+          true
+        );
+        return;
+      }
+    }
+    if ('mac_address' in profileChanges) {
+      const cleanMac = String(profileChanges.mac_address || '').trim();
+      if (cleanMac && !isValidMac(cleanMac)) {
+        showToast(
+          isEN
+            ? `Invalid MAC address "${cleanMac}" (e.g. AA:BB:CC:DD:EE:FF).`
+            : `Địa chỉ MAC "${cleanMac}" không hợp lệ (VD: AA:BB:CC:DD:EE:FF).`,
+          true
+        );
+        return;
+      }
+    }
+    const ipChanged = 'ip_address' in profileChanges
+      && String(profileChanges.ip_address || '').trim() !== String(savedFields.ip_address || '').trim();
+    const macChanged = 'mac_address' in profileChanges
+      && String(profileChanges.mac_address || '').trim().replace(/-/g, ':').toUpperCase()
+        !== String(savedFields.mac_address || '').trim().replace(/-/g, ':').toUpperCase();
+    if (ipChanged || macChanged) {
+      const changedLabelEn = ipChanged && macChanged
+        ? 'Pi 5 IP & Hardware MAC'
+        : ipChanged ? 'Pi 5 IP' : 'Hardware MAC';
+      const changedLabelVi = ipChanged && macChanged
+        ? 'Địa chỉ IP và MAC Pi 5'
+        : ipChanged ? 'Địa chỉ IP Pi 5' : 'Địa chỉ MAC Pi 5';
+      const confirmed = await askDialog(
+        isEN
+          ? `You changed ${changedLabelEn} for ${robotId}. Incorrect network values can disconnect this robot from the server. Save anyway?`
+          : `Bạn đang thay đổi ${changedLabelVi} của ${robotId}. Nhập sai thông số này có thể làm mất kết nối giữa server và robot. Bạn có chắc muốn lưu không?`,
+        { tone: 'warning' }
+      );
+      if (!confirmed) return;
+    }
     setIsSavingProfile(true);
     try {
       const updated = await updateRobotProfile(
@@ -589,12 +735,18 @@ const RobotProfileWorkspace = ({
           ...profileChanges,
           ...('name' in profileChanges && { name: profileChanges.name.trim() }),
           ...('ip_address' in profileChanges && { ip_address: profileChanges.ip_address.trim() || null }),
+          ...('mac_address' in profileChanges && {
+            mac_address: profileChanges.mac_address.trim()
+              ? profileChanges.mac_address.trim().replace(/-/g, ':').toUpperCase()
+              : null,
+          }),
           ...('battery_level' in profileChanges && { battery_level: Number(profileChanges.battery_level) }),
         },
         robotId
       );
       setProfile(updated);
       setProfileDraft({});
+      setIsEditingProfile(false);
       onProfileSaved(updated);
       pushActivityLog({
         level: 'INFO',
@@ -847,14 +999,6 @@ const RobotProfileWorkspace = ({
                   SSH Pi 5
                   {hasActiveSsh && <span className="text-[10px] text-emerald-700">{isEN ? 'Active' : 'Đang mở'}</span>}
                 </button>
-                {isDefaultRobot && (
-                  <a
-                    href="?tab=Robot+Control"
-                    className="rounded-lg bg-[#252823] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3A3D36]"
-                  >
-                    {isEN ? 'Live control' : 'Điều khiển trực tiếp'}
-                  </a>
-                )}
               </div>
             </div>
 
@@ -883,6 +1027,95 @@ const RobotProfileWorkspace = ({
               </div>
             </div>
 
+            {!isEditingProfile ? (
+              <div className="min-w-0 space-y-4 text-xs">
+                {/* Row 1: Identity & Connection */}
+                <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Robot ID / Code' : 'Mã định danh Robot'}
+                    </dt>
+                    <dd className="font-mono font-bold text-sm text-[#252823] break-words">
+                      {profile?.code && profile.code !== profile.id ? `${profile.id} (${profile.code})` : robotId}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Raspberry Pi 5 IP' : 'Địa chỉ IP Pi 5'}
+                    </dt>
+                    <dd className="font-mono text-sm text-[#252823] break-words">
+                      {profileForm.ip_address || '—'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <dt className="text-[10px] font-bold uppercase" style={{ color: '#4E4A42' }}>
+                        {isEN ? 'Hardware MAC' : 'Địa chỉ MAC Pi 5'}
+                      </dt>
+                      {macVerified && (
+                        <span className="text-[10px] font-bold text-emerald-700">
+                          {isEN ? 'Verified' : 'Đã xác thực'}
+                        </span>
+                      )}
+                      {macMismatch && (
+                        <span className="text-[10px] font-bold text-rose-700">
+                          {isEN ? 'MAC Mismatch' : 'Sai MAC'}
+                        </span>
+                      )}
+                    </div>
+                    <dd className="font-mono text-sm text-[#252823] break-words">
+                      {profileForm.mac_address || '—'}
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Row 2: Robot Metadata */}
+                <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-[#EFE6D7]">
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Display Name' : 'Tên hiển thị'}
+                    </dt>
+                    <dd className="font-semibold text-sm text-[#252823] break-words">
+                      {profileForm.name || '—'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Model Type' : 'Dòng thiết bị / Model'}
+                    </dt>
+                    <dd className="text-sm text-[#252823] break-words">
+                      {profileForm.model_type || '—'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'CPU Serial Number' : 'Số Serial Pi 5'}
+                    </dt>
+                    <dd className="font-mono text-sm text-[#252823] break-words">
+                      {profileForm.serial_number || '—'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                      {isEN ? 'Operating Mode' : 'Chế độ vận hành'}
+                    </dt>
+                    <dd className="font-bold text-sm text-[#252823]">
+                      {profileForm.status || '—'}
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Row 3: Notes */}
+                <dl className="pt-3 border-t border-[#EFE6D7]">
+                  <dt className="text-[10px] font-bold uppercase mb-1" style={{ color: '#4E4A42' }}>
+                    {isEN ? 'Notes' : 'Ghi chú'}
+                  </dt>
+                  <dd className="text-sm text-[#252823] whitespace-pre-wrap break-words">
+                    {profileForm.notes || '—'}
+                  </dd>
+                </dl>
+              </div>
+            ) : (
             <fieldset disabled={!profile || isSavingProfile} className="min-w-0 space-y-4">
               {/* Row 1: Fixed Pi 5 connection & identity fields (Read-only to protect connection) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -907,10 +1140,10 @@ const RobotProfileWorkspace = ({
                   <input id="robot-profile-address"
                     type="text"
                     value={profileForm.ip_address}
-                    readOnly
-                    disabled
-                    className="w-full px-3 py-2 rounded-lg border font-mono bg-[#FAF6EB] cursor-not-allowed"
-                    style={{ borderColor: '#D3BF9C', color: '#5A544A' }}
+                    placeholder="100.x.x.x"
+                    onChange={(e) => editProfile('ip_address', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border font-mono bg-white"
+                    style={{ borderColor: '#D3BF9C', color: '#252823' }}
                   />
                 </div>
 
@@ -934,10 +1167,9 @@ const RobotProfileWorkspace = ({
                     type="text"
                     value={profileForm.mac_address}
                     placeholder="AA:BB:CC:DD:EE:FF"
-                    readOnly
-                    disabled
-                    className="w-full px-3 py-2 rounded-lg border font-mono bg-[#FAF6EB] cursor-not-allowed"
-                    style={{ borderColor: macMismatch ? '#E11D48' : '#D3BF9C', color: '#5A544A' }}
+                    onChange={(e) => editProfile('mac_address', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border font-mono bg-white"
+                    style={{ borderColor: macMismatch ? '#E11D48' : '#D3BF9C', color: '#252823' }}
                   />
                 </div>
               </div>
@@ -1021,23 +1253,43 @@ const RobotProfileWorkspace = ({
                 />
               </div>
             </fieldset>
+            )}
 
-            <div className={`flex flex-wrap items-center justify-end gap-2 border-t border-[#E0D0B4] bg-white py-2 ${hasProfileChanges ? 'sticky bottom-0 z-10' : ''}`}>
-              {hasProfileChanges && (
+            <div className={`flex flex-wrap items-center justify-end gap-2 border-t border-[#E0D0B4] bg-white py-2 ${isEditingProfile && hasProfileChanges ? 'sticky bottom-0 z-10' : ''}`}>
+              {!isEditingProfile ? (
+                <button
+                  type="button"
+                  disabled={isLoading || isVerifyingConn || !profile}
+                  onClick={() => setIsEditingProfile(true)}
+                  className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer text-white bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-60"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  {isEN ? 'Edit' : 'Chỉnh sửa'}
+                </button>
+              ) : (
                 <>
-                  <span role="status" className="mr-auto text-xs font-medium text-[#6C532E]">{isEN ? 'Unsaved changes' : 'Chưa lưu'}</span>
-                  <button type="button" disabled={isSavingProfile} onClick={() => setProfileDraft({})} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#4E4A42] hover:bg-[#F2ECE1] disabled:opacity-50">
-                    {isEN ? 'Discard' : 'Bỏ thay đổi'}
+                  {hasProfileChanges && (
+                    <span role="status" className="mr-auto text-xs font-medium text-[#6C532E]">
+                      {isEN ? 'Unsaved changes' : 'Chưa lưu'}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSavingProfile}
+                    onClick={handleCancelEditProfile}
+                    className="rounded-lg px-3 py-2 text-xs font-semibold text-[#4E4A42] hover:bg-[#F2ECE1] disabled:opacity-50 cursor-pointer"
+                  >
+                    {isEN ? 'Cancel' : 'Hủy'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingProfile || isLoading || isVerifyingConn || !profile || !hasProfileChanges}
+                    className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer text-white bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-60"
+                  >
+                    {isSavingProfile ? (isEN ? 'Saving…' : 'Đang lưu…') : (isEN ? 'Save' : 'Lưu')}
                   </button>
                 </>
               )}
-              <button
-                type="submit"
-                disabled={isSavingProfile || isLoading || isVerifyingConn || !profile || !hasProfileChanges}
-                className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer text-white bg-[#9E8055] hover:bg-[#86693F] disabled:opacity-60"
-              >
-                {isSavingProfile ? (isEN ? 'Saving…' : 'Đang lưu…') : (isEN ? 'Save profile' : 'Lưu hồ sơ')}
-              </button>
             </div>
           </form>
         )}
@@ -1047,6 +1299,7 @@ const RobotProfileWorkspace = ({
             robotId={robotId}
             host={wifiTarget}
             macAddress={savedFields.mac_address}
+            isRobotOnline={piOnline}
             isEN={isEN}
             systemTimezone={systemTimezone}
             externalLogs={liveActivityLogs}

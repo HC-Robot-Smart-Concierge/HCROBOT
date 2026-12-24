@@ -81,7 +81,10 @@ export function NotificationProvider({ children }) {
 
 useEffect(() => {
   loadNotifications();
-  const interval = setInterval(loadNotifications, 30000);
+  const interval = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    loadNotifications();
+  }, 60000);
   return () => clearInterval(interval);
 }, [loadNotifications]);
 

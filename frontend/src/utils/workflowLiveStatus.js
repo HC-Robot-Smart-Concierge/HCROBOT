@@ -43,12 +43,12 @@ const CONVERSATION_ACTIVITY_LABELS_EN = {
 };
 
 export const WORKFLOW_DEVICE_LABELS = {
-  robot: 'Xe thật RC-001',
+  robot: 'Xe thật',
   kiosk: 'Màn hình robot',
 };
 
 const WORKFLOW_DEVICE_LABELS_EN = {
-  robot: 'Physical robot RC-001',
+  robot: 'Physical robot',
   kiosk: 'Robot screen',
 };
 
@@ -59,10 +59,14 @@ export function conversationActivityLabel(activity, language = 'VI') {
     : (CONVERSATION_ACTIVITY_LABELS[activity] || null);
 }
 
-export function workflowDeviceLabel(deviceKey, language = 'VI') {
-  return language === 'EN'
+export function workflowDeviceLabel(deviceKey, language = 'VI', robotId = null) {
+  const base = language === 'EN'
     ? (WORKFLOW_DEVICE_LABELS_EN[deviceKey] || 'Robot')
     : (WORKFLOW_DEVICE_LABELS[deviceKey] || 'Robot');
+  if (deviceKey === 'robot' && robotId) {
+    return `${base} ${robotId}`;
+  }
+  return base;
 }
 
 export function currentConversationActivity({

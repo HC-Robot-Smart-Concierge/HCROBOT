@@ -340,9 +340,10 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
     let interval = null;
     if (isLiveStreaming && activeView === 'operational') {
       interval = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         loadLogsData();
         loadStats();
-      }, 5000);
+      }, 15000);
     }
     return () => {
       if (interval) clearInterval(interval);

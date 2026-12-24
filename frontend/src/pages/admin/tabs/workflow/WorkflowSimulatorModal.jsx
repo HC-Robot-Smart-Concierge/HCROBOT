@@ -179,7 +179,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
               <span>Giả Lập Thực Thi Robot: {workflow.name}</span>
             </h3>
             <span className="text-[10px] text-stone-500 font-mono">
-              UNIT RC-001 • {steps.length} Steps
+              UNIT {workflow?.execution_config?.robot_id || 'ROBOT'} • {steps.length} Steps
             </span>
           </div>
 
@@ -304,7 +304,12 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
             </div>
 
             {/* Lower Kiosk Preview */}
-            <KioskDisplayPreview activeStep={activeStep} waitingForGuest={isGuestWaitingAd(activeStep, steps)} preview />
+            <KioskDisplayPreview
+              activeStep={activeStep}
+              waitingForGuest={isGuestWaitingAd(activeStep, steps)}
+              robotId={workflow?.execution_config?.robot_id || null}
+              preview
+            />
           </div>
         </div>
       </div>

@@ -8,6 +8,7 @@ import {
   VideoOff,
 } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useFleetRobotSelector } from '../../../hooks/useFleetRobotSelector';
 import {
   getLaptopWebcamConstraints,
   buildWebRTCOfferPayload,
@@ -36,7 +37,13 @@ export const AdminPhoneCameraTab = () => {
   const [feedSource, setFeedSource] = useState('pi5_tailscale'); // 'pi5_tailscale' | 'local_webcam'
   const [streamMode, setStreamMode] = useState('mjpeg'); // 'webrtc' | 'mjpeg'
   const [mjpegStreamKey, setMjpegStreamKey] = useState(() => Date.now());
-  const [controlIp, setControlIp] = useState(() => import.meta.env.VITE_PI5_IP || '100.93.152.7');
+  const {
+    fleetRobots,
+    selectedRobotId,
+    robotIp: controlIp,
+    setRobotIp: setControlIp,
+    selectRobot: handleSelectFleetRobot,
+  } = useFleetRobotSelector();
   const [pi5Port, setPi5Port] = useState(8554);
   const [activeResolution, setActiveResolution] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState('disconnected'); // 'disconnected' | 'connecting' | 'connected'
@@ -806,6 +813,7 @@ export const AdminPhoneCameraTab = () => {
             body: JSON.stringify({
               command: `emotion:${emo}`,
               target_ip: controlIp,
+              robot_id: selectedRobotId,
               port: 9999,
             }),
           });
@@ -814,7 +822,7 @@ export const AdminPhoneCameraTab = () => {
         }
       }
     },
-    [controlIp, syncPerceptionToRobot, detectedGender, detectedAgeGroup, demographicsConfidence, isFaceDetected]
+    [controlIp, selectedRobotId, syncPerceptionToRobot, detectedGender, detectedAgeGroup, demographicsConfidence, isFaceDetected]
   );
 
   // 6. Chup anh Snapshot tu Video (ho tro tinh ca huong xoay video)
@@ -1053,6 +1061,29 @@ export const AdminPhoneCameraTab = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {feedSource === 'pi5_tailscale' && (
+            <select
+              aria-label={tr('Chọn robot', 'Select robot')}
+              value={selectedRobotId}
+              onChange={(e) => {
+                handleSelectFleetRobot(e.target.value);
+                setMjpegStreamKey(Date.now());
+              }}
+              className="rounded-lg border px-2.5 py-1.5 text-xs font-mono font-semibold outline-none"
+              style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
+              title={`Pi 5 IP: ${controlIp}`}
+            >
+              {fleetRobots.length === 0 ? (
+                <option value={selectedRobotId}>{selectedRobotId} · {controlIp}</option>
+              ) : (
+                fleetRobots.map((robot) => (
+                  <option key={robot.id} value={robot.id}>
+                    {robot.is_online ? '●' : '○'} {robot.id}{robot.ip_address ? ` · ${robot.ip_address}` : ''}
+                  </option>
+                ))
+              )}
+            </select>
+          )}
           <div
             className="flex items-center rounded-lg border p-0.5 text-xs"
             style={{ backgroundColor: '#F2ECE1', borderColor: '#D3BF9C' }}
@@ -1269,24 +1300,13 @@ export const AdminPhoneCameraTab = () => {
                 </div>
               )}
 
-              <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
-                <span
-                  className="px-2.5 py-1 rounded text-[10px] font-mono font-semibold border"
-                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: '#D3BF9C', color: '#252823' }}
-                >
-                  {resolveFeedBadgeText(feedSource, controlIp)}
-                </span>
-                <span className="px-2.5 py-1 rounded text-[10px] font-semibold border backdrop-blur-md bg-black/65 border-white/20 text-stone-200">
-                  {isFaceDetected
-                    ? tr('Đã nhận diện khuôn mặt', 'Face Detected')
-                    : tr('Đang tìm khuôn mặt', 'Searching Face')}
-                </span>
-                {activeResolution && (
+              {activeResolution && (
+                <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
                   <span className="px-2 py-1 rounded text-[10px] font-mono border backdrop-blur-md bg-black/65 border-white/20 text-stone-200">
                     {activeResolution.width}x{activeResolution.height}
                   </span>
-                )}
-              </div>
+                </div>
+              )}
 
               {hasRemoteVideo && isFaceDetected && (
                 <div
@@ -1331,17 +1351,9 @@ export const AdminPhoneCameraTab = () => {
               </div>
 
               {feedSource === 'pi5_tailscale' ? (
-                <label className="flex items-center gap-1.5">
-                  <span>Pi 5 IP:</span>
-                  <input
-                    type="text"
-                    value={controlIp}
-                    onChange={(e) => setControlIp(e.target.value)}
-                    placeholder="100.93.152.7"
-                    className="border rounded px-2 py-0.5 text-[11px] font-mono w-28 outline-none"
-                    style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C', color: '#252823' }}
-                  />
-                </label>
+                <span className="font-mono text-[11px]" style={{ color: '#4E4A42' }}>
+                  {selectedRobotId} · {controlIp}
+                </span>
               ) : (
                 <span className="font-mono text-[11px]" style={{ color: '#4E4A42' }}>
                   640x480 @ 15fps (4:3)

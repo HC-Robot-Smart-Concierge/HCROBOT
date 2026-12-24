@@ -17,6 +17,7 @@ from app.repositories import (
     get_support_request_repository,
     get_support_session_repository,
 )
+from app.repositories.robot_repository import DEFAULT_ROBOT_ID
 from app.schemas.operations import (
     ConciergeDashboardResponse,
     ConciergeEmotionAlertCreate,
@@ -135,12 +136,15 @@ async def create_concierge_live_request(
     )
     await sr_repo.create(new_request)
 
+    robot_code = (request_in.robot_id or "").strip() or DEFAULT_ROBOT_ID
+    origin_robot = (request_in.origin_robot_code or "").strip() or f"{robot_code} ({room_loc})"
+
     human_session = HumanSupportSession(
         session_code=f"LIVE-{code_num}",
         room_number=room_loc,
         guest_name=guest,
         category="Live Call Support",
-        origin_robot_code="RC-001 (Main Lobby)",
+        origin_robot_code=origin_robot,
         sentiment="Neutral",
         status="Active",
         recording_status="none",

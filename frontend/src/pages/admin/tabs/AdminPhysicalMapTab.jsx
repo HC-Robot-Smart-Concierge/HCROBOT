@@ -101,6 +101,7 @@ import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapItemsPanel } from './PhysicalMapItemsPanel';
 import { PhysicalMapRoutePlanner } from './PhysicalMapRoutePlanner';
+import { SELECTED_ROBOT_STORAGE_KEY } from '../../../hooks/useFleetRobotSelector';
 import PhysicalMapHardwareStatusPanel from './PhysicalMapHardwareStatusPanel';
 import PhysicalMapTelemetryTracePanel from './PhysicalMapTelemetryTracePanel';
 import HardwareFaultAlertModal from '../../../components/admin/HardwareFaultAlertModal';
@@ -251,7 +252,13 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const askDialog = useAppDialog();
   const { t, language } = useLanguage();
   const vi = language === 'VI';
-  const [selectedRobotId, setSelectedRobotId] = useState('RC-001');
+  const [selectedRobotId, setSelectedRobotId] = useState(() => {
+    try {
+      return sessionStorage.getItem(SELECTED_ROBOT_STORAGE_KEY) || 'RC-001';
+    } catch {
+      return 'RC-001';
+    }
+  });
   const currentRunStatus = useCurrentWorkflows({ includeRoute: true, robotId: selectedRobotId });
   const { data: currentWorkflows, error: currentWorkflowError, refresh: refreshCurrentWorkflows } = currentRunStatus;
   const runningRobot = currentWorkflows?.robot;
@@ -346,6 +353,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   const handleSelectFleetRobot = (nextRobotId) => {
     setSelectedRobotId(nextRobotId);
+    try {
+      sessionStorage.setItem(SELECTED_ROBOT_STORAGE_KEY, nextRobotId);
+    } catch {
+      // ignore storage errors
+    }
     const found = fleetRobots.find((r) => r.id === nextRobotId);
     if (found?.ip_address) {
       setPi5Ip(found.ip_address);

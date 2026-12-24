@@ -4,7 +4,6 @@ import { StaffPageHeader } from '../../components/dashboard/RoomServiceFrame';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { CheckCircle2, Clock, Phone, User, ConciergeBell, MapPin, Bot } from 'lucide-react';
 import { RejectReasonModal } from '../../components/dashboard/RejectReasonModal';
-import { INITIAL_ROOM_SERVICE_DATA } from '../../data/mockHotelData';
 import {
   fetchRoomServiceDashboard,
   updateRoomServiceOrderStatus,
@@ -12,32 +11,26 @@ import {
 import { useLanguage } from '../../context/LanguageContext';
 import { formatTimeAgo } from '../../utils/timeAgo';
 
-const initialOrdersByNumber = new Map(
-  INITIAL_ROOM_SERVICE_DATA.orders.map((order) => [order.id, order])
-);
-
 const normalizeOrder = (order) => {
   const orderNumber = order.order_number || order.id;
-  const initialOrder = initialOrdersByNumber.get(orderNumber) || {};
 
   return {
-    ...initialOrder,
     ...order,
     id: orderNumber,
     rawId: order.id,
-    room: order.room_number || order.room || initialOrder.room,
-    imageUrl: order.image_url || order.imageUrl || initialOrder.imageUrl,
+    room: order.room_number || order.room,
+    imageUrl: order.image_url || order.imageUrl,
     isServiceRequest:
-      order.is_service_request ?? order.isServiceRequest ?? initialOrder.isServiceRequest ?? false,
-    estCompletion: order.est_completion || order.estCompletion || initialOrder.estCompletion,
-    created_at: order.created_at || order.createdAt || initialOrder.created_at,
-    orderedAt: formatTimeAgo(order.created_at || order.createdAt, order.orderedAt || initialOrder.orderedAt || 'Just now', 'vi'),
-    guestName: order.guest_name || order.guestName || initialOrder.guestName,
-    guest_name: order.guest_name || order.guestName || initialOrder.guestName,
-    guestPhone: order.guest_phone || order.guestPhone || initialOrder.guestPhone,
-    guest_phone: order.guest_phone || order.guestPhone || initialOrder.guestPhone,
-    roomPhone: order.room_phone || order.roomPhone || initialOrder.roomPhone || `Ext ${order.room_number || order.room}`,
-    room_phone: order.room_phone || order.roomPhone || initialOrder.roomPhone || `Ext ${order.room_number || order.room}`,
+      order.is_service_request ?? order.isServiceRequest ?? false,
+    estCompletion: order.est_completion || order.estCompletion,
+    created_at: order.created_at || order.createdAt,
+    orderedAt: formatTimeAgo(order.created_at || order.createdAt, order.orderedAt || 'Just now', 'vi'),
+    guestName: order.guest_name || order.guestName,
+    guest_name: order.guest_name || order.guestName,
+    guestPhone: order.guest_phone || order.guestPhone,
+    guest_phone: order.guest_phone || order.guestPhone,
+    roomPhone: order.room_phone || order.roomPhone || `Ext ${order.room_number || order.room}`,
+    room_phone: order.room_phone || order.roomPhone || `Ext ${order.room_number || order.room}`,
   };
 };
 
@@ -55,9 +48,8 @@ export const RoomServiceDashboard = ({ onNotify = () => {}, onNavigate }) => {
   const st = useStaffText();
   const { t, language } = useLanguage();
   const [data, setData] = useState({
-    ...INITIAL_ROOM_SERVICE_DATA,
     orders: [],
-    deliveryFleet: INITIAL_ROOM_SERVICE_DATA.deliveryFleet.map(normalizeFleet),
+    deliveryFleet: [],
   });
   const [rejectingOrder, setRejectingOrder] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(true);

@@ -75,40 +75,7 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
       if (Array.isArray(reqData) && reqData.length > 0) {
         setRequests(reqData);
       }
-      if (Array.isArray(fleetData) && fleetData.length > 0) {
-        setRobotFleet(fleetData);
-      } else {
-        // Fallback standard fleet data
-        setRobotFleet([
-          {
-            id: 'unit_01',
-            unit_code: 'HCRobot Unit 01',
-            status: 'Delivering',
-            battery_level: 92,
-            location: 'Tầng 4 - Hành lang phòng 402',
-            status_color: 'bg-stone-800',
-            ip: '192.168.1.120',
-          },
-          {
-            id: 'unit_02',
-            unit_code: 'HCRobot Unit 02',
-            status: 'Standby / Ready',
-            battery_level: 85,
-            location: 'Trạm Sạc Tự Động - Sảnh Chính',
-            status_color: 'bg-stone-800',
-            ip: '192.168.1.121',
-          },
-          {
-            id: 'unit_03',
-            unit_code: 'Bot Unit Alpha',
-            status: 'Docked & Charging',
-            battery_level: 98,
-            location: 'Khu Vực Hỗ Trợ Hành Lý Bellman',
-            status_color: 'bg-stone-800',
-            ip: '192.168.1.122',
-          },
-        ]);
-      }
+      setRobotFleet(Array.isArray(fleetData) ? fleetData : []);
     } catch (err) {
       console.error('Error loading overview dashboard data:', err);
     } finally {
@@ -284,78 +251,86 @@ export const StaffOverviewDashboard = ({ currentUser, onNotify = () => {}, onNav
             </h3>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {robotFleet.map((unit) => {
-              const battery = unit.battery_level ?? unit.battery ?? 90;
-              const isHigh = battery > 50;
-              const isMed = battery > 20 && battery <= 50;
+          {robotFleet.length === 0 ? (
+            <div className="p-6 rounded-2xl bg-white border border-[#E2D3B9] text-center text-xs text-stone-500">
+              {st("No robots registered in fleet yet.")}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {robotFleet.map((unit) => {
+                const battery = unit.battery_level ?? unit.battery ?? 90;
+                const isHigh = battery > 50;
+                const isMed = battery > 20 && battery <= 50;
+                const unitLabel = unit.unit_code || unit.code || unit.name || unit.id;
+                const unitIp = unit.ip || unit.ip_address || 'Online';
 
-              return (
-                <div
-                  key={unit.id || unit.unit_code}
-                  className="p-5 rounded-2xl bg-white border border-[#E2D3B9] shadow-sm space-y-4"
-                >
-                  <div className="flex items-center justify-between pb-3 border-b border-[#E8DCC6]">
-                    <div className="flex items-center gap-2">
-                      <div className="w-3 h-3 rounded-full bg-stone-800 animate-pulse" />
-                      <h4 className="text-sm font-bold text-stone-900">{unit.unit_code || unit.id}</h4>
+                return (
+                  <div
+                    key={unit.id || unitLabel}
+                    className="p-5 rounded-2xl bg-white border border-[#E2D3B9] shadow-sm space-y-4"
+                  >
+                    <div className="flex items-center justify-between pb-3 border-b border-[#E8DCC6]">
+                      <div className="flex items-center gap-2">
+                        <div className="w-3 h-3 rounded-full bg-stone-800 animate-pulse" />
+                        <h4 className="text-sm font-bold text-stone-900">{unitLabel}</h4>
+                      </div>
+
+                      <span className="px-2.5 py-0.5 rounded-full bg-stone-900 text-white font-mono text-[10px] font-bold">
+                        {unitIp}
+                      </span>
                     </div>
 
-                    <span className="px-2.5 py-0.5 rounded-full bg-stone-900 text-white font-mono text-[10px] font-bold">
-                      {unit.ip || 'Online'}
-                    </span>
+                    <div className="space-y-2 text-xs">
+                      {/* Battery Status */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-stone-500 font-medium flex items-center gap-1">
+                          <BatteryCharging className="w-3.5 h-3.5 text-stone-700" />
+                          <span>{st("Battery level:")}</span>
+                        </span>
+                        <span
+                          className={`font-mono font-bold px-2 py-0.5 rounded ${
+                            isHigh
+                              ? 'bg-stone-100 text-stone-700'
+                              : isMed
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-red-100 text-red-800'
+                          }`}
+                        >
+                          {battery}%
+                        </span>
+                      </div>
+
+                      {/* Operational Status */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-stone-500 font-medium">{st("Status:")}</span>
+                        <span className="font-bold text-stone-900">{st(staffStatusLabel(unit.status || 'Ready'))}</span>
+                      </div>
+
+                      {/* Current Location */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-stone-500 font-medium flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-stone-700" />
+                          <span>{st("Current location:")}</span>
+                        </span>
+                        <span className="font-semibold text-stone-800 truncate max-w-[160px]">
+                          {unit.location || st("Main lobby")}
+                        </span>
+                      </div>
+
+                      {/* Sensor & Network */}
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-stone-500 font-medium flex items-center gap-1">
+                          <Wifi className="w-3.5 h-3.5 text-stone-700" />
+                          <span>SLAM LiDAR:</span>
+                        </span>
+                        <span className="font-bold text-stone-700">{st("Localizing")}</span>
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="space-y-2 text-xs">
-                    {/* Battery Status */}
-                    <div className="flex items-center justify-between">
-                      <span className="text-stone-500 font-medium flex items-center gap-1">
-                        <BatteryCharging className="w-3.5 h-3.5 text-stone-700" />
-                        <span>{st("Battery level:")}</span>
-                      </span>
-                      <span
-                        className={`font-mono font-bold px-2 py-0.5 rounded ${
-                          isHigh
-                            ? 'bg-stone-100 text-stone-700'
-                            : isMed
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {battery}%
-                      </span>
-                    </div>
-
-                    {/* Operational Status */}
-                    <div className="flex items-center justify-between">
-                      <span className="text-stone-500 font-medium">{st("Status:")}</span>
-                      <span className="font-bold text-stone-900">{st(staffStatusLabel(unit.status || 'Ready'))}</span>
-                    </div>
-
-                    {/* Current Location */}
-                    <div className="flex items-center justify-between">
-                      <span className="text-stone-500 font-medium flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-stone-700" />
-                        <span>{st("Current location:")}</span>
-                      </span>
-                      <span className="font-semibold text-stone-800 truncate max-w-[160px]">
-                        {unit.location || st("Main lobby")}
-                      </span>
-                    </div>
-
-                    {/* Sensor & Network */}
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-stone-500 font-medium flex items-center gap-1">
-                        <Wifi className="w-3.5 h-3.5 text-stone-700" />
-                        <span>SLAM LiDAR:</span>
-                      </span>
-                      <span className="font-bold text-stone-700">{st("Localizing")}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
     </div>

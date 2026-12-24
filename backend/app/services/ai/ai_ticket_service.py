@@ -93,16 +93,20 @@ async def create_bell_voice_ticket(db: AsyncSession, room_number: str, items: st
 async def create_live_call_session(
     db: AsyncSession,
     prompt: str,
-    room_number: Optional[str] = None
+    room_number: Optional[str] = None,
+    robot_id: Optional[str] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
     """
     Khởi tạo phiên hỗ trợ trực tiếp (Live Video Call) tới Concierge và tạo thông báo khẩn cấp.
     Trả về tuple: (support_session_id, call_ticket_code)
     """
     try:
+        from app.repositories.robot_repository import DEFAULT_ROBOT_ID
+
         code_num = random.randint(1000, 99999)
         call_ticket_code = f"CCG-{code_num}"
         room_loc = room_number or "Main Lobby Robot"
+        resolved_robot_id = (robot_id or "").strip() or DEFAULT_ROBOT_ID
 
         req = SupportRequest(
             ticket_code=call_ticket_code,
@@ -124,7 +128,7 @@ async def create_live_call_session(
             room_number=room_loc,
             guest_name=f"Guest ({room_loc})",
             category="Live Call Support",
-            origin_robot_code="RC-001 (Main Lobby)",
+            origin_robot_code=f"{resolved_robot_id} ({room_loc})",
             sentiment="Neutral",
             status="Active",
             recording_status="none",

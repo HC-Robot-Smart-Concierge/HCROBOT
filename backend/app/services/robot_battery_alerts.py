@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 THRESHOLDS = (85, 65, 45, 25, 15)
 URGENT_AT = 25
-POLL_SECONDS = 10.0
+POLL_SECONDS = 30.0
 # A voltage estimate wobbles a few percent under load. A rise replaces the stored level
 # only when it is this large (charging), so 84 -> 86 -> 84 does not alert twice.
 RECHARGE_STEP = 5

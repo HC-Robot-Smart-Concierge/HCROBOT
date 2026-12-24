@@ -34,14 +34,19 @@ SCREEN_STATUS_TTL = 18
 MAX_SCREEN_REPORTS = 128
 LEASE_SECONDS = 10.0
 CONTROL_INTERVAL_SECONDS = 1.0
-# Stop before the database's 25 s stale-owner recovery can release the robot.
-DATABASE_AUTHORIZATION_SECONDS = 20.0
+# Stop before the database's stale-owner recovery can release the robot (widened for weak FPTU Wi-Fi).
+DATABASE_AUTHORIZATION_SECONDS = float(os.getenv('HCROBOT_WORKFLOW_DB_AUTH_SEC', '50.0'))
+STALE_HEARTBEAT_SECONDS = float(os.getenv('HCROBOT_WORKFLOW_STALE_HEARTBEAT_SEC', '60.0'))
 STATUS_REFRESH_SECONDS = 10.0
 STATUS_SEND_TIMEOUT_SECONDS = 2.0
 # Every teammate's backend shares the Supabase database and used to race for PENDING
 # runs. A backend without the robot's Nav2 stack won the race, started a ROS worker
 # that could not drive the robot, and the run died when its 10 s lease ran out.
 WORKER_CHECK_SECONDS = 5.0
+IDLE_TICK_SECONDS = 5.0
+ACTIVE_TICK_SECONDS = 2.0
+SCHEDULE_CHECK_INTERVAL_SECONDS = 20.0
+STALE_CHECK_INTERVAL_SECONDS = 15.0
 # Nobody running Navigation claimed it: fail with a clear reason and free the robot.
 # Generous because created_at comes from the creating machine's clock (~20 s skew seen).
 PENDING_TIMEOUT_SECONDS = 60.0
@@ -147,6 +152,10 @@ class WorkflowRuntime:
         self.screen_stops = {}
         self._worker_map = None
         self._worker_checked_at = float('-inf')
+        self._last_schedule_check_at = float('-inf')
+        self._last_stale_check_at = float('-inf')
+        self._has_active_db_runs = False
+        self._periodic_tick = False
         self.task = None
         self.control_task = None
         self.battery_task = None
@@ -253,10 +262,10 @@ class WorkflowRuntime:
             run = await db.get(WorkflowRun, run_id)
             return run_view(run) if run else None
 
-    async def list_runs(self, workflow_id=None):
+    async def list_runs(self, workflow_id=None, limit=20):
         async with self.sessions() as db:
             query = select(WorkflowRun).where(~WorkflowRun.id.startswith(SCREEN_RUN_PREFIX))
-            query = query.order_by(WorkflowRun.created_at.desc()).limit(50)
+            query = query.order_by(WorkflowRun.created_at.desc()).limit(limit)
             if workflow_id:
                 query = query.where(WorkflowRun.workflow_id == workflow_id)
             return [run_view(r) for r in (await db.scalars(query)).all()]
@@ -606,7 +615,9 @@ class WorkflowRuntime:
                               DATABASE_AUTHORIZATION_SECONDS - (time.monotonic() - confirmed))
         if authorization_left <= 0:
             item['cancel_requested'] = True
-            item['stop_reason'] = 'Backend không xác nhận được quyền quản lý lượt chạy trong 20 giây.'
+            item['stop_reason'] = (
+                f'Backend không xác nhận được quyền quản lý lượt chạy trong {int(DATABASE_AUTHORIZATION_SECONDS)} giây.'
+            )
         deadline = item.get('schedule_end_at')
         expires_at = now + max(0.0, min(LEASE_SECONDS, authorization_left))
         if deadline is not None:
@@ -759,71 +770,100 @@ class WorkflowRuntime:
                 now = time.time()
                 self.guest_escorts = {key: escort for key, escort in self.guest_escorts.items()
                                       if escort['expires_at'] > now}
-                await self.tick()
+                self._periodic_tick = True
+                try:
+                    await self.tick()
+                finally:
+                    self._periodic_tick = False
             except Exception:
                 logger.exception('Workflow scheduler tick failed')
-            await asyncio.sleep(1)
+            sleep_sec = ACTIVE_TICK_SECONDS if (self.running or self._has_active_db_runs) else IDLE_TICK_SECONDS
+            await asyncio.sleep(sleep_sec)
 
     async def tick(self):
+        periodic = self._periodic_tick
         clock = datetime.now(timezone.utc)
         now = clock.replace(tzinfo=None)
         epoch = clock.timestamp()
+        mono = time.monotonic()
+        run_stale_check = (
+            not periodic
+            or self._has_active_db_runs
+            or bool(self.running)
+            or (mono - self._last_stale_check_at) >= STALE_CHECK_INTERVAL_SECONDS
+        )
+        run_schedule_check = (
+            not periodic
+            or (mono - self._last_schedule_check_at) >= SCHEDULE_CHECK_INTERVAL_SECONDS
+        )
+        pending_statuses = ('PENDING', LOCAL_PENDING)
         async with self.sessions() as db:
-            await db.execute(update(WorkflowRun).where(
-                WorkflowRun.status.in_(['RUNNING', 'CANCELLING']),
-                WorkflowRun.heartbeat_at < now - timedelta(seconds=25),
-            ).values(status='FAILED', active_robot_id=None, completed_at=now, error=case(
-                (WorkflowRun.id.startswith(SCREEN_RUN_PREFIX), 'Màn hình robot mất kết nối trước khi xác nhận kết thúc.'),
-                else_='Bộ thực thi mất kết nối; lượt chạy không được tự tiếp tục.',
-            )))
-            pending_statuses = ('PENDING', LOCAL_PENDING)
-            pending_runs = await db.execute(select(WorkflowRun.id, WorkflowRun.payload)
-                                            .where(WorkflowRun.status.in_(pending_statuses)))
-            for run_id, payload in pending_runs.all():
-                deadline = payload.get('schedule_end_at')
-                if deadline is not None and deadline <= epoch:
-                    await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id,
-                                     WorkflowRun.status.in_(pending_statuses)).values(
-                                         status='CANCELLED', active_robot_id=None, completed_at=now,
-                                         error=SCHEDULE_END))
-            await db.commit()
-            workflows = (await db.scalars(select(RobotWorkflow).where(
-                RobotWorkflow.is_active.is_(True), RobotWorkflow.trigger_type == 'SCHEDULE'))).all()
-            repo = WorkflowRepository(db)
-            for workflow in workflows:
-                try:
-                    if not due_schedule(workflow, datetime.now(timezone.utc)):
-                        continue
-                    locked = await repo.get_for_update(workflow.id)
-                    clock = datetime.now(timezone.utc)
-                    schedule = due_schedule(locked, clock) if locked else None
-                    if locked is not None and schedule:
-                        slot, end_at = schedule
-                        config = WorkflowExecutionConfig.model_validate(locked.execution_config or {})
-                        active = await db.scalar(select(WorkflowRun.payload)
-                                                 .where(WorkflowRun.active_robot_id == config.robot_id))
-                        previous_end = (active or {}).get('schedule_end_at')
-                        # Leave the reservation with the outgoing run until its worker confirms the stop.
-                        handoff = previous_end is not None and 0 <= clock.timestamp() - previous_end < SCHEDULE_HANDOFF_SECONDS
-                        if not handoff:
-                            await self.enqueue(locked, repo, robot_id=config.robot_id, slot=slot, schedule_end_at=end_at)
-                    await db.commit()
-                except ValueError as exc:
-                    logger.warning('Invalid scheduled workflow %s: %s', workflow.id, exc)
-                    await db.commit()
-            for status, error in (('PENDING', NO_WORKER_ERROR), (LOCAL_PENDING, NO_LOCAL_WORKER_ERROR)):
+            if run_stale_check:
+                self._last_stale_check_at = mono
                 await db.execute(update(WorkflowRun).where(
-                    WorkflowRun.status == status,
-                    WorkflowRun.created_at < now - timedelta(seconds=PENDING_TIMEOUT_SECONDS),
-                ).values(status='FAILED', active_robot_id=None, completed_at=now, error=error))
-            await db.commit()
-            # Local runs have a distinct state so an older backend using the shared
-            # database cannot claim them with its unqualified PENDING query.
+                    WorkflowRun.status.in_(['RUNNING', 'CANCELLING']),
+                    WorkflowRun.heartbeat_at < now - timedelta(seconds=STALE_HEARTBEAT_SECONDS),
+                ).values(status='FAILED', active_robot_id=None, completed_at=now, error=case(
+                    (WorkflowRun.id.startswith(SCREEN_RUN_PREFIX), 'Màn hình robot mất kết nối trước khi xác nhận kết thúc.'),
+                    else_='Bộ thực thi mất kết nối; lượt chạy không được tự tiếp tục.',
+                )))
+                for status, error in (('PENDING', NO_WORKER_ERROR), (LOCAL_PENDING, NO_LOCAL_WORKER_ERROR)):
+                    await db.execute(update(WorkflowRun).where(
+                        WorkflowRun.status == status,
+                        WorkflowRun.created_at < now - timedelta(seconds=PENDING_TIMEOUT_SECONDS),
+                    ).values(status='FAILED', active_robot_id=None, completed_at=now, error=error))
+                await db.commit()
+
+            if run_schedule_check:
+                self._last_schedule_check_at = mono
+                workflows = (await db.scalars(select(RobotWorkflow).where(
+                    RobotWorkflow.is_active.is_(True), RobotWorkflow.trigger_type == 'SCHEDULE'))).all()
+                repo = WorkflowRepository(db)
+                for workflow in workflows:
+                    try:
+                        if not due_schedule(workflow, datetime.now(timezone.utc)):
+                            continue
+                        locked = await repo.get_for_update(workflow.id)
+                        clock = datetime.now(timezone.utc)
+                        schedule = due_schedule(locked, clock) if locked else None
+                        if locked is not None and schedule:
+                            slot, end_at = schedule
+                            config = WorkflowExecutionConfig.model_validate(locked.execution_config or {})
+                            active = await db.scalar(select(WorkflowRun.payload)
+                                                     .where(WorkflowRun.active_robot_id == config.robot_id))
+                            previous_end = (active or {}).get('schedule_end_at')
+                            # Leave the reservation with the outgoing run until its worker confirms the stop.
+                            handoff = previous_end is not None and 0 <= clock.timestamp() - previous_end < SCHEDULE_HANDOFF_SECONDS
+                            if not handoff:
+                                await self.enqueue(locked, repo, robot_id=config.robot_id, slot=slot, schedule_end_at=end_at)
+                        await db.commit()
+                    except ValueError as exc:
+                        logger.warning('Invalid scheduled workflow %s: %s', workflow.id, exc)
+                        await db.commit()
+
+            # Single query for pending/claimable runs (avoids double-fetching WorkflowRun.payload every tick)
+            pending = (await db.scalars(select(WorkflowRun).where(
+                WorkflowRun.status.in_(pending_statuses)
+            ))).all()
             claimable = (WorkflowRun.status == 'PENDING') | (
                 (WorkflowRun.status == LOCAL_PENDING) & (WorkflowRun.owner == self.owner))
-            pending = (await db.scalars(select(WorkflowRun).where(claimable))).all()
+            has_pending = False
             for run in pending:
-                if not await self.can_execute(run.payload.get('map_id')):
+                deadline = (run.payload or {}).get('schedule_end_at')
+                if deadline is not None and deadline <= epoch:
+                    await db.execute(update(WorkflowRun).where(
+                        WorkflowRun.id == run.id,
+                        WorkflowRun.status.in_(pending_statuses),
+                    ).values(
+                        status='CANCELLED', active_robot_id=None, completed_at=now,
+                        error=SCHEDULE_END,
+                    ))
+                    await db.commit()
+                    continue
+                has_pending = True
+                if run.status == LOCAL_PENDING and run.owner != self.owner:
+                    continue
+                if not await self.can_execute((run.payload or {}).get('map_id')):
                     continue  # leave it to the backend that can see this map
                 claimed = await db.execute(update(WorkflowRun).where(
                     WorkflowRun.id == run.id, claimable,
@@ -831,6 +871,7 @@ class WorkflowRuntime:
                 await db.commit()
                 if getattr(claimed, "rowcount", 0):
                     await self.launch(run)
+            self._has_active_db_runs = has_pending or bool(self.running)
 
     async def launch(self, run):
         deadline = run.payload.get('schedule_end_at')

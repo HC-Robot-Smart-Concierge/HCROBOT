@@ -26,6 +26,7 @@ import {
   deleteRobotMaintenance,
 } from '../../../services/operationsApi';
 import { Pi5SshTerminalModal } from '../../../components/admin/Pi5SshTerminalModal';
+import { Pi5WifiManagerModal } from '../../../components/admin/Pi5WifiManagerModal';
 import { Pi5ConfigAndLogPanel } from '../../../components/admin/Pi5ConfigAndLogPanel';
 import { SELECTED_ROBOT_STORAGE_KEY } from '../../../hooks/useFleetRobotSelector';
 import { getAuthHeaders } from '../../../services/authApi';
@@ -385,6 +386,7 @@ const RobotProfileWorkspace = ({
   const [connProbe, setConnProbe] = useState(null);
   const [isVerifyingConn, setIsVerifyingConn] = useState(false);
   const [isSshModalOpen, setIsSshModalOpen] = useState(false);
+  const [isWifiModalOpen, setIsWifiModalOpen] = useState(false);
   const [hasActiveSsh, setHasActiveSsh] = useState(false);
   const [piBattery, setPiBattery] = useState(null);
   const [simulatedBattery, setSimulatedBattery] = useState(null);
@@ -1015,7 +1017,18 @@ const RobotProfileWorkspace = ({
                 </div>
               </div>
               <div className="min-w-0 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] px-3 py-2">
-                <div id="robot-wifi-label" className="font-medium text-[#4E4A42]">{isEN ? 'Current Wi-Fi' : 'Wi-Fi đang dùng'}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div id="robot-wifi-label" className="font-medium text-[#4E4A42]">{isEN ? 'Current Wi-Fi' : 'Wi-Fi đang dùng'}</div>
+                  <button
+                    type="button"
+                    onClick={() => setIsWifiModalOpen(true)}
+                    disabled={!hasPiTarget}
+                    className="px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer hover:bg-[#EFE6D4] disabled:opacity-40 disabled:cursor-not-allowed"
+                    style={{ backgroundColor: '#FCF9F2', borderColor: '#D3BF9C', color: '#252823' }}
+                  >
+                    {isEN ? 'Manage Wi-Fi' : 'Quản lý Wi-Fi'}
+                  </button>
+                </div>
                 <div role="status" aria-labelledby="robot-wifi-label" className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
                   {robotWifi?.ssid ? (
                     <>
@@ -1667,6 +1680,26 @@ const RobotProfileWorkspace = ({
         robotId={robotId}
         host={wifiTarget}
         isEN={isEN}
+      />
+      <Pi5WifiManagerModal
+        isOpen={isWifiModalOpen}
+        onClose={() => setIsWifiModalOpen(false)}
+        robotId={robotId}
+        host={wifiTarget}
+        currentSsid={robotWifi?.ssid || ''}
+        isEN={isEN}
+        onWifiChanged={(refreshed) => {
+          setWifiRefreshVersion((v) => v + 1);
+          if (refreshed?.active_ssid) {
+            pushActivityLog({
+              level: 'INFO',
+              event_type: 'PI5_WIFI_SWITCHED',
+              message: isEN
+                ? `[${robotId}] Pi 5 connected to Wi-Fi "${refreshed.active_ssid}"`
+                : `[${robotId}] Pi 5 đã chuyển sang Wi-Fi "${refreshed.active_ssid}"`,
+            });
+          }
+        }}
       />
     </div>
   );

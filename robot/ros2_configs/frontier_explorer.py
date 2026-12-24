@@ -108,7 +108,7 @@ class FrontierExplorer(Node):
         self.reach_radius_m = float(p("reach_radius_m", 0.30).value)
         # Toi noi: dung yen cho LiDAR/SLAM cap nhat roi moi xet frontier con hay khong.
         self.settle_sec = float(p("settle_sec", 2.0).value)
-        self.stuck_timeout_sec = float(p("stuck_timeout_sec", 3.0).value)
+        self.stuck_timeout_sec = float(p("stuck_timeout_sec", 4.5).value)
         self.unstick_dist_m = float(p("unstick_dist_m", 0.15).value)
         self.unstick_speed = float(p("unstick_speed", 0.12).value)
         self.retreat_speed = float(p("retreat_speed", 0.08).value)

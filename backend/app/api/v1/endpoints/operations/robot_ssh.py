@@ -24,6 +24,13 @@ from app.services.hardware.pi5_config_service import (
     apply_pi5_config,
     fetch_pi5_config,
 )
+from app.services.hardware.pi5_wifi_service import (
+    Pi5WifiConnectRequest,
+    Pi5WifiPriorityUpdateRequest,
+    scan_pi5_wifi,
+    switch_pi5_wifi,
+    update_pi5_wifi_priority,
+)
 from app.services.hardware.pi5_ssh_service import (
     normalize_mac,
     probe_pi5_connection,
@@ -362,6 +369,203 @@ async def update_robot_pi_config(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail=res.get("error") or "Không thể đẩy cấu hình xuống Raspberry Pi 5.",
     )
+
+
+@router.get(
+    "/robot/wifi",
+    tags=TAG_OPS,
+    summary="Quét toàn bộ Wi-Fi xung quanh và các profile Wi-Fi đã lưu (kèm độ ưu tiên) trên Raspberry Pi 5",
+)
+async def get_robot_wifi_networks(
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    rescan: bool = Query(default=True),
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+) -> Dict[str, Any]:
+    robot = await repo.get_by_id_or_code(robot_id)
+    if not robot and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+        robot = await repo.ensure_default_robot()
+    if not robot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy robot '{robot_id}'")
+
+    target_host = (robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ IP Pi 5 cho robot này.")
+
+    try:
+        res = await asyncio.to_thread(scan_pi5_wifi, target_host, rescan=rescan)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Không thể quét danh sách Wi-Fi từ Pi 5 ({target_host}): {exc}",
+        ) from exc
+
+    return {
+        **res,
+        "robot_id": robot.id,
+        "robot_code": robot.code,
+    }
+
+
+@router.put(
+    "/robot/wifi/priority",
+    tags=TAG_OPS,
+    summary="Cập nhật độ ưu tiên tự kết nối (autoconnect-priority) cho một mạng Wi-Fi đã lưu trên Pi 5",
+)
+async def set_robot_wifi_priority(
+    payload: Pi5WifiPriorityUpdateRequest,
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+) -> Dict[str, Any]:
+    robot = await repo.get_by_id_or_code(robot_id)
+    if not robot and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+        robot = await repo.ensure_default_robot()
+    if not robot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy robot '{robot_id}'")
+
+    target_host = (robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ IP Pi 5 cho robot này.")
+
+    try:
+        res = await asyncio.to_thread(
+            update_pi5_wifi_priority,
+            target_host,
+            connection_name=payload.connection_name,
+            priority=payload.priority,
+            autoconnect=payload.autoconnect,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Không thể cập nhật độ ưu tiên Wi-Fi trên Pi 5 ({target_host}): {exc}",
+        ) from exc
+
+    actor_id = str(getattr(current_user, "username", None) or getattr(current_user, "id", "admin"))
+    actor_name = str(getattr(current_user, "full_name", None) or actor_id)
+    audit(
+        action="UPDATE",
+        resource_type="PI5_WIFI_PRIORITY",
+        resource_id=robot.id,
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        actor_name=actor_name,
+        after_state={
+            "connection_name": payload.connection_name,
+            "priority": payload.priority,
+            "autoconnect": payload.autoconnect,
+        },
+    )
+    log_event(
+        level=LogLevelEnum.INFO,
+        category=LogCategoryEnum.ROBOT,
+        event_type="PI5_WIFI_PRIORITY_UPDATED",
+        module="operations.robot_ssh",
+        message=(
+            f"[{robot.code} · {target_host}] Cập nhật Wi-Fi '{payload.connection_name}': "
+            f"priority={payload.priority}, autoconnect={payload.autoconnect}"
+        ),
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        robot_id=robot.id,
+        metadata={"host": target_host, "connection_name": payload.connection_name, "priority": payload.priority},
+    )
+
+    return {
+        **res,
+        "robot_id": robot.id,
+        "robot_code": robot.code,
+    }
+
+
+@router.post(
+    "/robot/wifi/connect",
+    tags=TAG_OPS,
+    summary="Chuyển đổi Wi-Fi trên Raspberry Pi 5 (chạy nền an toàn kèm nâng độ ưu tiên & Auto-Rollback)",
+)
+async def connect_robot_wifi(
+    payload: Pi5WifiConnectRequest,
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+) -> Dict[str, Any]:
+    robot = await repo.get_by_id_or_code(robot_id)
+    if not robot and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+        robot = await repo.ensure_default_robot()
+    if not robot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy robot '{robot_id}'")
+
+    target_host = (robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ IP Pi 5 cho robot này.")
+
+    try:
+        res = await asyncio.to_thread(
+            switch_pi5_wifi,
+            target_host,
+            ssid=payload.ssid,
+            password=payload.password,
+            connection_name=payload.connection_name,
+            make_highest_priority=payload.make_highest_priority,
+            target_priority=payload.target_priority,
+            auto_rollback=payload.auto_rollback,
+            rollback_timeout_sec=payload.rollback_timeout_sec,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Không thể gửi lệnh chuyển Wi-Fi tới Pi 5 ({target_host}): {exc}",
+        ) from exc
+
+    actor_id = str(getattr(current_user, "username", None) or getattr(current_user, "id", "admin"))
+    actor_name = str(getattr(current_user, "full_name", None) or actor_id)
+    audit(
+        action="UPDATE",
+        resource_type="PI5_WIFI_SWITCH",
+        resource_id=robot.id,
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        actor_name=actor_name,
+        before_state={"ssid": res.get("prev_ssid"), "priority": res.get("prev_priority")},
+        after_state={
+            "ssid": res.get("target_ssid"),
+            "new_priority": res.get("new_priority"),
+            "auto_rollback": res.get("auto_rollback"),
+        },
+    )
+    log_event(
+        level=LogLevelEnum.INFO,
+        category=LogCategoryEnum.ROBOT,
+        event_type="PI5_WIFI_SWITCH_REQUESTED",
+        module="operations.robot_ssh",
+        message=(
+            f"[{robot.code} · {target_host}] Chuyển Wi-Fi: {res.get('prev_ssid') or 'N/A'} → "
+            f"{res.get('target_ssid')} (priority={res.get('new_priority')}, auto_rollback={res.get('auto_rollback')})"
+        ),
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        robot_id=robot.id,
+        metadata={
+            "host": target_host,
+            "prev_ssid": res.get("prev_ssid"),
+            "target_ssid": res.get("target_ssid"),
+            "new_priority": res.get("new_priority"),
+            "auto_rollback": res.get("auto_rollback"),
+        },
+    )
+
+    return {
+        **res,
+        "robot_id": robot.id,
+        "robot_code": robot.code,
+    }
 
 
 @router.get(

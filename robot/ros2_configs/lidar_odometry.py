@@ -154,3 +154,17 @@ class LidarScanOdometry:
             return 0.0, 0.0, 0.0, best_score
 
         return best_pose[0], best_pose[1], best_pose[2], best_score
+
+
+def is_autonomous_odom_ready(
+    encoder_valid: bool,
+    encoder_fault: Optional[str],
+    allow_lidar_odom_fallback: bool,
+    lidar_live: bool,
+) -> bool:
+    """Return True when autonomous /cmd_vel has a valid odometry source (encoder or LiDAR fallback)."""
+    if encoder_fault:
+        return False
+    if encoder_valid:
+        return True
+    return bool(allow_lidar_odom_fallback and lidar_live)

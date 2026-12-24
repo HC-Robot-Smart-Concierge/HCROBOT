@@ -101,7 +101,9 @@ class LocalizationManager(Node):
         default_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "maps", "last_pose"))
         self.pose_path = os.path.join(str(p("pose_dir", default_dir).value), f"{self.map_name or 'map'}.json")
         self.tolerance_m = float(p("match_tolerance_m", 0.15).value)
-        self.input_timeout = float(p("input_timeout_sec", 1.5).value)
+        default_input_timeout = float(os.getenv("HCROBOT_LOC_INPUT_TIMEOUT_SEC", "3.0"))
+        default_lost_sec = float(os.getenv("HCROBOT_LOC_LOST_SEC", "6.0"))
+        self.input_timeout = float(p("input_timeout_sec", default_input_timeout).value)
         self.save_period = float(p("save_period_sec", 2.0).value)
         self.auto_relocalize = bool(p("auto_relocalize", True).value)
         self.auto_active_motion = bool(p("auto_active_motion", False).value)
@@ -112,7 +114,7 @@ class LocalizationManager(Node):
             lost_score=float(p("lost_score", 0.30).value),
             min_sector_score=float(p("min_sector_score", 0.25).value),
             confirm_sec=float(p("confirm_sec", 2.0).value),
-            lost_sec=float(p("lost_sec", 3.5).value),
+            lost_sec=float(p("lost_sec", default_lost_sec).value),
             localize_timeout_sec=float(p("localize_timeout_sec", 30.0).value),
             max_sigma_xy=float(p("max_sigma_xy", 0.35).value),
             max_sigma_yaw=float(p("max_sigma_yaw", 0.35).value),

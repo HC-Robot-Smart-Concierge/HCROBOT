@@ -1,5 +1,6 @@
 """Pure readiness checks shared by the physical workflow worker and its tests."""
 import math
+import os
 
 
 def route_segment_end(steps, start):
@@ -67,16 +68,18 @@ def readiness_reason(localization, loc_at, health, health_at, map_id, now):
     if health.get('encoder_valid') is not True:
         return health.get('encoder_fault') or 'Encoder chưa được xác nhận hợp lệ.'
     age = health.get('last_encoder_age_sec')
-    if not isinstance(age, (int, float)) or not math.isfinite(age) or not 0 <= age <= 0.5:
+    if not isinstance(age, (int, float)) or not math.isfinite(age) or not 0 <= age <= MAX_ENCODER_AGE_SEC:
         return 'Dữ liệu encoder đã cũ.'
     return None
 
 
+MAX_ENCODER_AGE_SEC = float(os.getenv('HCROBOT_MAX_ENCODER_AGE_SEC', '1.5'))
 WRONG_MAP_REASON = 'Map đang định vị không khớp map của workflow.'
 HEALTH_UNAVAILABLE_REASON = 'Mất dữ liệu sức khỏe robot.'
 LIDAR_UNAVAILABLE_REASON = 'Pi hoặc LiDAR không sẵn sàng.'
 WAITABLE_PATH_HEALTH_REASONS = (HEALTH_UNAVAILABLE_REASON, LIDAR_UNAVAILABLE_REASON)
 READINESS_GRACE_SEC = 2.0
+WORKFLOW_READINESS_GRACE_SEC = float(os.getenv('HCROBOT_READINESS_GRACE_SEC', '6.0'))
 
 
 class ReadinessDebouncer:

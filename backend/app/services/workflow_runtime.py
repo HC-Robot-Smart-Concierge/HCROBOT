@@ -34,8 +34,9 @@ SCREEN_STATUS_TTL = 18
 MAX_SCREEN_REPORTS = 128
 LEASE_SECONDS = 10.0
 CONTROL_INTERVAL_SECONDS = 1.0
-# Stop before the database's 25 s stale-owner recovery can release the robot.
-DATABASE_AUTHORIZATION_SECONDS = 20.0
+# Stop before the database's stale-owner recovery can release the robot (widened for weak FPTU Wi-Fi).
+DATABASE_AUTHORIZATION_SECONDS = float(os.getenv('HCROBOT_WORKFLOW_DB_AUTH_SEC', '50.0'))
+STALE_HEARTBEAT_SECONDS = float(os.getenv('HCROBOT_WORKFLOW_STALE_HEARTBEAT_SEC', '60.0'))
 STATUS_REFRESH_SECONDS = 10.0
 STATUS_SEND_TIMEOUT_SECONDS = 2.0
 # Every teammate's backend shares the Supabase database and used to race for PENDING
@@ -614,7 +615,9 @@ class WorkflowRuntime:
                               DATABASE_AUTHORIZATION_SECONDS - (time.monotonic() - confirmed))
         if authorization_left <= 0:
             item['cancel_requested'] = True
-            item['stop_reason'] = 'Backend không xác nhận được quyền quản lý lượt chạy trong 20 giây.'
+            item['stop_reason'] = (
+                f'Backend không xác nhận được quyền quản lý lượt chạy trong {int(DATABASE_AUTHORIZATION_SECONDS)} giây.'
+            )
         deadline = item.get('schedule_end_at')
         expires_at = now + max(0.0, min(LEASE_SECONDS, authorization_left))
         if deadline is not None:
@@ -799,7 +802,7 @@ class WorkflowRuntime:
                 self._last_stale_check_at = mono
                 await db.execute(update(WorkflowRun).where(
                     WorkflowRun.status.in_(['RUNNING', 'CANCELLING']),
-                    WorkflowRun.heartbeat_at < now - timedelta(seconds=25),
+                    WorkflowRun.heartbeat_at < now - timedelta(seconds=STALE_HEARTBEAT_SECONDS),
                 ).values(status='FAILED', active_robot_id=None, completed_at=now, error=case(
                     (WorkflowRun.id.startswith(SCREEN_RUN_PREFIX), 'Màn hình robot mất kết nối trước khi xác nhận kết thúc.'),
                     else_='Bộ thực thi mất kết nối; lượt chạy không được tự tiếp tục.',

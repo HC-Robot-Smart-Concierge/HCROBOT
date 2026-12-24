@@ -28,7 +28,7 @@ from workflow_guest_hold import GuestHoldMixin
 from workflow_obstacle_detour import ObstacleDetourMixin
 from workflow_navigation_logic import (
     ReadinessDebouncer, readiness_reason, goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end,
-    WAITABLE_PATH_HEALTH_REASONS,
+    WAITABLE_PATH_HEALTH_REASONS, WORKFLOW_READINESS_GRACE_SEC,
 )
 
 # 'drawn' (default): track exactly the polyline the admin drew, controller only, wait on
@@ -58,8 +58,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.events = open(events, 'a', encoding='utf-8')
         self.localization, self.health = {}, {}
         self.loc_at = self.health_at = self.costmap_at = 0
-        # Lỗi encoder/định vị thoáng qua không hủy cả tuyến dài (workflow_navigation_logic).
-        self.readiness = ReadinessDebouncer()
+        # Lỗi encoder/định vị thoáng qua (hoặc roaming AP Wi-Fi trường 2-4s) không hủy cả tuyến dài.
+        self.readiness = ReadinessDebouncer(grace_sec=WORKFLOW_READINESS_GRACE_SEC)
         self.costmap = None
         self.goal = None
         self.goal_future = None

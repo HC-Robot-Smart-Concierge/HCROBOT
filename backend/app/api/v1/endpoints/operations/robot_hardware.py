@@ -3,7 +3,6 @@
 import asyncio
 import json
 import re
-import socket
 import time
 from urllib.parse import urljoin
 from typing import Any, Literal, Optional
@@ -38,7 +37,7 @@ _MOTION_MAP = {
 class RobotMoveCommand(BaseModel):
     command: str
     target_ip: Optional[str] = "100.93.152.7"
-    port: Optional[int] = 9999
+    port: Optional[int] = None
     speed: Optional[int] = None
     robot_id: Optional[str] = None
 
@@ -114,24 +113,14 @@ async def sync_guest_perception(payload: GuestPerceptionSync):
     return {"status": "ok", "synced": event_data}
 
 
-@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (MQTT QoS 1 + UDP Fallback)", dependencies=[Depends(require_admin_fast)])
+@router.post("/robot/control", tags=TAG_OPS, summary="Điều khiển di chuyển HCRobot (MQTT QoS 1)", dependencies=[Depends(require_admin_fast)])
 @measure_performance(action_name="control_robot_movement", slow_threshold_ms=150.0)
 async def control_robot_movement(cmd: RobotMoveCommand):
-    """Gửi lệnh di chuyển qua MQTT QoS 1 tới Pi 5 (tự động fallback UDP 9999 nếu MQTT chưa sẵn sàng)."""
-    target_host = cmd.target_ip or "100.93.152.7"
-    target_port = cmd.port or 9999
     raw_cmd = cmd.command.lower().strip()
     is_speed_only = raw_cmd.startswith("speed:") or raw_cmd.startswith("speed_")
     cmd_str = raw_cmd if is_speed_only else _MOTION_MAP.get(raw_cmd, "stop")
-    is_emergency_stop = (not is_speed_only) and cmd_str == "stop"
-
-    # 1. Ưu tiên MQTT QoS 1 nếu Mosquitto & Pi 5 đang online
     mqtt_res = mqtt_bridge.publish_motion_command(cmd_str, speed=cmd.speed, robot_id=cmd.robot_id)
-    mqtt_sent = bool(mqtt_res.get("ok"))
-
-    # Với E-STOP ('stop'), luôn gửi thêm qua UDP 9999 (defense-in-depth).
-    # Với các lệnh khác, nếu MQTT đã gửi thành công thì không cần gửi trùng UDP.
-    if mqtt_sent and not is_emergency_stop:
+    if mqtt_res.get("ok"):
         if is_speed_only:
             return {
                 "status": "ok",
@@ -149,68 +138,7 @@ async def control_robot_movement(cmd: RobotMoveCommand):
             "target": f"mqtt://{mqtt_bridge.broker_host}:{mqtt_bridge.broker_port}",
         }
 
-    # 2. Fallback UDP 9999 (hoặc gửi song song cho E-STOP)
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.settimeout(0.5)
-        if cmd.speed is not None:
-            spd_val = max(20, min(100, cmd.speed))
-            sock.sendto(f"speed:{spd_val}".encode("utf-8"), (target_host, target_port))
-
-        if is_speed_only:
-            sock.sendto(raw_cmd.encode("utf-8"), (target_host, target_port))
-            sock.close()
-            if not mqtt_sent:
-                mqtt_bridge.record_fallback(
-                    action=raw_cmd,
-                    transport="udp_9999",
-                    ok=True,
-                    reason=str(mqtt_res.get("reason") or "mqtt_not_ready"),
-                    robot_id=cmd.robot_id,
-                )
-            return {
-                "status": "ok",
-                "transport": "udp_fallback",
-                "speed_set": raw_cmd,
-                "target": f"{target_host}:{target_port}",
-            }
-
-        sock.sendto(cmd_str.encode("utf-8"), (target_host, target_port))
-        sock.close()
-        if not mqtt_sent:
-            mqtt_bridge.record_fallback(
-                action=cmd_str,
-                transport="udp_9999",
-                ok=True,
-                reason=str(mqtt_res.get("reason") or "mqtt_not_ready"),
-                robot_id=cmd.robot_id,
-            )
-        return {
-            "status": "ok",
-            "transport": "mqtt_qos1+udp" if mqtt_sent else "udp_fallback",
-            "cmd_id": mqtt_res.get("cmd_id") if mqtt_sent else None,
-            "command_sent": cmd_str,
-            "speed": cmd.speed,
-            "target": f"{target_host}:{target_port}",
-        }
-    except Exception as e:
-        if mqtt_sent:
-            return {
-                "status": "ok",
-                "transport": "mqtt_qos1",
-                "cmd_id": mqtt_res.get("cmd_id"),
-                "command_sent": cmd_str,
-                "speed": cmd.speed,
-                "target": f"mqtt://{mqtt_bridge.broker_host}:{mqtt_bridge.broker_port}",
-            }
-        mqtt_bridge.record_fallback(
-            action=cmd_str,
-            transport="udp_9999",
-            ok=False,
-            reason=f"{mqtt_res.get('reason') or 'mqtt_failed'} | UDP: {e}",
-            robot_id=cmd.robot_id,
-        )
-        raise HTTPException(status_code=500, detail=f"Không thể gửi lệnh di chuyển tới Pi 5: {e}")
+    raise HTTPException(status_code=503, detail=mqtt_res.get("reason") or "mqtt_unavailable")
 
 
 @router.get(
@@ -392,7 +320,7 @@ async def get_robot_hardware_status(
     mqtt_status = mqtt_bridge.get_status(robot_id=robot_id)
     mqtt_hw_cache = (
         mqtt_bridge.get_latest_hardware(max_age_sec=6.0, robot_id=robot_id)
-        if robot_id or not target_ip or host == settings.MQTT_BROKER_HOST
+        if robot_id or not target_ip or host == settings.mqtt_host
         else None
     )
     hw_transport = "mqtt" if mqtt_hw_cache is not None else "http"

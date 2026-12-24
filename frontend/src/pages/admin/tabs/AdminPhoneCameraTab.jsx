@@ -814,7 +814,6 @@ export const AdminPhoneCameraTab = () => {
               command: `emotion:${emo}`,
               target_ip: controlIp,
               robot_id: selectedRobotId,
-              port: 9999,
             }),
           });
         } catch {

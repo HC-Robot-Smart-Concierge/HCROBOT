@@ -7,7 +7,7 @@
 #   PI5_IP=192.168.1.50 bash ...                                    # IP Pi (mac dinh Tailscale 100.93.152.7)
 #
 # EXPLORE=1: XE THAT SE TU CHAY. Ctrl+C trong terminal nay de dung; Pi tu ngat motor
-# sau 0.5 s mat lenh (watchdog) va cam bien sieu am tren Pi van chan va cham.
+# sau 1 s mat lenh (mac dinh) (watchdog) va cam bien sieu am tren Pi van chan va cham.
 set -e
 
 source /opt/ros/jazzy/setup.bash
@@ -15,6 +15,7 @@ export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/bridge_ports.sh"
+python3 -c "import paho.mqtt.client" || { echo "WSL: missing python3-paho-mqtt" >&2; exit 1; }
 EXPLORE="${EXPLORE:-0}"
 if [ "$EXPLORE" = "1" ]; then
   # Tu quet xe that di theo DOAN THANG: xoay tai cho (38%, cat xung nhu lai tay) roi
@@ -177,12 +178,12 @@ if [ -n "$EXPLORE_PID" ]; then
   echo "   - EXPLORE=1: XE DANG TU CHAY quet map. Ctrl+C de DUNG XE."
 fi
 
-# Tat explorer + Nav2 TRUOC (ngung phat /cmd_vel), GUI THANG "stop" sang Pi (UDP 9999)
+# Tat explorer + Nav2 TRUOC (ngung phat /cmd_vel), GUI THANG "stop" sang Pi (MQTT)
 # vai lan roi moi tat bridge: neu chi trong cho bridge tu gui stop (sau 0.8 s) thi bridge
 # co the bi tat truoc -> Pi giu lenh "drive" cuoi.
 stop_robot() {
   for _ in 1 2 3 4 5; do
-    echo -n stop > "/dev/udp/${PI5_IP:-100.93.152.7}/9999" 2>/dev/null || true
+    timeout 3 python3 "$SCRIPT_DIR/ros2_mqtt_cmd.py" || echo "MQTT stop failed" >&2
     sleep 0.1
   done
 }

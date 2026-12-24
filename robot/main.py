@@ -55,58 +55,22 @@ def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554, j
         logger.error(f"Camera stream failed to start: {e}")
 
 
-_wsl_sync_sock = None
-
-def _notify_wsl_motion(motion: str):
-    global _wsl_sync_sock
-    try:
-        if _wsl_sync_sock is None:
-            import socket
-            _wsl_sync_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            _wsl_sync_sock.settimeout(0.02)
-        # Gửi sang laptop WSL để RViz2 cập nhật chuyển động tức thời (hỗ trợ cả 2 laptop qua Tailscale)
-        for target_ip in ("100.92.82.61", "100.74.176.94"):
-            try:
-                _wsl_sync_sock.sendto(motion.encode('utf-8'), (target_ip, 9998))
-            except Exception:
-                pass
-    except Exception:
-        pass
-
-
 def start_mqtt_bridge(safety, reader, robot_cfg):
-    """Khởi động MQTT Bridge trên Pi 5 (QoS 1 lệnh, QoS 0 cảm biến, LWT offline) song song với HTTP/UDP."""
+    """Khởi động MQTT Bridge trên Pi 5 (QoS 1 lệnh, QoS 0 cảm biến, LWT offline) song song với HTTP."""
     try:
         from scripts.lidar_service import slam_core
         slam_core.safety = safety
     except Exception:
         pass
     mqtt_cfg = (robot_cfg or {}).get("mqtt") or {}
-    env_enabled = os.getenv("HCROBOT_MQTT_ENABLED")
-    enabled = (
-        env_enabled.strip().lower() in ("1", "true", "yes", "on")
-        if env_enabled is not None
-        else bool(mqtt_cfg.get("enabled", True))
-    )
-    broker_host = (os.getenv("HCROBOT_MQTT_BROKER") or str(mqtt_cfg.get("broker_host") or "")).strip()
-    broker_port = int(os.getenv("HCROBOT_MQTT_PORT") or mqtt_cfg.get("broker_port", 1883))
-    if not enabled or not broker_host:
-        return None
+    from pi_mqtt import broker_settings
     try:
         from mqtt_bridge import PiMQTTBridge
 
         bridge = PiMQTTBridge(
             safety=safety,
             sensor_reader=reader,
-            on_motion=_notify_wsl_motion,
-            enabled=enabled,
-            broker_host=broker_host,
-            broker_port=broker_port,
-            username=os.getenv("HCROBOT_MQTT_USERNAME") or mqtt_cfg.get("username") or None,
-            password=os.getenv("HCROBOT_MQTT_PASSWORD") or mqtt_cfg.get("password") or None,
-            robot_id=str((robot_cfg or {}).get("id") or "hc_pi5_01"),
-            topic_prefix=str(mqtt_cfg.get("topic_prefix") or "hcrobot"),
-            keepalive=int(mqtt_cfg.get("keepalive", 10)),
+            **broker_settings(robot_cfg),
             sensor_interval_sec=float(mqtt_cfg.get("sensor_interval_sec", 0.5)),
             hardware_interval_sec=float(mqtt_cfg.get("hardware_interval_sec", 2.0)),
         )
@@ -119,105 +83,8 @@ def start_mqtt_bridge(safety, reader, robot_cfg):
             return bridge
         return None
     except Exception as exc:
-        logger.warning("Không thể khởi chạy Pi MQTT Bridge (%s); tiếp tục dùng HTTP/UDP.", exc)
+        logger.warning("Không thể khởi chạy Pi MQTT Bridge (%s); tiếp tục dùng HTTP.", exc)
         return None
-
-
-def start_udp_control_listener(safety, port=9999):
-    """Khởi động UDP Remote Listener trên background thread để nhận lệnh điều khiển từ xa."""
-    import socket
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.bind(("0.0.0.0", port))
-        sock.settimeout(0.2)
-        logger.info("📡 UDP Remote Control Listener started on 0.0.0.0:%d", port)
-    except Exception as e:
-        logger.warning("Không thể khởi chạy UDP port %d: %s", port, e)
-        return
-
-    motion_map = {
-        "w": "forward", "forward": "forward", "up": "forward",
-        "s": "backward", "backward": "backward", "down": "backward",
-        "a": "left", "left": "left",
-        "d": "right", "right": "right",
-        "wa": "forward_left", "aw": "forward_left", "forward_left": "forward_left", "up_left": "forward_left",
-        "wd": "forward_right", "dw": "forward_right", "forward_right": "forward_right", "up_right": "forward_right",
-        "sa": "backward_left", "as": "backward_left", "backward_left": "backward_left", "down_left": "backward_left",
-        "sd": "backward_right", "ds": "backward_right", "backward_right": "backward_right", "down_right": "backward_right",
-        "x": "stop", "stop": "stop", " ": "stop"
-    }
-
-    # Mat lenh qua HCROBOT_UDP_CMD_TIMEOUT giay (mac dinh 1.0, 0 = tat) thi dung motor:
-    # laptop treo / mat mang / script bi tat truoc khi gui "stop" khong lam xe chay mai.
-    from udp_command_watchdog import UdpCommandWatchdog
-    watchdog = UdpCommandWatchdog(float(os.getenv("HCROBOT_UDP_CMD_TIMEOUT", "1.0")))
-
-    # Gui trang thai an toan (sonar, huong dang chay, ly do bi chan) 2 lan/giay ve DUNG dia
-    # chi + cong nguon cua lenh UDP, qua chinh socket nay: goi tra loi di qua NAT (WSL2,
-    # Tailscale) nhu luong da mo. Bridge in len terminal de biet vi sao xe dung yen.
-    # Chi gui khi co lenh trong 10 s gan nhat.
-    controller_addr = {"addr": None, "at": 0.0}
-
-    def _status_sender():
-        import json
-        while True:
-            time.sleep(0.5)
-            addr = controller_addr["addr"]
-            if not addr or time.monotonic() - controller_addr["at"] > 10.0 or not hasattr(safety, "status"):
-                continue
-            try:
-                payload = {"type": "pi_status", **safety.status()}
-                sock.sendto(json.dumps(payload).encode("utf-8"), addr)
-            except Exception as exc:  # khong de loi gui lam chet luong
-                logger.debug("Gui pi_status loi: %s", exc)
-
-    threading.Thread(target=_status_sender, daemon=True).start()
-
-    try:
-        while True:
-            if watchdog.should_stop(time.monotonic()):
-                logger.warning("UDP watchdog: mất lệnh điều khiển > %.1fs -> DỪNG ĐỘNG CƠ", watchdog.timeout)
-                safety.stop()
-            try:
-                data, addr = sock.recvfrom(1024)
-                cmd = data.decode("utf-8", errors="ignore").strip().lower()
-                if cmd.startswith(("speed:", "speed_", "drive:")) or cmd in motion_map:
-                    watchdog.on_command(cmd, time.monotonic())
-                    controller_addr["addr"], controller_addr["at"] = addr, time.monotonic()
-                if cmd.startswith("speed:") or cmd.startswith("speed_"):
-                    val_str = cmd.replace("speed:", "").replace("speed_", "").strip()
-                    try:
-                        spd = int(val_str)
-                        if hasattr(safety, "set_speed"):
-                            safety.set_speed(spd)
-                    except ValueError:
-                        pass
-                    continue
-
-                # Lệnh vi sai từ Nav2: "drive:<trái %>:<phải %>" (có dấu, -100..100)
-                if cmd.startswith("drive:"):
-                    parts = cmd.split(":")
-                    try:
-                        left_pct = int(float(parts[1]))
-                        right_pct = int(float(parts[2]))
-                    except (IndexError, ValueError):
-                        continue
-                    if hasattr(safety, "drive"):
-                        safety.drive(left_pct, right_pct)
-                    continue
-
-                if cmd in motion_map:
-                    target_motion = motion_map[cmd]
-                    if target_motion == "stop":
-                        safety.stop()
-                    else:
-                        safety.command(target_motion)
-            except socket.timeout:
-                pass
-            except Exception as e:
-                logger.debug("UDP listener error: %s", e)
-    finally:
-        sock.close()
 
 
 class DirectMotorSafetyWrapper:
@@ -630,14 +497,12 @@ def main(argv=None):
         logger.warning(
             "MOTOR-ONLY: ultrasonic fail-safe đã bị tắt. Hãy kê bánh khỏi mặt đất khi test."
         )
-        safety = DirectMotorSafetyWrapper(motor)
-        udp_thread = threading.Thread(
-            target=start_udp_control_listener,
-            args=(safety, 9999),
-            daemon=True,
-        )
-        udp_thread.start()
-        run_wasd_controller(motor)
+        bridge = start_mqtt_bridge(DirectMotorSafetyWrapper(motor), None, robot_cfg)
+        try:
+            run_wasd_controller(motor)
+        finally:
+            if bridge:
+                bridge.stop()
         return 0
 
     active_lidar_port = None
@@ -677,13 +542,6 @@ def main(argv=None):
             "⚠️ NO-SAFETY: Đã tắt khóa an toàn cảm biến siêu âm. Điều khiển Web và bàn phím sẽ tác động trực tiếp tới motor."
         )
         safety = DirectMotorSafetyWrapper(motor)
-        # Bật UDP Remote Control Listener trên background thread (port 9999)
-        udp_thread = threading.Thread(
-            target=start_udp_control_listener,
-            args=(safety, 9999),
-            daemon=True,
-        )
-        udp_thread.start()
         mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
         _print_controls("disabled (--no-safety)", {}, 0.0, 0.0)
     else:
@@ -693,12 +551,6 @@ def main(argv=None):
                 "Tự động chuyển sang chế độ --no-safety để điều khiển xe bình thường."
             )
             safety = DirectMotorSafetyWrapper(motor)
-            udp_thread = threading.Thread(
-                target=start_udp_control_listener,
-                args=(safety, 9999),
-                daemon=True,
-            )
-            udp_thread.start()
             mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
             _print_controls("disabled (auto fallback: no ESP32 found)", {}, 0.0, 0.0)
             try:
@@ -765,13 +617,6 @@ def main(argv=None):
 
         _print_controls(port, thresholds, stale_timeout, turn_clearance)
 
-        # Bật UDP Remote Control Listener trên background thread (port 9999)
-        udp_thread = threading.Thread(
-            target=start_udp_control_listener,
-            args=(safety, 9999),
-            daemon=True,
-        )
-        udp_thread.start()
         mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
 
     key_to_motion = {
@@ -866,10 +711,8 @@ def main(argv=None):
             if key in key_to_motion:
                 target_cmd = key_to_motion[key]
                 safety.command(target_cmd)
-                _notify_wsl_motion(target_cmd)
             elif key in ("x", "5", " ", "\r", "\n"):
                 safety.stop()
-                _notify_wsl_motion("stop")
             elif key in ("+", "="):
                 new_spd = safety.set_speed(safety.speed + 10)
                 logger.info("Vận tốc: %d%%", new_spd)

@@ -7,12 +7,11 @@ MQTT (Mosquitto) Bridge trên Raspberry Pi 5 <-> Backend FastAPI.
   và phản hồi `ack` (QoS 1) để Backend đo RTT và xác nhận đã nhận lệnh.
 - QoS 0: đẩy telemetry cảm biến (`telemetry/sensors`) và trạng thái phần cứng + Wi-Fi
   (`telemetry/hardware`) khi đang kết nối broker.
-- Chạy song song cùng UDP 9999 và HTTP 8000 (không tắt bất kỳ fallback cũ nào).
+- Chạy song song cùng cảm biến cục bộ và HTTP.
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 import logging
 import os
@@ -21,14 +20,9 @@ import time
 import uuid
 from typing import Any, Callable, Optional
 
-logger = logging.getLogger("PiMQTTBridge")
+from pi_mqtt import MotionPublisher, create_client, publish_json
 
-mqtt: Any = None
-try:
-    mqtt = importlib.import_module("paho.mqtt.client")
-    PAHO_AVAILABLE = True
-except ImportError:
-    PAHO_AVAILABLE = False
+logger = logging.getLogger("PiMQTTBridge")
 
 
 MOTION_MAP = {
@@ -44,16 +38,7 @@ MOTION_MAP = {
 }
 
 
-def _create_paho_client(client_id: str) -> Any:
-    if mqtt is None:
-        raise RuntimeError("paho-mqtt is not installed")
-    callback_api = getattr(mqtt, "CallbackAPIVersion", None)
-    if callback_api is not None:
-        return mqtt.Client(callback_api.VERSION2, client_id=client_id, clean_session=True)
-    return mqtt.Client(client_id=client_id, clean_session=True)
-
-
-class PiMQTTBridge:
+class PiMQTTBridge(MotionPublisher):
     """Client MQTT chạy trên Raspberry Pi 5 với QoS 1 lệnh, QoS 0 cảm biến và LWT."""
 
     def __init__(
@@ -61,7 +46,6 @@ class PiMQTTBridge:
         *,
         safety: Any,
         sensor_reader: Any = None,
-        on_motion: Optional[Callable[[str], None]] = None,
         hardware_provider: Optional[Callable[[], dict[str, Any]]] = None,
         pose_provider: Optional[Callable[[], Optional[dict[str, Any]]]] = None,
         enabled: bool = True,
@@ -78,7 +62,6 @@ class PiMQTTBridge:
     ) -> None:
         self.safety = safety
         self.sensor_reader = sensor_reader
-        self.on_motion = on_motion
         self.hardware_provider = hardware_provider
         self.pose_provider = pose_provider
         self.enabled = enabled
@@ -117,8 +100,11 @@ class PiMQTTBridge:
         self._last_trace_log_at = 0.0
         self._last_logged_missing_key: Optional[tuple[str, ...]] = None
 
-        from udp_command_watchdog import UdpCommandWatchdog
-        self._watchdog = UdpCommandWatchdog(float(os.getenv("HCROBOT_UDP_CMD_TIMEOUT", "1.0")))
+        from motion_watchdog import MotionWatchdog
+        timeout = float(os.getenv("HCROBOT_MQTT_CMD_TIMEOUT", "1.0"))
+        self._watchdog = MotionWatchdog(timeout if 0 < timeout <= 5 else 1.0)
+        self._motion_lock = threading.RLock()
+        self._last_motion_ts = 0.0
 
     def topic(self, suffix: str) -> str:
         return f"{self.topic_prefix}/{self.robot_id}/{suffix.lstrip('/')}"
@@ -133,15 +119,11 @@ class PiMQTTBridge:
             logger.info("MQTT bridge trên Pi 5 đang tắt trong cấu hình.")
             return False
         if not self.broker_host:
-            logger.info("Chưa cấu hình MQTT broker_host (HCROBOT_MQTT_BROKER); chỉ dùng HTTP/UDP.")
+            logger.info("Chưa cấu hình MQTT broker_host (HCROBOT_MQTT_BROKER); chỉ dùng HTTP và cảm biến cục bộ.")
             return False
-        if not PAHO_AVAILABLE:
-            logger.info("Chưa cài paho-mqtt trên Pi 5 (sudo apt install python3-paho-mqtt); chỉ dùng HTTP/UDP.")
-            return False
-
         try:
             client_id = f"hcrobot-pi5-{self.robot_id}-{os.getpid()}-{uuid.uuid4().hex[:4]}"
-            client = _create_paho_client(client_id)
+            client = create_client(client_id)
             if self.username:
                 client.username_pw_set(self.username, self.password)
 
@@ -160,19 +142,20 @@ class PiMQTTBridge:
             client.on_disconnect = self._on_disconnect
             client.on_message = self._on_message
 
+            self._stop_event.clear()
             client.connect_async(self.broker_host, self.broker_port, keepalive=self.keepalive)
             client.loop_start()
 
             with self._lock:
                 self._client = client
 
-            self._stop_event.clear()
             self._telemetry_thread = threading.Thread(
-                target=self._telemetry_and_watchdog_loop,
+                target=self._telemetry_loop,
                 name="pi-mqtt-telemetry",
                 daemon=True,
             )
             self._telemetry_thread.start()
+            threading.Thread(target=self._watch_motion, name="pi-mqtt-watchdog", daemon=True).start()
             logger.info(
                 "📡 Pi MQTT Bridge đang kết nối Mosquitto %s:%d (LWT + QoS1 cmd + QoS0 sensors)",
                 self.broker_host,
@@ -180,11 +163,14 @@ class PiMQTTBridge:
             )
             return True
         except Exception as exc:
-            logger.warning("Không khởi động được Pi MQTT Bridge (%s); giữ HTTP/UDP fallback.", exc)
+            logger.warning("Không khởi động được Pi MQTT Bridge (%s); giữ HTTP và cảm biến cục bộ fallback.", exc)
             return False
 
     def stop(self) -> None:
         self._stop_event.set()
+        with self._motion_lock:
+            if self._watchdog.active:
+                self._stop_remote_motion()
         with self._lock:
             client = self._client
             was_connected = self._connected
@@ -262,6 +248,9 @@ class PiMQTTBridge:
             if not self._stop_event.is_set():
                 self._last_error_stage = "pi5_broker_disconnect"
                 self._last_error = f"Mất kết nối Mosquitto (rc={rc})"
+        with self._motion_lock:
+            if self._watchdog.active:
+                self._stop_remote_motion()
         if was_connected and not self._stop_event.is_set():
             logger.warning(
                 "[MQTT TRACE] ⚠️ Pi5 mất kết nối Mosquitto %s:%d (rc=%s) — đang tự kết nối lại...",
@@ -346,6 +335,40 @@ class PiMQTTBridge:
             logger.warning("[MQTT TRACE] ❌ Ngoại lệ khi gửi cảnh báo '%s': %s", alert_type, exc)
             return False
 
+    def brake_local(self):
+        # Serialize the local interlock with MQTT callbacks and reject queued older moves.
+        with self._motion_lock:
+            self._last_motion_ts = max(self._last_motion_ts, time.time())
+            self._stop_remote_motion()
+            return not self._watchdog.active
+
+    def _stop_remote_motion(self):
+        try:
+            self.safety.stop()
+            self._watchdog.active = False
+        except Exception:
+            self._watchdog.active = True  # retry on the next watchdog tick
+            logger.exception("Motor stop failed")
+
+    def _receive_motion(self, payload, retained):
+        command = str(payload.get("command") or "").strip().lower()
+        stop = command in ("stop", "x", "drive:0:0")
+        try:
+            ts = float(payload.get("ts", 0))
+        except (TypeError, ValueError, OverflowError):
+            ts = 0
+        now = time.time()
+        if stop:
+            # Always allow braking, including when clocks are out of sync.
+            self._last_motion_ts = max(self._last_motion_ts, ts if abs(now - ts) <= 1 else now)
+            self._stop_remote_motion()
+            return not self._watchdog.active, "stop"
+        if (self._stop_event.is_set() or retained or ts <= self._last_motion_ts
+                or not -0.25 <= now - ts <= self._watchdog.timeout):
+            return False, "stale_or_retained_motion"
+        self._last_motion_ts = ts
+        return self._handle_motion_payload(payload)
+
     def _handle_motion_payload(self, payload: dict[str, Any]) -> tuple[bool, str]:
         raw_cmd = str(payload.get("command") or "").strip().lower()
         speed_val = payload.get("speed")
@@ -377,11 +400,14 @@ class PiMQTTBridge:
             try:
                 left_pct = int(float(parts[1]))
                 right_pct = int(float(parts[2]))
-            except (IndexError, ValueError):
+            except (IndexError, ValueError, OverflowError):
                 return False, "invalid_drive"
             self._watchdog.on_command(raw_cmd, time.monotonic())
             if hasattr(self.safety, "drive"):
-                self.safety.drive(left_pct, right_pct)
+                if self.safety.drive(left_pct, right_pct) is False:
+                    return False, "blocked"
+            else:
+                return False, "drive_unavailable"
             return True, raw_cmd
 
         motion = MOTION_MAP.get(raw_cmd)
@@ -392,20 +418,16 @@ class PiMQTTBridge:
         if motion == "stop":
             self.safety.stop()
         else:
-            self.safety.command(motion)
+            if self.safety.command(motion) is False:
+                return False, "blocked"
 
-        if self.on_motion is not None:
-            try:
-                self.on_motion(motion)
-            except Exception:
-                pass
         return True, motion
 
     def _handle_system_payload(self, payload: dict[str, Any]) -> tuple[bool, str]:
         action = str(payload.get("action") or "").strip().lower()
         if action == "stop":
-            self.safety.stop()
-            return True, "stopped"
+            with self._motion_lock:
+                return self._receive_motion({"command": "stop"}, False)
 
         if action == "scan_360":
             try:
@@ -438,10 +460,19 @@ class PiMQTTBridge:
         cmd_id = payload.get("cmd_id")
         topic = getattr(msg, "topic", "")
         if topic == self.topic("cmd/motion"):
-            ok, detail = self._handle_motion_payload(payload)
+            with self._motion_lock:
+                try:
+                    ok, detail = self._receive_motion(payload, getattr(msg, "retain", False))
+                except Exception:
+                    logger.exception("MQTT motion handler failed")
+                    self._stop_remote_motion()
+                    ok, detail = False, "motor_error"
             self._publish_ack(cmd_id, ok, detail)
         elif topic == self.topic("cmd/system"):
-            ok, detail = self._handle_system_payload(payload)
+            if getattr(msg, "retain", False) and payload.get("action") != "stop":
+                ok, detail = False, "retained_system_command"
+            else:
+                ok, detail = self._handle_system_payload(payload)
             self._publish_ack(cmd_id, ok, detail)
 
     def _build_pose_snapshot(self) -> Optional[dict[str, Any]]:
@@ -649,25 +680,29 @@ class PiMQTTBridge:
                 bat_str,
             )
 
-    def _telemetry_and_watchdog_loop(self) -> None:
+    def _watch_motion(self):
+        # Sensor and hardware providers can block independently of motor control.
+        while not self._stop_event.wait(0.05):
+            with self._motion_lock:
+                if self._watchdog.should_stop(time.monotonic()):
+                    logger.warning("MQTT motion timeout, stopping motor")
+                    self._stop_remote_motion()
+
+    def _telemetry_loop(self) -> None:
         last_sensor_pub = 0.0
         last_hw_pub = 0.0
         while not self._stop_event.is_set():
             now_mono = time.monotonic()
-
-            # Watchdog an toàn cho lệnh MQTT motion: mất lệnh > 1.0s khi đang chạy -> tự dừng motor
-            if self._watchdog.should_stop(now_mono):
-                logger.warning("MQTT watchdog: mất lệnh điều khiển > %.1fs -> DỪNG ĐỘNG CƠ", self._watchdog.timeout)
-                try:
-                    self.safety.stop()
-                except Exception:
-                    pass
 
             with self._lock:
                 client = self._client
                 connected = self._connected
 
             if client is not None and connected:
+                motion = getattr(self.safety, "motion", None)
+                if isinstance(motion, str):
+                    publish_json(client, self.topic("telemetry/motion"),
+                                 {"motion": motion, "ts": time.time()})
                 if now_mono - last_sensor_pub >= self.sensor_interval_sec:
                     last_sensor_pub = now_mono
                     try:

@@ -3,7 +3,7 @@ Dịch vụ LiDAR SLAM & Tự hành (Autonomous Navigation) cho HC-Robot trên R
 - Tự động nhận diện RPLiDAR A1M8 (/dev/ttyUSB* hoặc by-id CP2102)
 - Dựng bản đồ 2D Occupancy Grid sắc nét (thuật toán Raytracing tự làm sạch vùng trống)
 - Bộ điều khiển Tự hành (Autonomous Navigation Engine): nhận tọa độ mục tiêu từ Web Admin,
-  tự động tính hướng, né vật cản thời gian thực qua LiDAR và điều khiển động cơ qua UDP port 9999.
+  tự động tính hướng, né vật cản thời gian thực qua LiDAR và điều khiển động cơ qua MQTT.
 """
 
 import asyncio
@@ -13,7 +13,6 @@ import logging
 import math
 import os
 from pathlib import Path
-import socket
 import threading
 import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
@@ -224,28 +223,6 @@ class RPLidarSLAMCore:
         # Cầu nối MQTT (gắn từ robot/main.py) và chống spam cảnh báo kẹt
         self.mqtt_bridge: Any = None
         self._last_stuck_alert_at: float = 0.0
-
-    def init_direct_motor(self):
-        """Khởi tạo MotorController trực tiếp nếu chưa có (dùng khi chạy standalone)."""
-        if self.pi_motor is not None:
-            return self.pi_motor
-        try:
-            from motor_controller import MotorController, load_config
-            # Dung chung robot/settings.yaml voi main.py de chieu motor khong bi lech nhau.
-            gpio_cfg = load_config().get("robot", {}).get("gpio", {})
-            self.pi_motor = MotorController(
-                left_forward_pin=gpio_cfg.get("left_forward", 17),
-                left_backward_pin=gpio_cfg.get("left_backward", 27),
-                right_forward_pin=gpio_cfg.get("right_forward", 22),
-                right_backward_pin=gpio_cfg.get("right_backward", 23),
-                invert_left_direction=gpio_cfg.get("invert_left_direction", False),
-                invert_right_direction=gpio_cfg.get("invert_right_direction", False),
-                default_speed=50,
-            )
-            logger.info("🚗 [LiDAR-SLAM] Đã khởi tạo MotorController trực tiếp trên Raspberry Pi 5 (GPIO 17, 27, 22, 23)!")
-        except Exception as e:
-            logger.warning(f"⚠️ [LiDAR-SLAM] Không khởi tạo được MotorController trực tiếp ({e}), sử dụng fallback UDP 9999")
-        return self.pi_motor
 
     def reset_map(self):
         """Xóa trắng bản đồ 2D về trạng thái ban đầu và đưa vị trí robot về gốc."""
@@ -1380,9 +1357,7 @@ free_thresh: 0.196
                             f"🚨 [WATCHDOG PHANH KHẨN CẤP] Vật cản trước mặt cách {front_d*100:.1f}cm "
                             f"(< {self.front_safety_distance*100:.0f}cm)! DỪNG MOTOR NGAY!"
                         )
-                        if self.pi_motor is not None:
-                            self.pi_motor.stop()
-                        self.current_motion_cmd = "stop"
+                        self._brake()
                         self.status = "OBSTACLE_STOP"
                         self.last_safety_alert = f"🚨 PHANH KHẨN CẤP: Vật cản trước mặt {front_d*100:.1f}cm (< 35cm)!"
 
@@ -1393,9 +1368,7 @@ free_thresh: 0.196
                             f"🚨 [WATCHDOG PHANH KHẨN CẤP] Vật cản sau xe cách {rear_d*100:.1f}cm "
                             f"(< {self.rear_safety_distance*100:.0f}cm)! DỪNG MOTOR NGAY!"
                         )
-                        if self.pi_motor is not None:
-                            self.pi_motor.stop()
-                        self.current_motion_cmd = "stop"
+                        self._brake()
                         self.status = "OBSTACLE_STOP"
                         self.last_safety_alert = f"🚨 PHANH KHẨN CẤP: Vật cản sau xe {rear_d*100:.1f}cm (< 30cm)!"
                 else:
@@ -1428,14 +1401,25 @@ free_thresh: 0.196
                 "grid_data": display_grid,
             }
 
-    def send_udp_motor_command(self, cmd: str, force: bool = False):
-        """
-        Điều khiển động cơ kèm cơ chế bảo vệ an toàn vật cản (Fail-Safe Interlock):
-        1. Kiểm tra an toàn hướng di chuyển trước khi cấp lệnh cho motor.
-        2. Trực tiếp qua MotorController (L298N GPIO) nếu đang chạy trên Pi 5.
-        3. Đồng thời gửi UDP tới 127.0.0.1:9999 nếu main.py đang chạy để đồng bộ.
-        """
+    def _brake(self):
+        """Brake locally even when Mosquitto is down. Standalone LiDAR has no GPIO."""
+        self.current_motion_cmd = "stop"
+        if self.safety is not None and self.mqtt_bridge is not None:
+            if not self.mqtt_bridge.brake_local():
+                self.safety.stop()
+        elif self.safety is not None:
+            self.safety.stop()
+        elif self.pi_motor is not None:
+            self.pi_motor.stop()
+        if self.mqtt_bridge is not None:
+            return self.mqtt_bridge.publish_motion("stop")
+        return False
+
+    def send_motor_command(self, cmd: str, force: bool = False, speed=None) -> bool:
+        """Only the Pi motion subscriber may start a motor."""
         cmd_clean = cmd.strip().lower()
+        if cmd_clean in ("stop", "x", ""):
+            return self._brake()
 
         # PRE-FLIGHT SAFETY INTERLOCK
         if not force and cmd_clean in ("forward", "w", "forward_left", "forward_right", "wa", "wd"):
@@ -1445,11 +1429,9 @@ free_thresh: 0.196
                     f"🛑 [SAFETY INTERLOCK] Khóa tiến! Phía trước có vật cản cách {front_d*100:.1f}cm "
                     f"(< {self.front_safety_distance*100:.0f}cm)"
                 )
-                if self.pi_motor is not None:
-                    self.pi_motor.stop()
-                self.current_motion_cmd = "stop"
+                self._brake()
                 self.status = "OBSTACLE_STOP"
-                return
+                return False
 
         if not force and cmd_clean in ("backward", "s", "backward_left", "backward_right", "sa", "sd"):
             rear_d = self.get_rear_distance()
@@ -1458,79 +1440,15 @@ free_thresh: 0.196
                     f"🛑 [SAFETY INTERLOCK] Khóa lùi! Phía sau có vật cản cách {rear_d*100:.1f}cm "
                     f"(< {self.rear_safety_distance*100:.0f}cm)"
                 )
-                if self.pi_motor is not None:
-                    self.pi_motor.stop()
-                self.current_motion_cmd = "stop"
+                self._brake()
                 self.status = "OBSTACLE_STOP"
-                return
+                return False
 
-        if cmd_clean.startswith("speed:"):
-            try:
-                spd = int(cmd_clean.split(":", 1)[1])
-            except ValueError:
-                return
-            spd = max(20, min(100, spd))
-            if self.pi_motor is not None:
-                try:
-                    self.pi_motor.set_speed(spd)
-                except Exception as e:
-                    logger.warning(f"Lỗi set_speed motor: {e}")
-            try:
-                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                sock.settimeout(0.02)
-                sock.sendto(f"speed:{spd}".encode("utf-8"), ("127.0.0.1", 9999))
-                sock.close()
-            except Exception:
-                pass
-            return
-
+        if self.mqtt_bridge is None or not self.mqtt_bridge.publish_motion(cmd_clean, speed):
+            self._brake()
+            return False
         self.current_motion_cmd = cmd_clean
-
-        # 1. Direct hardware execution
-        if self.pi_motor is not None:
-            try:
-                if cmd_clean in ("forward", "w"):
-                    self.pi_motor.move_forward()
-                elif cmd_clean in ("backward", "s"):
-                    self.pi_motor.move_backward()
-                elif cmd_clean in ("left", "a"):
-                    self.pi_motor.turn_left()
-                elif cmd_clean in ("right", "d"):
-                    self.pi_motor.turn_right()
-                elif cmd_clean in ("forward_left", "wa", "aw"):
-                    self.pi_motor.turn_forward_left()
-                elif cmd_clean in ("forward_right", "wd", "dw"):
-                    self.pi_motor.turn_forward_right()
-                elif cmd_clean in ("backward_left", "sa", "as"):
-                    self.pi_motor.turn_backward_left()
-                elif cmd_clean in ("backward_right", "sd", "ds"):
-                    self.pi_motor.turn_backward_right()
-                elif cmd_clean in ("stop", "x", ""):
-                    self.pi_motor.stop()
-            except Exception as e:
-                logger.warning(f"Lỗi motor phần cứng trực tiếp: {e}")
-
-        # 2. UDP Local Sync tới 127.0.0.1:9999 (main.py)
-        try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            sock.settimeout(0.02)
-            sock.sendto(cmd.encode("utf-8"), ("127.0.0.1", 9999))
-            sock.close()
-        except Exception:
-            pass
-
-        # 3. UDP Sync sang Laptop WSL để RViz2 & SLAM Toolbox cập nhật odometry mượt mà
-        try:
-            wsl_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            wsl_sock.settimeout(0.02)
-            for target_ip in ("100.92.82.61", "100.74.176.94"):
-                try:
-                    wsl_sock.sendto(cmd_clean.encode("utf-8"), (target_ip, 9998))
-                except Exception:
-                    pass
-            wsl_sock.close()
-        except Exception:
-            pass
+        return True
 
     def set_nav_zones(self, zones: List[Dict[str, Any]]) -> int:
         """Nhan danh sach vung chuc nang tu Web Admin (thay the toan bo)."""
@@ -1623,7 +1541,7 @@ free_thresh: 0.196
         self.status = "IDLE"
         self.linear_velocity = 0.0
         self.angular_velocity = 0.0
-        self.send_udp_motor_command("stop")
+        self.send_motor_command("stop")
 
     def _notify_stuck(
         self,
@@ -1963,7 +1881,7 @@ free_thresh: 0.196
                     f"khi tự hành tới ({self.active_goal['x']:.2f}m, {self.active_goal['y']:.2f}m)."
                 )
                 logger.error("🚨 %s — DỪNG TỰ HÀNH VÀ BÁO ADMIN!", stuck_reason)
-                self.send_udp_motor_command("stop", force=True)
+                self.send_motor_command("stop", force=True)
                 self.status = "STUCK"
                 self.is_navigating = False
                 self.active_goal = None
@@ -1997,7 +1915,7 @@ free_thresh: 0.196
                 continue
             if is_final and dist_to_goal < 0.22:
                 logger.info(f"🏁 ĐÃ ĐẾN ĐÍCH X={gx:.2f}m, Y={gy:.2f}m!")
-                self.send_udp_motor_command("stop")
+                self.send_motor_command("stop")
                 self.status = "GOAL_REACHED"
                 self.is_navigating = False
                 self.active_goal = None
@@ -2021,7 +1939,7 @@ free_thresh: 0.196
                         f"(trước {front_obstacle_dist * 100:.0f} cm) và không tìm được lối thoát."
                     )
                     logger.error("🚨 %s — DỪNG TỰ HÀNH VÀ BÁO ADMIN!", stuck_reason)
-                    self.send_udp_motor_command("stop", force=True)
+                    self.send_motor_command("stop", force=True)
                     self.status = "STUCK"
                     self.is_navigating = False
                     self.active_goal = None
@@ -2037,16 +1955,15 @@ free_thresh: 0.196
                     left_dist,
                     right_dist,
                 )
-                self.send_udp_motor_command("stop", force=True)
+                self.send_motor_command("stop", force=True)
 
                 backed_up = False
                 need_backup = front_obstacle_dist < 0.30 or (left_dist < 0.35 and right_dist < 0.35)
                 if need_backup and rear_dist > 0.30:
                     logger.info("↩️ Lùi nhẹ 0.30s (phía sau trống %.2fm) để tạo khoảng hở quay đầu...", rear_dist)
-                    self.send_udp_motor_command("speed:35")
-                    self.send_udp_motor_command("backward", force=True)
+                    self.send_motor_command("backward", force=True, speed=35)
                     time.sleep(0.30)
-                    self.send_udp_motor_command("stop", force=True)
+                    self.send_motor_command("stop", force=True)
                     time.sleep(0.08)
                     backed_up = True
                     # Đọc lại khoảng hở hai bên sau khi đã lùi
@@ -2062,7 +1979,7 @@ free_thresh: 0.196
                         f"trái {left_dist * 100:.0f}cm, phải {right_dist * 100:.0f}cm)."
                     )
                     logger.error("🚨 %s — DỪNG VÀ BÁO ADMIN!", stuck_reason)
-                    self.send_udp_motor_command("stop", force=True)
+                    self.send_motor_command("stop", force=True)
                     self.status = "STUCK"
                     self.is_navigating = False
                     self.active_goal = None
@@ -2080,10 +1997,9 @@ free_thresh: 0.196
                 turn_cmd = self.avoidance_locked_dir
                 # Xoay dứt khoát 0.35s để robot thực sự xoay sang hướng thoáng (~30-35 độ)
                 yaw_step = 30.0 if turn_cmd == "left" else -30.0
-                self.send_udp_motor_command("speed:32")
-                self.send_udp_motor_command(turn_cmd, force=True)
+                self.send_motor_command(turn_cmd, force=True, speed=32)
                 time.sleep(0.35)
-                self.send_udp_motor_command("stop", force=True)
+                self.send_motor_command("stop", force=True)
                 if fake_odom:
                     self.robot_yaw = (self.robot_yaw + yaw_step) % 360.0
                 time.sleep(0.10)
@@ -2101,8 +2017,7 @@ free_thresh: 0.196
 
             # 3. Approach Lock (chỉ ở chặng cuối, < 40cm) để triệt tiêu xoay lắc tại đích
             if is_final and dist_to_goal < 0.40:
-                self.send_udp_motor_command("speed:22")
-                self.send_udp_motor_command("forward")
+                self.send_motor_command("forward", speed=22)
                 speed_mps = 0.09
                 if fake_odom:
                     rad = math.radians(self.robot_yaw)
@@ -2121,10 +2036,9 @@ free_thresh: 0.196
             if abs(yaw_error) > 15.0:
                 turn_cmd = "left" if yaw_error > 0 else "right"
                 yaw_step = 15.0 if yaw_error > 0 else -15.0
-                self.send_udp_motor_command("speed:30")
-                self.send_udp_motor_command(turn_cmd)
+                self.send_motor_command(turn_cmd, speed=30)
                 time.sleep(0.18)
-                self.send_udp_motor_command("stop")
+                self.send_motor_command("stop")
 
                 if fake_odom:
                     self.robot_yaw = (self.robot_yaw + yaw_step) % 360.0
@@ -2136,8 +2050,7 @@ free_thresh: 0.196
                 nav_pwm = getattr(self, "nav_speed_pwm", 28)
                 if in_speed_zone:
                     nav_pwm = min(nav_pwm, 22)
-                self.send_udp_motor_command(f"speed:{nav_pwm}")
-                self.send_udp_motor_command("forward")
+                self.send_motor_command("forward", speed=nav_pwm)
                 speed_mps = getattr(self, "nav_linear_mps", 0.12)
                 if fake_odom:
                     rad = math.radians(self.robot_yaw)
@@ -2147,7 +2060,7 @@ free_thresh: 0.196
                 self.angular_velocity = 0.0
                 time.sleep(dt)
 
-        self.send_udp_motor_command("stop")
+        self.send_motor_command("stop")
         self.avoidance_locked_dir = None
 
     def scan_room_360(self, blocking: bool = False):
@@ -2160,7 +2073,7 @@ free_thresh: 0.196
             self.stop_navigation()
             self.status = "SCANNING_360"
             logger.info("🔄 Thu thập dữ liệu quét 360° toàn phòng tĩnh (Stationary Multi-sweep)...")
-            self.send_udp_motor_command("stop", force=True)
+            self.send_motor_command("stop", force=True)
             time.sleep(1.5)
             self.status = "IDLE"
             logger.info("✅ Hoàn thành quét 360° toàn phòng sắc nét!")
@@ -2195,7 +2108,7 @@ free_thresh: 0.196
     def stop_exploration(self):
         """Dừng chế độ tự khám phá."""
         self.is_exploring = False
-        self.send_udp_motor_command("stop")
+        self.send_motor_command("stop")
         self.status = "IDLE"
         logger.info("🛑 Đã dừng khám phá tự động.")
 
@@ -2313,7 +2226,7 @@ free_thresh: 0.196
         while time.time() < deadline:
             # 0. Thoat ngay lap tuc neu nguoi dung kich hoat lenh dung kham pha
             if not self.is_exploring:
-                self.send_udp_motor_command("stop", force=True)
+                self.send_motor_command("stop", force=True)
                 self.avoidance_locked_dir = None
                 return False
 
@@ -2323,7 +2236,7 @@ free_thresh: 0.196
 
             # 1. Đã đến đích (Goal Reached)
             if dist < goal_radius:
-                self.send_udp_motor_command("stop")
+                self.send_motor_command("stop")
                 self.avoidance_locked_dir = None
                 return True
 
@@ -2333,7 +2246,7 @@ free_thresh: 0.196
                 moved = math.hypot(self.robot_x - last_pos[0], self.robot_y - last_pos[1])
                 if moved < 0.03:  # Di chuyển < 3cm trong 2 giây = stuck
                     logger.warning("⚠️ Robot bị kẹt — bỏ qua frontier này.")
-                    self.send_udp_motor_command("stop")
+                    self.send_motor_command("stop")
                     self.avoidance_locked_dir = None
                     return False
                 last_pos = (self.robot_x, self.robot_y)
@@ -2343,16 +2256,15 @@ free_thresh: 0.196
             front_dist = self.get_front_distance()
             if front_dist < 0.40:
                 logger.warning(f"⚠️ Frontier navigation: Vật cản phía trước cách {front_dist:.2f}m! Rẽ tránh an toàn...")
-                self.send_udp_motor_command("stop", force=True)
+                self.send_motor_command("stop", force=True)
 
                 # Nếu khoảng cách quá sát (< 30cm): Lùi nhẹ 0.25s để tạo khoảng hở an toàn quay đầu
                 if front_dist < 0.30:
                     rear_dist = self.get_rear_distance()
                     if rear_dist > 0.35:
-                        self.send_udp_motor_command("speed:35")
-                        self.send_udp_motor_command("backward", force=True)
+                        self.send_motor_command("backward", force=True, speed=35)
                         time.sleep(0.25)
-                        self.send_udp_motor_command("stop", force=True)
+                        self.send_motor_command("stop", force=True)
                         time.sleep(0.08)
 
                 if not self.avoidance_locked_dir:
@@ -2363,10 +2275,9 @@ free_thresh: 0.196
                 turn_cmd = self.avoidance_locked_dir
                 # Xoay dứt khoát 0.35s ở công suất 38% để xe thực sự quay được góc ~30-35 độ
                 yaw_step = 30.0 if turn_cmd == "left" else -30.0
-                self.send_udp_motor_command("speed:32")
-                self.send_udp_motor_command(turn_cmd, force=True)
+                self.send_motor_command(turn_cmd, force=True, speed=32)
                 time.sleep(0.35)
-                self.send_udp_motor_command("stop", force=True)
+                self.send_motor_command("stop", force=True)
                 self.robot_yaw = (self.robot_yaw + yaw_step) % 360.0
                 time.sleep(0.10)
                 continue
@@ -2376,8 +2287,7 @@ free_thresh: 0.196
 
             # 4. Approach Lock (Khóa góc khi cự ly gần < 40cm để triệt tiêu hiện tượng lắc quay vòng quanh đích)
             if dist < 0.40:
-                self.send_udp_motor_command("speed:30")
-                self.send_udp_motor_command("forward")
+                self.send_motor_command("forward", speed=30)
                 speed_mps = 0.14
                 rad = math.radians(self.robot_yaw)
                 self.robot_x += speed_mps * dt * math.cos(rad)
@@ -2395,10 +2305,9 @@ free_thresh: 0.196
             if abs(yaw_error) > 15.0:
                 turn_cmd = "left" if yaw_error > 0 else "right"
                 yaw_step = 15.0 if yaw_error > 0 else -15.0
-                self.send_udp_motor_command("speed:30")
-                self.send_udp_motor_command(turn_cmd)
+                self.send_motor_command(turn_cmd, speed=30)
                 time.sleep(0.18)
-                self.send_udp_motor_command("stop")
+                self.send_motor_command("stop")
                 self.robot_yaw = (self.robot_yaw + yaw_step) % 360.0
                 self.angular_velocity = yaw_step
                 self.linear_velocity = 0.0
@@ -2406,8 +2315,7 @@ free_thresh: 0.196
             else:
                 # Góc hướng đã chuẩn trong deadband: Tiến thẳng ổn định
                 nav_pwm = getattr(self, "nav_speed_pwm", 28)
-                self.send_udp_motor_command(f"speed:{nav_pwm}")
-                self.send_udp_motor_command("forward")
+                self.send_motor_command("forward", speed=nav_pwm)
                 speed_mps = getattr(self, "nav_linear_mps", 0.12)
                 rad = math.radians(self.robot_yaw)
                 self.robot_x += speed_mps * dt * math.cos(rad)
@@ -2416,7 +2324,7 @@ free_thresh: 0.196
                 self.angular_velocity = 0.0
                 time.sleep(dt)
 
-        self.send_udp_motor_command("stop")
+        self.send_motor_command("stop")
         self.avoidance_locked_dir = None
         return False
 
@@ -2424,11 +2332,11 @@ free_thresh: 0.196
         """Vòng lặp khám phá: tìm frontier → di chuyển → quét → lặp cho đến khi hết frontier."""
         # 1. Thu thập dữ liệu quét 360° tại chỗ xuất phát (Stationary Multi-sweep)
         logger.info("📡 Thu thập dữ liệu quét 360° toàn cảnh tại vị trí xuất phát (Stationary Multi-sweep)...")
-        self.send_udp_motor_command("stop", force=True)
+        self.send_motor_command("stop", force=True)
         time.sleep(1.5)
 
         if not self.is_exploring:
-            self.send_udp_motor_command("stop", force=True)
+            self.send_motor_command("stop", force=True)
             self.status = "IDLE"
             return
 
@@ -2458,10 +2366,9 @@ free_thresh: 0.196
                     known_free = sum(1 for v in self.grid_data if v == 0)
                 if known_free < 20 and frontier_count == 0:
                     logger.warning(f"⚠️ Bản đồ mới có {known_free} ô trống, nhích nhẹ 0.3m để mở rộng góc quan sát...")
-                    self.send_udp_motor_command("speed:35")
-                    self.send_udp_motor_command("forward")
+                    self.send_motor_command("forward", speed=35)
                     time.sleep(0.6)
-                    self.send_udp_motor_command("stop")
+                    self.send_motor_command("stop")
                     self.robot_x += 0.20 * math.cos(math.radians(self.robot_yaw))
                     self.robot_y += 0.20 * math.sin(math.radians(self.robot_yaw))
                     time.sleep(0.8)
@@ -2481,7 +2388,7 @@ free_thresh: 0.196
             if success:
                 consecutive_stuck_frontiers = 0
                 # Đã tới frontier: Dừng yên 0.8s để RPLiDAR A1 quét ổn định toàn cảnh không gian mới
-                self.send_udp_motor_command("stop")
+                self.send_motor_command("stop")
                 time.sleep(0.8)
             else:
                 consecutive_stuck_frontiers += 1
@@ -2492,13 +2399,13 @@ free_thresh: 0.196
                     )
                     logger.error("🚨 %s — TẠM DỪNG KHÁM PHÁ VÀ BÁO ADMIN!", stuck_reason)
                     self._notify_stuck(stuck_reason, source="pi5_explore")
-                    self.send_udp_motor_command("stop", force=True)
+                    self.send_motor_command("stop", force=True)
                     self.status = "STUCK"
                     self.is_exploring = False
                     break
 
         # Kết thúc khám phá
-        self.send_udp_motor_command("stop")
+        self.send_motor_command("stop")
         if self.status != "STUCK":
             self.status = "IDLE"
         self.is_exploring = False
@@ -2696,7 +2603,7 @@ free_thresh: 0.196
         self.active_workflow = None
         self.workflow_progress["status"] = "STOPPED"
         self.status = "IDLE"
-        self.send_udp_motor_command("stop")
+        self.send_motor_command("stop")
         logger.info("🛑 Đã dừng workflow.")
 
     def _workflow_loop(self):
@@ -2739,7 +2646,7 @@ free_thresh: 0.196
             elif action == "wait":
                 wait_sec = step.get("wait_sec", 2.0)
                 logger.info(f"⏱️ [{step_name}] Dừng {wait_sec}s...")
-                self.send_udp_motor_command("stop")
+                self.send_motor_command("stop")
                 deadline = time.time() + wait_sec
                 while time.time() < deadline and self.is_workflow_running:
                     time.sleep(0.1)
@@ -2749,7 +2656,7 @@ free_thresh: 0.196
                 self._navigate_to_sync(0.0, 0.0, timeout=60.0)
 
         # Workflow hoàn thành
-        self.send_udp_motor_command("stop")
+        self.send_motor_command("stop")
         self.is_workflow_running = False
         self.active_workflow = None
         self.status = "IDLE"
@@ -3504,13 +3411,14 @@ async def teleop_control(req: TeleopCommandRequest):
     slam_core.stop_navigation()
     cmd = req.command.lower()
     if cmd == "stop":
-        slam_core.send_udp_motor_command("stop")
+        if not slam_core.send_motor_command("stop") and slam_core.safety is None:
+            raise HTTPException(status_code=503, detail="MQTT unavailable")
         slam_core.linear_velocity = 0.0
         slam_core.angular_velocity = 0.0
     elif cmd in ["left", "right"]:
         spd = _clamp_teleop_pwm(req.speed, TELEOP_PWM_TURN)
-        slam_core.send_udp_motor_command(f"speed:{spd}")
-        slam_core.send_udp_motor_command(cmd)
+        if not slam_core.send_motor_command(cmd, speed=spd):
+            raise HTTPException(status_code=503, detail="Motion blocked or MQTT unavailable")
         # Nếu có IMU (ESP32 MPU) thì để scan_loop tích phân yaw_rate tự động.
         # Chỉ fallback bước cố định khi không có IMU hoặc ESP32 chưa kết nối.
         esp_reader = getattr(slam_core, "esp32_reader", None)
@@ -3524,8 +3432,8 @@ async def teleop_control(req: TeleopCommandRequest):
             slam_core.robot_yaw = (slam_core.robot_yaw + yaw_step) % 360.0
     elif cmd in ["forward", "backward"]:
         spd = _clamp_teleop_pwm(req.speed, TELEOP_PWM_FORWARD)
-        slam_core.send_udp_motor_command(f"speed:{spd}")
-        slam_core.send_udp_motor_command(cmd)
+        if not slam_core.send_motor_command(cmd, speed=spd):
+            raise HTTPException(status_code=503, detail="Motion blocked or MQTT unavailable")
         # Pose x/y do encoder trong scan_loop; không cộng bước mở khi đã có encoder.
         # Yaw bị khóa khi đi thẳng nên không cập nhật góc tại đây.
         has_encoder = False
@@ -3622,14 +3530,15 @@ async def emergency_stop():
     """Dừng khẩn cấp: ngắt toàn bộ quét map frontier, navigation và phanh động cơ lập tức."""
     slam_core.stop_exploration()
     slam_core.stop_navigation()
-    slam_core.send_udp_motor_command("stop", force=True)
+    if not slam_core.send_motor_command("stop", force=True) and slam_core.safety is None:
+        raise HTTPException(status_code=503, detail="Cannot deliver stop to motor service")
     slam_core.status = "EMERGENCY_STOPPED"
     slam_core.linear_velocity = 0.0
     slam_core.angular_velocity = 0.0
     logger.warning("🛑 [E-STOP] Đã kích hoạt dừng khẩn cấp: ngắt toàn bộ tự hành, quét map và động cơ bánh xe!")
     return {
         "status": "SUCCESS",
-        "message": "Đã ngắt toàn bộ chuyển động khẩn cấp (Emergency Stop Activated). Robot đứng yên an toàn."
+        "message": "Đã ngắt điều hướng và yêu cầu dừng motor."
     }
 
 
@@ -3942,11 +3851,19 @@ def run_lidar_server(host="0.0.0.0", port=8000):
             "Thiếu fastapi/uvicorn nên API cổng 8000 không chạy được. Cài trên Pi: "
             "sudo apt install -y python3-fastapi python3-uvicorn python3-websockets python3-pydantic"
         )
+    standalone = None
     if slam_core.pi_motor is None:
-        slam_core.init_direct_motor()
-    slam_core.connect()
-    slam_core.start_scanning()
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+        from pi_mqtt import PiServiceClient
+        standalone = PiServiceClient("lidar")
+        standalone.start()
+        slam_core.mqtt_bridge = standalone
+    try:
+        slam_core.connect()
+        slam_core.start_scanning()
+        uvicorn.run(app, host=host, port=port, log_level="warning")
+    finally:
+        if standalone:
+            standalone.close()
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ echo "==> [1/4] Cài ultralytics vào $VENV (lần đầu có thể mất vài p
 mkdir -p "$(dirname "$VENV")"
 python3 -m venv "$VENV"
 "$VENV/bin/pip" install --upgrade pip
-"$VENV/bin/pip" install "ultralytics>=8.3,<9" pyyaml
+"$VENV/bin/pip" install "ultralytics>=8.3,<9" pyyaml "paho-mqtt>=1.6.1"
 # Pi không có màn hình: thay OpenCV bản GUI bằng bản headless.
 "$VENV/bin/pip" uninstall -y opencv-python
 "$VENV/bin/pip" install --force-reinstall --no-deps opencv-python-headless
@@ -36,6 +36,7 @@ Wants=network-online.target
 Type=simple
 User=$RUN_USER
 WorkingDirectory=$ROBOT_DIR
+EnvironmentFile=-/etc/hcrobot/mqtt.env
 Environment=OMP_NUM_THREADS=2
 Environment=OPENBLAS_NUM_THREADS=2
 ExecStart=$VENV/bin/python $ROBOT_DIR/scripts/person_vision.py

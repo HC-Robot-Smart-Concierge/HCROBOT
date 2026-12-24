@@ -1,10 +1,4 @@
-"""Non-blocking MQTT motion command publisher for ROS 2 bridge -> Raspberry Pi 5.
-
-Publishes Nav2 / Workflow / Frontier Explorer motion commands (`drive:L:R`, `left`,
-`right`, `stop`, `speed:PWM`) over TCP MQTT to the Pi 5 Mosquitto broker so weak
-Wi-Fi + Tailscale DERP relays do not drop UDP packets. Falls back transparently to
-UDP 9999 whenever MQTT is disabled, unavailable, or disconnected.
-"""
+"""MQTT motion publisher and optional Pi safety telemetry subscriber."""
 
 from __future__ import annotations
 
@@ -50,7 +44,7 @@ def build_motion_payload(
     payload: dict[str, Any] = {
         "cmd_id": cmd_id or uuid.uuid4().hex[:10],
         "command": str(command).strip().lower(),
-        "ts": round(time.time() if ts is None else float(ts), 3),
+        "ts": time.time() if ts is None else float(ts),
     }
     if speed is not None:
         payload["speed"] = max(20, min(100, int(speed)))
@@ -82,11 +76,15 @@ class Ros2MqttMotionClient:
         self.enabled = bool(enabled)
         self.keepalive = max(5, int(keepalive))
         self._logger = logger
+        self.on_status = None
+        self.on_motion = None
+        self.on_persons = None
 
         self._lock = threading.Lock()
         self._client: Any = None
         self._connected = False
         self._started = False
+        self._pending_stop = None
 
     @classmethod
     def from_env(cls, *, default_host: str, logger: Any = None) -> "Ros2MqttMotionClient":
@@ -110,9 +108,12 @@ class Ros2MqttMotionClient:
             logger=logger,
         )
 
+    def topic(self, suffix):
+        return f"{self.topic_prefix}/{self.robot_id}/{suffix}"
+
     @property
     def motion_topic(self) -> str:
-        return f"{self.topic_prefix}/{self.robot_id}/cmd/motion"
+        return self.topic("cmd/motion")
 
     @property
     def connected(self) -> bool:
@@ -135,13 +136,48 @@ class Ros2MqttMotionClient:
         with self._lock:
             self._connected = ok
         if ok:
+            for suffix, callback in (("telemetry/sensors", self.on_status),
+                                     ("telemetry/motion", self.on_motion),
+                                     ("vision/persons", self.on_persons)):
+                if callback:
+                    _client.subscribe(self.topic(suffix), qos=0)
             self._log_info(
                 f"MQTT ROS2 cmd/motion connected to {self.broker_host}:{self.broker_port} ({self.motion_topic})"
             )
         else:
             self._log_warn(
-                f"MQTT ROS2 broker {self.broker_host}:{self.broker_port} rejected connection (rc={rc}); using UDP fallback"
+                f"MQTT ROS2 broker {self.broker_host}:{self.broker_port} rejected connection (rc={rc})"
             )
+
+    def request_vision(self):
+        """A short lease keeps inference idle when no ROS workflow needs it."""
+        with self._lock:
+            client = self._client if self._connected else None
+        if client is not None and self.on_persons:
+            client.publish(self.topic("vision/request"), json.dumps({"ts": time.time()}),
+                           qos=0, retain=False)
+
+    def _on_message(self, _client, _userdata, msg):
+        if msg.retain:
+            return
+        try:
+            data = json.loads(msg.payload)
+            if not isinstance(data, dict):
+                return
+            if msg.topic == self.topic("vision/persons") and self.on_persons:
+                if abs(time.time() - float(data["timestamp"])) <= 2:
+                    self.on_persons(msg.payload)
+            elif abs(time.time() - float(data["ts"])) <= 1:
+                if msg.topic == self.topic("telemetry/motion") and self.on_motion:
+                    if isinstance(data.get("motion"), str):
+                        self.on_motion(data["motion"])
+                elif msg.topic == self.topic("telemetry/sensors") and self.on_status:
+                    if isinstance(data.get("safety"), dict):
+                        self.on_status(json.dumps({**data["safety"], "type": "pi_status"}))
+        except (ValueError, KeyError, TypeError, OverflowError):
+            return
+        except Exception as exc:
+            self._log_warn(f"MQTT callback failed: {exc}")
 
     def _on_disconnect(self, _client: Any, _userdata: Any, *_args: Any) -> None:
         with self._lock:
@@ -149,7 +185,7 @@ class Ros2MqttMotionClient:
             self._connected = False
         if was_connected:
             self._log_warn(
-                f"MQTT ROS2 disconnected from {self.broker_host}:{self.broker_port}; falling back to UDP 9999 until reconnected"
+                f"MQTT ROS2 disconnected from {self.broker_host}:{self.broker_port}"
             )
 
     def start(self) -> bool:
@@ -164,6 +200,7 @@ class Ros2MqttMotionClient:
                 if self.username:
                     client.username_pw_set(self.username, self.password)
                 client.on_connect = self._on_connect
+                client.on_message = self._on_message
                 client.on_disconnect = self._on_disconnect
                 client.reconnect_delay_set(min_delay=1, max_delay=5)
                 client.connect_async(self.broker_host, self.broker_port, keepalive=self.keepalive)
@@ -172,7 +209,7 @@ class Ros2MqttMotionClient:
                 self._started = True
                 return True
             except Exception as exc:
-                self._log_warn(f"MQTT ROS2 init failed ({exc}); using UDP 9999 fallback")
+                self._log_warn(f"MQTT ROS2 init failed ({exc})")
                 self._client = None
                 self._connected = False
                 return False
@@ -184,7 +221,7 @@ class Ros2MqttMotionClient:
         *,
         qos: int = 1,
     ) -> bool:
-        """Publish motion command asynchronously via MQTT. Returns False to trigger UDP fallback."""
+        """Publish motion command asynchronously via MQTT. Returns False when unavailable."""
         with self._lock:
             if not self._connected or self._client is None:
                 return False
@@ -197,6 +234,8 @@ class Ros2MqttMotionClient:
                 qos=qos,
                 retain=False,
             )
+            if command == "stop" and getattr(info, "rc", 0) == 0:
+                self._pending_stop = info
             return getattr(info, "rc", 0) == 0
         except Exception:
             return False
@@ -209,6 +248,11 @@ class Ros2MqttMotionClient:
             self._started = False
         if client is not None:
             try:
+                if self._pending_stop is not None:
+                    self._pending_stop.wait_for_publish(timeout=0.5)
+            except (RuntimeError, ValueError):
+                pass
+            try:
                 client.loop_stop()
             except Exception:
                 pass
@@ -216,3 +260,18 @@ class Ros2MqttMotionClient:
                 client.disconnect()
             except Exception:
                 pass
+
+
+if __name__ == "__main__":
+    # Best-effort shutdown command used by both WSL launchers.
+    bridge = Ros2MqttMotionClient.from_env(default_host=os.getenv("PI5_IP", "100.93.152.7"))
+    if not bridge.start():
+        raise SystemExit(1)
+    try:
+        deadline = time.monotonic() + 1.5
+        while not bridge.connected and time.monotonic() < deadline:
+            time.sleep(0.02)
+        if not bridge.publish_command("stop"):
+            raise SystemExit(1)
+    finally:
+        bridge.close()

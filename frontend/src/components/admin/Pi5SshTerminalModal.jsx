@@ -52,7 +52,7 @@ const QUICK_COMMANDS = [
     id: 'ports',
     labelVi: 'Cổng mạng',
     labelEn: 'Open Ports',
-    cmd: 'ss -tuln | grep -E ":(22|8000|8080|9999)"',
+    cmd: 'ss -tuln | grep -E ":(22|8000|8080|1883)"',
   },
 ];
 

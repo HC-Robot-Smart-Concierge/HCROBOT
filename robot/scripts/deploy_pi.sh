@@ -13,7 +13,7 @@ set -euo pipefail
 PI="${PI:-phuc@100.93.152.7}"
 REMOTE_DIR="${REMOTE_DIR:-HCROBOT/robot}"   # tính từ thư mục home trên Pi
 ROBOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FILES=(main.py obstacle_safety.py lidar_safety.py udp_command_watchdog.py motor_controller.py ultrasonic_serial.py settings.yaml
+FILES=(main.py mqtt_bridge.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py ultrasonic_serial.py settings.yaml
        scripts/lidar_service.py scripts/camera_stream.py scripts/person_vision.py scripts/setup_person_vision.sh
        src/hc_robot_client/hc_robot_client/nodes/person_detection_node.py)
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -23,6 +23,11 @@ hash_local() { tr -d '\r' < "$ROBOT_DIR/$1" | md5sum | cut -d' ' -f1; }
 echo "== So sánh code trên laptop với Pi ($PI:~/$REMOTE_DIR)"
 REMOTE_HASHES="$(ssh -o ConnectTimeout=8 "$PI" bash -s -- "$REMOTE_DIR" "${FILES[@]}" <<'EOS'
 cd "$1" || { echo "NO_DIR"; exit 0; }
+VISION_PY="$HOME/.venvs/hc-robot-vision/bin/python"
+if [ -x "$VISION_PY" ]; then
+  "$VISION_PY" -c "import paho.mqtt.client" || { echo "Vision: install paho-mqtt in $VISION_PY" >&2; exit 1; }
+fi
+python3 -c "import paho.mqtt.client" || { echo "Pi: missing python3-paho-mqtt" >&2; exit 1; }
 shift
 for f in "$@"; do
   if [ -f "$f" ]; then
@@ -60,7 +65,7 @@ done
 echo "== Kiểm tra trên Pi"
 ssh "$PI" bash -s -- "$REMOTE_DIR" <<'EOS'
 cd "$1"
-python3 -m py_compile main.py obstacle_safety.py lidar_safety.py udp_command_watchdog.py motor_controller.py scripts/lidar_service.py \
+python3 -m py_compile main.py mqtt_bridge.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py scripts/lidar_service.py \
   scripts/camera_stream.py scripts/person_vision.py \
   && echo "   Cú pháp Python: OK"
 python3 - <<'PY'
@@ -69,7 +74,7 @@ s = ((yaml.safe_load(open("settings.yaml", encoding="utf-8")) or {}).get("robot"
 keys = ["front_stop_cm", "rear_stop_cm", "left_stop_cm", "right_stop_cm", "turn_clearance_cm", "resume_margin_cm"]
 print("   Ngưỡng an toàn Pi sẽ dùng: " + ", ".join(f"{k}={s.get(k)}" for k in keys))
 PY
-if grep -q pi_status main.py; then
+if grep -q telemetry/sensors mqtt_bridge.py; then
   echo "   main.py có gửi trạng thái an toàn về laptop (dòng 🩺 sẽ hiện 'Sonar' và lý do Pi chặn)"
 fi
 if pgrep -f "python3 main.py" >/dev/null; then

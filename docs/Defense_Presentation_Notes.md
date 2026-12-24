@@ -11,7 +11,7 @@ tags:
 
 > [!danger] Nguyên tắc sống còn trước hội đồng
 > - **Không phóng đại ngoài phạm vi prototype:** Nói rõ hệ thống là **functional prototype** (điều hướng tự hành Nav2 đã xác minh trong mô phỏng và thử nghiệm lab, **chưa triển khai pilot tại khách sạn thật**, **chưa tích hợp PMS thương mại**).
-> - **Không nhắc tới các thư viện không dùng trong code:** Tuyệt đối không nhận có dùng **YOLO, InsightFace, aiortc, SSE**. Thực tế dự án dùng **MediaPipe (WASM) + OpenCV**, **WebRTC P2P trình duyệt**, và **HTTPS / WebSocket / MJPEG / UDP**.
+> - **Không nhắc tới các thư viện không dùng trong code:** Tuyệt đối không nhận có dùng **YOLO, InsightFace, aiortc, SSE**. Thực tế dự án dùng **MediaPipe (WASM) + OpenCV**, **WebRTC P2P trình duyệt**, và **HTTPS / WebSocket / MJPEG / MQTT**.
 > - **Gặp sự cố lúc demo:** Không đứng loay hoay debug quá 5 giây. Chuyển ngay sang **nhập text / Quick Action** (nếu mic ồn) hoặc **video demo dự phòng** (nếu rớt mạng).
 
 ---
@@ -87,7 +87,7 @@ Khách nói -> [1. fast_path] --(khớp kịch bản mẫu)--> Trả lời ngay 
 - Backend gắn trực tiếp với **ROS 2 Control Station và Robot vật lý** trong mạng nội bộ (không có IP tĩnh, không mở port router được ở môi trường trường học/khách sạn).
 - **Cloudflare Workers:** Phục vụ Frontend PWA qua **HTTPS** (bắt buộc để trình duyệt điện thoại mở Mic, Camera, WebRTC, Web Speech API) và proxy API/WebSocket.
 - **Tailscale Funnel:** Mở đường hầm HTTPS có sẵn chứng chỉ TLS từ internet về thẳng Backend local (`127.0.0.1:8000`) không cần mở port router.
-- **Tailscale Mesh VPN:** Tạo mạng riêng mã hóa nối Backend với Raspberry Pi 5 (truyền lệnh điều khiển UDP, camera MJPEG, ROS 2 và SSH quản trị).
+- **Tailscale Mesh VPN:** Tạo mạng riêng mã hóa nối Backend với Raspberry Pi 5 (truyền lệnh điều khiển MQTT, camera MJPEG, ROS 2 và SSH quản trị).
 
 ### 4.2. Màn hình Robot dùng gì? PWA làm bằng công nghệ gì?
 - Màn hình robot là **điện thoại gắn trên thân robot** chạy **React PWA** (không dùng dây HDMI nối Pi 5).
@@ -96,7 +96,7 @@ Khách nói -> [1. fast_path] --(khớp kịch bản mẫu)--> Trả lời ngay 
 
 ### 4.3. Tại sao gọi khách dùng WebRTC P2P mà camera lái robot trên Pi 5 lại dùng MJPEG?
 - **Gọi khách - nhân viên (WebRTC P2P):** Cần cả hình và tiếng 2 chiều, nén H.264/VP8, đi thẳng giữa 2 trình duyệt (Backend chỉ làm signaling, có STUN/TURN hỗ trợ khi khác mạng Wi-Fi/4G).
-- **Camera FPV trên Pi 5 (MJPEG over HTTP):** Chỉ cần hình 1 chiều không cần âm thanh, cực nhẹ CPU cho Pi 5, không bị buffer trễ khung hình khi lái, Backend proxy sang HTTPS để trình duyệt Admin hiển thị thẳng qua thẻ `<img>`. Lệnh lái tách luồng riêng gửi qua **UDP** kèm **watchdog và cảm biến siêu âm tự dừng khi gặp vật cản**.
+- **Camera FPV trên Pi 5 (MJPEG over HTTP):** Chỉ cần hình 1 chiều không cần âm thanh, cực nhẹ CPU cho Pi 5, không bị buffer trễ khung hình khi lái, Backend proxy sang HTTPS để trình duyệt Admin hiển thị thẳng qua thẻ `<img>`. Lệnh lái tách luồng riêng gửi qua **MQTT** kèm **watchdog và cảm biến siêu âm tự dừng khi gặp vật cản**.
 
 ### 4.4. Kết nối giữa Backend Server và các module AI bên trong là gì?
 - Backend xây theo kiến trúc **Modular Monolith (FastAPI)** nên các module AI Agent (LangGraph), WebRTC Signaling, và Robot Bridge chạy cùng 1 tiến trình Python, gọi nhau trực tiếp qua **In-process Python Async Calls** (`async/await`) để giảm độ trễ mạng nội bộ và dễ triển khai.

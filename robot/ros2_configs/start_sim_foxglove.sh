@@ -53,7 +53,7 @@ if [ -n "${MAP:-}" ]; then
   SLAM=0   # map da co san: map_server + AMCL thay cho SLAM Toolbox
 fi
 
-echo "=== [0/6] TAT STACK XE THAT (khong gui lenh UDP sang Pi) VA MO PHONG CU ==="
+echo "=== [0/6] TAT STACK XE THAT (khong gui lenh MQTT sang Pi) VA MO PHONG CU ==="
 pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "sim_cmd_watchdog.py" 2>/dev/null || true
 killall -q rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \

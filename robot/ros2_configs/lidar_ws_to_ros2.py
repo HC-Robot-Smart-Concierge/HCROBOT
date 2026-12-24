@@ -2,7 +2,6 @@ import os
 import math
 import time
 import json
-import socket
 import asyncio
 import threading
 import websockets
@@ -36,7 +35,7 @@ from encoder_guard import PARTNER, EncoderSampleGuard, side_tick_deltas  # noqa:
 from sonar_escape import pi_sonar_snapshot  # noqa: E402
 from localization_support import LocalizationWarmup, has_fresh_encoder_sample, sensor_frame_is_fresh  # noqa: E402
 from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at  # noqa: E402
-from vision_udp_link import VisionUdpLink  # noqa: E402
+from vision_mqtt import vision_message  # noqa: E402
 from robot_geometry import BODY_LENGTH_M, BODY_WIDTH_M, HALF_LENGTH_M, LIDAR_X_M  # noqa: E402
 from lidar_odometry import LidarScanOdometry, is_autonomous_odom_ready  # noqa: E402
 from ros2_mqtt_cmd import Ros2MqttMotionClient  # noqa: E402
@@ -75,7 +74,7 @@ class LidarWsToRos2Bridge(Node):
         self.foxglove_model_xml = self._load_foxglove_robot_description()
         self.foxglove_model_timer = self.create_timer(2.0, self.publish_foxglove_robot_description)
         self.foxglove_marker_timer = self.create_timer(0.5, self.publish_foxglove_robot_marker)
-        # Pose bị ghi từ 3 thread (WebSocket, timer executor, UDP); mọi đọc/ghi
+        # Pose bị ghi từ 3 thread (WebSocket, timer executor, MQTT); mọi đọc/ghi
         # pose và phần nội suy phải đi qua lock này để không mất yaw.
         self._pose_lock = threading.RLock()
         self.wheel_l_pos = 0.0
@@ -266,7 +265,7 @@ class LidarWsToRos2Bridge(Node):
         self.lidar_odom_active = False
         self.lidar_motion_detected = False
         self.last_lidar_odom_time = 0.0
-        self.last_sent_udp_motion = "stop"
+        self.last_sent_motion = "stop"
         self.last_sent_teleop_pwm = None
         # Mapping cần chạy chậm để mỗi vòng LiDAR có đủ overlap cho scan
         # matching. Navigation có thể nhanh hơn nhẹ nhưng vẫn giới hạn an toàn.
@@ -318,31 +317,25 @@ class LidarWsToRos2Bridge(Node):
         self.dropped_turn_scans = 0
         self.scan_period_sec = 0.125  # cập nhật từ khoảng cách scan_id thật
 
-        # Cấu hình MQTT (ưu tiên TCP chống rớt gói) + UDP 9999 fallback gửi lệnh sang Pi 5
+        # Remote motion uses MQTT only.
         self.pi5_ip = os.getenv("PI5_IP", "100.93.152.7")
-        self.pi5_port = int(os.getenv("PI5_PORT", "9999"))
         self.max_sensor_age_sec = max(0.5, float(os.getenv("HCROBOT_MAX_SENSOR_AGE_SEC", "1.5")))
         self.encoder_network_gap_sec = max(1.5, float(os.getenv("HCROBOT_ENCODER_NETWORK_GAP_SEC", "5.0")))
         self.mqtt_cmd = Ros2MqttMotionClient.from_env(default_host=self.pi5_ip, logger=self.get_logger())
-        self.mqtt_cmd.start()
-        self.udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        # Bind cong tam ngay de luong nhan pi_status (Pi tra loi ve dung cong nguon cua lenh).
-        self.udp_sock.bind(("0.0.0.0", 0))
+        self.mqtt_cmd.on_status = self._handle_pi_status
+        self.pi_motion = ("stop", 0.0)
+        self.person_detections_pub = self.create_publisher(String, '/robot/person_detections', 10)
+        self.mqtt_cmd.on_motion = self._handle_pi_motion
+        self.mqtt_cmd.on_persons = self._handle_persons
+        if not self.mqtt_cmd.start():
+            self.get_logger().error("MQTT unavailable: cannot send motor commands or receive Pi telemetry")
+        self.vision_timer = self.create_timer(1.0, self.mqtt_cmd.request_vision)
 
         # Timer 30Hz tính toán di chuyển Dead Reckoning
         self.kinematics_timer = self.create_timer(1.0 / 30.0, self.update_kinematics)
 
         # Broadcast static transform base_link -> laser & laser_frame
         self.broadcast_static_laser_tf()
-
-        # Khởi động UDP listener nhận tín hiệu từ main.py trên Pi 5 (port 9998)
-        self.start_pi5_telemetry_udp_server()
-        self.start_pi_status_receiver()
-
-        # Kết quả YOLO từ Pi (UDP 9997) để workflow xác nhận người chắn tuyến
-        self.person_detections_pub = self.create_publisher(String, '/robot/person_detections', 10)
-        VisionUdpLink(self.pi5_ip, lambda text: self.person_detections_pub.publish(String(data=text)),
-                      rclpy.ok).start()
 
         self.get_logger().info(
             f"🚀 LidarWsToRos2Bridge san sang - mode={self.robot_mode}, "
@@ -470,7 +463,7 @@ class LidarWsToRos2Bridge(Node):
             "encoder_motion_detected": self.encoder_motion_detected or (lidar_odom_active and self.lidar_motion_detected),
             "odom_source": odom_source,
             "lidar_odom_active": lidar_odom_active,
-            "cmd_transport": "mqtt_qos1" if self.mqtt_cmd.connected else "udp_9999",
+            "cmd_transport": "mqtt_qos1" if self.mqtt_cmd.connected else "mqtt_offline",
             "ready_for_static_capture": lidar_live,
             "ready_for_mobile_mapping": lidar_live and (
                 (self.encoder_guard.valid and self.encoder_motion_detected)
@@ -516,7 +509,7 @@ class LidarWsToRos2Bridge(Node):
             self.trajectory_path.header.frame_id = 'odom'
             self.trajectory_path.header.stamp = self.get_clock().now().to_msg()
             self.path_pub_.publish(self.trajectory_path)
-        self._send_udp_to_pi5("stop")
+        self._send_motion("stop")
 
         # Gọi service của SLAM Toolbox để xóa sạch dữ liệu OccupancyGrid & Scan Matcher
         if self.slam_reset_client.service_is_ready():
@@ -593,12 +586,8 @@ class LidarWsToRos2Bridge(Node):
         self.get_logger().info(f"🎯 [NAV2 GOAL] /goal_pose X={tx:.2f}m, Y={ty:.2f}m (bt_navigator xử lý)")
 
     def on_sonar_keepalive(self, _msg):
-        """Workflow dang cho vat can: gui lai 'stop' de Pi tiep tuc bao sonar (chi bao 10 s sau lenh cuoi)."""
-        if time.monotonic() - self.last_cmd_time > 0.8:
-            try:
-                self.udp_sock.sendto(b"stop", (self.pi5_ip, self.pi5_port))
-            except OSError:
-                pass
+        # MQTT telemetry is periodic, independent of motion.
+        return
 
     def _handle_pi_status(self, raw: str) -> bool:
         """Goi JSON 'pi_status' tu main.py tren Pi. True neu da xu ly (khong phai lenh chu)."""
@@ -613,29 +602,14 @@ class LidarWsToRos2Bridge(Node):
             self.pi_status_time = time.monotonic()
         return True
 
-    def start_pi_status_receiver(self):
-        """Nghe pi_status tren chinh socket gui lenh (Pi tra ve dia chi + cong nguon)."""
-        def worker():
-            self.udp_sock.settimeout(0.5)
-            while rclpy.ok():
-                try:
-                    data, _ = self.udp_sock.recvfrom(4096)
-                except socket.timeout:
-                    continue
-                except OSError:
-                    break
-                self._handle_pi_status(data.decode("utf-8", errors="ignore").strip())
-
-        threading.Thread(target=worker, daemon=True).start()
-
     def _drive_state(self, now):
         """(Nav2 dang ra lenh?, lenh gui Pi, so giay xe dung yen du dang co lenh chay)."""
         cmd_active = (now - self.last_cmd_time) < 0.8 and (
             abs(self.current_vx) > 0.02 or abs(self.current_wz) > 0.1
         )
         turning = self.desired_motion in ("left", "right")
-        sent = self.desired_motion if turning else self.last_sent_udp_motion
-        sending = turning or self.last_sent_udp_motion != "stop"
+        sent = self.desired_motion if turning else self.last_sent_motion
+        sending = turning or self.last_sent_motion != "stop"
         stuck_for = 0.0
         if cmd_active and sending:
             stuck_for = now - max(self._last_moving_time, self._cmd_started)
@@ -689,7 +663,7 @@ class LidarWsToRos2Bridge(Node):
         self.current_wz = 0.0
         self.desired_motion = "stop"
         self._turn_pulse_started = None
-        self._send_udp_to_pi5("stop")
+        self._send_motion("stop")
 
     def on_nav2_status(self, msg: GoalStatusArray):
         statuses = [(bytes(s.goal_info.goal_id.uuid), int(s.status)) for s in msg.status_list]
@@ -773,7 +747,7 @@ class LidarWsToRos2Bridge(Node):
     def update_robot_pose(self, pose_dict):
         if not pose_dict:
             return
-        # Nếu đang có vận tốc di chuyển (Dead Reckoning từ cmd_vel hoặc telemetry UDP),
+        # Nếu đang có vận tốc di chuyển (Dead Reckoning từ cmd_vel hoặc telemetry MQTT),
         # giữ nguyên odometry mượt để tránh bị giật góc đột ngột làm sai lệch Scan Matching của SLAM
         if abs(self.current_vx) > 0.001 or abs(self.current_wz) > 0.001:
             return
@@ -1081,7 +1055,7 @@ class LidarWsToRos2Bridge(Node):
         if time.monotonic() >= self.manual_active_until:
             self.current_vx = self.current_wz = 0.0
             self.desired_motion = 'stop'
-            self._send_udp_to_pi5('stop')
+            self._send_motion('stop')
             if not self.encoder_fault_cancelled:
                 self.on_nav_cancel()
                 self.encoder_fault_cancelled = True
@@ -1104,7 +1078,7 @@ class LidarWsToRos2Bridge(Node):
         if not self._is_autonomous_odom_ready():
             self.current_vx = self.current_wz = 0.0
             self.desired_motion = 'stop'
-            self._send_udp_to_pi5('stop')
+            self._send_motion('stop')
             return
         self._apply_cmd_vel(msg)
 
@@ -1126,7 +1100,7 @@ class LidarWsToRos2Bridge(Node):
             moving = left != 0 or right != 0
             self.desired_motion = "drive" if moving else "stop"
             self._turn_pulse_started = None
-            self._send_udp_to_pi5(f"drive:{left}:{right}" if moving else "stop")
+            self._send_motion(f"drive:{left}:{right}" if moving else "stop")
             return
 
         if self.cmd_vel_mode == "straight":
@@ -1135,19 +1109,19 @@ class LidarWsToRos2Bridge(Node):
                 left, right = self._limit_zone_pwm(left, right, self.straight_cfg)
                 if left == 0 and right == 0:
                     self.desired_motion = 'stop'
-                    self._send_udp_to_pi5('stop')
+                    self._send_motion('stop')
                     return
                 self.desired_motion = "drive"
                 self._turn_pulse_started = None
-                self._send_udp_to_pi5(f"drive:{left}:{right}")
+                self._send_motion(f"drive:{left}:{right}")
                 return
             if kind in ("left", "right"):
-                self._send_udp_speed(self._turn_command_pwm(now))
+                self._send_speed(self._turn_command_pwm(now))
             self.desired_motion = kind
-            self._send_udp_to_pi5(self._gate_turn_pulse(kind, self.last_cmd_time))
+            self._send_motion(self._gate_turn_pulse(kind, self.last_cmd_time))
             return
 
-        # Phân loại lệnh di chuyển để gửi UDP sang Pi 5
+        # Phân loại lệnh di chuyển để gửi MQTT sang Pi 5
         motion = "stop"
         if msg.linear.x > 0.05:
             if msg.angular.z > 0.2:
@@ -1180,11 +1154,11 @@ class LidarWsToRos2Bridge(Node):
                 pwm, _ = self._limit_zone_pwm(pwm, pwm, self.straight_cfg)
                 if pwm == 0:
                     self.desired_motion = 'stop'
-                    self._send_udp_to_pi5('stop')
+                    self._send_motion('stop')
                     return
-            self._send_udp_speed(pwm)
+            self._send_speed(pwm)
         self.desired_motion = motion
-        self._send_udp_to_pi5(self._gate_turn_pulse(motion, self.last_cmd_time))
+        self._send_motion(self._gate_turn_pulse(motion, self.last_cmd_time))
 
     def _turn_command_pwm(self, now: float) -> int:
         autonomous = self.robot_mode == 'NAVIGATION' and now >= self.manual_active_until
@@ -1220,45 +1194,34 @@ class LidarWsToRos2Bridge(Node):
         return motion if now - self._turn_pulse_started < on_sec else 'stop'
 
     def _is_straight_command(self) -> bool:
-        motion = self.last_sent_udp_motion
+        motion = self.last_sent_motion
         if motion.startswith("speed:"):
             return False
         if motion in ("forward", "backward"):
             return True
         return abs(self.current_vx) > 0.05 and abs(self.current_wz) < 0.2
 
-    def _send_udp_speed(self, pwm: int):
+    def _send_speed(self, pwm: int):
         if pwm == self.last_sent_teleop_pwm:
             return
-        self.last_sent_teleop_pwm = pwm
-        mqtt_cmd = getattr(self, "mqtt_cmd", None)
-        if mqtt_cmd is not None and mqtt_cmd.publish_command(f"speed:{pwm}", speed=pwm, qos=1):
-            return
-        try:
-            self.udp_sock.sendto(f"speed:{pwm}".encode("utf-8"), (self.pi5_ip, self.pi5_port))
-        except Exception as e:
-            self.get_logger().debug(f"Loi gui UDP speed Pi 5: {e}")
+        if self.mqtt_cmd.publish_command(f"speed:{pwm}", speed=pwm, qos=1):
+            self.last_sent_teleop_pwm = pwm
 
-    def _send_udp_to_pi5(self, motion: str):
+    def _send_motion(self, motion: str):
         if motion.startswith("speed:"):
-            self._send_udp_speed(int(motion.split(":", 1)[1]))
+            self._send_speed(int(motion.split(":", 1)[1]))
             return
         now = time.monotonic()
         should_send = (
-            motion != self.last_sent_udp_motion
-            or (motion != "stop" and (now - getattr(self, "_last_udp_send_time", 0.0) >= 0.1))
+            motion != self.last_sent_motion
+            or (motion != "stop" and (now - getattr(self, "_last_send_time", 0.0) >= 0.1))
         )
         if should_send:
-            self.last_sent_udp_motion = motion
-            self._last_udp_send_time = now
-            mqtt_cmd = getattr(self, "mqtt_cmd", None)
-            mqtt_sent = mqtt_cmd.publish_command(motion, qos=1) if mqtt_cmd is not None else False
-            # Luon gui them UDP 9999 cho 'stop' (defense-in-depth) hoac khi MQTT chua ket noi.
-            if not mqtt_sent or motion == "stop":
-                try:
-                    self.udp_sock.sendto(motion.encode("utf-8"), (self.pi5_ip, self.pi5_port))
-                except Exception as e:
-                    self.get_logger().debug(f"Loi gui UDP Pi 5: {e}")
+            if self.mqtt_cmd.publish_command(motion, qos=1):
+                self.last_sent_motion = motion
+                self._last_send_time = now
+            else:
+                self.last_sent_teleop_pwm = None
 
     def update_kinematics(self):
         now_mono = time.monotonic()
@@ -1272,12 +1235,12 @@ class LidarWsToRos2Bridge(Node):
             if self.current_vx != 0.0 or self.current_wz != 0.0:
                 self.current_vx = 0.0
                 self.current_wz = 0.0
-                self._send_udp_to_pi5("stop")
+                self._send_motion("stop")
             self.desired_motion = "stop"
             self._turn_pulse_started = None
         elif self.desired_motion in ("left", "right"):
             # Frontend chỉ gửi /cmd_vel 10 Hz; timer 30 Hz đổi pha xung đúng giờ.
-            self._send_udp_to_pi5(self._gate_turn_pulse(self.desired_motion, now_mono))
+            self._send_motion(self._gate_turn_pulse(self.desired_motion, now_mono))
 
         with self._pose_lock:
             encoder_is_fresh = self.has_prev_encoder_ticks and (now_mono - self.last_encoder_time) < self.max_sensor_age_sec
@@ -1286,7 +1249,7 @@ class LidarWsToRos2Bridge(Node):
             # mẫu kế tiếp, update_from_encoder_telemetry chỉ bù phần sai số,
             # nên model chạy 30 Hz mà tổng vẫn theo số đo thật. Không lọc theo
             # loại lệnh: vận tốc đo đã phản ánh đúng xe đang làm gì.
-            if encoder_is_fresh and self.last_sent_udp_motion != "stop":
+            if encoder_is_fresh and self.last_sent_motion != "stop":
                 delta_yaw = self.measured_wz * dt
                 delta_s = self.measured_vx * dt
                 yaw_rad = math.radians(self.current_pose['yaw'])
@@ -1298,17 +1261,18 @@ class LidarWsToRos2Bridge(Node):
                 self.predicted_yaw_since_encoder += delta_yaw
                 self.predicted_distance_since_encoder += delta_s
 
+            odom_vx, odom_wz = self._odom_velocity(now_mono)
             # Fallback nay mac dinh TAT. cmd_vel la lenh mong muon, khong phai
             # chuyen dong da do; dung no lam odom chinh la nguyen nhan map bi chong.
             if self.allow_cmd_vel_odom and not self.encoder_guard.fault and not encoder_is_fresh and (
-                abs(self.current_vx) > 0.001 or abs(self.current_wz) > 0.001
+                abs(odom_vx) > 0.001 or abs(odom_wz) > 0.001
             ):
-                yaw_deg = self.current_pose['yaw'] + math.degrees(self.current_wz * dt)
+                yaw_deg = self.current_pose['yaw'] + math.degrees(odom_wz * dt)
                 self.current_pose['yaw'] = yaw_deg % 360.0
 
                 yaw_rad = math.radians(self.current_pose['yaw'])
-                self.current_pose['x'] += self.current_vx * math.cos(yaw_rad) * dt
-                self.current_pose['y'] += self.current_vx * math.sin(yaw_rad) * dt
+                self.current_pose['x'] += odom_vx * math.cos(yaw_rad) * dt
+                self.current_pose['y'] += odom_vx * math.sin(yaw_rad) * dt
 
             if not encoder_is_fresh:
                 lidar_odom_fresh = (
@@ -1318,8 +1282,8 @@ class LidarWsToRos2Bridge(Node):
                     and (now_mono - self.last_lidar_odom_time) < 0.6
                 )
                 if not lidar_odom_fresh:
-                    self.measured_vx = self.current_vx if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
-                    self.measured_wz = self.current_wz if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
+                    self.measured_vx = odom_vx if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
+                    self.measured_wz = odom_wz if self.allow_cmd_vel_odom and not self.encoder_guard.fault else 0.0
 
             # Luôn phát /odom và TF odom -> base_link đều đặn 30Hz để robot model di chuyển mượt mà trên RViz2
             now = self.get_clock().now().to_msg()
@@ -1363,51 +1327,31 @@ class LidarWsToRos2Bridge(Node):
         js.velocity = [float(v_l / self.wheel_radius), float(v_r / self.wheel_radius)]
         self.joint_pub_.publish(js)
 
-    def start_pi5_telemetry_udp_server(self):
-        """Lắng nghe UDP trên port 9998 từ SSH main.py nếu người dùng gõ phím trực tiếp trên Pi 5."""
-        def udp_listener_worker():
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            try:
-                sock.bind(("0.0.0.0", 9998))
-                sock.settimeout(0.5)
-                self.get_logger().info("📡 UDP Telemetry Server lắng nghe tại port 9998")
-            except Exception as e:
-                self.get_logger().warn(f"Khong the mo UDP 9998: {e}")
-                return
+    def _handle_persons(self, data):
+        text = vision_message(data)
+        if text is not None:
+            self.person_detections_pub.publish(String(data=text))
 
-            motion_to_vel = {
-                "forward": (0.35, 0.0),
-                "backward": (-0.35, 0.0),
-                "left": (0.0, 1.2),
-                "right": (0.0, -1.2),
-                "forward_left": (0.25, 0.8),
-                "forward_right": (0.25, -0.8),
-                "backward_left": (-0.25, -0.8),
-                "backward_right": (-0.25, 0.8),
-                "stop": (0.0, 0.0),
-            }
+    def _handle_pi_motion(self, motion):
+        # Telemetry must not renew the /cmd_vel timeout or trigger a motor command.
+        self.pi_motion = (motion, time.monotonic())
 
-            while rclpy.ok():
-                try:
-                    data, _ = sock.recvfrom(4096)
-                    raw = data.decode("utf-8", errors="ignore").strip()
-                    if self._handle_pi_status(raw):
-                        continue
-                    cmd = raw.lower()
-                    if cmd in motion_to_vel:
-                        vx, wz = motion_to_vel[cmd]
-                        self.current_vx = vx
-                        self.current_wz = wz
-                        self.last_sent_udp_motion = cmd
-                        self.last_cmd_time = time.monotonic()
-                except socket.timeout:
-                    pass
-                except Exception:
-                    pass
-            sock.close()
-
-        t = threading.Thread(target=udp_listener_worker, daemon=True)
-        t.start()
+    def _odom_velocity(self, now):
+        motion, received_at = self.pi_motion
+        if now - self.last_cmd_time < 0.8 or now - received_at > 0.6:
+            return self.current_vx, self.current_wz
+        motion_to_vel = {
+            "forward": (0.35, 0.0),
+            "backward": (-0.35, 0.0),
+            "left": (0.0, 1.2),
+            "right": (0.0, -1.2),
+            "forward_left": (0.25, 0.8),
+            "forward_right": (0.25, -0.8),
+            "backward_left": (-0.25, -0.8),
+            "backward_right": (-0.25, 0.8),
+            "stop": (0.0, 0.0),
+        }
+        return motion_to_vel.get(motion, (0.0, 0.0))
 
     @staticmethod
     def _ray_box_dist(px, py, ray_angle_rad, xmin=-1.5, xmax=1.5, ymin=-2.5, ymax=2.5):
@@ -1678,7 +1622,7 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
 
 
 def start_asyncio_loop(node):
-    # Cung IP voi lenh motor UDP (PI5_IP): truoc day WS ghi cung IP Tailscale nen
+    # Cung IP voi lenh motor MQTT (PI5_IP): truoc day WS ghi cung IP Tailscale nen
     # dat PI5_IP=<IP LAN> thi xe nhan lenh chay nhung laptop khong nhan scan/encoder.
     asyncio.run(ws_loop(node, f"ws://{node.pi5_ip}:8000/api/v1/map/ws?consumer=ros2"))
 

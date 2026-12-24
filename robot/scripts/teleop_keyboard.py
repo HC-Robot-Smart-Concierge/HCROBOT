@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
 Bộ điều khiển Robot bằng bàn phím qua Terminal cho HCROBOT.
-Tích hợp phát topic ROS 2 /cmd_vel và gửi UDP trực tiếp tới Pi 5 (port 9999).
+Phát /cmd_vel tới ROS 2 bridge để chuyển sang MQTT.
 Hiển thị phản hồi Real-time trên RViz2 và di chuyển robot thực tế.
 """
 
 import sys
 import os
 import time
-import socket
 import select
 import termios
 import tty
@@ -34,21 +33,18 @@ BANNER = """
 ==================================================================
 """
 
-PI5_IP = os.getenv("PI5_IP", "100.93.152.7")
-PI5_PORT = int(os.getenv("PI5_PORT", "9999"))
 
 
 class KeyboardTeleopNode(Node):
     def __init__(self):
         super().__init__('keyboard_teleop_node')
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
-        self.udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
         # Tốc độ mặc định
         self.linear_speed = 0.20   # m/s (lái 50%)
         self.angular_speed = 0.50  # rad/s (lái 50%)
 
-        self.get_logger().info("✅ Node Teleop đã sẵn sàng. Topic: /cmd_vel, UDP: %s:%d" % (PI5_IP, PI5_PORT))
+        self.get_logger().info("Teleop /cmd_vel → ROS 2 MQTT bridge")
 
     def publish_twist(self, vx: float, wz: float, motion_name: str = ""):
         msg = Twist()
@@ -56,12 +52,6 @@ class KeyboardTeleopNode(Node):
         msg.angular.z = float(wz)
         self.cmd_vel_pub.publish(msg)
 
-        # Bắn UDP đồng thời sang Pi 5
-        if motion_name:
-            try:
-                self.udp_sock.sendto(motion_name.encode('utf-8'), (PI5_IP, PI5_PORT))
-            except Exception:
-                pass
 
 
 def get_key(settings, timeout=0.08):
@@ -157,7 +147,7 @@ def main():
         # Dừng xe khi thoát
         node.publish_twist(0.0, 0.0, "stop")
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)
-        print("\n\n🛑 Đã ngắt điều khiển. Robot đã phanh dừng an toàn.")
+        print("\n\n🛑 Đã ngắt điều khiển. Đã yêu cầu dừng.")
         node.destroy_node()
         rclpy.shutdown()
 

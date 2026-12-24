@@ -738,75 +738,6 @@ def run_joystick_controller(controller: MotorController):
         pygame.quit()
 
 
-def run_udp_server_controller(controller: MotorController, host: str = '0.0.0.0', port: int = 9999):
-    """
-    Vòng lặp nhận lệnh UDP từ xa từ Laptop qua Tailscale network.
-    Có tích hợp Safety Watchdog: Tự động dừng motor nếu mất tín hiệu kết nối > 0.5s.
-    """
-    import socket
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.bind((host, port))
-        sock.settimeout(0.1)
-    except Exception as e:
-        logger.error(f"Không thể khởi chạy UDP Server tại {host}:{port}: {e}")
-        return
-
-    print("\n" + "=" * 60)
-    print(f"  UDP REMOTE CONTROL SERVER ĐANG CHẠY TẠI PORT {port}")
-    print("=" * 60)
-    print("  Đang lắng nghe lệnh di chuyển từ Laptop qua Tailscale IP...")
-    print("  Tự động dừng an toàn khi mất tín hiệu > 0.5 giây.")
-    print("  Nhấn Ctrl+C để dừng Server.")
-    print("=" * 60 + "\n")
-
-    last_cmd_time = time.time()
-    active_cmd = "stop"
-
-    try:
-        while True:
-            try:
-                data, addr = sock.recvfrom(1024)
-                cmd = data.decode('utf-8', errors='ignore').strip().lower()
-                if cmd:
-                    last_cmd_time = time.time()
-                    if cmd != active_cmd:
-                        active_cmd = cmd
-                        if cmd == 'w':
-                            controller.move_forward()
-                        elif cmd == 's':
-                            controller.move_backward()
-                        elif cmd == 'a':
-                            controller.turn_left()
-                        elif cmd == 'd':
-                            controller.turn_right()
-                        elif cmd in ['wa', 'aw', 'forward_left', 'up_left']:
-                            controller.turn_forward_left()
-                        elif cmd in ['wd', 'dw', 'forward_right', 'up_right']:
-                            controller.turn_forward_right()
-                        elif cmd in ['sa', 'as', 'backward_left', 'down_left']:
-                            controller.turn_backward_left()
-                        elif cmd in ['sd', 'ds', 'backward_right', 'down_right']:
-                            controller.turn_backward_right()
-                        elif cmd in ['x', 'stop']:
-                            controller.stop()
-            except socket.timeout:
-                pass
-
-            # Safety Watchdog: Tự động ngắt động cơ nếu ngắt kết nối > 0.5s
-            if active_cmd != "stop" and (time.time() - last_cmd_time > 0.5):
-                logger.warning("Safety Watchdog: Mất tín hiệu truyền lệnh > 0.5s -> DỪNG ĐỘNG CƠ")
-                controller.stop()
-                active_cmd = "stop"
-
-            time.sleep(0.02)
-    except KeyboardInterrupt:
-        print("\nĐã dừng UDP Remote Server.")
-    finally:
-        controller.cleanup()
-        sock.close()
-
-
 def load_config() -> dict:
     curr_dir = os.path.dirname(os.path.abspath(__file__))
     path = os.path.join(curr_dir, 'settings.yaml')
@@ -821,6 +752,10 @@ def load_config() -> dict:
 
 
 def main():
+    if any(arg in sys.argv for arg in ("--remote", "-r", "--server")):
+        # Remote motion must go through main.py and its obstacle checks.
+        from main import main as run_robot
+        return run_robot(["--mock"] if "--mock" in sys.argv else [])
     config = load_config()
     gpio_cfg = config.get('robot', {}).get('gpio', {})
 
@@ -852,16 +787,7 @@ def main():
         controller.cleanup()
         return 2
 
-    if '--remote' in sys.argv or '-r' in sys.argv or '--server' in sys.argv:
-        port = 9999
-        for arg in sys.argv:
-            if arg.startswith('--port='):
-                try:
-                    port = int(arg.split('=')[1])
-                except ValueError:
-                    pass
-        run_udp_server_controller(controller, port=port)
-    elif '--joy' in sys.argv or '-j' in sys.argv:
+    if '--joy' in sys.argv or '-j' in sys.argv:
         run_joystick_controller(controller)
     else:
         run_wasd_controller(controller)

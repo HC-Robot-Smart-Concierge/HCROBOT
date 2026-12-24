@@ -38,8 +38,8 @@ const ACTIVE_HEALTH_CHECK_INTERVAL_MS = 2500;
 const WEBRTC_FRAME_TIMEOUT_MS = 8000;
 const WEBRTC_DISCONNECT_GRACE_MS = 4000;
 const OVERLAY_SPEED_PRESETS = [30, 50, 75, 100];
-// Pi dừng động cơ nếu quá HCROBOT_UDP_CMD_TIMEOUT (mặc định 1.0 s) không có lệnh chạy mới
-// (robot/udp_command_watchdog.py) -> phải gửi lại lệnh nhanh hơn ngưỡng đó khi đang giữ phím.
+// Pi dừng động cơ nếu quá HCROBOT_MQTT_CMD_TIMEOUT (mặc định 1.0 s) không có lệnh chạy mới
+// (robot/motion_watchdog.py) -> phải gửi lại lệnh nhanh hơn ngưỡng đó khi đang giữ phím.
 const MOTION_RESEND_INTERVAL_MS = 250;
 
 const MOTION_CONFIG = {
@@ -655,7 +655,6 @@ export const AdminCameraTab = ({
             command: `speed:${clamped}`,
             target_ip: controlIp,
             robot_id: selectedRobotId,
-            port: 9999,
             speed: clamped,
           }),
         });
@@ -717,7 +716,6 @@ export const AdminCameraTab = ({
             command: cmd,
             target_ip: controlIp,
             robot_id: selectedRobotId,
-            port: 9999,
             speed: cmdSpeed,
           }),
         });
@@ -751,7 +749,6 @@ export const AdminCameraTab = ({
           command,
           target_ip: controlIp,
           robot_id: selectedRobotId,
-          port: 9999,
           speed: speedVal,
         }),
       });

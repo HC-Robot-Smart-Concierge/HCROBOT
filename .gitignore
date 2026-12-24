@@ -55,6 +55,11 @@ backend/tests/
 **/tests/
 test_*.py
 *_test.py
+!robot/mqtt_motion_test.py
+!robot/tests/
+robot/tests/*
+!robot/tests/test_person_vision.py
+!robot/tests/test_pi_guest_detection.py
 *.log
 **/*.log
 scratch/

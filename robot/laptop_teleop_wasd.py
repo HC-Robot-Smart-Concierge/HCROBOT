@@ -1,6 +1,7 @@
+import argparse
 import sys
 import time
-import socket
+from ros2_configs.ros2_mqtt_cmd import Ros2MqttMotionClient
 import logging
 
 logging.basicConfig(
@@ -44,20 +45,18 @@ def get_key_nonblocking() -> str:
 
 
 def main():
-    target_host = "phuc.taila9018b.ts.net"
-    if len(sys.argv) > 1 and not sys.argv[1].startswith('--'):
-        target_host = sys.argv[1]
-
-    port = 9999
-    for arg in sys.argv:
-        if arg.startswith('--port='):
-            try:
-                port = int(arg.split('=')[1])
-            except ValueError:
-                pass
+    parser = argparse.ArgumentParser(description="MQTT WASD controller")
+    parser.add_argument("host", nargs="?")
+    parser.add_argument("--port", type=int)
+    args = parser.parse_args()
+    client = Ros2MqttMotionClient.from_env(default_host="100.93.152.7")
+    if args.host:
+        client.broker_host = args.host
+    if args.port is not None:
+        client.broker_port = args.port
 
     print("\n" + "=" * 60)
-    print(f"  LAPTOP REMOTE WASD CONTROLLER -> PI 5 ({target_host}:{port})")
+    print(f"  LAPTOP REMOTE WASD CONTROLLER -> PI 5 ({client.broker_host}:{client.broker_port})")
     print("=" * 60)
     print("  [W] : ĐI THẲNG (Forward)")
     print("  [S] : LÙI (Backward)")
@@ -68,33 +67,29 @@ def main():
     print("=" * 60)
     print("Nhấn phím WASD để gửi lệnh trực tiếp sang Pi 5 qua Tailscale...\n")
 
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    if not client.start():
+        raise SystemExit("Không khởi động được MQTT. Kiểm tra paho-mqtt.")
+    last_key = 0.0
     current_cmd = "stop"
     last_sent_time = 0
 
     try:
         while True:
             key = get_key_nonblocking()
-            if key:
-                if key == 'w':
-                    current_cmd = 'w'
-                elif key == 's':
-                    current_cmd = 's'
-                elif key == 'a':
-                    current_cmd = 'a'
-                elif key == 'd':
-                    current_cmd = 'd'
-                elif key in ['x', ' ']:
-                    current_cmd = 'stop'
-                elif key == 'q' or ord(key) == 3:
-                    print("\nĐã thoát bộ điều khiển Laptop.")
-                    sock.sendto(b"stop", (target_host, port))
-                    break
-
-            # Gửi tín hiệu Heartbeat/Command mỗi 100ms
-            now = time.time()
-            if now - last_sent_time >= 0.1:
-                sock.sendto(current_cmd.encode('utf-8'), (target_host, port))
+            now = time.monotonic()
+            if key in ("q", "\x03"):
+                break
+            if not client.connected:
+                current_cmd = "stop"
+            elif key in ("w", "a", "s", "d"):
+                current_cmd = key
+                last_key = now
+            elif key in ("x", " ") or (current_cmd != "stop" and now - last_key > 0.35):
+                current_cmd = "stop"
+                client.publish_command("stop")
+            # An idle terminal must not continuously cancel local navigation.
+            if current_cmd != "stop" and now - last_sent_time >= 0.1:
+                client.publish_command(current_cmd, qos=0)
                 last_sent_time = now
 
             time.sleep(0.02)
@@ -102,8 +97,8 @@ def main():
         print("\nĐã dừng Laptop Teleop.")
     finally:
         try:
-            sock.sendto(b"stop", (target_host, port))
-            sock.close()
+            client.publish_command("stop")
+            client.close()
         except Exception:
             pass
 

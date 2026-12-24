@@ -720,7 +720,7 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               );
             };
 
-            export const sendRobotControlCommand = async (command, speed = 60, targetIp = (import.meta.env.VITE_PI5_IP || '100.93.152.7'), port = 9999) => {
+            export const sendRobotControlCommand = async (command, speed = 60) => {
               return await fetchWithFallback(
                 `${BASE_URL}/robot/control`,
                 {
@@ -728,8 +728,6 @@ export const fetchAdminConversationDetail = async (sessionId) => {
                   body: JSON.stringify({
                     command,
                     speed,
-                    target_ip: targetIp,
-                    port,
                   }),
                 },
                 { success: true, command }

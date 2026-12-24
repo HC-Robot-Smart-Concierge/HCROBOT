@@ -4,19 +4,41 @@ import { buildRobotSshWsUrl } from '../../services/operationsApi';
 
 const ANSI_REGEX = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\r/g;
 const MAX_BUFFER_CHARS = 65536;
+const MAX_AUTO_RECONNECT_ATTEMPTS = 24;
+
+const isPermanentAuthError = (message) => {
+  const lower = String(message || '').toLowerCase();
+  return (
+    lower.includes('authentication') ||
+    lower.includes('auth failed') ||
+    lower.includes('xac thuc') ||
+    lower.includes('xác thực') ||
+    lower.includes('mat khau') ||
+    lower.includes('mật khẩu') ||
+    lower.includes('token') ||
+    lower.includes('401') ||
+    lower.includes('403')
+  );
+};
 
 const QUICK_COMMANDS = [
   {
-    id: 'run_main',
-    labelVi: 'Chạy main.py',
-    labelEn: 'Run main.py',
-    cmd: 'cd ~/HCROBOT/robot && sudo python3 main.py',
+    id: 'restart_hcrobot',
+    labelVi: 'Restart hcrobot.service',
+    labelEn: 'Restart hcrobot.service',
+    cmd: 'sudo systemctl restart hcrobot.service && sudo systemctl status hcrobot.service --no-pager -l | head -n 15',
   },
   {
-    id: 'stop_main',
-    labelVi: 'Dừng main.py',
-    labelEn: 'Stop main.py',
-    cmd: 'sudo pkill -f "python3 main.py" || true',
+    id: 'stop_hcrobot',
+    labelVi: 'Dừng hcrobot.service',
+    labelEn: 'Stop hcrobot.service',
+    cmd: 'sudo systemctl stop hcrobot.service && sudo systemctl status hcrobot.service --no-pager | head -n 8',
+  },
+  {
+    id: 'status_hcrobot',
+    labelVi: 'Trạng thái & Log Robot',
+    labelEn: 'Robot Status & Logs',
+    cmd: 'sudo systemctl status hcrobot.service --no-pager -l && sudo journalctl -u hcrobot.service -n 25 --no-pager',
   },
   {
     id: 'identity',
@@ -90,6 +112,7 @@ export const Pi5SshTerminalModal = ({
   const [output, setOutput] = useState('');
   const [statusText, setStatusText] = useState('');
   const [connected, setConnected] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
   const [commandInput, setCommandInput] = useState('');
   const [history, setHistory] = useState(() => loadCmdHistory(robotId));
   const [historyIdx, setHistoryIdx] = useState(-1);
@@ -100,7 +123,30 @@ export const Pi5SshTerminalModal = ({
   const inputRef = useRef(null);
   const hasServerMsgRef = useRef(false);
   const forceNewRef = useRef(false);
+  const manualDisconnectRef = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  const reconnectTimerRef = useRef(null);
+  const reconnectAttemptRef = useRef(0);
   const credsRef = useRef({ host: targetHost, user: sshUser, password: sshPassword });
+
+  const clearReconnectTimer = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+    if (isOpen) {
+      manualDisconnectRef.current = false;
+      reconnectAttemptRef.current = 0;
+      setIsReconnecting(false);
+    } else {
+      clearReconnectTimer();
+      setIsReconnecting(false);
+    }
+  }, [isOpen, clearReconnectTimer]);
 
   useEffect(() => {
     if (host) setTargetHost(host);
@@ -123,18 +169,57 @@ export const Pi5SshTerminalModal = ({
     });
   }, []);
 
+  const scheduleReconnect = useCallback((reason = '') => {
+    if (!isOpenRef.current || manualDisconnectRef.current) return;
+    if (isPermanentAuthError(reason)) {
+      setIsReconnecting(false);
+      return;
+    }
+    if (reconnectTimerRef.current) return;
+    const nextAttempt = reconnectAttemptRef.current + 1;
+    if (nextAttempt > MAX_AUTO_RECONNECT_ATTEMPTS) {
+      setIsReconnecting(false);
+      setStatusText(
+        isEN
+          ? 'Auto-reconnect timed out. Click Reconnect when Pi 5 is back online.'
+          : 'Hết thời gian tự động kết nối lại. Hãy bấm Kết nối lại khi Pi 5 online.'
+      );
+      return;
+    }
+    reconnectAttemptRef.current = nextAttempt;
+    const delayMs = Math.min(3000 + (nextAttempt - 1) * 1000, 8000);
+    setIsReconnecting(true);
+    setStatusText(
+      isEN
+        ? `Connection interrupted — auto-reconnecting in ${Math.round(delayMs / 1000)}s (attempt ${nextAttempt}/${MAX_AUTO_RECONNECT_ATTEMPTS})...`
+        : `Mất kết nối tạm thời — tự động kết nối lại sau ${Math.round(delayMs / 1000)}s (lần ${nextAttempt}/${MAX_AUTO_RECONNECT_ATTEMPTS})...`
+    );
+    reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (!isOpenRef.current || manualDisconnectRef.current) return;
+      forceNewRef.current = false;
+      setConnectSeq((n) => n + 1);
+    }, delayMs);
+  }, [isEN]);
+
   useEffect(() => {
     if (!isOpen) return undefined;
+    clearReconnectTimer();
     const activeCreds = credsRef.current;
     const forceNew = forceNewRef.current;
     forceNewRef.current = false;
+    let isEffectActive = true;
 
     hasServerMsgRef.current = false;
     setConnected(false);
     setStatusText(
-      isEN
-        ? `Connecting SSH to ${activeCreds.user}@${activeCreds.host}...`
-        : `Đang kết nối / nối lại phiên SSH tới ${activeCreds.user}@${activeCreds.host}...`
+      reconnectAttemptRef.current > 0
+        ? (isEN
+          ? `Auto-reconnecting SSH to ${activeCreds.user}@${activeCreds.host} (attempt ${reconnectAttemptRef.current})...`
+          : `Đang tự động nối lại SSH tới ${activeCreds.user}@${activeCreds.host} (lần ${reconnectAttemptRef.current})...`)
+        : (isEN
+          ? `Connecting SSH to ${activeCreds.user}@${activeCreds.host}...`
+          : `Đang kết nối / nối lại phiên SSH tới ${activeCreds.user}@${activeCreds.host}...`)
     );
     if (forceNew) setOutput('');
 
@@ -145,6 +230,7 @@ export const Pi5SshTerminalModal = ({
       wsRef.current = ws;
 
       ws.onopen = () => {
+        if (!isEffectActive) return;
         ws.send(JSON.stringify({
           type: 'connect',
           host: activeCreds.host,
@@ -155,6 +241,7 @@ export const Pi5SshTerminalModal = ({
       };
 
       ws.onmessage = (event) => {
+        if (!isEffectActive) return;
         hasServerMsgRef.current = true;
         try {
           const msg = JSON.parse(event.data);
@@ -165,13 +252,35 @@ export const Pi5SshTerminalModal = ({
           } else if (msg.type === 'status') {
             const isConn = Boolean(msg.connected);
             setConnected(isConn);
+            if (isConn) {
+              const wasReconnecting = reconnectAttemptRef.current > 0;
+              reconnectAttemptRef.current = 0;
+              clearReconnectTimer();
+              setIsReconnecting(false);
+              if (wasReconnecting) {
+                appendOutput(
+                  isEN
+                    ? '\n[SSH] Automatically reconnected to Pi 5.\n'
+                    : '\n[SSH] Đã tự động kết nối lại tới Pi 5 thành công.\n'
+                );
+              }
+            }
             setStatusText(msg.message || '');
             if (onSessionChange) onSessionChange(isConn);
+            if (!isConn && msg.closed && !manualDisconnectRef.current) {
+              scheduleReconnect(msg.message || '');
+            }
           } else if (msg.type === 'error') {
             setConnected(false);
-            setStatusText(msg.message || 'SSH error');
-            appendOutput(`\n[ERROR] ${msg.message || 'SSH connection failed'}\n`);
+            const errText = msg.message || 'SSH error';
+            setStatusText(errText);
+            if (reconnectAttemptRef.current === 0) {
+              appendOutput(`\n[ERROR] ${errText}\n`);
+            }
             if (onSessionChange) onSessionChange(false);
+            if (!manualDisconnectRef.current) {
+              scheduleReconnect(errText);
+            }
           }
         } catch {
           appendOutput(event.data);
@@ -179,6 +288,7 @@ export const Pi5SshTerminalModal = ({
       };
 
       ws.onerror = () => {
+        if (!isEffectActive) return;
         setConnected(false);
         if (!hasServerMsgRef.current) {
           setStatusText(
@@ -190,6 +300,7 @@ export const Pi5SshTerminalModal = ({
       };
 
       ws.onclose = (event) => {
+        if (!isEffectActive) return;
         setConnected(false);
         if (!hasServerMsgRef.current && event.code && event.code !== 1000) {
           setStatusText(
@@ -198,12 +309,18 @@ export const Pi5SshTerminalModal = ({
               : `WebSocket SSH đã đóng (mã ${event.code}${event.reason ? `: ${event.reason}` : ''}).`
           );
         }
+        if (!manualDisconnectRef.current) {
+          scheduleReconnect(event.reason || '');
+        }
       };
     } catch (err) {
       setStatusText(err.message || 'SSH init failed');
+      scheduleReconnect(err.message || '');
     }
 
     return () => {
+      isEffectActive = false;
+      clearReconnectTimer();
       // Detach socket only; persistent SSH session keeps running on Backend.
       if (ws && ws.readyState === WebSocket.OPEN) {
         try {
@@ -215,7 +332,7 @@ export const Pi5SshTerminalModal = ({
       if (ws) ws.close();
       wsRef.current = null;
     };
-  }, [isOpen, robotId, connectSeq, isEN, appendOutput, onSessionChange]);
+  }, [isOpen, robotId, connectSeq, isEN, appendOutput, onSessionChange, clearReconnectTimer, scheduleReconnect]);
 
   useEffect(() => {
     if (outputRef.current) {
@@ -257,18 +374,30 @@ export const Pi5SshTerminalModal = ({
 
   const handleReconnectSubmit = (e) => {
     e.preventDefault();
+    manualDisconnectRef.current = false;
+    reconnectAttemptRef.current = 0;
+    clearReconnectTimer();
+    setIsReconnecting(false);
     credsRef.current = { host: targetHost, user: sshUser, password: sshPassword };
     forceNewRef.current = false;
     setConnectSeq((n) => n + 1);
   };
 
   const handleForceNewSession = () => {
+    manualDisconnectRef.current = false;
+    reconnectAttemptRef.current = 0;
+    clearReconnectTimer();
+    setIsReconnecting(false);
     credsRef.current = { host: targetHost, user: sshUser, password: sshPassword };
     forceNewRef.current = true;
     setConnectSeq((n) => n + 1);
   };
 
   const handleDisconnectSession = () => {
+    manualDisconnectRef.current = true;
+    reconnectAttemptRef.current = 0;
+    clearReconnectTimer();
+    setIsReconnecting(false);
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'disconnect' }));
@@ -327,13 +456,18 @@ export const Pi5SshTerminalModal = ({
                   {`Web SSH Terminal — ${robotId}`}
                 </h3>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    connected
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${connected
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                      : 'bg-amber-50 text-amber-800 border-amber-300'
-                  }`}
+                      : isReconnecting
+                        ? 'bg-sky-50 text-sky-700 border-sky-300 animate-pulse'
+                        : 'bg-amber-50 text-amber-800 border-amber-300'
+                    }`}
                 >
-                  {connected ? (isEN ? 'Active (Persistent)' : 'Đang chạy nền') : 'Disconnected'}
+                  {connected
+                    ? (isEN ? 'Active (Persistent)' : 'Đang chạy nền')
+                    : isReconnecting
+                      ? (isEN ? 'Auto-reconnecting...' : 'Đang nối lại...')
+                      : 'Disconnected'}
                 </span>
               </div>
               <p className="text-[11px] text-[#4E4A42] truncate">{statusText || `${sshUser}@${targetHost}`}</p>

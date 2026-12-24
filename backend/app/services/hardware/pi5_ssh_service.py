@@ -163,6 +163,9 @@ def create_ssh_client(
 
     try:
         client.connect(**connect_kwargs)
+        transport = client.get_transport()
+        if transport is not None:
+            transport.set_keepalive(10)
         return client
     except Exception:
         client.close()

@@ -29,7 +29,7 @@ from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from diff_drive import (  # noqa: E402
-    DiffDriveConfig, StraightDriveConfig, twist_to_straight_command, twist_to_wheel_pwm,
+    DiffDriveConfig, NavigationTurnGuard, StraightDriveConfig, twist_to_straight_command, twist_to_wheel_pwm,
 )
 from nav_result_tracker import NavResultTracker  # noqa: E402
 from encoder_guard import PARTNER, EncoderSampleGuard, side_tick_deltas  # noqa: E402
@@ -123,6 +123,7 @@ class LidarWsToRos2Bridge(Node):
         self.scan_count = 0
         self.last_scan_time = 0.0
         self.last_published_scan_time = 0.0
+        self.last_clean_scan_start = 0.0
         self.dropped_stale_scans = 0
         self.last_scan_points = 0
         self.pi_ws_connected = False
@@ -144,6 +145,10 @@ class LidarWsToRos2Bridge(Node):
         self.initial_pose_sub = self.create_subscription(
             PoseWithCovarianceStamped, '/initialpose', self.on_initial_pose, 10)
         self.localization_timer = self.create_timer(0.25, self.update_localization)
+        # A volatile subscription requires a new decision from the running manager.
+        self.nav_localized_until = 0.0
+        if self.robot_mode == "NAVIGATION":
+            self.create_subscription(String, '/localization/state', self.on_localization_state, 1)
 
         # Lắng nghe topic /cmd_vel để điều khiển xe và di chuyển robot trên RViz
         self.cmd_vel_sub = self.create_subscription(
@@ -306,6 +311,18 @@ class LidarWsToRos2Bridge(Node):
             max_pwm=int(os.getenv("HCROBOT_DIFF_MAX_PWM", "43")),
             spin_radius_m=float(os.getenv("HCROBOT_STRAIGHT_SPIN_RADIUS", "0.15")),
         )
+        self.max_sensor_age_sec = max(0.5, float(os.getenv("HCROBOT_MAX_SENSOR_AGE_SEC", "1.5")))
+        self.nav_straight_cfg = None
+        self.nav_turn_guard = None
+        if self.robot_mode == "NAVIGATION" and self.cmd_vel_mode == "straight":
+            self.nav_straight_cfg = self.straight_cfg.for_navigation(
+                float(os.getenv("HCROBOT_NAV_MAX_LINEAR_SPEED", "0.15")))
+            if self.nav_turn_pulse_on_sec > 0 and self.nav_turn_pulse_off_sec > 0:
+                self.nav_turn_guard = NavigationTurnGuard(
+                    self.nav_turn_pulse_off_sec, max_scan_age_sec=self.max_sensor_age_sec)
+            self.get_logger().info(
+                f"Nav2: drive PWM <= {self.nav_straight_cfg.max_pwm}, turn PWM {self.nav_turn_pwm}, "
+                f"pulse {self.nav_turn_pulse_on_sec:.2f}s / rest {self.nav_turn_pulse_off_sec:.2f}s")
         self.diff_cfg = DiffDriveConfig(
             track_m=self.yaw_track,
             mps_per_pct=float(os.getenv("HCROBOT_DIFF_MPS_PER_PCT", "0.0035")),
@@ -322,7 +339,6 @@ class LidarWsToRos2Bridge(Node):
         # Cấu hình MQTT (ưu tiên TCP chống rớt gói) + UDP 9999 fallback gửi lệnh sang Pi 5
         self.pi5_ip = os.getenv("PI5_IP", "100.93.152.7")
         self.pi5_port = int(os.getenv("PI5_PORT", "9999"))
-        self.max_sensor_age_sec = max(0.5, float(os.getenv("HCROBOT_MAX_SENSOR_AGE_SEC", "1.5")))
         self.encoder_network_gap_sec = max(1.5, float(os.getenv("HCROBOT_ENCODER_NETWORK_GAP_SEC", "5.0")))
         self.mqtt_cmd = Ros2MqttMotionClient.from_env(default_host=self.pi5_ip, logger=self.get_logger())
         self.mqtt_cmd.start()
@@ -635,7 +651,7 @@ class LidarWsToRos2Bridge(Node):
             abs(self.current_vx) > 0.02 or abs(self.current_wz) > 0.1
         )
         turning = self.desired_motion in ("left", "right")
-        sent = self.desired_motion if turning else self.last_sent_udp_motion
+        sent = self.last_sent_udp_motion
         sending = turning or self.last_sent_udp_motion != "stop"
         stuck_for = 0.0
         if cmd_active and sending:
@@ -972,6 +988,10 @@ class LidarWsToRos2Bridge(Node):
                 self.desired_motion == "stop"
                 and abs(delta_left_ticks) < 1.0
                 and abs(delta_right_ticks) < 1.0
+                # A skid-steer chassis may still rotate after the wheels stop.
+                # Do not train the stationary gyro bias on that rotation.
+                and (self.nav_turn_guard is None or not self.nav_turn_guard.resting(now_mono)
+                     or abs(gyro_rate - self.gyro_bias_dps) < 3.0)
             )
             if use_gyro and is_stationary:
                 # Zero-velocity update: xe đứng yên thì yaw không đổi; mọi số đo
@@ -1125,8 +1145,35 @@ class LidarWsToRos2Bridge(Node):
         # Manual escape still passes through the Pi's existing ultrasonic interlock.
         self._apply_cmd_vel(msg)
 
+    def on_localization_state(self, msg: String):
+        now = time.monotonic()
+        try:
+            state = json.loads(msg.data)
+        except (TypeError, ValueError):
+            state = None
+        allowed = (isinstance(state, dict) and state.get('state') == 'LOCALIZED'
+                   and state.get('motion_allowed') is True and not state.get('relocalizing'))
+        self.nav_localized_until = now + 0.75 if allowed else 0.0
+        self._brake_if_unlocalized(now)
+
+    def _brake_if_unlocalized(self, now):
+        if (self.robot_mode != 'NAVIGATION' or now < self.manual_active_until
+                or now < self.nav_localized_until):
+            return False
+        # Clear the request as well as the output. Otherwise the 30 Hz timer
+        # can reissue the old turn during cancellation or after localization.
+        if self.desired_motion != 'stop' or self.last_sent_udp_motion != 'stop':
+            self.current_vx = self.current_wz = 0.0
+            self.desired_motion = 'stop'
+            self._turn_pulse_started = None
+            self._send_udp_to_pi5('stop')
+            self.get_logger().warn("Dừng tự hành vì chưa có xác nhận định vị mới.", throttle_duration_sec=2.0)
+        return True
+
     def on_cmd_vel_received(self, msg: Twist):
         if time.monotonic() < self.manual_active_until:
+            return
+        if self._brake_if_unlocalized(time.monotonic()):
             return
         odom_ready = (
             self._is_autonomous_odom_ready()
@@ -1162,9 +1209,12 @@ class LidarWsToRos2Bridge(Node):
             return
 
         if self.cmd_vel_mode == "straight":
-            kind, left, right = twist_to_straight_command(msg.linear.x, msg.angular.z, self.straight_cfg)
+            cfg = self.straight_cfg
+            if getattr(self, "nav_straight_cfg", None) and now >= self.manual_active_until:
+                cfg = self.nav_straight_cfg
+            kind, left, right = twist_to_straight_command(msg.linear.x, msg.angular.z, cfg)
             if kind == "drive":
-                left, right = self._limit_zone_pwm(left, right, self.straight_cfg)
+                left, right = self._limit_zone_pwm(left, right, cfg)
                 if left == 0 and right == 0:
                     self.desired_motion = 'stop'
                     self._send_udp_to_pi5('stop')
@@ -1173,7 +1223,7 @@ class LidarWsToRos2Bridge(Node):
                 self._turn_pulse_started = None
                 self._send_udp_to_pi5(f"drive:{left}:{right}")
                 return
-            if kind in ("left", "right"):
+            if kind in ("left", "right") and cfg is self.straight_cfg:
                 self._send_udp_speed(self._turn_command_pwm(now))
             self.desired_motion = kind
             self._send_udp_to_pi5(self._gate_turn_pulse(kind, self.last_cmd_time))
@@ -1280,6 +1330,20 @@ class LidarWsToRos2Bridge(Node):
             self._send_udp_speed(int(motion.split(":", 1)[1]))
             return
         now = time.monotonic()
+        if motion != "stop" and self._brake_if_unlocalized(now):
+            return
+        if self.nav_turn_guard is not None and now >= self.manual_active_until:
+            motion = self.nav_turn_guard.filter_motion(
+                motion, now=now, yaw=self.current_pose["yaw"],
+                scan_start=self.last_clean_scan_start, last_fast_turn=self._last_fast_turn_time,
+                command_at=self.last_cmd_time)
+        if (motion in ("left", "right") and self.nav_straight_cfg is not None
+                and now >= self.manual_active_until):
+            # Encode speed and direction in ONE command. The Pi may have restarted
+            # at 75% since the last speed:N packet. Its drive() checks turn safety.
+            pwm = self._turn_command_pwm(now)
+            right = pwm if motion == "left" else -pwm
+            motion = f"drive:{-right}:{right}"
         should_send = (
             motion != self.last_sent_udp_motion
             or (motion != "stop" and (now - getattr(self, "_last_udp_send_time", 0.0) >= 0.1))
@@ -1304,7 +1368,7 @@ class LidarWsToRos2Bridge(Node):
         self.last_kinematics_time = now_mono
 
         # Nếu quá 0.80s không có lệnh điều khiển tiếp, tự động phanh dừng an toàn
-        if now_mono - self.last_cmd_time > 0.80:
+        if self._brake_if_unlocalized(now_mono) or now_mono - self.last_cmd_time > 0.80:
             if self.current_vx != 0.0 or self.current_wz != 0.0:
                 self.current_vx = 0.0
                 self.current_wz = 0.0
@@ -1621,6 +1685,12 @@ class LidarWsToRos2Bridge(Node):
         # 30 Hz phát. Phát pose hiện tại với stamp quá khứ sẽ làm sai lệch.
         self.publisher_.publish(msg)
         self.last_published_scan_time = time.monotonic()
+        # Use the beginning of the sweep, not the arrival time of a delayed packet.
+        if self.nav_turn_guard is not None and sum(math.isfinite(distance) for distance in ranges) >= 30:
+            # TF lag is capped and relative to odometry. For the turn interlock
+            # also account for the uncapped age of the scan on the Pi.
+            sweep_start = now_mono - float(scan_age_sec or 0.0) - self.scan_period_sec
+            self.last_clean_scan_start = min(scan_start_mono, sweep_start)
 
     def on_initial_pose(self, msg):
         if self.robot_mode == "NAVIGATION" and msg.header.frame_id.lstrip('/') == 'map':

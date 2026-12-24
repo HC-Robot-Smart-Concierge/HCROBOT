@@ -1,22 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, Plus, Save, Trash2, MousePointer2 } from 'lucide-react';
+import { ArrowUp, ArrowDown, Plus, Save, Trash2, MousePointer2, Bot, Map as MapIcon } from 'lucide-react';
 import { fetchWorkflows, saveWorkflow, deleteWorkflow, bindWorkflowRoute, activatePhysicalWorkflow, executeWorkflow, setWorkflowActive } from '../../../services/workflowApi';
 import { newMapRoute, routePoint, routeWorkflow, moveRoutePoint, physicalWorkflowLibrary, workflowUsesRoutes, workflowUsesVehicle, routeStepOnMap, routeBindingForMap, routeIsClosed, closeRoutePoints, routePointRole, physicalWorkflowForMap, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
 import { executionError } from '../../../utils/workflowExecution';
 import { PhysicalMapWorkflowRunControls } from './PhysicalMapWorkflowRunControls';
 import { PhysicalMapBatterySimulator } from './PhysicalMapBatterySimulator';
 import { PhysicalMapRunDetail } from './PhysicalMapRunDetail';
-import { displayStepTitle } from './workflow/workflowConstants';
+import { PhysicalWorkflowPicker } from './PhysicalWorkflowPicker';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAppDialog } from '../../../context/AppDialogContext';
 
-export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
+export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
   selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
   editingLocked = false, lockMessage, onRunStarted, currentRunStatus, initialWorkflows = [] }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   const askDialog = useAppDialog();
-  const [allRoutes, setAllRoutes] = useState([]);
+  const [changing, setChanging] = useState(false);
+  const [loading, setLoading] = useState(!initialWorkflows.length);
+  const [loadError, setLoadError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [allRoutes, setAllRoutes] = useState(() => initialWorkflows.filter((wf) => wf.execution_config?.route));
   const routes = allRoutes.filter((item) => item.execution_config.route.map_id === mapId);
   const [workflows, setWorkflows] = useState(() => physicalWorkflowLibrary(initialWorkflows));
   const [busy, setBusy] = useState(false);
@@ -28,7 +32,7 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
   const screenRun = currentRunStatus?.data?.kiosk;
   const runningWorkflow = robotRun?.workflow_id ? robotRun : screenRun?.workflow_id ? screenRun : null;
   const runningWorkflowId = runningWorkflow?.workflow_id;
-  const locked = editingLocked || Boolean(runningWorkflowId);
+  const locked = editingLocked || Boolean(runningWorkflowId) || loading || Boolean(loadError);
   const activeMap = useRef(null);
   const editingLockedRef = useRef(locked);
   useEffect(() => { editingLockedRef.current = locked; }, [locked]);
@@ -53,8 +57,15 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
   const savedForever = savedBinding.repeat_forever === true;
   const forever = editedForever ?? savedForever;
   const savedDraft = routes.find((route) => route.id === draft?.id);
-  const needsSave = showRouteSetup && (!draft?.id || savedBinding.route_id !== draft.id
-    || JSON.stringify(savedDraft) !== JSON.stringify(draft) || repeatCount !== savedRepeatCount || forever !== savedForever);
+  const changedRoute = Boolean(draft && (draft.id
+    ? !savedDraft || savedDraft.name !== draft.name || JSON.stringify(savedDraft.execution_config.route) !== JSON.stringify(draft.execution_config.route)
+    : points.length > 0));
+  const changedLaps = repeatCount !== savedRepeatCount || forever !== savedForever;
+  const changedBinding = Boolean(selectedStep && draft?.id && draft.id !== savedBinding.route_id);
+  const hasChanges = changedRoute || changedLaps || changedBinding;
+  const needsSave = showRouteSetup && (!draft?.id || hasChanges);
+  const distance = points.reduce((sum, point, i) => i
+    ? sum + Math.hypot(point.x - points[i - 1].x, point.y - points[i - 1].y) : sum, 0);
   let runIssue = '';
   if (workflow && !runningWorkflowId) {
     if (isScreenWorkflow) {
@@ -73,7 +84,8 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
   if (!isScreenWorkflow && unsavedEndpoints) runIssue = 'Điểm mốc trên map (trạm sạc, điểm đỗ) chưa lưu xong. Đợi một giây hoặc bấm Lưu rồi chạy lại.';
 
   const runAction = async (activate) => {
-    if (busy || editingLockedRef.current || (needsSave && !(activate && awaitingRoutes))) return;
+    if (busy || editingLockedRef.current || (!activate && (runIssue || awaitingRoutes))
+      || (needsSave && !(activate && awaitingRoutes))) return;
     setBusy(true); setMessage('');
     try {
       // Use the latest saved workflow, including route bindings edited elsewhere.
@@ -84,6 +96,7 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
       const latest = list.find((item) => item.id === workflow.id);
       if (!latest) throw new Error('Workflow không còn tồn tại.');
       if (editingLockedRef.current) return;
+      if (activeMap.current !== mapId) return;
       const targetRobotId = robotId || latest.execution_config?.robot_id || 'RC-001';
       const latestScreenOnly = !workflowUsesVehicle(latest);
       if (latestScreenOnly) {
@@ -122,6 +135,7 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
           const synced = await activatePhysicalWorkflow(candidateForRobot);
           setWorkflows((previous) => previous.map((item) => item.id === synced.id ? synced : item));
         }
+        if (editingLockedRef.current || activeMap.current !== mapId) return;
         const result = await executeWorkflow(latest.id, { robot_id: targetRobotId, map_id: mapId });
         onRunStarted?.();
         setMessage(result.message || `Đã tạo lượt chạy workflow cho ${targetRobotId}.`);
@@ -137,20 +151,26 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
   }, [mapId]);
 
   useEffect(() => {
+    if (!active) return;
     let current = true;
+    setLoading(true);
+    setLoadError('');
     fetchWorkflows().then((list) => {
       if (current) {
         setAllRoutes(list.filter((wf) => wf.execution_config?.route));
         setWorkflows(physicalWorkflowLibrary(list));
       }
-    }).catch((err) => { if (current) setMessage(err.message); });
+    }).catch((err) => { if (current) setLoadError(err.message); })
+      .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [mapId, runningWorkflowId]);
+  }, [mapId, runningWorkflowId, active, retry]);
 
   const selectStep = async (wf, stepId) => {
-    if (editingLockedRef.current) return;
-    if (draft && points.length && !(await askDialog(vi ? 'Đổi bước cần cấu hình? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Switch route step? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
-    if (editingLockedRef.current) return;
+    if (editingLockedRef.current) return false;
+    if (hasChanges && !(await askDialog(vi ? 'Bỏ các thay đổi chưa lưu của tuyến hiện tại?' : 'Discard unsaved changes to this route?', { tone: 'warning' }))) return false;
+    if (editingLockedRef.current) return false;
+    onSelectPoint?.(null);
+    setSelectedEndpoint('');
     setEditedRepeatCount(null); setEditedForever(null);
     if (!wf) {
       onBindingChange?.({ workflowId: '', stepId: '', expectedRouteId: null });
@@ -170,7 +190,7 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
       next.name = `${wf.name} · ${target.step.title || 'Đi theo tuyến'} · ${mapId}`.slice(0, 150);
       onDraftChange(next);
     }
-    setMessage(target.route ? '' : 'Chọn tuyến đã lưu hoặc vẽ tuyến mới cho map này.');
+    setMessage('');
   };
 
   const update = (key, value) => onDraftChange((previous) => ({ ...previous, [key]: value }));
@@ -263,64 +283,54 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
 
   const activeRobotLabel = robotId || workflow?.execution_config?.robot_id || 'RC-001';
 
-  return <div className="space-y-3 text-xs">
-    <p className="text-[#4E4A42]">
-      {vi ? 'Bản đồ' : 'Map'}: <strong className="text-[#252823]">{mapId}</strong>
-      {' · '}Robot: <strong className="font-mono text-[#252823]">{activeRobotLabel}</strong>
-    </p>
-    <div className="rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-3 space-y-3">
-      <label className="block space-y-1"><span className="font-bold">{vi ? 'Thư viện workflow' : 'Workflow library'}</span>
-        <select aria-label={vi ? 'Thư viện workflow' : 'Workflow library'} value={detailWorkflow?.id || ''} disabled={busy || locked} onChange={(e) => {
-          const wf = workflows.find((item) => item.id === e.target.value);
-          selectStep(wf, wf?.steps?.find((step) => step.type === 'FOLLOW_ROUTE')?.step_id);
-        }} className="w-full rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">
-          {runningWorkflowId ? (
-            <option value={runningWorkflowId}>{detailWorkflow.name}</option>
-          ) : <>
-            <option value="">{vi ? 'Chọn workflow…' : 'Select workflow…'}</option>
-            {workflows.map((wf) => <option key={wf.id} value={wf.id}>{wf.name}{wf.is_active ? (vi ? ' · đang bật' : ' · active') : (vi ? ' · tạm tắt/bản nháp' : ' · inactive/draft')}{workflowUsesRoutes(wf) ? (vi ? ' · có tuyến' : ' · has route') : ''}</option>)}
-          </>}
-        </select>
-      </label>
-      {!runningWorkflowId && workflow && workflowHasRouteSteps && <label className="block space-y-1"><span className="font-bold">{vi ? 'Bước nhận tham số tuyến' : 'Route step'}</span>
-        <select aria-label={vi ? 'Bước nhận tham số tuyến' : 'Route step'} value={selectedStep?.step_id || ''} disabled={busy || editingLocked} onChange={(e) => selectStep(workflow, e.target.value)} className="w-full rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">
-          <option value="">{vi ? 'Chọn bước Đi theo tuyến…' : 'Select Follow Route step…'}</option>
-          {routeSteps.map((step) => <option key={step.step_id} value={step.step_id}>{displayStepTitle(step, language)}{routeBindingForMap(step, allRoutes, mapId).route_id ? (vi ? ' · đã có tuyến' : ' · route assigned') : (vi ? ' · chờ cấu hình' : ' · pending setup')}</option>)}
-        </select>
-      </label>}
-      {!runningWorkflowId && workflow && !workflowHasRouteSteps && <p className="text-[#4E4A42] text-[11px]">{vi
-        ? 'Workflow này không có bước Đi theo tuyến nên không cần thiết lập tuyến trên bản đồ.'
-        : 'This workflow has no Follow Route step, so no map route setup is needed.'}</p>}
-      {!runningWorkflowId && !workflows.length && <p className="text-[#4E4A42] text-[11px]">{vi
-        ? 'Chưa có workflow nào. Tạo và lưu workflow để chọn và vận hành tại đây.'
-        : 'No workflows yet. Create and save a workflow to select and run it here.'}</p>}
-      {!runningWorkflowId && !workflow && workflows.length > 0 && !showRouteSetup && <p className="text-[#4E4A42] text-[11px]">{vi
-        ? 'Chọn một workflow để vận hành. Nếu workflow có bước Đi theo tuyến, bảng thiết lập tuyến sẽ hiện tại đây.'
-        : 'Select a workflow to run. If it includes a Follow Route step, route setup controls will appear here.'}</p>}
+  if (!active) return null;
+  const choosing = changing && !runningWorkflowId;
+  return <div className="space-y-4 text-xs">
+    <div className="flex items-center gap-2 rounded-lg bg-[#f5f0e6] px-3 py-2 text-xs text-stone-700">
+      <MapIcon size={14} className="shrink-0" /><strong className="min-w-0 flex-1 truncate" title={mapId}>{mapId}</strong>
+      <Bot size={15} className="shrink-0" /><strong className="max-w-[40%] truncate">{activeRobotLabel}</strong>
     </div>
-    {showRouteSetup && <>
+    {loadError && <div role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">
+      {loadError} <button type="button" onClick={() => setRetry((n) => n + 1)} className="font-semibold underline">{vi ? 'Thử lại' : 'Retry'}</button>
+    </div>}
+    {editingLocked && !runningWorkflowId && <p role="status" className="rounded-lg bg-amber-50 p-2 text-amber-900">{lockMessage || (vi ? 'Dừng workflow trước khi chỉnh tuyến.' : 'Stop the workflow before editing the route.')}</p>}
+    <PhysicalWorkflowPicker vi={vi} workflows={workflows} selected={detailWorkflow}
+      running={Boolean(runningWorkflowId)} locked={busy || locked} loading={loading} routes={allRoutes}
+      mapId={mapId} stepId={selectedStep?.step_id} onSelect={selectStep} changing={choosing} setChanging={setChanging} />
+    {!choosing && <>
+    {showRouteSetup && <details key={selectedStep?.step_id} className="rounded-xl border border-[#dfd7c9] bg-[#faf7ef] p-3"
+      open={needsSave || Boolean(routeIssue)}>
+      <summary className="cursor-pointer text-[13px] font-bold">
+        {vi ? 'Thiết lập tuyến' : 'Route setup'}
+        <span className="ml-2 text-xs font-medium text-stone-600">{editablePoints.length} {vi ? 'điểm' : 'points'} · {distance.toFixed(2)} m</span>
+        {hasChanges && <span className="mt-1 block text-[11px] text-amber-800">{vi ? 'Có thay đổi chưa lưu' : 'Unsaved changes'}</span>}
+        {!needsSave && draft?.name && <span className="mt-1 block truncate text-xs font-medium text-[#155f55]">{draft.name}</span>}
+      </summary>
+      <div className="mt-3 space-y-3">
       <div className="flex gap-2">
-        <select aria-label={vi ? 'Tuyến đã lưu' : 'Saved routes'} value={draft?.id || ''} disabled={busy || editingLocked} onChange={async (e) => {
+        <select aria-label={vi ? 'Tuyến đã lưu' : 'Saved routes'} value={draft?.id || ''} disabled={busy || locked} onChange={async (e) => {
           const nextId = e.target.value;
           if (editingLockedRef.current) return;
-          if (draft && !(await askDialog(vi ? 'Mở tuyến khác? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Open another route? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
+          if (changedRoute && !(await askDialog(vi ? 'Mở tuyến khác? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Open another route? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
           if (editingLockedRef.current) return;
-          onDraftChange(nextId ? JSON.parse(JSON.stringify(routes.find((wf) => wf.id === nextId))) : null); setMessage('');
+          onSelectPoint?.(null);
+          onDraftChange(nextId ? JSON.parse(JSON.stringify(routes.find((wf) => wf.id === nextId))) : null);
+          setMessage('');
         }} className="min-w-0 flex-1 rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">
           <option value="">{vi ? `Chọn tuyến đã lưu (${routes.length})` : `Select saved route (${routes.length})`}</option>
           {routes.map((wf) => <option value={wf.id} key={wf.id}>{wf.name}</option>)}
         </select>
-        <button type="button" disabled={busy || editingLocked} onClick={async () => {
+        <button type="button" disabled={busy || locked} onClick={async () => {
           if (editingLockedRef.current) return;
-          if (draft && !(await askDialog(vi ? 'Tạo tuyến mới? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Create a new route? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
+          if (changedRoute && !(await askDialog(vi ? 'Tạo tuyến mới? Thay đổi chưa lưu của tuyến hiện tại sẽ bị bỏ.' : 'Create a new route? Unsaved changes will be discarded.', { tone: 'warning' }))) return;
           if (editingLockedRef.current) return;
+          onSelectPoint?.(null);
           onDraftChange(newMapRoute(mapId)); setMessage('');
-        }} className="flex items-center gap-1 px-3 py-2 rounded-lg bg-[#9E8055] text-[#FAF6EB] hover:bg-[#86693F] font-bold cursor-pointer"><Plus className="w-3 h-3" />{vi ? 'Tạo tuyến' : 'New route'}</button>
+        }} className="flex items-center gap-1 px-3 py-2 rounded-lg border border-[#cbbfa9] bg-white text-[#155f55] hover:bg-[#f4eee3] font-bold cursor-pointer"><Plus className="w-3 h-3" />{vi ? 'Tạo tuyến' : 'New route'}</button>
       </div>
-      {editingLocked && <p role="status" className="font-semibold text-amber-900">{lockMessage || (vi ? 'Dừng workflow trước khi chỉnh tuyến.' : 'Stop the workflow before editing the route.')}</p>}
-      {draft && <fieldset disabled={busy || editingLocked} className="min-w-0 space-y-3">
+      {draft && <fieldset disabled={busy || locked} className="min-w-0 space-y-3">
       <label className="block space-y-1"><span className="font-bold">{vi ? 'Tên tuyến' : 'Route name'}</span><input value={draft.name} maxLength={150} onChange={(e) => update('name', e.target.value)} className="w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 text-[#252823]" /></label>
-      <button type="button" onClick={() => onPickPoints()} className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#9E8055] hover:bg-[#86693F] text-[#FAF6EB] py-2.5 font-bold cursor-pointer"><MousePointer2 className="w-4 h-4" />{vi ? 'Vẽ và chỉnh tuyến trên map' : 'Draw & edit route on map'}</button>
+      <button type="button" onClick={() => onPickPoints()} className="pm-cta w-full flex items-center justify-center gap-2 rounded-lg py-2.5 font-bold"><MousePointer2 className="w-4 h-4" />{vi ? 'Vẽ và chỉnh tuyến trên map' : 'Draw & edit route on map'}</button>
       <p className="text-[#4E4A42] text-[11px]">{vi ? 'Bấm cạnh để chèn điểm, kéo điểm để dời, nhấn Delete để xóa, hoặc bấm lại điểm đầu để khép kín.' : 'Click an edge to insert a point, drag to move, press Delete to remove, or click the start point to close the loop.'}</p>
       <div className="flex items-center justify-between gap-2 rounded-lg border border-[#D3BF9C] bg-white p-2">
         <span className={closed ? 'text-[#252823] font-bold' : 'text-[#4E4A42]'}>{closed ? (vi ? 'Tuyến khép kín · quay về điểm đầu' : 'Closed loop · returns to start') : (vi ? 'Tuyến mở' : 'Open route')}</span>
@@ -338,13 +348,13 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
           onChange={(e) => setEditedForever(e.target.checked)} className="w-5 h-5 accent-[#252823]" />
       </label>}
       <div className="flex gap-2"><select disabled={closed} aria-label={vi ? 'Thêm điểm mốc vào tuyến' : 'Add waypoint to route'} value={selectedEndpoint} onChange={(e) => setSelectedEndpoint(e.target.value)} className="min-w-0 flex-1 p-2 rounded-lg bg-white border border-[#D3BF9C] text-[#252823]"><option value="">{vi ? 'Chọn điểm mốc…' : 'Select waypoint…'}</option>{endpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.name}</option>)}</select><button type="button" disabled={closed || !selectedEndpoint || points.length >= 200} onClick={addEndpoint} className="px-3 rounded-lg border border-[#D3BF9C] bg-white text-[#252823] hover:bg-[#F2ECE1] disabled:opacity-40 font-semibold cursor-pointer">{vi ? 'Thêm' : 'Add'}</button></div>
-      <ol className="space-y-1.5 max-h-60 overflow-y-auto" onKeyDown={onPointKeyDown}>
-        {points.map((point, index) => <li key={point.id} className="flex items-center gap-2 rounded-lg border border-[#D3BF9C] p-2 bg-white">
+      <ol className="pm-waypoints space-y-1.5 max-h-60 overflow-y-auto" onKeyDown={onPointKeyDown}>
+        {points.map((point, index) => <li key={point.id} aria-current={selectedPointId === point.id} className="flex items-center gap-1 rounded-lg border border-[#ded7cb] p-1.5 bg-white">
           {closed && index === points.length - 1
-            ? <span className="bg-[#9E8055] text-[#FAF6EB] rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold">1</span>
+            ? <span className="bg-[#155f55] text-white rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold">1</span>
             : <button type="button" aria-label={`Chọn điểm ${index + 1}`} aria-pressed={selectedPointId === point.id}
               onClick={() => onSelectPoint?.(point.id)} onFocus={() => onSelectPoint?.(point.id)}
-              className="bg-[#9E8055] text-[#FAF6EB] rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold aria-pressed:ring-2 aria-pressed:ring-[#6F675B]">{index + 1}</button>}
+              className="bg-[#155f55] text-white rounded-full w-5 h-5 flex items-center justify-center shrink-0 font-bold aria-pressed:ring-2 aria-pressed:ring-[#6F675B]">{index + 1}</button>}
           <div className="min-w-0 flex-1"><p className={`text-[10px] font-bold ${index === 0 ? 'text-[#2B6B46]' : index === points.length - 1 ? 'text-[#9B3B34]' : 'text-[#355280]'}`}>{routePointRole(points, index, language)}</p><p className="truncate font-bold text-[#252823]">{(point.name === 'Điểm trung gian' || point.name === 'Waypoint') ? `${vi ? 'Vị trí' : 'Position'} ${closed && index === points.length - 1 ? 1 : index + 1}` : point.name}</p><p className="text-[10px] text-[#4E4A42] font-mono">({point.x.toFixed(2)}, {point.y.toFixed(2)}) m</p></div>
           {index > 0 && <button type="button" disabled={points.length >= 200} onClick={() => onPickPoints(index)}
             aria-label={`Chèn điểm giữa ${index} và ${closed && index === points.length - 1 ? 1 : index + 1}`}
@@ -357,16 +367,19 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
           </>}
         </li>)}
       </ol>
-      <p className="text-[#4E4A42] text-[11px]">{editablePoints.length} {vi ? 'điểm' : 'points'}{closed ? (vi ? ' · khép kín vòng lặp' : ' · closed loop') : ''}</p>
-      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2} onClick={save} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#9E8055] hover:bg-[#86693F] text-[#FAF6EB] disabled:opacity-40 font-bold cursor-pointer"><Save className="w-4 h-4" />{busy ? (vi ? 'Đang xử lý…' : 'Saving…') : selectedStep ? (vi ? 'Lưu tuyến & gán vào bước' : 'Save route & assign to step') : (vi ? 'Lưu tuyến' : 'Save route')}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label={vi ? 'Xóa tuyến' : 'Delete route'} className="px-3 rounded-lg border border-[#E7C2BE] bg-[#FBEAE8] text-[#9B3B34] hover:bg-[#F5D6D2]"><Trash2 className="w-4 h-4" /></button>}</div>
+      {points.length < 2 && <p className="text-xs font-medium text-stone-600">{vi ? 'Chọn ít nhất 2 điểm để lưu tuyến.' : 'Select at least 2 points to save.'}</p>}
+      {routeIssue && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-rose-800">{routeIssue}</p>}
+      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2 || Boolean(routeIssue)} onClick={save} className="pm-cta flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg font-bold"><Save className="w-4 h-4" />{busy ? (vi ? 'Đang xử lý…' : 'Saving…') : selectedStep ? (vi ? 'Lưu tuyến & gán vào bước' : 'Save route & assign to step') : (vi ? 'Lưu tuyến' : 'Save route')}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label={vi ? 'Xóa tuyến' : 'Delete route'} className="px-3 rounded-lg border border-[#E7C2BE] bg-[#FBEAE8] text-[#9B3B34] hover:bg-[#F5D6D2]"><Trash2 className="w-4 h-4" /></button>}</div>
       </fieldset>}
-    </>}
+      </div>
+    </details>}
     {message && !showRunControls && <p role="status" className="rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">{message}</p>}
-    <PhysicalMapBatterySimulator workflow={workflow} />
     {showRunControls && <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave}
-      busy={busy || editingLocked} feedback={message} awaitingRoutes={awaitingRoutes}
+      busy={busy || locked} feedback={message} awaitingRoutes={awaitingRoutes}
       screenOnly={isScreenWorkflow} onActivate={() => runAction(true)} onStart={() => runAction(false)} />}
     {detailWorkflow && <PhysicalMapRunDetail key={`${detailWorkflow.id}:${detailScreenOnly}`} workflow={detailWorkflow}
       current={currentRunStatus} screenOnly={detailScreenOnly} routes={allRoutes} waypoints={endpoints} />}
+    <PhysicalMapBatterySimulator workflow={workflow} />
+    </>}
   </div>;
 }

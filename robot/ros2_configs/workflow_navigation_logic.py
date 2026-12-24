@@ -57,6 +57,8 @@ def readiness_reason(localization, loc_at, health, health_at, map_id, now):
         return WRONG_MAP_REASON
     if localization.get('state') != 'LOCALIZED':
         return localization.get('reason') or 'Robot chưa định vị hoặc đã mất định vị.'
+    if localization.get('motion_allowed') is False:
+        return 'Xe đang dừng để xác minh lại vị trí bằng LiDAR.'
     if not health_at or now - health_at > 3:
         return HEALTH_UNAVAILABLE_REASON
     if not health.get('pi_ws_connected') or not health.get('lidar_live'):
@@ -80,6 +82,24 @@ LIDAR_UNAVAILABLE_REASON = 'Pi hoặc LiDAR không sẵn sàng.'
 WAITABLE_PATH_HEALTH_REASONS = (HEALTH_UNAVAILABLE_REASON, LIDAR_UNAVAILABLE_REASON)
 READINESS_GRACE_SEC = 2.0
 WORKFLOW_READINESS_GRACE_SEC = float(os.getenv('HCROBOT_READINESS_GRACE_SEC', '6.0'))
+RELOCALIZE_WAIT_TIMEOUT_SEC = float(os.getenv('HCROBOT_RELOCALIZE_WAIT_SEC', '35.0'))
+MAX_RELOCALIZE_RETRIES = int(os.getenv('HCROBOT_MAX_RELOCALIZE_RETRIES', '3'))
+
+
+def is_auto_relocalizing(localization, loc_at, map_id, now, *, max_age_sec=3.0):
+    """True when localization_manager lost lock and is actively auto-relocalizing on the same map.
+
+    Returns False on UNLOCALIZED (failed/ambiguous/excessive-spin), wrong map, stale telemetry,
+    or when state is LOCALIZED (so external E-Stop / manual cancel is never mistaken for relocalization).
+    """
+    if not loc_at or now - loc_at > max_age_sec:
+        return False
+    if not isinstance(localization, dict) or localization.get('map') != map_id:
+        return False
+    state = localization.get('state')
+    if state not in ('LOCALIZATION_LOST', 'LOCALIZING'):
+        return False
+    return bool(localization.get('relocalizing') or localization.get('auto_relocalize'))
 
 
 class ReadinessDebouncer:

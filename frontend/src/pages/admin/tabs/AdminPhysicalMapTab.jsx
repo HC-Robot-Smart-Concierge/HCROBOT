@@ -97,6 +97,9 @@ import {
   MoveHorizontal,
 } from 'lucide-react';
 import { PANEL_SECTIONS, panelSectionLabel, fitCanvasSize, loadPanelState, savePanelState } from './physicalMapPanel';
+import { PhysicalMapToolbar } from './PhysicalMapToolbar';
+import { PhysicalWorkflowActivity } from './PhysicalWorkflowActivity';
+import { drawMapRobot, focusRobotView, robotMapStatus } from './physicalMapRobot';
 import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapItemsPanel } from './PhysicalMapItemsPanel';
@@ -309,7 +312,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       .then((list) => {
         if (controller.signal.aborted || !Array.isArray(list)) return;
         setFleetRobots(list);
-        const current = list.find((r) => r.id === selectedRobotId) || list[0];
+        const current = list.find((r) => r.id === selectedRobotId);
         if (current?.ip_address) setPi5Ip(current.ip_address);
       })
       .catch(() => {});
@@ -379,7 +382,16 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [driveBlock, setDriveBlock] = useState(null);
   // Ban sao /robot/sensor_health (1 Hz) de ve lai dong ho toc do + huy hieu vung giam toc
   const [healthState, setHealthState] = useState(null);
+  // Re-evaluate freshness even if all telemetry stops without closing the socket.
+  const [, refreshTelemetry] = useState(0);
+  useEffect(() => {
+    if (!isRosConnected) return;
+    const timer = setInterval(() => refreshTelemetry((tick) => tick + 1), 500);
+    return () => clearInterval(timer);
+  }, [isRosConnected]);
   const speedEmaRef = useRef(0);
+  const speedAtRef = useRef(0);
+  const stationarySinceRef = useRef(0);
   const navigationRef = useRef({ poseAt: 0, costmapAt: 0, costmap: null, healthAt: 0, health: null });
   const [hardwareInfo, setHardwareInfo] = useState({
     model: 'RPLiDAR A1M8',
@@ -403,7 +415,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [robotMoving, setRobotMoving] = useState(false);
 
   // Tia quet LiDAR thoi gian thuc
-  const [scanPoints, setScanPoints] = useState([]);
+  const [displayScan, setDisplayScan] = useState(null);
   const endpointScanRef = useRef(null);
   const [showLaserScan, setShowLaserScan] = useState(true);
   const [showLaserRays, setShowLaserRays] = useState(false);
@@ -478,6 +490,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Giu nguyen thu tu DOM trong openSections, quan ly thu tu noi bat qua popupZOrder de khong lam dong <select>.
   const [openSections, setOpenSections] = useState([]);
   const [popupZOrder, setPopupZOrder] = useState([]);
+  const workflowOpen = openSections.includes('ROUTES');
+  const workflowDockRef = useRef(null);
+  useEffect(() => {
+    if (workflowOpen) workflowDockRef.current?.focus({ preventScroll: true });
+  }, [workflowOpen]);
   const [mapItemsTab, setMapItemsTab] = useState('WAYPOINTS');
   const lastSectionRef = useRef(loadPanelState().section || 'SYSTEM');
   const closePopup = useCallback((section = null) => {
@@ -497,7 +514,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     ));
   };
   const handlePanelRail = (key) => {
+    if (isPickingRoute) setNavStatus('');
     setIsPickingRoute(false);
+    setRouteInsertBefore(null);
     if (key == null) {
       const next = openSections.length ? [] : [lastSectionRef.current];
       setOpenSections(next);
@@ -712,10 +731,24 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   }, [showSchematic, displayPixels, showOriginalMap, mapImage, mapConfig, filterNoise, smoothWalls, hideRasterUnknown]);
   const navigationMapReady = isRosConnected && nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId;
   const managerLoc = localizationFromManager(locManager.msg, locManager.at);
-  const isLocalized = managerLoc.fresh ? managerLoc.localized : localizationReady;
+  const isLocalized = managerLoc.fresh
+    ? managerLoc.localized && locManager.at >= localizationRef.current.requestedAt
+    : localizationReady;
   const showInitialPoseAction = navigationMapReady && connectionMode === 'pi5'
     && (isPoseSetMode || (!isLocalized && managerLoc.tone !== 'busy'));
-  const speedStatus = speedZoneStatus(robotPose, zones, healthState);
+  const poseStatus = robotMapStatus({
+    connected: isRosConnected, runtime: nav2Runtime, mapId: mapConfig.mapId,
+    poseAt: navigationRef.current.poseAt, localized: isLocalized,
+  });
+  const hasRobotPose = poseStatus === 'located' || poseStatus === 'estimate';
+  const escortPosition = !hasRobotPose && escortOnMap?.position;
+  const hasEscortPose = Array.isArray(escortPosition) && [escortPosition[0], escortPosition[1]].every(Number.isFinite);
+  const speedStatus = speedZoneStatus(robotPose, poseStatus === 'located' ? zones : [],
+    isRosConnected && Date.now() - navigationRef.current.healthAt <= 3000 ? healthState : null);
+  const focusRobot = () => {
+    const pose = hasRobotPose ? robotPose : { x: escortPosition[0], y: escortPosition[1] };
+    setMapView((v) => focusRobotView(pose, canvasSize.width, canvasSize.height, viewGeometry, v.zoom, transformWorldToCanvas));
+  };
   const dockEndpoint = endpoints.find((ep) => ep.id === 'dock' || ['CHARGER', 'dock'].includes(ep.type));
 
   useEffect(() => {
@@ -766,6 +799,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setLocalizationReady(false);
     setMapConfig(config);
     setRouteDraft(null);
+    setRouteBinding(null);
+    setSelectedRoutePointId(null);
+    setRouteInsertBefore(null);
     setIsPickingRoute(false);
     setSelectedEndpoint(null);
     setSelectedZone(null);
@@ -1008,13 +1044,24 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const clearScan = () => {
       clearTimeout(scanTimer);
       endpointScanRef.current = null;
-      setScanPoints([]);
+      setDisplayScan(null);
     };
+    const resetTelemetry = () => {
+      locManagerRef.current = { msg: null, at: 0 };
+      setLocManager(locManagerRef.current);
+      setHealthState(null);
+      speedEmaRef.current = 0;
+      speedAtRef.current = 0;
+      stationarySinceRef.current = 0;
+      setDriveBlock(null);
+      costmapRef.current = null;
+      setCostmapVersion(0);
+    };
+    resetTelemetry();
     const client = new RosbridgeClient(ROSBRIDGE_DEFAULT_URL, {
       onOpen: () => {
         if (!active) return;
         setIsRosConnected(true);
-        setNavStatus('Đã kết nối robot. Bấm “Bật định vị bản đồ” cho khu vực này rồi đặt vị trí ban đầu của robot.');
       },
       onClose: () => {
         if (!active) return;
@@ -1024,6 +1071,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         setNavPath([]);
         setIsNavigating(false);
         setIsRosConnected(false);
+        resetTelemetry();
         localizationRef.current.confirmed = false;
         setLocalizationReady(false);
         navigationRef.current.poseAt = 0;
@@ -1051,7 +1099,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       const now = Date.now();
       if (!mapToOdom || !odom || now - mapToOdom.receivedAt > 2000 || now - odom.receivedAt > 1000) return;
       const pose = composeMapPose(mapToOdom, odom);
-      if (!pose) return;
+      if (!pose || ![pose.x, pose.y, pose.yaw].every(Number.isFinite)) return;
       navigationRef.current.poseAt = now;
       setRobotPose(pose);
     };
@@ -1082,9 +1130,15 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         const ori = msg?.pose?.pose?.orientation;
         if (!pos || stripSlash(msg?.header?.frame_id) !== 'odom') return;
         // Toc do do bang encoder, lam muot (EMA) cho dong ho toc do khoi nhay so
-        const rawSpeed = msg?.twist?.twist?.linear?.x || 0;
-        const angularVelocity = msg?.twist?.twist?.angular?.z || 0;
-        setRobotMoving(Math.abs(rawSpeed) > 0.015 || Math.abs(angularVelocity) > 0.05);
+        const measuredSpeed = msg?.twist?.twist?.linear?.x;
+        const rawSpeed = Number.isFinite(measuredSpeed) ? measuredSpeed : 0;
+        const angularVelocity = msg?.twist?.twist?.angular?.z ?? 0;
+        const moving = Math.abs(rawSpeed) > 0.015 || Math.abs(angularVelocity) > 0.05;
+        setRobotMoving(moving);
+        const at = Number.isFinite(measuredSpeed) && Number.isFinite(angularVelocity) ? Date.now() : 0;
+        if (moving || !at) stationarySinceRef.current = 0;
+        else if (!stationarySinceRef.current || at - speedAtRef.current > 2000) stationarySinceRef.current = at;
+        speedAtRef.current = at;
         speedEmaRef.current = 0.7 * speedEmaRef.current + 0.3 * rawSpeed;
         odom = {
           x: pos.x, y: pos.y, yaw: quaternionToYaw(ori?.z ?? 0, ori?.w ?? 1),
@@ -1142,13 +1196,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         } : navigationRef.current.health.drive_block;
         const now = Date.now();
         setDriveBlock((prev) => {
-          if (block) {
-            if (!prev || prev.code !== block.code || prev.message !== block.message) {
-              const friendly = friendlyDriveBlock(block);
-              setNavStatus(`Robot đang dừng. ${friendly.title}. ${friendly.hint}`);
-            }
-            return { ...block, at: now };
-          }
+          if (block) return { ...block, at: now };
           return prev && now - prev.at > 15000 ? null : prev;
         });
         if (!navigationRef.current.health.pi_ws_connected || !navigationRef.current.health.lidar_live || navigationRef.current.health.encoder_valid === false) {
@@ -1184,15 +1232,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           : request.confirmed && request.mapId === mapConfig.mapId;
         const frame = stripSlash(msg?.header?.frame_id);
         const scanPose = runtime?.mode === 'NAVIGATION' && runtime.activeMap === mapConfig.mapId
-          && (connectionMode !== 'pi5' || localized) && (frame === 'laser_frame' || frame === 'laser')
+          && (frame === 'laser_frame' || frame === 'laser')
           && mapToOdom && now - mapToOdom.receivedAt <= 2000 && mapToOdom.receivedAt >= request.requestedAt
           && odom && now - odom.receivedAt <= 1000
           ? endpointScanPose(mapToOdom, odomSamples, stampMs(msg.header?.stamp)) : null;
         // Freeze the returns in map coordinates so later odometry cannot move an old obstacle.
-        endpointScanRef.current = scanPose && pts.length ? {
+        const projected = scanPose && pts.length ? {
           receivedAt: now, pose: scanPose, hits: pts.map((point) => laserPointToMap(point, scanPose)).filter(Boolean),
         } : null;
-        setScanPoints(pts);
+        // Estimates can help align the map visually. Only confirmed scans may validate a physical goal.
+        endpointScanRef.current = connectionMode !== 'pi5' || localized ? projected : null;
+        setDisplayScan(projected);
         clearTimeout(scanTimer);
         scanTimer = setTimeout(clearScan, ENDPOINT_SCAN_MAX_AGE_MS);
       },
@@ -1276,7 +1326,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       rosClientRef.current = null;
       costmapRef.current = null;
     };
-  }, [connectionMode, mapConfig.mapId]);
+  }, [connectionMode, mapConfig.mapId, selectedRobotId]);
 
   // Trang thai stack ROS 2 tren laptop (OFFLINE / MAPPING / EXPLORING / NAVIGATION + map dang nap)
   useEffect(() => {
@@ -1309,6 +1359,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setIsStartingNav2(true);
     localizationRef.current = { mapId: null, requestedAt: 0, confirmed: false };
     endpointScanRef.current = null;
+    setDisplayScan(null);
     setLocalizationReady(false);
     navigationRef.current.poseAt = 0;
     navigationRef.current.costmapAt = 0;
@@ -1883,7 +1934,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
     // 3b. Lop costmap Nav2 (che do ROS 2): do = vat can/vung cam, cam = vung noi an toan
     const costmap = costmapRef.current;
-    if (showCostmap && costmap) {
+    if (showCostmap && costmap && navigationMapReady) {
       const tl = worldToCanvas(costmap.originX, costmap.originY + costmap.heightM, width, height);
       const br = worldToCanvas(costmap.originX + costmap.widthM, costmap.originY, width, height);
       ctx.save();
@@ -1911,7 +1962,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               edgeIndex: zoneEdgeHover.edgeIndex,
               point: worldToCanvas(zoneEdgeHover.point.x, zoneEdgeHover.point.y, width, height),
             } : null,
-            active: zone.type === 'SPEED_ZONE' && isPointInZone(robotPose.x, robotPose.y, zone),
+            active: poseStatus === 'located' && zone.type === 'SPEED_ZONE' && isPointInZone(robotPose.x, robotPose.y, zone),
           });
           if (isRoom || annotation) {
             const anchor = isPointInZone(zone.x, zone.y, zone)
@@ -1940,7 +1991,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         const isSpeed = zone.type === 'SPEED_ZONE';
 
         // Nen vung. Xe dang trong vung giam toc => sang len + vien phat sang (de khan gia thay)
-        const robotInsideSpeedZone = isSpeed && isPointInZone(robotPose.x, robotPose.y, zone);
+        const robotInsideSpeedZone = poseStatus === 'located' && isSpeed && isPointInZone(robotPose.x, robotPose.y, zone);
         ctx.fillStyle = robotInsideSpeedZone ? 'rgba(245, 158, 11, 0.42)' : fill;
         ctx.fillRect(tl.x, tl.y, zw, zh);
         if (robotInsideSpeedZone) {
@@ -2063,7 +2114,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
 
     // 5. Ve tia Laser RPLiDAR thoi gian thuc
-    const [robotX, robotY] = (!navigationMapReady && escortOnMap?.position) || [robotPose.x, robotPose.y];
+    const [robotX, robotY] = hasEscortPose ? escortPosition : [robotPose.x, robotPose.y];
     const { x: rpx, y: rpy } = worldToCanvas(robotX, robotY, width, height);
     const goalOnMap = !isNavigating && escortOnMap
       ? { x: escortOnMap.target[0], y: escortOnMap.target[1] }
@@ -2073,16 +2124,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const liveEndpointScan = navigationMapReady && (connectionMode !== 'pi5' || isLocalized) ? endpointScanRef.current : null;
     const now = Date.now();
     const mappedScan = liveEndpointScan && now - liveEndpointScan.receivedAt < ENDPOINT_SCAN_MAX_AGE_MS ? liveEndpointScan : null;
-    if (showLaserScan && navigationRef.current.poseAt && scanPoints.length > 0) {
+    if (showLaserScan && hasRobotPose && displayScan && now - displayScan.receivedAt < ENDPOINT_SCAN_MAX_AGE_MS) {
       const rayStroke = 'rgba(34, 211, 238, 0.12)';
-      const dotFill = 'rgba(34, 211, 238, 0.72)';
+      const dotFill = mapSchematic ? 'rgba(8, 141, 189, 0.78)' : 'rgba(34, 211, 238, 0.8)';
       const dotRadius = mapSchematic ? 1.4 : 1.6;
       ctx.save();
       ctx.lineWidth = 1;
-      const alignedScan = invertHeading ? null : mappedScan;
-      const rayOrigin = alignedScan ? worldToCanvas(alignedScan.pose.x, alignedScan.pose.y, width, height) : { x: rpx, y: rpy };
-      const hits = alignedScan?.hits ?? scanPoints.map((pt) => laserPointToMap(pt, { ...robotPose, yaw: effectiveYaw }));
-      for (const hit of hits) {
+      const rayOrigin = worldToCanvas(displayScan.pose.x, displayScan.pose.y, width, height);
+      for (const hit of displayScan.hits) {
         if (!hit) continue;
         const { x: lpx, y: lpy } = worldToCanvas(hit.x, hit.y, width, height);
 
@@ -2215,14 +2264,32 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         points.slice(1).forEach((point) => ctx.lineTo(point.x, point.y));
         ctx.stroke();
       }
-      if (target) {
+      const routeColor = mapSchematic ? SCHEMATIC_ANNOTATIONS.ROUTE.color : '#098453';
+      for (const point of points) {
+        if (point === target) continue;
         ctx.beginPath();
-        ctx.arc(target.x, target.y, 7, 0, Math.PI * 2);
-        ctx.fillStyle = mapSchematic ? SCHEMATIC_ANNOTATIONS.ROUTE.color : '#16A34A';
+        ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
         ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
+        ctx.strokeStyle = routeColor;
         ctx.lineWidth = 2;
         ctx.stroke();
+      }
+      if (target) {
+        ctx.translate(target.x, target.y);
+        ctx.rotate(-rotationRadians);
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fillStyle = routeColor;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(String(activeRouteOnMap.point_index + 1), 0, 0, 21);
       }
       ctx.restore();
     }
@@ -2234,7 +2301,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       ctx.strokeStyle = '#22D3EE';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(rpx, rpy);
+      if (hasRobotPose || hasEscortPose) ctx.moveTo(rpx, rpy);
       for (const [x, y] of plannedPath) {
         const point = worldToCanvas(x, y, width, height);
         ctx.lineTo(point.x, point.y);
@@ -2268,7 +2335,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       ctx.stroke();
       ctx.restore();
     }
-    if (!routePreview && invalidRouteLegs.length) {
+    if (routeOnMap && !routePreview && invalidRouteLegs.length) {
       ctx.save();
       ctx.strokeStyle = '#E11D48';
       ctx.lineWidth = 4;
@@ -2302,57 +2369,15 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       ctx.fillText(`Mục tiêu (${goalOnMap.x.toFixed(2)}, ${goalOnMap.y.toFixed(2)})`, gpx, gpy - 16);
     }
 
-    // 9. Ve Robot HC-Robot
-    ctx.save();
-    ctx.translate(rpx, rpy);
-    ctx.rotate(-effectiveYaw);
-
-    // Dung kich thuoc vat ly that (0.33m x 0.17m ke ca banh) theo scale cua ban do.
-    const robW = Math.max(8, 0.33 * scale);
-    const robH = Math.max(4, 0.17 * scale);
-    const wheelH = Math.max(1.5, robH * 0.14);
-    const bodyH = Math.max(2, robH - wheelH * 2);
-    const wheelW = robW * 0.62;
-    ctx.fillStyle = '#252823';
-    ctx.beginPath();
-    ctx.roundRect(-wheelW / 2, -robH / 2, wheelW, wheelH, 1);
-    ctx.roundRect(-wheelW / 2, robH / 2 - wheelH, wheelW, wheelH, 1);
-    ctx.fill();
-
-    ctx.fillStyle = navigationRef.current.poseAt ? '#64748b' : '#94a3b8';
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(-robW / 2, -bodyH / 2, robW, bodyH, Math.min(3, bodyH * 0.25));
-    ctx.fill();
-    ctx.stroke();
-
-    // Tam RPLiDAR
-    const lidarR = Math.max(2, Math.min(4, bodyH * 0.24));
-    ctx.beginPath();
-    ctx.arc(0, 0, lidarR, 0, Math.PI * 2);
-    ctx.fillStyle = '#334155';
-    ctx.fill();
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(1.2, lidarR * 0.36), 0, Math.PI * 2);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fill();
-
-    // Mui xe phia truoc (+X) mau trang dong bo Simulation
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(robW / 2 - 2, 0);
-    ctx.lineTo(robW / 2 - Math.min(8, robW * 0.24), -Math.min(4, robH * 0.25));
-    ctx.lineTo(robW / 2 - Math.min(8, robW * 0.24), Math.min(4, robH * 0.25));
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-    if (mapSchematic && navigationRef.current.poseAt) {
-      drawSchematicLabel(ctx, { x: rpx, y: rpy }, 'Robot', 'ROBOT', rotationRadians, schematicLabels, 26);
+    if (hasRobotPose || hasEscortPose) {
+      const estimated = poseStatus !== 'located';
+      const offset = drawMapRobot(ctx, {
+        x: rpx, y: rpy, scale, yaw: hasRobotPose ? effectiveYaw : null, estimated,
+      });
+      if (mapSchematic) {
+        drawSchematicLabel(ctx, { x: rpx, y: rpy }, selectedRobotId, estimated ? 'ESTIMATE' : 'ROBOT',
+          rotationRadians, schematicLabels, offset);
+      }
     }
 
     // 9b. Vi tri ban dau dang chon (2D Pose Estimate): vong tron + mui ten huong dau xe
@@ -2422,6 +2447,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           ctx.moveTo(x, y); ctx.lineTo(x - 10 * Math.cos(angle + 0.5), y - 10 * Math.sin(angle + 0.5)); ctx.stroke();
         }
         if (closed && index === routeCanvasPoints.length - 1) return;
+        // Keep the text upright even on automatically straightened maps.
+        ctx.save();
+        ctx.translate(point.x, point.y);
+        ctx.rotate(-rotationRadians);
+        ctx.translate(-point.x, -point.y);
         if (!routePreview && invalidPoints.has(index)) {
           ctx.beginPath(); ctx.arc(point.x, point.y, 16, 0, Math.PI * 2);
           ctx.strokeStyle = '#E11D48'; ctx.stroke();
@@ -2437,18 +2467,24 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(String(index + 1), point.x, point.y);
         if (isStart || isEnd) {
-          const label = routePointRole(routePoints, index);
+          const label = routePointRole(routePoints, index, language);
           ctx.font = 'bold 12px sans-serif';
           const labelWidth = ctx.measureText(label).width + 12;
           ctx.fillStyle = color;
           ctx.fillRect(point.x - labelWidth / 2, point.y - 35, labelWidth, 18);
           ctx.fillStyle = '#FFFFFF'; ctx.fillText(label, point.x, point.y - 26);
         }
+        ctx.restore();
       });
       ctx.restore();
     }
     ctx.restore();
   }, [
+    language,
+    hasRobotPose,
+    hasEscortPose,
+    poseStatus,
+    selectedRobotId,
     displayMapImage,
     mapSchematic,
     hideUnknown,
@@ -2461,7 +2497,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     costmapVersion,
     connectionMode,
     robotPose,
-    scanPoints,
+    displayScan,
     navigationMapReady,
     isLocalized,
     showLaserScan,
@@ -3139,6 +3175,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       rosClientRef.current.publish('/robot/nav_cancel', 'std_msgs/Empty', {});
       localizationRef.current = { mapId: mapConfig.mapId, requestedAt: Date.now(), confirmed: false };
       endpointScanRef.current = null;
+      setDisplayScan(null);
       setLocalizationReady(false);
       const sent = rosClientRef.current.publish(
         ROS_TOPICS.INITIAL_POSE,
@@ -3182,18 +3219,19 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       if (nav2Runtime.mode !== 'NAVIGATION' || nav2Runtime.activeMap !== mapConfig.mapId) {
         throw new Error('Bấm "Bật định vị bản đồ" cho đúng khu vực đang chọn trước khi tự định vị.');
       }
-      const sent = rosClientRef.current.requestRelocalize({ allowMotion: true });
+      const sent = rosClientRef.current.requestRelocalize({ allowMotion: false });
       if (!sent) {
         throw new Error('Không gửi được lệnh tự định vị tới robot. Kiểm tra kết nối rồi thử lại.');
       }
       localizationRef.current = { mapId: mapConfig.mapId, requestedAt: Date.now(), confirmed: false };
       endpointScanRef.current = null;
+      setDisplayScan(null);
       setLocalizationReady(false);
       setIsNavigating(false);
       setNavPath([]);
       setSelectedGoal(null);
       setNavigatingEndpointId(null);
-      setNavStatus('Đã gửi lệnh tự định vị toàn bản đồ (robot sẽ quét LiDAR và tự xoay/nhích an toàn nếu cần)...');
+      setNavStatus('Robot đứng yên để đối chiếu LiDAR với bản đồ. Nếu chưa khớp, hãy chọn vị trí và hướng xe.');
     } catch (err) {
       setNavStatus(`Lỗi tự định vị: ${err.message}`);
     } finally {
@@ -3361,6 +3399,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       if (key === 'escape') {
+        if (isPickingRoute) {
+          openPanelSection('ROUTES');
+          setNavStatus('');
+        }
         setIsPickingRoute(false);
         setRouteInsertBefore(null);
         setSelectedZoneVertex(null);
@@ -3382,7 +3424,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         return;
       }
       // Space activates focused popup buttons; it must not also send a motor command.
+      if (e.target.closest?.('.pm-dock, .pm-toolbar') || e.target.isContentEditable) return;
       if (e.target.closest?.('[role="dialog"]') && [' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) return;
+      if (key === ' ' && e.target.closest?.('button, summary')) return;
       if (key === 'w' || key === 'arrowup') {
         e.preventDefault();
         sendTeleopCommand('forward', maxLinearSpeed, 0.0);
@@ -3415,10 +3459,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [maxLinearSpeed]);
+  }, [maxLinearSpeed, isPickingRoute]);
 
   const mapActions = [
-    { key: 'laser', label: `Laser LiDAR (${scanPoints.length})`, active: showLaserScan, onClick: () => setShowLaserScan((value) => !value) },
+    { key: 'laser', label: `Laser LiDAR (${displayScan?.hits.length || 0})`, active: showLaserScan, onClick: () => setShowLaserScan((value) => !value) },
     { key: 'rays', label: 'Tia quét LiDAR', active: showLaserRays, onClick: () => setShowLaserRays((value) => !value) },
     { key: 'zones', label: `Hiển thị vùng (${zones.length})`, active: showZones, onClick: () => setShowZones((value) => !value) },
     { key: 'endpoints', label: `Hiển thị điểm mốc (${endpoints.length})`, active: showEndpoints, onClick: () => setShowEndpoints((value) => !value) },
@@ -3447,29 +3491,135 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const getPopupTitle = (sectionKey) => (
     panelSectionLabel(PANEL_SECTIONS.find((section) => section.key === sectionKey), language)
   );
-  const displayNavStatus = navStatus || (vi ? 'Sẵn sàng' : 'Ready');
+  const poseHint = {
+    offline: vi ? 'Đang chờ kết nối ROS 2.' : 'Waiting for ROS 2.',
+    inactive: vi ? 'Mở Hệ thống & Định vị để bật định vị cho bản đồ này.' : 'Open System & Localization to start localization.',
+    otherMap: vi ? `Robot đang dùng bản đồ ${nav2Runtime.activeMap}.` : `Robot is using ${nav2Runtime.activeMap}.`,
+    waiting: vi ? 'Đang chờ dữ liệu vị trí mới từ robot.' : 'Waiting for a fresh robot pose.',
+    estimate: vi ? 'Vị trí ước tính. Đối chiếu các điểm LiDAR với tường trên bản đồ.' : 'Estimated pose. Check LiDAR alignment against the walls.',
+    located: vi ? 'Đã định vị. Chọn một điểm mốc hoặc mở thư viện workflow.' : 'Localized. Choose a waypoint or open the workflow library.',
+  };
+  const displayNavStatus = navStatus || (runningRobot && poseStatus === 'located'
+    ? (vi ? 'Chọn tên workflow để xem chi tiết lượt chạy.' : 'Select the workflow name to see run details.')
+    : poseHint[poseStatus]) || (vi ? 'Đang khởi động…' : 'Starting…');
+  const finishPicking = () => {
+    setIsPickingRoute(false);
+    setRouteInsertBefore(null);
+    setNavStatus('');
+    openPanelSection('ROUTES');
+  };
 
   return (
-    <div className="flex flex-col h-full bg-slate-900 text-slate-100 overflow-hidden font-sans">
+    <div className="pm-workspace flex flex-col h-full overflow-hidden font-sans">
       {/* Main Workspace: Canvas Map Area + Right Control Panel */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
+        {(workflowOpen || routeDraft || routeBinding?.workflowId) && (
+          <aside ref={workflowDockRef} role="dialog" aria-modal="false" tabIndex={-1}
+            aria-label={getPopupTitle('ROUTES')} hidden={!workflowOpen} className="pm-dock"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !event.defaultPrevented) {
+                event.preventDefault();
+                closePopup('ROUTES');
+              }
+            }}>
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e5ddce] px-4 py-3">
+              <h2 className="flex items-center gap-2 text-sm font-bold">
+                <Navigation className="h-4 w-4 text-[#155f55]" />{getPopupTitle('ROUTES')}
+              </h2>
+              <button type="button" aria-label={vi ? 'Đóng thư viện workflow' : 'Close workflow library'}
+                className="rounded-lg p-2 hover:bg-[#f2ece1]" onClick={() => closePopup('ROUTES')}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="pm-dock-content">
+              <PhysicalMapRoutePlanner active={workflowOpen}
+                robotId={selectedRobotId}
+                unsavedEndpoints={hasUnsavedEndpoints}
+                editingLocked={routeEditingLocked}
+                lockMessage={routeLockMessage}
+                onRunStarted={refreshCurrentWorkflows}
+                currentRunStatus={runDetailStatus}
+                key={mapConfig.mapId}
+                mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
+                onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
+                routeIssue={routeIssue}
+                selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
+                onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
+                binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
+                onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
+                onPickPoints={(insertBefore = null) => {
+                  if (routeEditingLocked) return;
+                  setRouteInsertBefore(insertBefore);
+                  setSelectedRoutePointId(null);
+                  setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);
+                  setIsPoseSetMode(false); setPoseDraft(null); setZoneDrawType(null); setZoneDraft(null);
+                  setSelectedEndpoint(null); setSelectedZone(null); closePopup();
+                  setNavStatus(insertBefore === null
+                    ? 'Bấm để thêm điểm, bấm cạnh để chèn, kéo để dời điểm hoặc nhấn Delete để xóa điểm đã chọn.'
+                    : `Bấm vị trí muốn chèn trên chặng ${insertBefore}–${routeIsClosed(draftRoute.points) && insertBefore === draftRoute.points.length - 1 ? 1 : insertBefore + 1}.`);
+                }}
+              />
+            </div>
+          </aside>
+        )}
         {/* Map canvas */}
-        <div className={`flex-1 min-w-0 relative flex flex-col items-center justify-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-[#FAF6EB]' : 'bg-slate-950'}`}>
+        <div className={`pm-stage flex-1 min-w-0 relative flex flex-col items-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-[#FAF6EB]' : 'bg-slate-950 text-slate-100'}`}>
+          <PhysicalMapToolbar
+            vi={vi} name={mapConfig.name || mapConfig.mapId} robotId={selectedRobotId}
+            status={poseStatus}
+            speed={isRosConnected && Date.now() - speedAtRef.current <= 1500 ? speedEmaRef.current : null}
+            heading={hasRobotPose ? robotPose.yaw : null} showLegend={Boolean(mapSchematic)}
+            workflowOpen={workflowOpen} onWorkflow={() => isPickingRoute ? finishPicking() : handlePanelRail('ROUTES')}
+            onSystem={() => openPanelSection('SYSTEM')} onFocusRobot={hasRobotPose || hasEscortPose ? focusRobot : null}
+            navigating={isNavigating} onStop={handleStop}
+          />
+          {runningRobot && (
+            <PhysicalWorkflowActivity
+              key={runId} run={runningRobot} vi={vi} mapId={mapConfig.mapId}
+              stopping={stoppingRunId === runId} onStop={handleStopWorkflowRun}
+              onOpen={() => openPanelSection('ROUTES')}
+              speedAt={speedAtRef.current} stillSince={stationarySinceRef.current}
+              block={healthState?.drive_block || healthState?.encoder_fault ? driveBlock : null}
+            >
+              {activeEscort && (
+                <p className="mt-0.5 font-semibold text-blue-800">
+                  {activeEscort.status === 'RETURNING'
+                    ? (vi ? 'Đang quay lại tuyến' : 'Returning to patrol')
+                    : activeEscort.status === 'CANCELLING'
+                      ? (vi ? 'Đang dừng dẫn khách' : 'Stopping guest guidance')
+                      : (vi ? 'Đang dẫn khách' : 'Guiding a guest')}
+                  {activeEscort.map_id !== mapConfig.mapId && ` · ${activeEscort.map_id}`}
+                  {activeEscort.map_id === mapConfig.mapId && activeEscort.status !== 'CANCELLING'
+                    && !escortOnMap?.path?.length && (vi ? ' · Đang tìm đường đi' : ' · Waiting for the Nav2 path')}
+                </p>
+              )}
+            </PhysicalWorkflowActivity>
+          )}
+
+          {(speedStatus.active || speedStatus.zone || speedStatus.warning) && (
+            <div role="status" className="mb-2 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              <strong>{speedStatus.label || (vi ? 'Xe chưa nhận mức giới hạn tốc độ' : 'Speed limit not received')}</strong>
+              {speedStatus.warning && <span className="ml-2 text-rose-800">{speedStatus.warning}</span>}
+            </div>
+          )}
+          {isPickingRoute && draftRoute && (
+            <div className="mb-2 flex w-full flex-wrap items-center gap-2 rounded-lg border border-[#a2cec6] bg-[#eaf7f3] px-3 py-2 text-xs text-[#155f55]">
+              <strong className="min-w-0 max-w-[46%] truncate">{routeDraft.name}</strong>
+              <span>{draftRoute.points.length - Number(routeIsClosed(draftRoute.points))} {vi ? 'điểm' : 'points'}</span>
+              {selectedRoutePointIndex >= 0 && <button type="button" onClick={() => handleDeleteRoutePoint(selectedRoutePointId)}
+                className="flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-100">
+                <Trash2 size={14} />{vi ? `Xóa điểm ${selectedRoutePointIndex + 1}` : `Delete point ${selectedRoutePointIndex + 1}`}
+              </button>}
+              <button type="button" onClick={finishPicking} className="ml-auto flex items-center gap-1 rounded-md bg-[#155f55] px-3 py-1.5 font-bold text-white">
+                <Check size={14} />{vi ? 'Xong' : 'Done'}
+              </button>
+              {routeIssue && <p role="alert" className="w-full font-medium text-rose-800">{routeIssue}</p>}
+            </div>
+          )}
           {/* Canvas Render Element */}
           {/* Khung chua canvas: kich thuoc do bang ResizeObserver -> canvas dung bang khung (map to ra
               khi thu gon panel ben phai). Canvas absolute de kich thuoc canvas khong day khung ra. */}
           <div ref={canvasHostRef} className="relative w-full flex-1 min-h-0">
-            <div className="absolute top-3 left-3 z-30 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center gap-2 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB]/95 p-2 text-[#252823] shadow-lg backdrop-blur-md text-xs">
-              <button type="button" onClick={() => { setIsPickingRoute(false); openPanelSection('ROUTES'); }} className="flex items-center gap-2 font-bold text-[#252823] hover:text-black cursor-pointer"><Navigation className="w-4 h-4 text-[#252823]" />{vi ? 'Thư viện workflow' : 'Workflow Library'}</button>
-              {isPickingRoute && <>
-                <span className="text-[#4E4A42]">{draftRoute ? draftRoute.points.length - Number(routeIsClosed(draftRoute.points)) : 0} {vi ? 'điểm' : 'points'}</span>
-                {selectedRoutePointIndex >= 0 && <button type="button" onClick={() => handleDeleteRoutePoint(selectedRoutePointId)}
-                  className="flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-100" title="Delete">
-                  <Trash2 className="h-3.5 w-3.5" /> {vi ? `Xóa điểm ${selectedRoutePointIndex + 1}` : `Delete point ${selectedRoutePointIndex + 1}`}
-                </button>}
-                <button type="button" onClick={() => { setIsPickingRoute(false); setRouteInsertBefore(null); openPanelSection('ROUTES'); }} className="px-3 py-1 rounded bg-[#9E8055] text-[#FAF6EB] font-bold hover:bg-[#86693F]">{vi ? 'Xong' : 'Done'}</button>
-              </>}
-            </div>
             <canvas
               tabIndex={0}
               aria-label={isPickingRoute
@@ -3491,7 +3641,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               }}
               style={{ touchAction: 'none', cursor: !zoneDrawType && !isPoseSetMode && !isAddEndpointMode ? (dragState ? 'grabbing' : zoneCursor || undefined) : undefined }}
               onContextMenu={(e) => e.preventDefault()}
-              className={`absolute inset-0 w-full h-full rounded-xl border shadow-2xl ${mapSchematic ? 'border-[#D3BF9C] bg-[#FAF6EB]' : 'border-slate-800 bg-slate-900'} ${dragState?.type === 'PAN'
+              className={`pm-canvas absolute inset-0 w-full h-full rounded-xl border ${mapSchematic ? 'border-[#D3BF9C] bg-[#FAF6EB]' : 'border-slate-800 bg-slate-900'} ${dragState?.type === 'PAN'
                 ? 'cursor-grabbing'
                 : isPickingRoute || zoneDrawType
                   ? 'cursor-crosshair'
@@ -3513,30 +3663,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       : ''
                 }`}
             />
-            {mapSchematic && (
-              <details className="absolute left-3 top-14 z-10 max-w-[calc(100%_-_1.5rem)] rounded-xl border border-[#D3BF9C] bg-[#FAF6EB]/95 text-xs text-[#252823] shadow-md backdrop-blur-sm">
-                <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 font-semibold text-[#252823] [&::-webkit-details-marker]:hidden">
-                  <Layers aria-hidden="true" className="h-4 w-4 text-[#252823]" />
-                  {vi ? 'Chú thích bản đồ' : 'Map legend'}
-                </summary>
-                <ul className="grid grid-cols-2 gap-1.5 border-t border-[#D3BF9C]/80 p-2 min-[520px]:grid-cols-3">
-                  {Object.values(SCHEMATIC_ANNOTATIONS).map(({ label, labelEn, color, tint }) => {
-                    const text = vi ? label : (labelEn || label);
-                    return (
-                      <li key={label} className="flex items-center gap-1.5 rounded-md px-2 py-1 font-medium" style={{ color, backgroundColor: tint }}>
-                        <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
-                        {text}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </details>
-            )}
             {/* Zoom map: lan chuot = zoom quanh con tro; keo vung trong / chuot phai = di chuyen map */}
             <div
               role="group"
               aria-label="Thu phóng bản đồ"
-              className="absolute bottom-3 right-3 z-20 flex flex-col items-stretch gap-1 p-1 rounded-lg bg-[#FAF6EB]/95 border border-[#D3BF9C] shadow-lg text-[#252823] backdrop-blur-md"
+              className="absolute bottom-3 left-3 z-20 flex items-center gap-1 p-1 rounded-lg bg-white/95 border border-[#D3BF9C] shadow-sm text-[#252823] backdrop-blur-md"
             >
               <button
                 type="button"
@@ -3561,7 +3692,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
-              <div className="h-px bg-[#E2D8C8] my-0.5" />
+              <div className="h-5 w-px bg-[#E2D8C8] mx-0.5" />
               <button
                 type="button"
                 onClick={() => setMapView(fitWidthView(canvasSize.width, canvasSize.height, viewGeometry))}
@@ -3584,46 +3715,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </div>
           </div>
 
-          {(isRosConnected || isNavigating) && (
-            <div className="pointer-events-none absolute right-3 top-3 z-30 flex max-w-[calc(100%-4rem)] flex-col items-end gap-2">
-              {isRosConnected && (
-                <div className={`pointer-events-auto min-w-[150px] max-w-full rounded-xl border px-3 py-2 text-right shadow-lg backdrop-blur-md transition-colors duration-300 ${speedStatus.active
-                  ? 'bg-amber-50/95 border-amber-400 text-amber-950'
-                  : 'bg-[#FAF6EB]/95 border-[#D3BF9C] text-[#252823]'
-                  }`}>
-                  <div className="text-[10px] uppercase tracking-wide text-[#4E4A42]">Tốc độ xe</div>
-                  <div className="font-mono font-bold text-2xl leading-tight">
-                    {Math.abs(robotPose.linearVelocity || 0).toFixed(2)}
-                    <span className="text-xs font-semibold ml-1 text-[#4E4A42]">m/s</span>
-                  </div>
-                  {speedStatus.active ? (
-                    <div className="mt-1 text-[11px] font-bold text-amber-700 animate-pulse">{speedStatus.label}</div>
-                  ) : (
-                    <div className="mt-1 text-[10px] text-[#4E4A42]">{speedStatus.zone ? 'Xe chưa nhận mức giới hạn' : 'Ngoài vùng giảm tốc'}</div>
-                  )}
-                  {speedStatus.warning && (
-                    <div className="mt-1 max-w-[260px] text-[10px] leading-snug text-left text-rose-700">{speedStatus.warning}</div>
-                  )}
-                </div>
-              )}
-              {isNavigating && (
-                <button
-                  type="button"
-                  onClick={handleStop}
-                  className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-xl border border-rose-400 bg-rose-600 px-4 py-2 text-sm font-extrabold text-white shadow-2xl hover:bg-rose-500"
-                  title="Dừng robot ngay (Space)"
-                >
-                  <Square className="h-4 w-4 fill-current" />
-                  <span>DỪNG</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {driveBlock && (
+          {driveBlock && (!activeRoute || stoppingRunId === runId || runningRobot?.status === 'CANCELLING') && (
             <div
               role="alert"
-              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-2xl px-3 py-2 rounded-lg bg-red-950/95 border border-red-700 text-[11px] text-red-100 shadow-xl flex items-start gap-2"
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-2xl px-3 py-2 rounded-lg bg-red-950/95 border border-red-700 text-[11px] text-red-100 shadow-xl flex items-start gap-2"
             >
               <AlertTriangle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
               <div className="flex-1 leading-relaxed">
@@ -3944,35 +4039,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </section>
           )}
 
-          {runningRobot && (
-            <section aria-label="Workflow xe thật hiện tại" className="mt-2 flex w-full shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
-              <div className="min-w-0 break-words">
-                <p><strong>{runningRobot.workflow_name || runningRobot.workflow_id}</strong>
-                  {' · '}{runningRobot.status === 'CANCELLING' || stoppingRunId === runningRobot.run_id ? 'Đang dừng' : runningRobot.status === 'PENDING' ? 'Chờ chạy' : 'Đang chạy'}</p>
-                {activeRoute ? <p className="mt-0.5">Tuyến {activeRoute.name || runningRobot.step_title?.split(' · vòng ')[0] || 'đang chạy'}
-                  {activeRoute.map_id !== mapConfig.mapId && ` · Bản đồ ${activeRoute.map_id}`}
-                </p> : runningRobot.step_title && <p className="mt-0.5">{runningRobot.step_title}</p>}
-                {activeEscort && (
-                  <p className="mt-0.5 font-semibold text-blue-800">
-                    {activeEscort.status === 'RETURNING'
-                      ? (vi ? 'Đang quay lại tuyến' : 'Returning to patrol')
-                      : activeEscort.status === 'CANCELLING'
-                        ? (vi ? 'Đang dừng dẫn khách' : 'Stopping guest guidance')
-                        : (vi ? 'Đang dẫn khách' : 'Guiding a guest')}
-                    {activeEscort.map_id !== mapConfig.mapId && ` · ${activeEscort.map_id}`}
-                    {activeEscort.map_id === mapConfig.mapId && activeEscort.status !== 'CANCELLING'
-                      && !escortOnMap?.path?.length && (vi ? ' · Đang tìm đường đi' : ' · Waiting for the Nav2 path')}
-                  </p>
-                )}
-              </div>
-              <button type="button" onClick={handleStopWorkflowRun}
-                disabled={runningRobot.status === 'CANCELLING' || stoppingRunId === runningRobot.run_id}
-                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50">
-                <Square className="h-3 w-3 fill-current" />Dừng workflow
-              </button>
-            </section>
-          )}
-
           <div className="mt-2 flex w-full flex-wrap items-center gap-2">
             <p role="status" aria-live="polite" className={`min-w-[12rem] flex-1 text-[11px] ${mapSchematic ? 'text-[#252823]' : 'text-slate-300'}`}>
               {displayNavStatus}
@@ -4002,7 +4068,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         </div>
 
         {/* Hien thi tat ca cac popup dang duoc bat tren thanh icon ben phai (giu thu tu DOM on dinh). */}
-        {openSections.map((sectionKey, popupIndex) => {
+        {openSections.filter((key) => key !== 'ROUTES').map((sectionKey, popupIndex) => {
           const zIndexOffset = popupZOrder.indexOf(sectionKey);
           return (
             <PhysicalMapPopup
@@ -4078,33 +4144,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                   zoneTemplate={zoneTemplate}
                 />
               )}
-              {sectionKey === 'ROUTES' && <PhysicalMapRoutePlanner
-                robotId={selectedRobotId}
-                unsavedEndpoints={hasUnsavedEndpoints}
-                editingLocked={routeEditingLocked}
-                lockMessage={routeLockMessage}
-                onRunStarted={refreshCurrentWorkflows}
-                currentRunStatus={runDetailStatus}
-                key={mapConfig.mapId}
-                mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
-                onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
-                routeIssue={routeIssue}
-                selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
-                onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
-                binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
-                onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
-                onPickPoints={(insertBefore = null) => {
-                  if (routeEditingLocked) return;
-                  setRouteInsertBefore(insertBefore);
-                  setSelectedRoutePointId(null);
-                  setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);
-                  setIsPoseSetMode(false); setPoseDraft(null); setZoneDrawType(null); setZoneDraft(null);
-                  setSelectedEndpoint(null); setSelectedZone(null); closePopup();
-                  setNavStatus(insertBefore === null
-                    ? 'Bấm để thêm điểm, bấm cạnh để chèn, kéo để dời điểm hoặc nhấn Delete để xóa điểm đã chọn.'
-                    : `Bấm vị trí muốn chèn trên chặng ${insertBefore}–${routeIsClosed(draftRoute.points) && insertBefore === draftRoute.points.length - 1 ? 1 : insertBefore + 1}.`);
-                }}
-              />}
               {sectionKey === 'SYSTEM' && (
                 <div className="space-y-2.5">
                   {/* Telemetry */}
@@ -4113,12 +4152,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       <span
                         className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${isNavigating
                           ? 'bg-[#FDF4DC] text-[#7A5D18] border-[#E7D8AF]'
-                          : navigationMapReady && isLocalized
+                          : poseStatus === 'located'
                             ? 'bg-[#E7F3EC] text-[#286342] border-[#C5DEC9]'
                             : 'bg-white text-[#4E4A42] border-[#D3BF9C]'
                           }`}
                       >
-                        {isNavigating ? 'Đang di chuyển' : navigationMapReady && isLocalized ? 'Đã định vị' : 'Chưa sẵn sàng'}
+                        {isNavigating ? 'Đang di chuyển' : poseStatus === 'located' ? 'Đã định vị' : hasRobotPose ? 'Vị trí ước tính' : 'Chưa sẵn sàng'}
                       </span>
                       <span className="font-mono text-[11px] text-[#286342] bg-[#E7F3EC] border border-[#C5DEC9] px-2 py-0.5 rounded-md">
                         Pin {hardwareInfo.battery}%
@@ -4128,16 +4167,16 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                     <div className="grid grid-cols-3 gap-1.5 text-center">
                       <div className="py-1.5 px-2 rounded-lg bg-white border border-[#D3BF9C]">
                         <span className="text-[10px] text-[#4E4A42] block">X</span>
-                        <span className="text-[#252823] font-bold text-xs font-mono">{robotPose.x.toFixed(2)}m</span>
+                        <span className="text-[#252823] font-bold text-xs font-mono">{hasRobotPose ? `${robotPose.x.toFixed(2)} m` : '—'}</span>
                       </div>
                       <div className="py-1.5 px-2 rounded-lg bg-white border border-[#D3BF9C]">
                         <span className="text-[10px] text-[#4E4A42] block">Y</span>
-                        <span className="text-[#252823] font-bold text-xs font-mono">{robotPose.y.toFixed(2)}m</span>
+                        <span className="text-[#252823] font-bold text-xs font-mono">{hasRobotPose ? `${robotPose.y.toFixed(2)} m` : '—'}</span>
                       </div>
                       <div className="py-1.5 px-2 rounded-lg bg-white border border-[#D3BF9C]">
                         <span className="text-[10px] text-[#4E4A42] block">Yaw</span>
                         <span className="text-[#252823] font-bold text-xs font-mono">
-                          {((robotPose.yaw * 180) / Math.PI).toFixed(0)}°
+                          {hasRobotPose ? `${((robotPose.yaw * 180) / Math.PI).toFixed(0)}°` : '—'}
                         </span>
                       </div>
                     </div>
@@ -4153,7 +4192,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                         onChange={(e) => handleSelectFleetRobot(e.target.value)}
                         className="bg-white text-[11px] font-semibold text-[#252823] outline-none cursor-pointer flex-1 min-w-0"
                       >
-                        {fleetRobots.length === 0 && (
+                        {!selectedRobot && (
                           <option value={selectedRobotId}>{selectedRobotId}</option>
                         )}
                         {fleetRobots.map((r) => (
@@ -4367,7 +4406,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                         onClick={handleRelocalize}
                         disabled={isSettingPose || !navigationMapReady || Boolean(managerLoc.relocalizing)}
                         className="px-2 py-1 rounded-md text-[10px] font-semibold cursor-pointer transition-colors border bg-white text-[#252823] border-[#D3BF9C] hover:bg-[#FAF6EB] disabled:opacity-45 disabled:cursor-not-allowed"
-                        title="Tự động quét LiDAR toàn bản đồ và xoay/nhích an toàn nếu cần để tìm lại vị trí"
+                        title="Giữ xe đứng yên và tìm lại vị trí bằng LiDAR"
                       >
                         {managerLoc.relocalizing ? 'Đang định vị...' : 'Định vị lại'}
                       </button>

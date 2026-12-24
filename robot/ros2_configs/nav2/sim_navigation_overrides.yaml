@@ -7,9 +7,18 @@ amcl:
     set_initial_pose: true
 controller_server:
   ros__parameters:
+    goal_checker:
+      plugin: nav2_controller::SimpleGoalChecker
     FollowPath:
       rotate_to_goal_heading: true
       max_vel_x: 0.15
       max_speed_xy: 0.15
+      rotate_to_heading_angular_vel: 0.8
     FollowDrawnPath:
       desired_linear_vel: 0.15
+      rotate_to_heading_angular_vel: 0.8
+planner_server:
+  ros__parameters:
+    GridBased:
+      use_final_approach_orientation: false
+      tolerance: 0.5

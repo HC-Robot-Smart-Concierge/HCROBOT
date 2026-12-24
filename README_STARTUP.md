@@ -348,7 +348,11 @@ bash robot/ros2_configs/view_map_foxglove.sh explore_room
    - **Foxglove Desktop**: tai tai `https://foxglove.dev/download` (nen dung khi ket noi tu may khac qua IP Tailscale).
 
 ### 7.2 Ket noi
-**Cach nhanh:** Admin Portal -> tab Foxglove -> **"MO FOXGLOVE TAB RIENG"** (tu dien san `ws://127.0.0.1:8765`). Huy hieu `BRIDGE ONLINE (:8765)` mau xanh nghia la bridge dang chay.
+Trong **Điều khiển Robot → Điều khiển & SLAM**, chọn **Foxglove** để xem ngay cạnh bảng lái. Trình xem nhúng dùng `ws://127.0.0.1:8765` theo mặc định và tự nạp bố cục HCROBOT SLAM 2D lần đầu. [Foxglove Embed](https://docs.foxglove.dev/docs/embed) yêu cầu HTTPS hoặc localhost và tài khoản Pro, Academic hoặc Enterprise.
+
+Tab **Bản đồ 2D** hiển thị trực tiếp dữ liệu ROS 2 qua Rosbridge mà không cần tài khoản Foxglove. Biểu tượng mũi tên mở Foxglove Web trong tab riêng. Đèn Foxglove Bridge báo trạng thái cầu nối trên máy chủ ROS 2.
+
+Nếu cần, đặt `VITE_FOXGLOVE_WS_URL` trong `frontend/.env` để đổi địa chỉ WebSocket. Đặt `VITE_FOXGLOVE_ORG_SLUG` để mở sẵn tab Foxglove cho tổ chức của bạn. Khởi động lại Vite sau khi thay đổi.
 
 **Cach thu cong:** trong Foxglove chon **Open connection -> Foxglove WebSocket**, nhap:
 - Tren chinh laptop chay WSL: `ws://localhost:8765`

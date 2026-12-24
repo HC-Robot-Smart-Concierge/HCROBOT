@@ -33,8 +33,11 @@ export function PhysicalMapBatterySimulator({ workflow = null }) {
   const simulated = state?.simulated_percent;
   const active = simulated != null;
   const real = state?.real_percent == null ? (vi ? 'không đọc được' : 'unavailable') : `${Math.round(state.real_percent)}%`;
-  return <section aria-label={vi ? 'Giả lập pin' : 'Battery simulation'} className="space-y-2 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-3">
-    <h4 className="flex items-center gap-1.5 font-bold text-[#252823]"><BatteryLow className="w-4 h-4" />{vi ? 'Giả lập pin' : 'Battery simulation'}</h4>
+  return <details open={active} className="space-y-2 rounded-xl border border-[#ddd4c3] bg-[#faf7ef] p-3">
+    <summary className="cursor-pointer font-semibold text-stone-700">
+      <BatteryLow className="mx-1 inline h-4 w-4" />{vi ? 'Giả lập pin' : 'Battery simulation'}
+      {active && <strong className="ml-2 text-amber-800">{Math.round(simulated)}%</strong>}
+    </summary>
     <p className="text-[11px] text-[#4E4A42]">
       {vi ? 'Pin trên Pi:' : 'Pi battery:'} <b className="text-[#252823]">{state ? real : '…'}</b>. {vi ? 'Workflow đang dùng:' : 'Workflow uses:'}{' '}
       <b className="text-[#252823]">{active ? `${Math.round(simulated)}% (${vi ? 'giả lập' : 'simulated'})` : (vi ? 'pin trên Pi' : 'Pi battery')}</b>
@@ -59,5 +62,5 @@ export function PhysicalMapBatterySimulator({ workflow = null }) {
     </div>
     <p className="text-[11px] text-[#4E4A42]">{vi ? 'Tự tắt sau 15 phút; xe đang chạy sẽ về sạc nếu dưới ngưỡng.' : 'Auto-disables after 15 minutes; a running robot will return to charge if below threshold.'}</p>
     {error && <p role="alert" className="text-[11px] text-rose-600">{error}</p>}
-  </section>;
+  </details>;
 }

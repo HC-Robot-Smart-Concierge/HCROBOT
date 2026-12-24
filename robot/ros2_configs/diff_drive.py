@@ -8,7 +8,8 @@ và trần PWM; vượt trần thì co cả hai bên cùng tỉ lệ để giữ
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import math
 from typing import Tuple
 
 
@@ -77,6 +78,59 @@ class StraightDriveConfig:
     max_side_ratio: float = 1.4     # bên nhanh / bên chậm khi chạy thẳng (hiệu chỉnh hướng nhẹ)
     min_linear_mps: float = 0.02    # |vx| nhỏ hơn coi như 0
     min_angular_rps: float = 0.1    # |wz| nhỏ hơn coi như 0 khi không tiến
+
+    def for_navigation(self, max_linear_mps: float) -> StraightDriveConfig:
+        """Cap both wheels, even when the PWM floor raises a slow curved command."""
+        if not math.isfinite(max_linear_mps) or max_linear_mps <= 0 or self.mps_per_pct <= 0:
+            raise ValueError("Invalid navigation speed or PWM calibration")
+        cap = min(self.max_pwm, round(max_linear_mps / self.mps_per_pct))
+        if cap < self.min_pwm:
+            raise ValueError("Navigation speed is below the motor PWM floor")
+        return replace(self, max_pwm=cap)
+
+
+@dataclass
+class NavigationTurnGuard:
+    """Limit each physical spin and require a post-turn scan before another move.
+
+    The pulse timer still bounds the on-time if odometry lags. This gate can
+    only replace a requested motion with stop, never start motion on its own.
+    """
+    rest_sec: float
+    max_step_deg: float = 8.0
+    max_scan_age_sec: float = 1.5
+    direction: str = ""
+    start_yaw: float = 0.0
+    stopped_at: float | None = None
+
+    def resting(self, now: float) -> bool:
+        stopped_at = self.stopped_at
+        return stopped_at is not None and now - stopped_at < self.rest_sec
+
+    def filter_motion(self, motion: str, *, now: float, yaw: float, scan_start: float,
+                      last_fast_turn: float, command_at: float) -> str:
+        if self.direction:
+            delta = (yaw - self.start_yaw + 180.0) % 360.0 - 180.0
+            if motion == self.direction and abs(delta) < self.max_step_deg:
+                return motion
+            # Latch even if the next command switches straight to drive or reverses.
+            self.direction = ""
+            self.stopped_at = now
+            return "stop"
+
+        if motion == "stop":
+            return motion
+        if self.stopped_at is not None:
+            if (self.resting(now)
+                    or scan_start <= max(self.stopped_at, last_fast_turn)
+                    or not 0 <= now - scan_start <= self.max_scan_age_sec
+                    or command_at < scan_start):
+                return "stop"
+            self.stopped_at = None
+        if motion in ("left", "right"):
+            self.direction = motion
+            self.start_yaw = yaw
+        return motion
 
 
 def twist_to_straight_command(vx: float, wz: float, cfg: StraightDriveConfig) -> Tuple[str, int, int]:

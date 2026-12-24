@@ -1,7 +1,7 @@
 import { RobotManualControls } from '../../components/admin/RobotManualControls';
 import { DEFAULT_SLAM_SPEED, clampTeleopSpeed, getSlamTeleopMotion } from '../../utils/slamTeleop';
 import { useRobotControlText } from '../../context/RobotControlLanguage';
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAppDialog } from '../../context/AppDialogContext';
 import { useSystemSettings } from '../../context/SystemSettingsContext';
 import { formatSystemIsoDateTime } from '../../utils/systemTimezone';
@@ -124,8 +124,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
 
   // Telemetry & Scan Data
   const [scanPoints, setScanPoints] = useState([]);
-  const [gridData, setGridData] = useState([]);
-  const [gridMetadata, setGridMetadata] = useState({ width: 200, height: 200, resolution: 0.05, origin_x: -5.0, origin_y: -5.0 });
+  const [grid, setGrid] = useState(null);
   const [selectedMapId, setSelectedMapId] = useState(DEFAULT_PHYSICAL_MAP_ID);
 
   const [telemetry, setTelemetry] = useState({
@@ -224,7 +223,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
     && sensorHealth.last_encoder_age_sec < 1 && esp32.encoders?.live !== false;
   const showSensorNotice = espOffline || espNoData || piHardware === null;
   const odometryMotionSeen = Boolean(sensorHealth?.encoder_motion_detected);
-  const mapHasContent = useMemo(() => gridData.some((cell) => cell === 0 || cell >= 65), [gridData]);
   const mappingReadyToSave = true; // Luôn cho phép lưu map tự do bất kỳ lúc nào
 
   const piPowerBadge = PI_POWER_BADGES[piPower ? piPower.status : 'OFFLINE'] || PI_POWER_BADGES.UNAVAILABLE;
@@ -271,9 +269,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
           setMapMode(listData.map_mode || (listData.is_map_locked ? 'NAVIGATION' : 'MAPPING'));
         }
         const currMap = await fetchCurrentMap();
-        if (currMap?.grid_data && currMap.grid_data.some((v) => v !== -1)) {
-          setGridData(currMap.grid_data);
-          if (currMap.metadata) setGridMetadata(currMap.metadata);
+        if (currMap?.metadata && currMap.grid_data?.some((v) => v !== -1)) {
+          // A slow startup request must not replace a newer /map from ROS.
+          setGrid((current) => current ?? { gridData: currMap.grid_data, metadata: currMap.metadata });
         }
       } catch (err) {
         console.warn('Lỗi load bản đồ tĩnh ban đầu:', err);
@@ -423,8 +421,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       await loadSavedLidarMap(mapId);
       const curr = await fetchCurrentMap();
       if (curr?.grid_data) {
-        setGridData(curr.grid_data);
-        if (curr.metadata) setGridMetadata(curr.metadata);
+        setGrid({ gridData: curr.grid_data, metadata: curr.metadata });
         setNavNotification(rc("Map loaded: {0}", [mapId]));
       }
     } catch (err) {
@@ -441,6 +438,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
     const client = new RosbridgeClient(rosbridgeUrl, {
       autoReconnect: true,
       onOpen: () => {
+        setGrid((current) => current?.live ? null : current);
         setIsWsConnected(true);
         setHardwareInfo({
           is_connected: true,
@@ -475,8 +473,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
     const unsubMap = client.subscribe(ROS_TOPICS.MAP, ROS_MSG_TYPES.OCCUPANCY_GRID, (msg) => {
       const parsed = parseOccupancyGrid(msg);
       if (parsed) {
-        setGridData(parsed.gridData);
-        setGridMetadata(parsed.metadata);
+        setGrid({ ...parsed, live: true });
       }
     });
 
@@ -641,7 +638,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
     setIsRos2RuntimeBusy(true);
     setNavNotification(rc("Starting WSL2 + SLAM Toolbox + Foxglove for live mapping..."));
     try {
-      setGridData(new Array(200 * 200).fill(-1));
+      setGrid(null);
       setScanPoints([]);
       setSensorHealth(null);
       // Yêu cầu Pi mở lại motor/luồng đọc RPLiDAR nếu chưa live. ROS bridge sau đó
@@ -723,7 +720,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       // 3. Reset state giao diện Web Admin
       setIsExploring(false);
       setExploredCount(0);
-      setGridData(new Array(200 * 200).fill(-1));
+      setGrid(null);
       setScanPoints([]);
       setTelemetry((prev) => ({
         ...prev,
@@ -1245,7 +1242,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
         piIp: activePiIp,
         fallbackMessage: 'Pi đã mở cổng nhưng RPLiDAR không phát dữ liệu scan.',
       });
-      setGridData(new Array(200 * 200).fill(-1));
+      setGrid(null);
       setScanPoints([]);
       // The Web offers to save after it receives a verified result.
       setNavNotification('Đã nhận dữ liệu LiDAR. Đang yêu cầu backend khởi động ROS 2 trong Ubuntu WSL…');
@@ -1822,6 +1819,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
                 )}
                 <div className="w-full flex-1 relative overflow-hidden">
                   <FoxgloveWebViewer
+                    active={activeView === 'slam'}
+                    grid={grid}
+                    rosClient={isWsConnected ? rosClientRef.current : null}
                     activeMapName={selectedMapId}
                     isRuntimeBusy={isRos2RuntimeBusy}
                     onStartMapping={handleStartMappingFromWeb}

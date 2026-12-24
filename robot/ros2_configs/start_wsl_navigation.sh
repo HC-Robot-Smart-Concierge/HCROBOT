@@ -81,6 +81,14 @@ killall -q rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_sta
   map_server amcl controller_server planner_server behavior_server bt_navigator \
   waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
 pkill -f "[r]os2 launch rosbridge_server" 2>/dev/null || true
+# The Jazzy websocket executable is hosted by python3. Orphans otherwise
+# survive killall and each restart leaves another server retrying the same port.
+for pid in $(pgrep -u "$UID" -f '[/]rosbridge_server/rosbridge_websocket --ros-args'); do
+    if grep -zFxq "ROSBRIDGE_PORT=$ROSBRIDGE_PORT" "/proc/$pid/environ" 2>/dev/null &&
+       grep -zFxq "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" "/proc/$pid/environ" 2>/dev/null; then
+        kill "$pid" 2>/dev/null || true
+    fi
+done
 pkill -f "[r]os2 launch foxglove_bridge" 2>/dev/null || true
 pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
@@ -115,23 +123,20 @@ echo "=== [4/6] LIDAR + ENCODER/IMU ODOM BRIDGE ==="
 # lan) -> doi lenh Nav2 thanh xoay/di thang, giong che do tu quet (xem diff_drive.py).
 # Scan khong deskew tung tia: cat xung xoay de AMCL/costmap co vong quet dung yen,
 # bo cac vong thu trong luc gyro quay nhanh (giong mapping).
-# Toc do trong phong: Nav2 toi da 0.20 m/s, bridge tran PWM 57% (~0.20 m/s).
-# Thu xoay tu dong: PWM 42, quay 0.30 s / nghi 0.55 s de LiDAR co thoi gian quet.
-# Muc da thu thanh cong: PWM 40, quay 0.25 s / nghi 0.50 s.
-# Thu 06/12: PWM 72 / 0.25 m/s / xoay PWM 45, xung 0.40/0.40 -> xe chay xong bi mat dinh vi.
-# He so PWM->m/s 0.0035 duoc giu tu cau hinh cu; day la gioi han lenh,
-# khong phai cam ket toc do do thuc te. Can do lai sau khi odom on dinh.
+# map_cdx2: sau reboot Pi nhan lenh left/right o PWM 75, gyro dat 218 do/s.
+# Tu hanh gioi han 0.15 m/s (~43 PWM) va nghi giua cac xung de lay scan moi.
+# Tran chung 57 giu nguyen cho lai tay. PWM khong phai toc do do thuc te.
 HCROBOT_MODE=NAVIGATION \
 HCROBOT_DIFF_MPS_PER_PCT="${HCROBOT_DIFF_MPS_PER_PCT:-0.0035}" \
 HCROBOT_DIFF_MAX_PWM="${HCROBOT_DIFF_MAX_PWM:-57}" \
-HCROBOT_NAV_MAX_LINEAR_SPEED="${HCROBOT_NAV_MAX_LINEAR_SPEED:-0.20}" \
+HCROBOT_NAV_MAX_LINEAR_SPEED="${HCROBOT_NAV_MAX_LINEAR_SPEED:-0.15}" \
 HCROBOT_CMD_VEL_MODE="${HCROBOT_CMD_VEL_MODE:-straight}" \
 HCROBOT_TELEOP_TURN_PWM="${HCROBOT_TELEOP_TURN_PWM:-40}" \
-HCROBOT_NAV_TURN_PWM="${HCROBOT_NAV_TURN_PWM:-42}" \
+HCROBOT_NAV_TURN_PWM="${HCROBOT_NAV_TURN_PWM:-34}" \
 HCROBOT_TURN_PULSE_ON_SEC="${HCROBOT_TURN_PULSE_ON_SEC:-0.25}" \
-HCROBOT_NAV_TURN_PULSE_ON_SEC="${HCROBOT_NAV_TURN_PULSE_ON_SEC:-0.30}" \
+HCROBOT_NAV_TURN_PULSE_ON_SEC="${HCROBOT_NAV_TURN_PULSE_ON_SEC:-0.10}" \
 HCROBOT_TURN_PULSE_OFF_SEC="${HCROBOT_TURN_PULSE_OFF_SEC:-0.50}" \
-HCROBOT_NAV_TURN_PULSE_OFF_SEC="${HCROBOT_NAV_TURN_PULSE_OFF_SEC:-0.45}" \
+HCROBOT_NAV_TURN_PULSE_OFF_SEC="${HCROBOT_NAV_TURN_PULSE_OFF_SEC:-0.90}" \
 HCROBOT_SCAN_MAX_TURN_DPS="${HCROBOT_SCAN_MAX_TURN_DPS:-15}" \
 HCROBOT_ENCODER_EXCLUDE="${HCROBOT_ENCODER_EXCLUDE-m1,m3}" \
 HCROBOT_MAP_DIR="$MAPS_DIR" \
@@ -142,6 +147,7 @@ sleep 2
 echo "=== [4c/6] LOCALIZATION MANAGER (KHOA TU HANH TOI KHI LIDAR KHOP BAN DO) ==="
 # Chay TRUOC Nav2: AMCL vua active la thu ngay vi tri luu lan truoc (robot/maps/last_pose/)
 # va xac minh bang LiDAR. Trang thai: /localization/state - Web hien thi.
+HCROBOT_LOC_LOST_SEC="${HCROBOT_LOC_LOST_SEC:-1.5}" \
 python3 "$SCRIPT_DIR/localization_manager.py" --ros-args \
   -p map_name:="$(basename "${MAP_YAML%.yaml}")" &
 LOC_PID=$!

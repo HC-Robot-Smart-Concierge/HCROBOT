@@ -24,7 +24,9 @@ slam_toolbox:
     # RPLiDAR ~190 điểm/vòng: ở 3 m hai tia cách nhau ~10 cm, lưới 2.5 cm quá
     # mịn làm scan matching thưa và kém ổn định.
     resolution: 0.05
-    restamp_tf: false
+    # Đóng dấu TF map->odom theo giờ hiện tại (now) thay vì mốc scan cũ để Nav2
+    # không bị lỗi "extrapolation into the future" khi bỏ scan lúc xoay hoặc Wi-Fi trễ.
+    restamp_tf: true
     min_laser_range: 0.20
     max_laser_range: 12.0
     minimum_time_interval: 0.25

@@ -174,8 +174,11 @@ export async function executeWorkflow(workflowId, payload = {}) {
   return res.json();
 }
 
-export async function fetchWorkflowRuns(signal) {
-  const res = await fetch(`${API_BASE}/workflows/runs/recent`, { signal, headers: getAuthHeaders() });
+export async function fetchWorkflowRuns(signal, workflowId) {
+  const query = workflowId ? `?${new URLSearchParams({ workflow_id: workflowId })}` : '';
+  const res = await fetch(`${API_BASE}/workflows/runs/recent${query}`, {
+    signal, headers: getAuthHeaders(), cache: 'no-store',
+  });
   if (!res.ok) throw await errorFromResponse(res, 'Không tải được lịch sử chạy workflow');
   return res.json();
 }

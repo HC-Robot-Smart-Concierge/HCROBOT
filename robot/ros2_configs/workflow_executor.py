@@ -107,7 +107,10 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
 
     def on_collision_wait_cancel(self, _msg):
         # A stop can arrive between goals, when Nav2 has no active handle to cancel.
-        if self.route_collision_waiting:
+        # Ignore /robot/nav_cancel triggered by localization_manager when auto-relocalizing.
+        if self.route_collision_waiting and not (
+            getattr(self, '_is_relocalizing', None) and self._is_relocalizing()
+        ):
             self.interrupted = True
 
     def on_status(self, msg, action='pose'):
@@ -212,6 +215,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.check_battery()
         self.check_guest_interrupt()
         raw = self.reason()
+        if raw and getattr(self, '_is_relocalizing', None) and self._is_relocalizing():
+            self._raise_localization_hold(raw)
         if waiting_for_path and raw in WAITABLE_PATH_HEALTH_REASONS:
             self.readiness.update(None, time.monotonic())
             return raw
@@ -314,6 +319,11 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             self.goal = self.goal_future = None
             raise RuntimeError('Nav2 từ chối goal.')
         result = self.future_result(self.goal.get_result_async(), deadline)
+        if result.status == getattr(GoalStatus, 'STATUS_CANCELED', 5):
+            if getattr(self, '_is_relocalizing', None) and self._is_relocalizing(settle_sec=0.25):
+                self._raise_localization_hold(
+                    (self.localization or {}).get('reason') or 'Mất định vị khi đang di chuyển tới điểm đích'
+                )
         if result.status != GoalStatus.STATUS_SUCCEEDED:
             detail = getattr(getattr(result, 'result', None), 'error_msg', '')
             raise RuntimeError(f'Nav2 không hoàn thành goal (status={result.status}). {detail}'.strip())
@@ -460,6 +470,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.route_context = context
         deadline = time.monotonic() + sum(target.get('timeout_sec', 120) for target in targets)
         try:
+            self.route_tracking_started = False
             first = targets[0]
             entry = (first['target_x'], first['target_y'])
             if not self.route_resuming and math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M:
@@ -470,6 +481,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             lengths = arc_lengths(samples)
             turns = iter(turnaround_indices(samples))
             turn = next(turns, None)
+            self.route_tracking_started = True
             self.emit('ROUTE_TRACKING', 'Xe bắt đầu bám tuyến đã vẽ.')
             progress, aborts, abort_progress = 0, 0, -1
             blocked_at_distance = None
@@ -529,6 +541,10 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                     raise RuntimeError(f'Navigation chưa nạp bộ điều khiển {DRAWN_ROUTE_CONTROLLER} '
                                        '(bám đường vẽ). Tắt rồi bật lại Navigation trên web.')
                 if result.status == GoalStatus.STATUS_CANCELED:
+                    if getattr(self, '_is_relocalizing', None) and self._is_relocalizing(settle_sec=0.25):
+                        self._raise_localization_hold(
+                            (self.localization or {}).get('reason') or 'Mất định vị khi đang bám tuyến'
+                        )
                     # Web E-stop / bridge encoder fault / cancel-all: never drive on by ourselves.
                     raise RuntimeError('Tuyến bị dừng từ bên ngoài (dừng khẩn cấp, lỗi encoder hoặc lệnh dừng).')
                 if error_code == NO_VALID_CONTROL:
@@ -611,6 +627,10 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.goal = self.goal_future = None
         self._refresh_active_goals()
         if result.status == GoalStatus.STATUS_CANCELED:
+            if getattr(self, '_is_relocalizing', None) and self._is_relocalizing(settle_sec=0.25):
+                self._raise_localization_hold(
+                    (self.localization or {}).get('reason') or 'Mất định vị khi đang thoát kẹt'
+                )
             raise RunCancelled('Đã dừng thao tác thoát kẹt.')
         if result.status == GoalStatus.STATUS_SUCCEEDED:
             return True, ''
@@ -710,6 +730,11 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                     future = self._send_route_window(start, end, deadline)
                 if future.done():
                     result = future.result()
+                    if result.status == getattr(GoalStatus, 'STATUS_CANCELED', 5):
+                        if getattr(self, '_is_relocalizing', None) and self._is_relocalizing(settle_sec=0.25):
+                            self._raise_localization_hold(
+                                (self.localization or {}).get('reason') or 'Mất định vị khi đang đi theo tuyến'
+                            )
                     if result.status != GoalStatus.STATUS_SUCCEEDED:
                         detail = getattr(getattr(result, 'result', None), 'error_msg', '')
                         raise RuntimeError(f'Nav2 không hoàn thành tuyến (status={result.status}). {detail}'.strip())

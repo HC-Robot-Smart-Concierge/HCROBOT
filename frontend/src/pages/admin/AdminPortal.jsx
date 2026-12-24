@@ -80,7 +80,7 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
   const sidebarToggleRef = useRef(null);
   const mainRef = useRef(null);
   const [runtimeErrorCount, setRuntimeErrorCount] = useState(0);
-  const { activeBanner, dismissBanner } = useAdminBackendErrorBridge({ enabled: true });
+  const { activeBanner, dismissBanner } = useAdminBackendErrorBridge({ enabled: true, language });
 
   useEffect(() => {
     installGlobalAdminErrorListeners();
@@ -537,9 +537,9 @@ return (
                   <span className="text-[10px] font-mono opacity-80 shrink-0">{activeBanner.at}</span>
                 </div>
                 <p className="text-xs font-semibold leading-snug break-words">{activeBanner.message}</p>
-                {activeBanner.detail && (
+                {activeBanner.hint && (
                   <p className="text-[10.5px] leading-snug opacity-90 line-clamp-2 break-words">
-                    {activeBanner.detail}
+                    {activeBanner.hint}
                   </p>
                 )}
                 <div className="flex items-center gap-2 pt-1">

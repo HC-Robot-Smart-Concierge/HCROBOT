@@ -10,6 +10,11 @@ import time
 from uuid import uuid4
 
 from route_block_logic import RouteBlockDetector
+from workflow_navigation_logic import (
+    MAX_RELOCALIZE_RETRIES,
+    RELOCALIZE_WAIT_TIMEOUT_SEC,
+    is_auto_relocalizing,
+)
 
 REACHED_CLEARANCE_M = 0.35
 CANCEL_SETTLE_SEC = 1.0
@@ -28,6 +33,10 @@ class GuestHold(Exception):
     """A face from the Pi camera or a screen request starts a guest hold."""
 
 
+class LocalizationHold(Exception):
+    """Localization was lost while moving; pause until auto-relocalization succeeds, then resume."""
+
+
 class EscortStopped(Exception):
     """The guest stopped their own navigation goal."""
 
@@ -42,6 +51,8 @@ class GuestHoldMixin:
         self.face_enabled = bool(self.parallel and (plan.get('lanes') or {}).get('guest'))
         self.last_face_at = self.last_vision_at = None
         self.guest_holding = False
+        self.relocalizing_hold = False
+        self.route_tracking_started = False
         self.guest_cooldown_until = 0.0
         self.guest_seq_seen = 0
         self.face_present = RouteBlockDetector(confirm_sec=0.35, max_gap_sec=FACE_MAX_GAP_SEC)
@@ -80,7 +91,7 @@ class GuestHoldMixin:
             self.face_reported = False
 
     def check_guest_interrupt(self):
-        if not self.parallel or self.guest_holding or self.in_battery_branch:
+        if not self.parallel or self.guest_holding or self.relocalizing_hold or self.in_battery_branch:
             return
         screen_step = self.last_control.get('guest_screen_step_id')
         sequence = self.last_control.get('guest_request_seq') or 0
@@ -100,17 +111,28 @@ class GuestHoldMixin:
             raise GuestHold('Camera Pi phát hiện khuôn mặt khách')
 
     def run_guarded(self, action):
-        """Run a step action; after a guest hold, run it again from the start."""
+        """Run a step action; after a guest hold or auto-relocalization, run it again from the start."""
+        reloc_retries = 0
         while True:
             try:
                 return action()
             except GuestHold as hold:
                 self._pause_for_guest(str(hold))
+            except LocalizationHold as hold:
+                reloc_retries += 1
+                if reloc_retries > MAX_RELOCALIZE_RETRIES:
+                    raise RuntimeError(
+                        f'Mất định vị liên tiếp quá {MAX_RELOCALIZE_RETRIES} lần trên cùng một chặng. '
+                        'Kiểm tra bản đồ hoặc đặt lại vị trí robot.'
+                    ) from hold
+                self._pause_for_relocalize(str(hold))
 
     def run_route(self, steps, end, continuing=False):
-        """Drive steps[index:end]; a guest hold resumes at the first point not yet passed."""
+        """Drive steps[index:end]; guest hold or auto-relocalize resumes from where it paused."""
         self.route_resuming = continuing
         resumed = False
+        reloc_retries = 0
+        last_reloc_index = self.index
         try:
             while True:
                 try:
@@ -121,8 +143,23 @@ class GuestHoldMixin:
                 except GuestHold as hold:
                     self._pause_for_guest(str(hold), steps[self.index])
                     resumed = self.route_resuming = True
+                except LocalizationHold as hold:
+                    if self.index != last_reloc_index:
+                        last_reloc_index = self.index
+                        reloc_retries = 0
+                    reloc_retries += 1
+                    if reloc_retries > MAX_RELOCALIZE_RETRIES:
+                        raise RuntimeError(
+                            f'Mất định vị liên tiếp quá {MAX_RELOCALIZE_RETRIES} lần trên cùng một đoạn tuyến. '
+                            'Kiểm tra bản đồ hoặc đặt lại vị trí robot.'
+                        ) from hold
+                    was_tracking = bool(getattr(self, 'route_tracking_started', False))
+                    self._pause_for_relocalize(str(hold))
+                    if was_tracking:
+                        resumed = self.route_resuming = True
         finally:
             self.route_resuming = False
+            self.route_tracking_started = False
 
     def _skip_reached_points(self, steps, end):
         """True when the last point is already within reach, so the route is complete."""
@@ -149,6 +186,74 @@ class GuestHoldMixin:
         self.emit('GUEST_RESUME', reason)
         self.readiness.update(None, time.monotonic())
         self._wait_navigation_ready()
+
+    def _is_relocalizing(self, *, settle_sec=0.0):
+        """True when localization_manager lost lock and is actively auto-relocalizing."""
+        loc = getattr(self, 'localization', None)
+        plan = getattr(self, 'plan', None) or {}
+        map_id = plan.get('map_id')
+        if not map_id or not isinstance(loc, dict):
+            return False
+        if (getattr(self, 'health', None) or {}).get('encoder_fault'):
+            return False
+        if is_auto_relocalizing(loc, getattr(self, 'loc_at', 0), map_id, time.monotonic()):
+            return True
+        if settle_sec <= 0.0 or not loc.get('auto_relocalize'):
+            return False
+        until = time.monotonic() + settle_sec
+        while time.monotonic() < until:
+            self.spin_idle()
+            self.check_control()
+            if (getattr(self, 'health', None) or {}).get('encoder_fault'):
+                return False
+            if is_auto_relocalizing(self.localization, self.loc_at, map_id, time.monotonic()):
+                return True
+        return False
+
+    def _raise_localization_hold(self, cause):
+        raise LocalizationHold(cause)
+
+    def _pause_for_relocalize(self, cause):
+        """Pause workflow while localization_manager auto-relocalizes, then resume when LOCALIZED."""
+        self.relocalizing_hold = True
+        try:
+            self._abandon_goal()
+            self.emit(
+                'STEP_RETRY',
+                f'Mất định vị tạm thời ({cause}). Đang tự định vị lại bằng LiDAR, xong sẽ tiếp tục workflow.',
+            )
+            deadline = time.monotonic() + RELOCALIZE_WAIT_TIMEOUT_SEC
+            localized_wait_since = None
+            while True:
+                self.spin_idle()
+                self.check_control()
+                self.check_battery()
+                health = getattr(self, 'health', None) or {}
+                if health.get('encoder_fault'):
+                    raise RuntimeError(health['encoder_fault'])
+                reason = self.reason()
+                if reason is None:
+                    break
+                now = time.monotonic()
+                if now >= deadline:
+                    raise RuntimeError(
+                        f'Quá thời gian chờ tự định vị lại ({RELOCALIZE_WAIT_TIMEOUT_SEC:.0f} s): {reason}'
+                    )
+                if self._is_relocalizing():
+                    localized_wait_since = None
+                    continue
+                loc = getattr(self, 'localization', None) or {}
+                if loc.get('state') == 'LOCALIZED':
+                    localized_wait_since = localized_wait_since or now
+                    if now - localized_wait_since <= 4.0:
+                        continue
+                detail = loc.get('reason') or reason
+                raise RuntimeError(f'Tự định vị lại thất bại, không thể tiếp tục workflow: {detail}')
+        finally:
+            self.relocalizing_hold = False
+        self.readiness.update(None, time.monotonic())
+        self._wait_navigation_ready()
+        self.emit('STEP_RETRY', 'Đã định vị lại thành công. Tiếp tục chạy workflow.')
 
     def _abandon_goal(self):
         had_goal = self.goal is not None or self.goal_future is not None

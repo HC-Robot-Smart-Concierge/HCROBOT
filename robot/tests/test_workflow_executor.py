@@ -54,8 +54,10 @@ def worker(tmp_path):
            'goal_cell_allowed': goal_cell_allowed}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), 'executor', 'exec'), env)
     worker = env['Executor']()
-    worker.setup_guest_hold({'config': {}})
-    worker.setup_battery_branch({'config': {}})
+    worker.plan = {'config': {}}
+    worker.escort_navigation = None
+    worker.setup_guest_hold(worker.plan)
+    worker.setup_battery_branch(worker.plan)
     worker.control = tmp_path / 'control.json'
     worker.control.write_text(json.dumps({'cancel': False, 'expires_at': 200}))
     worker.interrupted = False
@@ -270,6 +272,12 @@ def test_expired_lease_and_cancel_file_stop_execution(worker):
         worker.check_control()
     worker.control.write_text('{"cancel":true,"expires_at":300}')
     with pytest.raises(worker.cancel_exception):
+        worker.check_control()
+
+
+def test_schedule_end_still_stops_workflow_with_valid_lease(worker):
+    worker.plan['schedule_end_at'] = worker.clock.value
+    with pytest.raises(worker.cancel_exception, match='kết thúc theo lịch'):
         worker.check_control()
 
 

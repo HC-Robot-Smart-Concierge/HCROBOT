@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Localization Manager - cong kiem soat dinh vi va tu dinh vi lai (AMCL + Nav2).
 
-Trang thai phat len /localization/state (std_msgs/String JSON, latched, 1 Hz):
+Trang thai phat len /localization/state (std_msgs/String JSON, latched, 5 Hz):
   UNLOCALIZED        vua khoi dong / chua co vi tri / xac minh that bai
   LOCALIZING         dang so LiDAR hoac dang chay tu dinh vi toan ban do
   LOCALIZED          AMCL du chac VA LiDAR khop map lien tuc confirm_sec => duoc tu hanh
@@ -11,8 +11,8 @@ Luon tu dinh vi khi nhan /localization/relocalize hoac /localization/relocalize_
   1. SETTLE: dung xe, cho 0.6s lay vong /scan tinh sach nhieu.
   2. GLOBAL_MATCH: quet toan ban do (coarse-to-fine + scan_match) tren worker thread.
      - UNIQUE    -> gui /initialpose + nomotion_update -> khoa LOCALIZED.
-     - AMBIGUOUS -> neu allow_motion=True: tu xoay/nhich an toan pha doi xung (ACTIVE_PROBE).
-     - NOT_FOUND -> fallback rải hat AMCL + xoay tung nhip an toan (SPIN_AMCL).
+     - AMBIGUOUS -> xe that dung yen, cho chon vi tri. Chi mo phong moi cho phep ACTIVE_PROBE.
+     - NOT_FOUND -> fallback rai hat AMCL, xe that dung yen.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -55,6 +55,7 @@ from localization_logic import (  # noqa: E402
     LOCALIZING,
     LOST,
     UNLOCALIZED,
+    InPlaceTurnMonitor,
     LocalizationStateMachine,
     load_last_pose,
     near_wall_mask,
@@ -128,6 +129,7 @@ class LocalizationManager(Node):
         self.scan_at = None
         self.odom_at = None
         self.odom_pose = None
+        self.turn_monitor = InPlaceTurnMonitor()
         self.amcl = None
         self.match = None
         self.match_failure_reason = None
@@ -178,6 +180,8 @@ class LocalizationManager(Node):
                                  lambda msg: self._on_goal_status(msg, "backup"), LATCHED)
         self.create_subscription(GoalStatusArray, "/spin/_action/status",
                                  lambda msg: self._on_goal_status(msg, "spin"), LATCHED)
+        self.create_subscription(GoalStatusArray, "/follow_path/_action/status",
+                                 lambda msg: self._on_goal_status(msg, "follow"), LATCHED)
         self.state_pub = self.create_publisher(String, "/localization/state", LATCHED)
         self.initial_pub = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
         self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel", 10)
@@ -211,6 +215,20 @@ class LocalizationManager(Node):
         self.odom_at = time.monotonic()
         pos = msg.pose.pose.position
         self.odom_pose = (float(pos.x), float(pos.y), _yaw(msg.pose.pose.orientation))
+        if not self.active_goals or self.sm.state != LOCALIZED:
+            self.turn_monitor.origin = None
+        elif self.turn_monitor.exceeded(*self.odom_pose):
+            self.turn_monitor.origin = None
+            if getattr(self, "auto_relocalize", False) and self._start_relocalize(
+                self.odom_at, trigger="auto_relocalize_turn", allow_motion=False, force=True
+            ):
+                return
+            # Fallback when auto-relocalize is disabled/unavailable: latch stop until operator confirms.
+            self.restore_tried = True
+            self.sm.require_pose_confirmation()
+            self._stop_motion()
+            self._publish_state()
+            self._cancel_goals(self.sm.reason)
 
     def _on_amcl(self, msg):
         self.amcl = msg
@@ -240,17 +258,15 @@ class LocalizationManager(Node):
         self._publish_state()
 
     def _on_manual_relocalize(self, _request, response):
-        self._start_relocalize(time.monotonic(), trigger="manual_relocalize", allow_motion=True, force=True)
+        self._start_relocalize(time.monotonic(), trigger="manual_relocalize", allow_motion=False, force=True)
         return response
 
     def _on_relocalize_cmd(self, msg):
-        allow_motion = True
         try:
             payload = json.loads(msg.data) if msg.data else {}
-            if isinstance(payload, dict) and "allow_motion" in payload:
-                allow_motion = bool(payload["allow_motion"])
+            allow_motion = isinstance(payload, dict) and payload.get("allow_motion") is True
         except (ValueError, TypeError):
-            allow_motion = True
+            allow_motion = False
         self._start_relocalize(time.monotonic(), trigger="manual_relocalize", allow_motion=allow_motion, force=True)
 
     # ---------------------------------------------------------- relocalization
@@ -296,12 +312,14 @@ class LocalizationManager(Node):
         self._reset_reloc_pipeline()
         self.reloc_phase = "SETTLE"
         self.reloc_trigger = trigger
-        self.reloc_allow_motion = allow_motion
+        # A stale web client can still send allow_motion=true. Active probing
+        # is only available in simulation, including for automatic recovery.
+        self.reloc_allow_motion = allow_motion and self.get_parameter("use_sim_time").value
         self.reloc_started_at = now
         self.reloc_phase_at = now
         self.sm.on_global_relocalize(now, source=trigger)
         self.sm.reason = "Dang dung yen lay du lieu LiDAR de quet toan ban do..."
-        self.get_logger().info(f"Bat dau tu dinh vi ({trigger}, allow_motion={allow_motion})")
+        self.get_logger().info(f"Bat dau tu dinh vi ({trigger}, allow_motion={self.reloc_allow_motion})")
         self._publish_state()
         return True
 
@@ -342,7 +360,7 @@ class LocalizationManager(Node):
         self.reloc_candidates = candidates
         snap = self._snapshot_scan()
         if not self.reloc_allow_motion or snap is None or self.odom_pose is None:
-            self._finish_ambiguous("Co nhieu vi tri doi xung. Bam 'Dinh vi lai' de xe tu nhich pha doi xung.")
+            self._finish_ambiguous("Có nhiều vị trí giống nhau. Chọn vị trí và hướng xe trên bản đồ.")
             return
         plan = pick_safe_move_direction(*snap, spin_clearance_m=SPIN_CLEARANCE_M)
         if not plan.can_advance:
@@ -673,8 +691,8 @@ class LocalizationManager(Node):
             self._on_state_transition(now, before, source, inputs_ok)
 
         self._gate_goals()
-        if now - self.last_publish >= 1.0:
-            self._publish_state()
+        # The physical bridge uses this 5 Hz heartbeat to stop on stale localization.
+        self._publish_state()
         if self.sm.state == LOCALIZED and self.persist_pose and now - self.last_save >= self.save_period:
             self._save_pose()
             self.last_save = now
@@ -691,8 +709,7 @@ class LocalizationManager(Node):
         elif self.sm.state == UNLOCALIZED and str(source).startswith(("auto_relocalize", "manual_relocalize")):
             self._stop_motion()
             self._reset_reloc_pipeline()
-            self.sm.reason = ("Chua tu hoi tu duoc vi tri. Bam 'Dinh vi lai' de xe tu xoay/nhich "
-                              "hoac dat vi tri thu cong tren Web.")
+            self.sm.reason = "Chưa xác nhận được vị trí. Chọn vị trí và hướng xe trên bản đồ."
         text = f"{before} -> {self.sm.state}: {self.sm.reason}"
         if self.sm.state in (UNLOCALIZED, LOST):
             self.get_logger().warn(text)
@@ -743,6 +760,15 @@ class LocalizationManager(Node):
         )
         state = {
             "state": self.sm.state,
+            # Brake during the loss confirmation window, before cancelling the goal.
+            # 1.5s covers 1 turn-pulse cycle (1.0s) + weak Wi-Fi jitter without false braking,
+            # while still cutting motion before lost_sec if LiDAR/odom actually drops.
+            "motion_allowed": bool(
+                self.sm.state == LOCALIZED and not reloc_active
+                and m and m.score >= self.sm.lost_score
+                and self.scan_at is not None and self.last_publish - self.scan_at <= 1.5
+                and self.odom_at is not None and self.last_publish - self.odom_at <= 1.5
+            ),
             "reason": self.sm.reason,
             "source": self.sm.source,
             "map": self.map_name,

@@ -283,6 +283,7 @@ class LidarWsToRos2Bridge(Node):
         # - Scan thu trong lúc gyro báo quay nhanh bị bỏ, không gửi cho SLAM.
         # Đặt các giá trị = 0 để tắt.
         is_mapping = self.robot_mode == "MAPPING"
+        self.auto_explore_mode = os.getenv("HCROBOT_AUTO_EXPLORE", "0") == "1"
         self.turn_pulse_on_sec = float(os.getenv("HCROBOT_TURN_PULSE_ON_SEC", "0.20" if is_mapping else "0"))
         self.nav_turn_pulse_on_sec = float(os.getenv("HCROBOT_NAV_TURN_PULSE_ON_SEC", str(self.turn_pulse_on_sec)))
         self.turn_pulse_off_sec = float(os.getenv("HCROBOT_TURN_PULSE_OFF_SEC", "0.50" if is_mapping else "0"))
@@ -955,7 +956,14 @@ class LidarWsToRos2Bridge(Node):
 
             # Quãng đường tâm xe = trung bình hai bên, dấu lấy từ encoder thật.
             # Dùng một bên sẽ ra 0 khi rẽ forward_left và gấp đôi khi forward_right.
-            delta_s = (delta_left_m + delta_right_m) / 2.0
+            # Riêng khi xoay tại chỗ (2 bánh quay ngược chiều nhau) trên nền gạch trơn,
+            # một bên lốp trượt nhiều hơn tạo tịnh tiến ảo -> kẹp delta_s = 0, giữ nguyên gyro yaw.
+            is_in_place_spin = (
+                self.desired_motion in ("left", "right")
+                and abs(getattr(self, "current_vx", 0.0)) < 0.02
+                and (delta_left_ticks * delta_right_ticks) < 0.0
+            )
+            delta_s = 0.0 if is_in_place_spin else (delta_left_m + delta_right_m) / 2.0
 
             # Gyro là nguồn yaw chính: đo trực tiếp, không bị trượt bánh skid-steer.
             # Không ép dấu theo lệnh điều khiển; nếu gyro ngược chiều xe thật thì
@@ -1048,15 +1056,28 @@ class LidarWsToRos2Bridge(Node):
 
     def _is_autonomous_odom_ready(self, now=None):
         now_val = time.monotonic() if now is None else now
-        with self._pose_lock:
-            scan_age = None if self.last_scan_time <= 0.0 else (now_val - self.last_scan_time)
-            lidar_live = scan_age is not None and scan_age < 1.5 and self.last_scan_points > 0
-            return is_autonomous_odom_ready(
-                encoder_valid=self.encoder_guard.valid,
-                encoder_fault=self.encoder_guard.fault,
-                allow_lidar_odom_fallback=self.allow_lidar_odom_fallback,
-                lidar_live=lidar_live,
-            )
+        pose_lock = getattr(self, "_pose_lock", None)
+        last_scan_time = getattr(self, "last_scan_time", 0.0)
+        last_scan_points = getattr(self, "last_scan_points", 0)
+        allow_fallback = getattr(self, "allow_lidar_odom_fallback", False)
+        if pose_lock is not None:
+            with pose_lock:
+                scan_age = None if last_scan_time <= 0.0 else (now_val - last_scan_time)
+                lidar_live = scan_age is not None and scan_age < 1.5 and last_scan_points > 0
+                return is_autonomous_odom_ready(
+                    encoder_valid=self.encoder_guard.valid,
+                    encoder_fault=self.encoder_guard.fault,
+                    allow_lidar_odom_fallback=allow_fallback,
+                    lidar_live=lidar_live,
+                )
+        scan_age = None if last_scan_time <= 0.0 else (now_val - last_scan_time)
+        lidar_live = scan_age is not None and scan_age < 1.5 and last_scan_points > 0
+        return is_autonomous_odom_ready(
+            encoder_valid=self.encoder_guard.valid,
+            encoder_fault=self.encoder_guard.fault,
+            allow_lidar_odom_fallback=allow_fallback,
+            lidar_live=lidar_live,
+        )
 
     def _limit_zone_pwm(self, left, right, config):
         self._refresh_zone_speed_limit()
@@ -1067,9 +1088,15 @@ class LidarWsToRos2Bridge(Node):
             return limited
 
         with self._pose_lock:
+            max_age = getattr(self, "max_sensor_age_sec", 0.5)
             encoder_ready = (self.has_prev_encoder_ticks and self.encoder_guard.valid
-                             and self.last_cmd_time - self.last_encoder_time < self.max_sensor_age_sec)
-            odom_ready = encoder_ready or self._is_lidar_odom_ready_locked(self.last_cmd_time)
+                             and self.last_cmd_time - self.last_encoder_time < max_age)
+            lidar_ready = (
+                self._is_lidar_odom_ready_locked(self.last_cmd_time)
+                if hasattr(self, "_is_lidar_odom_ready_locked")
+                else False
+            )
+            odom_ready = encoder_ready or lidar_ready
         return limited if odom_ready else (0, 0)
 
     def _freeze_invalid_encoder(self):
@@ -1101,7 +1128,12 @@ class LidarWsToRos2Bridge(Node):
     def on_cmd_vel_received(self, msg: Twist):
         if time.monotonic() < self.manual_active_until:
             return
-        if not self._is_autonomous_odom_ready():
+        odom_ready = (
+            self._is_autonomous_odom_ready()
+            if hasattr(self, "_is_autonomous_odom_ready")
+            else self.encoder_guard.valid
+        )
+        if not odom_ready:
             self.current_vx = self.current_wz = 0.0
             self.desired_motion = 'stop'
             self._send_udp_to_pi5('stop')
@@ -1187,12 +1219,16 @@ class LidarWsToRos2Bridge(Node):
         self._send_udp_to_pi5(self._gate_turn_pulse(motion, self.last_cmd_time))
 
     def _turn_command_pwm(self, now: float) -> int:
-        autonomous = self.robot_mode == 'NAVIGATION' and now >= self.manual_active_until
+        autonomous = (
+            self.robot_mode == 'NAVIGATION' or getattr(self, 'auto_explore_mode', False)
+        ) and now >= self.manual_active_until
         return max(20, min(50, self.nav_turn_pwm if autonomous else self.teleop_pwm_turn))
 
     def _gate_turn_pulse(self, motion: str, now: float) -> str:
         """Giữ nhịp xoay lớn và giảm độ dài xung khi Nav2 đảo chiều để chỉnh hướng."""
-        autonomous = self.robot_mode == 'NAVIGATION' and now >= self.manual_active_until
+        autonomous = (
+            self.robot_mode == 'NAVIGATION' or getattr(self, 'auto_explore_mode', False)
+        ) and now >= self.manual_active_until
         on_sec = self.nav_turn_pulse_on_sec if autonomous else self.turn_pulse_on_sec
         off_sec = self.nav_turn_pulse_off_sec if autonomous else self.turn_pulse_off_sec
         if on_sec <= 0.0 or off_sec <= 0.0 or motion not in ('left', 'right'):

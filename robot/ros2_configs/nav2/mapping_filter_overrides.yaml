@@ -2,7 +2,20 @@
 # Applied only with slam:=true. Static-map navigation retains its configuration.
 controller_server:
   ros__parameters:
+    progress_checker:
+      # Auto-mapping drives slowly (30% PWM, ~0.105 m/s) and turns in short pulses
+      # (0.14s on / 0.85s off) for crisp SLAM walls; allow enough time for slow progress.
+      movement_time_allowance: 12.0
     FollowPath:
+      max_vel_x: 0.105
+      max_speed_xy: 0.105
+      acc_lim_x: 0.18
+      decel_lim_x: -0.4
+      rotate_to_heading_angular_vel: 0.35
+      max_vel_theta: 0.35
+      max_angular_accel: 1.2
+      acc_lim_theta: 1.2
+      decel_lim_theta: -1.2
       critics: [RotateToGoal, Oscillation, BaseObstacle, ObstacleFootprint, GoalAlign, PathAlign, PathDist, GoalDist]
       ObstacleFootprint.scale: 0.02
 local_costmap:

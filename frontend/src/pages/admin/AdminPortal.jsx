@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { LogOut, Menu, ChevronRight } from 'lucide-react';
+import { AlertTriangle, LogOut, Menu, ChevronRight, X, XCircle } from 'lucide-react';
 import {
   installGlobalAdminErrorListeners,
   subscribeAdminErrorLogs,
 } from '../../services/adminErrorLogger';
+import { useAdminBackendErrorBridge } from '../../services/useAdminBackendErrorBridge';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   fetchNotifications,
@@ -79,6 +80,7 @@ export const AdminPortal = ({ currentUser, onLogout = () => { }, onNotify = () =
   const sidebarToggleRef = useRef(null);
   const mainRef = useRef(null);
   const [runtimeErrorCount, setRuntimeErrorCount] = useState(0);
+  const { activeBanner, dismissBanner } = useAdminBackendErrorBridge({ enabled: true });
 
   useEffect(() => {
     installGlobalAdminErrorListeners();
@@ -511,6 +513,64 @@ return (
           <AdminAdvertisementsTab currentUser={currentUser} onNotify={onNotify} />
         )}
         </Suspense>
+
+        {activeBanner && (
+          <div
+            role="alert"
+            className={`fixed bottom-4 right-4 z-50 w-[min(420px,calc(100vw-2rem))] rounded-xl border p-3 shadow-xl backdrop-blur-md ${
+              activeBanner.level === 'WARNING'
+                ? 'bg-[#FDF6E3]/95 border-[#E8D5A3] text-[#7A5D18]'
+                : 'bg-[#FBEAE8]/95 border-[#E8C5C2] text-[#9C3B36]'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              {activeBanner.level === 'WARNING' ? (
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+              ) : (
+                <XCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              )}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-1.5 py-0.5 rounded bg-white/80 border border-current/20 text-[10px] font-mono font-bold truncate">
+                    {activeBanner.source}
+                  </span>
+                  <span className="text-[10px] font-mono opacity-80 shrink-0">{activeBanner.at}</span>
+                </div>
+                <p className="text-xs font-semibold leading-snug break-words">{activeBanner.message}</p>
+                {activeBanner.detail && (
+                  <p className="text-[10.5px] leading-snug opacity-90 line-clamp-2 break-words">
+                    {activeBanner.detail}
+                  </p>
+                )}
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissBanner();
+                      handleSelectTab('Logs', 'errors');
+                    }}
+                    className="px-2 py-0.5 rounded-md bg-[#252823] text-[#FAF6EB] text-[10.5px] font-semibold hover:opacity-90 cursor-pointer"
+                  >
+                    {language === 'EN' ? 'Open System Logs' : 'Xem Nhật Ký Lỗi'}
+                  </button>
+                  {activeBanner.totalActive > 1 && (
+                    <span className="text-[10px] font-medium opacity-85">
+                      +{activeBanner.totalActive - 1} {language === 'EN' ? 'more' : 'cảnh báo khác'}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={dismissBanner}
+                aria-label={language === 'EN' ? 'Dismiss alert' : 'Đóng cảnh báo'}
+                className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   </div>

@@ -37,6 +37,61 @@ logger = logging.getLogger(__name__)
 
 # Tu quet: SLAM active + cho cam bien (toi 30 lan) + /map + Nav2 + dem nguoc 10 s ~ 1-2 phut.
 EXPLORE_START_GUARD_SEC = 150.0
+RUNTIME_ISSUE_TAIL_BYTES = 16384
+MAX_RUNTIME_ISSUES = 12
+
+_RUNTIME_ISSUE_RULES = (
+    (re.compile(r"Mapper FATAL ERROR|terminate called after throwing", re.IGNORECASE), "ERROR", "ROS2 · SLAM Toolbox"),
+    (re.compile(r"process has died \[pid \d+, exit code -(?!15\b)\d+", re.IGNORECASE), "ERROR", "ROS2 · Node Crash"),
+    (re.compile(r"Transform data too old|Extrapolation Error|Failed to transform", re.IGNORECASE), "WARNING", "ROS2 · TF / Nav2"),
+    (re.compile(r"XE ĐỨNG YÊN \d+s|Nav2 báo thất bại|Goal failed", re.IGNORECASE), "WARNING", "ROS2 · Navigation"),
+    (re.compile(r"Service /slam_toolbox/\w+ chưa sẵn sàng|Khong nhan /map tu SLAM", re.IGNORECASE), "ERROR", "ROS2 · SLAM"),
+)
+
+
+def _read_log_tail(path: Path, max_bytes: int = RUNTIME_ISSUE_TAIL_BYTES) -> str:
+    try:
+        with path.open("rb") as log:
+            size = log.seek(0, os.SEEK_END)
+            log.seek(max(0, size - max_bytes))
+            data = log.read()
+    except OSError:
+        return ""
+    encoding = "utf-16-le" if b"\0" in data else "utf-8-sig"
+    return data.decode(encoding, errors="replace").strip("\ufeff")
+
+
+def extract_runtime_issues(paths: list[Path], max_issues: int = MAX_RUNTIME_ISSUES) -> list[dict]:
+    """Scan tail of active WSL ROS 2 stdout/stderr logs for critical crashes and warnings."""
+    issues: list[dict] = []
+    seen_keys: set[str] = set()
+    for path in paths:
+        if not path or not path.is_file():
+            continue
+        lines = _read_log_tail(path).splitlines()
+        for line in reversed(lines):
+            clean = line.strip()
+            if not clean:
+                continue
+            for pattern, level, source in _RUNTIME_ISSUE_RULES:
+                if not pattern.search(clean):
+                    continue
+                normalized = re.sub(r"\d+\.\d+", "<t>", clean)[:140]
+                dedup_key = f"{source}:{normalized}"
+                if dedup_key in seen_keys:
+                    break
+                seen_keys.add(dedup_key)
+                issues.append({
+                    "id": f"ros2:{path.name}:{len(issues)}",
+                    "level": level,
+                    "source": source,
+                    "message": clean[:240],
+                    "detail": f"Log file: {path.name}",
+                })
+                break
+            if len(issues) >= max_issues:
+                return issues
+    return issues
 
 __all__ = [
     "EXPLORE_START_GUARD_SEC",
@@ -46,6 +101,7 @@ __all__ = [
     "ZONE_HARD_MARGIN_M",
     "Ros2RuntimeError",
     "Ros2RuntimeService",
+    "extract_runtime_issues",
     "ros2_runtime_service",
 ]
 
@@ -63,6 +119,7 @@ class Ros2RuntimeService:
         self._explore_launch: Optional[tuple[subprocess.Popen, float]] = None
         self._last_mode = "OFFLINE"
         self._last_map: Optional[str] = None
+        self._active_log_paths: Optional[tuple[Path, Path]] = None
 
     @staticmethod
     def normalize_map_name(raw_name: str) -> str:
@@ -172,6 +229,7 @@ class Ros2RuntimeService:
                     suffix = f" {details}" if details else ""
                     raise Ros2RuntimeError(f"Tiến trình quét map đã thoát khi khởi động (mã {exit_code}).{suffix}")
             self._launcher = launcher
+            self._active_log_paths = (stdout_path, stderr_path)
 
         return int(launcher.pid)
 
@@ -523,6 +581,7 @@ class Ros2RuntimeService:
             status = "STARTING"
         else:
             status = "OFFLINE"
+        issues = self._collect_runtime_issues() if status != "OFFLINE" else []
         return {
             "status": status,
             "mode": mode,
@@ -534,7 +593,22 @@ class Ros2RuntimeService:
             "foxglove_web_url": "https://app.foxglove.dev/~/view?" + urlencode({
                 "ds": "foxglove-websocket", "ds.url": foxglove_ws_url,
             }),
+            "issues": issues,
         }
+
+    def _collect_runtime_issues(self) -> list[dict]:
+        if self._active_log_paths is not None:
+            paths = list(self._active_log_paths)
+        elif self.runtime_dir.is_dir():
+            recent = sorted(
+                self.runtime_dir.glob("*.log"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )[:2]
+            paths = recent
+        else:
+            return []
+        return extract_runtime_issues(paths)
 
 
 ros2_runtime_service = Ros2RuntimeService()

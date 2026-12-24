@@ -9,6 +9,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ros2_configs'))
@@ -17,6 +18,21 @@ from lidar_odometry import LidarScanOdometry
 from localization_support import has_fresh_encoder_sample
 
 WHEEL_CIRCUMFERENCE = math.pi * .065
+
+
+def test_mapping_keeps_turns_in_place_and_covers_measured_yaw_error():
+    path = ROOT / 'ros2_configs/slam_toolbox_params.yaml'
+    params = yaml.safe_load(path.read_text(encoding='utf-8'))['slam_toolbox']['ros__parameters']
+    # In the Jazzy replay, ten 10-degree turns otherwise produced only the initial scan.
+    assert params['check_min_dist_and_heading_precisely'] is True
+    assert 0 < params['minimum_travel_heading'] <= math.radians(10)
+
+    # Dec 24, scans 5 -> 6: odometry turned 112.8 degrees, aligned walls turned 169.
+    offset = params['coarse_search_angle_offset']
+    assert offset >= math.radians(169.0 - 112.8)
+    # Include zero correction on the coarse grid for well-aligned scans.
+    steps = offset / params['coarse_angle_resolution']
+    assert steps == pytest.approx(round(steps))
 
 
 def test_offline_encoder_placeholder_does_not_take_priority_over_lidar():

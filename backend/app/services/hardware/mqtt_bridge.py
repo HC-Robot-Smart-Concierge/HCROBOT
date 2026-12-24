@@ -124,10 +124,23 @@ class BackendMQTTBridge:
 
     def _resolve_robot_id(self, robot_id: Optional[str] = None) -> str:
         rid = (robot_id or "").strip()
-        return rid if rid else self.robot_id
+        if not rid:
+            return self.robot_id
+        direct = self._robots.get(rid)
+        if direct is not None and direct.online is not None:
+            return rid
+        # Alias mã fleet DB (vd: "RC-001") sang MQTT robot_id mặc định ("hc_pi5_01")
+        # nếu mã gọi lên chưa từng xuất hiện trên Mosquitto nhưng Pi 5 mặc định đang online.
+        default_state = self._robots.get(self.robot_id)
+        if default_state is not None and default_state.online is True:
+            return self.robot_id
+        online_ids = [key for key, st in self._robots.items() if st.online is True]
+        if len(online_ids) == 1:
+            return online_ids[0]
+        return rid
 
     def _get_state_locked(self, robot_id: Optional[str] = None, *, create: bool = True) -> _RobotMQTTState:
-        rid = self._resolve_robot_id(robot_id)
+        rid = ((robot_id or "").strip() or self.robot_id) if create else self._resolve_robot_id(robot_id)
         state = self._robots.get(rid)
         if state is None:
             if not create:

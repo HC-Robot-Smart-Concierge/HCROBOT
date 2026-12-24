@@ -43,38 +43,48 @@ slam_toolbox:
     # nên tường bị xòe. 0.15 m / ~8.6° vẫn đủ dày cho phòng nhỏ.
     minimum_travel_distance: 0.15
     minimum_travel_heading: 0.15
-    check_min_dist_and_heading_precisely: false
+    # Khi xoay tại chỗ, nhận scan mới theo góc dù tâm xe chưa đi đủ 0.15 m.
+    # Nếu chỉ xét quãng đường, sai số gyro tích lũy qua nhiều nhịp xoay.
+    check_min_dist_and_heading_precisely: true
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 10.0
-    link_match_minimum_response_fine: 0.10
-    link_match_minimum_response_coarse: 0.10
+    # Siết ngưỡng khớp scan/loop closure để không nhận nhầm tường/bàn song song
+    # gây nhảy pose ngang ~0.5-1.0m và vẽ tường đôi (double walls).
+    link_match_minimum_response_fine: 0.45
+    link_match_minimum_response_coarse: 0.35
     link_scan_maximum_distance: 1.5
-    loop_search_maximum_distance: 3.0
+    loop_search_maximum_distance: 2.0
     do_loop_closing: true
-    loop_match_minimum_chain_size: 10
-    loop_match_maximum_variance_coarse: 3.0
-    loop_match_minimum_response_coarse: 0.35
-    loop_match_minimum_response_fine: 0.45
+    loop_match_minimum_chain_size: 12
+    loop_match_maximum_variance_coarse: 2.0
+    loop_match_minimum_response_coarse: 0.55
+    loop_match_minimum_response_fine: 0.65
 
+    # QUAN TRỌNG (OpenKarto): dimension / resolution PHẢI là số nguyên CHẴN
+    # (vd 0.5 / 0.01 = 50, 4.0 / 0.025 = 160). Nếu là số lẻ (vd 0.35 / 0.01 = 35),
+    # Karto tạo lưới 36 ô nhưng tìm kiếm 2*round(17.5)+1 = 37 ô -> tràn biên và
+    # crash SIGABRT ("Mapper FATAL ERROR - unable to get pointer in probability search!").
     correlation_search_space_dimension: 0.5
     correlation_search_space_resolution: 0.01
     correlation_search_space_smear_deviation: 0.1
 
-    loop_search_space_dimension: 8.0
+    loop_search_space_dimension: 4.0
     loop_search_space_resolution: 0.025
     loop_search_space_smear_deviation: 0.03
 
-    # Khong ha penalty qua thap: scan matcher can ton trong encoder/IMU odom.
-    distance_variance_penalty: 0.5
-    angle_variance_penalty: 1.0
+    # Tôn trọng encoder/IMU odom hơn để tránh trượt dọc tường phẳng/hành lang.
+    distance_variance_penalty: 1.0
+    angle_variance_penalty: 1.5
     # Trong Karto đây là BƯỚC góc của lần tìm tinh (vùng tìm = ±coarse_res/2).
     # Đặt bằng coarse_angle_resolution (0.0349) thì không có bước tinh nào,
     # mọi pose bị lượng tử hóa 2°. Giữ giá trị mặc định 0.00349 (~0.2°).
     fine_search_angle_offset: 0.00349
-    coarse_search_angle_offset: 0.349
+    # Phiên quét 24/12 cần bù tới 56° giữa hai scan sau khi xoay tại chỗ.
+    # Tìm trong ±60° (30 bước mỗi phía), giữ nguyên cửa sổ tịnh tiến.
+    coarse_search_angle_offset: 1.047
     coarse_angle_resolution: 0.0349
     minimum_angle_penalty: 0.9
     minimum_distance_penalty: 0.5
-    use_response_expansion: true
+    use_response_expansion: false
     min_pass_through: 1
     occupancy_threshold: 0.1

@@ -1129,6 +1129,24 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               });
             };
 
+            export const addRobotWifiProfile = async (robotId = 'RC-001', payload = {}) => {
+              return await requestRobotJson(`${BASE_URL}/robot/wifi/profiles?robot_id=${encodeURIComponent(robotId)}`, {
+                method: 'POST',
+                body: JSON.stringify(payload),
+              });
+            };
+
+            export const deleteRobotWifiProfile = async (robotId = 'RC-001', { connectionName, uuid = '' } = {}) => {
+              const params = new URLSearchParams({
+                robot_id: robotId,
+                connection_name: connectionName || '',
+              });
+              if (uuid) params.set('uuid', uuid);
+              return await requestRobotJson(`${BASE_URL}/robot/wifi/profiles?${params.toString()}`, {
+                method: 'DELETE',
+              });
+            };
+
             export const fetchRobotActivityLogs = async (robotId = 'RC-001', limit = 30) => {
               return await requestRobotJson(
                 `${BASE_URL}/robot/logs?robot_id=${encodeURIComponent(robotId)}&limit=${encodeURIComponent(limit)}`

@@ -132,6 +132,29 @@ export const WorkflowStepBlock = ({
   const updateChoiceOption = (i, patch) =>
     setChoiceOptions(choiceOptions.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
 
+  const linkControls = linkFields.map((field) => (
+    <label key={field.key} className={field.condition
+      ? 'block space-y-1.5 border-t border-[#E0D0B4] pt-2.5'
+      : 'flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-[#E0D0B4] text-xs text-stone-600'}>
+      <span className="flex items-center gap-2 font-semibold text-stone-700">
+        <CornerDownRight className="w-3.5 h-3.5 shrink-0 text-stone-500" />
+        {field.label === 'Sau bước này' ? rc('After this step') : field.label}
+      </span>
+      {field.condition && <span className="block leading-relaxed text-stone-600">{field.condition}</span>}
+      {field.condition && <span className="block font-medium text-stone-700">{vi ? 'Bước đích' : 'Target step'}</span>}
+      <select
+        aria-label={field.condition ? `${vi ? 'Bước đích' : 'Target step'} · ${field.label}` : undefined}
+        value={field.value}
+        onChange={(e) => onLinkChange(field.key, e.target.value)}
+        className={field.condition ? `${FLOW_SELECT_CLASS} w-full` : FLOW_SELECT_CLASS}
+      >
+        {field.options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>
+        ))}
+      </select>
+    </label>
+  ));
+
   return (
     <div className="relative group select-none transition-all duration-200">
       {/* Main Block Container - Minimalist White Card with Subtle Left Accent */}
@@ -408,6 +431,18 @@ export const WorkflowStepBlock = ({
                 className="w-14 bg-stone-50 hover:bg-white text-stone-900 px-2 py-1 rounded-lg text-xs font-bold text-center border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white shadow-2xs"
               />
               <span>{vi ? 'giây im lặng' : 'sec of silence'}</span>
+              {linkFields.length > 0 && (
+                <section className="w-full space-y-2.5 rounded-lg border border-[#E0D0B4] bg-stone-50 p-3 text-xs">
+                  <h5 className="font-bold text-stone-900">{vi ? 'Đầu ra' : 'Outputs'}</h5>
+                  <p className="leading-relaxed text-stone-600">
+                    {vi ? 'Hệ thống định sẵn điều kiện kích hoạt.' : 'The system defines when each output triggers.'}
+                    {!readOnly && (vi
+                      ? ' Chọn bước đích bên dưới hoặc nối dây trên sơ đồ.'
+                      : ' Choose a target below or connect it on the diagram.')}
+                  </p>
+                  {linkControls}
+                </section>
+              )}
               {linkFields.some(({ key }) => key === ESCORT_HANDLE) && (
                 <fieldset className="grid w-full gap-2 rounded-lg border border-[#D3BF9C] p-2">
                   <legend className="px-1 font-bold text-stone-800">{vi ? 'Dẫn đường' : 'Escort guest'}</legend>
@@ -833,15 +868,7 @@ export const WorkflowStepBlock = ({
             />
           </div>
         )}
-        {!isGuest && linkFields.map((field) => (
-          <label key={field.key} className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-[#E0D0B4] text-xs text-stone-600">
-            <CornerDownRight className="w-3.5 h-3.5 text-stone-500" />
-            <span className="font-semibold text-stone-700">{field.label === 'Sau bước này' ? rc('After this step') : field.label}</span>
-            <select value={field.value} onChange={(e) => onLinkChange(field.key, e.target.value)} className={FLOW_SELECT_CLASS}>
-              {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-        ))}
+        {!isGuest && step.type !== 'COMMUNICATE' && linkControls}
       </div>
     </div>
   );

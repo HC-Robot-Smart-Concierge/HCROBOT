@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Background, BaseEdge, ConnectionMode, ControlButton, Controls, MarkerType, MiniMap, ReactFlow, applyNodeChanges, getSmoothStepPath } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  BATTERY, ESCORT_HANDLE, GUEST_EVENT, setBatteryBranch, appendStep, canConnectEscort, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
+  BATTERY, ESCORT_HANDLE, GUEST_EVENT, setBatteryBranch, appendStep, canConnectConversationOutput, canConnectEscort, conversationReturnTargets, enableParallel, eventBranch, connect, disconnect, markSelected, removeStep, setBatteryThreshold, setPosition, workflowToGraph,
 } from '../../../../../utils/workflowGraph';
 import { LANE_TYPES, laneIssues, parallelOf, runsForever } from '../../../../../utils/workflowLanes';
 import { stepSetup } from '../../../../../utils/workflowStepSetup';
-import { BATTERY_COLOR, ERROR_COLOR, GUEST_COLOR, NODE_TYPES, OK_COLOR, SCREEN_COLOR } from './WorkflowCanvasNodes';
+import { BATTERY_COLOR, COMMUNICATE_LABELS_EN, ERROR_COLOR, GUEST_COLOR, NODE_TYPES, OK_COLOR, SCREEN_COLOR } from './WorkflowCanvasNodes';
 import { NodePalette, createChargerStep, createStep } from './NodePalette';
 import { Plus, Maximize, LayoutGrid } from 'lucide-react';
 import { useRobotControlText } from '../../../../../context/RobotControlLanguage';
@@ -94,7 +94,7 @@ export function WorkflowCanvas({ workflow, routes = EMPTY_ROUTES, selectedId, on
       'Quảng cáo': 'Ads',
       'Lặp lại': 'Repeat',
       'Pin yếu': 'Low battery',
-      'Dẫn đường': 'Escort guest',
+      ...COMMUNICATE_LABELS_EN,
     };
     const localizedEdges = edges.map((edge) => edgeStyle({
       ...edge, label: edge.sourceHandle === 'timeout' ? rc('Timeout')
@@ -150,7 +150,11 @@ export function WorkflowCanvas({ workflow, routes = EMPTY_ROUTES, selectedId, on
     if (targetHandle === ESCORT_HANDLE) {
       return sourceHandle === 'ok' && canConnectEscort(workflow, target, source);
     }
-    return !targetHandle; // Other links must end at a node input.
+    if (targetHandle) return false; // Other links must end at a node input.
+    const sourceStep = workflow.steps?.find((step) => step.step_id === source);
+    const targetStep = workflow.steps?.find((step) => step.step_id === target);
+    const returnTargets = sourceHandle === 'skip-feedback' ? conversationReturnTargets(workflow, source) : undefined;
+    return canConnectConversationOutput(sourceStep, sourceHandle, targetStep, returnTargets);
   };
 
   const connectEdge = (drawn) => {

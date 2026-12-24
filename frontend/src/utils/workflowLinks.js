@@ -3,7 +3,8 @@
  * the wires on the canvas, so the panel can never disagree with the drawing.
  */
 import { FLOW_END, isGuestWaitingAd } from './workflowFlow';
-import { END_NODE, ESCORT_HANDLE, canConnectEscort, connect, disconnect, explicitLinks, isOutputDisconnected, workflowToGraph } from './workflowGraph';
+import { isFeedbackWorkflowStep } from './workflowFeedback';
+import { END_NODE, ESCORT_HANDLE, canConnectConversationOutput, canConnectEscort, connect, conversationReturnTargets, disconnect, explicitLinks, isOutputDisconnected, workflowToGraph } from './workflowGraph';
 import { laneMap, parallelOf, batteryIds } from './workflowLanes';
 import { displayStepTitle } from '../pages/admin/tabs/workflow/workflowConstants';
 
@@ -68,21 +69,62 @@ export function linkFields(workflow, stepId, language = 'VI') {
       ...(drives ? [{ value: LINK_OPEN, label: vi ? 'Không nối Kết thúc (chạy hoài)' : 'Do not connect to End (loop forever)' }] : [])],
   }];
   if (step.type === 'COMMUNICATE') {
-    const next = wf.steps.find((target) => target.step_id === step.params.next_step_id);
-    fields[0].label = !next || next.type === 'FEEDBACK'
-      ? (vi ? 'Dịch vụ liên quan tới phòng' : 'After room-related service')
-      : (vi ? 'Sau lời chào' : 'After greeting');
+    const stepsById = new Map(wf.steps.map((item) => [item.step_id, item]));
+    const next = stepsById.get(step.params.next_step_id);
+    const feedbackOutput = !next || isFeedbackWorkflowStep(next);
+    const notConnected = vi ? 'Chưa nối' : 'Not connected';
+    const savedLink = vi ? 'đã lưu' : 'saved';
+    const feedbackTargets = targets.filter((target) => canConnectConversationOutput(step, 'ok', stepsById.get(target.value)));
+    const savedNext = targets.find((target) => target.value === step.params.next_step_id);
+    // An existing End value also means there is no feedback step to run.
+    const disconnectedFeedback = ended && !isOutputDisconnected(step, 'ok') ? FLOW_END : LINK_UNWIRED;
+    fields[0].value = ended ? disconnectedFeedback : step.params.next_step_id;
+    fields[0].options = [
+      { value: disconnectedFeedback, label: notConnected },
+      ...feedbackTargets,
+      ...(!feedbackOutput && savedNext ? [{ ...savedNext, label: `${savedNext.label} (${savedLink})` }] : []),
+    ];
+    fields[0].label = feedbackOutput
+      ? (vi ? 'Mời đánh giá' : 'Invite feedback')
+      : (vi ? 'Tiếp tục' : 'Continue');
+    fields[0].condition = feedbackOutput
+      ? (vi
+        ? 'Nối tới một bước đánh giá để dùng nhánh này khi khách yêu cầu đánh giá hoặc khi khách kết thúc hội thoại sau khi đã hoàn tất dịch vụ phòng.'
+        : 'Connect a feedback step to use this branch when a guest asks to leave feedback or ends the conversation after completing a room service.')
+      : (vi
+        ? 'Bước đích hiện tại có thể chạy khi hội thoại kết thúc và đầu ra Quay lại chưa được nối.'
+        : 'The current target can run when the conversation ends and the Return output is unwired.');
+    if (feedbackTargets.length === 0) {
+      fields[0].condition += vi
+        ? ' Thêm bước Đánh giá hoặc màn hình chấm điểm để nối cổng này.'
+        : ' Add a feedback step or a rating screen to connect this output.';
+    }
+    const returnValue = step.params.skip_feedback_next_step_id || LINK_NONE;
+    const earlierSteps = conversationReturnTargets(wf, stepId);
+    const returnTargets = targets.filter((target) =>
+      canConnectConversationOutput(step, 'skip-feedback', stepsById.get(target.value), earlierSteps));
+    const savedReturn = returnTargets.some(({ value }) => value === returnValue)
+      ? undefined : targets.find(({ value }) => value === returnValue);
     fields.push({
-      key: 'skip-feedback', label: vi ? 'Quay lại sau lời chào' : 'Return after greeting',
-      value: step.params.skip_feedback_next_step_id || LINK_NONE,
-      options: [...targets.filter((target) => wf.steps.find((item) => item.step_id === target.value)?.type !== 'FEEDBACK'),
-        { value: FLOW_END, label: endLabels[lane] || (vi ? 'Kết thúc' : 'End') },
-        { value: LINK_NONE, label: vi ? 'Chưa nối' : 'Not connected' }],
+      key: 'skip-feedback', label: vi ? 'Quay lại' : 'Return',
+      condition: vi
+        ? 'Khi hội thoại kết thúc mà không chuyển sang đánh giá. Chỉ nối về bước nằm trên đường dẫn tới bước Giao tiếp này.'
+        : 'When the conversation ends without feedback. Only connects to a step on a path leading to this conversation.',
+      value: returnValue,
+      options: [...returnTargets,
+        ...(savedReturn ? [{ ...savedReturn, label: `${savedReturn.label} (${savedLink})` }] : []),
+        ...(returnValue === FLOW_END ? [{
+          value: FLOW_END, label: vi ? 'Thiết lập cũ (đã lưu)' : 'Legacy setting (saved)', disabled: true,
+        }] : []),
+        { value: LINK_NONE, label: notConnected }],
     });
     if (wf.execution_config.execution_mode === 'ROBOT') {
       const routes = targets.filter((target) => canConnectEscort(wf, stepId, target.value));
       fields.push({
         key: ESCORT_HANDLE, label: vi ? 'Dẫn đường' : 'Escort guest',
+        condition: vi
+          ? 'Khách yêu cầu dẫn đường và robot có thể dẫn khách trong phiên hiện tại. Cổng này chỉ nối được tới bước Theo tuyến.'
+          : 'The guest requests physical guidance and the robot can escort them in the current session. This output only connects to a Follow route step.',
         value: routes.some(({ value }) => value === step.params.escort_route_step_id) ? step.params.escort_route_step_id : LINK_NONE,
         options: [{ value: LINK_NONE, label: vi ? 'Chưa nối' : 'Not connected' }, ...routes],
       });
@@ -103,6 +145,7 @@ export function setLink(workflow, stepId, key, value) {
   if (value === LINK_UNWIRED) return disconnect(workflow, edge);
   // Not drawn as a wire: an ad that loops and a talk that ends simply have no wire to End.
   const lane = laneMap(explicitLinks(workflow))[stepId];
-  if (value === LINK_OPEN || (key === 'next' && value === FLOW_END && ['screen', 'guest'].includes(lane))) return disconnect(workflow, edge);
+  const implicitEnd = lane === 'screen' || (lane === 'guest' && workflow.steps.find((step) => step.step_id === stepId)?.type !== 'COMMUNICATE');
+  if (value === LINK_OPEN || (key === 'next' && value === FLOW_END && implicitEnd)) return disconnect(workflow, edge);
   return connect(workflow, { ...edge, target: value === FLOW_END ? END_NODE : value });
 }

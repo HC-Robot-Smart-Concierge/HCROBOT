@@ -14,6 +14,12 @@ export const BATTERY_COLOR = '#d97706';
 export const SCREEN_COLOR = '#2563eb';
 export const GUEST_COLOR = '#9333ea';
 const OUTPUT_ROW = 22;
+export const COMMUNICATE_LABELS_EN = {
+  'Mời đánh giá': 'Invite feedback',
+  'Tiếp tục': 'Continue',
+  'Quay lại': 'Return',
+  'Dẫn đường': 'Escort guest',
+};
 const HEADER = 58;
 
 const handleStyle = (color) => ({ width: 11, height: 11, background: color, border: '2px solid #fff' });
@@ -145,8 +151,9 @@ function StepNode({ data, selected }) {
     {outputs.map((out, i) => {
       const top = 24 + i * OUTPUT_ROW;
       const color = out.error ? ERROR_COLOR : OK_COLOR;
+      const outputLabel = step.type === 'COMMUNICATE' && out.handle === 'ok' ? (out.label || 'Tiếp tục') : out.label;
       const label = out.error ? rc('Error') : out.handle === 'timeout' ? rc('Timeout') : out.handle === 'cancel' ? rc('Cancel')
-        : out.handle === 'escort' && !vi ? 'Escort guest' : out.label;
+        : !vi && step.type === 'COMMUNICATE' ? (COMMUNICATE_LABELS_EN[outputLabel] || outputLabel) : outputLabel;
       return <React.Fragment key={out.handle}>
         {label && <span className="absolute right-3 text-[9px] font-semibold" style={{ top: top - 7, color }}>{label}</span>}
         <Handle type="source" id={out.handle} position={Position.Right} style={{ ...handleStyle(color), top }} />

@@ -12,7 +12,8 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { NODE_TYPES } from '../canvas/WorkflowCanvasNodes';
 import { currentConversationActivity, liveStepsForWorkflow } from '../../../../../utils/workflowLiveStatus';
 import { findDueScreenWorkflow, robotScheduleConflicts, robotScheduleCoverage } from '../../../../../utils/workflowExecution';
-import { START } from '../../../../../utils/workflowGraph';
+import { START, canConnectConversationOutput, conversationReturnTargets, workflowToGraph } from '../../../../../utils/workflowGraph';
+import { LINK_UNWIRED, linkFields, setLink } from '../../../../../utils/workflowLinks';
 
 function renderBuilder(workflow) {
   return renderToStaticMarkup(
@@ -28,6 +29,67 @@ describe('Workflow builder selected-step layout', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('explains the selected conversation node outputs and shows the configured rating step', () => {
+    const workflow = {
+      id: 'conversation',
+      execution_config: {
+        execution_mode: 'ROBOT',
+        parallel: { enabled: true, screen_step_id: 'ad', guest_step_id: 'greet' },
+      },
+      steps: [
+        { step_id: 'route', type: 'FOLLOW_ROUTE', params: { next_step_id: 'END' } },
+        { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'ACTIVE_ADS', next_step_id: 'END' } },
+        { step_id: 'talk', type: 'COMMUNICATE', params: { next_step_id: 'rating' } },
+        { step_id: 'rating', type: 'SHOW', params: { screen_mode: 'UI_RATING', next_step_id: 'farewell' } },
+        { step_id: 'greet', type: 'GREET', params: { next_step_id: 'talk' } },
+        { step_id: 'farewell', type: 'SPEAK', params: { next_step_id: 'ad' } },
+      ],
+    };
+    const render = (diagram) => renderToStaticMarkup(
+      <LanguageProvider><WorkflowDiagramPanel workflow={diagram} selectedId="talk" onSelect={() => {}} /></LanguageProvider>,
+    );
+    const html = render(workflow);
+    expect(html).toContain('Hệ thống định sẵn điều kiện kích hoạt.');
+    expect(html).toContain('Bước đích · Mời đánh giá');
+    expect(html).toContain('value="rating" selected');
+    expect(html).toContain('Bước đích · Quay lại');
+    expect(html).toContain('Bước đích · Dẫn đường');
+    const [route, ad, talk, rating, greet, farewell] = workflow.steps;
+    const [feedback, returnOutput] = linkFields(workflow, 'talk');
+    expect(feedback.options.map(({ value }) => value)).toEqual([LINK_UNWIRED, 'rating']);
+    expect(returnOutput.options.map(({ value }) => value)).toEqual(['ad', 'greet', '']);
+    expect(canConnectConversationOutput(talk, 'ok', rating)).toBe(true);
+    expect(canConnectConversationOutput(talk, 'ok', ad)).toBe(false);
+    expect(canConnectConversationOutput(talk, 'ok', undefined)).toBe(false);
+    const returnTargets = conversationReturnTargets(workflow, 'talk');
+    expect(canConnectConversationOutput(talk, 'skip-feedback', rating, returnTargets)).toBe(false);
+    expect(canConnectConversationOutput(talk, 'skip-feedback', route, returnTargets)).toBe(false);
+    expect(canConnectConversationOutput(talk, 'skip-feedback', farewell, returnTargets)).toBe(false);
+    expect(canConnectConversationOutput(talk, 'skip-feedback', undefined, returnTargets)).toBe(false);
+    expect(canConnectConversationOutput(talk, 'skip-feedback', greet, returnTargets)).toBe(true);
+    expect(linkFields(setLink(workflow, 'talk', 'skip-feedback', 'farewell'), 'talk')[1].value).toBe('');
+    expect(linkFields(setLink(workflow, 'talk', 'skip-feedback', 'greet'), 'talk')[1].value).toBe('greet');
+    const withoutAds = { ...workflow, execution_config: { execution_mode: 'SCREEN' }, steps: [greet, talk, rating] };
+    expect(linkFields(withoutAds, 'talk')[1].options.map(({ value }) => value)).toEqual(['greet', '']);
+    const savedAutoReturn = setLink(workflow, 'talk', 'skip-feedback', 'END');
+    expect(linkFields(savedAutoReturn, 'talk')[1].options).toContainEqual({
+      value: 'END', label: 'Thiết lập cũ (đã lưu)', disabled: true,
+    });
+    expect(workflowToGraph(workflow).edges).toContainEqual(expect.objectContaining({
+      source: 'talk', sourceHandle: 'ok', target: 'rating', label: 'Mời đánh giá',
+    }));
+    const unwired = setLink(workflow, 'talk', 'next', LINK_UNWIRED);
+    expect(render(unwired)).toContain('value="__unwired" selected="">Chưa nối');
+    expect(workflowToGraph(unwired).edges.some((edge) => edge.source === 'talk')).toBe(false);
+
+    const legacy = setLink(workflow, 'talk', 'next', 'ad');
+    expect(linkFields(legacy, 'talk')[0]).toMatchObject({
+      label: 'Tiếp tục', value: 'ad',
+      options: [expect.objectContaining({ value: LINK_UNWIRED }), expect.objectContaining({ value: 'rating' }),
+        expect.objectContaining({ value: 'ad', label: expect.stringContaining('(đã lưu)') })],
+    });
+  });
 
   it('reserves other active robot schedules across time zones and the end of the week', () => {
     const monday = { time: '07:00', end_time: '08:00', days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true };

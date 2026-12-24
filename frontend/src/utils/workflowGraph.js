@@ -12,6 +12,7 @@
  * to END runs until it is stopped: repeat_forever on a lone route, otherwise open_end.
  */
 import { FLOW_END, OUTCOME, getChoiceOptions, hasAdGuestSequence, isGuestAdMode, isGuestWaitingAd, resolveNextStepIndex } from './workflowFlow';
+import { isFeedbackWorkflowStep } from './workflowFeedback';
 import { LANE_TYPES, batteryIds, laneMap, parallelOf, robotIds } from './workflowLanes';
 
 export const START = '__start';
@@ -36,6 +37,15 @@ export function canConnectEscort(workflow, source, target) {
   // Allow wiring a route before it is connected to the vehicle lane.
   return workflow.steps?.some((step) => step.step_id === source && step.type === 'COMMUNICATE')
     && workflow.steps.some((step) => step.step_id === target && step.type === 'FOLLOW_ROUTE');
+}
+
+export function canConnectConversationOutput(step, handle, target, returnTargets) {
+  if (step?.type !== 'COMMUNICATE') return true;
+  if (handle === 'ok') return isFeedbackWorkflowStep(target);
+  if (handle === 'skip-feedback') {
+    return Boolean(target && returnTargets.has(target.step_id) && !isFeedbackWorkflowStep(target));
+  }
+  return true;
 }
 
 export const isOutputDisconnected = (step, handle) =>
@@ -108,7 +118,7 @@ function stepOutputs(step, steps, robotMode = false) {
   const outputs = [{ handle: 'ok', link: step.params.next_step_id, label: isGuestWaitingAd(step, robotMode ? undefined : steps) ? 'Có khách' : undefined }];
   if (step.type === 'COMMUNICATE') {
     const next = steps?.find((target) => target.step_id === step.params.next_step_id);
-    outputs[0].label = !next || next.type === 'FEEDBACK' ? 'Dịch vụ liên quan tới phòng' : undefined;
+    outputs[0].label = !next || isFeedbackWorkflowStep(next) ? 'Mời đánh giá' : undefined;
     outputs.push({ handle: 'skip-feedback', link: step.params.skip_feedback_next_step_id, label: 'Quay lại' });
     if (robotMode) outputs.push({ handle: ESCORT_HANDLE, link: step.params.escort_route_step_id, label: 'Dẫn đường' });
   }
@@ -237,6 +247,34 @@ function edgesOf(wf) {
     id: `${source}:guest`, label: 'Có khách', data: { lane: 'guest', guestEntry: true },
   })));
   return edges;
+}
+
+function reachableNodes(start, edges, from, to) {
+  const neighbors = new Map();
+  for (const edge of edges) {
+    const id = edge[from];
+    if (!neighbors.has(id)) neighbors.set(id, []);
+    neighbors.get(id).push(edge[to]);
+  }
+  const visited = new Set([start]);
+  for (const id of visited) {
+    for (const neighbor of neighbors.get(id) || []) visited.add(neighbor);
+  }
+  return visited;
+}
+
+/** Return targets are earlier steps on a path from START to the conversation. */
+export function conversationReturnTargets(workflow, stepId) {
+  const wf = explicitLinks(workflow);
+  const edges = edgesOf(wf).filter((edge) =>
+    edge.source !== stepId && edge.sourceHandle !== 'skip-feedback' && edge.target !== BATTERY
+      && !edge.data?.back && !edge.data?.escort && !edge.data?.error);
+  const leadingToConversation = reachableNodes(stepId, edges, 'target', 'source');
+  const pathEdges = edges.filter((edge) => leadingToConversation.has(edge.target));
+  const targets = reachableNodes(START, pathEdges, 'source', 'target');
+  targets.delete(START);
+  targets.delete(stepId);
+  return targets;
 }
 
 /** Columns by BFS depth from START (then from BATTERY for branch-only steps). */
@@ -392,8 +430,10 @@ export function connect(workflow, { source, sourceHandle, target }) {
   if (step) {
     const lanes = laneMap(wf);
     const screen = lanes[source] === 'screen';
-    const type = wf.steps.find((s) => s.step_id === target)?.type;
-    if (sourceHandle === 'skip-feedback' && type === 'FEEDBACK') return wf;
+    const targetStep = wf.steps.find((s) => s.step_id === target);
+    const type = targetStep?.type;
+    if (sourceHandle === 'skip-feedback' && target !== END_NODE
+      && (!targetStep || !canConnectConversationOutput(step, sourceHandle, targetStep, conversationReturnTargets(wf, source)))) return wf;
     if (screen && sourceHandle === 'ok' && (lanes[target] === 'guest' || GUEST_ONLY.has(type))) {
       setGuestEntry(wf, step, target);
       return wf;

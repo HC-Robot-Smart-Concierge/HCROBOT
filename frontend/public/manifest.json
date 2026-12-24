@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "HCROBOT Concierge",
-  "short_name": "HCRobot",
-  "description": "Trợ lý Robot dịch vụ khách sạn Aurora",
+  "name": "HC-ROBOT",
+  "short_name": "HC-ROBOT",
+  "description": "RORA, trợ lý robot cho khách sạn",
   "lang": "vi",
   "start_url": "/",
   "scope": "/",
@@ -11,8 +11,8 @@
     "standalone",
     "minimal-ui"
   ],
-  "background_color": "#DDD6C6",
-  "theme_color": "#171716",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "orientation": "any",
   "categories": [
     "travel",

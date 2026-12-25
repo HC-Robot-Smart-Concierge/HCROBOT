@@ -101,6 +101,8 @@ def _get_vieneu_engine() -> Any:
                 logger.info("[VieNeuTTS] Loading VieNeu-TTS v3 Turbo (ONNX int8)...")
                 _vieneu_engine = Vieneu(
                     mode="v3turbo",
+                    device="cpu",
+                    backend="onnx",
                     precision=VIENEU_PRECISION,
                     onnx_dir=flat_int8_dir,
                 )
@@ -108,8 +110,8 @@ def _get_vieneu_engine() -> Any:
             except Exception as exc:
                 logger.warning("[VieNeuTTS] ONNX int8 load failed, falling back to default v3turbo: %s", exc)
 
-        logger.info("[VieNeuTTS] Loading VieNeu-TTS v3 Turbo (default backend)...")
-        _vieneu_engine = Vieneu(mode="v3turbo")
+        logger.info("[VieNeuTTS] Loading VieNeu-TTS v3 Turbo (default CPU ONNX backend)...")
+        _vieneu_engine = Vieneu(mode="v3turbo", device="cpu", backend="onnx")
         return _vieneu_engine
 
 

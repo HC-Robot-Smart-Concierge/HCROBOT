@@ -58,7 +58,7 @@ Hệ thống phân chia trách nhiệm rõ ràng giữa các tầng:
 +---------------------------------------------------------------------------------+
 |                          RASPBERRY PI 5 (Robot Node trên xe)                    |
 |  - IP Tailscale: 100.99.72.51                                                   |
-|  - Port 9999: UDP Motor Driver (L298N) & Watchdog an toàn                       |
+|  - Port 1883: MQTT Motor Driver (L298N) & Watchdog an toàn                       |
 |  - Port 8000: Hardware API, Sonar HC-SR04, Quản lý Pin                          |
 |  - Port 8554: WebRTC FPV Camera Streamer                                        |
 |  - RPLiDAR A1M8 (/scan, /tf)                                                    |
@@ -79,7 +79,7 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 Thay vì chỉ bó hẹp ở `127.0.0.1` (chỉ máy Laptop tự gọi chính nó), cờ `0.0.0.0` biến cổng 8000 thành một "ngã tư" tiếp nhận dữ liệu từ tất cả các card mạng:
 - **Từ Localhost (`127.0.0.1`):** Trình duyệt trên Laptop (`localhost:3000`) gọi vào trực tiếp với độ trễ 0ms.
-- **Từ VPN Tailnet (`100.92.82.61`):** Raspberry Pi 5 (`100.99.72.51`) gửi dữ liệu cảm biến, camera và nhận lệnh UDP trực tiếp.
+- **Từ VPN Tailnet (`100.92.82.61`):** Raspberry Pi 5 (`100.99.72.51`) gửi dữ liệu cảm biến, camera và nhận lệnh MQTT.
 - **Từ Internet công cộng:** Tiếp nhận các gói tin chuyển tiếp từ Tailscale Funnel.
 
 ### 2.2. Tailscale Funnel mở "đường hầm" ra Internet công cộng (Public Ingress)
@@ -136,9 +136,10 @@ Do chỉ có **một Backend duy nhất chạy trên Laptop**:
 3. **Điện thoại (Màn hình Robot) nhận tín hiệu:** Điện thoại gắn trên xe đang mở `/robot-screen` nhận sự kiện `ADVERTISEMENT_PUSH` qua WebSocket, tự động chuyển sang trạng thái Standby và bật component `RobotAdPlayer`.
 4. **Phát Fullscreen:** Video hoặc Banner được tải trực tiếp từ Cloudinary CDN toàn cầu với băng thông tối đa. Khi khách chạm tay vào màn hình điện thoại, quảng cáo tự động tắt để trở về màn hình tiếp đón AI Concierge.
 
-### 3.2. Điều khiển xe không độ trễ (Teleop UDP)
-- Admin trên **Laptop** bấm nút di chuyển WASD trên giao diện Robot Operations (hoặc dùng cần gạt Joystick) $\rightarrow$ Backend trên Laptop nhận request và bắn gói UDP Datagram (`drive:speed:turn` hoặc `stop`) tới `100.99.72.51:9999` trên Pi 5.
-- Độ trễ phản hồi chỉ từ **30ms đến 60ms**.
+### 3.2. Điều khiển xe qua MQTT
+
+Backend gửi lệnh tới broker trên Pi. Pi nhận `cmd/motion` và trả `ack`.
+Xem [cấu hình và kiểm thử](mqtt_robot.md).
 
 ### 3.3. Camera FPV WebRTC P2P (Zero Latency)
 - Admin trên **Laptop** xem trực tiếp hình ảnh đầu xe qua giao thức WebRTC P2P với Pi 5 (`http://100.99.72.51:8554/offer`).
@@ -346,6 +347,6 @@ sudo systemctl enable --now hcrobot-camera.service
 | Camera đen màn hình / Kernel báo lỗi `-71` | Chip USB Camera bị sụt áp nguồn khi động cơ chạy | Gõ trên SSH Pi 5: `sudo usbreset 4c4a:4a55` (hoặc rút cắm lại cáp USB) |
 | Web báo "Pi5 Offline" | Timeout kiểm tra quá ngắn hoặc chưa bật camera_stream | Kiểm tra: `curl http://100.99.72.51:8554/health` |
 | Web báo lỗi 502 Bad Gateway | Tailscale Funnel chưa bật hoặc Laptop chưa chạy Backend | Kiểm tra: `tailscale serve status` và bật lại Uvicorn `:8000` |
-| Không truyền được lệnh lái xe | `main.py` trên Pi 5 bị crash hoặc port 9999 bị chặn | SSH Pi 5 gõ: `pgrep -fa main.py` |
+| Không truyền được lệnh lái xe | `main.py` trên Pi 5 bị crash hoặc TCP 1883 bị chặn | SSH Pi 5 gõ: `pgrep -fa main.py` |
 | Màn hình robot không nhận quảng cáo | Kết nối WebSocket bị ngắt | Tải lại trang `/robot-screen` trên Điện thoại |
 | Ping Pi 5 bị relay chậm | Kết nối chưa đạt Direct P2P | Gõ trên Pi 5: `tailscale status`, kiểm tra xem có chữ `direct` chưa |

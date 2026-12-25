@@ -1,4 +1,4 @@
-"""Watchdog lenh UDP cho main.py tren Pi: dung motor khi mat lenh dieu khien.
+"""Watchdog lenh MQTT cho main.py tren Pi: dung motor khi mat lenh dieu khien.
 
 Bridge laptop (lidar_ws_to_ros2.py), laptop_teleop_wasd.py deu gui lai lenh chay moi
 ~0.1 s. Neu laptop treo, mat mang, hoac script bi tat truoc khi kip gui "stop" thi
@@ -20,7 +20,7 @@ def is_stop_command(cmd: str) -> bool:
     return False
 
 
-class UdpCommandWatchdog:
+class MotionWatchdog:
     def __init__(self, timeout: float = 1.0):
         self.timeout = float(timeout)
         self.active = False

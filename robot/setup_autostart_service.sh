@@ -21,6 +21,7 @@ Wants=network-online.target
 Type=simple
 User=root
 WorkingDirectory=$ROBOT_DIR
+EnvironmentFile=-/etc/hcrobot/mqtt.env
 ExecStart=/usr/bin/python3 $ROBOT_DIR/main.py
 Restart=always
 RestartSec=3

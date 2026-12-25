@@ -2,7 +2,7 @@
 """Person and frontal-face detection from the Pi camera, without ROS.
 
 Frames come from the stream main.py already serves, so the USB camera keeps one owner.
-The laptop bridge subscribes over UDP; YOLO only runs while a subscriber is alive.
+The laptop bridge subscribes over MQTT; YOLO only runs while a subscriber is alive.
 A dead camera is reported as FAILED without a face observation.
 """
 import argparse
@@ -10,7 +10,7 @@ import importlib.util
 import json
 import logging
 from pathlib import Path
-import socket
+import sys
 import threading
 import time
 import urllib.request
@@ -18,10 +18,6 @@ import urllib.request
 ROBOT_DIR = Path(__file__).resolve().parents[1]
 DETECTION_MODULE = ROBOT_DIR / 'src/hc_robot_client/hc_robot_client/nodes/person_detection_node.py'
 CAMERA_URL = 'http://127.0.0.1:8554'
-VISION_PORT = 9997
-SUBSCRIBE_MESSAGE = b'vision_subscribe'
-SUBSCRIBER_TTL_SEC = 5.0
-MAX_SUBSCRIBERS = 4
 MAX_PERSONS = 10
 MAX_JPEG_BYTES = 4_000_000
 MAX_FRAME_AGE_SEC = 1.0
@@ -77,20 +73,6 @@ def failed_payload(reason, now):
             'error_message': reason, 'pi_face_detected': None}
 
 
-class Subscribers:
-    def __init__(self, ttl=SUBSCRIBER_TTL_SEC, limit=MAX_SUBSCRIBERS):
-        self.ttl, self.limit, self.seen = ttl, limit, {}
-
-    def add(self, address, now):
-        self.active(now)
-        if address in self.seen or len(self.seen) < self.limit:
-            self.seen[address] = now
-
-    def active(self, now):
-        self.seen = {address: at for address, at in self.seen.items() if now - at <= self.ttl}
-        return list(self.seen)
-
-
 class LatestFrame:
     """Keeps only the newest JPEG, so slow inference never works on a backlog."""
 
@@ -130,43 +112,23 @@ def read_health(url):
 
 
 class VisionLoop:
-    def __init__(self, sock, reader, detector, bearing_of, decode, health, hfov_deg, detect_face):
-        self.sock, self.reader, self.detector = sock, reader, detector
+    def __init__(self, link, reader, detector, bearing_of, decode, health, hfov_deg, detect_face=lambda _frame: None):
+        self.link, self.reader, self.detector = link, reader, detector
         self.bearing_of, self.decode, self.health, self.hfov_deg = bearing_of, decode, health, hfov_deg
         self.detect_face = detect_face
-        self.subscribers = Subscribers()
         self.camera_ok = False
         self.next_health = self.next_failed = 0.0
         self.last_frame_at = 0.0
 
-    def _read_subscribers(self, now):
-        while True:
-            try:
-                data, address = self.sock.recvfrom(64)
-            except (BlockingIOError, ConnectionResetError):
-                return
-            if data.strip() == SUBSCRIBE_MESSAGE:
-                self.subscribers.add(address, now)
-
-    def _send(self, targets, payload):
-        data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-        for address in targets:
-            try:
-                self.sock.sendto(data, address)
-            except OSError as exc:
-                logger.debug('Cannot send vision result: %s', exc)
-
-    def _fail(self, targets, reason, now):
+    def _fail(self, reason, now):
         if now >= self.next_failed:
             self.next_failed = now + FAILED_PERIOD_SEC
-            self._send(targets, failed_payload(reason, time.time()))
+            self.link.publish_persons(failed_payload(reason, time.time()))
         return 0.1
 
     def tick(self, now):
         """Do one step and return how long to sleep."""
-        self._read_subscribers(now)
-        targets = self.subscribers.active(now)
-        if not targets:
+        if not self.link.vision_requested(now):
             self.reader.enabled.clear()
             return IDLE_SLEEP_SEC
         if not self.reader.enabled.is_set():
@@ -177,11 +139,11 @@ class VisionLoop:
             self.next_health = now + HEALTH_PERIOD_SEC
             self.camera_ok = camera_frame_is_fresh(self.health())
         if not self.camera_ok:
-            return self._fail(targets, 'Camera feed lost', now)
+            return self._fail('Camera feed lost', now)
         jpeg = self.reader.take(now)
         if jpeg is None:
             if now - self.last_frame_at > MAX_FRAME_AGE_SEC:
-                return self._fail(targets, 'No camera frame', now)
+                return self._fail('No camera frame', now)
             return 0.02
         self.last_frame_at = now
         frame = self.decode(jpeg)
@@ -206,7 +168,7 @@ class VisionLoop:
             logger.exception('YOLO inference failed')
             payload = failed_payload(f'YOLO inference failed: {exc}', timestamp)
         payload['pi_face_detected'] = face_detected
-        self._send(targets, payload)
+        self.link.publish_persons(payload)
         return max(0.0, INFERENCE_PERIOD_SEC - (time.monotonic() - started))
 
 
@@ -259,7 +221,6 @@ class PiFaceDetector:
 def parse_args():
     parser = argparse.ArgumentParser(description='YOLO person detection for the workflow route-stop check')
     parser.add_argument('--camera-url', default=CAMERA_URL)
-    parser.add_argument('--port', type=int, default=VISION_PORT)
     parser.add_argument('--imgsz', type=int, default=320, help='YOLO input size; 320 keeps the Pi responsive')
     return parser.parse_args()
 
@@ -280,17 +241,21 @@ def main():
     else:
         logger.error('Cannot load YOLO from %s; reporting FAILED', model)
 
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(('0.0.0.0', args.port))
-    sock.setblocking(False)
+    sys.path.insert(0, str(ROBOT_DIR))
+    from pi_mqtt import PiServiceClient
+    link = PiServiceClient("vision")
+    link.start()
     reader = LatestFrame(args.camera_url)
     threading.Thread(target=reader.run, daemon=True).start()
-    loop = VisionLoop(sock, reader, detector, module.compute_bearing_and_fov, decode_jpeg,
+    loop = VisionLoop(link, reader, detector, module.compute_bearing_and_fov, decode_jpeg,
                       lambda: read_health(args.camera_url), float(config.get('camera_hfov_deg', 70.0)),
                       PiFaceDetector(cv2))
-    logger.info('Waiting for the laptop bridge on UDP %d', args.port)
-    while True:
-        time.sleep(loop.tick(time.monotonic()))
+    logger.info("Waiting for MQTT requests on %s", link.topic("vision/request"))
+    try:
+        while True:
+            time.sleep(loop.tick(time.monotonic()))
+    finally:
+        link.close()
 
 
 if __name__ == '__main__':

@@ -6,6 +6,7 @@ export ROS_DOMAIN_ID=0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/bridge_ports.sh"
+python3 -c "import paho.mqtt.client" || { echo "WSL: missing python3-paho-mqtt" >&2; exit 1; }
 MAPS_DIR="$(cd "$SCRIPT_DIR/../maps" && pwd)"
 MAP_INPUT="${1:-MAP_MAIN}"
 
@@ -35,7 +36,7 @@ fi
 RSP_PID=""; BRIDGE_PID=""; FOXGLOVE_PID=""; LIDAR_PID=""; NAV2_PID=""; ZONE_PID=""; LOC_PID=""
 stop_robot() {
     for _ in 1 2 3; do
-        echo -n stop > "/dev/udp/${PI5_IP:-100.93.152.7}/9999" 2>/dev/null || true
+        timeout 3 python3 "$SCRIPT_DIR/ros2_mqtt_cmd.py" || echo "MQTT stop failed" >&2
         sleep 0.1
     done
 }

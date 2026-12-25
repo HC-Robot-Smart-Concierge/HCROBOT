@@ -100,7 +100,7 @@ async def lifespan(app: FastAPI):
         mqtt_bridge.set_alert_callback(_on_mqtt_robot_alert)
         mqtt_bridge.start()
     except Exception as e_mqtt_start:
-        logger.warning(f"[WARN] MQTT bridge startup skipped (HTTP/UDP fallback active): {e_mqtt_start}")
+        logger.warning(f"[WARN] MQTT bridge startup skipped: {e_mqtt_start}")
     try:
         yield
     finally:

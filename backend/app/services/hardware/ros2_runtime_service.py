@@ -230,12 +230,32 @@ class Ros2RuntimeService:
             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         )
 
+    @staticmethod
+    def _mqtt_environment() -> dict[str, str]:
+        # WSLENV passes credentials to the child without putting them in argv or logs.
+        env = os.environ.copy()
+        values = {
+            "MQTT_ENABLED": str(settings.MQTT_ENABLED).lower(),
+            "MQTT_BROKER_HOST": settings.mqtt_host,
+            "MQTT_BROKER_PORT": str(settings.MQTT_BROKER_PORT),
+            "MQTT_ROBOT_ID": settings.MQTT_ROBOT_ID,
+            "MQTT_TOPIC_PREFIX": settings.MQTT_TOPIC_PREFIX,
+            "MQTT_USERNAME": settings.MQTT_USERNAME or "",
+            "MQTT_PASSWORD": settings.MQTT_PASSWORD or "",
+        }
+        env.update(values)
+        entries = [key for key in env.get("WSLENV", "").split(":")
+                   if key and key.split("/")[0] not in values]
+        env["WSLENV"] = ":".join(entries + [f"{key}/u" for key in values])
+        return env
+
     def _wsl_command(self, script_name: str, *args: str, env: Optional[dict] = None) -> list[str]:
         script_path = self.scripts_dir / script_name
         if not script_path.is_file():
             raise Ros2RuntimeError(f"Không tìm thấy script ROS 2: {script_path}")
         # Biến môi trường Windows không tự sang WSL: truyền qua `env K=V bash script`.
         launch_env = {
+            "PI5_IP": os.getenv("PI5_IP") or settings.PI5_SSH_HOST,
             **(env or {}),
             "ROSBRIDGE_PORT": settings.ROSBRIDGE_PORT,
             "FOXGLOVE_PORT": settings.FOXGLOVE_PORT,
@@ -281,6 +301,7 @@ class Ros2RuntimeService:
                 launcher = subprocess.Popen(
                     command,
                     cwd=str(self.project_root),
+                    env=self._mqtt_environment(),
                     stdin=subprocess.DEVNULL,
                     stdout=stdout_handle,
                     stderr=stderr_handle,
@@ -361,24 +382,14 @@ class Ros2RuntimeService:
             ),
         }
 
-    def _send_udp_stop(self, repeats: int = 5) -> None:
-        """Gửi thẳng 'stop' tới main.py trên Pi qua MQTT QoS 1 và UDP 9999, không phụ thuộc bridge ROS."""
+    def _send_mqtt_stop(self) -> None:
         try:
             from app.services.hardware.mqtt_bridge import mqtt_bridge
-            mqtt_bridge.publish_motion_command("stop")
+            result = mqtt_bridge.publish_motion_command("stop", wait_ack_sec=0.5)
+            if not result.get("acked"):
+                logger.warning("Pi chưa xác nhận lệnh dừng MQTT: %s", result.get("reason", "timeout"))
         except Exception:
-            pass
-        target = (os.getenv("PI5_IP", "100.93.152.7"), int(os.getenv("PI5_PORT", "9999")))
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            for _ in range(repeats):
-                try:
-                    sock.sendto(b"stop", target)
-                except OSError as exc:
-                    logger.warning("Không gửi được UDP stop tới %s: %s", target, exc)
-                time.sleep(0.1)
-        finally:
-            sock.close()
+            logger.exception("Không gửi được lệnh dừng MQTT")
 
     def stop_exploration(self) -> dict:
         """Dừng xe tự quét: tắt explorer + Nav2 (ngừng /cmd_vel) rồi gửi stop tới Pi."""
@@ -400,7 +411,7 @@ class Ros2RuntimeService:
         except (OSError, subprocess.TimeoutExpired) as exc:
             logger.warning("Không tắt được explorer/Nav2 trong WSL: %s", exc)
         finally:
-            self._send_udp_stop()
+            self._send_mqtt_stop()
         self._last_mode = "MAPPING"
         return {
             "status": "STOPPED",

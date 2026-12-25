@@ -1158,7 +1158,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
 
   const handleEmergencyStop = async () => {
     // 0. Tắt ngay bộ tự quét ROS 2 (explorer + Nav2) để ngừng phát /cmd_vel; backend còn
-    //    gửi UDP "stop" thẳng tới Pi. Không await để các bước dừng bên dưới chạy ngay.
+    //    gửi MQTT "stop" thẳng tới Pi. Không await để các bước dừng bên dưới chạy ngay.
     exploreStartedAtRef.current = 0;
     stopRos2Explore().catch((err) => console.warn('Lỗi dừng tự quét ROS 2:', err));
 
@@ -1203,7 +1203,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       }).catch(() => null);
     }
 
-    // 5. Gửi UDP stop động cơ trực tiếp qua Backend operations port 9999
+    // 5. Gửi stop qua MQTT từ Backend
     try {
       await fetch('/api/v1/operations/robot/control', {
         method: 'POST',
@@ -1212,7 +1212,6 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
           command: 'stop',
           target_ip: activePiIp,
           robot_id: selectedRobotId,
-          port: 9999,
         }),
       });
     } catch (err) {

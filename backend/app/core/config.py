@@ -82,9 +82,14 @@ class Settings(BaseSettings):
     ENABLE_WEB_SSH: bool = True
 
     # MQTT (Mosquitto) Bridge: Backend <-> Raspberry Pi 5 (QoS 1 commands, QoS 0 sensors, LWT offline)
-    # Tự động fallback về HTTP/UDP cũ nếu broker chưa chạy.
+    # Mặc định Mosquitto chạy trực tiếp trên Pi.
     MQTT_ENABLED: bool = True
-    MQTT_BROKER_HOST: str = "127.0.0.1"
+    MQTT_BROKER_HOST: str = ""
+
+    @property
+    def mqtt_host(self) -> str:
+        return self.MQTT_BROKER_HOST.strip() or self.PI5_SSH_HOST
+
     MQTT_BROKER_PORT: int = 1883
     MQTT_USERNAME: Optional[str] = None
     MQTT_PASSWORD: Optional[str] = None

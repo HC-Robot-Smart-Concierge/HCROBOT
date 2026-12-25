@@ -5,8 +5,7 @@ MQTT (Mosquitto) Bridge cho Backend FastAPI <-> Raspberry Pi 5.
 - QoS 0: nhận telemetry cảm biến (sonar/imu/encoder/lidar) và snapshot phần cứng/Wi-Fi.
 - LWT (Last Will & Testament): lắng nghe topic retained `hcrobot/{robot_id}/status`
   để biết ngay tức thì khi Pi 5 mất kết nối đột ngột.
-- Thiết kế non-blocking và fallback an toàn: nếu Mosquitto chưa chạy hoặc chưa cài
-  `paho-mqtt`, toàn bộ hệ thống tự động dùng HTTP/UDP cũ mà không ảnh hưởng gì.
+- Điều khiển từ xa yêu cầu MQTT. HTTP vẫn phục vụ các API độc lập.
 """
 
 from __future__ import annotations
@@ -221,7 +220,7 @@ class BackendMQTTBridge:
         reason: str = "",
         robot_id: Optional[str] = None,
     ) -> None:
-        """Ghi nhận khi Backend phải fallback sang UDP/HTTP vì MQTT chưa sẵn sàng."""
+        """Ghi nhận khi Backend phải fallback sang HTTP vì MQTT chưa sẵn sàng."""
         rid = self._resolve_robot_id(robot_id)
         with self._lock:
             state = self._get_state_locked(rid)
@@ -255,7 +254,7 @@ class BackendMQTTBridge:
                 return False
             if not PAHO_AVAILABLE:
                 self._last_error = "Chưa cài paho-mqtt (pip install paho-mqtt)"
-                logger.info("MQTT bridge bỏ qua: chưa cài paho-mqtt (dùng HTTP/UDP fallback).")
+                logger.info("MQTT bridge bỏ qua: chưa cài paho-mqtt.")
                 return False
 
             try:
@@ -282,7 +281,7 @@ class BackendMQTTBridge:
                 return True
             except Exception as exc:
                 self._last_error = str(exc)
-                logger.warning("Không khởi động được MQTT bridge (%s); dùng HTTP/UDP fallback.", exc)
+                logger.warning("Không khởi động được MQTT bridge (%s).", exc)
                 return False
 
     def stop(self) -> None:
@@ -319,14 +318,9 @@ class BackendMQTTBridge:
                     summary=f"Backend đã kết nối Mosquitto {self.broker_host}:{self.broker_port}",
                     detail=f"Subscribed multi-robot status, ack, alert, telemetry ({self.topic_prefix}/+/#)",
                 )
-            # Subscribe cả topic mặc định (tương thích ngược) và wildcard đa robot `{prefix}/+/{suffix}`
+            # A wildcard already covers the default robot. Avoid duplicate ACKs.
             client.subscribe(
                 [
-                    (self.topic("status"), 1),
-                    (self.topic("ack"), 1),
-                    (self.topic("alert"), 1),
-                    (self.topic("telemetry/sensors"), 0),
-                    (self.topic("telemetry/hardware"), 0),
                     (f"{self.topic_prefix}/+/status", 1),
                     (f"{self.topic_prefix}/+/ack", 1),
                     (f"{self.topic_prefix}/+/alert", 1),
@@ -372,7 +366,7 @@ class BackendMQTTBridge:
                     status="error",
                     channel="mqtt",
                     summary=f"Backend mất kết nối Mosquitto (rc={rc})",
-                    detail=f"Mất kênh tới {self.broker_host}:{self.broker_port} — tự động fallback HTTP/UDP và thử nối lại",
+                    detail=f"Mất kênh tới {self.broker_host}:{self.broker_port} — đang thử nối lại",
                     error_source="network_or_broker",
                 )
         if was_connected and self._started:
@@ -701,7 +695,7 @@ class BackendMQTTBridge:
         wait_ack_sec: float = 0.0,
         robot_id: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Gửi lệnh chuyển động bằng MQTT QoS 1 tới Pi 5 theo robot_id. Trả về ok=False để caller fallback UDP."""
+        """Gửi lệnh chuyển động bằng MQTT QoS 1 tới Pi 5 theo robot_id. Trả về ok=False khi không gửi được."""
         rid = self._resolve_robot_id(robot_id)
         with self._lock:
             state = self._get_state_locked(rid)
@@ -723,7 +717,7 @@ class BackendMQTTBridge:
             "cmd_id": cmd_id,
             "robot_id": rid,
             "command": command,
-            "ts": round(time.time(), 3),
+            "ts": time.time(),
         }
         if speed is not None:
             body["speed"] = max(20, min(100, speed))
@@ -745,7 +739,7 @@ class BackendMQTTBridge:
                         status="error",
                         channel="mqtt_qos1",
                         summary=f"[{rid}] Gửi lệnh '{command}' THẤT BẠI (rc={rc})",
-                        detail=f"Mosquitto trả mã lỗi rc={rc}; sẽ fallback sang UDP 9999",
+                        detail=f"Mosquitto trả mã lỗi rc={rc}; không gửi được lệnh",
                         error_source="broker",
                         robot_id=rid,
                     )
@@ -830,7 +824,7 @@ class BackendMQTTBridge:
             "robot_id": rid,
             "action": action,
             "payload": payload or {},
-            "ts": round(time.time(), 3),
+            "ts": time.time(),
         }
         try:
             info = client.publish(self.topic("cmd/system", robot_id=rid), json.dumps(body), qos=1, retain=False)
@@ -1297,7 +1291,7 @@ def create_default_mqtt_bridge() -> BackendMQTTBridge:
 
     return BackendMQTTBridge(
         enabled=settings.MQTT_ENABLED,
-        broker_host=settings.MQTT_BROKER_HOST,
+        broker_host=settings.mqtt_host,
         broker_port=settings.MQTT_BROKER_PORT,
         username=settings.MQTT_USERNAME,
         password=settings.MQTT_PASSWORD,

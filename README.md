@@ -322,7 +322,7 @@ Mở cửa sổ PowerShell thứ 5 vào WSL2 để lái robot:
 wsl -d Ubuntu-24.04
 python3 /mnt/f/DoAn/HC-Robot/robot/scripts/teleop_keyboard.py
 ```
-- **Nhiệm vụ:** Lái xe bằng các phím `W`, `A`, `S`, `D`, phanh `Space`/`X`. Đồng thời phát `/cmd_vel` cho RViz2 và bắn UDP (port `9999`) trực tiếp tới Pi 5 để quay bánh xe thật.
+- **Nhiệm vụ:** Lái xe bằng các phím `W`, `A`, `S`, `D`, phanh `Space`/`X`. Phát `/cmd_vel` để ROS 2 bridge chuyển lệnh sang MQTT. Xem [cấu hình MQTT](docs/guides/mqtt_robot.md).
 
 ##### Terminal 6 (SSH từ Laptop vào Raspberry Pi 5 - Khởi chạy Phần cứng)
 Mở cửa sổ PowerShell thứ 6 trên Windows và SSH vào Pi 5 qua IP Tailscale:
@@ -337,7 +337,7 @@ cd ~/HC-Robot/robot
 sudo python3 main.py
 ```
 > **Giải thích cơ chế:** Lệnh `sudo python3 main.py` đã tự động gộp và chạy ngầm toàn bộ 4 thành phần phần cứng quan trọng:
-> 1. **Động cơ bánh xe (L298N):** Nhận lệnh lái bàn phím WASD hoặc nhận lệnh điều khiển từ xa qua UDP port `9999`.
+> 1. **Động cơ bánh xe (L298N):** Nhận lệnh lái bàn phím WASD hoặc nhận lệnh điều khiển từ xa qua MQTT topic `cmd/motion`.
 > 2. **Camera Stream HD:** Tự động mở luồng video MJPEG tại port `8554` cho Web Admin giám sát.
 > 3. **Cảm biến siêu âm (ESP32):** Tự động đo khoảng cách 4 góc và khóa an toàn nếu sắp đụng tường.
 > 4. **Cảm biến LiDAR (RPLiDAR A1M8):** Tự quay mô tơ 360° và stream dữ liệu tia quét qua WebSocket port `8000` để WSL2 nhận và dựng bản đồ.
@@ -629,7 +629,7 @@ python3 /mnt/f/DoAn/HC-Robot/robot/scripts/teleop_keyboard.py
   - `SPACE` hoặc `X`: Phanh dừng khẩn cấp
   - `+` / `-`: Tăng / Giảm vận tốc tuyến tính ($v_x$)
   - `]` / `[`: Tăng / Giảm vận tốc góc ($\omega_z$)
-- **Đồng bộ kép:** Lệnh phím vừa bắn `/cmd_vel` cho Odometry Dead-Reckoning trên RViz2, vừa bắn UDP (Port `9999`) trực tiếp tới Pi 5 để quay motor bánh xe thật.
+- **Lái từ WSL** dùng `/cmd_vel` và ROS 2 bridge. Pi nhận lệnh qua MQTT và gửi trạng thái trên `telemetry/motion`.
 - **Quy tắc di chuyển:** Lái xe tốc độ vừa phải ($0.20 - 0.25\text{ m/s}$) men theo các bức tường. Bản đồ sẽ tự động mở rộng theo thời gian thực và ghim các vật cản mới xuất hiện vào bản đồ.
 
 ---

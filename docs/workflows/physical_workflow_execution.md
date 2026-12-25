@@ -82,7 +82,7 @@ Nếu màn hình robot tắt, xe vẫn dừng khi bị chắn rồi tự đi ti�
 
 YOLO chạy trên Pi bằng `robot/scripts/person_vision.py`, đọc ảnh từ luồng camera cổng 8554
 nên không tranh USB camera với `main.py`. Cầu nối `lidar_ws_to_ros2.py` trên laptop nhận kết
-quả qua UDP 9997 rồi publish `/robot/person_detections`. Cài một lần khi Pi online:
+quả qua MQTT `vision/persons` rồi publish `/robot/person_detections`. Cài một lần khi Pi online:
 
 ```bash
 bash robot/scripts/deploy_pi.sh                       # trên laptop

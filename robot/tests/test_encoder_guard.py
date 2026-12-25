@@ -85,7 +85,7 @@ def test_bridge_limits_turns_and_recovers_when_leaving_the_speed_zone():
                            _pose_lock=nullcontext(),
                            has_prev_encoder_ticks=True, encoder_guard=SimpleNamespace(valid=True),
                            last_encoder_time=time.monotonic(),
-                           _send_udp_to_pi5=Mock())
+                           max_sensor_age_sec=1.5, _send_motion=Mock())
     refresh_limit = bridge_method('_refresh_zone_speed_limit')
     node._refresh_zone_speed_limit = lambda: refresh_limit(node)
     limit_pwm = bridge_method('_limit_zone_pwm', limit_wheel_pwm=limit_wheel_pwm)
@@ -96,17 +96,17 @@ def test_bridge_limits_turns_and_recovers_when_leaving_the_speed_zone():
 
     speed_limit(node, SimpleNamespace(speed_limit=.12, percentage=False))
     apply_twist(node, twist)
-    node._send_udp_to_pi5.assert_called_with('stop')
+    node._send_motion.assert_called_with('stop')
     assert node.zone_speed_blocked
 
     twist.angular.z = 0
     apply_twist(node, twist)
-    node._send_udp_to_pi5.assert_called_with('drive:35:35')
+    node._send_motion.assert_called_with('drive:35:35')
     assert not node.zone_speed_blocked
 
     speed_limit(node, SimpleNamespace(speed_limit=0, percentage=False))
     apply_twist(node, twist)
-    node._send_udp_to_pi5.assert_called_with('drive:43:43')
+    node._send_motion.assert_called_with('drive:43:43')
 
 
 def test_bridge_uses_loaded_speed_mask_without_a_nav2_transition_message():
@@ -121,7 +121,7 @@ def test_bridge_uses_loaded_speed_mask_without_a_nav2_transition_message():
               _pose_lock=nullcontext(),
               has_prev_encoder_ticks=True, encoder_guard=ns(valid=True),
               last_encoder_time=time.monotonic(),
-              speed_zone_tf=ns(lookup_transform=lookup), _send_udp_to_pi5=Mock())
+              speed_zone_tf=ns(lookup_transform=lookup), max_sensor_age_sec=1.5, _send_motion=Mock())
     refresh_limit = bridge_method('_refresh_zone_speed_limit', speed_mask_limit_at=speed_mask_limit_at,
                                   Time=object, TransformException=LookupError)
     node._refresh_zone_speed_limit = lambda: refresh_limit(node)
@@ -134,27 +134,31 @@ def test_bridge_uses_loaded_speed_mask_without_a_nav2_transition_message():
     load_mask(node, mask)
     apply_twist(node, twist)
     assert node.zone_speed_limit == .13
-    node._send_udp_to_pi5.assert_called_with('drive:37:37')
+    node._send_motion.assert_called_with('drive:37:37')
 
     lookup.side_effect = LookupError
     apply_twist(node, twist)
-    node._send_udp_to_pi5.assert_called_with('drive:37:37')
+    node._send_motion.assert_called_with('drive:37:37')
     lookup.side_effect = None
 
-    node.last_encoder_time = time.monotonic() - 1
+    node.last_encoder_time = time.monotonic() - node.max_sensor_age_sec - .1
+    node.last_scan_time = 0
+    node.allow_lidar_odom_fallback = False
+    lidar_ready = bridge_method('_is_lidar_odom_ready_locked')
+    node._is_lidar_odom_ready_locked = lambda now: lidar_ready(node, now)
     apply_twist(node, twist)
-    node._send_udp_to_pi5.assert_called_with('stop')
+    node._send_motion.assert_called_with('stop')
 
     pose.x = 0.75
     apply_twist(node, twist)
     assert node.zone_speed_limit is None
-    node._send_udp_to_pi5.assert_called_with('drive:57:57')
+    node._send_motion.assert_called_with('drive:57:57')
 
     pose.x = 0.25
     load_mask(node, ns(header=mask.header, info=mask.info, data=[0, 0, 0, 0]))
     apply_twist(node, twist)
     assert node.zone_speed_limit is None
-    node._send_udp_to_pi5.assert_called_with('drive:57:57')
+    node._send_motion.assert_called_with('drive:57:57')
 
 
 @pytest.mark.parametrize('direction', [1, -1])
@@ -164,7 +168,7 @@ def test_speed_zone_sends_continuous_pwm_with_fresh_encoder_samples(direction):
     node = ns(cmd_vel_mode='straight', last_cmd_time=0, current_vx=0, current_wz=0,
               straight_cfg=StraightDriveConfig(mps_per_pct=.0035, min_pwm=35, max_pwm=43),
               zone_speed_limit=.12, _refresh_zone_speed_limit=Mock(), _pose_lock=nullcontext(),
-              has_prev_encoder_ticks=True, encoder_guard=ns(valid=True), _send_udp_to_pi5=Mock())
+              has_prev_encoder_ticks=True, encoder_guard=ns(valid=True), max_sensor_age_sec=1.5, _send_motion=Mock())
     limit_pwm = bridge_method('_limit_zone_pwm', limit_wheel_pwm=limit_wheel_pwm)
     node._limit_zone_pwm = lambda *args: limit_pwm(node, *args)
     apply_twist = bridge_method('_apply_cmd_vel', time=clock,
@@ -177,8 +181,8 @@ def test_speed_zone_sends_continuous_pwm_with_fresh_encoder_samples(direction):
         if step % 3 == 0:
             node.last_encoder_time = now
         apply_twist(node, twist)
-        node._send_udp_to_pi5.assert_called_with(f'drive:{35 * direction}:{35 * direction}')
-    assert node._send_udp_to_pi5.call_count == 10
+        node._send_motion.assert_called_with(f'drive:{35 * direction}:{35 * direction}')
+    assert node._send_motion.call_count == 10
 
 
 def test_autonomous_turn_shortens_corrections_after_reversal_without_restarting_mid_cycle():
@@ -293,17 +297,16 @@ def test_bridge_sends_stop_after_turn_and_keeps_manual_override():
                            nav_straight_cfg=StraightDriveConfig(), _turn_command_pwm=lambda now: 38,
                            _brake_if_unlocalized=Mock(return_value=False),
                            manual_active_until=0., last_cmd_time=5., last_clean_scan_start=4.9,
-                           _last_fast_turn_time=0., last_sent_udp_motion='stop',
-                           mqtt_cmd=SimpleNamespace(publish_command=publish),
-                           udp_sock=Mock(), pi5_ip='127.0.0.1', pi5_port=9999)
-    send = bridge_method('_send_udp_to_pi5', time=clock)
+                           _last_fast_turn_time=0., last_sent_motion='stop',
+                           mqtt_cmd=SimpleNamespace(publish_command=publish))
+    send = bridge_method('_send_motion', time=clock)
     send(node, 'right')
     publish.assert_called_once_with('drive:38:-38', qos=1)
     node.current_pose['yaw'] = -9.
     clock.monotonic.return_value = 5.06
     send(node, 'right')
     publish.assert_called_with('stop', qos=1)
-    node.udp_sock.sendto.assert_called_once_with(b'stop', ('127.0.0.1', 9999))
+    assert node.last_sent_motion == 'stop'
     clock.monotonic.return_value = 5.09
     send(node, 'drive:35:35')
     assert publish.call_count == 2
@@ -312,22 +315,53 @@ def test_bridge_sends_stop_after_turn_and_keeps_manual_override():
     publish.assert_called_with('left', qos=1)
 
 
-@pytest.mark.parametrize('mqtt', [True, False])
-def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat(mqtt):
+def test_drive_state_reports_last_published_motion_during_turn_rest():
+    node = SimpleNamespace(current_vx=0., current_wz=.35, last_cmd_time=5.,
+                           desired_motion='left', last_sent_motion='stop',
+                           _last_moving_time=4., _cmd_started=5.)
+    active, sent, stuck_for = bridge_method('_drive_state')(node, 5.25)
+    assert active and sent == 'stop' and stuck_for == .25
+
+
+def test_localization_loss_retries_failed_mqtt_stop_without_replaying_turn():
+    clock = SimpleNamespace(monotonic=Mock(return_value=5.))
+    publish = Mock(side_effect=[False, True])
+    node = SimpleNamespace(robot_mode='NAVIGATION', manual_active_until=0., nav_localized_until=0.,
+                           desired_motion='left', last_sent_motion='drive:-34:34',
+                           current_vx=0., current_wz=.35, _turn_pulse_started=4.95,
+                           nav_turn_guard=None, last_sent_teleop_pwm=34, get_logger=Mock(),
+                           mqtt_cmd=SimpleNamespace(publish_command=publish))
+    for name in ('_brake_if_unlocalized', '_send_motion'):
+        setattr(node, name, bridge_method(name, time=clock).__get__(node))
+
+    assert node._brake_if_unlocalized(5.)
+    publish.assert_called_once_with('stop', qos=1)
+    assert node.desired_motion == 'stop' and node._turn_pulse_started is None
+    assert node.last_sent_motion == 'drive:-34:34'
+    assert node.last_sent_teleop_pwm is None
+    clock.monotonic.return_value = 5.05
+    assert node._brake_if_unlocalized(5.05)
+    publish.assert_called_with('stop', qos=1)
+    assert node.last_sent_motion == 'stop'
+    node._send_motion('left')
+    assert publish.call_count == 2
+
+
+def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat():
     ns = SimpleNamespace
     clock = ns(monotonic=Mock(return_value=5.0))
-    publish = Mock(return_value=mqtt)
+    publish = Mock(return_value=True)
     node = ns(robot_mode='NAVIGATION', cmd_vel_mode='straight', nav_turn_guard=NavigationTurnGuard(.9),
               current_pose={'yaw': 0.}, current_vx=0., current_wz=0., desired_motion='stop',
               manual_active_until=0., last_cmd_time=0., last_clean_scan_start=4.9,
-              nav_localized_until=0., _last_fast_turn_time=0., last_sent_udp_motion='stop',
+              nav_localized_until=0., _last_fast_turn_time=0., last_sent_motion='stop',
               straight_cfg=StraightDriveConfig(), nav_straight_cfg=StraightDriveConfig(),
               nav_turn_pwm=34, nav_turn_pulse_on_sec=.10, nav_turn_pulse_off_sec=.90,
-              last_sent_teleop_pwm=34, _turn_pulse_started=None, _send_udp_speed=Mock(),
+              last_sent_teleop_pwm=34, _turn_pulse_started=None, _send_speed=Mock(),
               _is_autonomous_odom_ready=lambda: True, get_logger=Mock(),
-              mqtt_cmd=ns(publish_command=publish), udp_sock=Mock(), pi5_ip='127.0.0.1', pi5_port=9999)
+              mqtt_cmd=ns(publish_command=publish))
     for name in ('on_cmd_vel_received', 'on_localization_state', '_brake_if_unlocalized',
-                 '_apply_cmd_vel', '_send_udp_to_pi5', '_gate_turn_pulse', '_turn_command_pwm'):
+                 '_apply_cmd_vel', '_send_motion', '_gate_turn_pulse', '_turn_command_pwm'):
         fn = bridge_method(name, time=clock, String=object, json=json,
                            twist_to_straight_command=twist_to_straight_command)
         setattr(node, name, fn.__get__(node))
@@ -337,18 +371,17 @@ def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat(
     publish.assert_not_called()
     node.on_localization_state(ok)
     node.on_cmd_vel_received(twist)
-    node._send_udp_speed.assert_not_called()
+    node._send_speed.assert_not_called()
     publish.assert_called_once_with('drive:-34:34', qos=1)
-    if not mqtt:
-        node.udp_sock.sendto.assert_called_once_with(b'drive:-34:34', ('127.0.0.1', 9999))
+    assert node.last_sent_motion == 'drive:-34:34'
     node.on_localization_state(ns(data='{"state":"LOCALIZED","motion_allowed":false}'))
     publish.assert_called_with('stop', qos=1)
-    assert node.desired_motion == 'stop' and node._turn_pulse_started is None
+    assert node.desired_motion == node.last_sent_motion == 'stop' and node._turn_pulse_started is None
     assert node.current_wz == 0.
     for data in ('{"state":"LOCALIZATION_LOST"}', '{"state":"LOCALIZING"}', '{}', '{'):
         node.on_localization_state(ns(data=data))
         node.on_cmd_vel_received(twist)
-        node._send_udp_to_pi5('left')  # a delayed timer must also fail closed
+        node._send_motion('left')  # a delayed timer must also fail closed
     assert publish.call_count == 2
     clock.monotonic.return_value = 7.
     node.last_clean_scan_start = 6.7
@@ -363,11 +396,15 @@ def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat(
 
 
 def test_invalid_encoder_blocks_autonomy_and_manual_takes_priority():
+    from lidar_odometry import is_autonomous_odom_ready
     node = SimpleNamespace(manual_active_until=0, encoder_guard=EncoderSampleGuard(),
         _brake_if_unlocalized=Mock(return_value=False),
-        _send_udp_to_pi5=Mock(), _apply_cmd_vel=Mock())
+        _pose_lock=nullcontext(), last_scan_time=0, allow_lidar_odom_fallback=False,
+        _send_motion=Mock(), _apply_cmd_vel=Mock())
+    ready = bridge_method('_is_autonomous_odom_ready', is_autonomous_odom_ready=is_autonomous_odom_ready)
+    node._is_autonomous_odom_ready = lambda: ready(node)
     bridge_method('on_cmd_vel_received')(node, object())
-    node._send_udp_to_pi5.assert_called_with('stop')
+    node._send_motion.assert_called_with('stop')
     node._apply_cmd_vel.assert_not_called()
     check(node.encoder_guard, counts())
     node.manual_active_until = time.monotonic() + 10

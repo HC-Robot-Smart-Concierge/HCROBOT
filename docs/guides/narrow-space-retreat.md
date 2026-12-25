@@ -2,7 +2,7 @@
 
 Áp dụng cho luồng ROS 2 `frontier_explorer.py`, được chạy qua Web Admin
 `/api/v1/map/ros2/start_explore` hoặc `EXPLORE=1 bash robot/ros2_configs/start_wsl_slam.sh`.
-Nav2/SLAM/costmap chạy trên laptop WSL, Pi 5 nhận lệnh motor qua UDP và giữ sonar/watchdog.
+Nav2/SLAM/costmap chạy trên laptop WSL, Pi 5 nhận lệnh motor qua MQTT và giữ sonar/watchdog.
 Khởi động lại Nav2 và explorer để nạp code lẫn cấu hình mới; không cần cài ROS lên Pi.
 
 Mapping dùng thân xe đo thực tế 33 × 17 cm (kể cả bánh), với đệm 4 cm, thêm critic `ObstacleFootprint` để

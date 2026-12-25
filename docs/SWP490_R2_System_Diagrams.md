@@ -231,7 +231,7 @@ entity "Hardware Bus (LiDAR / Ultrasonic)" as Sensors
 
 Sensors -> Pi5 : Laser scan packets (/scan) & Ultrasonic distance
 Pi5 -> Pi5 : Calculate Odometry & SLAM Pose (x, y, yaw)
-Pi5 -> Backend : UDP/HTTP Telemetry Packet (Pose, Battery, Device Info)
+Pi5 -> Backend : MQTT/HTTP Telemetry Packet (Pose, Battery, Device Info)
 Backend -> WSHub : Format telemetry_update payload
 WSHub -> Portal : WebSocket frame (pose, battery, velocities, scan points)
 Portal -> Admin : Live map marker update & hardware indicators (Green)

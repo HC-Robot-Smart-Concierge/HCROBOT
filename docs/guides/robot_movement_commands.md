@@ -23,7 +23,7 @@ Tất cả các lệnh bên dưới được thực thi từ PowerShell tại th
 | **3. Start Navigation** | Nạp bản đồ tĩnh đã lưu, chạy AMCL định vị và Nav2 tự hành | `wsl -d Ubuntu-24.04 bash robot/ros2_configs/start_wsl_navigation.sh <ten_map>` |
 | **Reset Map** | Xóa sạch lưới SLAM đang quét dở và đặt lại vị trí robot về gốc `(0, 0)` | `wsl -d Ubuntu-24.04 -- bash -lc "source /opt/ros/jazzy/setup.bash && ros2 service call /slam_toolbox/reset slam_toolbox/srv/Reset {}"` |
 | **Reconnect** | Kết nối lại cổng Rosbridge WebSocket 9090 | `wsl -d Ubuntu-24.04 ss -tulpn \| findstr 9090` |
-| **E-STOP (Dừng Khẩn Cấp)** | Gửi gói tin ngắt motor khẩn cấp tức thì tới Pi 5 | `python -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'stop', ('100.99.72.51', 9999))"` |
+| **Yêu cầu dừng qua MQTT** | Cần kết nối đến broker | `python robot/ros2_configs/ros2_mqtt_cmd.py` |
 
 ---
 
@@ -110,21 +110,17 @@ wsl -d Ubuntu-24.04 -- bash -lc "source /opt/ros/jazzy/setup.bash && ros2 topic 
 wsl -d Ubuntu-24.04 -- bash -lc "source /opt/ros/jazzy/setup.bash && ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.3}}'"
 ```
 
-#### Lệnh 11: Lái xe cấp thấp bằng giao thức UDP Socket (Bỏ qua ROS 2)
-Gửi thẳng gói tin text tới `main.py` trên Raspberry Pi 5 (cổng 9999):
-- Tiến: `python -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'drive:30:30', ('100.99.72.51', 9999))"`
-- Lùi: `python -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'drive:-30:-30', ('100.99.72.51', 9999))"`
-- Dừng: `python -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'stop', ('100.99.72.51', 9999))"`
+#### Lệnh 11. Lái WASD qua MQTT
 
----
+Từ thư mục dự án, cấu hình [địa chỉ broker và tài khoản MQTT](mqtt_robot.md) rồi chạy
+`python robot/laptop_teleop_wasd.py`. Pi phải chạy `main.py`.
 
 ### 2.5. Nhóm An Toàn, Vùng Cấm & Giám Sát
 
-#### Lệnh 12: Dừng khẩn cấp toàn hệ thống (E-STOP)
-Gửi liên tiếp tín hiệu dừng tới cổng UDP của Pi 5:
-```powershell
-python -c "import socket, time; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); [s.sendto(b'stop', ('100.99.72.51', 9999)) or time.sleep(0.05) for _ in range(5)]"
-```
+#### Lệnh 12. Yêu cầu dừng qua MQTT
+
+Dừng nguồn phát lệnh liên tục rồi chạy `python robot/ros2_configs/ros2_mqtt_cmd.py`.
+Lệnh này không thay thế nút dừng khẩn cấp vật lý. Khi mất kết nối, không thể dừng từ xa.
 
 #### Lệnh 13: Cập nhật vùng cấm (Keepout Zones) từ CSDL lên Nav2 Costmap
 ```powershell
@@ -148,6 +144,6 @@ wsl -d Ubuntu-24.04 -- bash -lc "source /opt/ros/jazzy/setup.bash && ros2 topic 
 | `HCROBOT_TURN_PULSE_ON_SEC` | `0.20` | `start_wsl_slam.sh` | Thời gian phát xung xoay (0.2 giây) |
 | `HCROBOT_TURN_PULSE_OFF_SEC` | `0.50` | `start_wsl_slam.sh` | Thời gian nghỉ giữa các xung xoay (0.5 giây) giúp LiDAR không bị mờ quét |
 | `HCROBOT_SCAN_MAX_TURN_DPS` | `15` | `start_wsl_slam.sh` | Giới hạn tốc độ quay tối đa (15 độ/giây) |
-| `UDP_WATCHDOG_TIMEOUT` | `0.5` | `robot/main.py` | Ngắt động cơ tự động sau 500ms nếu mất tín hiệu truyền thông |
+| `HCROBOT_MQTT_CMD_TIMEOUT` | `1.0` | `robot/mqtt_bridge.py` | Thời gian chờ lệnh chạy mới, tính bằng giây |
 | `ULTRASONIC_BRAKE_DIST` | `0.35` | `robot/main.py` | Khoảng cách phanh an toàn vật lý từ 4 cảm biến siêu âm (mét) |
 

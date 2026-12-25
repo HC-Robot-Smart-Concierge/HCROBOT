@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Execute one validated workflow snapshot using correlated Nav2 action results.
 
-Backend renews a 10 s lease in a control file. Missing lease, cancellation,
-lost localization, stale sensors, rejection, or timeout stops this run.
+Backend renews a 10 s lease in a control file. A recoverable localization
+loss pauses the current step. Cancellation and failed recovery end the run.
 """
 import json
 import math
@@ -18,16 +18,20 @@ from rclpy.action import ActionClient
 from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from nav2_msgs.action import BackUp, FollowPath, NavigateToPose, NavigateThroughPoses, Spin
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, Twist
 from nav_msgs.msg import OccupancyGrid, Path as RosPath
 from std_msgs.msg import Empty, String
 from tf2_ros import Buffer, TransformListener
-from drawn_route import WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, tracking_window_end, turnaround_indices
+from drawn_route import (
+    WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, straight_span,
+    tracking_window_end, turnaround_indices,
+)
 from workflow_battery import BatteryBranchMixin, LowBattery, battery_presentation_duration, nearest_charger
 from workflow_guest_hold import GuestHoldMixin
 from workflow_obstacle_detour import ObstacleDetourMixin
 from workflow_navigation_logic import (
     ReadinessDebouncer, readiness_reason, goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end,
+    route_rejoin_xy,
     WAITABLE_PATH_HEALTH_REASONS, WORKFLOW_READINESS_GRACE_SEC,
 )
 
@@ -38,6 +42,7 @@ ROUTE_ENTRY_TOLERANCE_M = 0.25  # matches the NavigateToPose goal checker's XY t
 ROUTE_ENTRY_SETTLE_SECONDS = 1.5
 # Regulated Pure Pursuit, defined in nav2_params.yaml for drawn routes only.
 DRAWN_ROUTE_CONTROLLER = os.getenv('HCROBOT_DRAWN_ROUTE_CONTROLLER', 'FollowDrawnPath')
+STRAIGHT_CONTROLLER = 'FollowDrawnStraight'
 INVALID_CONTROLLER = FollowPath.Result.INVALID_CONTROLLER
 NO_VALID_CONTROL = FollowPath.Result.NO_VALID_CONTROL
 FAILED_TO_MAKE_PROGRESS = FollowPath.Result.FAILED_TO_MAKE_PROGRESS
@@ -67,6 +72,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.statuses = []
         self.statuses_by_action = {}
         self.route_context = None
+        self.straight_controller_enabled = DRAWN_ROUTE_CONTROLLER == 'FollowDrawnPath'
+        self.follow_controller = DRAWN_ROUTE_CONTROLLER
         self.route_sequence = 0
         self.finished_goal_ids = set()
         self.interrupted = False
@@ -90,11 +97,15 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                                  lambda msg: self.on_status(msg, 'backup'), latched)
         self.create_subscription(GoalStatusArray, '/spin/_action/status',
                                  lambda msg: self.on_status(msg, 'spin'), latched)
+        self.create_subscription(GoalStatusArray, '/follow_path/_action/status',
+                                 lambda msg: self.on_status(msg, 'follow'), latched)
         if self.face_enabled:
             self.create_subscription(String, '/robot/person_detections', self.on_person_detections, 10)
         self.sonar_keepalive_pub = self.create_publisher(Empty, '/robot/sonar_keepalive', 10)
-        self.stop_pub = self.create_publisher(Empty, '/robot/nav_cancel', 10)
-        self.create_subscription(Empty, '/robot/nav_cancel', self.on_collision_wait_cancel, 10)
+        self.stop_pub = self.create_publisher(Empty, '/robot/nav_pause', 10)
+        self.relocalize_pub = self.create_publisher(String, '/localization/relocalize_cmd', 10)
+        self.create_subscription(Empty, '/robot/nav_cancel', self.on_nav_cancel, 10)
+        self.create_subscription(Twist, '/robot/manual_cmd_vel', self.on_manual_command, 10)
         self.client = ActionClient(self, NavigateToPose, '/navigate_to_pose')
         self.route_client = ActionClient(self, NavigateThroughPoses, '/navigate_through_poses')
         self.follow_client = ActionClient(self, FollowPath, '/follow_path')
@@ -105,12 +116,12 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         signal.signal(signal.SIGTERM, lambda *_: setattr(self, 'interrupted', True))
         signal.signal(signal.SIGINT, lambda *_: setattr(self, 'interrupted', True))
 
-    def on_collision_wait_cancel(self, _msg):
-        # A stop can arrive between goals, when Nav2 has no active handle to cancel.
-        # Ignore /robot/nav_cancel triggered by localization_manager when auto-relocalizing.
-        if self.route_collision_waiting and not (
-            getattr(self, '_is_relocalizing', None) and self._is_relocalizing()
-        ):
+    def on_nav_cancel(self, _msg):
+        # Explicit stops apply even between goals and during relocalization.
+        self.interrupted = True
+
+    def on_manual_command(self, msg):
+        if abs(msg.linear.x) > 0.001 or abs(msg.angular.z) > 0.001:
             self.interrupted = True
 
     def on_status(self, msg, action='pose'):
@@ -121,7 +132,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self._refresh_active_goals()
 
     def _refresh_active_goals(self):
-        self.active_goals = sum(s.status in (1, 2) and bytes(s.goal_info.goal_id.uuid) not in self.finished_goal_ids
+        self.active_goals = sum(s.status in (1, 2, 3) and bytes(s.goal_info.goal_id.uuid) not in self.finished_goal_ids
                                 for s in self.statuses)
 
     def on_localization(self, msg):
@@ -410,11 +421,27 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             return self._follow_route_planner(steps)
         return self._follow_drawn_route(steps)
 
+    def _request_route_relocalization(self):
+        """Brake first. Require an acknowledgement so the old pose cannot resume a route."""
+        self.stop_pub.publish(Empty())
+        self.check_control()
+        if self._is_relocalizing():
+            self._raise_localization_hold('Xe lệch khỏi tuyến đã vẽ.')
+        if not self.localization.get('auto_relocalize') or self.reason():
+            raise RuntimeError('Xe lệch khỏi tuyến. Kiểm tra định vị và cảm biến trước khi chạy tiếp.')
+        self.relocalize_pub.publish(String(data=json.dumps({
+            'trigger': 'route_deviation', 'map': self.plan['map_id'], 'allow_motion': False,
+        })))
+        if self._is_relocalizing(settle_sec=3.0):
+            self._raise_localization_hold('Xe lệch khỏi tuyến đã vẽ.')
+        raise RuntimeError('Xe đã dừng do lệch tuyến. Chưa nhận được xác nhận tự định vị.')
+
     def _approach_route_entry(self, target, route_deadline):
         entry = (target['target_x'], target['target_y'])
         entry_deadline = min(route_deadline, time.monotonic() + target.get('timeout_sec', 120))
         limit = ROUTE_ENTRY_TOLERANCE_M + 0.05
-        self.emit('ROUTE_APPROACH', 'Nav2 đang đưa xe tới điểm đầu của tuyến.')
+        self.emit('ROUTE_APPROACH', 'Nav2 đang đưa xe trở lại đoạn tuyến đang đi.'
+                  if getattr(self, 'route_rejoining', False) else 'Nav2 đang đưa xe tới điểm đầu của tuyến.')
         for attempt in range(2):
             remaining = entry_deadline - time.monotonic()
             if remaining <= 0:
@@ -472,16 +499,24 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         try:
             self.route_tracking_started = False
             first = targets[0]
+            rejoining = getattr(self, 'route_rejoining', False)
+            if rejoining:
+                # targets are copies. Preserve the saved route and the step/event indices.
+                first['target_x'], first['target_y'] = route_rejoin_xy(targets, self._route_robot_xy())
             entry = (first['target_x'], first['target_y'])
-            if not self.route_resuming and math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M:
+            if (rejoining or not self.route_resuming) and math.dist(self._route_robot_xy(), entry) > ROUTE_ENTRY_TOLERANCE_M:
                 deadline += self._wait_point_free(first)
                 self._approach_route_entry(first, deadline)
-            # After a guest hold the robot stands on the drawn line: drive on along it.
-            samples = densify(targets, start=self._route_robot_xy() if self.route_resuming else None)
+            # A closed lap can finish just short of the first marker. Don't insert
+            # a tiny reverse segment that creates an extra turnaround goal.
+            lead_in = self._route_robot_xy() if self.route_resuming and not rejoining else None
+            if lead_in is not None and math.dist(lead_in, entry) <= ROUTE_ENTRY_TOLERANCE_M:
+                lead_in = None
+            samples = densify(targets, start=lead_in)
             lengths = arc_lengths(samples)
             turns = iter(turnaround_indices(samples))
             turn = next(turns, None)
-            self.route_tracking_started = True
+            self.route_tracking_started = samples[0][3] >= 0
             self.emit('ROUTE_TRACKING', 'Xe bắt đầu bám tuyến đã vẽ.')
             progress, aborts, abort_progress = 0, 0, -1
             blocked_at_distance = None
@@ -491,23 +526,44 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 leg_samples = samples if turn is None else samples[:turn + 1]
                 leg_lengths = lengths if turn is None else lengths[:turn + 1]
                 window_start = max(0, min(progress, len(leg_samples) - 2))
-                window_end = tracking_window_end(leg_samples, leg_lengths, window_start, self._route_robot_xy())
+                robot = self._route_robot_xy()
+                window_end = tracking_window_end(leg_samples, leg_lengths, window_start, robot)
                 if window_end <= window_start:
                     raise RuntimeError('Các nhánh của đường vẽ quá sát nhau để phân biệt chặng. Giãn tuyến rồi chạy lại.')
                 future = self._send_follow_path(samples[window_start:window_end], deadline)
+                off_route_since = None
+                waiting_for_pose = False
                 while True:
-                    if not future.done():
-                        self.spin_checked()
+                    if not future.done() or waiting_for_pose:
+                        waiting_for_pose = bool(self.spin_checked())
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError('Quá thời gian chờ hoàn thành tuyến.')
+                    if waiting_for_pose:
+                        # The readiness grace period can include a transient TF
+                        # jump. Don't advance steps or preempt with a new path.
+                        off_route_since = None
+                        if future.done() and future.result().status == GoalStatus.STATUS_CANCELED:
+                            break
+                        continue
                     robot = self._route_robot_xy()
+                    # Check near confirmed progress, even when the controller
+                    # has a long path. A distant part must not mask a pose jump.
                     progress = advance(samples, robot, progress, lookahead=min(6, window_end - 1 - progress))
+                    if not future.done() and math.dist(robot, samples[progress][:2]) > 0.5:
+                        now = time.monotonic()
+                        if off_route_since is None:
+                            off_route_since = now
+                        elif now - off_route_since >= 1.5:
+                            self._request_route_relocalization()
+                    else:
+                        off_route_since = None
                     if blocked_at_distance is not None and lengths[progress] - blocked_at_distance >= ROUTE_RESUMED_DISTANCE_M:
                         blocked_at_distance = None
                         self.route_collision_waiting = False
                         self._clear_blocked()
                     if samples[progress][3] >= 0 and progress != turn:
+                        self.route_tracking_started = True
                         self._advance_route_progress(samples[progress][3])
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError('Quá thời gian chờ hoàn thành tuyến.')
                     if future.done():
                         break
                     if (window_end < len(leg_samples) and progress > window_start
@@ -538,6 +594,11 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 payload = getattr(result, 'result', None)
                 error_code = getattr(payload, 'error_code', 0)
                 if error_code == INVALID_CONTROLLER:
+                    if self.follow_controller == STRAIGHT_CONTROLLER and self.straight_controller_enabled:
+                        # An already-running Nav2 may still have the previous two-controller config.
+                        self.straight_controller_enabled = False
+                        self.get_logger().warn('Nav2 chưa nạp FollowDrawnStraight. Tiếp tục bằng FollowDrawnPath.')
+                        continue
                     raise RuntimeError(f'Navigation chưa nạp bộ điều khiển {DRAWN_ROUTE_CONTROLLER} '
                                        '(bám đường vẽ). Tắt rồi bật lại Navigation trên web.')
                 if result.status == GoalStatus.STATUS_CANCELED:
@@ -589,7 +650,10 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
 
     def _send_follow_path(self, samples, deadline):
         goal = FollowPath.Goal()
-        goal.controller_id = DRAWN_ROUTE_CONTROLLER
+        self.follow_controller = (STRAIGHT_CONTROLLER
+                                  if self.straight_controller_enabled and straight_span(samples)
+                                  else DRAWN_ROUTE_CONTROLLER)
+        goal.controller_id = self.follow_controller
         path = RosPath()
         path.header.frame_id = 'map'
         path.header.stamp = self.get_clock().now().to_msg()
@@ -765,6 +829,7 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         # A cancel can arrive while the action server is accepting our goal.
         # Wait briefly for its handle, then cancel that exact goal UUID.
         handles = [self.goal] if self.goal is not None else []
+        unknown_goal = False
         if self.goal_future is not None:
             until = time.monotonic() + 3
             while not self.goal_future.done() and time.monotonic() < until:
@@ -774,8 +839,11 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                     accepted = self.goal_future.result()
                 except Exception:
                     accepted = None  # still cancel any previously accepted window
+                unknown_goal = accepted is None
                 if accepted is not None and all(accepted is not handle for handle in handles):
                     handles.append(accepted)
+            else:
+                unknown_goal = True
         for handle in handles:
             if not handle.accepted:
                 continue
@@ -784,6 +852,16 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
             until = time.monotonic() + 3
             while not future.done() and time.monotonic() < until:
                 rclpy.spin_once(self, timeout_sec=0.1)
+            if self.relocalizing_hold:
+                # A cancel acknowledgement is not a terminal action result.
+                result = handle.get_result_async()
+                while not result.done() and time.monotonic() < until:
+                    self.spin_idle()
+                    self.check_control()
+                if not result.done() or result.result().status not in (4, 5, 6):
+                    raise RuntimeError('Nav2 chưa xác nhận đã dừng lệnh cũ. Không thể tiếp tục workflow.')
+        if self.relocalizing_hold and unknown_goal:
+            raise RuntimeError('Chưa xác nhận được lệnh Nav2 cũ. Không thể tiếp tục workflow.')
 
     def run_route_laps(self, steps, end):
         """Drive a route stretch once, or again and again until stopped when it is endless."""

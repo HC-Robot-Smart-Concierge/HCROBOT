@@ -11,7 +11,9 @@ from bisect import bisect_right
 
 SPACING_M = 0.05
 WINDOW_HANDOFF_M = 0.55
-WINDOW_LENGTH_M = 1.4
+TURN_WINDOW_M = 1.4
+STRAIGHT_MIN_M = 0.70
+STRAIGHT_HEADING_RAD = math.radians(5)
 GOAL_CLEARANCE_M = 0.35
 
 
@@ -89,8 +91,38 @@ def turnaround_indices(samples):
             yield index
 
 
+def _straight_end(samples, start, end):
+    """Exclusive end of the straight run starting here, independent of map size.
+
+    Measure the entire range of segment bearings. Checking adjacent bearings
+    alone would misclassify a curve made of many small turns as a straight.
+    Coordinates also avoid the saved yaw of a waypoint or final pose.
+    """
+    if end - start < 2 or samples[start][3] < 0:
+        return start
+    x, y = samples[start][:2]
+    heading = math.atan2(samples[start + 1][1] - y, samples[start + 1][0] - x)
+    low = high = 0.0
+    for i in range(start + 1, end):
+        nx, ny = samples[i][:2]
+        angle = math.remainder(math.atan2(ny - y, nx - x) - heading, math.tau)
+        low, high = min(low, angle), max(high, angle)
+        if high - low > STRAIGHT_HEADING_RAD:
+            return i
+        x, y = nx, ny
+    return end
+
+
+def straight_span(samples, start=0, end=None):
+    """Use the longer lookahead only for sustained straight tracking."""
+    end = len(samples) if end is None else end
+    return (end - start >= 2
+            and math.dist(samples[start][:2], samples[end - 1][:2]) >= STRAIGHT_MIN_M
+            and _straight_end(samples, start, end) == end)
+
+
 def tracking_window_end(samples, lengths, start, robot):
-    """Exclusive end of a short path whose goal is clear of earlier passes.
+    """Exclusive end of a path whose goal is clear of earlier passes.
 
     Nav2 checks position/yaw against the path's last pose, even if that pose
     occurs again later in a loop. Leave room to replace temporary goals before
@@ -98,7 +130,10 @@ def tracking_window_end(samples, lengths, start, robot):
     """
     if len(samples) == 1:
         return 1
-    limit = bisect_right(lengths, lengths[start] + WINDOW_LENGTH_M)
+    # Send the entire straight up to the bend. Nav2 tracks the local portion
+    # as its rolling costmap moves. Near bends use a short overlapping path.
+    limit = max(_straight_end(samples, start, len(samples)),
+                bisect_right(lengths, lengths[start] + TURN_WINDOW_M))
     for end in range(limit - 1, start, -1):
         remaining = lengths[end] - lengths[start]
         x, y = samples[end][:2]

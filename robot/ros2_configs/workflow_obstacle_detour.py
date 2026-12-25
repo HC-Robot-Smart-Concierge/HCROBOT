@@ -9,6 +9,7 @@ from obstacle_detour import front_obstacle_blocked, plan_detour
 
 DETOUR_AFTER_SEC = 30.0
 DETOUR_RETRY_SEC = 5.0
+MAX_DETOUR_RETRY_SEC = 30.0
 DETOUR_TIMEOUT_SEC = 60.0
 REJOIN_TOLERANCE_M = 0.30
 SONAR_KEEPALIVE_SEC = 1.0
@@ -36,6 +37,7 @@ def _open_side(gaps, thresholds):
 class ObstacleDetourMixin:
     detour_at = None            # when the current blockage may be driven round
     detour_tried = False
+    detour_retry_sec = DETOUR_RETRY_SEC
     turn_escape_tried = False
     front_escape_tried = False
     stuck_notified = False
@@ -50,7 +52,8 @@ class ObstacleDetourMixin:
         scan_age = self.health.get('last_scan_age_sec')
         if scan_age is not None and scan_age + time.monotonic() - self.health_at <= 1.5:
             lidar_front = (self.health.get('lidar_clearances_cm') or {}).get('front')
-        return front_obstacle_blocked(self._sonar(), lidar_front)
+        return front_obstacle_blocked(self._sonar(), lidar_front,
+                                      fallback_limit_cm=DEFAULT_LIDAR_ESCAPE_THRESHOLDS['front'])
 
     def _keep_sonar_alive(self):
         """The Pi stops reporting sonar 10 s after its last command; ask while standing still."""
@@ -66,6 +69,7 @@ class ObstacleDetourMixin:
 
     def _clear_blocked(self):
         self.detour_at, self.detour_tried = None, False
+        self.detour_retry_sec = DETOUR_RETRY_SEC
         self.turn_escape_tried = False
         self.front_escape_tried = False
         self.stuck_notified = False
@@ -201,7 +205,9 @@ class ObstacleDetourMixin:
         while not self._wait_route_front_clear(self.detour_at):
             rejoined = self._drive_detour(samples, lengths, progress)
             self.detour_tried = True
-            self.detour_at = time.monotonic() + DETOUR_RETRY_SEC
+            # Keep checking the original path continuously. Only failed detour
+            # attempts back off, so a clear front still releases the wait early.
+            self.detour_at = time.monotonic() + self.detour_retry_sec
             if rejoined is not None:
                 progress = rejoined
                 break
@@ -231,16 +237,21 @@ class ObstacleDetourMixin:
         self.goal = self.goal_future = None
         self._refresh_active_goals()
         if result.status == STATUS_CANCELED:
+            if self._is_relocalizing(settle_sec=0.25):
+                self._raise_localization_hold(self.localization.get('reason') or 'Mất định vị khi tránh vật cản.')
             raise RuntimeError('Tuyến bị dừng từ bên ngoài (dừng khẩn cấp, lỗi encoder hoặc lệnh dừng).')
         if result.status != STATUS_SUCCEEDED:
+            self.detour_retry_sec = min(MAX_DETOUR_RETRY_SEC, 2 * self.detour_retry_sec)
             detail = getattr(getattr(result, 'result', None), 'error_msg', '')
             reason = detail or f'trạng thái Nav2 {result.status}'
             self.emit('STEP_RETRY', f'Nav2 chưa hoàn thành đường lách ({reason}). Xe chờ đường thông để thử lại.')
             self._emit_stuck_once(f'Robot bị kẹt, chưa hoàn thành đường lách vật cản ({reason}).')
             return None
         if math.dist(self._route_robot_xy(), samples[rejoin][:2]) > REJOIN_TOLERANCE_M:
+            self.detour_retry_sec = min(MAX_DETOUR_RETRY_SEC, 2 * self.detour_retry_sec)
             self.emit('STEP_RETRY', 'Xe chưa tới điểm nhập lại tuyến. Xe chờ đường thông để thử lại.')
             self._emit_stuck_once('Robot bị kẹt khi nhập lại tuyến sau khi tránh vật cản.')
             return None
+        self.detour_retry_sec = DETOUR_RETRY_SEC
         self.emit('STEP_RETRY', 'Đã lách qua vật cản, xe đi tiếp trên tuyến.')
         return rejoin

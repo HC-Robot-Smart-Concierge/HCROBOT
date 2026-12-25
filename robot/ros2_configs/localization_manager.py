@@ -144,7 +144,6 @@ class LocalizationManager(Node):
         self.relocalize_nomotion_left = 0
         self.relocalize_last_scan_at = 0.0
         self.auto_relocalize_attempted_on_boot = False
-        self._self_cancel_until = 0.0
         self.amcl_active = False
         self.amcl_state_future = None
         self._executor_pool = ThreadPoolExecutor(max_workers=1)
@@ -185,7 +184,8 @@ class LocalizationManager(Node):
         self.state_pub = self.create_publisher(String, "/localization/state", LATCHED)
         self.initial_pub = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 10)
         self.cmd_vel_pub = self.create_publisher(Twist, "/cmd_vel", 10)
-        self.stop_pub = self.create_publisher(Empty, "/robot/nav_cancel", 10)
+        # Internal braking must never look like an operator cancelling the workflow.
+        self.stop_pub = self.create_publisher(Empty, "/robot/nav_pause", 10)
         self.cancel_client = self.create_client(CancelGoal, "/navigate_to_pose/_action/cancel_goal")
         self.route_cancel_client = self.create_client(CancelGoal, "/navigate_through_poses/_action/cancel_goal")
         self.amcl_state_client = self.create_client(GetState, "/amcl/get_state")
@@ -234,10 +234,12 @@ class LocalizationManager(Node):
         self.amcl = msg
 
     def _on_external_cancel(self, _msg):
-        if time.monotonic() <= self._self_cancel_until:
-            return
-        if self.reloc_phase:
-            self._abort_relocalize("Da huy tu dinh vi theo lenh dung.")
+        if self.reloc_phase or self.sm.state == LOST or (
+            self.sm.state == LOCALIZING and self.sm.source.startswith(
+                ("auto_relocalize", "manual_relocalize", "global_match", "probe_match")
+            )
+        ):
+            self._abort_relocalize("Đã dừng tự định vị theo yêu cầu của người vận hành.")
 
     def _on_initial_pose(self, msg):
         source = self.pending_source or "web"
@@ -264,6 +266,11 @@ class LocalizationManager(Node):
     def _on_relocalize_cmd(self, msg):
         try:
             payload = json.loads(msg.data) if msg.data else {}
+            if isinstance(payload, dict) and payload.get("trigger") == "route_deviation":
+                if self.auto_relocalize and payload.get("map") == self.map_name and self.sm.state == LOCALIZED:
+                    self._start_relocalize(time.monotonic(), trigger="auto_relocalize_route",
+                                           allow_motion=False, force=True)
+                return
             allow_motion = isinstance(payload, dict) and payload.get("allow_motion") is True
         except (ValueError, TypeError):
             allow_motion = False
@@ -277,7 +284,8 @@ class LocalizationManager(Node):
     def _abort_relocalize(self, reason: str):
         self._stop_motion()
         self._reset_reloc_pipeline()
-        self.sm.reason = reason
+        self.relocalize_nomotion_left = 0
+        self.sm.fail_relocalize(reason)
         self.get_logger().warn(f"Dung tu dinh vi: {reason}")
         self._publish_state()
 
@@ -300,12 +308,8 @@ class LocalizationManager(Node):
             return False
         if not force and (now - self.last_relocalize_at) < self.relocalize_cooldown_sec:
             return False
-        if not self._amcl_is_active() or self.lmap is None or self.mask is None or self.scan is None:
-            self.get_logger().warn("Chua san sang tu dinh vi (thieu map/scan/AMCL).")
-            return False
-
         self._stop_motion()
-        self._cancel_goals("chuan bi tu dinh vi")
+        self.restore_tried = True
         self.last_relocalize_at = now
         self.amcl = None
         self.relocalize_nomotion_left = 0
@@ -318,9 +322,12 @@ class LocalizationManager(Node):
         self.reloc_started_at = now
         self.reloc_phase_at = now
         self.sm.on_global_relocalize(now, source=trigger)
-        self.sm.reason = "Dang dung yen lay du lieu LiDAR de quet toan ban do..."
+        self.sm.reason = ("Xe xoay quá nhiều tại chỗ. Đang tự định vị lại bằng LiDAR."
+                          if trigger == "auto_relocalize_turn" else
+                          "Xe đã dừng để lấy dữ liệu LiDAR và tìm lại vị trí.")
         self.get_logger().info(f"Bat dau tu dinh vi ({trigger}, allow_motion={self.reloc_allow_motion})")
         self._publish_state()
+        self._cancel_goals("chuan bi tu dinh vi")
         return True
 
     def _snapshot_scan(self):
@@ -337,7 +344,7 @@ class LocalizationManager(Node):
             return
         self.reloc_phase = "SCANNING"
         self.reloc_phase_at = now
-        self.sm.reason = "Dang so khop LiDAR tren toan ban do..."
+        self.sm.reason = "Đang so khớp dữ liệu LiDAR với toàn bộ bản đồ."
         self.reloc_future = self._executor_pool.submit(
             global_scan_localize, *snap, self.lmap, self.mask, self.grid,
             self.sm.good_score, self.sm.min_sector_score,
@@ -350,8 +357,10 @@ class LocalizationManager(Node):
         self.reloc_phase_at = now
         self.reloc_pulse_count = 0
         self.reloc_global_future = None
-        if self.global_loc_client.service_is_ready():
-            self.reloc_global_future = self.global_loc_client.call_async(EmptyService.Request())
+        if not self.global_loc_client.service_is_ready():
+            self._abort_relocalize("AMCL chưa sẵn sàng tìm lại vị trí. Hãy kiểm tra định vị.")
+            return
+        self.reloc_global_future = self.global_loc_client.call_async(EmptyService.Request())
         self.sm.reason = reason
         self.get_logger().info(f"Chuyen sang SPIN_AMCL: {reason}")
         self._publish_state()
@@ -388,7 +397,7 @@ class LocalizationManager(Node):
         candidates = self.reloc_candidates
         self._reset_reloc_pipeline()
         self.reloc_candidates = candidates
-        self.sm.reason = reason
+        self.sm.fail_relocalize(reason)
         self.get_logger().warn(reason)
         self._publish_state()
 
@@ -396,11 +405,12 @@ class LocalizationManager(Node):
         self.reloc_candidates = result.candidates
         if result.status == MATCH_UNIQUE and result.candidates:
             top = result.candidates[0]
+            source = f"global_match:{self.reloc_trigger}"
             self._reset_reloc_pipeline()
             self.reloc_candidates = (top,)
             self.relocalize_nomotion_left = max(6, self.relocalize_nomotion_bursts)
-            self._publish_initial_pose(top.x, top.y, top.yaw, source=f"global_match:{self.reloc_trigger}")
-            self.sm.reason = f"Da tim thay vi tri ({top.score:.0%}), dang khoa AMCL..."
+            self._publish_initial_pose(top.x, top.y, top.yaw, source=source)
+            self.sm.reason = f"Đã tìm thấy vị trí khớp {top.score:.0%}. Đang xác minh bằng AMCL."
             self._publish_state()
             return
         if result.status == MATCH_AMBIGUOUS:
@@ -409,7 +419,7 @@ class LocalizationManager(Node):
         if self.reloc_allow_motion:
             self._enter_spin_amcl(now, f"{result.reason} Dang xoay cham tai cho de tim lai...")
         else:
-            self._enter_spin_amcl(now, f"{result.reason} Dang rai hat AMCL toan ban do...")
+            self._enter_spin_amcl(now, "Chưa tìm được vị trí khớp. Xe đứng yên để AMCL kiểm tra lại toàn bộ bản đồ.")
 
     def _step_probe_turn(self, now: float):
         snap = self._snapshot_scan()
@@ -512,6 +522,12 @@ class LocalizationManager(Node):
         if self.reloc_global_future is not None:
             if not self.reloc_global_future.done():
                 return
+            try:
+                self.reloc_global_future.result()
+            except Exception as exc:
+                self._abort_relocalize(f"AMCL không thể tìm lại vị trí. {exc}")
+                return
+            self.amcl = None
             self.reloc_global_future = None
             self.relocalize_nomotion_left = max(10, self.relocalize_nomotion_bursts)
             self.reloc_phase_at = now
@@ -555,10 +571,13 @@ class LocalizationManager(Node):
             self._reset_reloc_pipeline()
             return
         if (now - self.reloc_started_at) >= MAX_RELOC_SEC:
-            self._abort_relocalize("Het thoi gian tu dinh vi. Kiem tra vat can quanh xe hoac dat tay tren Web.")
+            self._abort_relocalize("Hết thời gian tự định vị. Kiểm tra LiDAR hoặc đặt lại vị trí trên bản đồ.")
             return
         if self.reloc_phase == "SETTLE":
-            if (now - self.reloc_phase_at) >= SETTLE_SEC:
+            # AMCL discovery is asynchronous, especially after a manual initial pose.
+            # Never search with the moving scan that triggered the stop.
+            if (self._amcl_is_active() and self._inputs(now)[0] and self.lmap is not None
+                    and self.scan_at >= self.reloc_phase_at + SETTLE_SEC):
                 self._start_global_scan_job(now)
         elif self.reloc_phase == "SCANNING":
             if self.reloc_future is not None and self.reloc_future.done():
@@ -600,12 +619,12 @@ class LocalizationManager(Node):
     # ---------------------------------------------------------------- main loop
     def _inputs(self, now):
         if self.mask is None:
-            return False, "Cho ban do tu map_server..."
+            return False, "Đang chờ bản đồ từ map_server."
         if self.scan_at is None or now - self.scan_at > self.input_timeout:
-            return False, "Chua nhan LiDAR (/scan): kiem tra Pi/RPLiDAR va bridge."
+            return False, "Chưa nhận LiDAR (/scan): kiểm tra Pi/RPLiDAR và bridge."
         if self.odom_at is None or now - self.odom_at > self.input_timeout:
-            return False, "Chua nhan odom (/odom): kiem tra encoder/bridge."
-        return True, "Chua co vi tri: bam 'Dinh vi lai' hoac dat vi tri tren Web."
+            return False, "Chưa nhận dữ liệu chuyển động. Kiểm tra encoder và kết nối với robot."
+        return True, "Chưa có vị trí. Chọn “Định vị lại” hoặc đặt vị trí trên bản đồ."
 
     def _lookup(self, child, stamp=None):
         try:
@@ -663,9 +682,13 @@ class LocalizationManager(Node):
             return True
         f = self.amcl_state_future
         if f is not None and f.done():
-            res = f.result()
-            self.amcl_active = res is not None and res.current_state.id == LifecycleState.PRIMARY_STATE_ACTIVE
             self.amcl_state_future = None
+            try:
+                res = f.result()
+            except Exception as exc:
+                self.get_logger().warn(f"Chưa đọc được trạng thái AMCL. {exc}", throttle_duration_sec=5.0)
+                return False
+            self.amcl_active = res is not None and res.current_state.id == LifecycleState.PRIMARY_STATE_ACTIVE
         elif f is None and self.amcl_state_client.service_is_ready():
             self.amcl_state_future = self.amcl_state_client.call_async(GetState.Request())
         return self.amcl_active
@@ -673,6 +696,11 @@ class LocalizationManager(Node):
     def _tick(self):
         now = time.monotonic()
         inputs_ok, missing = self._inputs(now)
+        if self.sm.state == LOST and self.auto_relocalize and inputs_ok:
+            # A dropout or the cooldown can prevent the first attempt. Retry on
+            # fresh sensor data even if the old map->laser transform is missing.
+            self._start_relocalize(now, trigger="auto_relocalize_lost",
+                                   allow_motion=self.auto_active_motion)
         if inputs_ok and self.sm.state == UNLOCALIZED and not self.restore_tried and self._amcl_is_active():
             restored = self._try_restore()
             if not restored and self.auto_relocalize and not self.auto_relocalize_attempted_on_boot:
@@ -687,7 +715,11 @@ class LocalizationManager(Node):
             inputs_ok, missing = False, self.match_failure_reason
         sigma_xy, sigma_yaw = self._sigmas()
         before, source = self.sm.state, self.sm.source
-        if self.sm.update(now, inputs_ok, missing, self.match, sigma_xy, sigma_yaw):
+        # A still-confident previous AMCL pose must not preempt the global search.
+        verifying = (not self.reloc_phase or
+                     (self.reloc_phase == "SPIN_AMCL" and self.reloc_global_future is None))
+        if (verifying and self.pending_source is None
+                and self.sm.update(now, inputs_ok, missing, self.match, sigma_xy, sigma_yaw)):
             self._on_state_transition(now, before, source, inputs_ok)
 
         self._gate_goals()
@@ -716,10 +748,10 @@ class LocalizationManager(Node):
         else:
             self.get_logger().info(text)
         if self.sm.state == LOST:
+            self._stop_motion()
+            self._publish_state()
             self._cancel_goals("mat dinh vi")
-            if inputs_ok and self.auto_relocalize:
-                self._start_relocalize(now, trigger="auto_relocalize_lost",
-                                       allow_motion=self.auto_active_motion)
+            return
         self._publish_state()
 
     def _gate_goals(self):
@@ -736,7 +768,6 @@ class LocalizationManager(Node):
             self.cancel_client.call_async(CancelGoal.Request())
         if self.route_cancel_client.service_is_ready():
             self.route_cancel_client.call_async(CancelGoal.Request())
-        self._self_cancel_until = now + 0.35
         self.stop_pub.publish(Empty())
 
     def _save_pose(self):

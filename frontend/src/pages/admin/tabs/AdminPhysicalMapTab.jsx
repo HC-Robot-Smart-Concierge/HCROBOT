@@ -3499,9 +3499,15 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     estimate: vi ? 'Vị trí ước tính. Đối chiếu các điểm LiDAR với tường trên bản đồ.' : 'Estimated pose. Check LiDAR alignment against the walls.',
     located: vi ? 'Đã định vị. Chọn một điểm mốc hoặc mở thư viện workflow.' : 'Localized. Choose a waypoint or open the workflow library.',
   };
-  const displayNavStatus = navStatus || (runningRobot && poseStatus === 'located'
-    ? (vi ? 'Chọn tên workflow để xem chi tiết lượt chạy.' : 'Select the workflow name to see run details.')
-    : poseHint[poseStatus]) || (vi ? 'Đang khởi động…' : 'Starting…');
+  const recoveringWorkflow = runningRobot?.status === 'RUNNING' && managerLoc.fresh
+    && locManager.msg?.map === mapConfig.mapId && (managerLoc.relocalizing
+      || (locManager.msg.state === 'LOCALIZATION_LOST' && locManager.msg.auto_relocalize));
+  const displayNavStatus = recoveringWorkflow
+    ? (vi ? 'Đang tự định vị lại. Workflow sẽ tiếp tục khi xe đủ điều kiện di chuyển.'
+      : 'Relocalizing. The workflow will resume once the pose and safety checks pass.')
+    : navStatus || (runningRobot && poseStatus === 'located'
+      ? (vi ? 'Chọn tên workflow để xem chi tiết lượt chạy.' : 'Select the workflow name to see run details.')
+      : poseHint[poseStatus]) || (vi ? 'Đang khởi động…' : 'Starting…');
   const finishPicking = () => {
     setIsPickingRoute(false);
     setRouteInsertBefore(null);

@@ -134,7 +134,11 @@ class LocalizationStateMachine:
         return self.state != LOCALIZED
 
     def require_pose_confirmation(self):
-        self._set(UNLOCALIZED, "Đã dừng vì xe xoay quá nhiều tại chỗ. Hãy xác nhận lại vị trí và hướng xe.")
+        self.fail_relocalize("Đã dừng vì xe xoay quá nhiều tại chỗ. Hãy xác nhận lại vị trí và hướng xe.")
+
+    def fail_relocalize(self, reason: str) -> None:
+        """An old AMCL estimate cannot release an aborted or ambiguous search."""
+        self._set(UNLOCALIZED, reason)
 
     def on_initial_pose(self, now: float, source: str) -> None:
         """Co vi tri ban dau moi (Web / Foxglove / khoi phuc pose cu): xac minh lai tu dau."""
@@ -221,7 +225,7 @@ class LocalizationStateMachine:
         if good:
             self._good_since = self._good_since if self._good_since is not None else now
             if now - self._good_since >= self.confirm_sec:
-                return self._set(LOCALIZED, f"Đã khớp lại bản đồ ({pct}). Gửi lại endpoint để đi tiếp.")
+                return self._set(LOCALIZED, f"Đã khớp lại bản đồ ({pct}).")
         else:
             self._good_since = None
         return False

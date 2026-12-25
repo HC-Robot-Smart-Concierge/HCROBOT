@@ -26,9 +26,10 @@ giữ khi đóng popup để vẽ điểm rồi mở lại. Nếu tham số tuy�
 khác trong lúc đang vẽ, API trả 409 để tránh ghi đè. Có thể tiếp tục dùng
 thư viện tuyến và cấu hình trực tiếp trong builder như trước.
 
-Muốn quay về, thêm điểm đầu vào cuối tuyến. Đường nối trên giao diện là thứ
-tự ghé điểm; Nav2 lập đường tránh vật cản giữa các điểm. Một workflow xe thật
-hiện dùng một map; mọi bước tuyến của nó phải gắn cùng map trước khi bật.
+Muốn quay về, thêm điểm đầu vào cuối tuyến. Mặc định xe bám đường nối
+trên giao diện, chờ khi có vật cản rồi mới tìm đường lách. Nếu cấu hình
+`HCROBOT_ROUTE_MODE=planner`, Nav2 tự chọn đường giữa các điểm. Mọi bước
+tuyến của một workflow xe thật cần gắn cùng bản đồ trước khi bật.
 
 Khởi động lại backend sau khi cập nhật để nạp scheduler và tạo bảng mới.
 `init_db()` tạo `workflow_runs`; cũng có migration Alembic `c93d28e215fa`
@@ -46,8 +47,9 @@ bash robot/ros2_configs/run_workflow.sh --check
 ## Phạm vi hỗ trợ
 
 - Xe thật: `MOVE`, `FOLLOW_ROUTE` và `WAIT`, trên robot `RC-001`.
-- Bước tuyến được mở thành các goal có tọa độ map; chạy đúng thứ tự,
-  chỉ chuyển bước khi action Nav2 của chính goal đó báo `SUCCEEDED`.
+- Xe ghi nhận các mốc trung gian theo tiến độ trên tuyến và chỉ chuyển
+  chặng tại điểm quay đầu hoặc kết thúc tuyến khi Nav2 báo `SUCCEEDED`
+  và xe nằm trong phạm vi cho phép.
 - `next_step_id` cho phép chuyển đến ID bước hoặc `END`. Giới hạn 10000
   lần chuyển trong một vòng để phát hiện nhánh lặp sai cấu hình.
 - Hỗ trợ số vòng hữu hạn hoặc liên tục; thời gian nghỉ chỉ giữa các vòng.
@@ -108,8 +110,42 @@ ESP32. Cần thử một người đứng lệch trái và lệch phải để x
 - API kiểm tra endpoint trong KEEP_OUT/NO_STOP tại lúc tạo lượt; Nav2 dùng
   mask/costmap cập nhật trong khi xe chạy. Cần bật stack zone filters như
   Navigation hiện tại để áp dụng keepout và vùng giảm tốc dọc đường.
-- Mất định vị, thiếu dữ liệu, quá thời gian, bị hủy hoặc Nav2 từ chối:
-  yêu cầu dừng và đánh dấu thất bại; không báo hoàn thành chỉ vì hết timer.
+- Mọi workflow dùng chế độ bám tuyến vẽ mặc định đều chia chặng theo
+  hình dạng đường đi. Với bản đồ mới, gắn tuyến thuộc đúng bản đồ vào
+  workflow. Không cần chỉnh thông số chia chặng theo từng bản đồ.
+- Một lệnh `FollowPath` có thể bao phủ cả đoạn thẳng dài qua nhiều mốc.
+  Xe vẫn ghi nhận từng mốc theo thứ tự. Khi sắp vào cua, xe nhận đoạn
+  tiếp theo từ trước để tránh dừng giữa đường. Xe phải tới điểm quay đầu
+  trước khi nhận chặng về. Các lệnh di chuyển không gộp qua bước chờ,
+  bước di chuyển độc lập hay điểm chuyển nhánh của workflow.
+- Xe nhìn trước 0,42 m khi đoạn đường dài từ 0,70 m và độ chênh lớn nhất
+  giữa các hướng trên đoạn đó không quá 5°. Đoạn ngắn, góc cua và đường
+  lách dùng khoảng nhìn trước 0,30 m. Cả hai bộ điều khiển giữ tốc độ đặt
+  0,15 m/s, kiểm tra va chạm và vùng giảm tốc. Nếu Nav2 chưa nạp
+  `FollowDrawnStraight`, lượt đang chạy sẽ dùng tiếp `FollowDrawnPath`.
+- Sau khi dừng trò chuyện, xe tiếp tục trên đoạn vừa đi. Nếu dẫn khách
+  đến nơi khác, xe ghi lại điểm nhập tuyến trước khi rời đi để trở về
+  đúng đoạn. Khi chưa xác nhận được vị trí, xe giữ nguyên tiến độ.
+- Nếu bị chắn liên tục 30 giây, xe tìm đường lách. Sau mỗi lần Nav2
+  không đi hết đường lách, xe đợi lần lượt 10, 20 rồi tối đa 30 giây
+  trước khi thử lách tiếp. Trong lúc đợi, xe vẫn kiểm tra đường phía
+  trước để có thể đi tiếp sớm khi đường thông.
+- Khi mất định vị, xoay tại chỗ quá giới hạn hoặc lệch hơn 0,5 m khỏi đoạn đường
+  đang bám liên tục 1,5 giây, xe dừng và tự định vị lại nếu bật `auto_relocalize`.
+  Xe thật đứng yên khi tìm vị trí bằng LiDAR. Workflow giữ nguyên lượt, vòng và
+  bước hiện tại. Chỉ gửi lại lệnh khi Nav2 đã kết thúc lệnh cũ, đúng bản đồ,
+  `LOCALIZED`, `motion_allowed=true` và các kiểm tra cảm biến, costmap đều đạt.
+- Với tuyến vẽ, xe nhập lại đoạn đang đi tại hình chiếu của vị trí mới lên
+  đoạn đó. Nếu cách điểm nhập hơn 0,25 m, Nav2 đưa xe về điểm này trước.
+  Không tìm trên các đoạn sau vì tuyến có thể trùng đường đi và đường về.
+- Mặc định chờ tối đa 75 giây mỗi lần (`HCROBOT_RELOCALIZE_WAIT_SEC`) và
+  cho phép 3 lần thử lại trên cùng chặng (`HCROBOT_MAX_RELOCALIZE_RETRIES`).
+  Nếu có nhiều vị trí cùng khớp, không xác nhận được vị trí, sai bản đồ hoặc
+  hết hạn, xe dừng. Kiểm tra vị trí và hướng trên bản đồ trước khi chạy lại.
+- `/robot/nav_pause` dùng để phanh và hủy lệnh di chuyển nội bộ.
+  `/robot/nav_cancel` là yêu cầu dừng của người vận hành, kể cả khi đang định vị.
+  Sau khi cập nhật, khởi động lại Navigation khi xe đang đứng yên và không
+  có workflow chạy để bridge và trình định vị cùng dùng các topic này.
 - Backend gia hạn lease file mỗi giây, hiệu lực 10 giây. ROS worker kiểm tra
   mỗi vòng spin (khoảng 0.1 giây), gửi hủy goal và dừng khi lease hết hạn.
   Run của worker không còn heartbeat được đóng FAILED sau 25 giây;

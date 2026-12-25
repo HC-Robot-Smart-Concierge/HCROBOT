@@ -14,6 +14,9 @@ from workflow_navigation_logic import (
     MAX_RELOCALIZE_RETRIES,
     RELOCALIZE_WAIT_TIMEOUT_SEC,
     is_auto_relocalizing,
+    route_pose_targets,
+    route_rejoin_xy,
+    route_segment_end,
 )
 
 REACHED_CLEARANCE_M = 0.35
@@ -44,6 +47,7 @@ class EscortStopped(Exception):
 class GuestHoldMixin:
     in_battery_branch = False  # see workflow_battery.py
     route_resuming = False  # continue the drawn route from the robot, not from its first point
+    route_rejoining = False  # after a pause, re-enter the interrupted segment
 
     def setup_guest_hold(self, plan):
         config = (plan.get('config') or {}).get('parallel') or {}
@@ -136,13 +140,17 @@ class GuestHoldMixin:
         try:
             while True:
                 try:
-                    if resumed and self._skip_reached_points(steps, end):
+                    if resumed and not self.route_rejoining and self._skip_reached_points(steps, end):
                         return
                     self.follow_route(steps[self.index:end])
                     return
                 except GuestHold as hold:
+                    # On a drawn route index is the last marker passed. A long
+                    # stretch can leave that marker well behind the stopped robot.
+                    tracking = self.route_tracking_started or self.route_rejoining
                     self._pause_for_guest(str(hold), steps[self.index])
                     resumed = self.route_resuming = True
+                    self.route_rejoining = tracking
                 except LocalizationHold as hold:
                     if self.index != last_reloc_index:
                         last_reloc_index = self.index
@@ -157,8 +165,10 @@ class GuestHoldMixin:
                     self._pause_for_relocalize(str(hold))
                     if was_tracking:
                         resumed = self.route_resuming = True
+                        self.route_rejoining = True
         finally:
             self.route_resuming = False
+            self.route_rejoining = False
             self.route_tracking_started = False
 
     def _skip_reached_points(self, steps, end):
@@ -198,7 +208,7 @@ class GuestHoldMixin:
             return False
         if is_auto_relocalizing(loc, getattr(self, 'loc_at', 0), map_id, time.monotonic()):
             return True
-        if settle_sec <= 0.0 or not loc.get('auto_relocalize'):
+        if settle_sec <= 0.0 or not loc.get('auto_relocalize') or loc.get('map') != map_id:
             return False
         until = time.monotonic() + settle_sec
         while time.monotonic() < until:
@@ -220,7 +230,7 @@ class GuestHoldMixin:
             self._abandon_goal()
             self.emit(
                 'STEP_RETRY',
-                f'Mất định vị tạm thời ({cause}). Đang tự định vị lại bằng LiDAR, xong sẽ tiếp tục workflow.',
+                f'{cause} Tạm dừng workflow để định vị lại bằng LiDAR.',
             )
             deadline = time.monotonic() + RELOCALIZE_WAIT_TIMEOUT_SEC
             localized_wait_since = None
@@ -232,7 +242,8 @@ class GuestHoldMixin:
                 if health.get('encoder_fault'):
                     raise RuntimeError(health['encoder_fault'])
                 reason = self.reason()
-                if reason is None:
+                loc = self.localization
+                if reason is None and loc.get('motion_allowed') is True:
                     break
                 now = time.monotonic()
                 if now >= deadline:
@@ -242,18 +253,17 @@ class GuestHoldMixin:
                 if self._is_relocalizing():
                     localized_wait_since = None
                     continue
-                loc = getattr(self, 'localization', None) or {}
-                if loc.get('state') == 'LOCALIZED':
+                if loc.get('map') == self.plan['map_id'] and loc.get('state') == 'LOCALIZED':
                     localized_wait_since = localized_wait_since or now
                     if now - localized_wait_since <= 4.0:
                         continue
-                detail = loc.get('reason') or reason
+                detail = reason or 'Chưa nhận được xác nhận cho phép di chuyển.'
                 raise RuntimeError(f'Tự định vị lại thất bại, không thể tiếp tục workflow: {detail}')
         finally:
             self.relocalizing_hold = False
         self.readiness.update(None, time.monotonic())
         self._wait_navigation_ready()
-        self.emit('STEP_RETRY', 'Đã định vị lại thành công. Tiếp tục chạy workflow.')
+        self.emit('STEP_RETRY', 'Đã xác nhận vị trí. Tiếp tục bước đang thực hiện.')
 
     def _abandon_goal(self):
         had_goal = self.goal is not None or self.goal_future is not None
@@ -280,13 +290,20 @@ class GuestHoldMixin:
     def _run_guest_escort(self, command, route_step):
         escort_id = command['id']
         result = 'COMPLETED'
+        target = route_step['params']
         self.escort_cancellable = escort_id
         try:
             self.check_escort_cancel()
             self._wait_navigation_ready()
+            # Capture the return point before leaving with the guest. The
+            # escort destination may be alongside a different leg of the route.
+            if self.route_tracking_started and self.index + 1 < route_segment_end(self.plan['steps'], self.index):
+                leg = route_pose_targets(self.plan['steps'][self.index:self.index + 2])
+                target = leg[0]
+                target['target_x'], target['target_y'] = route_rejoin_xy(leg, self._route_robot_xy())
             self._wait_action_server(self.client, '/navigate_to_pose')
             self.emit('GUEST_ESCORT_STARTED', escort_id=escort_id)
-            self.move(command['target'])
+            self.run_guarded(lambda: self.move(command['target']))
         except EscortStopped:
             result = 'CANCELLED'
             self.escort_cancellable = None
@@ -306,11 +323,11 @@ class GuestHoldMixin:
         if result == 'COMPLETED' and 'arrival_wait_sec' not in command:
             self.wait(ESCORT_ARRIVAL_SEC)
         # Re-enter via Nav2 so we never follow a straight segment from an off-route destination.
-        target = route_step['params']
         self._wait_navigation_ready()
         self.escort_return_id = escort_id
         try:
-            self._approach_route_entry(target, time.monotonic() + target.get('timeout_sec', 120))
+            self.run_guarded(lambda: self._approach_route_entry(
+                target, time.monotonic() + target.get('timeout_sec', 120)))
         finally:
             self.escort_return_id = None
         self.emit('GUEST_ESCORT_FINISHED', escort_id=escort_id, escort_result=result)

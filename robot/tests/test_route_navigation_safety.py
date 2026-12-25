@@ -12,7 +12,7 @@ import yaml
 
 CONFIG = Path(__file__).resolve().parents[1] / 'ros2_configs'
 sys.path.insert(0, str(CONFIG))
-from localization_logic import InPlaceTurnMonitor, LocalizationStateMachine, LOCALIZED, UNLOCALIZED
+from localization_logic import InPlaceTurnMonitor, LocalizationStateMachine, LOCALIZED, LOCALIZING, LOST, UNLOCALIZED
 
 
 def load_method(file, class_name, name, **environment):
@@ -71,6 +71,66 @@ def test_excessive_rotation_latches_stop_even_when_scan_still_matches():
     assert node.sm.state == UNLOCALIZED
     node.sm.update(20., True, '', NS(score=1., weak_sector=1.), .05, .05)
     assert node.sm.should_cancel_goals()
+
+
+def test_turn_recovery_waits_for_amcl_and_a_new_stationary_scan_before_matching():
+    def method(name, **kwargs):
+        return load_method('localization_manager.py', 'LocalizationManager', name,
+                           LOCALIZED=LOCALIZED, **kwargs)
+
+    node = Mock(sm=LocalizationStateMachine(), active_goals=1, turn_monitor=InPlaceTurnMonitor(),
+                auto_relocalize=True, get_parameter=lambda _: NS(value=False), scan_at=9.9)
+    node._start_relocalize = method('_start_relocalize').__get__(node)
+    odom = method('_on_odom', time=NS(monotonic=lambda: 10), _yaw=lambda angle: angle)
+    step = method('_step_relocalize_pipeline', SETTLE_SEC=.6, MAX_RELOC_SEC=26.)
+    node.sm.state = LOCALIZED
+    node._amcl_is_active.side_effect = [False, True, True]
+    node._inputs.return_value = (True, '')
+    for deg in (0, 85, 170, 230):
+        pose = NS(position=NS(x=0., y=0.), orientation=math.radians(deg))
+        odom(node, NS(pose=NS(pose=pose)))
+    assert node.sm.state == LOCALIZING and node.sm.source == 'auto_relocalize_turn'
+    assert node.reloc_phase == 'SETTLE' and not node.reloc_allow_motion
+    node._cancel_goals.assert_called_once()
+    step(node, 10.2)
+    step(node, 10.8)
+    node._start_global_scan_job.assert_not_called()
+    node.scan_at = 10.9
+    step(node, 11.)
+    node._start_global_scan_job.assert_called_once_with(11.)
+
+
+def test_recovery_retries_after_sensor_dropout_even_if_the_old_tf_is_missing():
+    tick = load_method('localization_manager.py', 'LocalizationManager', '_tick',
+                       time=NS(monotonic=lambda: 20.), LOCALIZED=LOCALIZED, LOST=LOST, UNLOCALIZED=UNLOCALIZED)
+    node = Mock(sm=LocalizationStateMachine(), auto_relocalize=True, auto_active_motion=False,
+                reloc_phase='', pending_source=None, match_failure_reason='no TF')
+    node.sm.state = LOST
+    node._sigmas.return_value = (.1, .1)
+    node._compute_match.return_value = None
+    node._inputs.side_effect = [(False, 'no scan'), (True, '')]
+    tick(node)
+    node._start_relocalize.assert_not_called()
+    tick(node)
+    node._start_relocalize.assert_called_once_with(20., trigger='auto_relocalize_lost', allow_motion=False)
+
+
+def test_previous_amcl_cannot_complete_a_pending_or_ambiguous_global_search():
+    tick = load_method('localization_manager.py', 'LocalizationManager', '_tick',
+                       time=NS(monotonic=lambda: 20.), LOCALIZED=LOCALIZED, LOST=LOST, UNLOCALIZED=UNLOCALIZED)
+    ambiguous = load_method('localization_manager.py', 'LocalizationManager', '_finish_ambiguous')
+    node = Mock(sm=LocalizationStateMachine(confirm_sec=0), reloc_phase='SCANNING', pending_source=None,
+                reloc_candidates=('a', 'b'))
+    node.sm.on_global_relocalize(18.)
+    node._inputs.return_value = (True, '')
+    node._sigmas.return_value = (.1, .1)
+    node._compute_match.return_value = NS(score=1., weak_sector=1.)
+    tick(node)
+    assert node.sm.state == LOCALIZING
+    ambiguous(node, 'Choose a position')
+    node.sm.update(21., True, '', node._compute_match(), .1, .1)
+    assert node.sm.state == UNLOCALIZED and node.sm.should_cancel_goals()
+    assert node.reloc_candidates == ('a', 'b')
 
 
 def test_motion_permit_expires_before_localization_loss_confirmation():
@@ -151,6 +211,21 @@ def test_physical_endpoints_finish_on_position_without_a_final_turn():
     sim = load('sim_navigation_overrides.yaml')
     assert sim['controller_server']['ros__parameters']['goal_checker']['plugin'] == base['goal_checker']['plugin']
     assert sim['planner_server']['ros__parameters']['GridBased']['use_final_approach_orientation'] is False
+
+
+def test_straight_controller_changes_only_lookahead_and_keeps_physical_limits():
+    def controllers(name):
+        doc = yaml.safe_load((CONFIG / 'nav2' / name).read_text(encoding='utf-8'))
+        return doc['controller_server']['ros__parameters']
+
+    base = controllers('nav2_params.yaml')
+    physical = controllers('physical_navigation_overrides.yaml')
+    assert physical['controller_plugins'] == [*base['controller_plugins'], 'FollowDrawnStraight']
+    usual = {**base['FollowDrawnPath'], **physical['FollowDrawnPath']}
+    assert physical['FollowDrawnStraight'] == dict(usual, lookahead_dist=.42,
+                                                  min_lookahead_dist=.42, max_lookahead_dist=.42)
+    sim = controllers('sim_navigation_overrides.yaml')
+    assert sim['FollowDrawnStraight']['rotate_to_heading_angular_vel'] == sim['FollowDrawnPath']['rotate_to_heading_angular_vel']
 
 
 def test_backup_reports_collision_and_stops_the_escape():

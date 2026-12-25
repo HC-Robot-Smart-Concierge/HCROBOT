@@ -75,14 +75,14 @@ export function extractBackendBridgeErrors(traceData, ros2RuntimeData, language 
     if (diagnosis?.has_issue) {
       const level = traceData.overall_status === 'degraded' ? 'WARNING' : 'ERROR';
       const source = mapMqttSource(diagnosis.error_source, isEn);
-      const key = `mqtt:diag:${diagnosis.error_source || 'issue'}:${missingFields.join(',')}:${staleFields.join(',')}`;
+      const key = `mqtt:diag:${traceData.robot_id || ''}:${diagnosis.error_source || 'issue'}:${[...missingFields].sort()}:${[...staleFields].sort()}`;
       const missingReadable = formatFieldList(missingFields, isEn);
       const title = isEn
         ? (missingFields.length > 0
             ? `Missing telemetry fields: ${missingReadable}`
             : (diagnosis.title || 'MQTT telemetry issue detected'))
         : (missingFields.length > 0
-            ? `Đang thiếu dữ liệu cảm biến: ${missingReadable}`
+            ? `Thiếu dữ liệu ${missingReadable}`
             : (diagnosis.title || 'Phát hiện sự cố luồng MQTT/cảm biến từ Pi 5'));
       const hint = diagnosis.suggestion
         ? `${isEn ? 'Suggestion' : 'Gợi ý'}: ${diagnosis.suggestion}`
@@ -122,6 +122,7 @@ export function extractBackendBridgeErrors(traceData, ros2RuntimeData, language 
         ? `mqtt:missing:${ev.robot_id || ''}:${missingList.join(',')}`
         : `mqtt:ev:${ev.id || ev.summary}`;
       pushItem(key, {
+        historical: true,
         level,
         source,
         message,
@@ -159,13 +160,35 @@ export function extractBackendBridgeErrors(traceData, ros2RuntimeData, language 
   return items;
 }
 
+// Trace events describe past occurrences. Only the current diagnosis and ROS
+// issues belong in the sidebar. A failed request cannot clear another source.
+export function updateRuntimeIssues(previous, trace, runtime, language) {
+  const items = extractBackendBridgeErrors(trace, runtime, language);
+  const next = new Map();
+  for (const item of items) {
+    const key = `${item.level}:${item.key}`;
+    next.set(key, { ...item, dismissed: previous.get(key)?.dismissed ?? false });
+  }
+  for (const [key, item] of previous) {
+    if (item.key.startsWith('mqtt:') ? !trace : !runtime) next.set(key, item);
+  }
+  return next;
+}
+
+export function summarizeRuntimeIssues(issues) {
+  const live = [...issues.values()].filter((issue) => !issue.historical && !issue.dismissed);
+  if (!live.length) return null;
+  const primary = live.find((issue) => issue.level === 'ERROR') || live[0];
+  return { ...primary, totalActive: live.length };
+}
+
 export function useAdminBackendErrorBridge({
   enabled = true,
   pollIntervalMs = DEFAULT_POLL_MS,
   language = 'VI',
 } = {}) {
   const [activeBanner, setActiveBanner] = useState(null);
-  const seenKeysRef = useRef(new Set());
+  const issuesRef = useRef(new Map());
   const inFlightRef = useRef(false);
 
   const pollNow = useCallback(async (signal) => {
@@ -175,54 +198,31 @@ export function useAdminBackendErrorBridge({
 
     try {
       const headers = getAuthHeaders();
-      const [traceRes, ros2Res] = await Promise.allSettled([
-        fetch(TRACE_URL, { headers, cache: 'no-store', signal }),
-        fetch(ROS2_RUNTIME_URL, { headers, cache: 'no-store', signal }),
-      ]);
-
-      let traceData = null;
-      if (traceRes.status === 'fulfilled' && traceRes.value.ok) {
-        traceData = await traceRes.value.json();
-      }
-      let ros2Data = null;
-      if (ros2Res.status === 'fulfilled' && ros2Res.value.ok) {
-        ros2Data = await ros2Res.value.json();
-      }
-
-      const detected = extractBackendBridgeErrors(traceData, ros2Data, language);
-      const activeKeySet = new Set(detected.map((item) => item.key));
-
-      let newestItem = null;
-      for (const item of detected) {
-        if (!seenKeysRef.current.has(item.key)) {
-          seenKeysRef.current.add(item.key);
+      const read = (url) => fetch(url, { headers, cache: 'no-store', signal })
+        .then((response) => response.ok ? response.json() : null)
+        .catch(() => null);
+      const [trace, runtime] = await Promise.all([read(TRACE_URL), read(ROS2_RUNTIME_URL)]);
+      if (signal.aborted || (!trace && !runtime)) return;
+      const next = updateRuntimeIssues(issuesRef.current, trace, runtime, language);
+      // The log prepends entries. Write past events first so live issues stay visible.
+      const entries = [...next].sort(([, a], [, b]) => Number(!!b.historical) - Number(!!a.historical));
+      for (const [key, item] of entries) {
+        if (!issuesRef.current.has(key)) {
           recordAdminError({
             level: item.level,
             source: item.source,
             message: item.message,
-            detail: item.detail,
+            detail: item.detail || item.hint,
             meta: item.meta,
             persistToBackend: false,
           });
-          if (!newestItem || (newestItem.level === 'WARNING' && item.level === 'ERROR')) {
-            newestItem = item;
-          }
         }
       }
-
-      for (const prevKey of Array.from(seenKeysRef.current)) {
-        if (!activeKeySet.has(prevKey)) {
-          seenKeysRef.current.delete(prevKey);
-        }
-      }
-
-      if (newestItem) {
-        setActiveBanner({
-          ...newestItem,
-          totalActive: detected.length,
-          at: new Date().toLocaleTimeString('vi-VN', { hour12: false }),
-        });
-      }
+      issuesRef.current = next;
+      const summary = summarizeRuntimeIssues(next);
+      setActiveBanner((prev) => prev?.key === summary?.key && prev?.level === summary?.level
+        && prev?.totalActive === summary?.totalActive && prev?.message === summary?.message
+        && prev?.source === summary?.source ? prev : summary);
     } catch {
       // Ignore transient network errors or aborts; next poll cycle will retry.
     } finally {
@@ -242,6 +242,7 @@ export function useAdminBackendErrorBridge({
   }, [enabled, pollIntervalMs, pollNow]);
 
   const dismissBanner = useCallback(() => {
+    for (const issue of issuesRef.current.values()) issue.dismissed = true;
     setActiveBanner(null);
   }, []);
 

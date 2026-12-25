@@ -44,6 +44,50 @@ const AdminTabFallback = ({ label }) => (
 );
 
 const mobileSidebarQuery = '(max-width: 767px)';
+
+function RuntimeNotice({ issue, collapsed, isEn, onOpen, onDismiss }) {
+  const warning = issue.level === 'WARNING';
+  const Icon = warning ? AlertTriangle : XCircle;
+  const label = warning ? (isEn ? 'Warning' : 'Cảnh báo') : (isEn ? 'System error' : 'Lỗi hệ thống');
+  const openLabel = isEn ? 'Open system logs' : 'Mở nhật ký hệ thống';
+  const summary = [label, issue.message, issue.source].join(' · ');
+  const tone = warning ? 'text-[#745932]' : 'text-[#8C4745]';
+
+  return (
+    <div className={`shrink-0 ${collapsed ? 'mx-2 mb-2' : 'mx-3 mb-3'}`}>
+      <p role="status" aria-atomic="true" className="sr-only">{summary}</p>
+      <div className="relative rounded-xl border border-[#DAD4C8] bg-[#FBFAF7]">
+        <button type="button" title={summary} aria-label={`${openLabel} · ${summary}`}
+          onClick={onOpen}
+          className={`group flex w-full rounded-xl text-left transition-colors hover:bg-[#F4F3EF] focus-visible:outline-2 focus-visible:outline-[#42675F] ${collapsed ? 'h-10 items-center justify-center' : 'flex-col gap-1 px-3 py-2.5'}`}>
+          <span className={`flex items-center gap-1.5 text-[11px] font-semibold ${tone}`}>
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!collapsed && label}
+            {issue.totalActive > 1 && (
+              <span className={`rounded-md bg-[#ECEAE4] px-1.5 text-[10px] tabular-nums text-[#545750] ${collapsed ? 'absolute -right-1 -top-1' : ''}`}>
+                +{issue.totalActive - 1}
+              </span>
+            )}
+          </span>
+          {!collapsed && (
+            <span className="flex w-full items-center gap-1 text-xs leading-4 text-[#3E4542]">
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{issue.message}</span>
+              <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-[#707771] group-hover:text-[#285E55]" aria-hidden="true" />
+            </span>
+          )}
+        </button>
+        {!collapsed && (
+          <button type="button" onClick={onDismiss}
+            aria-label={isEn ? 'Hide current alerts' : 'Ẩn các cảnh báo hiện tại'}
+            className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-lg text-[#676B65] hover:bg-[#EDECE6]">
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const adminMenus = new Set([
   'Dashboard', 'Operations', 'Robot Control', 'Manage Robot', 'Automation', 'Knowledge',
   'Advertisements', 'Department', 'Account', 'Video Calls', 'Logs', 'Settings', 'Notifications',
@@ -319,7 +363,7 @@ return (
                   <span>{item.label}</span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {item.count > 0 && (
-                      <span className="rounded-full bg-[#9C3B36] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                      <span className="rounded-md bg-[#E3DFD6] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#545750]">
                         {item.count}
                       </span>
                     )}
@@ -347,7 +391,7 @@ return (
                           >
                             <span>{subItem.label}</span>
                             {subItem.count > 0 && (
-                              <span className="shrink-0 rounded-full bg-[#9C3B36] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                              <span className="shrink-0 rounded-md bg-[#E3DFD6] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#545750]">
                                 {subItem.count}
                               </span>
                             )}
@@ -362,6 +406,11 @@ return (
           })}
         </nav>
       </div>
+
+      {activeBanner && (
+        <RuntimeNotice issue={activeBanner} collapsed={isSidebarCollapsed} isEn={language === 'EN'}
+          onOpen={() => handleSelectTab('Logs', 'errors')} onDismiss={dismissBanner} />
+      )}
 
       {/* Bottom Sidebar: Notifications, Settings & Admin Profile */}
     <div id="admin-sidebar-actions" hidden={isSidebarCollapsed} className="p-3 shrink-0 border-t space-y-1.5 relative" style={{ borderColor: '#D3BF9C' }}>
@@ -513,64 +562,6 @@ return (
           <AdminAdvertisementsTab currentUser={currentUser} onNotify={onNotify} />
         )}
         </Suspense>
-
-        {activeBanner && (
-          <div
-            role="alert"
-            className={`fixed bottom-4 right-4 z-50 w-[min(420px,calc(100vw-2rem))] rounded-xl border p-3 shadow-xl backdrop-blur-md ${
-              activeBanner.level === 'WARNING'
-                ? 'bg-[#FDF6E3]/95 border-[#E8D5A3] text-[#7A5D18]'
-                : 'bg-[#FBEAE8]/95 border-[#E8C5C2] text-[#9C3B36]'
-            }`}
-          >
-            <div className="flex items-start gap-2.5">
-              {activeBanner.level === 'WARNING' ? (
-                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-              ) : (
-                <XCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              )}
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-1.5 py-0.5 rounded bg-white/80 border border-current/20 text-[10px] font-mono font-bold truncate">
-                    {activeBanner.source}
-                  </span>
-                  <span className="text-[10px] font-mono opacity-80 shrink-0">{activeBanner.at}</span>
-                </div>
-                <p className="text-xs font-semibold leading-snug break-words">{activeBanner.message}</p>
-                {activeBanner.hint && (
-                  <p className="text-[10.5px] leading-snug opacity-90 line-clamp-2 break-words">
-                    {activeBanner.hint}
-                  </p>
-                )}
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      dismissBanner();
-                      handleSelectTab('Logs', 'errors');
-                    }}
-                    className="px-2 py-0.5 rounded-md bg-[#252823] text-[#FAF6EB] text-[10.5px] font-semibold hover:opacity-90 cursor-pointer"
-                  >
-                    {language === 'EN' ? 'Open System Logs' : 'Xem Nhật Ký Lỗi'}
-                  </button>
-                  {activeBanner.totalActive > 1 && (
-                    <span className="text-[10px] font-medium opacity-85">
-                      +{activeBanner.totalActive - 1} {language === 'EN' ? 'more' : 'cảnh báo khác'}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={dismissBanner}
-                aria-label={language === 'EN' ? 'Dismiss alert' : 'Đóng cảnh báo'}
-                className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   </div>

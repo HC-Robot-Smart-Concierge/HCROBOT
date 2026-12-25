@@ -215,6 +215,7 @@ class LidarWsToRos2Bridge(Node):
         self.sonar_keepalive_sub = self.create_subscription(
             Empty, '/robot/sonar_keepalive', self.on_sonar_keepalive, 10)
         self.nav_cancel_sub = self.create_subscription(Empty, '/robot/nav_cancel', self.on_nav_cancel, 10)
+        self.create_subscription(Empty, '/robot/nav_pause', self.on_nav_cancel, 10)
 
         # Service Clients kết nối tới SLAM Toolbox
         self.slam_reset_client = self.create_client(Reset, '/slam_toolbox/reset')
@@ -693,7 +694,7 @@ class LidarWsToRos2Bridge(Node):
             )
 
     def on_nav_cancel(self, _msg=None):
-        self.get_logger().warn("🛑 Web yêu cầu DỪNG: huỷ mọi goal Nav2 + dừng motor")
+        self.get_logger().warn("Dừng robot, hủy các lệnh Nav2 và dừng motor.")
         if self.nav_cancel_client.service_is_ready():
             # goal_info rong (uuid 0, stamp 0) = huy tat ca goal dang chay
             self.nav_cancel_client.call_async(CancelGoal.Request())

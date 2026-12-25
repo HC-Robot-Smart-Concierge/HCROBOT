@@ -11,12 +11,14 @@ import pytest
 
 CONFIG = Path(__file__).resolve().parents[1] / 'ros2_configs'
 sys.path.insert(0, str(CONFIG))
+import drawn_route
+import workflow_guest_hold
 from workflow_battery import BatteryBranchMixin, LowBattery, battery_presentation_duration, nearest_charger
-from workflow_guest_hold import GuestHoldMixin
+from workflow_guest_hold import GuestHoldMixin, LocalizationHold
 from workflow_obstacle_detour import ObstacleDetourMixin
 from workflow_navigation_logic import (
     ReadinessDebouncer, readiness_reason, goal_cell_allowed, route_segment_end, route_pose_targets, route_window_end,
-    WAITABLE_PATH_HEALTH_REASONS,
+    WAITABLE_PATH_HEALTH_REASONS, route_rejoin_xy,
 )
 
 
@@ -44,14 +46,16 @@ def worker(tmp_path):
            'WAITABLE_PATH_HEALTH_REASONS': WAITABLE_PATH_HEALTH_REASONS,
            'ROUTE_MODE': 'planner', 'ROUTE_ENTRY_TOLERANCE_M': 0.25, 'ROUTE_ENTRY_SETTLE_SECONDS': 1.5,
            'DRAWN_ROUTE_CONTROLLER': 'FollowDrawnPath', 'INVALID_CONTROLLER': 101, 'NO_VALID_CONTROL': 102,
+           'STRAIGHT_CONTROLLER': 'FollowDrawnStraight', 'straight_span': drawn_route.straight_span,
+           'FollowPath': NS(Goal=NS), 'RosPath': lambda: NS(header=NS(), poses=[]),
            'FAILED_TO_MAKE_PROGRESS': 103, 'MAX_ABORTS_WITHOUT_PROGRESS': 3, 'ROUTE_RESUMED_DISTANCE_M': 0.06,
            'time': NS(monotonic=lambda: clock.value, time=lambda: clock.value),
            'rclpy': NS(spin_once=spin), 'json': json, 'math': math, 'Empty': object,
            'NavigateToPose': NS(Goal=goal), 'NavigateThroughPoses': NS(Goal=lambda: NS(poses=[])),
            'PoseStamped': lambda: goal().pose, 'Path': Path, '__file__': str(CONFIG / 'workflow_executor.py'),
-           'GoalStatus': NS(STATUS_SUCCEEDED=4), 'route_segment_end': route_segment_end,
+           'GoalStatus': NS(STATUS_SUCCEEDED=4, STATUS_CANCELED=5), 'route_segment_end': route_segment_end,
            'route_pose_targets': route_pose_targets, 'route_window_end': route_window_end,
-           'goal_cell_allowed': goal_cell_allowed}
+           'goal_cell_allowed': goal_cell_allowed, 'route_rejoin_xy': route_rejoin_xy, 'String': NS}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), 'executor', 'exec'), env)
     worker = env['Executor']()
     worker.plan = {'config': {}}
@@ -77,6 +81,8 @@ def worker(tmp_path):
                 get_result_async=Mock(return_value=Future(NS(status=4))),
                 cancel_goal_async=Mock(return_value=Future(None)))
     worker.client = NS(send_goal_async=Mock(return_value=Future(handle)), server_is_ready=lambda: True)
+    worker.follow_client = NS(send_goal_async=Mock(return_value=Future(handle)), server_is_ready=lambda: True)
+    worker.straight_controller_enabled = True
     worker.route_client = NS(send_goal_async=Mock(return_value=Future(handle)), server_is_ready=lambda: True)
     worker.route_context = None
     worker.route_sequence = 0
@@ -314,6 +320,270 @@ def test_navigation_error_never_advances_or_emits_completed(worker):
     worker.wait.assert_not_called()
     assert 'STEP_COMPLETED' not in [c.args[0] for c in worker.emit.call_args_list]
     assert 'COMPLETED' not in [c.args[0] for c in worker.emit.call_args_list]
+
+
+def enable_drawn_mode(worker):
+    env = worker.execute.__globals__
+    for name in ('WINDOW_HANDOFF_M', 'advance', 'arc_lengths', 'densify', 'reached_end',
+                 'tracking_window_end', 'turnaround_indices'):
+        env[name] = getattr(drawn_route, name)
+    env['ROUTE_MODE'] = 'drawn'
+
+
+@pytest.mark.parametrize('resolution,ox,oy,angle', [
+    (.025, -32., 12., 0.), (.05, 17., -9., 1.1), (.1, -5., -3., -math.pi / 2),
+])
+def test_new_map_tracks_all_markers_and_stops_at_wait_between_straights(worker, resolution, ox, oy, angle):
+    enable_drawn_mode(worker)
+    origin = NS(position=NS(x=ox, y=oy), orientation=NS(x=0, y=0, z=math.sin(angle / 2), w=math.cos(angle / 2)))
+    width, height = math.ceil(14 / resolution), math.ceil(3 / resolution)
+    worker.costmap = NS(info=NS(width=width, height=height, resolution=resolution, origin=origin),
+                        data=[0] * (width * height))
+    worker.plan['map_id'] = f'new_scan_{resolution}'
+    def world(distance):
+        return (ox + distance * math.cos(angle) - math.sin(angle),
+                oy + distance * math.sin(angle) + math.cos(angle))
+
+    steps = route_steps() + [{'type': 'WAIT', 'params': {'duration_sec': 3}}] + route_steps()
+    for step, d in zip(steps, [1., 3., 7., None, 7., 9., 13.]):
+        if d is not None:
+            x, y = world(d)
+            step['params'].update(target_x=x, target_y=y)
+    worker._route_robot_xy.return_value = world(1)
+    actions, completed, pending = [], [], []
+
+    def drive(path, deadline):
+        assert not pending
+        actions.append((worker.index, path[0][:2], path[-1][:2]))
+        pending.extend(reversed(path[1:]))
+        return NS(done=lambda: not pending, result=lambda: NS(status=4))
+
+    def tick():
+        if pending:
+            worker._route_robot_xy.return_value = pending.pop()[:2]
+
+    worker.spin_checked.side_effect = tick
+    worker._send_follow_path = drive
+    worker.wait = lambda seconds: actions.append(('wait', seconds))
+    worker.emit.side_effect = lambda kind, *args: completed.append(worker.index) if kind == 'STEP_COMPLETED' else None
+    worker.run_steps(steps, {}, 0)
+    assert actions == [(0, world(1), world(7)), ('wait', 3), (4, world(7), world(13))]
+    assert completed == list(range(len(steps)))
+
+
+def test_distant_pose_on_same_long_straight_cannot_silently_skip_markers(worker):
+    enable_drawn_mode(worker)
+    worker.costmap.info.resolution = 5
+    steps = route_steps()
+    steps[2]['params'].update(target_x=12, target_y=1)
+    worker._route_robot_xy.return_value = (1., 1.)
+    worker._send_follow_path = Mock(return_value=NS(done=lambda: False))
+    worker._request_route_relocalization = Mock(side_effect=worker.cancel_exception)
+
+    def jump():
+        worker.clock.value += .25
+        worker._route_robot_xy.return_value = (9., 1.)
+
+    worker.spin_checked.side_effect = jump
+    with pytest.raises(worker.cancel_exception):
+        worker.run_route(steps, len(steps))
+    worker._request_route_relocalization.assert_called_once()
+    assert worker.index == 0
+
+
+def test_profile_switch_preserves_the_drawn_points_and_short_lookahead_on_turns(worker):
+    targets = route_pose_targets(route_steps())
+    for route, profile in [(targets[:2], 'FollowDrawnStraight'), (targets, 'FollowDrawnPath')]:
+        samples = drawn_route.densify(route)
+        worker._send_follow_path(samples, 110)
+        goal = worker.follow_client.send_goal_async.call_args.args[0]
+        assert goal.controller_id == profile
+        assert [(p.pose.position.x, p.pose.position.y) for p in goal.path.poses] == [s[:2] for s in samples]
+
+
+def test_older_nav2_retries_the_same_straight_once_with_the_default_controller(worker):
+    enable_drawn_mode(worker)
+    worker._route_robot_xy.return_value = (1, 1)
+    worker.get_logger = Mock()
+    worker.handle.get_result_async.return_value = Future(NS(status=6, result=NS(error_code=101)))
+    with pytest.raises(RuntimeError, match='FollowDrawnPath'):
+        worker.run_route(route_steps(), 2)
+    goals = [c.args[0] for c in worker.follow_client.send_goal_async.call_args_list]
+    assert [g.controller_id for g in goals] == ['FollowDrawnStraight', 'FollowDrawnPath']
+    assert goals[0].path.poses == goals[1].path.poses
+    assert worker.index == 0
+
+
+def test_guest_pause_resumes_on_the_current_segment_without_reversing_to_previous_marker(worker):
+    enable_drawn_mode(worker)
+    worker._route_robot_xy.return_value = (1, 1)
+    worker._pause_for_guest = Mock()
+    sent = []
+
+    def interrupt(path, deadline):
+        sent.append((path[0][:2], path[-1][:2]))
+        if len(sent) == 1:
+            worker._route_robot_xy.return_value = (1.6, 1.05)
+            raise workflow_guest_hold.GuestHold('guest')
+        raise worker.cancel_exception()
+
+    worker._send_follow_path = interrupt
+    with pytest.raises(worker.cancel_exception):
+        worker.run_route(route_steps(), 2)
+    assert sent == [((1, 1), (2, 1)), ((1.6, 1), (2, 1))]
+    assert not worker.route_rejoining
+
+
+def test_guest_escort_returns_to_the_interrupted_leg_not_the_marker_or_destination(worker):
+    steps = route_steps()
+    worker.plan['steps'] = steps
+    worker.route_tracking_started = True
+    worker._route_robot_xy.return_value = (1.6, 1.05)
+    worker.move = Mock(side_effect=lambda _: setattr(worker._route_robot_xy, 'return_value', (2, 1.8)))
+    worker._wait_navigation_ready = Mock()
+    worker._approach_route_entry = Mock()
+    worker.wait = Mock()
+    worker._run_guest_escort({'id': 'demo', 'target': {'target_x': 2, 'target_y': 1.8}}, steps[0])
+    target = worker._approach_route_entry.call_args.args[0]
+    assert (target['target_x'], target['target_y']) == (1.6, 1)
+    assert steps == route_steps()
+
+
+def test_temporary_pose_loss_cannot_advance_or_extend_the_path(worker):
+    enable_drawn_mode(worker)
+    worker._route_robot_xy.return_value = (1, 1)
+    worker._send_follow_path = Mock(return_value=NS(done=lambda: False))
+    worker._advance_route_progress = Mock()
+
+    def unconfirmed_pose():
+        worker.clock.value += .25
+        if worker.clock.value > 102:
+            raise worker.cancel_exception()
+        worker._route_robot_xy.return_value = (1, 1 + (worker.clock.value - 100))
+        return 'Pending LiDAR confirmation'
+
+    worker.spin_checked.side_effect = unconfirmed_pose
+    with pytest.raises(worker.cancel_exception):
+        worker.run_route(route_steps(), 3)
+    worker._advance_route_progress.assert_not_called()
+    worker._send_follow_path.assert_called_once()
+
+
+def test_deviation_recovers_on_the_correct_leg_without_replaying_steps(worker, monkeypatch):
+    enable_drawn_mode(worker)
+    monkeypatch.setattr(workflow_guest_hold, 'time', worker.execute.__globals__['time'])
+    steps = route_steps()
+    steps[-1]['params'].update(target_x=1, target_y=1)  # out and back
+    worker.plan.update(map_id='room', steps=steps, config={'repeat_mode': 'COUNT', 'repeat_count': 1})
+    worker.follow_client = NS(server_is_ready=lambda: True)
+    worker.readiness = ReadinessDebouncer()
+    worker.health = {}
+    worker.localization = dict(map='room', state='LOCALIZED', motion_allowed=True, auto_relocalize=True)
+    worker.loc_at = worker.clock.value
+    robot = [1., 1.]
+    worker._route_robot_xy = lambda: tuple(robot)
+    paths = []
+    events = []
+    worker.emit.side_effect = lambda kind, *args: events.append((kind, worker.index))
+    worker.relocalize_pub = NS(publish=Mock())
+
+    def send(path, deadline):
+        paths.append((path[0][:2], path[-1][:2]))
+        if len(paths) == 1:
+            worker.goal = worker.handle
+            robot[:] = [1.6, 1.65]
+            return NS(done=lambda: False)
+        assert worker.localization['motion_allowed']
+        remaining = iter(path)
+
+        def done():
+            robot[:] = next(remaining, path[-1])[:2]
+            return tuple(robot) == path[-1][:2]
+        return NS(done=done, result=lambda: NS(status=4))
+
+    def recover():
+        worker.clock.value += 0.25
+        worker.loc_at = worker.costmap_at = worker.clock.value
+        if worker.handle.cancel_goal_async.called and worker.clock.value >= 104:
+            worker.localization.update(state='LOCALIZED', relocalizing=False, motion_allowed=True)
+            worker.reason.return_value = None
+        else:
+            worker.localization.update(state='LOCALIZING', relocalizing=True, motion_allowed=False)
+            worker.reason.return_value = 'Đang tự định vị.'
+
+    def approach(target, deadline):
+        assert worker.localization['motion_allowed']
+        robot[:] = [target['target_x'], target['target_y']]
+
+    worker._approach_route_entry = Mock(side_effect=approach)
+    worker._send_follow_path = send
+    worker.spin_idle = recover
+    worker.execute()
+    worker.relocalize_pub.publish.assert_called_once()
+    assert json.loads(worker.relocalize_pub.publish.call_args.args[0].data) == {
+        'map': 'room', 'trigger': 'route_deviation', 'allow_motion': False,
+    }
+    assert worker._approach_route_entry.call_count == 1
+    assert paths == [((1, 1), (2, 1)), ((1.6, 1), (2, 1)), ((2, 1), (1, 1))]
+    assert steps[0]['params']['target_x'] == 1
+    assert [i for kind, i in events if kind == 'STEP_COMPLETED'] == [0, 1, 2]
+    assert events[-1][0] == 'COMPLETED'
+
+
+@pytest.mark.parametrize('stop', ['operator', 'manual', 'encoder', 'wrong_map', 'ambiguous', 'stale'])
+def test_relocalization_hold_never_restarts_after_stop_or_invalid_state(worker, monkeypatch, stop):
+    monkeypatch.setattr(workflow_guest_hold, 'time', worker.execute.__globals__['time'])
+    worker.plan['map_id'] = 'room'
+    worker.health = {}
+    worker.localization = dict(map='room', state='LOCALIZING', relocalizing=True, motion_allowed=False)
+    worker.health_at = worker.loc_at = worker.clock.value
+    worker.reason = type(worker).reason.__get__(worker)
+    worker._wait_navigation_ready = Mock()
+
+    def interrupt():
+        worker.clock.value += 0.5
+        if stop == 'operator':
+            worker.on_nav_cancel(None)
+        if stop == 'manual':
+            worker.on_manual_command(NS(linear=NS(x=.1), angular=NS(z=0)))
+        if stop == 'encoder':
+            worker.health['encoder_fault'] = 'encoder'
+        if stop == 'wrong_map':
+            worker.localization.update(map='other')
+        if stop == 'ambiguous':
+            worker.localization.update(state='UNLOCALIZED', relocalizing=False)
+    worker.spin_idle = interrupt
+    action = Mock(side_effect=LocalizationHold('Lost'))
+    with pytest.raises(worker.cancel_exception if stop in ('operator', 'manual') else RuntimeError):
+        worker.run_guarded(action)
+    action.assert_called_once()
+    worker._wait_navigation_ready.assert_not_called()
+    assert not worker.relocalizing_hold
+
+
+def test_deviation_does_not_reuse_an_unacknowledged_localized_heartbeat(worker, monkeypatch):
+    monkeypatch.setattr(workflow_guest_hold, 'time', worker.execute.__globals__['time'])
+    worker.plan['map_id'] = 'room'
+    worker.loc_at = worker.clock.value
+    worker.localization = dict(map='room', state='LOCALIZED', motion_allowed=True, auto_relocalize=True)
+    worker.relocalize_pub = NS(publish=Mock())
+    with pytest.raises(RuntimeError, match='Chưa nhận được xác nhận'):
+        worker._request_route_relocalization()
+    worker.stop_pub.publish.assert_called_once()
+    worker.relocalize_pub.publish.assert_called_once()
+
+
+def test_cancel_acknowledgement_alone_cannot_start_a_replacement_goal(worker, monkeypatch):
+    monkeypatch.setattr(workflow_guest_hold, 'time', worker.execute.__globals__['time'])
+    worker.goal = worker.handle
+    worker.handle.get_result_async.return_value = NS(done=lambda: False)
+    worker._wait_navigation_ready = Mock()
+    action = Mock(side_effect=LocalizationHold('Lost'))
+    with pytest.raises(RuntimeError, match='Nav2 chưa xác nhận'):
+        worker.run_guarded(action)
+    worker.handle.cancel_goal_async.assert_called_once()
+    action.assert_called_once()
+    worker._wait_navigation_ready.assert_not_called()
 
 
 def test_spin_checked_tolerates_brief_readiness_loss_but_aborts_persistent(worker):

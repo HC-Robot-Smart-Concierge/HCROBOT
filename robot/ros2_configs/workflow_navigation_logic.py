@@ -33,6 +33,20 @@ def route_pose_targets(steps):
     return targets
 
 
+def route_rejoin_xy(targets, robot):
+    """Project onto the interrupted segment only, even on overlapping return legs."""
+    x, y = targets[0]['target_x'], targets[0]['target_y']
+    if len(targets) == 1:
+        return x, y
+    dx, dy = targets[1]['target_x'] - x, targets[1]['target_y'] - y
+    length_sq = dx * dx + dy * dy
+    if length_sq < 1e-12:
+        return x, y
+    t = ((robot[0] - x) * dx + (robot[1] - y) * dy) / length_sq
+    t = max(0.0, min(1.0, t))
+    return x + t * dx, y + t * dy
+
+
 def route_window_end(targets, start, robot, clearance=0.35):
     """Avoid a final pose already encountered earlier in a closed/repeated route.
 
@@ -57,7 +71,7 @@ def readiness_reason(localization, loc_at, health, health_at, map_id, now):
         return WRONG_MAP_REASON
     if localization.get('state') != 'LOCALIZED':
         return localization.get('reason') or 'Robot chưa định vị hoặc đã mất định vị.'
-    if localization.get('motion_allowed') is False:
+    if localization.get('motion_allowed') is False or localization.get('relocalizing'):
         return 'Xe đang dừng để xác minh lại vị trí bằng LiDAR.'
     if not health_at or now - health_at > 3:
         return HEALTH_UNAVAILABLE_REASON
@@ -65,7 +79,9 @@ def readiness_reason(localization, loc_at, health, health_at, map_id, now):
         return LIDAR_UNAVAILABLE_REASON
     # Khi ESP32 offline nhung cau ROS 2 da bat LiDAR scan-to-scan odometry fallback,
     # cho phep Workflow chay thuan LiDAR (chi chan neu co loi encoder phan cung that).
-    if health.get('lidar_odom_active') is True and not health.get('encoder_fault'):
+    if health.get('encoder_fault'):
+        return health['encoder_fault']
+    if health.get('lidar_odom_active') is True:
         return None
     if health.get('encoder_valid') is not True:
         return health.get('encoder_fault') or 'Encoder chưa được xác nhận hợp lệ.'
@@ -82,7 +98,8 @@ LIDAR_UNAVAILABLE_REASON = 'Pi hoặc LiDAR không sẵn sàng.'
 WAITABLE_PATH_HEALTH_REASONS = (HEALTH_UNAVAILABLE_REASON, LIDAR_UNAVAILABLE_REASON)
 READINESS_GRACE_SEC = 2.0
 WORKFLOW_READINESS_GRACE_SEC = float(os.getenv('HCROBOT_READINESS_GRACE_SEC', '6.0'))
-RELOCALIZE_WAIT_TIMEOUT_SEC = float(os.getenv('HCROBOT_RELOCALIZE_WAIT_SEC', '35.0'))
+# Allow the manager's cooldown, global search and final AMCL confirmation.
+RELOCALIZE_WAIT_TIMEOUT_SEC = float(os.getenv('HCROBOT_RELOCALIZE_WAIT_SEC', '75.0'))
 MAX_RELOCALIZE_RETRIES = int(os.getenv('HCROBOT_MAX_RELOCALIZE_RETRIES', '3'))
 
 
@@ -97,9 +114,9 @@ def is_auto_relocalizing(localization, loc_at, map_id, now, *, max_age_sec=3.0):
     if not isinstance(localization, dict) or localization.get('map') != map_id:
         return False
     state = localization.get('state')
-    if state not in ('LOCALIZATION_LOST', 'LOCALIZING'):
-        return False
-    return bool(localization.get('relocalizing') or localization.get('auto_relocalize'))
+    if state == 'LOCALIZATION_LOST':
+        return bool(localization.get('auto_relocalize'))
+    return state == 'LOCALIZING' and localization.get('relocalizing') is True
 
 
 class ReadinessDebouncer:

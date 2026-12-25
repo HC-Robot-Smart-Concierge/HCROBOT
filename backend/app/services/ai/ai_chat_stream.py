@@ -8,6 +8,7 @@ from typing import AsyncGenerator
 from app.api.v1.endpoints.operations.room_service_helpers import execute_create_room_service_order
 from app.core.database import AsyncSessionLocal
 from app.repositories.room_service_repository import RoomServiceRepository
+from app.services.ai.catalog_match import resolve_catalog_request
 from app.schemas.ai import ChatRequest
 from app.schemas.operations import RoomServiceOrderCreate
 from app.services.ai.ai_poi_detector import _detect_destination_poi
@@ -29,6 +30,7 @@ from app.services.ai.session_manager import (
 )
 from app.services.ai.tts_service import tts_service
 from app.services.ai.speech_language import select_turn_language
+from app.services.ai.constants import voice_order_action
 from app.services.ai.prompt_guard import screen_guest_turn
 from app.services.bell_request_service import bell_request_message
 from app.services.maintenance_request_service import (
@@ -38,30 +40,16 @@ from app.services.maintenance_request_service import (
 
 logger = logging.getLogger(__name__)
 
-_ROOM_SERVICE_AMENITY_TOKENS = (
-    "khăn", "khan", "gối", "goi", "chăn", "chan", "dọn", "don", "giặt", "giat",
-    "ủi", "ui", "massage", "spa", "bàn ủi", "ban ui", "bàn chải", "ban chai",
-    "kem đánh răng", "dao cạo", "dầu gội", "sữa tắm", "áo choàng", "tinh dầu",
-    "dép", "nệm", "towel", "pillow", "blanket", "clean", "laundry", "iron",
-    "toothbrush", "shampoo", "slipper", "amenity",
-)
 
-
-def _is_room_service_amenity(action: str, items: str) -> bool:
-    if action in ("housekeeping", "laundry"):
-        return True
-    lower = (items or "").lower()
-    return any(tok in lower for tok in _ROOM_SERVICE_AMENITY_TOKENS)
-
-
-async def _submit_room_service_for_chat(db, room_number: str, action: str, items: str, english: bool):
+async def _submit_room_service_for_chat(db, room_number: str, action: str, items: str, english: bool, catalog_match=None):
     """Persist F&B (Kitchen) or in-room services/housekeeping/laundry (Room Service) to DB before replying."""
-    is_service_req = _is_room_service_amenity(action, items)
+    route = voice_order_action(action, items, catalog_match)
+    is_service_req = route == "amenity_order"
     clean_items = (items or "").strip() or ("Dịch vụ buồng phòng" if is_service_req else "Đơn gọi món tại phòng")
     try:
         order_in = RoomServiceOrderCreate(
             room_number=str(room_number).strip(),
-            items=[{"name": clean_items[:140], "qty": 1}],
+            items=(catalog_match or {}).get("lines") or [{"name": clean_items[:140], "qty": 1}],
             note=f"HCRobot Voice AI ({action}): {clean_items}",
             is_service_request=is_service_req,
             guest_name=f"Khách Phòng {str(room_number).strip()}",
@@ -84,8 +72,11 @@ async def _submit_room_service_for_chat(db, room_number: str, action: str, items
                 else f"Dạ yêu cầu của Phòng {room_number} đã được ghi nhận và chuyển tới bộ phận {dept_label}, mã #{code} ạ."
             )
         return code, msg
-    except Exception:
+    except Exception as exc:
         await db.rollback()
+        if getattr(exc, "detail", None) == {"code": "catalog_changed"}:
+            return None, ("The menu has changed. No order was sent. Please select again." if english else
+                          "Danh mục đã thay đổi. Đơn chưa được gửi. Quý khách vui lòng chọn lại ạ.")
         logger.exception("[AIChatService] Room service / kitchen voice request was not saved")
         return None, (
             "I couldn't save your request right now. Please try again or order directly on the menu."
@@ -94,9 +85,9 @@ async def _submit_room_service_for_chat(db, room_number: str, action: str, items
         )
 
 
-async def _submit_maintenance_for_chat(db, room_number, items, english):
+async def _submit_maintenance_for_chat(db, room_number, items, english, catalog_match=None):
     try:
-        code, created, merged = await create_maintenance_voice_ticket(db, room_number, items)
+        code, created, merged = await create_maintenance_voice_ticket(db, room_number, items, (catalog_match or {}).get("id"))
         if merged:
             return code, merged_maintenance_message(code, english)
         return code, None if created else duplicate_maintenance_message(code, english)
@@ -109,10 +100,10 @@ async def _submit_maintenance_for_chat(db, room_number, items, english):
         )
 
 
-async def _submit_bell_for_chat(db, room_number, items, english):
+async def _submit_bell_for_chat(db, room_number, items, english, catalog_match=None):
     """Create the Bellman ticket before replying, so the guest hears the real ticket code."""
     try:
-        request, created = await create_bell_voice_ticket(db, room_number, items)
+        request, created = await create_bell_voice_ticket(db, room_number, items, (catalog_match or {}).get("code"))
         if (request.extra_data or {}).get("request_type") == "lost_found":
             msg = (
                 f"Your lost & found report for Room {room_number} has been sent to Bell Services (ticket #{request.ticket_code}). Our team is checking and will contact you shortly."
@@ -161,6 +152,9 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
         history = session_manager.get_history(sid)
         async with AsyncSessionLocal() as db:
             verified_room = await session_manager.validate_room_session(db, sid)
+            catalog_match = await resolve_catalog_request(
+                db, request.prompt, previous_choice=session_manager.get_session(sid).pop("catalog_choice", None),
+            )
         session_manager.clear_unverified_room(sid)
         pending_intent_cur = session_manager.get_pending_intent(sid)
         pending_wakeup_room = (
@@ -181,6 +175,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
 
         # 1. KIỂM TRA HARNESS: UNIFIED FAST-PATH (< 1ms, dùng chung fast_path_node với /chat)
         fast_state = await fast_path_node({
+            "catalog_match": catalog_match,
             "session_id": sid,
             "prompt": request.prompt,
             "rag_context": request.rag_context,
@@ -271,6 +266,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
 
         # 2. KIỂM TRA HARNESS: INTENT ROUTER & SERVICE FSM (< 2ms)
         router_state = await intent_router_node({
+            "catalog_match": catalog_match,
             "prompt": request.prompt,
             "room_number": current_room,
             "session_id": sid,
@@ -283,7 +279,9 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
             if effective_room and is_valid_hotel_room(effective_room):
                 current_room = effective_room
 
+            catalog_match = router_state.get("catalog_match")
             fsm_state = await service_fsm_node({
+                "catalog_match": catalog_match,
                 "action": action,
                 "prompt": request.prompt,
                 "session_id": sid,
@@ -309,19 +307,19 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 if action == "maintenance":
                     async with AsyncSessionLocal() as ticket_db:
                         ticket_code, notice = await _submit_maintenance_for_chat(
-                            ticket_db, effective_room, fsm_items, bool(request.language and "en" in request.language.lower()),
+                            ticket_db, effective_room, fsm_items, bool(request.language and "en" in request.language.lower()), catalog_match,
                         )
                     if notice:
                         fsm_reply = notice
                 elif action == "bellman":
                     async with AsyncSessionLocal() as ticket_db:
                         ticket_code, fsm_reply = await _submit_bell_for_chat(
-                            ticket_db, effective_room, fsm_items, bool(request.language and "en" in request.language.lower()),
+                            ticket_db, effective_room, fsm_items, bool(request.language and "en" in request.language.lower()), catalog_match,
                         )
                 elif action in ("room_service", "housekeeping", "laundry", "restaurant"):
                     async with AsyncSessionLocal() as ticket_db:
                         ticket_code, fsm_reply = await _submit_room_service_for_chat(
-                            ticket_db, effective_room, action, fsm_items, bool(request.language and "en" in request.language.lower()),
+                            ticket_db, effective_room, action, fsm_items, bool(request.language and "en" in request.language.lower()), catalog_match,
                         )
                 else:
                     asyncio.create_task(
@@ -366,6 +364,7 @@ async def generate_chat_stream(request: ChatRequest) -> AsyncGenerator[str, None
                 "target_room_number": fsm_state.get("target_room_number"),
                 "pending_service_action": fsm_state.get("pending_service_action"),
                 "pending_service_items": fsm_state.get("pending_service_items"),
+                "catalog_match": catalog_match,
                 "lang_code": final_lang_code,
                 "room_number": valid_response_room,
                 "missing_room_number": missing_room,

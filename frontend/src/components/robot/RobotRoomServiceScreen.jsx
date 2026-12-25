@@ -13,182 +13,9 @@ import {
   Edit3,
 } from 'lucide-react';
 import { RoomPinModal } from './RoomPinModal';
-import { createRoomServiceOrder, fetchRoomServiceCatalog } from '../../services/operationsApi';
+import { createRoomServiceOrder } from '../../services/operationsApi';
 
-export const ROOM_SERVICE_CATALOG = [
-  // 1. KHĂN & TIỆN ÍCH BUỒNG PHÒNG
-  {
-    id: 'AMENITY-01',
-    name: 'Khăn tắm lớn cao cấp',
-    category: 'bath',
-    price: 0,
-    unit: 'Chiếc',
-    prep_time: 10,
-    badge: 'Miễn phí',
-    description: 'Khăn tắm cotton 100% sợi dệt dài cao cấp của khách sạn, mềm mại và siêu thấm hút.',
-    image_url: 'https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'AMENITY-02',
-    name: 'Bộ khăn tắm & khăn mặt',
-    category: 'bath',
-    price: 0,
-    unit: 'Bộ (2 khăn tắm + 2 khăn mặt)',
-    prep_time: 10,
-    badge: 'Phổ biến',
-    description: 'Set đầy đủ gồm 2 khăn tắm đại và 2 khăn lau mặt tiệt trùng tinh khiết.',
-    image_url: 'https://images.unsplash.com/photo-1616046229478-9901c5536a45?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'AMENITY-03',
-    name: 'Gối lông vũ cao cấp thêm',
-    category: 'bedding',
-    price: 0,
-    unit: 'Chiếc',
-    prep_time: 12,
-    badge: 'Miễn phí',
-    description: 'Gối lông vũ êm ái chống mỏi cổ vai gáy, áo gối lụa tơ tằm mềm mịn thoáng mát.',
-    image_url: 'https://images.unsplash.com/photo-1584100936733-315132228d4d?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'AMENITY-04',
-    name: 'Chăn đắp ấm bổ sung',
-    category: 'bedding',
-    price: 0,
-    unit: 'Chiếc',
-    prep_time: 12,
-    badge: 'Miễn phí',
-    description: 'Chăn ấm bông microfiber cao cấp nhẹ nhàng, giữ nhiệt tốt cho giấc ngủ sâu.',
-    image_url: 'https://images.unsplash.com/photo-1540518614846-7ede433c4ef4?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'AMENITY-05',
-    name: 'Bộ đồ vệ sinh cá nhân cao cấp',
-    category: 'bath',
-    price: 0,
-    unit: 'Bộ (Bàn chải, dao cạo, chụp tóc)',
-    prep_time: 10,
-    badge: 'Miễn phí',
-    description: 'Bàn chải than hoạt tính, kem đánh răng thảo mộc, dao cạo kép và lược gỗ tự nhiên.',
-    image_url: 'https://images.unsplash.com/photo-1583947215259-38e31be8751f?w=500&auto=format&fit=crop&q=80',
-  },
-
-  // 2. MASSAGE & TRỊ LIỆU TẠI PHÒNG (IN-ROOM SPA & WELLNESS)
-  {
-    id: 'SPA-01',
-    name: 'Massage toàn thân Thụy Điển',
-    category: 'spa',
-    price: 350000,
-    unit: 'Suất 60 phút / Kỹ thuật viên tại phòng',
-    prep_time: 20,
-    badge: 'Được yêu thích',
-    description: 'Kỹ thuật massage miết dài kết hợp tinh dầu oải hương Pháp giúp thư giãn cơ thể và giảm căng thẳng.',
-    image_url: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SPA-02',
-    name: 'Trị liệu bấm huyệt cổ vai gáy',
-    category: 'spa',
-    price: 280000,
-    unit: 'Suất 45 phút / Kỹ thuật viên tại phòng',
-    prep_time: 20,
-    badge: 'Trị liệu sâu',
-    description: 'Tập trung giải tỏa căng cơ vùng cổ, gáy và bả vai, lưu thông khí huyết cho người mệt mỏi sau chuyến đi.',
-    image_url: 'https://images.unsplash.com/photo-1519823551278-64ac92734fb1?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SPA-03',
-    name: 'Ngâm chân thảo dược & Massage chân',
-    category: 'spa',
-    price: 220000,
-    unit: 'Suất 45 phút / Kỹ thuật viên tại phòng',
-    prep_time: 15,
-    badge: 'Thư giãn',
-    description: 'Ngâm chân nước ấm thảo mộc gừng quế kết hợp bấm huyệt lòng bàn chân phục hồi thể lực tức thì.',
-    image_url: 'https://images.unsplash.com/photo-1519824145371-296894a0daa9?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SPA-04',
-    name: 'Trị liệu đá nóng núi lửa',
-    category: 'spa',
-    price: 450000,
-    unit: 'Suất 75 phút / Kỹ thuật viên tại phòng',
-    prep_time: 25,
-    badge: 'Cao cấp',
-    description: 'Chườm đá bazan núi lửa giữ nhiệt kết hợp ấn huyệt toàn thân giúp thải độc và cải thiện tuần hoàn máu.',
-    image_url: 'https://images.unsplash.com/photo-1600334129128-685c5582fd35?w=500&auto=format&fit=crop&q=80',
-  },
-
-  // 3. DỌN PHÒNG & BUỒNG PHÒNG NHANH
-  {
-    id: 'HK-01',
-    name: 'Dọn phòng & thay drap giường ngay',
-    category: 'housekeeping',
-    price: 0,
-    unit: 'Lượt phục vụ',
-    prep_time: 15,
-    badge: 'Miễn phí',
-    description: 'Nhân viên phục vụ phòng đến thay toàn bộ vỏ gối, drap giường và dọn dẹp phòng sạch tinh tươm.',
-    image_url: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'HK-02',
-    name: 'Thu dọn rác & làm sạch nhanh',
-    category: 'housekeeping',
-    price: 0,
-    unit: 'Lượt phục vụ',
-    prep_time: 10,
-    badge: 'Miễn phí',
-    description: 'Thu gom túi rác, làm sạch bàn trà và bổ sung túi rác mới nhanh chóng trong 10 phút.',
-    image_url: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'HK-03',
-    name: 'Xông tinh dầu khử mùi phòng ngủ',
-    category: 'housekeeping',
-    price: 0,
-    unit: 'Lượt phục vụ',
-    prep_time: 10,
-    badge: 'Thư thái',
-    description: 'Máy khuếch tán tinh dầu sả chanh hoặc ngọc lan tây tự nhiên mang lại không gian thư giãn dễ chịu.',
-    image_url: 'https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?w=500&auto=format&fit=crop&q=80',
-  },
-
-  // 4. GIẶT ỦI & CHĂM SÓC TRANG PHỤC
-  {
-    id: 'LAUNDRY-01',
-    name: 'Ủi / Là phẳng trang phục khẩn cấp',
-    category: 'laundry',
-    price: 60000,
-    unit: '2 món trang phục',
-    prep_time: 25,
-    badge: 'Tận nơi',
-    description: 'Ủi hơi nước đứng chuyên dụng cho áo sơ mi, váy đầm hoặc âu phục lấy lại phom dáng chuẩn chỉnh.',
-    image_url: 'https://images.unsplash.com/photo-1517677208171-0bc6725a3e60?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'LAUNDRY-02',
-    name: 'Giặt sấy nhanh trong ngày',
-    category: 'laundry',
-    price: 120000,
-    unit: 'Giỏ 3kg',
-    prep_time: 180,
-    badge: 'Giao tận phòng',
-    description: 'Giặt sạch, sấy thơm và gấp gọn trang phục thường ngày giao tận cửa phòng trong vòng 3-4 giờ.',
-    image_url: 'https://images.unsplash.com/photo-1545173168-9f1947eebb7f?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'LAUNDRY-03',
-    name: 'Mượn bàn ủi & cầu là tại phòng',
-    category: 'laundry',
-    price: 0,
-    unit: 'Bộ thiết bị',
-    prep_time: 10,
-    badge: 'Miễn phí',
-    description: 'Giao bàn ủi hơi nước Tefal và bàn để ủi chuyên dụng lên phòng để khách tự do sử dụng.',
-    image_url: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=80',
-  },
-];
+import { useGuestCatalog, useCatalogCategories, catalogMessage, catalogChangedMessage } from '../../hooks/useGuestServiceOptions';
 
 export const SERVICE_CATEGORIES = [
   { id: 'bath', name: 'Khăn & Tiện Ích', nameEn: 'Towels & Bath', icon: Bath },
@@ -198,124 +25,10 @@ export const SERVICE_CATEGORIES = [
   { id: 'laundry', name: 'Giặt Ủi', nameEn: 'Laundry & Ironing', icon: Shirt },
 ];
 
-const ROOM_SERVICE_EN_BY_ID = {
-  'AMENITY-01': {
-    nameEn: 'Large Luxury Bath Towel',
-    unitEn: 'Piece',
-    badgeEn: 'Complimentary',
-    descriptionEn: '100% long-staple cotton hotel bath towel, ultra-soft and absorbent.',
-  },
-  'AMENITY-02': {
-    nameEn: 'Bath & Face Towel Set',
-    unitEn: 'Set (2 bath + 2 face towels)',
-    badgeEn: 'Popular',
-    descriptionEn: 'Complete sanitized set with 2 large bath towels and 2 pure cotton face towels.',
-  },
-  'AMENITY-03': {
-    nameEn: 'Extra Feather Pillow',
-    unitEn: 'Piece',
-    badgeEn: 'Complimentary',
-    descriptionEn: 'Plush down pillow for neck and shoulder comfort with breathable silk pillowcase.',
-  },
-  'AMENITY-04': {
-    nameEn: 'Extra Warm Duvet Blanket',
-    unitEn: 'Piece',
-    badgeEn: 'Complimentary',
-    descriptionEn: 'Lightweight premium microfiber duvet for cozy warmth and deep sleep.',
-  },
-  'AMENITY-05': {
-    nameEn: 'Premium Dental & Grooming Kit',
-    unitEn: 'Set (Toothbrush, razor, shower cap)',
-    badgeEn: 'Complimentary',
-    descriptionEn: 'Charcoal toothbrush, herbal toothpaste, twin-blade razor, and wooden comb.',
-  },
-  'SPA-01': {
-    nameEn: 'Swedish Full-Body Massage',
-    unitEn: '60-min session / In-room therapist',
-    badgeEn: 'Favorite',
-    descriptionEn: 'Long flowing strokes with French lavender essential oil to relieve full-body tension.',
-  },
-  'SPA-02': {
-    nameEn: 'Neck & Shoulder Acupressure',
-    unitEn: '45-min session / In-room therapist',
-    badgeEn: 'Deep Relief',
-    descriptionEn: 'Focused acupressure therapy for stiff neck, shoulders, and upper back after travel.',
-  },
-  'SPA-03': {
-    nameEn: 'Herbal Foot Soak & Reflexology',
-    unitEn: '45-min session / In-room therapist',
-    badgeEn: 'Relaxing',
-    descriptionEn: 'Warm ginger-cinnamon herbal foot bath paired with soothing foot reflexology.',
-  },
-  'SPA-04': {
-    nameEn: 'Volcanic Hot Stone Therapy',
-    unitEn: '75-min session / In-room therapist',
-    badgeEn: 'Signature',
-    descriptionEn: 'Heated basalt stones and full-body acupressure to boost circulation and recovery.',
-  },
-  'HK-01': {
-    nameEn: 'Express Room Cleaning & Fresh Linens',
-    unitEn: 'Service visit',
-    badgeEn: 'Complimentary',
-    descriptionEn: 'Housekeeping refreshes all pillowcases, bed sheets, and tidies your room.',
-  },
-  'HK-02': {
-    nameEn: 'Quick Trash Removal & Tidy-Up',
-    unitEn: 'Service visit',
-    badgeEn: 'Complimentary',
-    descriptionEn: 'Trash collection, tea table wipe-down, and fresh liner replacement within 10 minutes.',
-  },
-  'HK-03': {
-    nameEn: 'Essential Oil Room Refresh',
-    unitEn: 'Service visit',
-    badgeEn: 'Soothing',
-    descriptionEn: 'Natural lemongrass or ylang-ylang aroma diffuser setup for a calm room ambiance.',
-  },
-  'LAUNDRY-01': {
-    nameEn: 'Express Garment Steam Pressing',
-    unitEn: '2 garments',
-    badgeEn: 'Express',
-    descriptionEn: 'Professional steam pressing for shirts, dresses, or suits delivered crisp to your room.',
-  },
-  'LAUNDRY-02': {
-    nameEn: 'Same-Day Wash & Fold',
-    unitEn: '3kg basket',
-    badgeEn: 'Doorstep Delivery',
-    descriptionEn: 'Freshly washed, tumble-dried, and neatly folded everyday wear within 3–4 hours.',
-  },
-  'LAUNDRY-03': {
-    nameEn: 'In-Room Iron & Ironing Board Loan',
-    unitEn: 'Equipment set',
-    badgeEn: 'Complimentary',
-    descriptionEn: 'Steam iron and full ironing board delivered to your room for personal use.',
-  },
-};
-
-const ROOM_SERVICE_EN_BY_NAME = Object.fromEntries(
-  ROOM_SERVICE_CATALOG.map((it) => [
-    String(it.name || '').trim().toLowerCase(),
-    ROOM_SERVICE_EN_BY_ID[it.id],
-  ]).filter(([, v]) => Boolean(v))
-);
-
-const getLocalizedRoomServiceItem = (item, isEn = false) => {
-  if (!item || !isEn) return item;
-  const mapped =
-    ROOM_SERVICE_EN_BY_ID[item.id] ||
-    ROOM_SERVICE_EN_BY_NAME[String(item.name || '').trim().toLowerCase()];
-  return {
-    ...item,
-    name: item.name_en || mapped?.nameEn || item.name,
-    unit: item.unit_en || mapped?.unitEn || item.unit,
-    badge: item.badge_en || mapped?.badgeEn || (item.badge === 'Miễn phí' ? 'Complimentary' : item.badge),
-    description: item.description_en || mapped?.descriptionEn || item.description,
-  };
-};
-
-export const getRoomServiceItemDisplayName = (item, isEn = false) => {
-  if (!item) return '';
-  return getLocalizedRoomServiceItem(item, isEn)?.name || item.name || '';
-};
+const getLocalizedRoomServiceItem = (item, isEn) => isEn ? {
+  ...item, name: item.name_en || item.name, description: item.description_en || item.description,
+  unit: item.unit_en || item.unit, badge: item.badge_en || (item.badge === 'Miễn phí' ? 'Complimentary' : item.badge),
+} : item;
 
 export const RobotRoomServiceScreen = ({
   language = 'Tiếng Việt',
@@ -332,33 +45,13 @@ export const RobotRoomServiceScreen = ({
   onStopSpeaking = null,
 }) => {
   const isEn = language === 'English' || language === 'EN';
-  const [activeCategory, setActiveCategory] = useState(SERVICE_CATEGORIES[0].id);
-  const [catalogItems, setCatalogItems] = useState(() =>
-    ROOM_SERVICE_CATALOG.filter(
-      (it) => !it.name?.toLowerCase().includes('nước khoáng') && !it.name?.toLowerCase().includes('nuoc khoang')
-    )
-  );
-
+  const catalog = useGuestCatalog('room-service');
+  const catalogItems = catalog.items;
+  const categories = useCatalogCategories(catalogItems, SERVICE_CATEGORIES, ConciergeBell);
+  const [activeCategory, setActiveCategory] = useState('');
   useEffect(() => {
-    let isMounted = true;
-    const loadCatalog = async () => {
-      try {
-        const items = await fetchRoomServiceCatalog({ is_available: true });
-        if (isMounted && Array.isArray(items) && items.length > 0) {
-          const cleaned = items.filter(
-            (it) => !it.name?.toLowerCase().includes('nước khoáng') && !it.name?.toLowerCase().includes('nuoc khoang')
-          );
-          setCatalogItems(cleaned);
-        }
-      } catch (err) {
-        console.warn('[RobotRoomServiceScreen] Failed to load catalog from server, using fallback', err);
-      }
-    };
-    loadCatalog();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    if (!categories.some(({ id }) => id === activeCategory)) setActiveCategory(categories[0]?.id || '');
+  }, [categories, activeCategory]);
   const [cart, setCart] = useState({});
   const [requestNote, setRequestNote] = useState('');
   const [targetRoom, setTargetRoom] = useState(activeRoomNumber || '');
@@ -410,12 +103,11 @@ export const RobotRoomServiceScreen = ({
   }, [isReviewModalOpen]);
 
   const servicesByCategory = useMemo(() => {
-    const list = catalogItems.length > 0 ? catalogItems : ROOM_SERVICE_CATALOG;
-    return SERVICE_CATEGORIES.map((cat) => ({
+    return categories.map((cat) => ({
       category: cat,
-      items: list.filter((item) => item.category === cat.id),
+      items: catalogItems.filter((item) => item.category === cat.id),
     }));
-  }, [catalogItems]);
+  }, [catalogItems, categories]);
 
   const handleCategoryClick = (catId) => {
     setActiveCategory(catId);
@@ -526,6 +218,7 @@ export const RobotRoomServiceScreen = ({
     setSubmitError('');
     const roomToUse = verifiedRoom || targetRoom;
     const itemsPayload = Object.values(cart).map((entry) => ({
+      room_service_item_id: entry.item.id,
       name: entry.item.name,
       qty: entry.qty,
       price: entry.item.price,
@@ -577,6 +270,13 @@ export const RobotRoomServiceScreen = ({
         });
       }
     } catch (err) {
+      if (err?.code === 'catalog_changed') {
+        setCart({});
+        setIsReviewModalOpen(false);
+        setSubmitError(catalogChangedMessage(isEn));
+        catalog.refresh();
+        return;
+      }
       if (err?.code === 'room_session_required') {
         setIsLocalPinVerified(false);
         onRoomSessionExpired(roomToUse);
@@ -632,7 +332,7 @@ export const RobotRoomServiceScreen = ({
             isReviewModalOpen ? 'overflow-hidden pointer-events-none' : 'overflow-y-auto'
           } overscroll-contain touch-pan-y no-scrollbar`}
         >
-          {SERVICE_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const Icon = cat.icon;
             const isActive = activeCategory === cat.id;
             return (
@@ -703,7 +403,9 @@ export const RobotRoomServiceScreen = ({
             isReviewModalOpen ? 'overflow-hidden pointer-events-none' : 'overflow-y-auto'
           } overscroll-contain touch-pan-y custom-scrollbar`}
         >
+          {submitError && !isReviewModalOpen && <p role="alert" className="mb-3 text-red-700">{submitError}</p>}
           <div className="space-y-6 pb-4">
+            {!catalogItems.length && <p role="status">{catalogMessage(catalog, isEn)}</p>}
             {servicesByCategory.map((group) => {
               if (group.items.length === 0) return null;
 
@@ -734,12 +436,16 @@ export const RobotRoomServiceScreen = ({
                         >
                           {/* Ảnh dịch vụ bên trái */}
                           <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-2xl overflow-hidden bg-stone-100 shadow-xs">
-                            <img
-                              src={item.image_url}
-                              alt={localizedItem.name}
-                              loading="lazy"
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
+                            <ConciergeBell className="absolute inset-0 m-auto w-8 h-8 text-stone-400" />
+                            {item.image_url && (
+                              <img
+                                src={item.image_url}
+                                alt={localizedItem.name}
+                                loading="lazy"
+                                className="relative w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                onError={(event) => { event.currentTarget.hidden = true; }}
+                              />
+                            )}
                             {localizedItem.badge && (
                               <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 bg-black/70 backdrop-blur-xs text-white text-[9px] font-bold rounded-md">
                                 {localizedItem.badge}
@@ -833,7 +539,7 @@ export const RobotRoomServiceScreen = ({
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => setIsReviewModalOpen(true)}
+              onClick={() => { setSubmitError(''); setIsReviewModalOpen(true); }}
               disabled={totalItemsCount === 0}
               className={`h-8 sm:h-9 px-3.5 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
                 totalItemsCount > 0

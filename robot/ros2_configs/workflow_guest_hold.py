@@ -21,8 +21,6 @@ from workflow_navigation_logic import (
 
 REACHED_CLEARANCE_M = 0.35
 CANCEL_SETTLE_SEC = 1.0
-# A DONE written for the previous hold is cleared by the backend within about a second.
-IGNORE_DONE_SEC = 2.0
 FACE_MAX_GAP_SEC = 1.0
 # Departure delay after guest explicitly finishes a session.
 FACE_LEAVE_SEC = 10.0
@@ -341,9 +339,10 @@ class GuestHoldMixin:
         """
         limit = max(self.parallel.get('max_hold_sec', 600), int(NO_FACE_LEAVE_SEC))
         idle = max(self.parallel.get('no_interaction_sec', 300), int(NO_FACE_LEAVE_SEC))
-        hold_id = uuid4().hex if route_step is not None else None
+        hold_id = uuid4().hex
         route_step_id = route_step['params'].get('source_route_step_id') if route_step else None
-        self.emit('GUEST_HOLD', cause, escort_hold_id=hold_id, escort_route_step_id=route_step_id)
+        self.emit('GUEST_HOLD', cause, guest_hold_id=hold_id,
+                  escort_hold_id=hold_id if route_step is not None else None, escort_route_step_id=route_step_id)
         started = time.monotonic()
         first_deadline = time.time() + idle
         face_seen = self.last_face_at is not None and started - self.last_face_at <= FACE_MAX_GAP_SEC
@@ -353,18 +352,20 @@ class GuestHoldMixin:
             self.check_control()
             self.check_battery()
             command = self.last_control.get('guest_escort')
-            if hold_id and command and command.get('hold_id') == hold_id:
+            if route_step is not None and command and command.get('hold_id') == hold_id:
                 return self._run_guest_escort(command, route_step)
             now = time.monotonic()
             elapsed = now - started
             face_seen = face_seen or (self.last_face_at is not None and self.last_face_at >= started)
-            if done_at is None and self.last_control.get('guest_done') and elapsed >= IGNORE_DONE_SEC:
+            # A delayed control file may belong to an earlier stop on the same run.
+            matches = self.last_control.get('guest_hold_id') == hold_id
+            if done_at is None and matches and self.last_control.get('guest_done'):
                 done_at = now
             if done_at is not None:
                 if now - done_at >= (FACE_LEAVE_SEC if face_seen else 0):
                     return 'Kết thúc trò chuyện'
                 continue
-            renewed = self.last_control.get('guest_hold_until')
+            renewed = self.last_control.get('guest_hold_until') if matches else None
             wall_now = time.time()
             if isinstance(renewed, (int, float)) and not isinstance(renewed, bool) and renewed > wall_now:
                 continue

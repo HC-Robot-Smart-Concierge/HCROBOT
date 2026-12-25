@@ -1,4 +1,4 @@
-import { FALLBACK_MAINTENANCE_CATALOG, MAINTENANCE_CATEGORIES } from '../../../../components/robot/RobotMaintenanceMenuScreen';
+import { MAINTENANCE_CATEGORIES } from '../../../../components/robot/RobotMaintenanceMenuScreen';
 import { explicitLinks } from '../../../../utils/workflowGraph';
 import { FLOW_END } from '../../../../utils/workflowFlow';
 import { formatRobotControlText } from '../../../../context/RobotControlLanguage';
@@ -75,8 +75,17 @@ const bellRequests = [
   return ticketJourney(key, [nameVi, nameEn], request, details, bell, afterClaim);
 });
 
+const SIMULATED_MAINTENANCE_CATALOG = {
+  hvac: { name_vi: 'Điều hòa không mát / Chỉ có gió', name_en: 'AC not cooling / Fan only' },
+  plumbing: { name_vi: 'Vòi nước rò rỉ / Không vặn chặt được', name_en: 'Leaking faucet / Cannot close tightly' },
+  electrical: { name_vi: 'Mất điện toàn bộ phòng / Nhảy aptomat', name_en: 'Complete room blackout / Circuit breaker tripped' },
+  door_lock: { name_vi: 'Khóa từ phòng báo đèn đỏ / Không mở được', name_en: 'Smart door lock red light / Unable to unlock' },
+  media_network: { name_vi: 'Wifi phòng mất kết nối / Sóng rất yếu', name_en: 'Room Wifi disconnected / Weak signal' },
+  other: { name_vi: 'Két sắt phòng bị khóa / Quên mã số', name_en: 'In-room safe locked / Code forgotten' },
+};
+
 const maintenanceRequests = MAINTENANCE_CATEGORIES.map(({ id, nameVi, nameEn }) => {
-  const issue = FALLBACK_MAINTENANCE_CATALOG.find((item) => item.category === id);
+  const issue = SIMULATED_MAINTENANCE_CATALOG[id];
   return ticketJourney(`repair-${id}`, [`Báo hỏng · ${nameVi}`, `Repair · ${nameEn}`],
     [`Phòng tôi có sự cố: ${issue.name_vi}.`, `I need a repair in my room: ${issue.name_en}.`],
     [`Phòng 302 · ${issue.name_vi}. Khách xác nhận nội dung báo hỏng.`,

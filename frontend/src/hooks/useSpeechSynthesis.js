@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { synthesizeSpeech } from '../services/aiApi';
 
-const VI_VOICE = 'vi-VN-HoaiMyNeural';
+const VI_VOICE = 'Trúc Ly';
 const EN_VOICE = 'en-US-JennyNeural';
 const POLICY = 'fixed-female-v1';
-const FIXED_VOICE_PROVIDERS = new Set(['edge', 'edge_cached', 'azure_speech']);
+const FIXED_VOICE_PROVIDERS = new Set(['vieneu', 'vieneu_cached', 'edge', 'edge_cached', 'azure_speech']);
 const audioCache = new Map();
 const clampRate = value => Math.max(0.5, Math.min(2, Number(value) || 1));
 export const DEFAULT_SPEECH_VOLUME = 2.8;
@@ -217,6 +217,7 @@ export const useSpeechSynthesis = () => {
 
   const getAudio = async (text, language, rate, signal, preloaded, timeoutMs = 18000) => {
     const voice = language === 'en-US' ? EN_VOICE : VI_VOICE;
+    const provider = language === 'en-US' ? 'edge' : 'vieneu';
     const percentage = ratePercent(rate);
     const matchesPolicy = data => data?.audio_base64 && data.voice_policy === POLICY &&
       data.voice === voice && data.language === language && data.rate === percentage && data.text === text &&
@@ -224,7 +225,7 @@ export const useSpeechSynthesis = () => {
     const key = JSON.stringify([POLICY, voice, percentage, text]);
     if (matchesPolicy(preloaded)) return preloaded;
     if (audioCache.has(key)) return audioCache.get(key);
-    const data = await synthesizeSpeech(text, { provider: 'edge', language, voice, rate: percentage, signal, timeoutMs });
+    const data = await synthesizeSpeech(text, { provider, language, voice, rate: percentage, signal, timeoutMs });
     if (signal.aborted) throw abortError();
     if (!matchesPolicy(data)) {
       throw Object.assign(new Error(data?.error_detail || 'Speech audio is unavailable.'), { code: data?.error_code || 'TTS_VOICE_MISMATCH' });

@@ -5,7 +5,7 @@ MOVING_EVENTS = {"STARTED", "STEP_STARTED", "STEP_COMPLETED", "ROUND_COMPLETED",
 
 
 def new_guest_state():
-    return {"hold_until": None, "done": False, "request_seq": 0}
+    return {"hold_id": None, "hold_until": None, "done": False, "request_seq": 0}
 
 
 def run_phase(previous, event_type):
@@ -23,18 +23,25 @@ def run_phase(previous, event_type):
     return "MOVING" if event_type in MOVING_EVENTS else (previous or "MOVING")
 
 
-def apply_guest_report(guest, phase, state, idle_ms, no_interaction_sec, now):
+def begin_guest_hold(guest, hold_id):
+    """Re-reading the same executor event must not undo an acknowledged DONE."""
+    if guest.get("hold_id") != hold_id:
+        guest.update(hold_id=hold_id, hold_until=None, done=False)
+
+
+def apply_guest_report(guest, phase, state, idle_ms, no_interaction_sec, now, *, hold_id=None):
     """Update the guest state in place. Returns False for a report that no longer applies."""
     if state == "REQUEST":
-        if phase == "MOVING":
-            guest["request_seq"] += 1
-            guest["done"] = False
-        elif phase != "GUEST_HOLD" or guest["done"]:
+        if phase != "MOVING":
             return False
+        guest["request_seq"] += 1
+        guest["done"] = False
         guest["hold_until"] = now + no_interaction_sec
         return True
-    if phase != "GUEST_HOLD" or guest["done"]:
+    if phase != "GUEST_HOLD" or not hold_id or hold_id != guest.get("hold_id"):
         return False
+    if guest["done"]:
+        return state == "DONE"  # A previous reply may have been lost.
     if state == "DONE":
         guest.update(hold_until=None, done=True)
     else:
@@ -44,11 +51,11 @@ def apply_guest_report(guest, phase, state, idle_ms, no_interaction_sec, now):
 
 def clear_guest_hold(guest):
     """The executor resumed: late reports must not affect the next hold (request_seq is kept)."""
-    guest.update(hold_until=None, done=False)
+    guest.update(hold_id=None, hold_until=None, done=False)
 
 
 def guest_control_fields(guest):
-    return {"guest_hold_until": guest["hold_until"], "guest_done": guest["done"],
+    return {"guest_hold_id": guest.get("hold_id"), "guest_hold_until": guest["hold_until"], "guest_done": guest["done"],
             "guest_request_seq": guest["request_seq"], "guest_request_source": guest.get("request_source"),
             "guest_request_step_id": guest.get("request_step_id")}
 
@@ -65,10 +72,13 @@ def guest_source_step_ids(lanes):
 def status_payload(run, item):
     parallel = item.get("parallel") or {}
     lanes = item.get("lanes") or {}
+    guest = (item.get("guest") or {}) if item.get("phase") == "GUEST_HOLD" else {}
     return {
         "type": "ROBOT_RUN_STATUS", "robot_id": run.robot_id, "run_id": run.id,
         "workflow_id": run.workflow_id, "workflow_name": run.name, "status": run.status,
         "phase": item.get("phase") or "MOVING", "step_title": item.get("step_title"),
+        "status_seq": item.get("status_seq", 0),
+        "guest_hold_id": guest.get("hold_id"), "guest_done": bool(guest.get("done")),
         "step_index": run.current_step_index, "total_steps": run.total_steps,
         "parallel": bool(parallel), "no_interaction_sec": parallel.get("no_interaction_sec", 300),
         "battery_branch": bool(item.get("battery_branch")),

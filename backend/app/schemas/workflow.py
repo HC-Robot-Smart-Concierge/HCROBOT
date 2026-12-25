@@ -115,6 +115,7 @@ class WorkflowGuestReport(BaseModel):
     state: Literal["REQUEST", "ENGAGED", "DONE"]
     idle_ms: int = Field(default=0, ge=0, le=600000)
     run_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    hold_id: Optional[str] = Field(default=None, min_length=1, max_length=64)
     step_id: Optional[str] = Field(default=None, min_length=1, max_length=160)
     source: Literal["SCREEN", "PI_CAMERA", "PHONE_CAMERA"] = "SCREEN"
 

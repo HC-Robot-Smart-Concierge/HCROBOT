@@ -16,7 +16,7 @@ const SERVICE_MENUS = new Set(['maintenance', 'bellman', 'food_menu', 'room_serv
 
 export function blocksVoiceWayfinding(response) {
   const pendingAction = response.pending_service_action;
-  return response.action === 'guest_input_blocked' || SERVICE_ACTIONS.has(response.action) || isTaxiAction(response.action)
+  return Boolean(response.catalog_match) || response.action === 'guest_input_blocked' || SERVICE_ACTIONS.has(response.action) || isTaxiAction(response.action)
     || SERVICE_MENUS.has(response.trigger_menu) || Boolean(response.require_room_pin)
     || Boolean(pendingAction && pendingAction !== 'show_map');
 }

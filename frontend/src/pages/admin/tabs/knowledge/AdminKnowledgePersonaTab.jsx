@@ -52,7 +52,7 @@ export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} 
   // Voice Settings State
   const [voiceSettings, setVoiceSettings] = useState({
     speech_rate: 1.0,
-    vi_voice: 'vi-VN-HoaiMyNeural',
+    vi_voice: 'Trúc Ly',
     en_voice: 'en-US-JennyNeural',
   });
 
@@ -73,7 +73,7 @@ export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} 
           if (voiceRes) {
             setVoiceSettings({
               speech_rate: voiceRes.speech_rate || 1.0,
-              vi_voice: voiceRes.vi_voice || 'vi-VN-HoaiMyNeural',
+              vi_voice: voiceRes.vi_voice || 'Trúc Ly',
               en_voice: voiceRes.en_voice || 'en-US-JennyNeural',
             });
           }
@@ -517,7 +517,7 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
                 {isEN ? 'Vietnamese Voice (TTS)' : 'Giọng đọc Tiếng Việt'}
               </label>
               <div className="w-full px-3 py-2 border rounded-xl text-xs bg-white" style={{ borderColor: '#D3BF9C' }}>
-                {isEN ? 'Hoài My · Female · Fixed' : 'Hoài My · Nữ · Cố định'}
+                {isEN ? 'Trúc Ly · Female · Fixed' : 'Trúc Ly · Nữ · Cố định'}
               </div>
             </div>
 

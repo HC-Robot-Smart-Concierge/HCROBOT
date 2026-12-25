@@ -121,6 +121,9 @@ export const createRoomServiceOrder = async (orderData) => {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
+    if (payload?.detail?.code === 'catalog_changed') {
+      throw Object.assign(new Error('Catalog changed'), { code: 'catalog_changed' });
+    }
     if (payload?.detail?.code === 'room_session_required') {
       throw Object.assign(new Error('Room verification is required'), { code: payload.detail.code });
     }
@@ -357,6 +360,9 @@ export const createMaintenanceRequest = async (requestData) => {
     body: JSON.stringify(requestData),
   });
   const result = await response.json();
+  if (result?.detail?.code === 'catalog_changed') {
+    throw Object.assign(new Error('Catalog changed'), { code: 'catalog_changed' });
+  }
   if (!response.ok || !result?.id || !result?.ticket_code) {
     throw new Error('Unable to create maintenance request');
   }

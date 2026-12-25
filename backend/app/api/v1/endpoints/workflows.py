@@ -452,7 +452,8 @@ async def report_screen_schedule(payload: WorkflowScreenScheduleReport):
 async def report_run_guest(payload: WorkflowGuestReport):
     from app.services.workflow_runtime import workflow_runtime
     return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms,
-                                         run_id=payload.run_id, source=payload.source, step_id=payload.step_id)
+                                         run_id=payload.run_id, hold_id=payload.hold_id,
+                                         source=payload.source, step_id=payload.step_id)
 
 
 @router.post("/runs/{run_id}/battery-speech-done", summary="Màn hình robot báo hoàn thành lời thoại pin yếu")

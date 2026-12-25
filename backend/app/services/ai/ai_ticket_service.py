@@ -18,7 +18,7 @@ from app.api.v1.endpoints.operations.shared import create_department_notificatio
 logger = logging.getLogger(__name__)
 
 
-async def create_maintenance_voice_ticket(db: AsyncSession, room_number: str, items: str) -> tuple[str, bool, bool]:
+async def create_maintenance_voice_ticket(db: AsyncSession, room_number: str, items: str, catalog_item_id=None) -> tuple[str, bool, bool]:
     request = SupportRequest(
         ticket_code=f"MN-{random.randint(1000, 99999)}",
         source="HCRobot Concierge AI Chat",
@@ -30,7 +30,7 @@ async def create_maintenance_voice_ticket(db: AsyncSession, room_number: str, it
         service_type_id="ST-MAINTENANCE",
         status="Pending",
     )
-    request, created, merged = await get_or_create_maintenance_request(db, request)
+    request, created, merged = await get_or_create_maintenance_request(db, request, catalog_item_id)
     if created or merged:
         for department in ("Maintenance", "Reception"):
             await create_department_notification(
@@ -44,8 +44,13 @@ async def create_maintenance_voice_ticket(db: AsyncSession, room_number: str, it
     return ticket_code, created, merged
 
 
-async def create_bell_voice_ticket(db: AsyncSession, room_number: str, items: str) -> tuple[SupportRequest, bool]:
+async def create_bell_voice_ticket(db: AsyncSession, room_number: str, items: str, service_key=None) -> tuple[SupportRequest, bool]:
     if is_lost_found_text(items):
+        from app.services.guest_service_options import get_guest_service_option
+
+        option = await get_guest_service_option(db, "bell", "lost_found")
+        if option is not None and not option.is_active:
+            raise ValueError("This luggage service is currently unavailable")
         ticket_code = f"BS-{random.randint(1000, 99999)}"
         req = SupportRequest(
             ticket_code=ticket_code,
@@ -83,7 +88,7 @@ async def create_bell_voice_ticket(db: AsyncSession, room_number: str, items: st
         return req, True
 
     request, created = await get_or_create_bell_request(
-        db, room_number=room_number, description=items,
+        db, room_number=room_number, description=items, service_key=service_key,
         source="HCRobot Concierge AI Chat", notify_reception=True,
     )
     await db.commit()
@@ -187,13 +192,8 @@ async def auto_create_ticket(
     rm = room_number.strip()
 
     try:
-        if action in ["room_service", "restaurant"]:
-            return await handle_room_service_or_restaurant_ticket(db, rm, items)
-
-        elif action in ["housekeeping", "laundry"]:
-            return await handle_room_service_or_restaurant_ticket(
-                db, rm, items, force_service_request=True
-            )
+        if action in ["room_service", "restaurant", "housekeeping", "laundry"]:
+            return await handle_room_service_or_restaurant_ticket(db, rm, items, action=action)
 
         elif action == "bellman":
             req, _ = await create_bell_voice_ticket(db, rm, items)

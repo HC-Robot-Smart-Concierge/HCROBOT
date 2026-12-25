@@ -217,12 +217,12 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   const [voiceSettings, setVoiceSettings] = useState({
     speech_rate: 1.0,
     rate_percentage: '+0%',
-    vi_voice: 'vi-VN-HoaiMyNeural',
+    vi_voice: 'Trúc Ly',
     en_voice: 'en-US-JennyNeural',
   });
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [tempRate, setTempRate] = useState(1.0);
-  const [tempVoice, setTempVoice] = useState('vi-VN-HoaiMyNeural');
+  const [tempVoice, setTempVoice] = useState('Trúc Ly');
   const [tempEnVoice, setTempEnVoice] = useState('en-US-JennyNeural');
   const [isSavingVoice, setIsSavingVoice] = useState(false);
   const [isTestSpeaking, setIsTestSpeaking] = useState(false);
@@ -237,7 +237,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
         if (cfg) {
           setVoiceSettings(cfg);
           setTempRate(cfg.speech_rate || 1.0);
-          setTempVoice(cfg.vi_voice || 'vi-VN-HoaiMyNeural');
+          setTempVoice(cfg.vi_voice || 'Trúc Ly');
           setTempEnVoice(cfg.en_voice || 'en-US-JennyNeural');
         }
       })
@@ -246,7 +246,7 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
 
   const handleOpenVoiceModal = () => {
     setTempRate(voiceSettings.speech_rate || 1.0);
-    setTempVoice(voiceSettings.vi_voice || 'vi-VN-HoaiMyNeural');
+    setTempVoice(voiceSettings.vi_voice || 'Trúc Ly');
     setTempEnVoice(voiceSettings.en_voice || 'en-US-JennyNeural');
     setIsVoiceModalOpen(true);
   };
@@ -2358,8 +2358,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                     className="flex-1 px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer bg-white"
                     style={{ borderColor: '#D3BF9C', color: '#252823' }}
                   >
-                    <option value="vi-VN-HoaiMyNeural">Hoài My (Nữ - Truyền cảm, êm ấm)</option>
-                    <option value="vi-VN-NamMinhNeural">Nam Minh (Nam - Trầm ấm, chững chạc)</option>
+                    <option value="Trúc Ly">Trúc Ly (Nữ - Bắc, tự nhiên · VieNeu-TTS)</option>
                   </select>
                   <button
                     type="button"

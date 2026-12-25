@@ -585,6 +585,62 @@ async def test_events_are_not_completed_until_worker_exits_and_success_is_correl
 
 
 @pytest.mark.asyncio
+async def test_guest_done_is_retryable_and_bound_to_the_executor_hold(runtime, monkeypatch):
+    from app.api.v1.endpoints.workflows import report_run_guest
+    from app.services.workflow_guest_hold import new_guest_state
+    from app.services.notification_manager import notification_manager
+
+    monkeypatch.setattr('app.services.workflow_runtime.workflow_runtime', runtime)
+    broadcast = AsyncMock()
+    monkeypatch.setattr(notification_manager, 'broadcast_to_department', broadcast)
+    run_id = (await enqueue(runtime))['id']
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, run_id)
+        run.status, run.owner = 'RUNNING', runtime.owner
+        await db.commit()
+
+    events = runtime.directory / 'events.jsonl'
+    control = runtime.directory / 'control.json'
+    process = Mock()
+    process.poll.return_value = None
+    runtime.running[run_id] = dict(
+        run_id=run_id, robot_id='RC-001', process=process, events=events, offset=0, terminal=None,
+        control=control, guest=new_guest_state(), parallel={'enabled': True}, phase='MOVING',
+    )
+
+    async def report(state, hold_id):
+        return await report_run_guest(WorkflowGuestReport(state=state, run_id=run_id, hold_id=hold_id))
+
+    events.write_text('{"type":"GUEST_HOLD","guest_hold_id":"first"}\n', encoding='utf-8')
+    await runtime.monitor(run_id)
+    status = broadcast.await_args.args[1]
+    assert status['guest_hold_id'] == 'first' and not status['guest_done']
+    assert (await report('ENGAGED', 'first'))['accepted']
+    assert json.loads(control.read_text())['guest_hold_until'] > time.time()
+    first = await report('DONE', 'first')
+    assert first == {'accepted': True, 'run_id': run_id, 'hold_id': 'first'}
+    assert await report('DONE', 'first') == first
+    assert not (await report('ENGAGED', 'first'))['accepted']
+    await runtime.monitor(run_id)
+    assert broadcast.await_args.args[1]['guest_done']
+
+    # Both events can arrive between two status broadcasts, with no visible MOVING phase.
+    with events.open('a', encoding='utf-8') as out:
+        out.write('{"type":"GUEST_RESUME"}\n{"type":"GUEST_HOLD","guest_hold_id":"second"}\n')
+    await runtime.monitor(run_id)
+    next_status = broadcast.await_args.args[1]
+    assert next_status['status_seq'] > status['status_seq']
+    assert next_status['guest_hold_id'] == 'second' and not next_status['guest_done']
+    for stale in ('first', None):
+        for state in ('ENGAGED', 'DONE'):
+            assert not (await report(state, stale))['accepted']
+    data = json.loads(control.read_text())
+    assert data['guest_hold_id'] == 'second' and not data['guest_done'] and data['guest_hold_until'] is None
+    assert (await report('DONE', 'second'))['accepted']
+    assert json.loads(control.read_text())['guest_done']
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('parallel', [False, True])
 async def test_battery_branch_status_preempts_kiosk_and_survives_terminal_batch(runtime, monkeypatch, parallel):
     from app.services.workflow_guest_hold import new_guest_state

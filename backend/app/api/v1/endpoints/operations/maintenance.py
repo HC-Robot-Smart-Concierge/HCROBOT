@@ -152,6 +152,8 @@ async def create_maintenance_request(
     try:
         new_req, created, merged = await get_or_create_maintenance_request(db, new_req, req_in.catalog_item_id)
     except ValueError as exc:
+        if str(exc) == "catalog_changed":
+            raise HTTPException(status_code=409, detail={"code": "catalog_changed"}) from exc
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not created and not merged:
         result = MaintenanceRequestResponse.model_validate(new_req).model_copy(update={"duplicate": True})

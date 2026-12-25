@@ -10,6 +10,7 @@ from app.services.maintenance_request_service import is_fault_report
 from app.services.ai.constants import (
     BELLMAN_MENU_TRIGGER_KEYWORDS,
     MAINTENANCE_MENU_TRIGGER_KEYWORDS,
+    PILLOW_REQUEST,
     SERVICE_KEYWORDS,
     contains_keyword,
     get_room_pin_prompt,
@@ -34,6 +35,7 @@ class ConciergeState(TypedDict, total=False):
     """
     session_id: str
     prompt: str
+    catalog_match: Optional[Dict[str, Any]]
     current_query: Optional[str]
     language: Optional[str]
     lang_name: str
@@ -286,6 +288,9 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             "trigger_menu": None,
         }
 
+    if state.get("catalog_match"):
+        return {"fast_path_hit": False, "lang_name": lang_name, "lang_code": lang_code}
+
     # 0. Ưu tiên kiểm tra trực tiếp Fast-Path cho lệnh chuyển đổi ngôn ngữ giao tiếp
     early_fast_hit = ollama_service.check_fast_path_full(prompt, language)
     if early_fast_hit and early_fast_hit[3] == "switch_language":
@@ -410,14 +415,14 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         "ở đâu", "o dau", "mấy giờ", "may gio", "bao nhiêu", "bao nhieu", "giá", "gia", "thế nào", "the nao", "có không", "co khong",
         "where", "where's", "when", "how", "what", "giờ nào", "tầng mấy", "tang may", "bao xa", "bảng giá", "quy định", "chính sách",
         "gồm những gì", "gom nhung gi", "có những gì", "co nhung gi",
-        "đi tới", "di toi", "đi đến", "di den", "tới", "toi", "đến", "den", "chỉ đường", "chi duong",
+        "đi tới", "di toi", "đi đến", "di den", "tới", "đến", "den", "chỉ đường", "chi duong",
         "dẫn đường", "dan duong", "hướng dẫn đường", "lối đi", "loi di", "lối lên", "loi len", "lối xuống", "loi xuong",
         "đường đến", "duong den", "đường đi", "duong di", "đường ra", "duong ra", "vị trí", "vi tri", "chỉ tôi", "chi toi",
         "dẫn tôi", "dan toi", "cách đi", "cach di", "làm sao để đến", "lam sao de den",
         "nhà vệ sinh", "nha ve sinh", "toilet", "wc", "restroom", "washroom",
         "bản đồ", "ban do", "sơ đồ", "so do", "directions", "way to", "show me the way", "take me to",
     ]
-    is_asking_info_fp = any(k in prompt_lower_fp for k in faq_kws_fp)
+    is_asking_info_fp = contains_keyword(prompt_lower_fp, faq_kws_fp)
     stored_room_fp = extracted_room_fp or state.get("room_number") or session_manager.get_authenticated_room(session_id)
 
     # Lệnh mở trực tiếp Menu Dịch vụ phòng (khăn tắm, gối chăn, dọn phòng, spa, giặt ủi)
@@ -504,11 +509,12 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         any(re.search(rf'\b{re.escape(k)}\b', prompt_lower_fp) for k in kws)
         for act, kws in SERVICE_KEYWORDS.items()
         if act not in ["chitchat", "faq"]
-    ) or is_lost_found_text(prompt) or is_fault_report(prompt)
+    ) or PILLOW_REQUEST.search(prompt_lower_fp) or is_lost_found_text(prompt) or is_fault_report(prompt)
     pending_fp = pending_intent_for_turn(session_id, prompt)
 
     is_actionable_call = bool(re.search(
-        r'(cho (tôi|mình|em)|xin|lấy|mang|đem|gửi|thêm|mượn|cần|muốn|đặt|yêu cầu|order|bring|send|give me|need)\b',
+        r'\b(cho (tôi|toi|mình|em|phòng|phong)|xin|lấy|mang|đem|gửi|thêm|mượn|cần|muốn|muon|đặt|yêu cầu|'
+        r'vui lòng|vui long|order|bring|send|give me|need|would like|want)\b',
         prompt_lower_fp,
         re.IGNORECASE
     )) or is_lost_found_text(prompt) or is_fault_report(prompt) or any(k in prompt_lower_fp for k in [
@@ -850,10 +856,13 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
         r"\b(bị ngu|ngu|ngáo|khùng|điên|dốt|ngốc|khỏe|mệt|buồn|vui|chán|rảnh|ngủ|biết hát|biết nhảy|có người yêu|ế)\b"
     )
     has_co_khong = bool(re.search(r"\bcó\b.+\bkhông\b", prompt_lower)) and not _chitchat_co_khong_re.search(prompt_lower)
-    is_asking_info = any(kw in prompt_lower for kw in faq_keywords) or has_co_khong
+    is_asking_info = contains_keyword(prompt_lower, faq_keywords) or has_co_khong
 
+    catalog_match = state.get("catalog_match")
     action = None
-    if is_explicit_taxi_booking_request(clean_prompt):
+    if catalog_match:
+        action = catalog_match["action"]
+    elif is_explicit_taxi_booking_request(clean_prompt):
         action = "taxi"
     elif not is_asking_info:
         SERVICE_INTENT_PRIORITY = [
@@ -870,7 +879,7 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
         ]
         for act in SERVICE_INTENT_PRIORITY:
             kws = SERVICE_KEYWORDS.get(act, [])
-            if contains_keyword(prompt_lower, kws):
+            if contains_keyword(prompt_lower, kws) or (act == "housekeeping" and PILLOW_REQUEST.search(prompt_lower)):
                 action = act
                 break
         # Device + symptom ("tivi không lên hình", "điều hòa chảy nước", "my room has lost the wifi") is a repair
@@ -941,6 +950,7 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
             session_manager.set_pending_intent(session_id, {
                 "action": action,
                 "items": items_text,
+                "catalog_match": catalog_match,
                 "prompt": clean_prompt,
             })
     elif extracted_room and pending:
@@ -955,6 +965,7 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
             "intent_category": category,
             "action": action,
             "items": items_text,
+            "catalog_match": pending.get("catalog_match"),
             "query_type": query_type_val,
             "room_number": current_room,
             "session_id": session_id,
@@ -975,6 +986,7 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
         "intent_category": category,
         "action": action,
         "items": items_text,
+        "catalog_match": catalog_match,
         "room_number": current_room,
         "session_id": session_id,
     }

@@ -40,6 +40,7 @@ class ChatResponse(BaseModel):
     require_room_pin: Optional[bool] = Field(default=False, description="True nếu yêu cầu khách nhập mã PIN phòng trên màn hình cảm ứng để xác thực")
     target_room_number: Optional[str] = Field(default=None, description="Số phòng mục tiêu cần nhập PIN")
     pending_service_action: Optional[str] = Field(default=None, description="Hành động dịch vụ đang chờ xác thực: room_service, housekeeping...")
+    catalog_match: Optional[Dict[str, Any]] = None
     pending_service_items: Optional[str] = Field(default=None, description="Chi tiết các món đồ đang chờ xác thực")
     taxi_destination: Optional[str] = None
     await_taxi_confirmation: bool = False
@@ -108,17 +109,17 @@ class TTSResponse(BaseModel):
 
 class VoiceSettingsRequest(BaseModel):
     speech_rate: float = Field(1.0, ge=0.5, le=2.0, description="Tốc độ nói từ 0.5x đến 2.0x")
-    vi_voice: Optional[str] = Field("vi-VN-HoaiMyNeural", description="Fixed female Vietnamese voice (legacy field)")
+    vi_voice: Optional[str] = Field("Trúc Ly", description="Fixed female Vietnamese voice (VieNeu-TTS)")
     en_voice: Optional[str] = Field("en-US-JennyNeural", description="Giọng đọc tiếng Anh")
     volume: Optional[str] = Field("+0%", description="Fixed neutral volume")
 
 
 class VoiceSettingsResponse(BaseModel):
     speech_rate: float = Field(1.0, description="Tốc độ nói float (0.5 - 2.0)")
-    rate_percentage: str = Field("+0%", description="Tốc độ theo định dạng % của EdgeTTS")
-    vi_voice: str = Field("vi-VN-HoaiMyNeural", description="Giọng tiếng Việt đang dùng")
+    rate_percentage: str = Field("+0%", description="Tốc độ theo định dạng % của TTS")
+    vi_voice: str = Field("Trúc Ly", description="Giọng tiếng Việt đang dùng (VieNeu-TTS)")
     en_voice: str = Field("en-US-JennyNeural", description="Giọng tiếng Anh đang dùng")
-    volume: Optional[str] = Field("+0%", description="Âm lượng EdgeTTS đang dùng")
+    volume: Optional[str] = Field("+0%", description="Âm lượng TTS đang dùng")
 
 
 class PersonaSettingsRequest(BaseModel):

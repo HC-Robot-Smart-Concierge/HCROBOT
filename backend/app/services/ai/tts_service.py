@@ -18,6 +18,11 @@ from .tts_providers import (
     synthesize_azure_speech_detailed,
     synthesize_edge_tts_detailed,
 )
+from .vieneu_tts_provider import (
+    VIENEU_DEFAULT_VOICE,
+    preload_vieneu_engine,
+    synthesize_vieneu_tts_detailed,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,12 +30,12 @@ logger = logging.getLogger(__name__)
 class TTSService:
     """
     AI Voice Concierge Speech Synthesis Service.
-    Uses only the two fixed female Edge voices; never falls back to another speaker
-    with multi-tier Audio Caching (Memory + Disk) and structured error codes.
+    Vietnamese uses fixed local VieNeu-TTS female voice (Truc Ly);
+    English uses fixed EdgeTTS female voice (en-US-JennyNeural) with multi-tier Audio Caching.
     """
 
     def __init__(self, load_persisted: bool = True):
-        self.default_vi_voice = "vi-VN-HoaiMyNeural"
+        self.default_vi_voice = VIENEU_DEFAULT_VOICE
         self.default_en_voice = "en-US-JennyNeural"
         self.current_rate: float = 1.0
         self.current_rate_str: str = "+0%"
@@ -148,6 +153,10 @@ class TTSService:
             return self.default_en_voice, "en"
         return self.default_vi_voice, "vi"
 
+    @staticmethod
+    def _provider_for_lang(lang_short: str) -> str:
+        return "vieneu" if lang_short == "vi" else "edge"
+
     def _get_cache_key(self, text: str, provider: str, voice: str, rate: str = "+0%", volume: str = "+0%") -> str:
         clean = text.strip()
         raw = f"fixed-female-v1:{provider}:{voice}:{rate}:{volume}:{clean}"
@@ -202,10 +211,11 @@ class TTSService:
                 "voice": "",
             }
 
-        target_voice, _ = self._resolve_voice_and_lang(clean_text, language, voice)
+        target_voice, lang_short = self._resolve_voice_and_lang(clean_text, language, voice)
+        selected_provider = self._provider_for_lang(lang_short)
         target_rate = rate or getattr(self, "current_rate_str", "+0%") or "+0%"
         target_volume = getattr(self, "default_volume", "+0%") or "+0%"
-        cache_key = self._get_cache_key(clean_text, "edge", target_voice, target_rate, target_volume)
+        cache_key = self._get_cache_key(clean_text, selected_provider, target_voice, target_rate, target_volume)
         disk_path = os.path.join(self._cache_dir, f"{cache_key}.mp3")
 
         exists = os.path.isfile(disk_path) and os.path.getsize(disk_path) > 100
@@ -239,8 +249,14 @@ class TTSService:
         if not clean_text:
             return info
 
-        target_voice, _ = self._resolve_voice_and_lang(clean_text, language, voice)
-        await self.synthesize(text, provider="edge", language=language, voice=target_voice, rate=rate)
+        target_voice, lang_short = self._resolve_voice_and_lang(clean_text, language, voice)
+        await self.synthesize(
+            text,
+            provider=self._provider_for_lang(lang_short),
+            language=language,
+            voice=target_voice,
+            rate=rate,
+        )
         return self.get_audio_cache_info(text, language=language, voice=voice, rate=rate)
 
     @staticmethod
@@ -278,11 +294,11 @@ class TTSService:
                 "error_detail": "Input text is empty after cleaning",
             }
 
-        selected_provider = "edge"  # No paid providers or automatic voice substitution.
         target_rate = rate or self.current_rate_str
         match = re.fullmatch(r"([+-]\d+)%", str(target_rate))
         target_rate = self.rate_float_to_percentage(1 + int(match.group(1)) / 100) if match else self.current_rate_str
         target_voice, lang_short = self._resolve_voice_and_lang(clean_text, language, voice)
+        selected_provider = self._provider_for_lang(lang_short)
         target_volume = "+0%"
 
         cache_key = self._get_cache_key(clean_text, selected_provider, target_voice, target_rate, target_volume)
@@ -296,8 +312,8 @@ class TTSService:
         cached_audio = self._get_from_cache(cache_key)
         audio_static_url = f"/static/audio_cache/{cache_key}.mp3"
         if cached_audio:
-            logger.info(f"[TTSService Cache Hit] len={len(clean_text)} voice={target_voice}")
-            return {**self._ok_result(cached_audio, "edge_cached", audio_url=audio_static_url), **metadata}
+            logger.info(f"[TTSService Cache Hit] provider={selected_provider} len={len(clean_text)} voice={target_voice}")
+            return {**self._ok_result(cached_audio, f"{selected_provider}_cached", audio_url=audio_static_url), **metadata}
         if cache_only:
             return {**metadata, "audio_base64": None, "mime_type": "audio/mp3"}
 
@@ -313,9 +329,7 @@ class TTSService:
             attempt_timeout = float(timeout)
         else:
             clean_len = len(clean_text)
-            # Tính timeout linh hoạt theo độ dài văn bản (lên tới 35s) để các câu trả lời dài (150-400 ký tự)
-            # luôn có đủ thời gian stream qua mạng quốc tế tới server Bing mà không bị hủy ngang.
-            effective_timeout = max(float(timeout), min(35.0, clean_len * 0.12 + 10.0))
+            effective_timeout = max(float(timeout), min(35.0, clean_len * 0.12 + 12.0))
             attempt_timeout = max(8.0, effective_timeout - 2.0)
 
         inflight = None
@@ -323,31 +337,38 @@ class TTSService:
         try:
             inflight = self._inflight_tasks.get(cache_key)
             if inflight is None or inflight.done():
-                inflight = asyncio.create_task(
-                    self._synthesize_and_cache_edge_tts_detailed(
-                        clean_text, target_voice, target_rate, cache_key, attempt_timeout=attempt_timeout
+                if selected_provider == "vieneu":
+                    inflight = asyncio.create_task(
+                        self._synthesize_and_cache_vieneu_tts_detailed(
+                            clean_text, target_voice, target_rate, cache_key, attempt_timeout=attempt_timeout
+                        )
                     )
-                )
+                else:
+                    inflight = asyncio.create_task(
+                        self._synthesize_and_cache_edge_tts_detailed(
+                            clean_text, target_voice, target_rate, cache_key, attempt_timeout=attempt_timeout
+                        )
+                    )
                 self._inflight_tasks[cache_key] = inflight
 
             waiters[cache_key] = waiters.get(cache_key, 0) + 1
             counted = True
             synth_res = await asyncio.wait_for(asyncio.shield(inflight), timeout=effective_timeout)
-            edge_b64 = synth_res[0] if synth_res else None
-            edge_err_code = synth_res[1] if synth_res and len(synth_res) > 1 else None
-            edge_err_detail = synth_res[2] if synth_res and len(synth_res) > 2 else None
-            provider_used = synth_res[3] if synth_res and len(synth_res) > 3 and synth_res[3] else "edge"
-            if edge_b64:
-                return {**self._ok_result(edge_b64, provider_used, audio_url=audio_static_url), **metadata}
-            last_error_code = edge_err_code or "TTS_AUDIO_EMPTY"
-            last_error_detail = edge_err_detail or f"EdgeTTS returned no audio for voice={target_voice}"
+            audio_b64 = synth_res[0] if synth_res else None
+            err_code = synth_res[1] if synth_res and len(synth_res) > 1 else None
+            err_detail = synth_res[2] if synth_res and len(synth_res) > 2 else None
+            provider_used = synth_res[3] if synth_res and len(synth_res) > 3 and synth_res[3] else selected_provider
+            if audio_b64:
+                return {**self._ok_result(audio_b64, provider_used, audio_url=audio_static_url), **metadata}
+            last_error_code = err_code or "TTS_AUDIO_EMPTY"
+            last_error_detail = err_detail or f"{selected_provider} returned no audio for voice={target_voice}"
         except asyncio.TimeoutError:
             last_error_code = "TTS_TIMEOUT"
-            last_error_detail = f"EdgeTTS timed out after {timeout:.2f}s (voice={target_voice})"
+            last_error_detail = f"{selected_provider} timed out after {timeout:.2f}s (voice={target_voice})"
             logger.warning(f"[TTSService] {last_error_code}: {last_error_detail} len={len(clean_text)}")
         except Exception as e:
             last_error_code = "TTS_PROVIDER_ERROR"
-            last_error_detail = f"EdgeTTS exception: {type(e).__name__}: {e}"
+            last_error_detail = f"{selected_provider} exception: {type(e).__name__}: {e}"
             logger.warning(f"[TTSService] {last_error_code}: {last_error_detail}")
         finally:
             if counted:
@@ -367,7 +388,7 @@ class TTSService:
         return {
             "audio_base64": "",
             "mime_type": "audio/mp3",
-            "provider_used": "edge",
+            "provider_used": selected_provider,
             "audio_url": "",
             "error_code": final_error_code,
             "error_detail": final_error_detail,
@@ -509,6 +530,45 @@ class TTSService:
         res = await self._synthesize_and_cache_edge_tts_detailed(clean_text, voice, rate, cache_key)
         return res[0] if res else None
 
+    async def _synthesize_and_cache_vieneu_tts_detailed(
+        self,
+        clean_text: str,
+        voice: str,
+        rate: str,
+        cache_key: str,
+        attempt_timeout: Optional[float] = None,
+    ) -> Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]:
+        try:
+            audio_b64, err_code, err_detail = await self._synthesize_vieneu_tts_detailed(
+                clean_text,
+                voice,
+                rate=rate,
+                timeout=attempt_timeout if attempt_timeout is not None else 20.0,
+            )
+            if audio_b64:
+                self._save_to_cache(cache_key, audio_b64)
+                return audio_b64, None, None, "vieneu"
+            return None, err_code, err_detail, "vieneu"
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.debug(f"[TTSService] VieNeuTTS single-flight task exception: {e}")
+            return None, "TTS_PROVIDER_ERROR", f"{type(e).__name__}: {e}", "vieneu"
+        finally:
+            if self._inflight_tasks.get(cache_key) is asyncio.current_task():
+                self._inflight_tasks.pop(cache_key, None)
+
+    async def _synthesize_vieneu_tts_detailed(
+        self, text: str, voice: str, rate: Optional[str] = None, timeout: float = 20.0
+    ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+        return await synthesize_vieneu_tts_detailed(
+            text, voice, rate=rate, timeout=timeout
+        )
+
+    async def preload_vieneu(self) -> bool:
+        """Warm up local VieNeu-TTS engine in background."""
+        return await preload_vieneu_engine()
+
     async def _synthesize_azure_speech_detailed(
         self, text: str, voice: str, rate: Optional[str] = None, timeout: float = 6.0
     ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
@@ -537,15 +597,18 @@ class TTSService:
         target_en = self.default_en_voice
         rate_str = getattr(self, "current_rate_str", "+0%") or "+0%"
         volume_str = "+0%"
+        await self.preload_vieneu()
         for phrase, lang, voice in common_warmup_phrases(target_vi, target_en):
             try:
-                cache_key = self._get_cache_key(phrase, "edge", voice, rate_str, volume_str)
+                lang_short = "en" if str(lang).lower().startswith("en") else "vi"
+                provider = self._provider_for_lang(lang_short)
+                cache_key = self._get_cache_key(phrase, provider, voice, rate_str, volume_str)
                 if not self._get_from_cache(cache_key):
                     res = await self.synthesize_with_details(
-                        phrase, provider="edge", language=lang, voice=voice, timeout=8.0, allow_fallback=False
+                        phrase, provider=provider, language=lang, voice=voice, timeout=15.0, allow_fallback=False
                     )
                     if res.get("audio_base64"):
-                        logger.info(f"[TTSService] Pre-cached phrase: '{phrase}' ({voice})")
+                        logger.info(f"[TTSService] Pre-cached phrase: '{phrase}' ({provider}/{voice})")
             except Exception as e:
                 logger.debug(f"[TTSService] Warmup skip for '{phrase}': {e}")
 

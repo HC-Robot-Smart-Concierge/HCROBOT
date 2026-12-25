@@ -3,6 +3,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import threading
 import time
 import uuid
 
@@ -47,20 +48,23 @@ def publish_json(client, topic, data, qos=0):
 
 
 class MotionPublisher:
-    def publish_motion(self, command, speed=None):
-        body = {"command": command, "ts": time.time(), "cmd_id": uuid.uuid4().hex[:12]}
+    def publish_motion(self, command, speed=None, *, source="pi_manual", cmd_id=None):
+        body = {"command": command, "source": source, "ts": time.time(), "cmd_id": cmd_id or uuid.uuid4().hex[:12]}
         if speed is not None:
             body["speed"] = speed
-        return publish_json(self._client, self.topic("cmd/motion"), body, qos=int(command == "stop"))
+        return publish_json(self._client, self.topic("cmd/motion"), body, qos=int(command in ("stop", "emergency_stop")))
 
 
 class PiServiceClient(MotionPublisher):
     """Standalone Pi process. Does not subscribe to commands or own the robot LWT."""
     def __init__(self, role, settings=None):
         self.role = role
+        self._waiting = {}
+        self._waiting_lock = threading.Lock()
         self.cfg = settings or broker_settings()
         self._client = None
         self.vision_until = 0.0
+        self._video_link = None
 
     def topic(self, suffix):
         return f"{self.cfg['topic_prefix']}/{self.cfg['robot_id']}/{suffix}"
@@ -71,7 +75,7 @@ class PiServiceClient(MotionPublisher):
         client = create_client(f"hcrobot-{self.role}-{self.cfg['robot_id']}-{os.getpid()}")
         if self.cfg["username"]:
             client.username_pw_set(self.cfg["username"], self.cfg["password"])
-        if self.role == "vision":
+        if self.role in ("vision", "lidar", "camera"):
             client.on_connect = self._on_connect
             client.on_message = self._on_message
         self._client = client
@@ -81,9 +85,64 @@ class PiServiceClient(MotionPublisher):
     def _on_connect(self, client, userdata, flags, reason, *args):
         self.vision_until = 0.0
         if getattr(reason, "value", reason) == 0:
-            client.subscribe(self.topic("vision/request"), qos=0)
+            if self.role == "lidar":
+                client.subscribe(self.topic("ack"), qos=1)
+            elif self.role == "camera":
+                client.subscribe(self.topic("telemetry/sensors"), qos=0)
+            else:
+                client.subscribe(self.topic("vision/request"), qos=0)
+
+    def publish_motion(self, command, speed=None, *, source="pi_manual", cmd_id=None):
+        if self.role != "lidar":
+            return super().publish_motion(command, speed, source=source, cmd_id=cmd_id)
+        cmd_id = uuid.uuid4().hex
+        done = threading.Event()
+        ack = {}
+        with self._waiting_lock:
+            self._waiting[cmd_id] = (done, ack)
+        try:
+            if not super().publish_motion(command, speed, source=source, cmd_id=cmd_id):
+                return False
+            return (done.wait(0.5) and ack.get("ok") is True
+                    and (command != "emergency_stop" or ack.get("emergency_stopped") is True))
+        finally:
+            with self._waiting_lock:
+                self._waiting.pop(cmd_id, None)
+
+    @property
+    def video_limited(self):
+        # A standalone camera can run without the motion service. Once connected,
+        # keep the stream small if the local broker or motion service disappears.
+        sample = self._video_link
+        return sample is not None and (sample[0] or time.monotonic() - sample[1] > 4)
 
     def _on_message(self, client, userdata, msg):
+        if self.role == "camera":
+            if msg.retain or msg.topic != self.topic("telemetry/sensors"):
+                return
+            try:
+                payload = json.loads(msg.payload)
+                weak = payload["link"]["weak"]
+                ts = float(payload["ts"])
+                if (isinstance(weak, bool) and abs(time.time() - ts) <= 3
+                        and (self._video_link is None or ts >= self._video_link[2]
+                             or time.monotonic() - self._video_link[1] > 4)):
+                    self._video_link = (weak, time.monotonic(), ts)
+            except (ValueError, KeyError, TypeError, OverflowError):
+                pass
+            return
+        if not msg.retain and msg.topic == self.topic("ack") and self.role == "lidar":
+            try:
+                payload = json.loads(msg.payload)
+                with self._waiting_lock:
+                    waiter = self._waiting.get(payload["cmd_id"])
+                    if waiter:
+                        done, ack = waiter
+                        ack.update(payload)
+                        done.set()
+            except (TypeError, ValueError, KeyError):
+                pass
+            return
         if msg.retain or msg.topic != self.topic("vision/request"):
             return
         try:

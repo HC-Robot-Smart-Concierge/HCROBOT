@@ -1,3 +1,4 @@
+import { describeMotionLink, fetchMotionLink, requestMotion, requestPiMotion, latchEmergencyStop, cancelRosMotion } from '../../services/robotMotion';
 import { RobotManualControls } from '../../components/admin/RobotManualControls';
 import { DEFAULT_SLAM_SPEED, clampTeleopSpeed, getSlamTeleopMotion } from '../../utils/slamTeleop';
 import { useRobotControlText } from '../../context/RobotControlLanguage';
@@ -101,6 +102,51 @@ const formatDuration = (minutes, rc) => {
   return hours > 0 ? `${hours}h${String(mins).padStart(2, '0')}` : `${mins} ${rc('min')}`;
 };
 
+function MotionLinkStatus({ robotId }) {
+  const rc = useRobotControlText();
+  const [status, setStatus] = useState(null);
+
+  useEffect(() => {
+    if (!robotId) return;
+    let active = true;
+    let pending;
+    const poll = async () => {
+      if (document.hidden || pending) return;
+      pending = new AbortController();
+      const timeout = setTimeout(() => pending.abort(), 2500);
+      try {
+        const data = await fetchMotionLink(robotId, pending.signal);
+        if (active) setStatus(data);
+      } catch {
+        if (active) setStatus(null);
+      } finally {
+        clearTimeout(timeout);
+        pending = null;
+      }
+    };
+    const visibilityChanged = () => {
+      if (document.hidden) {
+        pending?.abort();
+        setStatus(null);
+      } else {
+        poll();
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 3000);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => {
+      active = false;
+      pending?.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
+  }, [robotId]);
+
+  const { label, title, style } = describeMotionLink(status, rc);
+  return <span className={'robot-health-chip ' + style} title={title}>MQTT · {label}</span>;
+}
+
 export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) => {
   const askDialog = useAppDialog();
   const rc = useRobotControlText();
@@ -118,6 +164,37 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       : `http://${activePiIp}:8000/api/v1`;
   const [activeView, setActiveView] = useState(initialView);
   const [emergencyStopVersion, setEmergencyStopVersion] = useState(0);
+  const [lockPhase, setLockPhase] = useState('open');
+  const motionLocked = lockPhase !== 'open';
+  const stopRequest = useRef(0);
+  const lockRef = useRef(false);
+  const updateLock = useCallback((phase) => {
+    lockRef.current = phase !== 'open';
+    setLockPhase(phase);
+  }, []);
+
+  useEffect(() => {
+    ++stopRequest.current;
+    updateLock('open');
+    let active = true;
+    const check = async () => {
+      if (!active || lockRef.current) return;
+      const current = stopRequest.current;
+      try {
+        const ack = await requestMotion(selectedRobotId, 'emergency_status');
+        if (current === stopRequest.current && ack.emergency_stopped) updateLock('locked');
+      } catch {
+        // An unavailable broker cannot clear a lock. Direct Pi braking remains available.
+      }
+    };
+    check();
+    const timer = setInterval(check, 10000);
+    return () => {
+      active = false;
+      ++stopRequest.current;
+      clearInterval(timer);
+    };
+  }, [selectedRobotId, updateLock]);
   const [hardwareInfo, setHardwareInfo] = useState(null);
   const [isWsConnected, setIsWsConnected] = useState(false);
   const [rosbridgeUrl, setRosbridgeUrl] = useState(ROSBRIDGE_DEFAULT_URL);
@@ -1028,23 +1105,30 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   const activeTeleopCmdRef = useRef(null);
 
   const sendMotion = (command) => {
+    if (lockRef.current && command !== 'stop') return;
     const motion = getSlamTeleopMotion(command, slamSpeedRef.current);
-
     if (rosClientRef.current?.isConnected) {
-      rosClientRef.current.publishCmdVel(motion.linear, motion.angular);
-    } else {
-      fetch(`${PI5_API}/map/teleop`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          command,
-          speed: motion.speed,
-        }),
-      }).catch(() => {});
+      rosClientRef.current.publishManualCmdVel(motion.linear, motion.angular);
+      return;
     }
+    const post = (cmd) => requestPiMotion(activePiApi, activePiIp, 'teleop', {
+      command: cmd, speed: motion.speed,
+    });
+    post(command).then(() => {
+      if (command !== 'stop' && !activeTeleopCmdRef.current) return post('stop');
+    }).catch((err) => {
+      if (command !== 'stop' && activeTeleopCmdRef.current === command) {
+        clearInterval(teleopIntervalRef.current);
+        activeTeleopCmdRef.current = null;
+        setSlamActiveMotion('stop');
+        post('stop').catch(() => setNavNotification('Pi chưa xác nhận lệnh dừng.'));
+      }
+      setNavNotification(err.message);
+    });
   };
 
   const startTeleop = (command) => {
+    if (lockRef.current) return;
     if (activeTeleopCmdRef.current === command && teleopIntervalRef.current) {
       return;
     }
@@ -1098,7 +1182,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
         return;
       }
 
-      if (targetCmd && activeTeleopCmdRef.current !== targetCmd) {
+      if (targetCmd && !e.repeat && activeTeleopCmdRef.current !== targetCmd) {
         startTeleop(targetCmd);
       }
     };
@@ -1131,25 +1215,28 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       document.removeEventListener('visibilitychange', handleVisibility);
       if (teleopIntervalRef.current) clearInterval(teleopIntervalRef.current);
       if (activeTeleopCmdRef.current) sendMotion('stop');
+      activeTeleopCmdRef.current = null;
+      teleopIntervalRef.current = null;
+      setSlamActiveMotion('stop');
     };
-  }, [activeView]);
+  }, [activeView, selectedRobotId, activePiApi, motionLocked]);
 
   const handleSetGoal = async (targetX, targetY) => {
+    if (lockRef.current) return;
     setActiveNavGoal({ x: targetX, y: targetY });
 
     if (rosClientRef.current?.isConnected) {
       rosClientRef.current.publishGoal(targetX, targetY, 0);
       setNavNotification(rc("[NAV2] Published /goal_pose -> X: {0}m, Y: {1}m -> Navigating to destination!", [targetX.toFixed(2), targetY.toFixed(2)]));
     } else {
-      setNavNotification(`[NAV GOAL SET] X: ${targetX.toFixed(2)}m, Y: ${targetY.toFixed(2)}m`);
       try {
-        await fetch(`${PI5_API}/map/navigate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json'},
-          body: JSON.stringify({ target_x: targetX, target_y: targetY }),
+        const data = await requestPiMotion(activePiApi, activePiIp, 'navigate', {
+          target_x: targetX, target_y: targetY,
         });
+        setNavNotification(data.message);
       } catch (err) {
-        console.error('Navigate command failed:', err);
+        setActiveNavGoal(null);
+        setNavNotification(err.message);
       }
     }
 
@@ -1157,68 +1244,55 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   };
 
   const handleEmergencyStop = async () => {
-    // 0. Tắt ngay bộ tự quét ROS 2 (explorer + Nav2) để ngừng phát /cmd_vel; backend còn
-    //    gửi MQTT "stop" thẳng tới Pi. Không await để các bước dừng bên dưới chạy ngay.
+    const current = ++stopRequest.current;
+    updateLock('stopping');
     exploreStartedAtRef.current = 0;
-    stopRos2Explore().catch((err) => console.warn('Lỗi dừng tự quét ROS 2:', err));
-
-    // Dừng vòng lặp lái tay đang giữ phím và báo tab Camera (dùng chung nút lái) dừng theo.
-    if (teleopIntervalRef.current) clearInterval(teleopIntervalRef.current);
+    clearInterval(teleopIntervalRef.current);
     teleopIntervalRef.current = null;
     activeTeleopCmdRef.current = null;
     setSlamActiveMotion('stop');
     setEmergencyStopVersion((version) => version + 1);
-
-    // 1. Cập nhật state UI ngay lập tức
-    setIsExploring(false);
     setActiveNavGoal(null);
-    setTelemetry((prev) => ({
-      ...prev,
-      status: 'EMERGENCY_STOPPED',
-      linearVelocity: 0,
-      angularVelocity: 0,
-    }));
-    setNavNotification(rc("[EMERGENCY STOP] ALL MOTION AND MAPPING STOPPED. THE ROBOT IS STATIONARY."));
-
-    // 2. Ngắt vận tốc ROS 2 (/cmd_vel = 0)
-    if (rosClientRef.current?.isConnected) {
-      rosClientRef.current.publishCmdVel(0, 0);
+    cancelRosMotion(rosClientRef.current);
+    const navStopped = stopRos2Explore(selectedRobotId).then(() => true, () => false);
+    const locked = await latchEmergencyStop(selectedRobotId, activePiApi, activePiIp);
+    if (current !== stopRequest.current) return;
+    updateLock(locked ? 'locked' : 'unconfirmed');
+    if (locked) setIsWorkflowRunning(false);
+    if (await navStopped) {
+      if (current === stopRequest.current) setIsExploring(false);
+    } else if (current === stopRequest.current) {
+      setNavNotification('Chưa xác nhận Nav2 đã dừng. Kiểm tra ROS 2 trước khi mở khóa.');
     }
+  };
 
-    // 3. Dừng quét tự hành Frontier Exploration trên Pi 5
+  const handleReleaseStop = async () => {
+    const current = ++stopRequest.current;
     try {
-      await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST'});
+      const state = await requestMotion(selectedRobotId, 'emergency_status');
+      if (current !== stopRequest.current) return;
+      if (!state.emergency_stopped || !state.estop_id) {
+        setNavNotification('Pi không xác nhận khóa E-STOP. Kiểm tra robot và bấm lại E-STOP.');
+        updateLock('unconfirmed');
+        return;
+      }
+      const approved = await askDialog(
+        'Đã kiểm tra robot, dừng tự hành và nhả các phím điều khiển ít nhất một giây. Mở khóa E-STOP cho ' + selectedRobotId + '?',
+        { tone: 'warning' });
+      if (!approved || current !== stopRequest.current) return;
+      updateLock('releasing');
+      const ack = await requestMotion(selectedRobotId, 'reset_emergency_stop', { estop_id: state.estop_id });
+      if (current !== stopRequest.current) return;
+      if (ack.emergency_stopped !== false) throw new Error('Pi chưa xác nhận mở khóa.');
+      updateLock('open');
+      setNavNotification('Pi đã mở khóa E-STOP. Cần lệnh mới để di chuyển.');
     } catch (err) {
-      console.warn('Lỗi dừng explore:', err);
+      if (current !== stopRequest.current) return;
+      updateLock('unconfirmed');
+      setNavNotification(err.message === 'release_controls_first'
+        ? 'Dừng tự hành và nhả các phím điều khiển ít nhất một giây trước khi mở khóa.'
+        : 'Chưa xác nhận mở khóa. Kiểm tra lại trạng thái trên Pi.');
     }
-
-    // 4. Gửi tín hiệu dừng khẩn cấp / teleop stop tới Pi 5
-    try {
-      await fetch(`${PI5_API}/map/emergency_stop`, { method: 'POST'});
-    } catch {
-      fetch(`${PI5_API}/map/teleop`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json'},
-        body: JSON.stringify({ command: 'stop'}),
-      }).catch(() => null);
-    }
-
-    // 5. Gửi stop qua MQTT từ Backend
-    try {
-      await fetch('/api/v1/operations/robot/control', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          command: 'stop',
-          target_ip: activePiIp,
-          robot_id: selectedRobotId,
-        }),
-      });
-    } catch (err) {
-      console.warn('Lỗi gửi lệnh dừng khẩn cấp tới động cơ:', err);
-    }
-
-    setTimeout(() => setNavNotification(''), 6000);
   };
 
   // ─── Frontier Exploration (SLAM Tu Hanh Quet Full Phong) ────────────────
@@ -1226,21 +1300,21 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   // start_wsl_slam.sh EXPLORE=1). KHONG dung bo tu quet cu tren Pi (/map/explore/start):
   // hai bo cung lai xe se tranh lenh motor.
   const handleStartExplore = async () => {
-    if (isRos2RuntimeBusy) return;
+    if (isRos2RuntimeBusy || lockRef.current) return;
+    const current = stopRequest.current;
     setIsRos2RuntimeBusy(true);
     setIsExploreModalOpen(false);
     setExploreError('');
     setNavNotification('Đang kiểm tra Pi rồi bật SLAM + Nav2 để robot tự quét map...');
     let failed = false;
     try {
-      // Tat bo tu quet cu tren Pi neu dang chay (bo qua loi neu Pi khong co).
-      await fetch(`${activePiApi}/map/explore/stop`, { method: 'POST', signal: AbortSignal.timeout(4000) })
-        .catch(() => null);
+      await requestPiMotion(activePiApi, activePiIp, 'explore/stop');
       await ensurePiLidarReady({
         piApiBase: activePiApi,
         piIp: activePiIp,
         fallbackMessage: 'Pi đã mở cổng nhưng RPLiDAR không phát dữ liệu scan.',
       });
+      if (current !== stopRequest.current || lockRef.current) return;
       setGrid(null);
       setScanPoints([]);
       // The Web offers to save after it receives a verified result.
@@ -1252,6 +1326,10 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
         }
         throw err;
       });
+      if (current !== stopRequest.current || lockRef.current) {
+        await stopRos2Explore(selectedRobotId);
+        return;
+      }
       exploreResultRef.current = null;
       setExploreResult(null);
       setShowManualMappingNotice(false);
@@ -1288,11 +1366,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   const handleStopExplore = async () => {
     if (stoppingExploreRef.current) return;
     stoppingExploreRef.current = true;
+    if (!lockRef.current) ++stopRequest.current;
     try {
-      publishCmdVel(0, 0);
-      await stopRos2Explore();
-      await fetch(`${PI5_API}/map/explore/stop`, { method: 'POST', signal: AbortSignal.timeout(4000) })
-        .catch(() => null);
+      cancelRosMotion(rosClientRef.current);
+      await Promise.all([
+        stopRos2Explore(selectedRobotId),
+        requestPiMotion(activePiApi, activePiIp, 'explore/stop'),
+      ]);
       exploreStartedAtRef.current = 0;
       exploreSeenRef.current = false;
       const previous = exploreResultRef.current;
@@ -1351,9 +1431,13 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   };
 
   const handleExecuteWorkflow = async (wid) => {
+    if (lockRef.current) return;
+    const current = stopRequest.current;
     try {
       const res = await fetch(`http://${activePiIp}:8000/api/v1/workflow/execute/${wid}`, { method: 'POST'});
       const data = await res.json();
+      if (!res.ok || data.status !== 'SUCCESS') throw new Error(data.detail || data.message);
+      if (current !== stopRequest.current || lockRef.current) return;
       setIsWorkflowRunning(true);
       setNavNotification(data.message);
       setIsWorkflowModalOpen(false);
@@ -1365,7 +1449,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
 
   const handleStopWorkflow = async () => {
     try {
-      await fetch(`http://${activePiIp}:8000/api/v1/workflow/stop`, { method: 'POST'});
+      const res = await fetch(`http://${activePiIp}:8000/api/v1/workflow/stop`, { method: 'POST'});
+      const data = await res.json();
+      if (!res.ok || data.status !== 'SUCCESS') throw new Error(data.detail || data.message);
       setIsWorkflowRunning(false);
       setNavNotification(rc("Workflow stopped."));
     } catch (err) {
@@ -1461,6 +1547,20 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
             )}
           </select>
         </div>
+        {motionLocked && (
+          <div className="flex items-center gap-2 text-xs font-bold text-red-800" role="alert">
+            {lockPhase === 'stopping' ? 'Đang gửi E-STOP…' :
+              lockPhase === 'locked' ? 'Pi đã khóa E-STOP' :
+              lockPhase === 'releasing' ? 'Đang mở khóa…' :
+              'Chưa xác nhận E-STOP. Kiểm tra robot ngay.'}
+            {(lockPhase === 'locked' || lockPhase === 'unconfirmed') && (
+              <button type="button" className="rounded-lg border border-current px-2 py-1"
+                onClick={handleReleaseStop}>
+                {lockPhase === 'locked' ? 'Mở khóa E-STOP' : 'Kiểm tra khóa'}
+              </button>
+            )}
+          </div>
+        )}
         <button
           type="button"
           onClick={handleEmergencyStop}
@@ -1480,6 +1580,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
           <span className={`robot-health-chip${isWsConnected ? ' is-live' : ''}`} title={rosbridgeUrl}>
             Rosbridge · {rc(isWsConnected ? 'Connected' : 'Disconnected')}
           </span>
+          <MotionLinkStatus key={selectedRobotId} robotId={selectedRobotId} />
           <span className={`robot-health-chip${lidarLive ? ' is-live' : ''}`}>
             LiDAR · {rc(lidarLive ? 'Receiving scans' : 'No scans')}
           </span>
@@ -1778,6 +1879,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
         piPowerBadge={piPowerBadge}
         piBattery={piBattery}
         emergencyStopVersion={emergencyStopVersion}
+        motionLocked={motionLocked}
         renderWorkspace={({ cameraView, cameraExtras }) => {
           const hideSidebar = activeView === 'camera';
           return (

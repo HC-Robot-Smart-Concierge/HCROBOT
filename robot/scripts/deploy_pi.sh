@@ -28,6 +28,9 @@ if [ -x "$VISION_PY" ]; then
   "$VISION_PY" -c "import paho.mqtt.client" || { echo "Vision: install paho-mqtt in $VISION_PY" >&2; exit 1; }
 fi
 python3 -c "import paho.mqtt.client" || { echo "Pi: missing python3-paho-mqtt" >&2; exit 1; }
+if [ -x .venv/bin/python ]; then
+  .venv/bin/python -c "import paho.mqtt.client, yaml" || echo "Camera: install paho-mqtt and PyYAML in $PWD/.venv to enable adaptive video" >&2
+fi
 shift
 for f in "$@"; do
   if [ -f "$f" ]; then

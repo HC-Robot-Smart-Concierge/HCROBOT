@@ -3,6 +3,13 @@ import { useLanguage } from './LanguageContext';
 
 // English is the source language. Vietnamese is selected only via admin Settings.
 const vietnamese = {
+  "Weak signal": "Mạng yếu",
+  "No recent telemetry": "Thiếu dữ liệu mới",
+  "No recent ACK": "Chưa có ACK mới",
+  "Command delay {0} ms": "Độ trễ lệnh {0} ms",
+  "Late commands {0} · Watchdog stops {1} · Disconnects {2}": "Lệnh trễ {0} · Tự phanh {1} · Mất kết nối {2}",
+  "ACK timeout": "Quá hạn ACK",
+  "ACK timeouts {0}": "Quá hạn ACK {0}",
   "Map layers": "Lớp bản đồ",
   "Show zones": "Hiện vùng",
   "Keep-out zone": "Vùng cấm vào",

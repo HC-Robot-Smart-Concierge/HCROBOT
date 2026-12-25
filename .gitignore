@@ -55,6 +55,7 @@ backend/tests/
 **/tests/
 test_*.py
 *_test.py
+robot/.motion_estop
 !robot/mqtt_motion_test.py
 !robot/tests/
 robot/tests/*
@@ -143,6 +144,7 @@ pnpm-debug.log*
 **/*.spec.jsx
 **/*.spec.ts
 **/*.spec.tsx
+!frontend/src/services/robotMotion.test.js
 
 # ==============================================================================
 # 5. Robot / ROS 2 / Hardware / RPLiDAR SDK / AI Models

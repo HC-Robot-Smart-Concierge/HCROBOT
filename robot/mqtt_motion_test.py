@@ -10,7 +10,7 @@ from ros2_configs.ros2_mqtt_cmd import Ros2MqttMotionClient, build_motion_payloa
 
 
 def test_replay_retained_and_stale():
-    pi = PiMQTTBridge(safety=Mock())
+    pi = PiMQTTBridge(safety=Mock(motion="stop", speed=30))
     cmd = build_motion_payload("forward")
     assert not pi._receive_motion(cmd, True)[0]
     assert not pi._receive_motion(dict(cmd, ts=time.time()-20), False)[0]
@@ -56,7 +56,8 @@ def test_bridge_status_and_motion():
     ros._client.publish.return_value.rc = 0
     ros._on_connect(ros._client, None, {}, 0)
     pi = PiMQTTBridge(safety=Mock())
-    ros._client.subscribe.assert_called_once_with(pi.topic("telemetry/sensors"), qos=0)
+    ros._client.subscribe.assert_any_call(pi.topic("telemetry/sensors"), qos=0)
+    ros._client.subscribe.assert_any_call(pi.topic("ack"), qos=1)
     assert ros.publish_command("forward")
     topic, raw = ros._client.publish.call_args.args
     pi._publish_ack = Mock()
@@ -103,7 +104,7 @@ def test_vision_lease_and_motion_topics():
 
 def test_lidar_uses_mqtt_only_for_motion_and_brakes_locally():
     from scripts.lidar_service import RPLidarSLAMCore
-    core = RPLidarSLAMCore.__new__(RPLidarSLAMCore)
+    core = RPLidarSLAMCore(port="mock")
     core.pi_motor, core.safety, core.mqtt_bridge = Mock(), Mock(), Mock()
     core.front_safety_distance = 0.3
     core.get_front_distance = lambda: 2
@@ -150,7 +151,9 @@ def test_mqtt_tcp_round_trip():
         cfg = dict(broker_host="127.0.0.1", broker_port=port, robot_id="sim", topic_prefix="test")
         backend = BackendMQTTBridge(**cfg)
         ros = Ros2MqttMotionClient(**cfg)
-        vision = PiServiceClient("vision", dict(cfg, enabled=True, keepalive=10, username=None))
+        service_cfg = dict(cfg, enabled=True, keepalive=10, username=None)
+        vision = PiServiceClient("vision", service_cfg)
+        camera = PiServiceClient("camera", service_cfg)
         safety = Mock(motion="stop")
         safety.status.return_value = {"motion": "stop"}
         safety.command.side_effect = lambda cmd: setattr(safety, "motion", cmd)
@@ -161,11 +164,22 @@ def test_mqtt_tcp_round_trip():
         ros.on_motion, ros.on_status = motions.append, sensors.append
         ros.on_persons = lambda data: persons.append(json.loads(vision_message(data)))
         try:
-            assert backend.start() and ros.start() and pi.start()
+            # Register subscribers before the publisher to avoid concurrent
+            # subscription changes during aMQTT's retained-message scan.
+            assert backend.start()
+            await wait_until(backend.is_broker_connected)
+            assert ros.start()
+            await wait_until(lambda: ros.connected)
             vision.start()
-            await wait_until(lambda: backend.is_robot_online() and sensors and motions)
+            await wait_until(vision._client.is_connected)
+            camera.start()
+            await wait_until(camera._client.is_connected)
+            assert pi.start()
+            await wait_until(lambda: backend.is_robot_online() and sensors and motions and camera._video_link)
+            assert not camera.video_limited
             response = await asyncio.to_thread(backend.publish_motion_command, "forward", wait_ack_sec=2)
             assert response.get("acked") and response["ack"]["ok"], response
+            assert backend.get_status()["last_ack_age_sec"] is not None
             await wait_until(lambda: "forward" in motions)
             assert ros.publish_command("stop")
             await wait_until(lambda: safety.motion == "stop")
@@ -174,19 +188,55 @@ def test_mqtt_tcp_round_trip():
             assert vision.publish_persons({"timestamp": time.time(), "type": "person_detections", "count": 1})
             await wait_until(lambda: persons)
             assert persons[0]["count"] == 1
-            await asyncio.to_thread(backend.stop)
+            await wait_until(lambda: ros._stop_id is None)
+            assert ros._ack_rtt_ms is not None
             await asyncio.to_thread(ros.close)
+            # Reproduce E-STOP in the gap between reverse and turn over actual TCP.
+            await wait_until(lambda: time.monotonic() >= pi._manual_until)
+            core = _live_lidar()
+            core.safety, core.mqtt_bridge = safety, pi
+            pi._on_halt, pi._job_cancelled = core.cancel_motion, core._job_cancel.is_set
+            core._fused_side_distances_m = lambda: dict(front=.2, rear=2., left=2., right=1.)
+            core.active_goal = {"x": 2., "y": 0.}
+            core.nav_path = [(2., 0.)]
+            assert core._start_job(core._navigation_loop, "NAVIGATING")
+            await wait_until(lambda: safety.motion == "backward")
+            locked = await asyncio.to_thread(backend.publish_confirmed_motion, "emergency_stop")
+            assert locked["ok"] and locked["ack"]["emergency_stopped"]
+            key = locked["ack"]["estop_id"]
+            await wait_until(lambda: not core._motion_thread.is_alive())
+            assert core.status == "EMERGENCY_STOPPED" and safety.motion == "stop"
+            assert safety.command.call_args.args == ("backward",)
+            assert not await asyncio.to_thread(pi.publish_motion, "left", 30)
+            rejected = await asyncio.to_thread(backend.publish_confirmed_motion, "forward", speed=42)
+            assert not rejected["ok"] and safety.motion == "stop"
+            assert not pi.local_command("forward")
+            await asyncio.sleep(1.05)
+            reset = await asyncio.to_thread(
+                backend.publish_confirmed_motion, "reset_emergency_stop", estop_id=key)
+            assert reset["ok"] and not pi.emergency_stopped and safety.motion == "stop"
+            await asyncio.sleep(0.28)
+            # An expired move must produce a negative ACK and reach the video
+            # subscriber via the usual sensor feed without touching the motors.
+            expired = build_motion_payload("forward", ts=time.time() - .8)
+            pi._client.publish(pi.topic("cmd/motion"), json.dumps(expired), qos=1)
+            await wait_until(lambda: camera.video_limited and (backend.get_status()["motion_link"] or {}).get("weak"))
+            assert safety.motion == "stop"
+            assert backend.get_status()["motion_link"]["dropped"] == 1
+            assert any(event["stage"] == "motion_link" and "trễ" in event["summary"]
+                       for event in backend._trace_events)
+            await asyncio.to_thread(backend.stop)
             # Pi-local commands still go through the broker without the laptop.
-            assert pi.publish_motion("left", 30)
+            assert await asyncio.to_thread(pi.publish_motion, "left", 30)
             await wait_until(lambda: safety.motion == "left")
             safety.set_speed.assert_called_with(30)
             await wait_until(lambda: safety.motion == "stop")
-            assert pi.publish_motion("right", 35)
+            assert await asyncio.to_thread(pi.publish_motion, "right", 35)
             await wait_until(lambda: safety.motion == "right")
             await asyncio.to_thread(pi._client.disconnect)
             await wait_until(lambda: not pi.connected and safety.motion == "stop")
         finally:
-            for close in (vision.close, ros.close, backend.stop, pi.stop):
+            for close in (camera.close, vision.close, ros.close, backend.stop, pi.stop):
                 await asyncio.to_thread(close)
             await broker.shutdown()
 
@@ -217,3 +267,508 @@ def test_backend_wsl_mqtt_settings(monkeypatch):
     assert "MQTT_PASSWORD/u" in env["WSLENV"].split(":")
     assert "OTHER/u" in env["WSLENV"].split(":")
     assert os.environ["WSLENV"] == "OTHER/u:MQTT_PASSWORD/w"
+
+def _live_lidar():
+    from scripts.lidar_service import RPLidarSLAMCore
+    from ultrasonic_serial import SensorSnapshot
+    core = RPLidarSLAMCore(port="mock")
+    core.is_running = True
+    core.last_scan_time = time.time()
+    core.last_scan_points = 180
+    core.esp32_reader = Mock()
+    core.esp32_reader.latest.return_value = SensorSnapshot(
+        dict(front=150., rear=150., left=150., right=150.), time.monotonic(), "mock", 1,
+        encoders={f"m{i}": {"ticks": 0} for i in range(1, 5)})
+    return core
+
+
+def test_estop_during_reverse_never_turns_or_resumes(monkeypatch, tmp_path):
+    import asyncio
+    from scripts import lidar_service
+    core = _live_lidar()
+    monkeypatch.setattr(lidar_service, "slam_core", core)
+    reversing = threading.Event()
+    core.safety = Mock(motion="stop", speed=35)
+    core.safety.command.side_effect = lambda cmd: reversing.set() or True
+    marker = tmp_path / "latch"
+    pi = PiMQTTBridge(safety=core.safety, on_halt=core.cancel_motion, estop_path=marker)
+    core.mqtt_bridge = pi
+    pi._publish_ack = Mock()
+    pi._client = Mock()
+
+    def loopback(topic, payload, **kwargs):
+        pi._on_message(None, None, SimpleNamespace(topic=topic, payload=payload.encode(), retain=False))
+        return SimpleNamespace(rc=0)
+
+    pi._client.publish.side_effect = loopback
+    core._fused_side_distances_m = lambda: dict(front=.2, rear=2., left=2., right=1.)
+    core.active_goal = {"x": 2., "y": 0.}
+    core.nav_path = [(2., 0.)]
+    assert core._start_job(core._navigation_loop, "NAVIGATING")
+    try:
+        assert reversing.wait(1)
+        response = asyncio.run(lidar_service.emergency_stop())
+        assert response["emergency_stopped"] and marker.exists()
+        core._motion_thread.join(.6)
+        assert not core._motion_thread.is_alive()
+        core.safety.command.assert_called_once_with("backward")
+        assert core.status == "EMERGENCY_STOPPED" and not core.start_exploration()
+        assert pi._receive_motion({"command": "stop"}, False)[0]
+        assert not pi._receive_motion(build_motion_payload("forward"), False)[0]
+        assert not pi.local_command("left")
+        restarted = PiMQTTBridge(safety=Mock(), estop_path=marker)
+        assert restarted.emergency_stopped
+        stale = dict(build_motion_payload("reset_emergency_stop"), estop_id=pi._estop_id)
+        assert not restarted._receive_motion(stale, False)[0]
+        reset = dict(stale, estop_id=restarted._estop_id)
+        assert not restarted._receive_motion(reset, True)[0]
+        assert restarted._receive_motion(reset, False)[0]
+        assert not marker.exists()
+        assert not restarted._receive_motion(build_motion_payload("left", ts=reset["ts"]), False)[0]
+    finally:
+        core.cancel_motion()
+        core._motion_thread.join(1)
+
+
+def test_no_fake_pose_or_completed_workflow_when_blocked(monkeypatch, tmp_path):
+    from scripts import lidar_service
+    core = _live_lidar()
+    core.mqtt_bridge = Mock()
+    core.mqtt_bridge.publish_motion.side_effect = lambda cmd, *a, **kw: cmd == "stop"
+    original = (core.robot_x, core.robot_y, core.robot_yaw)
+    core.active_goal = {"x": 2., "y": 0.}
+    core.nav_path = [(2., 0.)]
+    core.is_navigating = True
+    core._fused_side_distances_m = lambda: dict(front=2., rear=2., left=2., right=2.)
+    core._run_job(core._navigation_loop)
+    assert core.status == "MOTION_FAILED"
+    assert original == (core.robot_x, core.robot_y, core.robot_yaw)
+    assert not core.is_navigating
+    monkeypatch.setattr(lidar_service, "WORKFLOWS_DIR", str(tmp_path))
+    path = tmp_path / "move.json"
+    steps = [{"action": "navigate", "x": 2., "y": 0.}, {"action": "return_home"}]
+    path.write_text(json.dumps({"steps": steps}))
+    assert core.execute_workflow("move")
+    core._motion_thread.join(1)
+    assert core.workflow_progress["status"] == "FAILED"
+    assert core.workflow_progress["current_step"] == 1
+    path.write_text(json.dumps({"steps": [{"action": "return_home"}]}))
+    assert core.execute_workflow("move")
+    core._motion_thread.join(1)
+    assert core.workflow_progress["status"] == "COMPLETED"
+    core.esp32_reader.latest.return_value = None
+    assert not core.navigate_to(2., 0.)["ok"]
+    assert core.execute_workflow("move")
+    core._motion_thread.join(1)
+    assert core.workflow_progress["status"] == "FAILED"
+    path.write_text(json.dumps({"steps": [{"action": "wait", "wait_sec": 10}]}))
+    assert core.execute_workflow("move")
+    assert not core.start_exploration()
+    core.stop_workflow()
+    core._motion_thread.join(.5)
+    assert core.workflow_progress["status"] == "STOPPED"
+    assert not core._motion_thread.is_alive()
+
+
+def test_motor_switches_from_differential_to_discrete_and_refuses_missing_esp32():
+    from motor_controller import MotorController
+    from obstacle_safety import ObstacleSafetyController
+    reader = _live_lidar().esp32_reader
+    motor = MotorController(force_mock=True, default_speed=30)
+    safety = ObstacleSafetyController(motor, reader)
+    try:
+        assert safety.drive(35, 43) and motor.motion == "drive"
+        assert safety.command("forward") and motor.motion == "forward"
+        pi = PiMQTTBridge(safety=safety)
+        safety.set_speed(75)
+        payload = dict(build_motion_payload("forward", speed=30), source="nav2")
+        assert pi._receive_motion(payload, False)[0]
+        assert motor.speed == 30 and motor.motion == "forward"
+        assert pi.local_command("left")
+        assert not pi._receive_motion(dict(payload, ts=time.time()), False)[0]
+        assert motor.motion == "left"
+        assert pi.local_command("stop")
+        assert not pi._receive_motion(dict(payload, ts=time.time()), False)[0]
+        assert motor.motion == "stop"
+        safety.sensor_reader = None
+        safety.ignored_sensors = {"front"}
+        assert not safety.command("forward") and motor.motion == "stop"
+        assert not safety.drive(35, 40) and motor.motion == "stop"
+    finally:
+        motor.cleanup()
+
+
+def test_stop_needs_matching_positive_ack_and_retries_after_disconnect():
+    ros = Ros2MqttMotionClient(broker_host="localhost")
+    assert not ros.publish_command("stop")
+    ros._stop_deadline = 0
+    assert ros.stop_retry_due
+    ros._client = Mock()
+    ros._client.publish.return_value.rc = 0
+    ros._on_connect(ros._client, None, {}, 0)
+    assert ros.publish_command("stop")
+    for cmd_id, ok, retain in [("another", True, False), (ros._stop_id, True, True),
+                               (ros._stop_id, False, False), (ros._stop_id, True, False)]:
+        msg = SimpleNamespace(topic=ros.topic("ack"), retain=retain,
+                              payload=json.dumps({"cmd_id": cmd_id, "ok": ok}))
+        ros._on_message(None, None, msg)
+        ros._stop_deadline = 0
+        assert ros.stop_retry_due == (cmd_id == "another" or retain or not ok)
+
+
+def test_exploration_stop_verifies_wsl_and_pi(monkeypatch, tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+    from app.services.hardware import ros2_runtime_service as runtime
+    from app.services.hardware.mqtt_bridge import mqtt_bridge
+    service = runtime.Ros2RuntimeService(project_root=tmp_path)
+    monkeypatch.setattr(service, "_spawn", Mock(return_value=1))
+    service.start_exploration("demo", auto_save=False)
+    request = service.runtime_dir / "explore-request"
+    assert request.read_text() == service._spawn.call_args.kwargs["env"]["HCROBOT_EXPLORE_ID"]
+    run = Mock(side_effect=OSError("no WSL"))
+    monkeypatch.setattr(runtime.subprocess, "run", run)
+    send = Mock(return_value={"ok": True, "acked": True, "ack": {"ok": False}})
+    monkeypatch.setattr(mqtt_bridge, "publish_motion_command", send)
+    result = service.stop_exploration("sim")
+    assert send.call_count == 4
+    assert request.read_text() == "cancelled"
+    assert result["status"] == "STOP_UNCONFIRMED" and not result["motor_acknowledged"]
+    assert not result["nav_stopped"] and service._last_mode == "EXPLORING"
+    send.return_value = {"ok": True, "acked": True, "ack": {"ok": True}}
+    assert service.stop_exploration()["status"] == "STOP_UNCONFIRMED"
+    run.side_effect = None
+    run.return_value.returncode = 0
+    send.return_value = {"ok": True, "acked": False}
+    assert service.stop_exploration()["status"] == "STOP_UNCONFIRMED"
+    send.return_value = {"ok": True, "acked": True, "ack": {"ok": True}}
+    assert service.stop_exploration()["status"] == "STOPPED"
+
+def test_backend_only_accepts_ack_from_command_target(monkeypatch):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+    from app.services.hardware.mqtt_bridge import BackendMQTTBridge
+    backend = BackendMQTTBridge(robot_id="sim")
+    event = threading.Event()
+    backend._pending_acks["stop1"] = (event, time.monotonic(), "sim")
+    payload = json.dumps({"cmd_id": "stop1", "ok": True}).encode()
+    for rid, retained in (("wrong", False), ("sim", True), ("sim", False)):
+        msg = SimpleNamespace(topic=backend.topic("ack", robot_id=rid), payload=payload, retain=retained)
+        backend._on_message(None, None, msg)
+        assert event.is_set() == (rid == "sim" and not retained)
+    send = Mock(return_value={"ok": True, "acked": True, "ack": {"ok": True}})
+    monkeypatch.setattr(backend, "publish_motion_command", send)
+    assert not backend.publish_confirmed_motion("emergency_stop")["ok"]
+    assert send.call_count == 2
+
+
+def test_brake_failure_blocks_commands_and_retries_at_pi():
+    safety = Mock(motion="forward")
+    safety.stop.side_effect = [RuntimeError("GPIO unavailable"), None]
+    pi = PiMQTTBridge(safety=safety)
+    assert not pi.emergency_stop()
+    assert pi.emergency_stopped and pi._stop_failed
+    assert not pi.local_command("forward")
+    assert not pi.enforce()
+    assert safety.stop.call_count == 2 and not pi._stop_failed
+    assert not pi._receive_motion(build_motion_payload("drive:35:35"), False)[0]
+    assert pi.emergency_stopped
+
+def test_same_timestamp_never_revives_queued_command(monkeypatch):
+    pi = PiMQTTBridge(safety=Mock(motion="stop", speed=30))
+    monkeypatch.setattr(time, "time", lambda: 1000.)
+    pi._client = Mock()
+    pi._publish_ack = Mock()
+
+    def delayed_delivery(topic, body, **kwargs):
+        pi.brake_local()
+        pi._on_message(None, None, SimpleNamespace(topic=topic, payload=body.encode(), retain=False))
+        return SimpleNamespace(rc=0)
+
+    pi._client.publish.side_effect = delayed_delivery
+    assert not pi.publish_motion("forward", 30, source="pi_nav")
+    assert not pi._receive_motion(build_motion_payload("forward"), False)[0]
+    pi.safety.command.assert_not_called()
+
+    def after_brake(topic, body, **kwargs):
+        msg = SimpleNamespace(topic=topic, payload=body.encode(), retain=False)
+        pi._on_message(None, None, msg)
+        pi._on_message(None, None, msg)
+        return SimpleNamespace(rc=0)
+
+    pi._client.publish.side_effect = after_brake
+    assert pi.publish_motion("backward", 30, source="pi_nav")
+    pi.safety.command.assert_called_once_with("backward")
+
+def test_cancel_while_planning_cannot_start_a_late_goal():
+    core = _live_lidar()
+    core.safety = Mock()
+
+    def plan(x, y):
+        core.stop_navigation()
+        return [(x, y)], "planned"
+
+    core.plan_route = plan
+    assert not core.navigate_to(1., 0.)["ok"]
+    assert core._motion_thread is None
+    core.safety.stop.assert_called_once()
+
+
+def test_weak_wifi_rejects_delayed_moves_but_brakes_even_on_expired_stop(monkeypatch):
+    monkeypatch.setenv("HCROBOT_MQTT_CMD_TIMEOUT", "1")
+    monkeypatch.setenv("HCROBOT_MQTT_MAX_MOTION_AGE", "0.5")
+    pi = PiMQTTBridge(safety=Mock(motion="stop"))
+    monkeypatch.setattr(time, "time", lambda: 1000.)
+    for command in ("forward", "drive:35:35", "speed:65"):
+        assert not pi._receive_motion(build_motion_payload(command, ts=999.2), False)[0]
+    pi.safety.command.assert_not_called()
+    pi.safety.drive.assert_not_called()
+    pi.safety.set_speed.assert_not_called()
+    assert pi._receive_motion(build_motion_payload("stop", ts=950.), False)[0]
+    pi.safety.stop.assert_called_once()
+    assert pi._receive_motion(build_motion_payload("emergency_stop", ts=950.), False)[0]
+    assert pi.emergency_stopped
+
+
+def test_weak_wifi_transit_counts_against_watchdog(monkeypatch):
+    import mqtt_bridge as module
+    monkeypatch.setenv("HCROBOT_MQTT_CMD_TIMEOUT", "1")
+    monkeypatch.setenv("HCROBOT_MQTT_MAX_MOTION_AGE", "0.5")
+    for command in ("forward", "drive:35:35"):
+        pi = PiMQTTBridge(safety=Mock(motion="stop"))
+        monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: 1000., monotonic=lambda: 8.))
+        assert pi._receive_motion(build_motion_payload(command, ts=999.7), False)[0]
+        assert not pi._watchdog.should_stop(8.6)
+        assert pi._watchdog.should_stop(8.71)
+
+
+def test_weak_wifi_cannot_restart_with_pre_timeout_command(monkeypatch):
+    import mqtt_bridge as module
+    monkeypatch.setenv("HCROBOT_MQTT_CMD_TIMEOUT", "1")
+    monkeypatch.setenv("HCROBOT_MQTT_MAX_MOTION_AGE", "0.5")
+    for timer_first in (False, True):
+        pi = PiMQTTBridge(safety=Mock(motion="stop"))
+        now = 1000.
+        monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: now))
+        assert pi._receive_motion(build_motion_payload("forward", ts=now), False)[0]
+        now += 1.02
+        if timer_first:
+            assert pi._watchdog.should_stop(now)
+            pi._brake_on_timeout()
+        now += .02
+        assert not pi._receive_motion(build_motion_payload("forward", ts=1000.9), False)[0]
+        assert not pi._receive_motion(build_motion_payload("left", ts=1001.1), False)[0]
+        pi.safety.command.assert_called_once_with("forward")
+        pi.safety.stop.assert_called_once()
+        now += .30
+        assert pi._receive_motion(build_motion_payload("right", ts=now), False)[0]
+
+
+def test_weak_link_limits_pwm_and_can_only_restore_speed_after_stop(monkeypatch):
+    import mqtt_bridge as module
+    now = 1000.
+    monkeypatch.setenv("HCROBOT_MQTT_WEAK_PWM", "35")
+    monkeypatch.setenv("HCROBOT_MQTT_CMD_TIMEOUT", "1")
+    monkeypatch.setenv("HCROBOT_MQTT_MAX_MOTION_AGE", "0.5")
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: now))
+    motor = Mock(motion="stop", speed=75)
+    motor.status.return_value = {}
+    motor.set_speed.side_effect = lambda n: setattr(motor, "speed", n)
+    pi = PiMQTTBridge(safety=motor, pose_provider=lambda: {})
+
+    def send(cmd, age=.02):
+        return pi._receive_motion(dict(build_motion_payload(cmd, speed=75, ts=now-age), source="admin"), False)
+
+    assert pi._telemetry_intervals() == (.15, .5, 2.)
+    assert send("forward", .41)[0]
+    assert motor.speed == 35 and pi._telemetry_intervals() == (.30, 1., 4.)
+    now += .1
+    assert send("drive:80:-40") == (True, "drive:35:-18")
+    motor.drive.assert_called_once_with(35, -18)
+    now += .1
+    assert send("drive:-1:100") == (True, "drive:-1:35")
+    now += .1
+    assert send("speed:75") == (True, "speed:35")
+    for i in range(55):
+        now += .1
+        assert send("forward")[0]
+        assert motor.speed == 35
+        if i < 40:
+            assert pi._link.weak
+    link = pi._build_sensor_telemetry()["link"]
+    assert not link["weak"] and link["pwm_limit"] == 35 and link["age_ms"] == 20
+    assert pi._telemetry_intervals() == (.15, .5, 2.)
+    assert send("stop")[0]
+    now += .1
+    assert send("forward")[0] and motor.speed == 75
+    assert pi._build_sensor_telemetry()["link"]["pwm_limit"] is None
+
+
+def test_weak_link_rtt_samples_and_disconnect_barrier(monkeypatch):
+    import mqtt_bridge as module
+    now = 1000.
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: now))
+    pi = PiMQTTBridge(safety=Mock(motion="stop", speed=60))
+    for i in range(2):
+        now += .1
+        body = dict(build_motion_payload("forward", speed=60, ts=now), ack_rtt_ms=460)
+        assert pi._receive_motion(body, False)[0]
+        assert pi._link.weak == (i == 1)
+    pi.safety.set_speed.assert_called_once_with(35)
+    pi._connected = True
+    pi._on_disconnect(None, None, 1)
+    info = pi._link.snapshot(now, 35)
+    assert info["disconnects"] == 1 and info["last_event"]["reason"] == "disconnect"
+    assert not pi._receive_motion(build_motion_payload("forward", ts=now+.1), False)[0]
+    assert pi._receive_motion(build_motion_payload("stop", ts=now-10), False)[0]
+
+
+def test_ros2_rtt_is_recent_matched_and_bounded(monkeypatch):
+    from ros2_configs import ros2_mqtt_cmd as module
+    now = 1000.
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: now))
+    ros = Ros2MqttMotionClient(broker_host="localhost")
+    ros._client = Mock()
+    ros._client.publish.return_value.rc = 0
+    ros._connected = True
+
+    def publish():
+        assert ros.publish_command("forward")
+        return json.loads(ros._client.publish.call_args.args[1])
+
+    first = publish()
+    msg = SimpleNamespace(topic=ros.topic("ack"), retain=False, payload=json.dumps({"cmd_id": first["cmd_id"], "ok": True}))
+    now += .425
+    ros._on_message(None, None, msg)
+    assert publish()["ack_rtt_ms"] == 425
+    now += 2.1
+    ros._on_message(None, None, msg)
+    assert "ack_rtt_ms" not in publish()
+    now += .85
+    lost = publish()
+    assert lost["ack_timed_out"] is True
+    pi = PiMQTTBridge(safety=Mock(motion="stop", speed=60))
+    assert pi._receive_motion(dict(lost, ts=time.time()), False)[0]
+    assert pi._link.weak
+    for _ in range(70):
+        publish()
+    assert len(ros._sent_at) <= 32
+    ros._on_disconnect(None, None)
+    assert not ros._sent_at and ros._ack_rtt_ms is None
+
+
+def test_backend_link_trace_ack_timeout_and_expiry():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+    from app.services.hardware.mqtt_bridge import BackendMQTTBridge
+    backend = BackendMQTTBridge(robot_id="sim")
+    backend._client = Mock()
+    backend._client.publish.return_value.rc = 0
+    backend._broker_connected = True
+    link = {"weak": True, "dropped": 1, "timeouts": 3, "last_event": {"id": 4, "reason": "watchdog", "ts": time.time()}}
+    msg = SimpleNamespace(topic=backend.topic("telemetry/sensors"), payload=json.dumps({"link": link}).encode(), retain=False)
+    backend._on_message(None, None, msg)
+    backend._on_message(None, None, msg)
+    assert len([e for e in backend._trace_events if e["stage"] == "motion_link"]) == 1
+    assert backend.get_status()["motion_link"] == link
+    state = backend._robots["sim"]
+    state.last_ack_at = time.monotonic()
+    state.last_ack_rtt_ms = 421
+    result = backend.publish_motion_command("forward", wait_ack_sec=.001)
+    assert not result["acked"] and backend.get_status()["ack_timeouts"] == 1
+    assert json.loads(backend._client.publish.call_args.args[1])["ack_rtt_ms"] == 421
+    assert backend.get_status()["ack_timed_out"]
+    assert backend.publish_motion_command("emergency_status")["ok"]
+    timeout_body = json.loads(backend._client.publish.call_args.args[1])
+    assert timeout_body["ack_timed_out"] and "ack_rtt_ms" not in timeout_body
+    state.latest_sensors_at -= 4
+    state.last_ack_at -= 16
+    state.last_ack_timeout_at -= 16
+    assert not backend.get_status()["ack_timed_out"]
+    assert backend.get_status()["motion_link"] is None
+    assert backend.publish_motion_command("stop")["ok"]
+    assert "ack_rtt_ms" not in json.loads(backend._client.publish.call_args.args[1])
+    backend._on_disconnect(None, None)
+    assert backend.get_status()["last_ack_rtt_ms"] is None
+
+
+def test_camera_ignores_invalid_link_data_and_limits_on_loss(monkeypatch):
+    import pi_mqtt as module
+    now = 1000.
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: now))
+    camera = module.PiServiceClient("camera", module.broker_settings({}))
+
+    def receive(weak, ts, retained=False):
+        msg = SimpleNamespace(topic=camera.topic("telemetry/sensors"), retain=retained,
+                              payload=json.dumps({"ts": ts, "link": {"weak": weak}}))
+        camera._on_message(None, None, msg)
+
+    receive(True, now, True)
+    receive("true", now)
+    receive(True, now-5)
+    assert not camera.video_limited
+    receive(True, now)
+    receive(False, now-1)
+    assert camera.video_limited
+    now += 1
+    receive(False, now)
+    assert not camera.video_limited
+    now += 4.1
+    assert camera.video_limited
+    receive(False, now)
+    assert not camera.video_limited
+
+
+def test_weak_wifi_mjpeg_reduces_remote_video_only():
+    import pytest
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+    from scripts.camera_stream import CameraBroadcaster
+    camera = CameraBroadcaster()
+    camera._link_client = SimpleNamespace(video_limited=True)
+    raw = np.random.default_rng(123).integers(0, 256, (480, 640, 3), dtype=np.uint8)
+    original = cv2.imencode(".jpg", raw, [cv2.IMWRITE_JPEG_QUALITY, 78])[1].tobytes()
+    camera._current_frame = original
+    camera._current_raw_frame = raw
+    camera._frame_seq = 1
+    jpeg, seq = camera.get_frame_with_seq()
+    assert cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1).shape == (318, 424, 3)
+    assert len(jpeg) < len(original) and camera.stream_quality == 50
+    assert camera.stream_fps == 8 and camera.stream_delay(True, time.monotonic()) > 0
+    assert camera.stream_delay(False, time.monotonic()) == 0
+    assert camera.get_frame_with_seq(remote=False) == (original, seq)
+    assert camera.get_frame() == original and camera.get_raw_frame() is raw
+    camera._link_client.video_limited = False
+    assert camera.get_frame_with_seq() == (original, seq)
+    assert camera.stream_fps == 15 and camera.stream_quality == 78
+
+
+def test_webrtc_changes_resolution_and_pacing_without_restarting():
+    import asyncio
+    import pytest
+    np = pytest.importorskip("numpy")
+    from scripts import camera_stream
+    if not camera_stream.WEBRTC_AVAILABLE:
+        pytest.skip("optional aiortc video stack unavailable")
+
+    async def receive():
+        camera = camera_stream.CameraBroadcaster()
+        camera._link_client = SimpleNamespace(video_limited=False)
+        camera._current_raw_frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        track = camera_stream.RobotVideoTrack(camera)
+        try:
+            first = await track.recv()
+            camera._link_client.video_limited = True
+            weak = await track.recv()
+            camera._link_client.video_limited = False
+            recovered = await track.recv()
+            assert first.width == recovered.width == 640 and weak.width == 424
+            assert weak.pts - first.pts >= 90000 // 8
+            assert recovered.pts - weak.pts >= 90000 // 15
+        finally:
+            track.stop()
+
+    asyncio.run(receive())

@@ -10,6 +10,7 @@ import socket
 import subprocess
 import threading
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Optional
@@ -194,6 +195,8 @@ class Ros2RuntimeService:
         self.maps_dir = self.project_root / "robot" / "maps"
         self.runtime_dir = self.project_root / "output" / "runtime"
         self._lock = threading.Lock()
+        self._explore_guard = threading.Lock()
+        self._stopping_exploration = 0
         self._launcher: Optional[subprocess.Popen] = None
         # (tien trinh, time.monotonic() luc bam) cua lan bat tu quet gan nhat - chan bam trung
         self._explore_launch: Optional[tuple[subprocess.Popen, float]] = None
@@ -363,14 +366,22 @@ class Ros2RuntimeService:
                         "kiểm tra Pi/LiDAR/encoder rồi đếm ngược 10 s. Không khởi động lại - chờ thêm."
                     ),
                 }
-        env = {"EXPLORE": "1", "EXPLORE_SAVE": safe_name}
+        request_id = uuid.uuid4().hex
+        with self._explore_guard:
+            if self._stopping_exploration:
+                raise Ros2RuntimeError("Đang dừng tự quét.")
+            self._set_explore_request(request_id)
+        env = {"EXPLORE": "1", "EXPLORE_SAVE": safe_name, "HCROBOT_EXPLORE_ID": request_id}
         if os.getenv("PI5_IP"):
             env["PI5_IP"] = os.environ["PI5_IP"]
         pid = self._spawn("start_wsl_slam.sh", log_prefix="explore-web", env=env, startup_check_sec=1.5)
-        if self._launcher is not None:
-            self._explore_launch = (self._launcher, time.monotonic())
-        self._last_mode = "EXPLORING"
-        self._last_map = safe_name or None
+        with self._explore_guard:
+            if (self.runtime_dir / "explore-request").read_text(encoding="ascii").strip() != request_id:
+                raise Ros2RuntimeError("Yêu cầu tự quét đã bị hủy khi đang khởi động.")
+            if self._launcher is not None:
+                self._explore_launch = (self._launcher, time.monotonic())
+            self._last_mode = "EXPLORING"
+            self._last_map = safe_name or None
         return {
             "status": "STARTING",
             "mode": "EXPLORING",
@@ -382,41 +393,70 @@ class Ros2RuntimeService:
             ),
         }
 
-    def _send_mqtt_stop(self) -> None:
+    def _set_explore_request(self, request_id: str) -> None:
+        # Shared with the WSL launcher, including while it waits for sensors or counts down.
+        self.runtime_dir.mkdir(parents=True, exist_ok=True)
+        (self.runtime_dir / "explore-request").write_text(request_id, encoding="ascii")
+
+    def _send_mqtt_stop(self, robot_id=None) -> bool:
         try:
             from app.services.hardware.mqtt_bridge import mqtt_bridge
-            result = mqtt_bridge.publish_motion_command("stop", wait_ack_sec=0.5)
-            if not result.get("acked"):
-                logger.warning("Pi chưa xác nhận lệnh dừng MQTT: %s", result.get("reason", "timeout"))
+            result = mqtt_bridge.publish_confirmed_motion("stop", robot_id=robot_id)
+            if result.get("ok"):
+                return True
+            logger.warning("Pi chưa xác nhận lệnh dừng MQTT: %s", result.get("reason"))
         except Exception:
             logger.exception("Không gửi được lệnh dừng MQTT")
+        return False
 
-    def stop_exploration(self) -> dict:
-        """Dừng xe tự quét: tắt explorer + Nav2 (ngừng /cmd_vel) rồi gửi stop tới Pi."""
-        self._explore_launch = None
+    def stop_exploration(self, robot_id: Optional[str] = None) -> dict:
+        """Brake immediately, then verify that WSL stopped producing commands and brake again."""
+        with self._explore_guard:
+            self._stopping_exploration += 1
+        try:
+            try:
+                self._set_explore_request("cancelled")
+                cancelled = True
+            except OSError:
+                logger.exception("Không thể hủy phiên tự quét đang khởi động")
+                cancelled = False
+            return self._stop_exploration_processes(robot_id, cancelled)
+        finally:
+            with self._explore_guard:
+                self._stopping_exploration -= 1
+
+    def _stop_exploration_processes(self, robot_id, cancelled):
+        self._send_mqtt_stop(robot_id)
         kill_cmd = (
             "pkill -f '[f]rontier_explorer.py'; "
             "pkill -f '[n]avigation_launch.py'; "
             "killall -q controller_server planner_server behavior_server bt_navigator "
-            "waypoint_follower lifecycle_manager; true"
+            "waypoint_follower lifecycle_manager; "
+            "for i in {1..20}; do "
+            "pgrep -f '[f]rontier_explorer.py|[n]avigation_launch.py|/[c]ontroller_server( |$)|/[b]ehavior_server( |$)' "
+            ">/dev/null; rc=$?; [ $rc -eq 1 ] && exit 0; sleep 0.1; done; exit 1"
         )
+        nav_stopped = False
         try:
-            subprocess.run(
+            result = subprocess.run(
                 ["wsl.exe", "-d", self.distro, "--", "bash", "-lc", kill_cmd],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                creationflags=self._creation_flags,
+                capture_output=True, text=True, timeout=6, creationflags=self._creation_flags,
             )
+            nav_stopped = cancelled and result.returncode == 0
         except (OSError, subprocess.TimeoutExpired) as exc:
             logger.warning("Không tắt được explorer/Nav2 trong WSL: %s", exc)
-        finally:
-            self._send_mqtt_stop()
-        self._last_mode = "MAPPING"
+        motor_ack = self._send_mqtt_stop(robot_id)
+        if nav_stopped:
+            self._explore_launch = None
+            self._last_mode = "MAPPING"
+        confirmed = nav_stopped and motor_ack
         return {
-            "status": "STOPPED",
-            "mode": "MAPPING",
-            "message": "Đã dừng tự quét, robot đứng yên. SLAM vẫn chạy: có thể lưu map hoặc lái tay tiếp.",
+            "status": "STOPPED" if confirmed else "STOP_UNCONFIRMED",
+            "mode": self._last_mode,
+            "nav_stopped": nav_stopped,
+            "motor_acknowledged": motor_ack,
+            "message": ("Đã tắt tự quét và Pi đã xác nhận lệnh dừng." if confirmed else
+                        "Chưa xác nhận được cả dừng tự quét và phanh trên Pi. Hãy kiểm tra robot."),
         }
 
     _read_pgm_stats = staticmethod(read_pgm_stats)

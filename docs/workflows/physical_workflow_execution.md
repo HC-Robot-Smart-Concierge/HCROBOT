@@ -148,8 +148,13 @@ ESP32. Cần thử một người đứng lệch trái và lệch phải để x
   có workflow chạy để bridge và trình định vị cùng dùng các topic này.
 - Backend gia hạn lease file mỗi giây, hiệu lực 10 giây. ROS worker kiểm tra
   mỗi vòng spin (khoảng 0.1 giây), gửi hủy goal và dừng khi lease hết hạn.
-  Run của worker không còn heartbeat được đóng FAILED sau 25 giây;
-  không tự tiếp tục nhiệm vụ cũ. Cần kiểm chứng thời gian dừng trên xe thật.
+  Khi backend mất xác nhận quyền quản lý từ cơ sở dữ liệu, thời hạn của
+  lease không vượt quá 50 giây kể từ lần xác nhận cuối cùng
+  (`HCROBOT_WORKFLOW_DB_AUTH_SEC`). Nếu mất heartbeat quá 60 giây
+  (`HCROBOT_WORKFLOW_STALE_HEARTBEAT_SEC`), lần kiểm tra tiếp theo sẽ
+  đánh dấu lượt chạy là FAILED. Giữ thời hạn xác nhận quyền quản lý ngắn
+  hơn ngưỡng mất heartbeat. Các mốc này độc lập với watchdog lệnh MQTT
+  trên Pi. Cần kiểm chứng thời gian dừng trên xe thật.
 - Log riêng ở `output/runtime/workflow-runs/`; database giữ 100 sự kiện gần
   nhất mỗi lượt. API trả tối đa 50 lượt gần nhất. Cần quản lý dung lượng log
   khi chạy liên tục lâu dài.

@@ -37,7 +37,7 @@ from localization_support import LocalizationWarmup, has_fresh_encoder_sample, s
 from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at  # noqa: E402
 from vision_mqtt import vision_message  # noqa: E402
 from robot_geometry import BODY_LENGTH_M, BODY_WIDTH_M, HALF_LENGTH_M, LIDAR_X_M  # noqa: E402
-from lidar_odometry import LidarScanOdometry, is_autonomous_odom_ready  # noqa: E402
+from lidar_odometry import LidarScanOdometry, MIN_MATCH_RATIO, is_autonomous_odom_ready  # noqa: E402
 from ros2_mqtt_cmd import Ros2MqttMotionClient  # noqa: E402
 from robot_status import (  # noqa: E402
     describe_drive_block, diagnose_stuck, format_status_line, lidar_clearances, threshold_warnings,
@@ -272,7 +272,9 @@ class LidarWsToRos2Bridge(Node):
         self.lidar_motion_detected = False
         self.last_lidar_odom_time = 0.0
         self.last_sent_motion = "stop"
-        self.last_sent_teleop_pwm = None
+        self._last_sent_pwm = None
+        self._last_sent_source = None
+        self._override_requested = threading.Event()
         # Mapping cần chạy chậm để mỗi vòng LiDAR có đủ overlap cho scan
         # matching. Navigation có thể nhanh hơn nhẹ nhưng vẫn giới hạn an toàn.
         default_forward_pwm = "30" if self.robot_mode == "MAPPING" else "35"
@@ -341,6 +343,7 @@ class LidarWsToRos2Bridge(Node):
         self.encoder_network_gap_sec = max(1.5, float(os.getenv("HCROBOT_ENCODER_NETWORK_GAP_SEC", "5.0")))
         self.mqtt_cmd = Ros2MqttMotionClient.from_env(default_host=self.pi5_ip, logger=self.get_logger())
         self.mqtt_cmd.on_status = self._handle_pi_status
+        self.mqtt_cmd.on_override = self._override_requested.set
         self.pi_motion = ("stop", 0.0)
         self.person_detections_pub = self.create_publisher(String, '/robot/person_detections', 10)
         self.mqtt_cmd.on_motion = self._handle_pi_motion
@@ -429,15 +432,13 @@ class LidarWsToRos2Bridge(Node):
         now = time.monotonic()
         scan_age = None if self.last_scan_time <= 0.0 else max(0.0, now - self.last_scan_time)
         published_age = None if self.last_published_scan_time <= 0 else now - self.last_published_scan_time
-        lidar_live_window = max(2.5, getattr(self, "max_sensor_age_sec", 1.5) + 1.0)
-        lidar_live = scan_age is not None and scan_age < lidar_live_window and self.last_scan_points > 0
-        encoder_fresh = self.has_prev_encoder_ticks and (now - self.last_encoder_time) < self.max_sensor_age_sec
-        lidar_odom_active = (
-            self.allow_lidar_odom_fallback
-            and lidar_live
-            and not encoder_fresh
-            and not self.encoder_guard.fault
-        )
+        lidar_live = (self.pi_ws_connected and scan_age is not None
+                      and scan_age < self.max_sensor_age_sec and self.last_scan_points > 0)
+        with self._pose_lock:
+            encoder_fresh = (self.pi_ws_connected and self.has_prev_encoder_ticks
+                             and 0 <= now - self.last_encoder_time < self.max_sensor_age_sec
+                             and self.encoder_guard.valid)
+            lidar_odom_active = lidar_live and not encoder_fresh and self._is_lidar_odom_ready_locked(now)
         self.lidar_odom_active = lidar_odom_active
         odom_source = "encoder" if encoder_fresh else ("lidar_fallback" if lidar_odom_active else "none")
         reasons = []
@@ -445,7 +446,7 @@ class LidarWsToRos2Bridge(Node):
             reasons.append("PI_WEBSOCKET_OFFLINE")
         if not lidar_live:
             reasons.append("NO_LIDAR_SCAN")
-        if self.encoder_packets == 0 and not lidar_odom_active:
+        if not encoder_fresh and not lidar_odom_active:
             reasons.append("NO_ENCODER_TELEMETRY")
         if self.encoder_guard.fault:
             reasons.append(self.encoder_guard.fault)
@@ -460,7 +461,7 @@ class LidarWsToRos2Bridge(Node):
         msg = String()
         msg.data = json.dumps({
             "pi_ws_connected": self.pi_ws_connected,
-            "encoder_valid": self.encoder_guard.valid,
+            "encoder_valid": encoder_fresh,
             "encoder_fault": self.encoder_guard.fault,
             "wheel_radius_m": self.wheel_radius,
             "wheel_base_m": self.wheel_sep,
@@ -484,7 +485,7 @@ class LidarWsToRos2Bridge(Node):
             "cmd_transport": "mqtt_qos1" if self.mqtt_cmd.connected else "mqtt_offline",
             "ready_for_static_capture": lidar_live,
             "ready_for_mobile_mapping": lidar_live and (
-                (self.encoder_guard.valid and self.encoder_motion_detected)
+                (encoder_fresh and self.encoder_motion_detected)
                 or (lidar_odom_active and self.lidar_motion_detected)
             ),
             "reasons": reasons,
@@ -667,7 +668,7 @@ class LidarWsToRos2Bridge(Node):
                 + diagnose_stuck(encoder_fresh or self.lidar_odom_active, self.pi_status, pi_age, sent)
             )
 
-    def on_nav_cancel(self, _msg=None):
+    def on_nav_cancel(self, _msg=None, *, external_override=False):
         self.get_logger().warn("Dừng robot, hủy các lệnh Nav2 và dừng motor.")
         if self.nav_cancel_client.service_is_ready():
             # goal_info rong (uuid 0, stamp 0) = huy tat ca goal dang chay
@@ -681,7 +682,12 @@ class LidarWsToRos2Bridge(Node):
         self.current_wz = 0.0
         self.desired_motion = "stop"
         self._turn_pulse_started = None
-        self._send_motion("stop")
+        if external_override:
+            # The Pi already transferred control or latched E-STOP. Do not
+            # interrupt the operator who just took over with a second stop.
+            self.last_sent_motion = "stop"
+        else:
+            self._send_motion("stop")
 
     def on_nav2_status(self, msg: GoalStatusArray):
         statuses = [(bytes(s.goal_info.goal_id.uuid), int(s.status)) for s in msg.status_list]
@@ -1041,38 +1047,29 @@ class LidarWsToRos2Bridge(Node):
         self.zone_speed_limit = limit
 
     def _is_lidar_odom_ready_locked(self, now):
-        scan_age = None if self.last_scan_time <= 0.0 else (now - self.last_scan_time)
-        lidar_live = scan_age is not None and scan_age < 1.5 and self.last_scan_points > 0
         return bool(
-            self.allow_lidar_odom_fallback
-            and lidar_live
-            and not self.encoder_guard.fault
+            self.allow_lidar_odom_fallback and not self.encoder_guard.fault
+            and self.last_scan_time > 0 and self.last_scan_points > 0
+            and 0 <= now - self.last_scan_time < self.max_sensor_age_sec
+            and self.last_lidar_odom_time > 0
+            and 0 <= now - self.last_lidar_odom_time < self.max_sensor_age_sec
         )
 
     def _is_autonomous_odom_ready(self, now=None):
-        now_val = time.monotonic() if now is None else now
-        pose_lock = getattr(self, "_pose_lock", None)
-        last_scan_time = getattr(self, "last_scan_time", 0.0)
-        last_scan_points = getattr(self, "last_scan_points", 0)
-        allow_fallback = getattr(self, "allow_lidar_odom_fallback", False)
-        if pose_lock is not None:
-            with pose_lock:
-                scan_age = None if last_scan_time <= 0.0 else (now_val - last_scan_time)
-                lidar_live = scan_age is not None and scan_age < 1.5 and last_scan_points > 0
-                return is_autonomous_odom_ready(
-                    encoder_valid=self.encoder_guard.valid,
-                    encoder_fault=self.encoder_guard.fault,
-                    allow_lidar_odom_fallback=allow_fallback,
-                    lidar_live=lidar_live,
-                )
-        scan_age = None if last_scan_time <= 0.0 else (now_val - last_scan_time)
-        lidar_live = scan_age is not None and scan_age < 1.5 and last_scan_points > 0
-        return is_autonomous_odom_ready(
-            encoder_valid=self.encoder_guard.valid,
-            encoder_fault=self.encoder_guard.fault,
-            allow_lidar_odom_fallback=allow_fallback,
-            lidar_live=lidar_live,
-        )
+        now = time.monotonic() if now is None else now
+        with self._pose_lock:
+            # A previously valid encoder packet stays valid inside the sample
+            # guard even if the WebSocket has gone silent. Check both clocks.
+            if (not self.pi_ws_connected or self.last_scan_points <= 0 or self.last_scan_time <= 0
+                    or not 0 <= now - self.last_scan_time < self.max_sensor_age_sec):
+                return False
+            return is_autonomous_odom_ready(
+                encoder_valid=(self.encoder_guard.valid and self.has_prev_encoder_ticks
+                               and 0 <= now - self.last_encoder_time < self.max_sensor_age_sec),
+                encoder_fault=self.encoder_guard.fault,
+                allow_lidar_odom_fallback=self.allow_lidar_odom_fallback,
+                lidar_live=self._is_lidar_odom_ready_locked(now),
+            )
 
     def _limit_zone_pwm(self, left, right, config):
         self._refresh_zone_speed_limit()
@@ -1150,12 +1147,7 @@ class LidarWsToRos2Bridge(Node):
             return
         if self._brake_if_unlocalized(time.monotonic()):
             return
-        odom_ready = (
-            self._is_autonomous_odom_ready()
-            if hasattr(self, "_is_autonomous_odom_ready")
-            else self.encoder_guard.valid
-        )
-        if not odom_ready:
+        if not self._is_autonomous_odom_ready():
             self.current_vx = self.current_wz = 0.0
             self.desired_motion = 'stop'
             self._send_motion('stop')
@@ -1198,8 +1190,6 @@ class LidarWsToRos2Bridge(Node):
                 self._turn_pulse_started = None
                 self._send_motion(f"drive:{left}:{right}")
                 return
-            if kind in ("left", "right") and cfg is self.straight_cfg:
-                self._send_speed(self._turn_command_pwm(now))
             self.desired_motion = kind
             self._send_motion(self._gate_turn_pulse(kind, self.last_cmd_time))
             return
@@ -1230,6 +1220,7 @@ class LidarWsToRos2Bridge(Node):
         else:
             motion = "stop"
 
+        pwm = None
         if motion != "stop":
             pwm = self._turn_command_pwm(now) if motion in ("left", "right") else self.teleop_pwm_forward
             pwm = max(20, min(50, pwm))
@@ -1239,9 +1230,8 @@ class LidarWsToRos2Bridge(Node):
                     self.desired_motion = 'stop'
                     self._send_motion('stop')
                     return
-            self._send_speed(pwm)
         self.desired_motion = motion
-        self._send_motion(self._gate_turn_pulse(motion, self.last_cmd_time))
+        self._send_motion(self._gate_turn_pulse(motion, self.last_cmd_time), pwm)
 
     def _turn_command_pwm(self, now: float) -> int:
         autonomous = (
@@ -1288,16 +1278,7 @@ class LidarWsToRos2Bridge(Node):
             return True
         return abs(self.current_vx) > 0.05 and abs(self.current_wz) < 0.2
 
-    def _send_speed(self, pwm: int):
-        if pwm == self.last_sent_teleop_pwm:
-            return
-        if self.mqtt_cmd.publish_command(f"speed:{pwm}", speed=pwm, qos=1):
-            self.last_sent_teleop_pwm = pwm
-
-    def _send_motion(self, motion: str):
-        if motion.startswith("speed:"):
-            self._send_speed(int(motion.split(":", 1)[1]))
-            return
+    def _send_motion(self, motion: str, pwm=None):
         now = time.monotonic()
         if motion != "stop" and self._brake_if_unlocalized(now):
             return
@@ -1313,16 +1294,56 @@ class LidarWsToRos2Bridge(Node):
             pwm = self._turn_command_pwm(now)
             right = pwm if motion == "left" else -pwm
             motion = f"drive:{-right}:{right}"
+        if motion in ("left", "right"):
+            pwm = self._turn_command_pwm(now)
+        if motion == "stop" or motion.startswith("drive:"):
+            pwm = None
+        manual = now < self.manual_active_until
+        if not manual and self.robot_mode == "NAVIGATION":
+            source = "nav2"
+        elif not manual:
+            source = "slam"
+        else:
+            source = "manual"
+        retry = motion == "stop" and self.mqtt_cmd.stop_retry_due
         should_send = (
-            motion != self.last_sent_motion
-            or (motion != "stop" and (now - getattr(self, "_last_send_time", 0.0) >= 0.1))
+            motion != self.last_sent_motion or retry
+            or (motion != "stop" and (pwm != self._last_sent_pwm or source != self._last_sent_source
+                                       or now - getattr(self, "_last_send_time", 0.0) >= 0.1))
         )
         if should_send:
-            if self.mqtt_cmd.publish_command(motion, qos=1):
+            self.mqtt_cmd.source = source
+            # The command carries its PWM on every heartbeat, including after a
+            # Pi reboot, a different controller or a quiet turn interval.
+            args = {} if pwm is None else {"speed": pwm}
+            if self.mqtt_cmd.publish_command(motion, qos=1, **args):
                 self.last_sent_motion = motion
+                self._last_sent_pwm = pwm
+                self._last_sent_source = source
                 self._last_send_time = now
-            else:
-                self.last_sent_teleop_pwm = None
+
+    def _check_motion_deadline(self, now):
+        if self._override_requested.is_set():
+            self._override_requested.clear()
+            if self.desired_motion != "stop":
+                self.on_nav_cancel(external_override=True)
+        stale_odom = (self.desired_motion != "stop" and now >= self.manual_active_until
+                      and not self._is_autonomous_odom_ready(now))
+        if self._brake_if_unlocalized(now):
+            if self.last_sent_motion == "stop" and self.mqtt_cmd.stop_retry_due:
+                self._send_motion("stop")
+            return
+        if stale_odom or now - self.last_cmd_time > 0.80:
+            self.current_vx = self.current_wz = 0.0
+            self.desired_motion = "stop"
+            self._turn_pulse_started = None
+        if self.desired_motion == "stop":
+            if self.last_sent_motion != "stop" or self.mqtt_cmd.stop_retry_due:
+                self._send_motion("stop")
+        elif self.desired_motion in ("left", "right"):
+            self._send_motion(self._gate_turn_pulse(self.desired_motion, now))
+        elif self.mqtt_cmd.stop_retry_due:
+            self._send_motion("stop")
 
     def update_kinematics(self):
         now_mono = time.monotonic()
@@ -1331,17 +1352,7 @@ class LidarWsToRos2Bridge(Node):
         dt = now_mono - self.last_kinematics_time
         self.last_kinematics_time = now_mono
 
-        # Nếu quá 0.80s không có lệnh điều khiển tiếp, tự động phanh dừng an toàn
-        if self._brake_if_unlocalized(now_mono) or now_mono - self.last_cmd_time > 0.80:
-            if self.current_vx != 0.0 or self.current_wz != 0.0:
-                self.current_vx = 0.0
-                self.current_wz = 0.0
-                self._send_motion("stop")
-            self.desired_motion = "stop"
-            self._turn_pulse_started = None
-        elif self.desired_motion in ("left", "right"):
-            # Frontend chỉ gửi /cmd_vel 10 Hz; timer 30 Hz đổi pha xung đúng giờ.
-            self._send_motion(self._gate_turn_pulse(self.desired_motion, now_mono))
+        self._check_motion_deadline(now_mono)
 
         with self._pose_lock:
             encoder_is_fresh = self.has_prev_encoder_ticks and (now_mono - self.last_encoder_time) < self.max_sensor_age_sec
@@ -1527,7 +1538,7 @@ class LidarWsToRos2Bridge(Node):
                 dx_l, dy_l, dyaw_l, _score = self.lidar_odom.estimate(
                     points, dt_scan, self.current_vx, self.current_wz
                 )
-                self.last_lidar_odom_time = now_mono
+                self.last_lidar_odom_time = now_mono if _score >= MIN_MATCH_RATIO else 0.0
                 yaw_rad = math.radians(self.current_pose['yaw'])
                 mid_yaw = yaw_rad + dyaw_l / 2.0
                 self.current_pose['x'] += dx_l * math.cos(mid_yaw) - dy_l * math.sin(mid_yaw)
@@ -1748,6 +1759,8 @@ def main(args=None):
         pass
     finally:
         try:
+            if not node.mqtt_cmd.stop_and_wait():
+                node.get_logger().warn('Pi chưa xác nhận lệnh dừng khi tắt ROS 2.')
             node.mqtt_cmd.close()
         except Exception:
             pass

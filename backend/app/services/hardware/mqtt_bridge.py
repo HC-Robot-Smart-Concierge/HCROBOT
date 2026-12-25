@@ -60,6 +60,9 @@ class _RobotMQTTState:
     hardware_received: int = 0
 
     last_ack_rtt_ms: Optional[float] = None
+    last_ack_at: float = 0.0
+    ack_timeouts: int = 0
+    last_ack_timeout_at: float = 0.0
     commands_sent: int = 0
     commands_failed: int = 0
     acks_received: int = 0
@@ -74,6 +77,9 @@ class _RobotMQTTState:
     last_error_source: Optional[str] = None
     last_error_stage: Optional[str] = None
     latest_alert: Optional[dict[str, Any]] = None
+
+    def ack_timed_out(self, now: float) -> bool:
+        return self.last_ack_timeout_at > self.last_ack_at and now - self.last_ack_timeout_at <= 15
 
 
 class BackendMQTTBridge:
@@ -355,6 +361,9 @@ class BackendMQTTBridge:
         with self._lock:
             was_connected = self._broker_connected
             self._broker_connected = False
+            for state in self._robots.values():
+                state.last_ack_at = state.last_ack_timeout_at = 0.0
+                state.last_ack_rtt_ms = None
             if rc not in (0, None):
                 self._last_error = f"Disconnected from broker (rc={rc})"
                 self._last_error_source = "network_or_broker"
@@ -432,6 +441,21 @@ class BackendMQTTBridge:
                     if 0.02 <= dt <= 5.0:
                         inst = 1.0 / dt
                         state.sensor_hz = inst if state.sensor_hz <= 0 else (0.7 * state.sensor_hz + 0.3 * inst)
+                link = payload.get("link")
+                previous = (state.latest_sensors or {}).get("link")
+                event = link.get("last_event") if isinstance(link, dict) else None
+                if isinstance(event, dict) and (not isinstance(previous, dict) or event != previous.get("last_event")):
+                    label = {
+                        "watchdog": "Pi tự phanh vì quá hạn lệnh chạy",
+                        "delayed": "Pi bỏ gói di chuyển quá trễ",
+                        "disconnect": "Pi mất kết nối MQTT",
+                        "emergency_stop": "Pi khóa E-STOP",
+                    }.get(str(event.get("reason")))
+                    if label:
+                        self._record_event_locked(
+                            stage="motion_link", direction="Pi5 -> Backend", status="warn",
+                            channel="mqtt_qos0", summary=label, robot_id=rid,
+                            detail=f"Pi ts={event.get('ts')} · trễ={link.get('dropped')} · tự phanh={link.get('timeouts')}")
                 state.latest_sensors = payload
                 state.latest_sensors_at = now_mono
                 state.sensors_received += 1
@@ -524,17 +548,23 @@ class BackendMQTTBridge:
 
         if suffix == "ack":
             cmd_id = str(payload.get("cmd_id") or "")
-            ack_ok = bool(payload.get("ok", True))
+            if getattr(msg, "retain", False):
+                return
+            ack_ok = payload.get("ok") is True
             ack_detail = str(payload.get("detail") or "")
             with self._lock:
                 state = self._get_state_locked(rid)
                 state.acks_received += 1
-                pending = self._pending_acks.pop(cmd_id, None) if cmd_id else None
+                pending = self._pending_acks.get(cmd_id)
+                if pending and pending[2] != rid:
+                    return
+                self._pending_acks.pop(cmd_id, None)
                 rtt_ms: Optional[float] = None
                 if pending is not None:
                     ev, sent_mono, _pending_rid = pending
                     rtt_ms = round((now_mono - sent_mono) * 1000.0, 1)
                     state.last_ack_rtt_ms = rtt_ms
+                    state.last_ack_at = now_mono
                     self._ack_results[cmd_id] = payload
                     ev.set()
                 self._record_event_locked(
@@ -687,6 +717,28 @@ class BackendMQTTBridge:
         pose = sensors.get("pose")
         return dict(pose) if isinstance(pose, dict) else None
 
+    def publish_confirmed_motion(self, command, *, robot_id=None, estop_id=None, speed=None):
+        """Only stop commands are safe to repeat after a missing or negative ACK."""
+        attempts = 2 if command in ("stop", "emergency_stop") else 1
+        for _ in range(attempts):
+            options = {"robot_id": robot_id, "wait_ack_sec": 0.5}
+            if speed is not None:
+                options["speed"] = speed
+            if estop_id:
+                options["estop_id"] = estop_id
+            result = self.publish_motion_command(command, **options)
+            ack = result.get("ack") or {}
+            confirmed = result.get("ok") and result.get("acked") and ack.get("ok") is True
+            if command == "emergency_stop":
+                confirmed = confirmed and ack.get("emergency_stopped") is True
+            if command == "reset_emergency_stop":
+                confirmed = confirmed and ack.get("emergency_stopped") is False
+            if command == "emergency_status":
+                confirmed = confirmed and isinstance(ack.get("emergency_stopped"), bool)
+            if confirmed:
+                return result
+        return {**result, "ok": False, "reason": result.get("reason") or ack.get("detail") or "ack_timeout"}
+
     def publish_motion_command(
         self,
         command: str,
@@ -694,12 +746,16 @@ class BackendMQTTBridge:
         *,
         wait_ack_sec: float = 0.0,
         robot_id: Optional[str] = None,
+        estop_id: Optional[str] = None,
     ) -> dict[str, Any]:
         """Gửi lệnh chuyển động bằng MQTT QoS 1 tới Pi 5 theo robot_id. Trả về ok=False khi không gửi được."""
         rid = self._resolve_robot_id(robot_id)
         with self._lock:
             state = self._get_state_locked(rid)
-            if not (self._broker_connected and self._client is not None and state.online is True):
+            can_send = self._broker_connected and self._client is not None
+            # A missing or delayed status packet must not suppress a brake request.
+            brake_without_status = state.online is None and command in ("stop", "emergency_stop")
+            if not can_send or (state.online is not True and not brake_without_status):
                 reason = (
                     "broker_disconnected"
                     if not self._broker_connected
@@ -710,15 +766,25 @@ class BackendMQTTBridge:
             cmd_id = uuid.uuid4().hex[:12]
             ev = threading.Event()
             sent_mono = time.monotonic()
-            self._pending_acks[cmd_id] = (ev, sent_mono, rid)
+            ack_timed_out = state.ack_timed_out(sent_mono)
+            rtt = state.last_ack_rtt_ms if sent_mono - state.last_ack_at <= 15 else None
+            if wait_ack_sec > 0:
+                self._pending_acks[cmd_id] = (ev, sent_mono, rid)
             state.commands_sent += 1
 
         body: dict[str, Any] = {
             "cmd_id": cmd_id,
             "robot_id": rid,
             "command": command,
+            "source": "admin",
             "ts": time.time(),
         }
+        if ack_timed_out:
+            body["ack_timed_out"] = True
+        elif rtt is not None:
+            body["ack_rtt_ms"] = rtt
+        if estop_id:
+            body["estop_id"] = estop_id
         if speed is not None:
             body["speed"] = max(20, min(100, speed))
 
@@ -761,6 +827,8 @@ class BackendMQTTBridge:
                     ack_data = self._ack_results.pop(cmd_id, None)
                     self._pending_acks.pop(cmd_id, None)
                     if not acked:
+                        state.ack_timeouts += 1
+                        state.last_ack_timeout_at = time.monotonic()
                         self._record_event_locked(
                             stage="command_ack_timeout",
                             direction="Pi5 -> Mosquitto -> Backend",
@@ -816,7 +884,8 @@ class BackendMQTTBridge:
             cmd_id = uuid.uuid4().hex[:12]
             ev = threading.Event()
             sent_mono = time.monotonic()
-            self._pending_acks[cmd_id] = (ev, sent_mono, rid)
+            if wait_ack_sec > 0:
+                self._pending_acks[cmd_id] = (ev, sent_mono, rid)
             state.commands_sent += 1
 
         body = {
@@ -931,6 +1000,10 @@ class BackendMQTTBridge:
                 "robot_online": state.online,
                 "lwt_reason": state.status_reason,
                 "last_ack_rtt_ms": state.last_ack_rtt_ms,
+                "last_ack_age_sec": round(now_mono - state.last_ack_at, 2) if state.last_ack_at else None,
+                "ack_timeouts": state.ack_timeouts,
+                "ack_timed_out": state.ack_timed_out(now_mono),
+                "motion_link": (state.latest_sensors or {}).get("link") if sensor_age is not None and sensor_age <= 3 else None,
                 "sensor_hz": sensor_hz,
                 "sensor_age_sec": sensor_age,
                 "hardware_age_sec": hw_age,

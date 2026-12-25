@@ -254,7 +254,7 @@ class ObstacleSafetyController:
 
     def update(self):
         """Nhận packet mới cả khi xe đang dừng để chuẩn bị mở khóa an toàn."""
-        snapshot = self.sensor_reader.latest()
+        snapshot = self.sensor_reader.latest() if self.sensor_reader is not None else None
         if snapshot is not None:
             self._refresh(snapshot)
 
@@ -265,31 +265,21 @@ class ObstacleSafetyController:
             return SafetyDecision(False, f"lệnh không hợp lệ: {motion}")
 
         reqs = self._requirements(motion)
-        if not reqs:
-            if motion in self._blocked_motions:
-                self._blocked_motions.discard(motion)
-            return SafetyDecision(True, f"toàn bộ cảm biến cho {motion} đã được bỏ qua (cho phép)")
-
-        snapshot = self.sensor_reader.latest()
-        primary_sensor, primary_threshold = reqs[0]
+        primary_sensor, primary_threshold = (reqs or self._base_requirements(motion))[0]
+        snapshot = self.sensor_reader.latest() if self.sensor_reader is not None else None
         if snapshot is None:
-            return SafetyDecision(
-                False,
-                "chưa nhận được packet từ ESP32",
-                sensor=primary_sensor,
-                threshold_cm=primary_threshold,
-            )
+            return SafetyDecision(False, "chưa nhận được packet từ ESP32",
+                                  sensor=primary_sensor, threshold_cm=primary_threshold)
 
         self._refresh(snapshot)
         now = time.monotonic()
         age = snapshot.age_seconds(now)
-        if age > self.stale_timeout:
-            return SafetyDecision(
-                False,
-                f"dữ liệu ESP32 đã cũ {age:.2f}s > {self.stale_timeout:.2f}s",
-                sensor=primary_sensor,
-                threshold_cm=primary_threshold,
-            )
+        if not 0 <= age <= self.stale_timeout:
+            return SafetyDecision(False, f"dữ liệu ESP32 không còn hợp lệ ({age:.2f}s)",
+                                  sensor=primary_sensor, threshold_cm=primary_threshold)
+        if not reqs:
+            self._blocked_motions.discard(motion)
+            return SafetyDecision(True, f"toàn bộ cảm biến cho {motion} đã được bỏ qua (cho phép)")
 
         if motion in self._blocked_motions:
             streak = self._clear_streak[motion]
@@ -362,7 +352,7 @@ class ObstacleSafetyController:
             self.stop()
             return True
 
-        same_motion = motion == self.motion
+        same_motion = motion == self.motion and getattr(self.motor, 'motion', None) != 'drive'
         was_blocked = motion in self._blocked_motions
         decision = self.evaluate(motion)
         if not decision.allowed:

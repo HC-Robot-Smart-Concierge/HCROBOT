@@ -85,6 +85,13 @@ class Ros2MqttMotionClient:
         self._connected = False
         self._started = False
         self._pending_stop = None
+        self._stop_id = None
+        self._stop_deadline = 0.0
+        self._sent_at = {}
+        self._ack_rtt_ms = None
+        self._ack_at = 0.0
+        self.source = "manual"
+        self.on_override = None
 
     @classmethod
     def from_env(cls, *, default_host: str, logger: Any = None) -> "Ros2MqttMotionClient":
@@ -136,6 +143,10 @@ class Ros2MqttMotionClient:
         with self._lock:
             self._connected = ok
         if ok:
+            if not callable(getattr(_client, "subscribe", None)):
+                self._log_warn("MQTT client cannot subscribe. Motor stops will remain unconfirmed.")
+                return
+            _client.subscribe(self.topic("ack"), qos=1)
             for suffix, callback in (("telemetry/sensors", self.on_status),
                                      ("telemetry/motion", self.on_motion),
                                      ("vision/persons", self.on_persons)):
@@ -164,6 +175,15 @@ class Ros2MqttMotionClient:
             data = json.loads(msg.payload)
             if not isinstance(data, dict):
                 return
+            if msg.topic == self.topic("ack"):
+                with self._lock:
+                    sent = self._sent_at.pop(data.get("cmd_id"), None)
+                    if sent is not None:
+                        self._ack_at = time.monotonic()
+                        self._ack_rtt_ms = round((self._ack_at - sent) * 1000)
+                    if self._stop_id and data.get("cmd_id") == self._stop_id and data.get("ok") is True:
+                        self._stop_id = None
+                return
             if msg.topic == self.topic("vision/persons") and self.on_persons:
                 if abs(time.time() - float(data["timestamp"])) <= 2:
                     self.on_persons(msg.payload)
@@ -172,6 +192,8 @@ class Ros2MqttMotionClient:
                     if isinstance(data.get("motion"), str):
                         self.on_motion(data["motion"])
                 elif msg.topic == self.topic("telemetry/sensors") and self.on_status:
+                    if self.on_override and (data.get("emergency_stopped") or data.get("motion_source") in ("admin", "pi_manual", "keyboard", "laptop")):
+                        self.on_override()
                     if isinstance(data.get("safety"), dict):
                         self.on_status(json.dumps({**data["safety"], "type": "pi_status"}))
         except (ValueError, KeyError, TypeError, OverflowError):
@@ -183,6 +205,9 @@ class Ros2MqttMotionClient:
         with self._lock:
             was_connected = self._connected
             self._connected = False
+            self._sent_at.clear()
+            self._ack_at = 0.
+            self._ack_rtt_ms = None
         if was_connected:
             self._log_warn(
                 f"MQTT ROS2 disconnected from {self.broker_host}:{self.broker_port}"
@@ -214,6 +239,11 @@ class Ros2MqttMotionClient:
                 self._connected = False
                 return False
 
+    @property
+    def stop_retry_due(self):
+        with self._lock:
+            return bool(self._stop_id and time.monotonic() >= self._stop_deadline)
+
     def publish_command(
         self,
         command: str,
@@ -222,11 +252,32 @@ class Ros2MqttMotionClient:
         qos: int = 1,
     ) -> bool:
         """Publish motion command asynchronously via MQTT. Returns False when unavailable."""
+        payload = build_motion_payload(command, speed=speed)
+        payload["source"] = self.source
         with self._lock:
+            # Register before publish so a fast Pi ACK cannot be lost.
+            if command == "stop":
+                # A delayed ACK for an earlier attempt still confirms this brake.
+                if self._stop_id:
+                    if time.monotonic() < self._stop_deadline:
+                        return False
+                    payload["cmd_id"] = self._stop_id
+                self._stop_id = payload["cmd_id"]
+                self._stop_deadline = time.monotonic() + 0.2
             if not self._connected or self._client is None:
                 return False
             client = self._client
-        payload = build_motion_payload(command, speed=speed)
+            now = time.monotonic()
+            # A fresh outgoing stream can hide loss on the return path. Ignore
+            # isolated missing ACKs once a newer command has had a reply.
+            if any(sent > self._ack_at and 0.8 <= now - sent <= 3.0 for sent in self._sent_at.values()):
+                payload["ack_timed_out"] = True
+            elif self._ack_rtt_ms is not None and now - self._ack_at <= 2.0:
+                payload["ack_rtt_ms"] = self._ack_rtt_ms
+            # Piggyback RTT on existing traffic. Bound memory if all ACKs are lost.
+            if len(self._sent_at) >= 32:
+                self._sent_at.pop(next(iter(self._sent_at)))
+            self._sent_at.setdefault(payload["cmd_id"], now)
         try:
             info = client.publish(
                 self.motion_topic,
@@ -234,11 +285,34 @@ class Ros2MqttMotionClient:
                 qos=qos,
                 retain=False,
             )
-            if command == "stop" and getattr(info, "rc", 0) == 0:
-                self._pending_stop = info
-            return getattr(info, "rc", 0) == 0
+            if getattr(info, "rc", 0) != 0:
+                with self._lock:
+                    self._sent_at.pop(payload["cmd_id"], None)
+                return False
+            with self._lock:
+                if command == "stop":
+                    self._pending_stop = info
+                elif not command.startswith("speed:"):
+                    self._stop_id = None
+            return True
         except Exception:
+            with self._lock:
+                self._sent_at.pop(payload["cmd_id"], None)
             return False
+
+    def stop_and_wait(self, timeout=0.8) -> bool:
+        """Bounded retry for a CLI or shutdown, outside the Paho network thread."""
+        self.publish_command("stop")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._lock:
+                if not self._stop_id:
+                    return True
+            if self.stop_retry_due:
+                self.publish_command("stop")
+            time.sleep(0.02)
+        with self._lock:
+            return not self._stop_id
 
     def close(self) -> None:
         with self._lock:
@@ -271,7 +345,7 @@ if __name__ == "__main__":
         deadline = time.monotonic() + 1.5
         while not bridge.connected and time.monotonic() < deadline:
             time.sleep(0.02)
-        if not bridge.publish_command("stop"):
+        if not bridge.stop_and_wait():
             raise SystemExit(1)
     finally:
         bridge.close()

@@ -30,7 +30,9 @@ _MOTION_MAP = {
     "forward_right": "wd", "wd": "wd", "dw": "wd", "up_right": "wd",
     "backward_left": "sa", "sa": "sa", "as": "sa", "down_left": "sa",
     "backward_right": "sd", "sd": "sd", "ds": "sd", "down_right": "sd",
-    "stop": "stop", "x": "stop", "space": "stop", "": "stop",
+    "stop": "stop", "x": "stop", "space": "stop",
+    "emergency_stop": "emergency_stop", "emergency_status": "emergency_status",
+    "reset_emergency_stop": "reset_emergency_stop",
 }
 
 
@@ -40,6 +42,8 @@ class RobotMoveCommand(BaseModel):
     port: Optional[int] = None
     speed: Optional[int] = None
     robot_id: Optional[str] = None
+    estop_id: Optional[str] = None
+    require_ack: bool = False
 
 
 class WebRTCOfferRequest(BaseModel):
@@ -118,7 +122,19 @@ async def sync_guest_perception(payload: GuestPerceptionSync):
 async def control_robot_movement(cmd: RobotMoveCommand):
     raw_cmd = cmd.command.lower().strip()
     is_speed_only = raw_cmd.startswith("speed:") or raw_cmd.startswith("speed_")
-    cmd_str = raw_cmd if is_speed_only else _MOTION_MAP.get(raw_cmd, "stop")
+    cmd_str = raw_cmd if is_speed_only else _MOTION_MAP.get(raw_cmd)
+    if not cmd_str:
+        raise HTTPException(status_code=422, detail="Lệnh di chuyển không hợp lệ.")
+    if cmd.require_ack or cmd_str in ("stop", "emergency_stop", "emergency_status", "reset_emergency_stop"):
+        if cmd_str == "reset_emergency_stop" and not cmd.estop_id:
+            raise HTTPException(status_code=422, detail="Thiếu mã khóa E-STOP.")
+        result = await asyncio.to_thread(
+            mqtt_bridge.publish_confirmed_motion, cmd_str, robot_id=cmd.robot_id, estop_id=cmd.estop_id, speed=cmd.speed)
+        if not result.get("ok"):
+            raise HTTPException(status_code=409 if result.get("acked") else 503,
+                                detail=result.get("reason") or "Pi chưa xác nhận lệnh.")
+        return {"status": "ok", "transport": "mqtt_qos1", "command_sent": cmd_str,
+                "cmd_id": result["cmd_id"], "robot_id": result["robot_id"], "ack": result["ack"]}
     mqtt_res = mqtt_bridge.publish_motion_command(cmd_str, speed=cmd.speed, robot_id=cmd.robot_id)
     if mqtt_res.get("ok"):
         if is_speed_only:

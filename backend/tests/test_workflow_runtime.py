@@ -289,9 +289,19 @@ async def test_control_and_ownership_keep_renewing_while_scheduler_waits(runtime
     assert json.loads(item['control'].read_text(encoding='utf-8'))['cancel'] is True
 
 
-def test_database_ownership_timeout_cannot_keep_renewing_motion_forever(runtime):
+@pytest.fixture(params=['legacy', 'configured'])
+def db_authorization_window(request, monkeypatch):
+    import app.services.workflow_runtime as module
+    if request.param == 'legacy':
+        monkeypatch.setattr(module, 'DATABASE_AUTHORIZATION_SECONDS', 20.0)
+        monkeypatch.setattr(module, 'STALE_HEARTBEAT_SECONDS', 25.0)
+    assert 0 < module.DATABASE_AUTHORIZATION_SECONDS < module.STALE_HEARTBEAT_SECONDS
+    return module.DATABASE_AUTHORIZATION_SECONDS
+
+
+def test_database_ownership_timeout_cannot_keep_renewing_motion_forever(runtime, db_authorization_window):
     item = supervised_item(runtime)
-    item['db_confirmed_at'] = time.monotonic() - 21
+    item['db_confirmed_at'] = time.monotonic() - (db_authorization_window + 1)
     runtime.refresh_control(item)
     data = json.loads(item['control'].read_text(encoding='utf-8'))
     assert data['cancel'] is True
@@ -299,9 +309,9 @@ def test_database_ownership_timeout_cannot_keep_renewing_motion_forever(runtime)
     assert 'quyền quản lý' in data['stop_reason']
 
 
-def test_control_deadline_stops_before_database_can_reassign_a_stale_run(runtime):
+def test_control_deadline_stops_before_database_can_reassign_a_stale_run(runtime, db_authorization_window):
     item = supervised_item(runtime)
-    item['db_confirmed_at'] = time.monotonic() - 17
+    item['db_confirmed_at'] = time.monotonic() - (db_authorization_window - 3)
     now = time.time()
     runtime.refresh_control(item)
     data = json.loads(item['control'].read_text(encoding='utf-8'))

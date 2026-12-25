@@ -6,9 +6,10 @@ import os
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
-from motor_controller import MotorController, get_char, load_config, run_wasd_controller
+from motor_controller import MotorController, get_char, load_config
 from obstacle_safety import ObstacleSafetyController, classify_wheel_motion
 from ultrasonic_serial import UltrasonicSerialReader
 
@@ -55,8 +56,9 @@ def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554, j
         logger.error(f"Camera stream failed to start: {e}")
 
 
-def start_mqtt_bridge(safety, reader, robot_cfg):
+def start_mqtt_bridge(safety, reader, robot_cfg, *, local_only=False):
     """Khởi động MQTT Bridge trên Pi 5 (QoS 1 lệnh, QoS 0 cảm biến, LWT offline) song song với HTTP."""
+    slam_core = None
     try:
         from scripts.lidar_service import slam_core
         slam_core.safety = safety
@@ -69,22 +71,26 @@ def start_mqtt_bridge(safety, reader, robot_cfg):
 
         bridge = PiMQTTBridge(
             safety=safety,
+            local_only=local_only,
+            job_cancelled=slam_core._job_cancel.is_set if slam_core is not None else None,
             sensor_reader=reader,
+            estop_path=Path(__file__).resolve().with_name(".motion_estop"),
+            on_halt=slam_core.cancel_motion if slam_core is not None else None,
             **broker_settings(robot_cfg),
             sensor_interval_sec=float(mqtt_cfg.get("sensor_interval_sec", 0.5)),
             hardware_interval_sec=float(mqtt_cfg.get("hardware_interval_sec", 2.0)),
         )
-        if bridge.start():
-            try:
-                from scripts.lidar_service import slam_core
-                slam_core.mqtt_bridge = bridge
-            except Exception:
-                pass
-            return bridge
-        return None
+        if slam_core is not None:
+            slam_core.mqtt_bridge = bridge
+            if slam_core._pending_estop or bridge.emergency_stopped:
+                bridge.emergency_stop()
+                slam_core._pending_estop = False
+        # Keep the local interlock and keyboard guard even if broker startup fails.
+        bridge.start()
+        return bridge
     except Exception as exc:
-        logger.warning("Không thể khởi chạy Pi MQTT Bridge (%s); tiếp tục dùng HTTP.", exc)
-        return None
+        safety.stop()
+        raise RuntimeError("Không khởi tạo được khóa chuyển động Pi") from exc
 
 
 class DirectMotorSafetyWrapper:
@@ -107,7 +113,7 @@ class DirectMotorSafetyWrapper:
         if motion == "stop":
             self.stop()
             return True
-        if motion == self.motion:
+        if motion == self.motion and self.motor.motion != 'drive':
             return True
         action = self.actions.get(motion)
         if action:
@@ -117,9 +123,8 @@ class DirectMotorSafetyWrapper:
         return False
 
     def stop(self):
-        if self.motion != "stop":
-            self.motor.stop()
-            self.motion = "stop"
+        self.motor.stop()
+        self.motion = "stop"
 
     def drive(self, left: int, right: int) -> bool:
         """Lệnh vi sai (Nav2) khi không có lớp an toàn cảm biến."""
@@ -167,7 +172,7 @@ def _value(cli_value, config, key, default):
     return cli_value if cli_value is not None else config.get(key, default)
 
 
-def run_direct_motor_test(motor, direction, duration_seconds=10.0, countdown=3):
+def run_direct_motor_test(motor, direction, duration_seconds=10.0, countdown=3, bridge=None):
     """Chạy motor trực tiếp, không mở Serial và không áp dụng obstacle safety."""
     actions = {
         "forward": motor.forward,
@@ -195,10 +200,14 @@ def run_direct_motor_test(motor, direction, duration_seconds=10.0, countdown=3):
             print(f"Motor sẽ chạy {direction.upper()} sau {remaining}...")
             time.sleep(1.0)
 
-        actions[direction]()
+        if bridge:
+            if not bridge.local_command(direction):
+                return 4
+        else:
+            actions[direction]()
         if duration_seconds == 0:
             print(f"Đang chạy {direction.upper()} liên tục; nhấn Ctrl+C để DỪNG.")
-            while True:
+            while not bridge or bridge.safety.motion == direction:
                 time.sleep(0.1)
         else:
             print(
@@ -206,7 +215,7 @@ def run_direct_motor_test(motor, direction, duration_seconds=10.0, countdown=3):
                 "nhấn Ctrl+C để dừng sớm."
             )
             deadline = time.monotonic() + duration_seconds
-            while True:
+            while not bridge or bridge.safety.motion == direction:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break
@@ -214,12 +223,14 @@ def run_direct_motor_test(motor, direction, duration_seconds=10.0, countdown=3):
     except KeyboardInterrupt:
         logger.info("Đã nhận Ctrl+C trong direct motor test")
     finally:
+        if bridge:
+            bridge.stop()
         motor.cleanup()
 
     return 0
 
 
-def run_auto_drive(safety, direction, countdown=3):
+def run_auto_drive(safety, direction, countdown=3, bridge=None):
     """Tự chạy tiến/lùi và kết thúc ngay khi obstacle safety ra lệnh dừng."""
     sensor_name = {"forward": "front", "backward": "rear"}.get(direction)
     if sensor_name is None:
@@ -238,7 +249,7 @@ def run_auto_drive(safety, direction, countdown=3):
         time.sleep(1.0)
 
     safety.update()
-    if not safety.command(direction):
+    if not (bridge.local_command(direction) if bridge else safety.command(direction)):
         logger.error(
             "AUTO %s không khởi động vì điều kiện ban đầu không an toàn.", label
         )
@@ -246,7 +257,7 @@ def run_auto_drive(safety, direction, countdown=3):
 
     logger.info("AUTO %s đang chạy; chờ vật cản phía %s...", label, sensor_label)
     while safety.motion == direction:
-        if not safety.enforce():
+        if not (bridge.enforce() if bridge else safety.enforce()):
             logger.info("AUTO %s đã dừng an toàn và sẽ không tự chạy lại.", label)
             break
         time.sleep(0.01)
@@ -487,23 +498,16 @@ def main(argv=None):
             logger.warning("Không thể khởi chạy LiDAR SLAM Server: %s", e)
 
     if args.drive_test:
+        test_bridge = start_mqtt_bridge(DirectMotorSafetyWrapper(motor), None, robot_cfg, local_only=True)
         return run_direct_motor_test(
-            motor,
-            args.drive_test,
-            duration_seconds=args.drive_test_seconds,
+            motor, args.drive_test, duration_seconds=args.drive_test_seconds, bridge=test_bridge,
         )
 
     if args.motor_only:
         logger.warning(
             "MOTOR-ONLY: ultrasonic fail-safe đã bị tắt. Hãy kê bánh khỏi mặt đất khi test."
         )
-        bridge = start_mqtt_bridge(DirectMotorSafetyWrapper(motor), None, robot_cfg)
-        try:
-            run_wasd_controller(motor)
-        finally:
-            if bridge:
-                bridge.stop()
-        return 0
+        args.no_safety = True
 
     active_lidar_port = None
     if not args.no_lidar:
@@ -518,7 +522,9 @@ def main(argv=None):
     baudrate = int(_value(args.baud, serial_cfg, "baudrate", 115200))
 
     from ultrasonic_serial import detect_esp32_port
-    esp32_port = detect_esp32_port(exclude_ports=exclude) if port == "auto" else port
+    esp32_port = None if args.motor_only else (
+        detect_esp32_port(exclude_ports=exclude) if port == "auto" else port
+    )
 
     reader = None
     if esp32_port:
@@ -545,20 +551,8 @@ def main(argv=None):
         mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
         _print_controls("disabled (--no-safety)", {}, 0.0, 0.0)
     else:
-        if not reader:
-            logger.warning(
-                f"⚠️ Không tìm thấy cổng USB riêng cho ESP32 (cổng {active_lidar_port} đang dùng cho RPLiDAR). "
-                "Tự động chuyển sang chế độ --no-safety để điều khiển xe bình thường."
-            )
-            safety = DirectMotorSafetyWrapper(motor)
-            mqtt_bridge_instance = start_mqtt_bridge(safety, reader, robot_cfg)
-            _print_controls("disabled (auto fallback: no ESP32 found)", {}, 0.0, 0.0)
-            try:
-                run_wasd_controller(motor)
-            finally:
-                if mqtt_bridge_instance is not None:
-                    mqtt_bridge_instance.stop()
-            return 0
+        if reader is None:
+            logger.error("Không mở được ESP32. Khóa chuyển động cho đến khi có dữ liệu cảm biến.")
 
         stale_timeout = float(
             _value(args.sensor_timeout, safety_cfg, "stale_timeout_seconds", 0.4)
@@ -603,17 +597,14 @@ def main(argv=None):
             lidar_turn_clearance_cm=float(safety_cfg.get("lidar_turn_clearance_cm", 2.0)),
         )
 
-        if reader.wait_for_packet(timeout=4.5):
+        if reader and reader.wait_for_packet(timeout=4.5):
             logger.info("Đã nhận packet ultrasonic đầu tiên; khóa fail-safe sẵn sàng.")
         else:
             logger.warning(
                 "⚠️ Không nhận được packet từ ESP32 sau 4.5 giây (cổng %s).",
                 port,
             )
-            logger.warning(
-                "🔄 TỰ ĐỘNG CHUYỂN SANG NO-SAFETY: Bỏ qua khóa siêu âm để cho phép điều khiển xe ngay (LiDAR 360° vẫn bảo vệ)."
-            )
-            safety = DirectMotorSafetyWrapper(motor)
+            logger.error("Chưa có dữ liệu ESP32. Giữ khóa an toàn, không tự chuyển sang chế độ lái trực tiếp.")
 
         _print_controls(port, thresholds, stale_timeout, turn_clearance)
 
@@ -646,10 +637,10 @@ def main(argv=None):
     try:
         auto_direction = args.auto_drive or ("forward" if args.auto_forward else None)
         if auto_direction:
-            return run_auto_drive(safety, auto_direction)
+            return run_auto_drive(safety, auto_direction, bridge=mqtt_bridge_instance)
 
         while True:
-            safety.enforce()
+            mqtt_bridge_instance.enforce()
 
             snapshot = reader.latest() if reader else None
             now = time.monotonic()
@@ -710,23 +701,23 @@ def main(argv=None):
             key = char.lower()
             if key in key_to_motion:
                 target_cmd = key_to_motion[key]
-                safety.command(target_cmd)
+                mqtt_bridge_instance.local_command(target_cmd)
             elif key in ("x", "5", " ", "\r", "\n"):
-                safety.stop()
+                mqtt_bridge_instance.local_command('stop')
             elif key in ("+", "="):
-                new_spd = safety.set_speed(safety.speed + 10)
+                new_spd = mqtt_bridge_instance.local_speed(safety.speed + 10)
                 logger.info("Vận tốc: %d%%", new_spd)
             elif key in ("-", "_"):
-                new_spd = safety.set_speed(safety.speed - 10)
+                new_spd = mqtt_bridge_instance.local_speed(safety.speed - 10)
                 logger.info("Vận tốc: %d%%", new_spd)
             elif key == "[":
-                new_spd = safety.set_speed(50)
+                new_spd = mqtt_bridge_instance.local_speed(50)
                 logger.info("Vận tốc Cấp 1 (Chậm): %d%%", new_spd)
             elif key == "\\":
-                new_spd = safety.set_speed(75)
+                new_spd = mqtt_bridge_instance.local_speed(75)
                 logger.info("Vận tốc Cấp 2 (Vừa): %d%%", new_spd)
             elif key == "]":
-                new_spd = safety.set_speed(100)
+                new_spd = mqtt_bridge_instance.local_speed(100)
                 logger.info("Vận tốc Cấp 3 (Nhanh): %d%%", new_spd)
             elif key == "p" or char == "\x03":
                 logger.info("Nhận lệnh thoát")

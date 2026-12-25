@@ -805,23 +805,8 @@ export const AdminPhoneCameraTab = () => {
           isFaceDetected,
         });
       }
-      if (emo) {
-        try {
-          await fetch('/api/v1/operations/robot/control', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              command: `emotion:${emo}`,
-              target_ip: controlIp,
-              robot_id: selectedRobotId,
-            }),
-          });
-        } catch {
-          // ignore
-        }
-      }
     },
-    [controlIp, selectedRobotId, syncPerceptionToRobot, detectedGender, detectedAgeGroup, demographicsConfidence, isFaceDetected]
+    [syncPerceptionToRobot, detectedGender, detectedAgeGroup, demographicsConfidence, isFaceDetected]
   );
 
   // 6. Chup anh Snapshot tu Video (ho tro tinh ca huong xoay video)

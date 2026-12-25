@@ -50,6 +50,7 @@ def main():
     parser.add_argument("--port", type=int)
     args = parser.parse_args()
     client = Ros2MqttMotionClient.from_env(default_host="100.93.152.7")
+    client.source = "laptop"
     if args.host:
         client.broker_host = args.host
     if args.port is not None:
@@ -89,15 +90,19 @@ def main():
                 client.publish_command("stop")
             # An idle terminal must not continuously cancel local navigation.
             if current_cmd != "stop" and now - last_sent_time >= 0.1:
-                client.publish_command(current_cmd, qos=0)
+                pwm = 38 if current_cmd in ("a", "d") else 30
+                client.publish_command(current_cmd, speed=pwm, qos=0)
                 last_sent_time = now
+            elif current_cmd == "stop" and client.stop_retry_due:
+                client.publish_command("stop")
 
             time.sleep(0.02)
     except KeyboardInterrupt:
         print("\nĐã dừng Laptop Teleop.")
     finally:
         try:
-            client.publish_command("stop")
+            if not client.stop_and_wait():
+                logger.warning("Pi chưa xác nhận lệnh dừng.")
             client.close()
         except Exception:
             pass

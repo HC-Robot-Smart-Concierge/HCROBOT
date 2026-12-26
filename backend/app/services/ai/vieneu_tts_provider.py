@@ -108,7 +108,7 @@ def list_vieneu_preset_voices() -> List[Dict[str, Any]]:
         _preset_voices_cache = cleaned or _default_fallback_voices()
     except Exception as exc:
         logger.warning("[VieNeuTTS] Failed to load voices_v3_turbo.json, using default fallback: %s", exc)
-        _preset_voices_cache = _default_fallback_voices()
+        return _default_fallback_voices()
 
     return [dict(item) for item in _preset_voices_cache]
 

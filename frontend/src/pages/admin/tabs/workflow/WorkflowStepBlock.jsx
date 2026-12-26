@@ -487,7 +487,7 @@ export const WorkflowStepBlock = ({
                   ))}
                   <p>{vi ? 'Dùng {destination} để chèn tên nơi đến.' : 'Use {destination} to insert the destination name.'}</p>
                   <label className="flex flex-wrap items-center gap-2">
-                    {vi ? 'Chờ sau lời tạm biệt (giây)' : 'Wait after farewell (seconds)'}
+                    {vi ? 'Chờ khách yêu cầu đi tiếp (giây)' : 'Wait for another destination (seconds)'}
                     <input type="number" min="0" max="60" step="1" className={`${FLOW_INPUT_CLASS} w-16`}
                       value={params.escort_arrival_wait_sec ?? 5}
                       onChange={(e) => {
@@ -496,6 +496,8 @@ export const WorkflowStepBlock = ({
                           ? Math.max(0, Math.min(60, Math.trunc(seconds))) : null);
                       }} />
                   </label>
+                  <p>{vi ? 'Tính từ lúc robot hỏi xong. Đặt 0 để chào khách và quay lại tuyến ngay.'
+                    : 'Starts after the arrival question. Set to 0 to say goodbye and return directly.'}</p>
                 </fieldset>
               )}
             </>

@@ -285,38 +285,62 @@ class GuestHoldMixin:
                 self.spin_idle()
                 self.check_control()
 
-    def _run_guest_escort(self, command, route_step):
+    def _next_guest_escort(self, command):
+        """Stay stopped at the destination. Only accept an explicitly linked, confirmed leg."""
         escort_id = command['id']
+        self.emit('GUEST_ESCORT_ARRIVED', escort_id=escort_id, accepts_followup=True)
+        deadline = time.monotonic() + ESCORT_ARRIVAL_SPEECH_TIMEOUT_SEC
+        while True:
+            self.spin_checked()
+            current = self.last_control.get('guest_escort') or {}
+            if current.get('id') != escort_id:
+                if (current.get('previous_id') == escort_id and command.get('hold_id')
+                        and current.get('hold_id') == command['hold_id'] and current.get('id')):
+                    return current
+                return None
+            if current.get('finish_wait'):
+                return None
+            if current.get('arrival_spoken'):
+                if 'wait_until' not in current:  # Older controller with a single destination.
+                    self.wait(command['arrival_wait_sec'])
+                    return None
+                if time.time() >= current['wait_until']:
+                    return None
+            elif time.monotonic() >= deadline:
+                return None
+
+    def _run_guest_escort(self, command, route_step):
         result = 'COMPLETED'
         target = route_step['params']
-        self.escort_cancellable = escort_id
-        try:
-            self.check_escort_cancel()
-            self._wait_navigation_ready()
-            # Capture the return point before leaving with the guest. The
-            # escort destination may be alongside a different leg of the route.
-            if self.route_tracking_started and self.index + 1 < route_segment_end(self.plan['steps'], self.index):
-                leg = route_pose_targets(self.plan['steps'][self.index:self.index + 2])
-                target = leg[0]
-                target['target_x'], target['target_y'] = route_rejoin_xy(leg, self._route_robot_xy())
-            self._wait_action_server(self.client, '/navigate_to_pose')
-            self.emit('GUEST_ESCORT_STARTED', escort_id=escort_id)
-            self.run_guarded(lambda: self.move(command['target']))
-        except EscortStopped:
-            result = 'CANCELLED'
-            self.escort_cancellable = None
-            self._abandon_goal()
-        finally:
-            self.escort_cancellable = None
-        if result == 'COMPLETED' and 'arrival_wait_sec' in command:
-            self.emit('GUEST_ESCORT_ARRIVED', escort_id=escort_id)
-            speech_deadline = time.monotonic() + ESCORT_ARRIVAL_SPEECH_TIMEOUT_SEC
-            while time.monotonic() < speech_deadline:
-                self.spin_checked()
-                current = self.last_control.get('guest_escort') or {}
-                if current.get('id') == escort_id and current.get('arrival_spoken'):
-                    break
-            self.wait(command['arrival_wait_sec'])
+        first_leg = True
+        while True:
+            escort_id = command['id']
+            self.escort_cancellable = escort_id
+            try:
+                self.check_escort_cancel()
+                self._wait_navigation_ready()
+                # The last stop may be near a different route segment. Keep the original return point.
+                if first_leg and self.route_tracking_started and self.index + 1 < route_segment_end(self.plan['steps'], self.index):
+                    leg = route_pose_targets(self.plan['steps'][self.index:self.index + 2])
+                    target = leg[0]
+                    target['target_x'], target['target_y'] = route_rejoin_xy(leg, self._route_robot_xy())
+                first_leg = False
+                self._wait_action_server(self.client, '/navigate_to_pose')
+                self.emit('GUEST_ESCORT_STARTED', escort_id=escort_id)
+                self.run_guarded(lambda: self.move(command['target']))
+            except EscortStopped:
+                result = 'CANCELLED'
+                self.escort_cancellable = None
+                self._abandon_goal()
+                break
+            finally:
+                self.escort_cancellable = None
+            if 'arrival_wait_sec' not in command:
+                break
+            next_leg = self._next_guest_escort(command)
+            if not next_leg:
+                break
+            command = next_leg
         self.emit('GUEST_ESCORT_RETURNING', escort_id=escort_id, escort_result=result)
         if result == 'COMPLETED' and 'arrival_wait_sec' not in command:
             self.wait(ESCORT_ARRIVAL_SEC)

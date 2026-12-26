@@ -58,6 +58,7 @@ test_*.py
 !backend/tests/
 backend/tests/*
 !backend/tests/test_robot_display_login.py
+!backend/tests/test_escort_dialogue.py
 robot/.motion_estop
 !robot/mqtt_motion_test.py
 !robot/tests/

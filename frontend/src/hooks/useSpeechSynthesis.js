@@ -500,7 +500,7 @@ export const useSpeechSynthesis = ({ syncVoiceSettings = false } = {}) => {
 
   return {
     speak, speakWebSpeech, prepareSpeech, speechTiming, prime, cancel, stop: cancel, isSpeaking, isSpeechPending,
-    isSpeechActive: isSpeaking || isSpeechPending, speechError,
+    isSpeechActive: isSpeaking || isSpeechPending, isSpeechBusyRef: activeRef, speechError,
     voices: [{ name: viVoice, lang: 'vi-VN' }, { name: enVoice, lang: 'en-US' }],
     speechRate, setSpeechRate: updateSpeechRate, updateSpeechRate,
     speechVolume, setSpeechVolume: updateSpeechVolume, updateSpeechVolume,

@@ -4,7 +4,7 @@ import { AudioWave } from '../../components/robot/AudioWave';
 import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
 import { buildDynamicMapData, localizeCustomDestination, matchCustomDestination, useGuestMapConfig } from '../../services/guestMapApi';
 import { useAuth } from '../../context/AuthContext';
-import { crossFloorMapKey, escortIntent, escortSignInMessage, groundFloorEscortLookup, lobbyDestinationKey, lobbyEscortLookup, lobbyGuidanceReply, useRobotEscort } from '../../hooks/useRobotEscort';
+import { crossFloorMapKey, escortIntent, escortSignInMessage, groundFloorEscortLookup, interpretEscortTurn, lobbyDestinationKey, lobbyEscortLookup, useRobotEscort } from '../../hooks/useRobotEscort';
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
@@ -597,6 +597,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isSpeaking,
     isSpeechPending = false,
     isSpeechActive = false,
+    isSpeechBusyRef = null,
     speechRate,
     viVoice,
     enVoice,
@@ -605,25 +606,32 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Some workflow actions provide their text before the audio request is ready.
   const aiResponseText = isSpeechPending ? '' : responseText;
   const stopListeningRef = useRef(null);
+  const isSpeakingRef = useRef(false);
+  const isSpeechActiveRef = useRef(false);
+  isSpeakingRef.current = isSpeaking;
+  isSpeechActiveRef.current = Boolean(isSpeaking || isSpeechPending || isSpeechActive || isSpeechBusyRef?.current);
   const speak = (...args) => {
     if (batteryScreenRef.current) return Promise.resolve();
     if (isMobileLoudspeakerDevice()) {
       stopListeningRef.current?.({ releaseMicrophone: true });
     }
-    return speakMessage(...args);
+    const promise = speakMessage(...args);
+    isSpeechActiveRef.current = Boolean(isSpeechBusyRef?.current);
+    return promise;
   };
   const [workflowSound, setWorkflowSound] = useState(null);
   const speakWorkflow = (text, lang, onEnd, onStart, preloaded, rate) =>
     speak(text, lang, onEnd, onStart, preloaded, rate, { onPlaybackBlocked: setWorkflowSound });
   const stopSpeaking = useCallback(() => {
-    if (!batteryScreenRef.current) cancelSpeech();
+    if (!batteryScreenRef.current) {
+      isSpeechActiveRef.current = false;
+      cancelSpeech();
+    }
   }, [cancelSpeech]);
-  const isSpeakingRef = useRef(false);
-  const isSpeechActiveRef = useRef(false);
   useEffect(() => {
     isSpeakingRef.current = isSpeaking;
-    isSpeechActiveRef.current = Boolean(isSpeaking || isSpeechPending || isSpeechActive);
-  }, [isSpeaking, isSpeechPending, isSpeechActive]);
+    isSpeechActiveRef.current = Boolean(isSpeaking || isSpeechPending || isSpeechActive || isSpeechBusyRef?.current);
+  }, [isSpeaking, isSpeechPending, isSpeechActive, isSpeechBusyRef]);
 
   const {
     isListening = false,
@@ -874,8 +882,26 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     let played = false;
     await speak(message, en ? 'en-US' : 'vi-VN', (error) => { played = !error; });
     return played;
+  }, (en) => {
+    setTimeout(() => handleStartTalkRef.current?.({ silent: true, language: en ? 'en-US' : 'vi-VN', keepReplyText: true }), 120);
   });
   const escortInProgress = Boolean(escort.active);
+  const escortMoving = escortInProgress && !escort.atDestination;
+  const escortMovingRef = useRef(false);
+  escortMovingRef.current = escortMoving;
+  const arrivalTranscription = useRef(null);
+  useEffect(() => {
+    if (!escort.atDestination) {
+      arrivalTranscription.current = null;
+    } else if (isTranscribing && !arrivalTranscription.current) {
+      // The guest has spoken. Don't spend their reply window waiting for speech recognition.
+      arrivalTranscription.current = escort.active;
+      void escort.arrivalTurn(true);
+    } else if (!isTranscribing && arrivalTranscription.current === escort.active) {
+      arrivalTranscription.current = null;
+      if (!isProcessingRef.current) void escort.arrivalTurn(false);
+    }
+  }, [escort.atDestination, escort.active, isTranscribing]);
 
   // Workflow Native Runner Hook (tích hợp Micro & Loa máy tính)
   const {
@@ -998,6 +1024,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Kết thúc phiên khách: đóng modal, lưu hội thoại, về trạng thái nghỉ RT-01
   const endGuestSession = ({ releaseMicrophone = false } = {}) => {
     lobbyGuidanceRef.current = null;
+    escort.discardPending();
     stopSpeaking();
     stopListening({ releaseMicrophone });
     resetTranscript();
@@ -2065,6 +2092,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   useEffect(() => {
     if (
       !isWorkflowGuestTalking ||
+      escortMoving ||
       isListening ||
       isSpeaking ||
       isSpeechPending ||
@@ -2083,8 +2111,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         workflowTalkRef.current &&
         !workflowTalkRef.current.opening &&
         !workflowFarewellRef.current &&
+        !escortMovingRef.current &&
         !isSpeakingRef.current &&
         !isSpeechActiveRef.current &&
+        !isSpeechBusyRef?.current &&
         !isProcessingRef.current &&
         !isListeningRef.current &&
         !isFeedbackModalOpenRef.current &&
@@ -2096,7 +2126,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [isWorkflowGuestTalking, stepRun, isListening, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isVideoCallOpen, isPinModalOpen, isFeedbackModalOpen, activeMenuType, isTaxiModalOpen, isFacilitiesModalOpen]);
+  }, [isWorkflowGuestTalking, escortMoving, stepRun, isListening, isSpeaking, isSpeechPending, isSpeechActive, isSpeechBusyRef, isProcessing, isVideoCallOpen, isPinModalOpen, isFeedbackModalOpen, activeMenuType, isTaxiModalOpen, isFacilitiesModalOpen]);
 
   // Khi người dùng lại gần Camera -> Tắt Standby, chuyển về trạng thái sẵn sàng giao tiếp trực tiếp
   const handleGuestApproached = (detection) => {
@@ -2225,7 +2255,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (isChatBlockedByWorkflowRef.current || waitingForAdGuest || isAdGuestGreeting || isAdGuestRecommendation) return;
     const isSilent = Boolean(options?.silent);
     const talk = workflowTalkRef.current;
-    if (isSilent && (talk?.opening || isSpeakingRef.current || isSpeechActiveRef.current)) return;
+    if (isSilent && (talk?.opening || isSpeakingRef.current || isSpeechActiveRef.current || isSpeechBusyRef?.current)) return;
     if (!isSpeechActiveRef.current) {
       try { if (prime) prime(); } catch (e) { }
     }
@@ -2257,6 +2287,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     setCurrentState('RT-03');
     startListening(options?.language || languageRef.current || language, {
+      onVoiceStart: escort.atDestination ? () => { void escort.arrivalTurn(false); } : undefined,
       onFinal: (finalText) => {
         if (finalText && finalText.trim().length > 0) {
           setStandbySource(null);
@@ -2344,7 +2375,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Tự động bật mic khi mở màn hình robot (khi vừa vào)
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (!workflowTalkRef.current?.opening && !isChatBlockedByWorkflowRef.current && !isVideoCallOpen && !isPinModalOpen && !isListening && !isSpeaking && !isProcessing && currentState !== 'RT-05' && !isStandby) {
+      if (
+        !workflowTalkRef.current?.opening &&
+        !isChatBlockedByWorkflowRef.current &&
+        !isVideoCallOpenRef.current &&
+        !isPinModalOpenRef.current &&
+        !isListeningRef.current &&
+        !isSpeakingRef.current &&
+        !isSpeechActiveRef.current &&
+        !isSpeechBusyRef?.current &&
+        !isProcessingRef.current &&
+        currentStateRef.current !== 'RT-05' &&
+        !isStandby
+      ) {
         handleStartTalkRef.current?.();
       }
     }, 700);
@@ -2635,11 +2678,16 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     // Only screen locally when a client handler will consume the utterance without hitting /chat.
     const workflowTalk = workflowTalkRef.current;
     const guidanceStepRun = isWorkflowRunning ? stepRun : null;
-    const pendingGuidance = lobbyGuidanceRef.current;
+    const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
+    const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
+    const prior = lobbyGuidanceRef.current;
     lobbyGuidanceRef.current = null;
-    const guidanceMode = pendingGuidance && pendingGuidance.sessionId === sessionId && pendingGuidance.stepRun === guidanceStepRun
-      && !hasActiveServiceInteraction() ? lobbyGuidanceReply(query) : null;
-    const canHandleConversationIntent = !guidanceMode && !escortInProgress && !escort.handlesReply(query) && !hasActiveServiceInteraction()
+    const serviceBusy = hasActiveServiceInteraction() || isUnhappyAssistanceOpen;
+    const pendingGuidance = prior && prior.sessionId === sessionId && prior.stepRun === guidanceStepRun && !serviceBusy
+      && prior.previous === (escort.atDestination ? escort.active : null) ? prior : null;
+    const guidanceContext = pendingGuidance ? { stage: 'choice', destination: pendingGuidance.lookup.destination }
+      : escort.context(patrolRunId, communicateStepId);
+    const canHandleConversationIntent = guidanceContext.stage === 'request' && !escortInProgress && !hasActiveServiceInteraction()
       && Date.now() >= taxiOfferExpiresAtRef.current;
     const workflowEndIntent = canHandleConversationIntent && isWorkflowGuestTalking && workflowTalk && !workflowFarewellRef.current
       ? resolveGuestTalkIntent(query, workflowTalk.awaitingFollowUp)
@@ -2929,11 +2977,20 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const isAnsweringRoomForStatus = isWaitingRoomForStatusQueryRef.current || isRoomPickerOpenRef.current;
     const shouldBlockRouteGuidance = isStatusQueryPrompt || isAnsweringRoomForStatus;
 
-    const guidanceIntent = escortIntent(query);
+    const hasEscortAccount = isRobot && Boolean(getStoredToken());
+    const canInterpret = hasEscortAccount && !serviceBusy && !awaitingTaxiConfirmation && !shouldBlockRouteGuidance;
+    const stillWaiting = !escort.atDestination || await escort.arrivalTurn(true, chatSignal);
+    if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
+    const guidanceIntent = canInterpret && stillWaiting
+      ? await interpretEscortTurn(query, { ...guidanceContext, signal: chatSignal }) : escortIntent(query);
+    if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
+    const guidanceMode = pendingGuidance && guidanceIntent.mode;
+    const destinationPrompt = guidanceIntent.lookup?.destination
+      ? `dẫn đường ${query}` : query;
     const fastDestKey = shouldBlockRouteGuidance ? null : guidanceMode === 'map' ? pendingGuidance.key
-      : matchCustomDestination(query, guestMapConfig)
-        || lobbyDestinationKey(guidanceIntent, guestMap.destinations)
-        || detectDestinationPoi(guidanceIntent.requestsEscort ? `dẫn đường ${query}` : query, activeRoomNumber);
+      : matchCustomDestination(destinationPrompt, guestMapConfig)
+      || lobbyDestinationKey(guidanceIntent, guestMap.destinations)
+      || detectDestinationPoi(destinationPrompt, activeRoomNumber);
     const fastDestination = routeDestination(fastDestKey, false);
     // Chờ backend phản hồi để mở RT-05 đồng thời với câu nói hướng dẫn (không hiện map rỗng im lặng)
     setCurrentState('RT-04');
@@ -2948,11 +3005,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       !chatSignal.aborted && !isChatBlockedByWorkflowRef.current;
     if (fillerTimerRef.current) clearTimeout(fillerTimerRef.current);
 
-    const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
-    const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
-    const hasEscortAccount = isRobot && Boolean(getStoredToken());
     const canLeavePatrol = !patrolRunId || activeStep?.params?.escort_route_step_id !== null || escortInProgress;
-    const canOfferEscort = hasEscortAccount && canLeavePatrol && !shouldBlockRouteGuidance;
+    const canOfferEscort = hasEscortAccount && canLeavePatrol && !shouldBlockRouteGuidance && !serviceBusy;
     const escortUnavailableMessage = () => {
       if (!hasEscortAccount) return escortSignInMessage(isEnQuery);
       if (!canLeavePatrol) return isEnQuery ? 'Guidance is disabled for this patrol step.'
@@ -2977,8 +3031,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (guidance.spoken) return;
       const isConfirmation = guidance.activity === 'GUIDANCE_CONFIRMATION';
       const turnIsCurrent = () => currentChatId === activeChatRequestIdRef.current && !chatSignal.aborted;
-      const listenForReply = () => {
-        if (!guidance.listen) return;
+      const listenForReply = async () => {
+        if (escort.atDestination && !await escort.arrivalTurn(false)) return;
+        if (!guidance.listen || !turnIsCurrent()) return;
         setTimeout(() => {
           if (turnIsCurrent()) {
             handleStartTalkRef.current?.({ silent: true, language: voiceLanguage, keepReplyText: isConfirmation });
@@ -2990,8 +3045,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         if (error && isConfirmation) {
           console.warn('Escort confirmation audio failed:', error.code || error.name);
           if (error.name !== 'NotAllowedError') {
-            const shortPrompt = voiceLanguage === 'en-US' ? 'Please say confirm or cancel.'
-              : 'Quý khách vui lòng nói xác nhận hoặc hủy ạ.';
+            const shortPrompt = voiceLanguage === 'en-US' ? 'Shall we go now?' : 'Mình đi ngay nhé ạ?';
             speak(shortPrompt, { language: voiceLanguage, timeoutMs: 4000, onEnd: listenForReply });
             return;
           }
@@ -3001,18 +3055,44 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
     const offerLobbyGuidance = (key, lookup, en) => {
       escort.discardPending();
-      lobbyGuidanceRef.current = { key, lookup, en, sessionId, stepRun: guidanceStepRun };
+      lobbyGuidanceRef.current = {
+        key, lookup, en, sessionId, stepRun: guidanceStepRun,
+        previous: escort.atDestination ? escort.active : null
+      };
       presentEscortResponse({
-        message: en ? 'Would you like directions, or would you like me to take you there?'
-          : 'Quý khách muốn em chỉ đường hay dẫn đường ạ?',
+        message: en ? 'Would you like to see the map, or shall I walk with you?'
+          : 'Quý khách muốn xem bản đồ hay muốn em đi cùng ạ?',
         listen: true,
       }, en ? 'en-US' : 'vi-VN');
     };
 
     try {
+      if (!stillWaiting) {
+        escort.discardPending();
+        presentEscortResponse({
+          message: isEnQuery ? 'I could not extend the stop. Please ask me again once I have stopped.'
+            : 'Dạ, em chưa giữ được lượt chờ. Quý khách hỏi lại khi em dừng nhé.'
+        }, fillerLang);
+        return;
+      }
+      if (guidanceIntent.blocked) {
+        presentBlockedGuestInput(await checkGuestInput(query, sessionId, languageRef.current, chatSignal)
+          || { response: isEnQuery ? 'Please rephrase your request.' : 'Quý khách vui lòng nói lại yêu cầu ạ.', lang_code: fillerLang });
+        return;
+      }
+      if (guidanceIntent.clarify === 'choice' && pendingGuidance) {
+        offerLobbyGuidance(pendingGuidance.key, pendingGuidance.lookup, pendingGuidance.en);
+        return;
+      }
+      if (guidanceIntent.askDestination || guidanceIntent.clarify === 'destination') {
+        presentEscortResponse(escort.askDestination(isEnQuery, patrolRunId, communicateStepId), fillerLang);
+        return;
+      }
       if (guidanceMode === 'map' && !fastDestination) {
-        presentEscortResponse({ message: isEnQuery ? 'Directions to that destination are unavailable right now.'
-          : 'Dạ, hiện em chưa mở được bản đồ tới điểm đó ạ.' }, fillerLang);
+        presentEscortResponse({
+          message: isEnQuery ? 'Directions to that destination are unavailable right now.'
+            : 'Dạ, hiện em chưa mở được bản đồ tới điểm đó ạ.'
+        }, fillerLang);
         return;
       }
       if (guidanceMode === 'cancel') {
@@ -3028,9 +3108,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         return;
       }
 
+      const canChooseDestination = !escortInProgress || escort.atDestination;
       const mapKey = guidanceMode === 'map' ? pendingGuidance.key
-        : !escortInProgress && !awaitingTaxiConfirmation && crossFloorMapKey(guidanceIntent, fastDestination);
-      const lobbyLookup = !escortInProgress && !shouldBlockRouteGuidance && lobbyEscortLookup(guidanceIntent, fastDestination);
+        : canChooseDestination && !awaitingTaxiConfirmation && crossFloorMapKey(guidanceIntent, fastDestination);
+      const lobbyLookup = canChooseDestination && !shouldBlockRouteGuidance && lobbyEscortLookup(guidanceIntent, fastDestination);
       const wantsWaypointEscort = !shouldBlockRouteGuidance && guidanceIntent.requestsEscort && Boolean(guidanceIntent.lookup?.destination);
       const localGuidanceRequest = mapKey || lobbyLookup || wantsWaypointEscort || (canOfferEscort && (restroomLookup
         || (guidanceIntent.lookup && (guidanceIntent.requestsEscort || !guidanceIntent.lookup.destination))));
@@ -3046,14 +3127,17 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         } catch {
           if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
           if (mapKey || lobbyLookup || wantsWaypointEscort) {
-            presentEscortResponse({ message: isEnQuery ? 'I could not check your guidance request. Please try again.'
-              : 'Dạ, em chưa kiểm tra được yêu cầu chỉ đường. Quý khách vui lòng thử lại ạ.' }, fillerLang);
+            presentEscortResponse({
+              message: isEnQuery ? 'I could not check your guidance request. Please try again.'
+                : 'Dạ, em chưa kiểm tra được yêu cầu chỉ đường. Quý khách vui lòng thử lại ạ.'
+            }, fillerLang);
             return;
           }
           allowLocalEscort = false;
         }
       }
-      if (!guidanceMode && !mapKey && lobbyLookup && !awaitingTaxiConfirmation) {
+      if (!guidanceMode && !mapKey && !guidanceIntent.reply && !awaitingTaxiConfirmation
+        && (lobbyLookup || (canChooseDestination && wantsWaypointEscort && canOfferEscort && !fastDestination))) {
         offerLobbyGuidance(fastDestKey, { ...lobbyLookup, ...guidanceIntent.lookup, ...restroomLookup }, isEnQuery);
         return;
       }
@@ -3064,7 +3148,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (!guidanceMode && !mapKey && allowLocalEscort && canOfferEscort && !awaitingTaxiConfirmation) {
         const guidance = await escort.consume(query, {
           en: isEnQuery, hotelDestination: fastDestination, restroomLookup, signal: chatSignal, patrolRunId, communicateStepId,
-          escortSettings: activeStep?.params,
+          escortSettings: activeStep?.params, intent: guidanceIntent,
         });
         if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
         if (guidance) {
@@ -3072,6 +3156,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           return;
         }
       }
+      if (escort.atDestination) await escort.arrivalTurn(false);
       // Gửi toàn bộ truy vấn tới RAG Backend duy nhất (Single Source of Truth)
       const withWait = createReplyWait({
         language: fillerLang,
@@ -3112,7 +3197,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       const catalogLookup = canUseWayfindingReply && groundFloorEscortLookup(guidanceIntent, chatRes, catalogDestination);
       const restroomFromReply = canUseWayfindingReply && canOfferEscort
         && (restroomLookup || (chatRes.destination_key && escort.lookupRestroom(guidanceIntent, catalogKey)));
-      if (!escortInProgress && catalogLookup) {
+      if (canChooseDestination && catalogLookup) {
         const english = guidanceIntent.language ? isEnQuery
           : chatRes.lang_code ? chatRes.lang_code.startsWith('en') : isEnQuery;
         offerLobbyGuidance(catalogKey, { ...catalogLookup, ...guidanceIntent.lookup, ...restroomFromReply }, english);
@@ -3253,9 +3338,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         const updatedRoom = isNotCheckedInReply
           ? null
           : (isValidHotelRoom(chatRes.target_room_number) ? chatRes.target_room_number : null) ||
-            (isValidHotelRoom(chatRes.room_number) ? chatRes.room_number : null) ||
-            (isValidHotelRoom(chatRes.current_room_number) ? chatRes.current_room_number : null) ||
-            spokenRoomDetected;
+          (isValidHotelRoom(chatRes.room_number) ? chatRes.room_number : null) ||
+          (isValidHotelRoom(chatRes.current_room_number) ? chatRes.current_room_number : null) ||
+          spokenRoomDetected;
         if (isNotCheckedInReply) {
           setActiveRoomNumber(authenticatedRoom || null);
         } else if (updatedRoom) {
@@ -4356,7 +4441,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     const finish = () => {
       setFinishedBatteryMedia(batteryMediaKey);
       if (batteryPresentation.id) {
-        reportBatterySpeechDone(batteryNoticeRunId, batteryPresentation.id).catch(() => {});
+        reportBatterySpeechDone(batteryNoticeRunId, batteryPresentation.id).catch(() => { });
       }
     };
     if (typeof speech !== 'string' || !speech.trim()) {
@@ -4658,9 +4743,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           {usePhoneBackup && phoneGuest.status === 'ready' ? 'Đang chờ khách bằng camera dự phòng'
             : usePhoneBackup && phoneGuest.status === 'loading' ? 'Đang mở camera dự phòng'
               : piGuest.status === 'ready' ? 'Đang chờ khách'
-            : piGuest.status === 'loading' ? 'Đang mở camera Pi'
-              : piGuest.status === 'model_unavailable' ? 'Đang thử tải bộ nhận diện khuôn mặt'
-                : 'Camera Pi chưa có hình ảnh'}
+                : piGuest.status === 'loading' ? 'Đang mở camera Pi'
+                  : piGuest.status === 'model_unavailable' ? 'Đang thử tải bộ nhận diện khuôn mặt'
+                    : 'Camera Pi chưa có hình ảnh'}
         </div>
       )}
 

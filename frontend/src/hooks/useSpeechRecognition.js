@@ -491,6 +491,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
               consecutiveVoiceFrames++;
               const minVoiceFrames = autoDetectLanguageRef.current ? 2 : 3;
               if (consecutiveVoiceFrames >= minVoiceFrames) {
+                if (!hasDetectedVoiceRef.current) inlineCallbacksRef.current?.onVoiceStart?.();
                 hasDetectedVoiceRef.current = true;
                 if (silenceTimerRef.current) {
                   clearTimeout(silenceTimerRef.current);

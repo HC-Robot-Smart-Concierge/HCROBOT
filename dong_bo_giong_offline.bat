@@ -4,6 +4,11 @@ title HC-Robot - Đồng Bộ Giọng Nói Offline Vào Backend Folder
 echo =====================================================================
 echo Đang đồng bộ toàn bộ giọng nói kịch bản vào thư mục backend...
 echo =====================================================================
-python scripts\pre_cache_voices.py
+cd /d "%~dp0"
+if exist "backend\venv\Scripts\python.exe" (
+    "backend\venv\Scripts\python.exe" "scripts\pre_cache_voices.py"
+) else (
+    python "scripts\pre_cache_voices.py"
+)
 echo.
 pause

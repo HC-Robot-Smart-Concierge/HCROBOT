@@ -304,9 +304,23 @@ FOOD_MENU_TRIGGER_KEYWORDS: List[str] = sorted(list(set(
 )))
 
 
+# Compile the complete service vocabulary once. Per-word re.search calls
+# otherwise evict each other's compiled patterns on every guest turn.
+_SERVICE_WORDS = re.compile(
+    r"\b(?:" + "|".join(
+        re.escape(word) for action, words in SERVICE_KEYWORDS.items()
+        if action not in ("chitchat", "faq") for word in words if word
+    ) + r")\b"
+)
+
+
+def has_service_keyword(lower_text: str) -> bool:
+    return bool(_SERVICE_WORDS.search(lower_text))
+
+
 def contains_keyword(text: str, keywords: List[str]) -> bool:
     """Match whole words, including longer tokens like 'hong' that occur in 'phong'."""
-    return any(re.search(rf"(?<!\w){re.escape(k)}(?!\w)", text) for k in keywords if k)
+    return any(re.search(rf"(?<!\w){re.escape(k)}(?!\w)", text) for k in keywords if k and k in text)
 
 
 def build_keyword_regex(keywords: List[str]) -> re.Pattern:

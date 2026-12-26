@@ -23,7 +23,7 @@
    - Bổ sung nút chọn chế độ nghe trên thanh cuộc gọi (`Nghe: Đa ngữ` / `Nghe: EN` / `Nghe: VI`) và cơ chế chống chốt trùng lặp (`evaluateSpokenTextCommit`) để mỗi câu nói chỉ được commit duy nhất 1 lần.
 4. **Phân loại mã lỗi `TTS_EMPTY` và chống kẹt hàng đợi phát âm thanh:**
    - Chuẩn hóa mã lỗi xuyên suốt từ `tts_service.py` -> `/api/v1/ai/tts` -> `aiApi.synthesizeSpeech` -> `MessengerVideoCallModal.jsx`: `TTS_INPUT_EMPTY`, `TTS_TIMEOUT`, `TTS_PROVIDER_ERROR`, `TTS_RESPONSE_INVALID`, `TTS_AUDIO_EMPTY`, `PLAYBACK_BLOCKED`, `PLAYBACK_DECODE_ERROR`.
-   - Bổ sung 1 lần retry có giới hạn thời gian ở cả backend (`_synthesize_edge_tts_detailed`) và frontend, kèm dự phòng qua Google Translate TTS HTTP endpoint khi `edge_tts` gặp lỗi kết nối hoặc timeout.
+   - Backend tổng hợp bản dịch bằng VieNeu theo ngôn ngữ đích. Nếu gặp lỗi, giữ phụ đề và chuyển hàng đợi sang câu tiếp theo.
    - Khi nhận `live_audio_status: { status: 'failed', seq }`, phía nhận gọi `advanceExpectedSeqOnFailure` để tăng ngay `expectedPlaySeqRef.current` qua `seq` lỗi, không bắt các câu kế tiếp phải chờ `1.2 s`.
    - Sử dụng context-managed `httpx.AsyncClient` trong `translation_service.py` tránh lỗi `RuntimeError('Event loop is closed')`.
 
@@ -52,9 +52,9 @@ STT_STARTED
 
 | Người nói (`senderRole`) | Chế độ cuộc gọi (`translateMode`) | Ngôn ngữ câu nói phát hiện (`sourceLang`) | Ngôn ngữ đích phía nhận (`targetLang`) | Hành vi xử lý | Giọng đọc TTS phía nhận | Tự động đổi `translateMode`? |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Guest (Robot)** | `auto` (`EN <-> VI`) | `en` | `vi` (Staff) | Dịch `EN -> VI` (`needsTranslation: true`) | `vi-VN-HoaiMyNeural` (tại Staff) | Không |
+| **Guest (Robot)** | `auto` (`EN <-> VI`) | `en` | `vi` (Staff) | Dịch `EN -> VI` (`needsTranslation: true`) | VieNeu tiếng Việt (tại Staff) | Không |
 | **Guest (Robot)** | `auto` (`EN <-> VI`) | `vi` | `vi` (Staff) | Giữ nguyên câu tiếng Việt (`needsTranslation: false`), gửi phụ đề gốc cho Staff, không gọi TTS | Không phát TTS | Không (câu EN kế tiếp vẫn dịch) |
-| **Staff** | `auto` (`EN <-> VI`) | `vi` | `en` (Guest) | Dịch `VI -> EN` (`needsTranslation: true`) | `en-US-JennyNeural` (tại Robot) | Không |
+| **Staff** | `auto` (`EN <-> VI`) | `vi` | `en` (Guest) | Dịch `VI -> EN` (`needsTranslation: true`) | VieNeu tiếng Anh (tại Robot) | Không |
 | **Staff** | `auto` (`EN <-> VI`) | `en` | `en` (Guest) | Giữ nguyên câu tiếng Anh (`needsTranslation: false`), gửi phụ đề gốc cho Robot, không gọi TTS | Không phát TTS | Không |
 | **Guest / Staff** | `bypass` (`Thuần Việt`) | Bất kỳ (`vi` / `en`) | `vi` | Giữ nguyên câu gốc (`needsTranslation: false`), không dịch, không gọi TTS | Không phát TTS | Giữ `bypass` cho tới khi người dùng bấm `EN <-> VI` |
 
@@ -121,8 +121,8 @@ STT_STARTED
 | Mã lỗi (`error_code`) | Nguồn phát sinh | Nguyên nhân & Hành vi xử lý |
 | :--- | :--- | :--- |
 | `TTS_INPUT_EMPTY` | Frontend (`aiApi.js`) / Backend (`tts_service.py`) | Văn bản cần đọc rỗng sau khi loại bỏ ký tự đặc biệt/markdown. |
-| `TTS_TIMEOUT` | Frontend (`AbortController` `6.5 s`) / Backend (`asyncio.wait_for` `6.0 s`) | Quá thời gian chờ tổng hợp âm thanh. Kích hoạt retry hoặc fallback Google TTS. |
-| `TTS_PROVIDER_ERROR` | Backend (`edge_tts` exception) / Frontend (Network error) | Lỗi từ provider TTS. Thực hiện retry/fallback. |
+| `TTS_TIMEOUT` | Frontend hoặc backend | Quá thời gian chờ tổng hợp âm thanh. |
+| `TTS_PROVIDER_ERROR` | Backend hoặc frontend | Lỗi khi chạy VieNeu hoặc kết nối đến dịch vụ. |
 | `TTS_RESPONSE_INVALID` | Frontend (`aiApi.js`) | Phản hồi từ `/api/v1/ai/tts` không phải JSON hợp lệ hoặc thiếu `audio_base64`. |
 | `TTS_AUDIO_EMPTY` | Backend / Frontend | Provider hoàn tất nhưng trả về 0 byte âm thanh. |
 | `PLAYBACK_BLOCKED` | Frontend (`processAudioQueue`) | Trình duyệt chặn tự động phát. Mở khóa cờ và hiển thị nút Autoplay Unlock. |
@@ -133,7 +133,7 @@ STT_STARTED
 ## 6. DANH SÁCH MODULE LIÊN QUAN
 
 - `backend/app/schemas/ai.py`: Schema `TTSResponse` và `QuickTranslateResponse` có `error_code`, `error_detail`.
-- `backend/app/services/ai/tts_service.py`: `synthesize_with_details()`, `_synthesize_edge_tts_detailed()`, Google TTS fallback.
+- `backend/app/services/ai/tts_service.py`: `synthesize_with_details()`, `_synthesize_vieneu_tts_detailed()`.
 - `backend/app/services/ai/stt_service.py`: `transcribe_audio_wav_detailed()` và `_score_bilingual_candidates()`.
 - `backend/app/services/ai/translation_service.py`: `detect_language()`, tách `source_lang` và `target_lang`.
 - `backend/app/api/v1/endpoints/ai.py`: Endpoints `/api/v1/ai/stt/transcribe` và `/api/v1/ai/tts`.

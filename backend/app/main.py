@@ -39,7 +39,6 @@ async def lifespan(app: FastAPI):
         from app.core.database import AsyncSessionLocal
         from app.repositories.support_request_repository import ensure_taxi_catalog_entities
         from app.services.ai.scenario_service import scenario_service
-        from app.services.ai.guest_information import warm_up_guest_information_audio
         from app.services.ai.tts_service import tts_service
         from app.services.rag.room_sync_service import sync_rooms_with_rag
         from app.services.rag.facility_ads_sync import (
@@ -51,12 +50,11 @@ async def lifespan(app: FastAPI):
             await ensure_taxi_catalog_entities(db_session, backfill_orphans=True)
             await db_session.commit()
             await scenario_service.initialize_cache(db_session)
+            tts_service.start_warmup()
             await sync_rooms_with_rag(db_session)
             await seed_default_facility_ads_if_empty(db_session)
             await sync_facility_ads_to_rag(db_session)
         asyncio.create_task(warm_up_rag_index())
-        asyncio.create_task(tts_service.warm_up_common_phrases())
-        asyncio.create_task(warm_up_guest_information_audio())
         from app.services.robot_battery_alerts import battery_alert_loop
         battery_alert_task = asyncio.create_task(battery_alert_loop())
     except Exception as e:

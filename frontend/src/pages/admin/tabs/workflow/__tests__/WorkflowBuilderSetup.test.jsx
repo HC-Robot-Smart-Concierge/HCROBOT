@@ -47,6 +47,16 @@ describe('Workflow builder selected-step layout', () => {
     }
   });
 
+  it('uses the selected English VieNeu voice for the workflow preview', () => {
+    vi.stubGlobal('localStorage', { getItem: key => key === 'rora_en_voice' ? 'Hải Đăng' : null });
+    const step = { step_id: 'greet', type: 'GREET', params: { language: 'en-US', greeting_text: 'Hello' } };
+    const workflow = { id: 'guest', execution_config: { execution_mode: 'ROBOT' }, steps: [step] };
+    const html = renderToStaticMarkup(<LanguageProvider>
+      <WorkflowDiagramPanel workflow={workflow} selectedId={step.step_id} onSelect={() => {}} />
+    </LanguageProvider>);
+    expect(html).toContain('VieNeuTTS · Hải Đăng');
+  });
+
   it('points to the matching robot when its guest screen is missing', () => {
     const robot = { robot_id: 'RC-001', workflow_id: 'guest', run_id: 'run', status: 'RUNNING', has_guest_lane: true };
     const render = kiosk => renderToStaticMarkup(<LanguageProvider>

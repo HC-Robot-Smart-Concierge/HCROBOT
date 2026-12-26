@@ -40,7 +40,7 @@ graph TD
         API["FastAPI REST & WebSocket Gateway (/api/v1)"]
         LangGraph["LangGraph Harness (concierge_graph.py)"]
         LLMCascade["4-Tier LLM Cascade (Groq -> Gemini -> Ollama -> Factsheet)"]
-        TTSEngine["TTS Service (EdgeTTS Hoài My + Multi-tier Audio Cache)"]
+        TTSEngine["TTS Service (VieNeu-TTS v3 Turbo + Multi-tier Audio Cache)"]
         STTEngine["STT Service (Faster Whisper + Google Bilingual Audio)"]
         TransService["Translation Service (Google Translate HTTP Client)"]
         VideoHub["VideoCallManager Signaling WebSocket Hub"]
@@ -108,7 +108,7 @@ sequenceDiagram
     participant Backend as FastAPI /api/v1/ai/chat
     participant Graph as LangGraph Harness
     participant LLM as LLM Cascade (Groq Cloud)
-    participant TTS as EdgeTTS + Audio Cache
+    participant TTS as VieNeu-TTS + Audio Cache
     participant Speaker as Loa Robot (Web Audio API)
 
     Guest->>Kiosk: Bước lại gần robot (Camera AI / Chạm)
@@ -125,13 +125,13 @@ sequenceDiagram
     Note over Graph: Node fast_path khớp Regex Wifi (1.07 ms)
     Graph-->>Backend: Fast-path trả về câu trả lời định sẵn
     
-    Backend->>TTS: Tổng hợp giọng nói Hoài My Neural
+    Backend->>TTS: Tổng hợp giọng VieNeu theo ngôn ngữ của lượt thoại
     Note over TTS: Trúng Disk Cache (backend/static/audio_cache/) trong 0.6 ms!
     TTS-->>Backend: Trả về audio_base64
     
     Backend-->>Kiosk: HTTP 200 { response: "Mật khẩu wifi...", audio_base64: "..." }
     Kiosk->>Speaker: Giải mã Base64 -> Phát tức thì qua AudioContext
-    Speaker-->>Guest: Robot trả lời bằng giọng Hoài My tự nhiên
+    Speaker-->>Guest: Robot trả lời bằng giọng VieNeu đã chọn
     Note over Kiosk: Bật phụ đề đồng bộ với âm thanh phát
 ```
 
@@ -167,7 +167,7 @@ sequenceDiagram
     BackendAI-->>ModalRobot: TRANSLATED text="Hồ bơi ở đâu vậy ạ?", needsTranslation=true
     ModalRobot->>WSHub: sendSignaling('live_subtitle', { text: "Hồ bơi...", original: "Where..." })
     WSHub->>ModalStaff: SUBTITLE_RECEIVED -> Hiển thị phụ đề tiếng Việt trên màn hình Staff
-    ModalRobot->>BackendAI: POST /api/v1/ai/tts { text: "Hồ bơi...", voice: "vi-VN-HoaiMyNeural" }
+    ModalRobot->>BackendAI: POST /api/v1/ai/tts { text: "Hồ bơi...", language: "vi-VN" }
     BackendAI-->>ModalRobot: TTS_READY (audio_base64)
     ModalRobot->>WSHub: sendSignaling('live_audio', { audio_base64, seq: 1 })
     WSHub->>ModalStaff: AUDIO_RECEIVED (seq: 1)
@@ -183,7 +183,7 @@ sequenceDiagram
     BackendAI-->>ModalStaff: TRANSLATED text="The swimming pool is on the 3rd floor, sir", needsTrans=true
     ModalStaff->>WSHub: sendSignaling('live_subtitle', { text: "The swimming pool...", original: "..." })
     WSHub->>ModalRobot: SUBTITLE_RECEIVED -> Hiển thị phụ đề tiếng Anh trên màn hình Robot
-    ModalStaff->>BackendAI: POST /api/v1/ai/tts { text: "The swimming pool...", voice: "en-US-JennyNeural" }
+    ModalStaff->>BackendAI: POST /api/v1/ai/tts { text: "The swimming pool...", language: "en-US" }
     BackendAI-->>ModalStaff: TTS_READY (audio_base64)
     ModalStaff->>WSHub: sendSignaling('live_audio', { audio_base64, seq: 2 })
     WSHub->>ModalRobot: AUDIO_RECEIVED (seq: 2)
@@ -228,7 +228,7 @@ stateDiagram-v2
 ### 8 Khối lệnh Stepflow cốt lõi (Workflow Builder):
 1. **MOVE:** Điều khiển Robot tự hành tới điểm đích (Waypoints: Lobby, Reception, Restroom, Sofa,...) bằng ROS 2 Nav2.
 2. **GREET:** Chào mừng khách kèm biểu cảm cười trên `RobotFace.jsx` và nhấp nháy đèn trạng thái.
-3. **SPEAK:** Phát câu thông báo hoặc giải đáp ra loa bằng EdgeTTS Hoài My.
+3. **SPEAK:** Phát câu thông báo hoặc giải đáp ra loa bằng VieNeu-TTS v3 Turbo.
 4. **SHOW:** Hiển thị giao diện menu món ăn, bản đồ tiện ích hoặc slide quảng cáo khuyến mãi.
 5. **LISTEN:** Mở micro thu âm câu trả lời của khách (kèm VAD 1800ms).
 6. **RECOMMEND:** Đề xuất thông minh món ăn hoặc dịch vụ phù hợp với khung giờ.
@@ -244,6 +244,6 @@ Hệ thống HC-Robot được trang bị các lớp phòng vệ (Graceful Degra
 | Thành phần | Mức ưu tiên 1 (Chính) | Mức ưu tiên 2 (Dự phòng 1) | Mức ưu tiên 3 (Dự phòng 2) | Mức ưu tiên 4 (Cứu cánh cuối cùng) |
 | :--- | :--- | :--- | :--- | :--- |
 | **LLM Inference** | **Groq Cloud** (`llama-3.3-70b-versatile` / `llama-3.1-8b-instant`) | **Google Gemini Flash** (`gemini-1.5-flash`) | **Ollama Local** (`qwen2.5:3b` trên NUC) | **Factsheet tĩnh** (Đọc từ điển câu trả lời cứng trong file MD) |
-| **Text-to-Speech (TTS)** | **EdgeTTS Hoài My** (`vi-VN-HoaiMyNeural` tải từ đám mây) | **Multi-tier Audio Cache** (File MP3 có sẵn trên ổ cứng máy chủ) | **Google Translate TTS HTTP** | **Web Speech API** (Bộ đọc giọng nói tích hợp sẵn trong trình duyệt) |
+| **Text-to-Speech (TTS)** | Tra cứu MP3 VieNeu trong RAM và trên đĩa | Nếu chưa có, chạy **VieNeu-TTS v3 Turbo** tại backend | Khi tổng hợp lỗi, giữ nội dung văn bản | — |
 | **Speech-to-Text (STT)** | **Web Speech API** (`webkitSpeechRecognition`) | **Call Audio Stream STT Adapter** (16kHz PCM WAV qua `/stt/transcribe`) | **Google Bilingual STT** (Chấm điểm độ tự tin âm học song song EN/VI) | **Màn hình cảm ứng** (Khách bấm nút chọn trực tiếp) |
 | **Định vị & Bản đồ** | **LiDAR SLAM 2D + Nav2** (Tự hành thông minh) | **Waypoint tĩnh** (Di chuyển theo các điểm mốc đã lưu sẵn) | **Teleop Web Control** (Nhân viên lái thủ công từ xa qua phím mũi tên) | **Đứng yên tại trạm chào** |

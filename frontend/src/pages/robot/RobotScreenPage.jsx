@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { RobotFace } from '../../components/robot/RobotFace';
+import { RobotFace, RobotProcessing } from '../../components/robot/RobotFace';
 import { AudioWave } from '../../components/robot/AudioWave';
 import { FloorMap, HOTEL_FLOORS, HOTEL_DESTINATIONS, getLocalizedDestination, getMobileGuestMapUrl, detectDestinationPoi } from '../../components/robot/FloorMap';
 import { buildDynamicMapData, localizeCustomDestination, matchCustomDestination, useGuestMapConfig } from '../../services/guestMapApi';
@@ -34,7 +34,7 @@ import {
   shouldRunLocalInputCheck,
 } from '../../utils/robotConversationGuards';
 import { guestRequestPhase, hasFollowUpConfirmationStep } from '../../utils/workflowGuestRequest';
-import { workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
+import { workflowFaceMode, workflowSpeechLanguage, workflowSpeechRate, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { WorkflowGuestRequestPanel } from '../admin/tabs/workflow/WorkflowGuestRequestPanel';
 import { useWorkflowRunner } from '../../hooks/useWorkflowRunner';
 import { isFeedbackWorkflowStep } from '../../utils/workflowFeedback';
@@ -51,6 +51,8 @@ import { fetchWorkflows, reportBatterySpeechDone } from '../../services/workflow
 import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
 import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
+import { useSpeechCaption } from '../../hooks/useSpeechCaption';
+import { createReplyWait, isRobotProcessing, WAIT_CUES } from '../../utils/robotReplyWait';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { CHAT_REQUEST_TIMEOUT_MS, checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, recordSessionTurns, synthesizeSpeech, fetchServiceRecommendations, quickTranslateText } from '../../services/aiApi';
 import { getStoredToken } from '../../services/authApi';
@@ -94,39 +96,8 @@ import {
  * - Cỡ chữ to rõ 16px - 18px, giới hạn tối đa 2 dòng chữ
  * - Tự động tách câu và chuyển câu mượt mà theo nhịp giọng nói
  */
-const FloatingCinemaSubtitle = ({ fullText, isSpeaking, onClose, isEn = false }) => {
-  const sentences = useMemo(() => {
-    if (!fullText) return [];
-    const raw = String(fullText).trim();
-    const split = raw
-      .split(/(?<=[.!?])\s+|\n+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-    return split.length > 0 ? split : [raw];
-  }, [fullText]);
-
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  // Reset về câu đầu tiên khi đoạn text mới được nhận
-  useEffect(() => {
-    setCurrentIndex(0);
-  }, [fullText]);
-
-  // Chuyển câu mượt mà theo nhịp nói khi robot đang phát âm thanh
-  useEffect(() => {
-    if (!isSpeaking || sentences.length <= 1) return;
-
-    const currentSentence = sentences[currentIndex] || '';
-    const duration = Math.min(6000, Math.max(2500, currentSentence.length * 65));
-
-    const timer = setTimeout(() => {
-      setCurrentIndex((prev) => (prev + 1 < sentences.length ? prev + 1 : prev));
-    }, duration);
-
-    return () => clearTimeout(timer);
-  }, [currentIndex, isSpeaking, sentences]);
-
-  const activeSentence = sentences[currentIndex] || fullText;
+const FloatingCinemaSubtitle = ({ fullText, isSpeaking, speechTiming, onClose, isEn = false }) => {
+  const { sentences, currentIndex, activeSentence } = useSpeechCaption(fullText, isSpeaking, speechTiming);
 
   return (
     <div
@@ -247,8 +218,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   useEffect(() => {
     languageRef.current = language;
   }, [language]);
-  const [aiResponseText, setAiResponseText] = useState('');
-  const [lastUserPrompt, setLastUserPrompt] = useState('');
+  const [responseText, setAiResponseText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isFoodMenuOpen, setIsFoodMenuOpen] = useState(() => {
     try {
@@ -620,6 +590,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Hooks
   const {
     speak: speakMessage,
+    prepareSpeech,
+    speechTiming,
     prime,
     cancel: cancelSpeech,
     isSpeaking,
@@ -628,7 +600,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     speechRate,
     viVoice,
     enVoice,
+    voiceReady,
   } = useSpeechSynthesis({ syncVoiceSettings: true });
+  // Some workflow actions provide their text before the audio request is ready.
+  const aiResponseText = isSpeechPending ? '' : responseText;
   const stopListeningRef = useRef(null);
   const speak = (...args) => {
     if (batteryScreenRef.current) return Promise.resolve();
@@ -881,6 +856,18 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!voiceReady) return;
+    // Keep these clips in the browser, ready even when the backend is busy synthesizing a reply.
+    const controller = new AbortController();
+    for (const [lang, phrase] of Object.entries(WAIT_CUES)) {
+      prepareSpeech(phrase, lang, controller.signal).catch(error => {
+        if (!controller.signal.aborted) console.warn('Could not preload the wait cue', error);
+      });
+    }
+    return () => controller.abort();
+  }, [voiceReady, prepareSpeech, speechRate, viVoice, enVoice]);
+
   const escort = useRobotEscort(isRobot, sessionId, async (message, en, activity) => {
     if (activity) recordConversationActivity(activity);
     setAiResponseText(message);
@@ -1115,7 +1102,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (workflowTalkRef.current !== talk || !talk.opening || workflowFarewellRef.current) return;
       setAiResponseText(prompt);
       try {
-        await speakWorkflow(prompt, voiceLanguage, null, null, null, parseFloat(params.voice_speed) || 1.0);
+        await speakWorkflow(prompt, voiceLanguage, null, null, null, workflowSpeechRate(params));
       } catch (error) {
         console.warn('Could not play the workflow conversation prompt.', error);
       }
@@ -1389,6 +1376,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     isProcessingRef.current = false;
     setIsProcessing(false);
+    setCurrentState(prev => prev === 'RT-04' ? 'RT-02' : prev);
     setActiveFacilityAd(null);
     if (activeStep?.type !== 'CHOICE' && activeStep?.type !== 'LISTEN') {
       stopListening();
@@ -1447,7 +1435,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (!isAdGuestGreeting) return undefined;
     const voiceLanguage = workflowSpeechLanguage(activeStep);
     const greeting = workflowStepSpeech(activeStep, voiceLanguage).trim();
-    const voiceSpeed = parseFloat(activeStep.params?.voice_speed) || 1.0;
+    const voiceSpeed = workflowSpeechRate(activeStep.params);
     let cancelled = false;
     let timer;
 
@@ -2027,7 +2015,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       transcript.trim().length > 0
     ) {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-      const dynamicDebounceMs = getSemanticSilenceDebounce(transcript, true);
+      // Only the recognition hook knows whether the browser marked a result final.
+      // This safety timer must never fast-submit a partial order.
+      const dynamicDebounceMs = getSemanticSilenceDebounce(transcript, false);
       silenceTimerRef.current = setTimeout(() => {
         if (isChatBlockedByWorkflowRef.current || isFeedbackModalOpenRef.current) return;
         const textToProcess = transcript.trim();
@@ -2207,7 +2197,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setActiveRoomNumber(null);
       setAuthenticatedRoom(null);
       setAiResponseText('');
-      setLastUserPrompt('');
       flushSession(sessionId).catch(() => { });
       setSessionId('session_robot_' + Math.random().toString(36).substring(2, 9));
       setCurrentState('RT-01');
@@ -2225,7 +2214,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setActiveRoomNumber(null);
     setAuthenticatedRoom(null);
     setAiResponseText('');
-    setLastUserPrompt('');
     resetSession(sessionId);
     setCurrentState('RT-01');
   };
@@ -2669,6 +2657,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     if (needsInputCheck) {
       const checkId = ++activeChatRequestIdRef.current;
       isProcessingRef.current = true;
+      setIsProcessing(true);
       let decision;
       try {
         decision = await checkGuestInput(query, sessionId, languageRef.current);
@@ -2680,6 +2669,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       }
       if (checkId !== activeChatRequestIdRef.current) return;
       isProcessingRef.current = false;
+      setIsProcessing(false);
       if (decision) {
         presentBlockedGuestInput(decision);
         return;
@@ -2812,7 +2802,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       return;
     }
 
-    setLastUserPrompt(query);
     playEarcon('chime');
 
     const currentChatId = ++activeChatRequestIdRef.current;
@@ -2826,6 +2815,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     clearRouteGuidanceTimers();
 
     stopSpeaking();
+    setAiResponseText('');
 
     isProcessingRef.current = true;
     setIsProcessing(true);
@@ -2953,23 +2943,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       ? guidanceIntent.language === 'en'
       : languageRef.current === 'English' || (!isWorkflowGuestTalking &&
         /\b(where|what|when|how|who|why|which|is|are|the|room|hotel|breakfast|pool|gym|wifi|can|could|please|help|check|out|in|service)\b/i.test(query));
-    const fillerPhrase = isEnQuery ? 'Please give me a moment to think about that.'
-      : 'Dạ, quý khách chờ em một tí để em suy nghĩ nhé ạ.';
     const fillerLang = isEnQuery ? 'en-US' : 'vi-VN';
-
-    let hasReceivedResponse = false;
-    let waitingSpeech = null;
-    let waitingSpeechStarted = false;
-
+    const isCurrentTurn = () => currentChatId === activeChatRequestIdRef.current &&
+      !chatSignal.aborted && !isChatBlockedByWorkflowRef.current;
     if (fillerTimerRef.current) clearTimeout(fillerTimerRef.current);
-
-    // Timer 1800ms: Cử động mắt tự nhiên khi truy vấn cần thêm thời gian, không phát giọng nói đệm để tránh lồng tiếng và cướp lời
-    if (!fastDestKey) {
-      fillerTimerRef.current = setTimeout(() => {
-        if (hasReceivedResponse || currentChatId !== activeChatRequestIdRef.current) return;
-        triggerEyeExpression('look_around');
-      }, 1800);
-    }
 
     const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
     const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
@@ -3096,10 +3073,18 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }
       }
       // Gửi toàn bộ truy vấn tới RAG Backend duy nhất (Single Source of Truth)
+      const withWait = createReplyWait({
+        language: fillerLang,
+        timerRef: fillerTimerRef,
+        isCurrent: isCurrentTurn,
+        signal: chatSignal,
+        speak,
+        stop: stopSpeaking,
+      });
       const chatRes = mapKey ? {
         action: 'show_map', destination_key: mapKey, lang_code: fillerLang,
         response: routeDestination(mapKey, isEnQuery)?.step1Text || '',
-      } : await sendChatPrompt(
+      } : await withWait(sendChatPrompt(
         query,
         null,
         "auto",
@@ -3111,28 +3096,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           ageGroup: needsRecommendations ? recommendationAge : isWorkflowRunning ? 'unknown' : guestAgeGroup,
           gender: needsRecommendations ? recommendationGender : isWorkflowRunning ? 'unknown' : guestGender,
           preferredLanguage: languageRef.current,
-        },
-        () => {
-          if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted || isChatBlockedByWorkflowRef.current) return;
-          setAiResponseText(fillerPhrase);
-          waitingSpeech = speak(fillerPhrase, fillerLang, null, () => {
-            waitingSpeechStarted = true;
-          }).catch((error) => console.warn('Could not play the chat wait announcement.', error));
         }
-      );
+      ));
 
-      if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted || chatRes?.aborted) return;
-      hasReceivedResponse = true;
-      clearTimeout(fillerTimerRef.current);
-      fillerTimerRef.current = null;
-
-      if (waitingSpeech) {
-        // Let an audible announcement finish. Skip it if audio is still being prepared.
-        if (waitingSpeechStarted) await waitingSpeech;
-        else stopSpeaking();
-        if (currentChatId !== activeChatRequestIdRef.current || chatSignal.aborted) return;
-        setAiResponseText((text) => text === fillerPhrase ? '' : text);
-      }
+      if (!isCurrentTurn() || chatRes?.aborted) return;
 
       if (chatRes.action === 'guest_input_blocked') {
         presentBlockedGuestInput(chatRes);
@@ -3205,20 +3172,25 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         if (currentChatId !== activeChatRequestIdRef.current) return;
       }
 
-      const executeMainResponse = () => {
+      const executeMainResponse = async () => {
         if (currentChatId !== activeChatRequestIdRef.current || isChatBlockedByWorkflowRef.current) return;
         if (isSameAuthRoomPre && chatRes.ticket_code && isServiceCompletionAction(chatRes)) {
           markRoomServiceCompleted(authenticatedRoom);
           roomServiceSubmitted = true;
         }
 
-        if (chatRes.action === 'show_feedback' || chatRes.trigger_menu === 'feedback') {
+        // Keep the same loading view through chat, service dispatch, the wait cue
+        // and audio preparation. Release it on playback or a different UI handoff.
+        const finishProcessing = () => {
           isProcessingRef.current = false;
           setIsProcessing(false);
-          if (processingSafetyTimerRef.current) {
-            clearTimeout(processingSafetyTimerRef.current);
-            processingSafetyTimerRef.current = null;
-          }
+          setCurrentState(prev => prev === 'RT-04' ? 'RT-02' : prev);
+          clearTimeout(processingSafetyTimerRef.current);
+          processingSafetyTimerRef.current = null;
+        };
+
+        if (chatRes.action === 'show_feedback' || chatRes.trigger_menu === 'feedback') {
+          finishProcessing();
           if (isWorkflowGuestTalking && workflowTalkRef.current) {
             const exitPlan = guestTalkExit(activeWorkflow.steps, currentStepIndex, 'feedback', true);
             if (exitPlan.speech === 'invite') {
@@ -3231,13 +3203,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           return;
         }
 
-        // 0. AI Backend đã phản hồi -> Giải phóng trạng thái RT-04 (Processing) ngay lập tức
-        isProcessingRef.current = false;
-        setIsProcessing(false);
-        if (processingSafetyTimerRef.current) {
-          clearTimeout(processingSafetyTimerRef.current);
-          processingSafetyTimerRef.current = null;
-        }
         setActiveFacilityAd(chatRes?.advertisement?.media_url ? chatRes.advertisement : null);
         if (chatRes?.advertisement?.media_url || (
           chatRes?.response?.trim() && /\b(goi y|de xuat|recommend(?:ation|ations)?|suggest)\b/.test(foldText(query)) &&
@@ -3272,7 +3237,10 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           ['book_taxi', 'taxi', 'taxi_booking'].includes(chatRes.pending_service_action) ||
           isFoodModalAction;
         const wasRequestCompleted = roomServiceSubmitted || isCompletedRequestResponse(chatRes, { willOpenModal: willOpenMenuModal });
-        if (wasRequestCompleted && !hasFollowUpPromptText(replyText)) {
+        // The backend already finalized the wording used for its audio cache.
+        // Append a local follow-up only when we supply the reply ourselves.
+        const hasServerWording = chatRes.speech_audio?.text === replyText;
+        if (wasRequestCompleted && !hasServerWording && !hasFollowUpPromptText(replyText)) {
           replyText = appendFollowUpQuestion(replyText, isEnResp);
           chatRes.audio_base64 = null; // Re-synthesize cleanly with the appended follow-up question
         }
@@ -3344,6 +3312,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           resetTranscript();
           const backendTicket = chatRes.ticket_code || chatRes.support_session_id;
           if (backendTicket && String(backendTicket).trim()) {
+            finishProcessing();
             const canonicalCode = String(backendTicket).trim();
             setVideoCallSessionId(canonicalCode);
             setVideoCallTicketCode(canonicalCode);
@@ -3371,6 +3340,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               setVideoCallSessionId(fallbackCode);
               setVideoCallTicketCode(fallbackCode);
             } finally {
+              if (isCurrentTurn()) finishProcessing();
               isVideoCallOpenRef.current = true;
               setIsVideoCallOpen(true);
             }
@@ -3379,12 +3349,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }
 
         const dispatchTaxiVoiceFlow = (roomArg) => {
-          isProcessingRef.current = false;
-          setIsProcessing(false);
-          if (processingSafetyTimerRef.current) {
-            clearTimeout(processingSafetyTimerRef.current);
-            processingSafetyTimerRef.current = null;
-          }
+          finishProcessing();
           stopListening();
           resetTranscript();
           handleTriggerTaxiBooking(roomArg, query, chatRes.taxi_destination, true);
@@ -3526,9 +3491,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setNavigationDestinationKey(navTargetKey);
           setCurrentState('RT-05');
         } else {
-          // Chuyển ngay từ trạng thái suy nghĩ (RT-04) hoặc RT-05 về trạng thái tương tác / nói (RT-02) để tắt màn hình quay vòng
           setNavigationDestinationKey(null);
-          setCurrentState('RT-02');
         }
 
         // Cử động mắt sinh động theo kịch bản Admin thiết lập hoặc nhận diện từ khóa tự nhiên
@@ -3578,12 +3541,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         // Điều phối tuần tự đa chặng (Mỗi chặng 10 giây, xong rồi hiện QR) theo đúng yêu cầu nghiệp vụ
         if (isRouteGuidance) {
           clearRouteGuidanceTimers();
-          isProcessingRef.current = false;
-          setIsProcessing(false);
-          if (processingSafetyTimerRef.current) {
-            clearTimeout(processingSafetyTimerRef.current);
-            processingSafetyTimerRef.current = null;
-          }
+          finishProcessing();
 
           const isEn = (langCode === 'en-US' || detectedLang === 'English');
           const destObj = routeDestination(navTargetKey, isEn);
@@ -3606,7 +3564,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           if (destObj.isDifferentFloor && cleanStep2) {
             synthesizeSpeech(step2Speech, {
               language: isEn ? 'en-US' : 'vi-VN',
-              voice: isEn ? (enVoice || 'en-US-JennyNeural') : (viVoice || 'Trúc Ly')
+              voice: isEn ? enVoice : viVoice
             })
               .then((res) => {
                 if (res?.audio_base64 && currentChatId === activeChatRequestIdRef.current) {
@@ -3618,7 +3576,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
           synthesizeSpeech(qrVoicePrompt, {
             language: isEn ? 'en-US' : 'vi-VN',
-            voice: isEn ? (enVoice || 'en-US-JennyNeural') : (viVoice || 'Trúc Ly')
+            voice: isEn ? enVoice : viVoice
           })
             .then((res) => {
               if (res?.audio_base64 && currentChatId === activeChatRequestIdRef.current) {
@@ -3661,7 +3619,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
             stopListening();
             resetTranscript();
-            setAiResponseText(qrVoicePrompt);
+            setAiResponseText('');
 
             speak(
               qrVoicePrompt,
@@ -3707,7 +3665,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             ? `Here are directions to ${destObj.name}. Step 1, ${cleanStep1}.`
             : `Dạ em xin hướng dẫn đường đi tới ${destObj.name}: Chặng 1, ${cleanStep1}.`;
 
-          setAiResponseText(step1Speech);
+          setAiResponseText('');
           let step1DwellDone = false;
           let step1SpeechDone = false;
           let step1Advanced = false;
@@ -3721,7 +3679,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             }
             if (destObj.isDifferentFloor) {
               setNavigationStep(2);
-              setAiResponseText(step2Speech);
+              setAiResponseText('');
               let step2DwellDone = false;
               let step2SpeechDone = false;
               let step2Advanced = false;
@@ -3798,34 +3756,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           return;
         }
 
-        const hasAudio = Boolean(chatRes.audio_base64 && chatRes.audio_base64.length > 50);
-
-        let hasRenderedText = false;
         const revealSubtitle = () => {
-          if (!hasRenderedText && currentChatId === activeChatRequestIdRef.current) {
-            hasRenderedText = true;
-            stopListening();
-            resetTranscript();
-            if (!activeMenuTypeRef.current) {
-              setAiResponseText(replyText);
-            }
-            setCurrentState((prev) => (prev === 'RT-04' ? 'RT-02' : prev));
-          }
+          if (!isCurrentTurn()) return;
+          finishProcessing();
+          if (!activeMenuTypeRef.current) setAiResponseText(replyText);
         };
 
-        // Nếu backend không có audio (ví dụ timeout/lỗi mạng), hiển thị phụ đề và thoát trạng thái xoay RT-04 ngay lập tức
-        if (!hasAudio) {
-          revealSubtitle();
-          isProcessingRef.current = false;
-          setIsProcessing(false);
-        }
-
-        // Fallback an toàn: nếu sau 1.5s âm thanh chưa kịp bắn onplay, hiển thị phụ đề để không trễ
-        const textSafetyTimer = setTimeout(() => {
-          revealSubtitle();
-        }, hasAudio ? 1500 : 0);
-
-        const speechStartTimestamp = Date.now();
         const asksForMoreHelp = hasFollowUpPromptText(replyText);
         const shouldAwaitFollowUp = chatRes.await_taxi_confirmation || wasRequestCompleted || asksForMoreHelp;
         const talk = workflowTalkRef.current;
@@ -3841,11 +3777,28 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }, 450);
         };
 
+        const showTextFallback = () => {
+          if (!isCurrentTurn()) return;
+          revealSubtitle();
+          if (shouldAwaitFollowUp) listenForFollowUp();
+        };
+        let prepared;
+        try {
+          prepared = await withWait(prepareSpeech(
+            replyText, langCode, chatSignal, chatRes.audio_base64 ? chatRes.speech_audio : null
+          ));
+        } catch (error) {
+          if (isCurrentTurn()) {
+            console.warn('Could not prepare the reply audio', error);
+            showTextFallback();
+          }
+          return;
+        }
+        if (!isCurrentTurn()) return;
         speak(
           replyText,
           langCode,
           () => {
-            clearTimeout(textSafetyTimer);
             const waitRemaining = 250;
 
             setTimeout(() => {
@@ -3947,29 +3900,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               }
             }, waitRemaining);
           },
-          () => {
-            // onStartCallback: KHI ÂM THANH THỰC SỰ BẮT ĐẦU PHÁT RA TIẾNG!
-            clearTimeout(textSafetyTimer);
-            revealSubtitle();
-          },
-          chatRes.audio_base64 ? chatRes.speech_audio : null,
+          revealSubtitle,
+          prepared,
           null,
-          {
-            onError: () => {
-              clearTimeout(textSafetyTimer);
-              clearTimeout(processingSafetyTimerRef.current);
-              processingSafetyTimerRef.current = null;
-              isProcessingRef.current = false;
-              setIsProcessing(false);
-              setAiResponseText(replyText);
-              setCurrentState('RT-02');
-              if (shouldAwaitFollowUp) listenForFollowUp();
-            }
-          }
+          { onError: showTextFallback }
         );
       };
 
-      executeMainResponse();
+      await executeMainResponse();
 
     } catch (error) {
       if (currentChatId !== activeChatRequestIdRef.current) return;
@@ -4437,7 +4375,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       cancelSpeech();
       complete();
     }, 60000);
-    speakMessage(speech, voiceLanguage, complete, null, null, parseFloat(step.params?.voice_speed) || 1).catch(complete);
+    speakMessage(speech, voiceLanguage, complete, null, null, workflowSpeechRate(step.params)).catch(complete);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -4654,6 +4592,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     );
   }
 
+  const showProcessing = isRobotProcessing({ currentState, isProcessing, isTranscribing, isSpeechPending });
   // Determine Robot Face mode (supports happy/smile emotion during workflows)
   const configuredFaceMode = isWorkflowRunning ? workflowFaceMode(activeStep) : null;
   const robotFaceMode = configuredFaceMode || (isWorkflowRunning && (activeStep?.params?.emotion === 'happy' || activeStep?.params?.emotion === 'smile')
@@ -4668,9 +4607,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             ? 'sleeping'
             : currentState === 'RT-03'
               ? 'listening'
-              : currentState === 'RT-04'
-                ? 'processing'
-                : 'welcome');
+              : 'welcome');
 
   return (
     <div className="w-full h-[100dvh] bg-aurora-canvas overflow-hidden font-sans select-none relative">
@@ -4804,11 +4741,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         faceMode={configuredFaceMode}
         eyeExpression={configuredFaceMode ? null : activeEyeExpression}
         aiResponseText={aiResponseText}
+        speechTiming={speechTiming}
         currentState={currentState}
         hasSpeechSupport={hasSupport}
         isAutoListen={isAutoListen}
         isListening={isListening}
         isTranscribing={isTranscribing}
+        isSpeechPending={isSpeechPending}
         isProcessing={isProcessing}
         isSpeaking={isSpeaking}
         isSpeechActive={isSpeechActive}
@@ -4829,7 +4768,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onToggleLanguage={toggleLanguage}
         speechError={speechError}
         transcript={transcript}
-        lastUserPrompt={lastUserPrompt}
         volumeLevel={volumeLevel}
         workflowDisplay={showWorkflowStep && isWorkflowRunning && activeWorkflow?.id !== 'wf-06-idle-promo' && ((activeStep?.type === 'SHOW' && !showGuestAdPlaylist) || activeStep?.type === 'MOVE' || activeStep?.type === 'LISTEN' || (activeStep?.type === 'COMMUNICATE' && !isWorkflowGuestTalking) || activeStep?.type === 'CREATE_REQUEST' || activeStep?.type === 'CHOICE' || activeStep?.type === 'RECOMMEND') ? (
           <KioskDisplayPreview
@@ -4855,13 +4793,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         availableWorkflows={availableWorkflows}
         onStartWorkflow={startWorkflow}
         onOpenFacilities={() => {
-          activeChatRequestIdRef.current += 1;
-          if (chatAbortControllerRef.current) {
-            try { chatAbortControllerRef.current.abort(); } catch (e) { }
-            chatAbortControllerRef.current = null;
-          }
-          clearRouteGuidanceTimers();
-          stopSpeaking();
+          resetToIdle();
           setIsFacilitiesModalOpen(true);
           const isEn = languageRef.current === 'English' || language === 'English';
           speak(
@@ -4911,15 +4843,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           }
         }}
         onOpenFoodMenu={() => {
-          activeChatRequestIdRef.current += 1;
-          if (chatAbortControllerRef.current) {
-            try { chatAbortControllerRef.current.abort(); } catch (e) { }
-            chatAbortControllerRef.current = null;
-          }
-          clearRouteGuidanceTimers();
-          stopSpeaking();
-          stopListening();
-          resetTranscript();
+          resetToIdle();
           setActiveRoomNumber(authenticatedRoom || null);
           setIsFoodMenuOpen(true);
           setIsRoomServiceMenuOpen(false);
@@ -4929,15 +4853,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setIsFacilitiesModalOpen(false);
         }}
         onOpenRoomService={() => {
-          activeChatRequestIdRef.current += 1;
-          if (chatAbortControllerRef.current) {
-            try { chatAbortControllerRef.current.abort(); } catch (e) { }
-            chatAbortControllerRef.current = null;
-          }
-          clearRouteGuidanceTimers();
-          stopSpeaking();
-          stopListening();
-          resetTranscript();
+          resetToIdle();
           setActiveRoomNumber(authenticatedRoom || null);
           setIsRoomServiceMenuOpen(true);
           setIsFoodMenuOpen(false);
@@ -4947,15 +4863,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setIsFacilitiesModalOpen(false);
         }}
         onOpenBellman={() => {
-          activeChatRequestIdRef.current += 1;
-          if (chatAbortControllerRef.current) {
-            try { chatAbortControllerRef.current.abort(); } catch (e) { }
-            chatAbortControllerRef.current = null;
-          }
-          clearRouteGuidanceTimers();
-          stopSpeaking();
-          stopListening();
-          resetTranscript();
+          resetToIdle();
           setActiveRoomNumber(authenticatedRoom || null);
           setBellmanMenuPrefill(null);
           setIsBellmanMenuOpen(true);
@@ -4966,15 +4874,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setIsFacilitiesModalOpen(false);
         }}
         onOpenMaintenance={() => {
-          activeChatRequestIdRef.current += 1;
-          if (chatAbortControllerRef.current) {
-            try { chatAbortControllerRef.current.abort(); } catch (e) { }
-            chatAbortControllerRef.current = null;
-          }
-          clearRouteGuidanceTimers();
-          stopSpeaking();
-          stopListening();
-          resetTranscript();
+          resetToIdle();
           setActiveRoomNumber(authenticatedRoom || null);
           setIsMaintenanceMenuOpen(true);
           setIsFoodMenuOpen(false);
@@ -4983,13 +4883,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setIsFacilitiesModalOpen(false);
         }}
         onOpenTaxiBooking={() => {
-          activeChatRequestIdRef.current += 1;
-          if (chatAbortControllerRef.current) {
-            try { chatAbortControllerRef.current.abort(); } catch (e) { }
-            chatAbortControllerRef.current = null;
-          }
-          clearRouteGuidanceTimers();
-          stopSpeaking();
+          resetToIdle();
           handleTriggerTaxiBooking();
         }}
         taxiFlowStage={taxiFlowStage}
@@ -4997,10 +4891,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onSelectTaxiConciergeBooking={handleSelectTaxiConciergeBooking}
         onCancelTaxiFlow={handleCancelTaxiFlow}
         onSubmitTaxiRoomNumber={handleTaxiRoomProvided}
-        onCloseAiResponse={() => {
-          setAiResponseText('');
-          setLastUserPrompt('');
-        }}
+        onCloseAiResponse={() => setAiResponseText('')}
         navigationDestinationKey={navigationDestinationKey}
         navigationStep={navigationStep}
         onSelectDestination={handleSelectMapDestination}
@@ -5038,7 +4929,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             // Không dập tắt giọng đọc robot khi chạm vào khoảng trống màn hình
             return;
           }
-          if ((currentState === 'RT-02' || currentState === 'RT-01') && !isProcessing) {
+          if ((currentState === 'RT-02' || currentState === 'RT-01') && !showProcessing) {
             handleStartTalk();
           }
         }}
@@ -5707,6 +5598,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 </div>
               );
             })()
+          ) : showProcessing ? (
+            <RobotProcessing isEn={language === 'English'} />
           ) : (
             <div className="flex flex-col items-center justify-center relative scale-100 sm:scale-105 transition-transform duration-500">
               {/* Khuôn mặt Robot */}
@@ -5729,8 +5622,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               </div>
 
               {/* 1. Khi đang nói (Speaking) hoặc có câu trả lời: Phụ đề động tinh giản (Floating Cinema Captions) */}
-              {(aiResponseText || (isWorkflowRunning && (activeStep?.type === 'GREET' || activeStep?.type === 'SPEAK') && (activeStep.params?.speech_text || activeStep.params?.greeting_text || activeStep.params?.text))) && (
+              {(aiResponseText || (isSpeaking && isWorkflowRunning && (activeStep?.type === 'GREET' || activeStep?.type === 'SPEAK') && (activeStep.params?.speech_text || activeStep.params?.greeting_text || activeStep.params?.text))) && (
                 <FloatingCinemaSubtitle
+                  speechTiming={speechTiming}
                   fullText={aiResponseText || (activeStep?.params?.speech_text || activeStep?.params?.greeting_text || activeStep?.params?.text)}
                   isSpeaking={isSpeaking}
                   isEn={language === 'English'}
@@ -5807,27 +5701,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
                 </div>
               )}
 
-              {/* 4. Khi đang xử lý (Processing): Hiển thị rõ câu người dùng đã nói & hiệu ứng đang suy nghĩ */}
-              {currentState === 'RT-04' && !aiResponseText && (
-                <div className="mt-5 px-6 py-3.5 bg-stone-900/85 backdrop-blur-md border border-stone-700/60 rounded-2xl flex flex-col items-center gap-2 shadow-xl animate-fadeIn max-w-[600px]">
-                  {lastUserPrompt ? (
-                    <div className="flex items-center gap-2 text-stone-200 text-sm font-semibold text-center">
-                      <span className="italic text-stone-100">"{lastUserPrompt}"</span>
-                    </div>
-                  ) : null}
-                  <div className="text-xs font-semibold text-stone-500 tracking-wide flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-stone-400 animate-ping" />
-                    <span>{language === 'English' ? 'Rora is thinking...' : 'Rora đang suy nghĩ...'}</span>
-                  </div>
-                </div>
-              )}
-
             </div>
           )}
         </main>
 
         {/* 3. Bottom Dev State Switcher (Chỉ là các hình tròn nhỏ màu xám/trung tính đại diện cho State, không chữ) */}
-        <footer className={`absolute bottom-4 left-1/2 -translate-x-1/2 bg-stone-900/80 px-3.5 py-2 rounded-full flex items-center gap-3 shadow-2xl backdrop-blur-md border border-stone-800/80 z-10 transition-all duration-300 ${aiResponseText || isSpeaking ? 'opacity-0 pointer-events-none' : 'opacity-20 hover:opacity-100'
+        <footer className={`absolute bottom-4 left-1/2 -translate-x-1/2 bg-stone-900/80 px-3.5 py-2 rounded-full flex items-center gap-3 shadow-2xl backdrop-blur-md border border-stone-800/80 z-10 transition-all duration-300 ${showProcessing || aiResponseText || isSpeaking ? 'opacity-0 pointer-events-none' : 'opacity-20 hover:opacity-100'
           }`}>
           {[
             { id: 'RT-01', name: 'Sleeping', activeColor: 'bg-stone-300 ring-2 ring-stone-200 scale-125', idleColor: 'bg-stone-700 hover:bg-stone-600' },
@@ -6052,7 +5931,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           if (reply) {
             const langCode = chatRes?.lang_code || (isEnLang ? 'en-US' : 'vi-VN');
             setAiResponseText(reply);
-            speak(reply, langCode, undefined, undefined, chatRes?.audio_base64 || null);
+            speak(reply, langCode, undefined, undefined, chatRes?.speech_audio || null);
           }
           return reply;
         }}

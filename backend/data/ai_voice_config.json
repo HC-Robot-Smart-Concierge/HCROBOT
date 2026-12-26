@@ -1,7 +1,7 @@
 {
   "vi_voice": "Trúc Ly",
-  "en_voice": "en-US-JennyNeural",
-  "speech_rate": 1.0,
-  "rate_percentage": "+0%",
+  "en_voice": "Trúc Ly",
+  "speech_rate": 0.85,
+  "rate_percentage": "-15%",
   "volume": "+0%"
 }

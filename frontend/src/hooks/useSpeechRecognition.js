@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { foldText } from '../utils/workflowFlow';
 import { transcribeCallAudio } from '../services/aiApi';
 
 // ============================================================
@@ -61,9 +62,9 @@ function encodeWAV(samples, sampleRate = 16000) {
 // ============================================================
 // Timing Configuration: Thoi gian cho im lang (Silence / Pause Duration)
 // ============================================================
-// Nguoi Viet va khach du lich thuong ngat nghi 1 - 1.5 giay giua cac ve cau de suy nghi hoac lay hoi.
-// Tang thoi gian cho len 1800ms - 2200ms de dam bao khong bi cuop loi khi khach dang noi do dang.
-export const SPEECH_FINAL_SILENCE_MS = 1800; // Khi trinh duyet bao isFinal: van cho 1.8s xem khach co noi tiep ve sau khong
+// Only shorten the pause for complete, finalized hotel requests.
+export const HOTEL_REQUEST_SILENCE_MS = 500;
+export const SPEECH_FINAL_SILENCE_MS = 1800;
 export const INTERIM_FINALIZE_DEBOUNCE_MS = 2200; // Khi chi co interim transcript (iOS/Safari): cho 2.2s im lang
 export const HARDWARE_VAD_SILENCE_MS = 2000; // Khi thu am truc tiep qua Micro (VAD/Whisper): cho 2.0s im lang
 export const EXTENDED_INCOMPLETE_SILENCE_MS = 2800; // Khi cau con do dang / tu noi / ngap ngung: cho 2.8s de lay hoi suy nghi
@@ -83,6 +84,21 @@ export function normalizeHotelSpeechTranscript(rawText) {
   return clean;
 }
 
+// These patterns affect turn timing only. The server still resolves the intent,
+// catalog, room and permissions. Never match a prefix of a longer order.
+const FINAL_HOTEL_REQUESTS = [
+  /^(?:xin chao(?: rora)?|hello(?: rora)?|hi rora)$/,
+  /^(?:cho toi hoi )?(?:mat khau wi[ -]?fi(?: la gi)?|khach san o dau|(?:ho boi|nha hang|phong gym|spa) o dau)$/,
+  /^(?:what(?:'s| is) (?:the )?wi[ -]?fi password|where is (?:the )?(?:hotel|pool|gym|restaurant|spa))$/,
+  /^(?:(?:cho toi|toi muon|toi can|vui long) )?(?:(?:mo |xem )?(?:thuc don|menu(?: do an| mon an| dich vu phong| sua chua| hanh ly)?)|(?:dat|goi) (?:mon(?: an)?|do an|dich vu(?: phong)?)|don phong|dat bao thuc)$/,
+  /^(?:(?:can i|i want to|i would like to|please) )?(?:order (?:food|a meal)|open (?:the )?(?:(?:food|room service|maintenance|luggage) )?menu|clean my room)$/,
+];
+
+function isFinalHotelRequest(text) {
+  const phrase = foldText(text).replace(/[?!.]$/, '').replace(/’/g, "'");
+  return FINAL_HOTEL_REQUESTS.some(pattern => pattern.test(phrase));
+}
+
 /**
  * Tinh toan thoi gian cho im lang thich ung theo ngu nghia (Semantic-Aware Silence Duration)
  * Nhan dien cau noi do dang / cum ngap ngung / mo dau de keo dai thoi gian cho (2800ms),
@@ -93,6 +109,8 @@ export function getSemanticSilenceDebounce(text, isCurrentFinal = true) {
     return isCurrentFinal ? SPEECH_FINAL_SILENCE_MS : INTERIM_FINALIZE_DEBOUNCE_MS;
   }
 
+  if (isCurrentFinal && isFinalHotelRequest(text)) return HOTEL_REQUEST_SILENCE_MS;
+
   const clean = text.trim().toLowerCase();
   const words = clean.split(/\s+/).filter(Boolean);
 
@@ -100,7 +118,7 @@ export function getSemanticSilenceDebounce(text, isCurrentFinal = true) {
   // - Cum mo dau xin phep: "cho toi hoi", "cho em hoi", "cho anh hoi", "cho minh hoi", "em oi", "cho hoi"
   // - Tu noi o cuoi cau: "va", "hoac", "thi", "la", "o", "tai", "trong", "ve", "voi", "nhung", "ma", "a", "oi", "nha", "nhe", "a", "um", "o", "ha"
   // - Dong tu chua tron ven: "muon", "can", "giup", "hoi", "xem", "de"
-  const endsWithIncompleteWord = /(?:\b(?:cho\s+(?:tôi|toi|em|anh|chị|chi|mình|minh)?\s*(?:hỏi|hoi|xin hỏi|xin hoi)|em ơi|em oi|tôi muốn|toi muon|tôi cần|toi can|cho tôi|cho toi|làm sao|lam sao|và|va|hoặc|hoac|thì|thi|là|la|ở|o|tại|tai|trong|về|ve|với|voi|nhưng|nhung|mà|ma|ạ|a|ơi|oi|nha|nhé|nhe|à|ừm|ờ|hả|ha|muốn|muon|cần|can|giúp|giup|hỏi|hoi|xem|để|de)\b|[,\.\.\.\-])$/i.test(clean);
+  const endsWithIncompleteWord = /(?:(?:^|\s)(?:cho\s+(?:tôi|toi|em|anh|chị|chi|mình|minh)?\s*(?:hỏi|hoi|xin hỏi|xin hoi)|em ơi|em oi|tôi muốn|toi muon|tôi cần|toi can|cho tôi|cho toi|làm sao|lam sao|và|va|hoặc|hoac|thì|thi|là|la|ở|o|tại|tai|trong|về|ve|với|voi|nhưng|nhung|mà|ma|ạ|a|ơi|oi|nha|nhé|nhe|à|ừm|ờ|hả|ha|muốn|muon|cần|can|giúp|giup|hỏi|hoi|xem|để|de|and|or|i want|i need|can i have|i would like)|[,.\-])$/i.test(clean);
 
   // Cau qua ngan (< 4 tu) va khong ket thuc bang cau hoi tron ven -> Rat de la khach moi bat dau noi
   const isShortIncompleteUtterance = words.length < 4 && !/(\b(?:ở đâu|o dau|mấy giờ|may gio|bao nhiêu|bao nhieu|không|khong|chưa|chua|thế nào|the nao)\b|\?$)/i.test(clean);
@@ -618,10 +636,7 @@ export const useSpeechRecognition = (callbacks = {}) => {
             cbInterim(trimmed);
           }
 
-          // Auto-Finalize Debounce: Tự động chốt câu khi người dùng thực sự ngừng nói.
-          // Tuyệt đối KHÔNG chốt tức thì ngay khi isCurrentFinal = true vì Web Speech API thường
-          // ngắt isFinal giữa các vế câu khi khách chỉ mới ngắt nghỉ lấy hơi 300ms - 500ms.
-          // Áp dụng Semantic-Aware Silence Debounce: Câu dở dang/từ nối chờ 2800ms, câu hoàn chỉnh chờ 1800ms/2200ms.
+          // A new transcript cancels the pending turn, even after a final result.
           clearSpeechFinalizeTimer();
           const effectiveDebounceMs = getSemanticSilenceDebounce(trimmed, isCurrentFinal);
           speechFinalizeTimerRef.current = setTimeout(() => {

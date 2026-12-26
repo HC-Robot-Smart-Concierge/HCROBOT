@@ -84,7 +84,7 @@ describe('Video Call Auto-Translate & TTS Pipeline (Staff ⇄ Robot)', () => {
 
       const targetCfg = resolveTranslationTarget('staff', 'auto');
       expect(targetCfg.targetLang).toBe('en');
-      expect(targetCfg.ttsVoice).toBe('en-US-JennyNeural');
+      expect(targetCfg.ttsVoice).toBe('Trúc Ly');
 
       const res = await quickTranslateText({
         text: 'Dạ bể bơi nằm ở tầng 3 ạ',
@@ -195,16 +195,30 @@ describe('Video Call Auto-Translate & TTS Pipeline (Staff ⇄ Robot)', () => {
         json: async () => ({
           audio_base64: '',
           mime_type: 'audio/mp3',
-          provider_used: 'browser',
+          provider_used: 'vieneu',
           error_code: 'TTS_PROVIDER_ERROR',
-          error_detail: 'NoAudioReceived: Microsoft Edge WebSocket closed early',
+          error_detail: 'VieNeu inference failed',
         }),
       });
 
       const res = await synthesizeSpeech('The pool is on the 3rd floor', { language: 'en-US' });
       expect(res.audio_base64).toBe('');
       expect(res.error_code).toBe(TTS_ERROR_CODES.TTS_PROVIDER_ERROR);
-      expect(res.error_detail).toContain('NoAudioReceived');
+      expect(res.error_detail).toContain('VieNeu inference failed');
+    });
+
+    it.each(['en-US', 'vi-VN'])('requests only VieNeu for %s, even with a legacy provider', async language => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          audio_base64: 'mp3', provider_used: 'vieneu', voice_policy: 'vieneu-v3-turbo-v1',
+        }),
+      });
+      const res = await synthesizeSpeech('Aurora', { provider: 'edge', voice: 'Hải Đăng', language });
+      expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toMatchObject({
+        provider: 'vieneu', language, voice: 'Hải Đăng',
+      });
+      expect(res.audio_base64).toBe('mp3');
     });
 
     it('should classify request timeout as TTS_TIMEOUT', async () => {
@@ -580,11 +594,11 @@ describe('Video Call Auto-Translate & TTS Pipeline (Staff ⇄ Robot)', () => {
     });
 
     it('routes Staff output correctly based on guest language (English vs Tiếng Việt)', () => {
-      // Khách tiếng Anh -> Staff nói tiếng Việt dịch sang Anh + TTS Jenny
+      // Khách tiếng Anh -> Staff nói tiếng Việt dịch sang Anh + TTS VieNeu
       const enGuestConfig = resolveTranslationTarget('staff', 'auto', 'English');
       expect(enGuestConfig.targetLang).toBe('en');
       expect(enGuestConfig.isBypassMode).toBe(false);
-      expect(enGuestConfig.ttsVoice).toBe('en-US-JennyNeural');
+      expect(enGuestConfig.ttsVoice).toBe('Trúc Ly');
 
       // Khách tiếng Việt -> Staff nói tiếng Việt dùng âm thanh gốc, không dịch, không TTS
       const viGuestConfig = resolveTranslationTarget('staff', 'auto', 'Tiếng Việt');

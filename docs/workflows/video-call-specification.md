@@ -21,9 +21,9 @@ Tính năng **Video Call** cung cấp kênh giao tiếp âm thanh và hình ản
 3. **Phiên dịch Song ngữ Trực tiếp (Live Auto-Translation & TTS):**
    - Tự động nhận diện giọng nói (STT) và phân tách ngôn ngữ nguồn (Source Language) theo từng câu.
    - Phiên dịch 2 chiều Anh - Việt (`translation_service.py`):
-     - Khách nói tiếng Anh $\rightarrow$ Phụ đề tiếng Việt gửi tới Dashboard nhân viên và phát âm thanh Hoài My (`vi-VN-HoaiMyNeural`).
-     - Nhân viên nói tiếng Việt $\rightarrow$ Web Speech API commit ngay tức thì (không bị hoãn 1250ms), dịch sang tiếng Anh, gửi phụ đề tới Kiosk và loa Kiosk phát âm thanh Edge TTS Jenny (`en-US-JennyNeural`).
-     - Dự phòng bên nhận (Robot): Nếu gói audio TTS từ Staff không tới trong 2.2s, Robot Kiosk tự động gọi TTS Jenny để phát loa cho khách.
+     - Khách nói tiếng Anh $\rightarrow$ Phụ đề tiếng Việt gửi tới Dashboard nhân viên và phát âm thanh VieNeu tiếng Việt.
+     - Nhân viên nói tiếng Việt $\rightarrow$ Web Speech API commit ngay tức thì (không bị hoãn 1250ms), dịch sang tiếng Anh, gửi phụ đề tới Kiosk và loa Kiosk phát âm thanh VieNeu tiếng Anh.
+     - Khi tổng hợp bản dịch lỗi, giữ phụ đề và tiếp tục xử lý câu kế tiếp.
      - Dùng chung `AudioContext` đã mở khóa của trang Kiosk (`window._sharedAudioCtx`) để tránh bị Autoplay Policy của trình duyệt chặn âm thanh khi mở cuộc gọi bằng giọng nói.
 4. **Kết thúc cuộc gọi dứt điểm (Single-Click End Call):**
    - Khi bấm *"Kết thúc cuộc gọi"* trong modal hoặc đối phương gập máy, `ConciergeDashboard` lập tức dọn dẹp state `activeSession` và gọi cập nhật `status: 'Closed'` cho phiên gọi bất kể trạng thái hiện tại (`Connected`, `Pending`, `In Progress`). Đảm bảo đóng dứt điểm 1 lần bấm, không bị kẹt card hoặc phải bấm lại lần 2.
@@ -90,14 +90,14 @@ cd backend && .venv\Scripts\python -m pytest tests/test_video_call.py tests/test
 | ID | Tình huống kiểm tra | Kết quả mong đợi |
 | :--- | :--- | :--- |
 | **TC-VC01** | Khách nói tiếng Anh: *"Where is the swimming pool?"* | Dịch sang tiếng Việt *"Hồ bơi ở đâu?"*, hiển thị phụ đề cho Staff. |
-| **TC-VC02** | Nhân viên nói tiếng Việt: *"Dạ bể bơi ở tầng 3 ạ"* | Dịch sang tiếng Anh, loa Robot phát âm thanh TTS giọng `en-US-JennyNeural`. |
+| **TC-VC02** | Nhân viên nói tiếng Việt: *"Dạ bể bơi ở tầng 3 ạ"* | Dịch sang tiếng Anh, loa Robot phát âm thanh VieNeu tiếng Anh. |
 | **TC-VC03** | Khách nói tiếng Việt xen lẫn tiếng Anh: *"Phòng VIP 402 cần check in"* | Nhận diện đúng tiếng Việt, không bị cắt từ, không đổi mode phiên. |
 | **TC-VC04** | Câu ngắn không dấu: *"phong 402"*, *"ho boi"* | Khớp từ điển `COMMON_VIETNAMESE_WORDS`, phân loại đúng `vi`. |
 | **TC-VC05** | Mã lạ hoặc transcript dính chữ tượng hình (`ja/zh/ko/es`, `こんにちは`) | Bị chặn bởi `FOREIGN_SCRIPT_REJECTED`, không sinh lỗi âm thanh hoặc dịch bừa bãi. |
 | **TC-VC06** | Kết thúc cuộc gọi khi mạng Cloudinary chậm | Modal đóng ngay lập tức, camera/mic tắt, video upload ngầm trong background task. |
 | **TC-VC07** | Mất kết nối Internet khi lưu video | Tự động lưu vào local `./uploaded_recordings/`, Dashboard xem lại bình thường. |
 | **TC-VC08** | Kết thúc cuộc gọi từ Concierge hoặc Kiosk | Modal đóng ngay lập tức, Dashboard đóng dứt điểm phiên gọi về Closed sau 1 lần bấm, không bị kẹt card hoặc phải bấm 2 lần. |
-| **TC-VC09** | Kiosk mở cuộc gọi rảnh tay bằng giọng nói | Dùng chung AudioContext đã mở khóa của màn hình Kiosk, phát âm thanh bản dịch Jenny bình thường, không bị chặn bởi Autoplay Policy. |
+| **TC-VC09** | Kiosk mở cuộc gọi rảnh tay bằng giọng nói | Dùng chung AudioContext đã mở khóa của màn hình Kiosk, phát âm thanh bản dịch VieNeu bình thường, không bị chặn bởi Autoplay Policy. |
 | **TC-VC10** | Bấm "Trả Lời Ngay" trên Concierge Dashboard | Modal mở tức thì không bị nghẽn (non-blocking DB call); `activeCallSessionId` được ghim cố định không bị lệch room khi polling chạy ngầm. |
 | **TC-VC11** | Đối phương mất mạng/reconnect tạm thời (`peer_disconnected`) | Kiosk không bị văng ra màn hình chờ ngay; có thời gian ân hạn 12s chờ peer kết nối lại hoặc WebRTC P2P tiếp tục duy trì cuộc gọi. |
 | **TC-VC12** | Staff đàm thoại tiếng Việt và ngắt nghỉ tự nhiên | Chuẩn Conversational Endpointing 1.000ms: hấp thu khoảng nghỉ 800ms giữa vế câu, chốt dứt khoát 1 lần sau 1.0s, cắt lát chỉ mục chống cộng dồn câu cũ. Phân luồng khách Việt nghe âm thanh gốc, khách Anh nghe dịch + TTS. |
@@ -117,8 +117,7 @@ CLOUDINARY_FOLDER=hcrobot/call_recordings
 
 # 2. Cấu hình AI Dịch thuật & TTS
 AI_PROVIDER=ollama
-EDGE_TTS_VOICE_VI=vi-VN-HoaiMyNeural
-EDGE_TTS_VOICE_EN=en-US-JennyNeural
+# Chọn giọng VieNeu cho từng ngôn ngữ trong Admin.
 ```
 
 *(Ghi chú: Khi demo trong môi trường không có Internet, hệ thống sẽ tự động lưu video vào thư mục `backend/uploaded_recordings/` và mount endpoint `/api/v1/operations/concierge/recordings/local/{filename}` mà không phát sinh bất kỳ lỗi nào).*

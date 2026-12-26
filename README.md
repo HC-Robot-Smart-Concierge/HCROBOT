@@ -63,7 +63,7 @@
      - **STT**: Faster-Whisper chuyển đổi giọng nói nhận từ Robot thành văn bản.
      - **RAG**: Truy vấn vector tri thức khách sạn qua **ChromaDB**.
      - **LLM Orchestrator**: Gọi OpenAI GPT-4o / Gemini sinh câu trả lời tự nhiên chuẩn concierge.
-     - **TTS**: EdgeTTS chuyển câu trả lời thành giọng nói phát qua loa Robot.
+     - **TTS** dùng [VieNeu-TTS v3 Turbo](docs/guides/fast_consistent_tts_architecture.md) tại backend cho cả tiếng Việt và tiếng Anh. Trong Admin, bạn có thể chọn và nghe thử giọng riêng cho từng ngôn ngữ.
      - **Intent Extraction**: Sử dụng Function Calling bóc tách JSON dịch vụ tự động (VD: đặt khăn, gọi xe).
   3. **Real-time Gateway & WebRTC Signaling (Socket.IO)**:
      - Luân chuyển thông điệp thời gian thực giữa Robot, Nhân viên và Khách hàng.

@@ -243,14 +243,14 @@
   <line x1="580" y1="280" x2="540" y2="280" stroke="#1F2937" stroke-width="2.2"/>
   <polygon points="544,276 536,280 544,284" fill="#1F2937"/>
 
-  <!-- Step 7: EdgeTTS Synthesis -->
+  <!-- Step 7: VieNeu Synthesis -->
   <g transform="translate(445, 245)">
     <rect width="90" height="70" rx="12" fill="#FFFFFF" stroke="#DCD5C6" stroke-width="1.5"/>
     <polygon points="32,28 38,28 48,20 48,50 38,42 32,42" fill="none" stroke="#1F2937" stroke-width="2"/>
     <path d="M54 28 A8 8 0 0 1 54 42" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round"/>
     <path d="M59 22 A16 16 0 0 1 59 48" fill="none" stroke="#1F2937" stroke-width="2" stroke-linecap="round"/>
-    <text x="45" y="92" text-anchor="middle" font-size="11" font-weight="700" fill="#1F2937">7. EdgeTTS Audio</text>
-    <text x="45" y="106" text-anchor="middle" font-size="9" font-weight="600" fill="#6B7280">HOAI MY / JENNY</text>
+    <text x="45" y="92" text-anchor="middle" font-size="11" font-weight="700" fill="#1F2937">7. VieNeu Audio</text>
+    <text x="45" y="106" text-anchor="middle" font-size="9" font-weight="600" fill="#6B7280">VI / EN</text>
   </g>
 
   <!-- Arrow 7 -> 8 (Going left) -->
@@ -455,14 +455,14 @@
   <line x1="660" y1="410" x2="695" y2="410" stroke="#1F2937" stroke-width="2.2"/>
   <polygon points="691,406 699,410 691,414" fill="#1F2937"/>
 
-  <!-- Step 5B: Display Cards & EdgeTTS -->
+  <!-- Step 5B: Display Cards & VieNeu -->
   <g transform="translate(705, 375)">
     <rect width="135" height="70" rx="12" fill="#FFFFFF" stroke="#DCD5C6" stroke-width="1.5"/>
     <rect x="25" y="20" width="36" height="26" rx="3" fill="none" stroke="#1F2937" stroke-width="2"/>
     <polygon points="80,26 84,26 90,20 90,42 84,36 80,36" fill="none" stroke="#1F2937" stroke-width="1.8"/>
     <path d="M94,26 A6 6 0 0 1 94,36" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round"/>
     <text x="67" y="92" text-anchor="middle" font-size="11" font-weight="700" fill="#1F2937">5B. Display &amp; Voice</text>
-    <text x="67" y="106" text-anchor="middle" font-size="9" font-weight="600" fill="#6B7280">UI CARDS &amp; EDGETTS</text>
+    <text x="67" y="106" text-anchor="middle" font-size="9" font-weight="600" fill="#6B7280">UI CARDS &amp; VIENEU</text>
   </g>
 
   <line x1="840" y1="410" x2="875" y2="410" stroke="#1F2937" stroke-width="2.2"/>

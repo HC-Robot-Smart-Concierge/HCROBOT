@@ -156,7 +156,7 @@ class PipecatPipelineService:
     ):
         """
         Direct Realtime Conversational Voice Pipeline:
-        Fast-Path Check (<1ms) -> Direct Ollama Streaming -> Clause Chunker -> Edge-TTS Audio Chunks.
+        Fast-Path Check (<1ms) -> Direct Ollama Streaming -> Clause Chunker -> VieNeu Audio Chunks.
         Loại bỏ hoàn toàn RAG (ChromaDB/BGE-M3) và bộ lọc phân loại tạo ticket để tập trung tối đa
         vào phản xạ hội thoại giọng nói tự nhiên, tốc độ cao (TTFT < 200ms, TTFA < 600ms).
 

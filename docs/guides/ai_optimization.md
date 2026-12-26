@@ -33,9 +33,9 @@ flowchart TD
     subgraph CACHE["Multi-Tier Audio Cache"]
         RAM["RAM LRU Cache (< 1ms)"]
         DISK["Disk File Cache (backend/static/audio_cache/)"]
-        EDGE["EdgeTTS (vi-VN-HoaiMyNeural / en-US-JennyNeural)"]
+        VIENEU["VieNeu-TTS v3 Turbo (vi-VN / en-US)"]
         RAM -->|Miss| DISK
-        DISK -->|Miss| EDGE
+        DISK -->|Miss| VIENEU
     end
     
     TTS --> Speaker["Loa Robot Kiosk / Trình Duyệt Mobile PWA"]
@@ -71,7 +71,7 @@ Trong giai đoạn đầu phát triển (trước tháng 11/2026), hệ thống 
 
 ### 3.3. Bộ Đệm Âm Thanh Đa Tầng (Multi-Tier Audio Cache)
 - Các câu phản hồi nghiệp vụ định sẵn (chào hỏi, xác nhận đặt món, báo hỏng phòng, điều hướng bản đồ) được tiền tổng hợp (warm-up) và băm mã hóa MD5 hash làm khóa định danh.
-- Truy xuất tức thì từ RAM Cache ($< 1\text{ms}$) hoặc Disk Cache ($< 5\text{ms}$), loại bỏ hoàn toàn bước gọi ra Cloud EdgeTTS đối với trên 80% các tương tác lặp lại phổ biến.
+- Tra cứu MP3 theo ngôn ngữ, giọng và tốc độ trong RAM rồi trên đĩa. Chỉ chạy VieNeu tại backend khi chưa có âm thanh khớp với yêu cầu.
 
 ### 3.4. Kiến Trúc SSOT Service Keywords
 - Toàn bộ từ khóa dịch vụ (Kitchen, Room Service, Maintenance, Map, Taxi) được quản lý tập trung duy nhất tại `backend/app/services/ai/constants.py`.

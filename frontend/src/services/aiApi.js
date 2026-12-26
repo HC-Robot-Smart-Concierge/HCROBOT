@@ -3,6 +3,7 @@
  * Hỗ trợ cả 2 chế độ: Legacy (HTTP REST) và Streaming (WebSocket).
  */
 
+import { DEFAULT_SPEECH_RATE, FALLBACK_VI_VOICE_OPTION, isVieNeuAudio, normalizeVoiceName } from '../utils/voiceCatalogHelpers';
 import { getAuthHeaders } from './authApi';
 
 const API_BASE_URL = '/api/v1/ai';
@@ -218,8 +219,7 @@ export const sendChatPrompt = async (
   sessionId = 'default_session',
   roomNumber = null,
   externalSignal = null,
-  demographics = null,
-  onWaiting = null
+  demographics = null
 ) => {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -228,10 +228,6 @@ export const sendChatPrompt = async (
     timedOut = true;
     abort();
   }, CHAT_REQUEST_TIMEOUT_MS);
-  const waitingTimer = onWaiting && setTimeout(() => {
-    if (!controller.signal.aborted) onWaiting();
-  }, 8000);
-
   if (externalSignal?.aborted) abort();
   else externalSignal?.addEventListener('abort', abort, { once: true });
 
@@ -245,6 +241,7 @@ export const sendChatPrompt = async (
       signal: controller.signal,
       body: JSON.stringify({
         session_id: sessionId,
+        audio_mode: 'cached',
         prompt: prompt,
         rag_context: ragContext,
         language: language,
@@ -260,7 +257,10 @@ export const sendChatPrompt = async (
       throw new Error(`Server returned status ${response.status}`);
     }
 
-    return await response.json();
+    const data = await response.json();
+    // Keep the existing playback contract without duplicating MP3 bytes on the wire.
+    if (data?.speech_audio?.audio_base64) data.audio_base64 = data.speech_audio.audio_base64;
+    return data;
   } catch (error) {
     if (timedOut && !externalSignal?.aborted) {
       const isEnglish = (demographics?.preferredLanguage || language).toLowerCase().startsWith('en');
@@ -293,7 +293,6 @@ export const sendChatPrompt = async (
     };
   } finally {
     clearTimeout(timeoutId);
-    clearTimeout(waitingTimer);
     externalSignal?.removeEventListener('abort', abort);
   }
 };
@@ -369,8 +368,8 @@ export const flushSession = async (sessionId = 'default_session') => {
   }
 };
 
-export const synthesizeSpeech = async (text, optionsOrProvider = 'edge', voice = null, language = 'vi-VN', optionalSignal = null) => {
-  let provider = 'edge';
+export const synthesizeSpeech = async (text, optionsOrProvider = {}, voice = null, language = 'vi-VN', optionalSignal = null) => {
+  const provider = 'vieneu';
   let targetVoice = voice;
   let targetLang = language;
   let externalSignal = optionalSignal;
@@ -381,14 +380,10 @@ export const synthesizeSpeech = async (text, optionsOrProvider = 'edge', voice =
     targetRate = optionsOrProvider.rate ?? null;
     targetVoice = optionsOrProvider.voice || voice;
     targetLang = optionsOrProvider.language || language;
-    const defaultProvider = String(targetLang || '').toLowerCase().startsWith('en') ? 'edge' : 'vieneu';
-    provider = optionsOrProvider.provider || defaultProvider;
     externalSignal = optionsOrProvider.signal || optionalSignal || null;
     if (typeof optionsOrProvider.timeoutMs === 'number' && optionsOrProvider.timeoutMs > 0) {
       timeoutMs = optionsOrProvider.timeoutMs;
     }
-  } else if (typeof optionsOrProvider === 'string') {
-    provider = optionsOrProvider;
   }
 
   const cleanText = typeof text === 'string' ? text.trim() : '';
@@ -428,7 +423,7 @@ export const synthesizeSpeech = async (text, optionsOrProvider = 'edge', voice =
       body: JSON.stringify({
         text: cleanText,
         provider,
-        voice: targetVoice,
+        voice: normalizeVoiceName(targetVoice, null),
         language: targetLang,
         rate: targetRate,
       }),
@@ -485,6 +480,9 @@ export const synthesizeSpeech = async (text, optionsOrProvider = 'edge', voice =
       };
     }
 
+    if (!isVieNeuAudio(data)) {
+      return { audio_base64: '', error_code: 'TTS_VOICE_MISMATCH', error_detail: 'Expected VieNeu audio.' };
+    }
     return {
       ...data,
       error_code: null,
@@ -662,39 +660,36 @@ export const transcribeAudio = async (audioBlob, language = 'vi') => {
   return res.text || '';
 };
 
-/**
- * Lấy cấu hình tốc độ phát và giọng nói hiện tại từ Backend
- */
+function rememberVoiceSettings(data) {
+  const vi_voice = normalizeVoiceName(data.vi_voice);
+  const en_voice = normalizeVoiceName(data.en_voice, vi_voice);
+  try {
+    if (data.speech_rate != null) localStorage.setItem('rora_speech_rate', String(data.speech_rate));
+    localStorage.setItem('rora_vi_voice', vi_voice);
+    localStorage.setItem('rora_en_voice', en_voice);
+  } catch { /* storage optional */ }
+  return { ...data, vi_voice, en_voice };
+}
+
 export const getVoiceSettings = async () => {
   try {
     const res = await fetch(`${API_BASE_URL}/voice-settings`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    if (typeof window !== 'undefined' && data) {
-      if (data.speech_rate !== undefined) localStorage.setItem('rora_speech_rate', data.speech_rate.toString());
-      if (data.vi_voice) localStorage.setItem('rora_vi_voice', data.vi_voice);
-      if (data.en_voice) localStorage.setItem('rora_en_voice', data.en_voice);
-    }
-    return data;
+    return rememberVoiceSettings(await res.json());
   } catch (err) {
     console.warn('[AIApi] getVoiceSettings error:', err.message);
-    const savedRate = typeof window !== 'undefined' ? localStorage.getItem('rora_speech_rate') : null;
+    const saved = key => {
+      try { return localStorage.getItem(key); } catch { return null; }
+    };
+    const vi_voice = normalizeVoiceName(saved('rora_vi_voice'));
+    const speech_rate = parseFloat(saved('rora_speech_rate')) || DEFAULT_SPEECH_RATE;
+    const percent = Math.round((speech_rate - 1) * 100);
     return {
-      speech_rate: savedRate ? parseFloat(savedRate) : 1.0,
-      rate_percentage: '+0%',
-      vi_voice: 'Trúc Ly',
-      en_voice: 'en-US-JennyNeural',
-      available_vi_voices: [
-        {
-          id: 'Trúc Ly',
-          name: 'Trúc Ly',
-          description: 'Nữ · Bắc · Phong cách tự nhiên',
-          gender: 'female',
-          region: 'north',
-          featured: 2,
-          provider: 'vieneu',
-        },
-      ],
+      speech_rate,
+      rate_percentage: `${percent >= 0 ? '+' : ''}${percent}%`,
+      vi_voice,
+      en_voice: normalizeVoiceName(saved('rora_en_voice'), vi_voice),
+      available_vi_voices: [FALLBACK_VI_VOICE_OPTION],
     };
   }
 };
@@ -702,45 +697,24 @@ export const getVoiceSettings = async () => {
 /**
  * Admin cập nhật cấu hình tốc độ phát và giọng nói toàn hệ thống
  */
-export const updateVoiceSettings = async ({ speech_rate, vi_voice: requestedViVoice }) => {
-  const cleanedVi = typeof requestedViVoice === 'string' ? requestedViVoice.trim() : '';
-  const vi_voice = cleanedVi && !['vi-VN-HoaiMyNeural', 'vi-VN-NamMinhNeural'].includes(cleanedVi)
-    ? cleanedVi
-    : 'Trúc Ly';
-  const en_voice = 'en-US-JennyNeural';
-  try {
-    const res = await fetch(`${API_BASE_URL}/voice-settings`, {
-      method: 'POST',
-      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ speech_rate, vi_voice, en_voice }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    if (typeof window !== 'undefined') {
-      if (data?.speech_rate !== undefined) localStorage.setItem('rora_speech_rate', data.speech_rate.toString());
-      if (data?.vi_voice) localStorage.setItem('rora_vi_voice', data.vi_voice);
-      if (data?.en_voice) localStorage.setItem('rora_en_voice', data.en_voice);
-      try {
-        const bc = new BroadcastChannel('hcrobot_voice_settings');
-        bc.postMessage({ type: 'VOICE_SETTINGS_UPDATED', ...data });
-        bc.close();
-      } catch {}
-    }
-    return data;
-  } catch (err) {
-    console.warn('[AIApi] updateVoiceSettings error:', err.message);
-    if (typeof window !== 'undefined') {
-      if (speech_rate !== undefined) localStorage.setItem('rora_speech_rate', speech_rate.toString());
-      if (vi_voice) localStorage.setItem('rora_vi_voice', vi_voice);
-      if (en_voice) localStorage.setItem('rora_en_voice', en_voice);
-    }
-    return {
+export const updateVoiceSettings = async ({ speech_rate, vi_voice, en_voice }) => {
+  const res = await fetch(`${API_BASE_URL}/voice-settings`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
       speech_rate,
-      rate_percentage: '+0%',
-      vi_voice: vi_voice || 'Trúc Ly',
-      en_voice: en_voice || 'en-US-JennyNeural',
-    };
+      vi_voice: normalizeVoiceName(vi_voice, null),
+      en_voice: normalizeVoiceName(en_voice, null),
+    }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = rememberVoiceSettings(await res.json());
+  if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+    const bc = new BroadcastChannel('hcrobot_voice_settings');
+    bc.postMessage({ type: 'VOICE_SETTINGS_UPDATED', ...data });
+    bc.close();
   }
+  return data;
 };
 
 /**

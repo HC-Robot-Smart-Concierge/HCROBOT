@@ -3,7 +3,7 @@ import { trackScreenSchedule } from '../services/workflowApi';
 import { guestRequestPhase, submitSystemWorkflowRequest } from '../utils/workflowGuestRequest';
 import { isFeedbackWorkflowStep, submitWorkflowFeedback } from '../utils/workflowFeedback';
 import { guestTalkEndIntent } from '../utils/workflowParallelRun';
-import { chargingFarewell, feedbackSpeech, isGuestConversationStep, recommendationSpeech, workflowSpeechLanguage, workflowStepSpeech } from '../utils/workflowSpeech';
+import { chargingFarewell, feedbackSpeech, isGuestConversationStep, recommendationSpeech, workflowSpeechLanguage, workflowSpeechRate, workflowStepSpeech } from '../utils/workflowSpeech';
 import {
   OUTCOME,
   canAdvanceWorkflowStep,
@@ -465,7 +465,7 @@ export function useWorkflowRunner({
       ? (durationMs !== 1200 && shouldAnnounceFeedbackPrompt(activeStep, activeWorkflow) ? feedbackSpeech(activeStep, language) : '')
       : activeStep.type === 'RECOMMEND' ? '' : workflowStepSpeech(activeStep, language);
 
-    const voiceSpeed = parseFloat(activeStep.params?.voice_speed) || 1.0;
+    const voiceSpeed = workflowSpeechRate(activeStep.params);
 
     if (voiceText && voiceText.trim() && speak) {
       const advanceAfterSpeech = activeStep.type === 'SPEAK' && waitForSpeechEnd(activeWorkflow, activeStep);

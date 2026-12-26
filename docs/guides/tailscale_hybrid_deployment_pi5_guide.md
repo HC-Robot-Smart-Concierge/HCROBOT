@@ -47,7 +47,7 @@ Hệ thống phân chia trách nhiệm rõ ràng giữa các tầng:
 |  1. Brain Server (Chạy ngầm):                                                   |
 |     - FastAPI Backend & WebSocket Notification Hub (Port 8000)                  |
 |     - ROS 2 SLAM Navigation & CycloneDDS Unicast (WSL2 Ubuntu 24.04)            |
-|     - AI Engine: LangGraph StateGraph, EdgeTTS, Faster Whisper                  |
+|     - AI Engine: LangGraph StateGraph, VieNeu-TTS, Faster Whisper                  |
 |  2. Operator Console (Mở trình duyệt trên Laptop):                              |
 |     - Admin Portal (/admin): Bản đồ SLAM/LiDAR, Camera FPV, Đẩy quảng cáo       |
 |     - Staff Dashboards (/dashboard/*): Concierge Video Call, Reception, Kitchen |

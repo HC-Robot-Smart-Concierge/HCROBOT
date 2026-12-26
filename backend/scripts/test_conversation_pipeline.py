@@ -34,7 +34,7 @@ async def test_full_conversation_pipeline():
     # 3. Kiểm tra Giọng nói (TTS Audio Synthesis)
     from app.services.ai.tts_service import tts_service
     sample_text = "Dạ em chào quý khách, em là Rora luôn sẵn sàng hỗ trợ quý khách tại khách sạn Aurora Grand ạ."
-    print("[3. Kiểm tra Giọng nói TTS (EdgeTTS Hoài My)]")
+    print("[3. Kiểm tra Giọng nói TTS (VieNeu-TTS)]")
     audio_b64, mime_type, provider = await tts_service.synthesize(text=sample_text, language="vi-VN")
     print(f" - Provider thực tế: {provider}")
     print(f" - MIME type: {mime_type}")

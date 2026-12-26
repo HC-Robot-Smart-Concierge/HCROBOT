@@ -1,3 +1,5 @@
+import { DEFAULT_EN_VOICE, DEFAULT_VI_VOICE } from '../../utils/voiceCatalogHelpers';
+
 /**
  * Các hàm xử lý nghiệp vụ cốt lõi cho Phiên dịch Video Call 2 chiều (Staff ⇄ Robot):
  * - Phân tách Ngôn ngữ đầu vào (Input Language theo từng câu) và Ngôn ngữ đích của người nhận (Target Language).
@@ -232,8 +234,8 @@ export function evaluateSpokenTextCommit({
  * - Khi mode === 'bypass' (Thuần Việt do người dùng chọn) -> targetLang = 'vi', không gọi TTS
  * - Khi role === 'staff' nói:
  *   + Nếu khách là người Việt (guestLang là 'Tiếng Việt' / 'vi') -> targetLang = 'vi', isBypassMode = true (nghe âm thanh gốc cuộc gọi, không dịch, không TTS thừa)
- *   + Nếu khách là người nói tiếng Anh (guestLang là 'English' / 'en') -> targetLang = 'en', voice = 'en-US-JennyNeural'
- * - Khi role === 'guest' nói -> người nhận là Staff -> targetLang = 'vi', voice = 'Trúc Ly'
+ *   + Nếu khách là người nói tiếng Anh (guestLang là 'English' / 'en') -> targetLang = 'en', voice = DEFAULT_EN_VOICE
+ * - Khi role === 'guest' nói -> người nhận là Staff -> targetLang = 'vi', voice = DEFAULT_VI_VOICE
  */
 export function resolveTranslationTarget(senderRole, translateMode = 'auto', guestLang = 'English') {
   if (translateMode === 'bypass') {
@@ -241,7 +243,7 @@ export function resolveTranslationTarget(senderRole, translateMode = 'auto', gue
       peerRole: senderRole === 'staff' ? 'robot' : 'staff',
       targetLang: 'vi',
       ttsLangCode: 'vi-VN',
-      ttsVoice: 'Trúc Ly',
+      ttsVoice: DEFAULT_VI_VOICE,
       isBypassMode: true,
     };
   }
@@ -254,7 +256,7 @@ export function resolveTranslationTarget(senderRole, translateMode = 'auto', gue
         peerRole: 'robot',
         targetLang: 'vi',
         ttsLangCode: 'vi-VN',
-        ttsVoice: 'Trúc Ly',
+        ttsVoice: DEFAULT_VI_VOICE,
         isBypassMode: true,
       };
     }
@@ -262,7 +264,7 @@ export function resolveTranslationTarget(senderRole, translateMode = 'auto', gue
       peerRole: 'robot',
       targetLang: 'en',
       ttsLangCode: 'en-US',
-      ttsVoice: 'en-US-JennyNeural',
+      ttsVoice: DEFAULT_EN_VOICE,
       isBypassMode: false,
     };
   }
@@ -271,7 +273,7 @@ export function resolveTranslationTarget(senderRole, translateMode = 'auto', gue
     peerRole: 'staff',
     targetLang: 'vi',
     ttsLangCode: 'vi-VN',
-    ttsVoice: 'Trúc Ly',
+    ttsVoice: DEFAULT_VI_VOICE,
     isBypassMode: false,
   };
 }

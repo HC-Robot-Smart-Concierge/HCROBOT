@@ -10,7 +10,7 @@ import { useLanguage } from '../../../../context/LanguageContext';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 import { workflowStepLabel } from '../../../../utils/workflowExecution';
 import { routeBindingForMap } from '../../../../utils/physicalMapRoute';
-import { ESCORT_SPEECH_DEFAULTS, WORKFLOW_FACE_EXPRESSIONS, escortSpeechDraft, workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
+import { ESCORT_SPEECH_DEFAULTS, WORKFLOW_FACE_EXPRESSIONS, escortSpeechDraft, workflowSpeechLanguage, workflowSpeechRate, workflowStepSpeech } from '../../../../utils/workflowSpeech';
 import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
 
 const FLOW_SELECT_CLASS =
@@ -61,10 +61,10 @@ function SavedRouteSettings({ step, routes, vi }) {
 }
 
 function WorkflowVoicePreview({ step, vi }) {
-  const { speak, cancel, prime, isSpeechActive, speechError, viVoice } = useSpeechSynthesis({ syncVoiceSettings: true });
+  const { speak, cancel, prime, isSpeechActive, speechError, viVoice, enVoice } = useSpeechSynthesis({ syncVoiceSettings: true });
   const lang = workflowSpeechLanguage(step);
   const text = workflowStepSpeech(step, lang).trim();
-  const speed = parseFloat(step.params?.voice_speed) || 1;
+  const speed = workflowSpeechRate(step.params);
   useEffect(() => cancel, [cancel, text, lang, speed]);
   if (!text) return null;
   const play = () => {
@@ -79,7 +79,7 @@ function WorkflowVoicePreview({ step, vi }) {
       <Icon className="h-4 w-4" aria-hidden="true" />
       {isSpeechActive ? (vi ? 'Dừng nghe' : 'Stop') : (vi ? 'Nghe thử' : 'Preview voice')}
     </button>
-    <span className="text-stone-600">{/^en/i.test(lang) ? 'Edge TTS · Jenny' : `VieNeuTTS · ${viVoice}`}</span>
+    <span className="text-stone-600">VieNeuTTS · {/^en/i.test(lang) ? enVoice : viVoice}</span>
     {speechError && <p role="alert" className="w-full text-rose-800">{speechError}</p>}
   </div>;
 }

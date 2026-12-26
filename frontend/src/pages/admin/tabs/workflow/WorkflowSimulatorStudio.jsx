@@ -41,7 +41,7 @@ import {
   PlusCircle,
 } from 'lucide-react';
 import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
-import { workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
+import { workflowSpeechLanguage, workflowSpeechRate, workflowStepSpeech } from '../../../../utils/workflowSpeech';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 import { LobbyFloorPlan } from './LobbyFloorPlan';
 import { LOBBY_HEIGHT, LOBBY_PADDING, LOBBY_SVG_HEIGHT, LOBBY_SVG_WIDTH, LOBBY_WIDTH } from './simulatorLobbyLayout';
@@ -1517,7 +1517,7 @@ export const WorkflowSimulatorStudio = ({
     if (['GREET', 'SPEAK', 'COMMUNICATE', 'CHOICE', 'SHOW', 'FEEDBACK'].includes(stepType)) {
       const lang = workflowSpeechLanguage(activeStep, language);
       const voiceText = workflowStepSpeech(activeStep, lang);
-      const voiceSpeed = parseFloat(params.voice_speed) || 1.0;
+      const voiceSpeed = workflowSpeechRate(params);
 
       if (voiceText.trim() && speakRef.current) {
         speakRef.current(voiceText, lang, null, null, null, voiceSpeed);
@@ -1534,7 +1534,7 @@ export const WorkflowSimulatorStudio = ({
       const broadcastText = (params.broadcast_speech || params.speech_text || '').trim();
       if (broadcastText && speakRef.current) {
         const lang = params.language || 'vi-VN';
-        const voiceSpeed = parseFloat(params.speed || params.voice_speed) || 1.0;
+        const voiceSpeed = workflowSpeechRate(params);
         speakRef.current(broadcastText, lang, null, null, null, voiceSpeed);
       }
 

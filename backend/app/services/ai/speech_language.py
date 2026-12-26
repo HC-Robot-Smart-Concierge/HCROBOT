@@ -41,6 +41,10 @@ def detect_turn_language(text: str, preferred_language: Optional[str] = None) ->
         vi += 4
     if re.search(r"\b(can you|could you|i need|i want|i would like|where is|where are|how do|thank you)\b", folded):
         en += 4
+    # "can" and "a" also occur in folded Vietnamese. These complete English
+    # menu commands should use the English clip even in a Vietnamese session.
+    if re.fullmatch(r"(?:(?:please|can i) )?(?:open (?:the )?(?:(?:food|room service|maintenance|luggage) )?menu|order (?:food|a meal))[.!?]*", folded):
+        return language_pair("en")
     if abs(vi - en) <= 1:
         # A sentence containing only neutral loan words/numbers is intentionally ambiguous.
         return language_pair(preferred_language)

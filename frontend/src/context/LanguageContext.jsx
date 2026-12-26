@@ -547,7 +547,7 @@ const translations = {
     knowledgeBtnSavingScenario: 'Saving...',
     // Modal 3: Voice Settings Modal
     knowledgeVoiceModalTitle: 'Configure Robot Speech Synthesis',
-    knowledgeVoiceModalSub: 'EdgeTTS Neural & Robot Speech Synthesis',
+    knowledgeVoiceModalSub: 'VieNeu-TTS · Vietnamese and English',
     knowledgeVoiceRateLabel: 'Speech Rate ({rate}x)',
     knowledgeVoiceRateNormal: 'Standard (1.0x)',
     knowledgeVoiceRateSlow: 'Slow ({rate}x)',
@@ -1306,7 +1306,7 @@ const translations = {
     knowledgeBtnSavingScenario: 'Đang lưu...',
     // Modal 3: Voice Settings Modal
     knowledgeVoiceModalTitle: 'Cấu Hình Tốc Độ Nói Robot',
-    knowledgeVoiceModalSub: 'EdgeTTS Neural & Robot Speech Synthesis',
+    knowledgeVoiceModalSub: 'VieNeu-TTS · Tiếng Việt và tiếng Anh',
     knowledgeVoiceRateLabel: 'Tốc độ phát âm ({rate}x)',
     knowledgeVoiceRateNormal: 'Chuẩn (1.0x)',
     knowledgeVoiceRateSlow: 'Chậm ({rate}x)',

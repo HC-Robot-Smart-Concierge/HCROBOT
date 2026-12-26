@@ -9,7 +9,7 @@ import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { createSimulationSessionId, fetchSimulationScreen } from '../../services/workflowSimulationApi';
 import { adPlaylist } from '../../utils/workflowParallelRun';
 import { usesAdPlaylist } from '../../utils/workflowFlow';
-import { recommendationSpeech, workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../utils/workflowSpeech';
+import { recommendationSpeech, workflowFaceMode, workflowSpeechLanguage, workflowSpeechRate, workflowStepSpeech } from '../../utils/workflowSpeech';
 import { KioskDisplayPreview } from '../admin/tabs/workflow/KioskDisplayPreview';
 
 function RecommendationScreen({ step, english, items }) {
@@ -87,7 +87,7 @@ export default function WorkflowSimulationScreen() {
     spokenCue.current = playingCue.current = voiceCue;
     void speak(voiceText, {
       language: voiceLanguage,
-      rate: parseFloat(step?.params?.voice_speed) || 1,
+      rate: workflowSpeechRate(step?.params),
       onStart: () => setSoundError(false),
       onEnd: error => {
         playingCue.current = null;

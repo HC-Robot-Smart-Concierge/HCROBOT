@@ -1,10 +1,8 @@
 """Low-latency information replies and explicit sightseeing taxi follow-ups."""
 
-import logging
 import re
 from time import monotonic
 
-from app.core.database import AsyncSessionLocal
 from app.schemas.ai import ChatRequest, ChatResponse
 from app.services.ai.prompt_guard import check_prompt_injection
 from app.services.ai.scenario_seed_data import GUEST_INFORMATION_SCENARIO_IDS
@@ -14,8 +12,6 @@ from app.services.ai.tts_service import tts_service
 from app.services.maintenance_request_service import normalize_text
 
 
-logger = logging.getLogger(__name__)
-
 _ACCEPT_TAXI = re.compile(
     r"(?:da )?(?:co|vang|duoc|dong y|ok|okay)(?: (?:a|nhe|cam on))?"
     r"|(?:da )?(?:(?:co|vang|duoc|toi muon) )?(?:dat|goi) (?:taxi|xe)(?: giup(?: (?:toi|minh))?)?(?: (?:a|nhe|di|voi))?"
@@ -24,14 +20,6 @@ _ACCEPT_TAXI = re.compile(
 )
 _DECLINE_TAXI = re.compile(r"(?:da )?khong(?: can| can dau| dat nua)?(?: a| cam on)?|no(?: thanks| thank you)?|not now")
 _OFFER_TTL = 90
-
-
-async def warm_up_guest_information_audio() -> None:
-    try:
-        async with AsyncSessionLocal() as db:
-            await scenario_service.batch_pre_generate_all(db, scenario_ids=GUEST_INFORMATION_SCENARIO_IDS)
-    except Exception:
-        logger.exception("Could not warm up guest information audio")
 
 
 async def guest_information_reply(
@@ -84,7 +72,7 @@ async def guest_information_reply(
         session_id=session_id,
         taxi_destination=taxi_destination,
         await_taxi_confirmation=await_taxi_confirmation,
-        speech_audio=speech if speech["audio_base64"] else None,
+        speech_audio=speech if speech["audio_base64"] or request.audio_mode == "cached" else None,
         audio_base64=speech["audio_base64"],
         mime_type=speech["mime_type"],
     )

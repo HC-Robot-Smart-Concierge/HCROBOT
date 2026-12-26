@@ -1,4 +1,4 @@
-"""Local VieNeu-TTS v3 Turbo provider for fixed Vietnamese female voice (Truc Ly)."""
+"""Local VieNeu-TTS v3 Turbo provider for Vietnamese and English speech."""
 
 import asyncio
 import base64
@@ -7,7 +7,6 @@ import logging
 import pathlib
 import re
 import shutil
-import subprocess
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -235,41 +234,30 @@ def _downsample_to_24k(wav: np.ndarray, sample_rate: int) -> Tuple[np.ndarray, i
     return wav, int(sample_rate or VIENEU_TARGET_MP3_SAMPLE_RATE)
 
 
-def _apply_tempo_ffmpeg(pcm16: bytes, sample_rate: int, multiplier: float) -> Optional[bytes]:
-    """Time-stretch PCM16 audio via ffmpeg atempo filter and encode to MP3 without temp files."""
-    ffmpeg_bin = shutil.which("ffmpeg")
-    if not ffmpeg_bin:
-        return None
-    cmd = [
-        ffmpeg_bin,
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "s16le",
-        "-ar",
-        str(sample_rate),
-        "-ac",
-        "1",
-        "-i",
-        "pipe:0",
-        "-filter:a",
-        f"atempo={multiplier:.3f}",
-        "-codec:a",
-        "libmp3lame",
-        "-b:a",
-        f"{VIENEU_TARGET_MP3_BITRATE}k",
-        "-f",
-        "mp3",
-        "pipe:1",
-    ]
-    try:
-        proc = subprocess.run(cmd, input=pcm16, capture_output=True, timeout=10, check=False)
-        if proc.returncode == 0 and len(proc.stdout) > 100:
-            return proc.stdout
-    except Exception as exc:
-        logger.warning("[VieNeuTTS] ffmpeg atempo failed, using normal speed: %s", exc)
-    return None
+def _apply_tempo(pcm16: np.ndarray, sample_rate: int, multiplier: float) -> bytes:
+    """Apply FFmpeg's pitch-preserving atempo filter through the project's PyAV wheel."""
+    import av
+
+    frame = av.AudioFrame.from_ndarray(pcm16.reshape(1, -1), format="s16", layout="mono")
+    frame.sample_rate = sample_rate
+    frame.pts = 0
+    graph = av.filter.Graph()
+    source = graph.add_abuffer(sample_rate=sample_rate, format="s16", layout="mono")
+    tempo = graph.add("atempo", f"{multiplier:.3f}")
+    source.link_to(tempo)
+    tempo.link_to(graph.add("abuffersink"))
+    graph.configure()
+    graph.push(frame)
+    graph.push(None)
+
+    chunks = []
+    while True:
+        try:
+            chunks.append(graph.pull().to_ndarray().tobytes())
+        except av.error.EOFError:
+            break
+    # Very short clips can be smaller than the filter's analysis window.
+    return b"".join(chunks) or pcm16.tobytes()
 
 
 def encode_waveform_to_mp3(audio: Any, sample_rate: int = 48000, rate: Optional[str] = None) -> bytes:
@@ -277,13 +265,9 @@ def encode_waveform_to_mp3(audio: Any, sample_rate: int = 48000, rate: Optional[
     wav, out_sr = _downsample_to_24k(np.asarray(audio, dtype=np.float32), sample_rate)
     if wav.size == 0:
         return b""
-    pcm16 = (np.clip(wav, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
-
+    pcm16 = (np.clip(wav, -1.0, 1.0) * 32767.0).astype(np.int16)
     multiplier = _parse_rate_multiplier(rate)
-    if abs(multiplier - 1.0) >= 0.02:
-        stretched = _apply_tempo_ffmpeg(pcm16, out_sr, multiplier)
-        if stretched:
-            return stretched
+    samples = _apply_tempo(pcm16, out_sr, multiplier) if multiplier != 1.0 else pcm16.tobytes()
 
     import lameenc
 
@@ -292,7 +276,7 @@ def encode_waveform_to_mp3(audio: Any, sample_rate: int = 48000, rate: Optional[
     encoder.set_in_sample_rate(out_sr)
     encoder.set_channels(1)
     encoder.set_quality(5)
-    return bytes(encoder.encode(pcm16) + encoder.flush())
+    return bytes(encoder.encode(samples) + encoder.flush())
 
 
 def _infer_vieneu_sync(clean_text: str, voice: str, rate: Optional[str]) -> bytes:
@@ -322,7 +306,7 @@ async def synthesize_vieneu_tts_detailed(
     rate: Optional[str] = None,
     timeout: float = 20.0,
 ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Synthesize Vietnamese speech locally via VieNeu-TTS v3 Turbo using fixed voice Truc Ly."""
+    """Synthesize English, Vietnamese or mixed speech with the selected local preset."""
     clean_text = clean_text_for_tts(text)
     if not clean_text:
         return None, "TTS_INPUT_EMPTY", "Cleaned text is empty"
@@ -345,8 +329,8 @@ async def synthesize_vieneu_tts_detailed(
         detail = f"VieNeuTTS timed out after {effective_timeout:.1f}s (voice={target_voice})"
         logger.warning("[TTSService] %s", detail)
         return None, "TTS_TIMEOUT", detail
-    except ImportError:
-        return None, "TTS_PROVIDER_ERROR", "vieneu library not installed"
+    except ImportError as exc:
+        return None, "TTS_PROVIDER_ERROR", f"VieNeu dependency unavailable: {exc}"
     except Exception as exc:
         detail = f"VieNeuTTS error: {type(exc).__name__}: {exc} (voice={target_voice})"
         logger.warning("[TTSService] %s", detail)

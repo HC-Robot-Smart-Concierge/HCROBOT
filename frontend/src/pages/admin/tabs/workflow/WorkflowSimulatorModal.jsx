@@ -5,7 +5,7 @@ import { AudioWave } from '../../../../components/robot/AudioWave';
 import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
 import { KioskDisplayPreview } from './KioskDisplayPreview';
 import { isGuestWaitingAd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
-import { workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
+import { workflowFaceMode, workflowSpeechLanguage, workflowSpeechRate, workflowStepSpeech } from '../../../../utils/workflowSpeech';
 
 export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) =>
   isOpen && workflow ? <WorkflowPlayback workflow={workflow} onClose={onClose} /> : null;
@@ -86,7 +86,7 @@ const WorkflowPlayback = ({ workflow, onClose }) => {
       const lang = workflowSpeechLanguage(step);
       const voiceText = workflowStepSpeech(step, lang);
 
-      const voiceSpeed = parseFloat(step.params?.voice_speed) || 1.0;
+      const voiceSpeed = workflowSpeechRate(step.params);
 
       if (voiceText && voiceText.trim()) {
         speak(voiceText, lang, null, null, null, voiceSpeed);

@@ -14,6 +14,7 @@ from app.services.ai.tts_service import tts_service
 from app.services.ai.scenario_matcher import (
     format_hotel_facts_prompt,
     match_fast_path_scenarios,
+    scenario_speech_texts,
 )
 from app.services.ai.scenario_seed_data import DEFAULT_SEED_SCENARIOS, GUEST_INFORMATION_SCENARIO_IDS
 from app.services.cache.knowledge_revision import invalidate_knowledge_answers
@@ -231,6 +232,16 @@ class ScenarioService:
             include_live_clock=not custom_only and scenario_ids is None,
         )
 
+    def fast_path_speech(self):
+        """Iterate a RAM snapshot, with common guest queries ahead of map directions."""
+        rows = sorted(self._cache, key=lambda r: (
+            r.get("id") not in GUEST_INFORMATION_SCENARIO_IDS, r.get("action_type") == "show_map"
+        ))
+        for row in rows:
+            if row.get("is_active", True) and row.get("is_fast_path", True):
+                for language, text in scenario_speech_texts(row).items():
+                    yield text, language
+
     def get_hotel_facts_prompt(self, lang_code: str = "vi-VN") -> str:
         """
         Sinh prompt thong tin tien ich dong tu In-Memory Cache de nhồi vao System Prompt cua Ollama.
@@ -379,8 +390,9 @@ class ScenarioService:
         """
         Gắn thông tin trạng thái file audio tĩnh (Folder backend/static/audio_cache) vào đối tượng kịch bản.
         """
-        vi_info = tts_service.get_audio_cache_info(item.response_vi, language="vi-VN")
-        en_info = tts_service.get_audio_cache_info(item.response_en, language="en-US") if item.response_en else None
+        texts = scenario_speech_texts(_scenario_to_cache_dict(item))
+        vi_info = tts_service.get_audio_cache_info(texts.get("vi-VN", ""), language="vi-VN")
+        en_info = tts_service.get_audio_cache_info(texts.get("en-US", ""), language="en-US")
 
         return {
             "id": item.id,
@@ -415,10 +427,10 @@ class ScenarioService:
         Sinh trước file audio MP3 cho kịch bản và lưu trực tiếp vào backend/static/audio_cache.
         """
         try:
-            if item.response_vi:
-                await tts_service.pre_generate_audio_file(item.response_vi, language="vi-VN", voice=vi_voice)
-            if item.response_en:
-                await tts_service.pre_generate_audio_file(item.response_en, language="en-US", voice=en_voice)
+            for lang, text in scenario_speech_texts(_scenario_to_cache_dict(item)).items():
+                await tts_service.pre_generate_audio_file(
+                    text, language=lang, voice=en_voice if lang == "en-US" else vi_voice
+                )
         except Exception as e:
             logger.warning(f"[ScenarioService] Pre-generate audio for {item.id} failed: {e}")
         return self.attach_audio_status(item)
@@ -441,32 +453,14 @@ class ScenarioService:
         result = await db.execute(stmt)
         items = list(result.scalars().all())
 
-        newly_gen = 0
-        already_cached = 0
-        failed = 0
-
-        for sc in items:
-            try:
-                vi_info = tts_service.get_audio_cache_info(sc.response_vi, language="vi-VN")
-                if not vi_info.get("exists"):
-                    await tts_service.pre_generate_audio_file(sc.response_vi, language="vi-VN")
-                    newly_gen += 1
-                else:
-                    already_cached += 1
-
-                if sc.response_en:
-                    en_info = tts_service.get_audio_cache_info(sc.response_en, language="en-US")
-                    if not en_info.get("exists"):
-                        await tts_service.pre_generate_audio_file(sc.response_en, language="en-US")
-                        newly_gen += 1
-                    else:
-                        already_cached += 1
-            except Exception as ex:
-                logger.error(f"[ScenarioService batch_pre_generate error on {sc.id}]: {ex}")
-                failed += 1
-
+        prompts = [
+            (text, lang) for sc in items
+            for lang, text in scenario_speech_texts(_scenario_to_cache_dict(sc)).items()
+        ]
+        counts = await tts_service.prepare_audio_cache(prompts)
+        newly_gen, already_cached, failed = counts["newly_generated"], counts["already_cached"], counts["failed"]
         return {
-            "success": True,
+            "success": not failed,
             "total_scenarios": len(items),
             "newly_generated": newly_gen,
             "already_cached": already_cached,

@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { useSpeechCaption } from '../../hooks/useSpeechCaption';
 import { AudioWave } from './AudioWave';
-import { RobotFace } from './RobotFace';
+import { RobotFace, RobotProcessing } from './RobotFace';
+import { isRobotProcessing } from '../../utils/robotReplyWait';
 import { FloorMap, getLocalizedDestination, HOTEL_FLOORS, HOTEL_DESTINATIONS } from './FloorMap';
 import { buildDynamicMapData, useGuestMapConfig, localizeCustomDestination } from '../../services/guestMapApi';
 import {
@@ -25,9 +27,8 @@ import {
   Luggage,
 } from 'lucide-react';
 
-const getRobotMode = (state, isSpeaking = false, isProcessing = false, isListening = false) => {
+const getRobotMode = (state, isSpeaking, isListening) => {
   if (state === 'RT-01') return 'sleeping';
-  if (isProcessing || state === 'RT-04') return 'processing';
   if (isSpeaking) return 'speaking';
   if (isListening || state === 'RT-03') return 'listening';
   return 'welcome';
@@ -35,6 +36,7 @@ const getRobotMode = (state, isSpeaking = false, isProcessing = false, isListeni
 
 const MobileCinemaSubtitle = ({
   fullText,
+  speechTiming,
   isSpeaking,
   onClose,
   onStartTalk,
@@ -42,33 +44,7 @@ const MobileCinemaSubtitle = ({
   onPrime,
   isEn,
 }) => {
-  const sentences = useMemo(() => {
-    if (!fullText) return [];
-    const raw = String(fullText).trim();
-    const split = raw
-      .split(/(?<=[.!?])\s+|\n+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-    return split.length > 0 ? split : [raw];
-  }, [fullText]);
-
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  useEffect(() => {
-    setCurrentIndex(0);
-  }, [fullText]);
-
-  useEffect(() => {
-    if (!isSpeaking || sentences.length <= 1) return;
-    const currentSentence = sentences[currentIndex] || '';
-    const duration = Math.min(5000, Math.max(2200, currentSentence.length * 60));
-    const timer = setTimeout(() => {
-      setCurrentIndex((prev) => (prev + 1 < sentences.length ? prev + 1 : prev));
-    }, duration);
-    return () => clearTimeout(timer);
-  }, [currentIndex, isSpeaking, sentences]);
-
-  const activeSentence = sentences[currentIndex] || fullText;
+  const { sentences, currentIndex, activeSentence } = useSpeechCaption(fullText, isSpeaking, speechTiming);
 
   return (
     <div
@@ -138,12 +114,14 @@ export const MobileRobotScreen = ({
   activeRoomNumber,
   guestEmotion = 'neutral',
   aiResponseText,
+  speechTiming,
   spokenSubtitle = '',
   currentState = 'RT-02',
   hasSpeechSupport = true,
   isAutoListen = false,
   isListening = false,
   isTranscribing = false,
+  isSpeechPending = false,
   isProcessing = false,
   isSpeaking = false,
   isSpeechActive = false,
@@ -161,7 +139,6 @@ export const MobileRobotScreen = ({
   onToggleLanguage,
   speechError,
   transcript = '',
-  lastUserPrompt = '',
   volumeLevel = 0,
   workflowDisplay = null,
   workflowTrigger,
@@ -204,9 +181,8 @@ export const MobileRobotScreen = ({
       setIsMapManualOpen(false);
     }
   }, [currentState]);
-  const isBusy = isProcessing || currentState === 'RT-04';
-  const showVoiceInput = !isBusy && !isSpeaking && !isSpeechActive
-    && (currentState === 'RT-03' || isListening || isTranscribing);
+  const isBusy = isRobotProcessing({ currentState, isProcessing, isTranscribing, isSpeechPending });
+  const showVoiceInput = !isSpeaking && !isSpeechActive && (currentState === 'RT-03' || isListening);
 
   const handleDismissMap = () => {
     setIsMapManualOpen(false);
@@ -500,7 +476,14 @@ export const MobileRobotScreen = ({
                 </div>
                 {/* Trạng thái Voice / Lắng nghe mini (Theme xám nhạt) */}
                 <div className="flex items-center gap-1.5 mt-0.5">
-                  {isListening ? (
+                  {isBusy ? (
+                    <>
+                      <span className="w-2 h-2 rounded-full bg-stone-400 animate-ping shrink-0" />
+                      <span className="text-[11px] font-medium text-stone-500 truncate">
+                        {isEn ? 'Processing…' : 'Đang xử lý…'}
+                      </span>
+                    </>
+                  ) : isListening ? (
                     <>
                       <span className="w-2 h-2 rounded-full bg-stone-400 animate-pulse shrink-0" />
                       <span className="text-[11px] font-medium text-stone-500 truncate">
@@ -512,13 +495,6 @@ export const MobileRobotScreen = ({
                       <span className="w-2 h-2 rounded-full bg-stone-400 animate-pulse shrink-0" />
                       <span className="text-[11px] font-medium text-stone-500 truncate">
                         {isEn ? 'Robot speaking · Tap to interrupt' : 'Robot đang nói · Chạm để ngắt lời'}
-                      </span>
-                    </>
-                  ) : isBusy ? (
-                    <>
-                      <span className="w-2 h-2 rounded-full bg-stone-400 animate-ping shrink-0" />
-                      <span className="text-[11px] font-medium text-stone-500 truncate">
-                        {isEn ? 'Processing...' : 'Đang xử lý...'}
                       </span>
                     </>
                   ) : (
@@ -884,6 +860,10 @@ export const MobileRobotScreen = ({
               </div>
             </div>
           </main>
+        ) : isBusy ? (
+          <main className="flex min-h-0 flex-1 items-center justify-center robot-safe-x robot-safe-bottom">
+            <RobotProcessing mobile isEn={isEn} />
+          </main>
         ) : (
           <main
             onClick={() => {
@@ -891,7 +871,7 @@ export const MobileRobotScreen = ({
                 // Không dập tắt giọng đọc robot khi chạm vào khoảng trống màn hình
                 return;
               }
-              if (!isListening && !isTranscribing && !isBusy && onStartTalk) {
+              if (!isListening && onStartTalk) {
                 if (onPrime) onPrime();
                 onStartTalk();
               }
@@ -902,7 +882,7 @@ export const MobileRobotScreen = ({
               {/* Khuôn mặt Robot to rõ nổi bật */}
               <div className="w-full flex items-center justify-center transition-transform active:scale-95 duration-200 scale-110 sm:scale-125">
                 <RobotFace
-                  mode={faceMode || getRobotMode(currentState, isSpeaking, isProcessing, isListening)}
+                  mode={faceMode || getRobotMode(currentState, isSpeaking, isListening)}
                   eyeExpression={eyeExpression}
                   isSpeakingActive={isSpeaking}
                   size="mobile"
@@ -913,6 +893,7 @@ export const MobileRobotScreen = ({
               {displayText && !showVoiceInput ? (
                 <MobileCinemaSubtitle
                   fullText={displayText}
+                  speechTiming={speechTiming}
                   isSpeaking={isSpeaking}
                   onClose={onCloseAiResponse}
                   onStartTalk={onStartTalk}
@@ -927,7 +908,7 @@ export const MobileRobotScreen = ({
                     className="px-4 py-2 bg-stone-900/90 backdrop-blur-xl border border-stone-700/80 rounded-2xl shadow-xl flex items-center justify-between gap-3 text-stone-100 w-auto min-w-[220px] max-w-full sm:max-w-md"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <AudioWave isActive={isListening && !isTranscribing} volumeLevel={volumeLevel} />
+                      <AudioWave isActive={isListening} volumeLevel={volumeLevel} />
                       <span aria-live="polite" className="text-xs sm:text-[13px] font-semibold text-stone-100 break-words line-clamp-2 select-text leading-snug">
                         {transcript.trim() ? `"${transcript.trim()}"` : (isEn ? 'Listening…' : 'Đang lắng nghe…')}
                       </span>
@@ -936,7 +917,7 @@ export const MobileRobotScreen = ({
                     {onSubmitTalk && (
                       <button
                         type="button"
-                        disabled={isTranscribing || (!isListening && !transcript.trim())}
+                        disabled={!isListening && !transcript.trim()}
                         onClick={(e) => {
                           e.stopPropagation();
                           onSubmitTalk();
@@ -949,16 +930,7 @@ export const MobileRobotScreen = ({
                     )}
                   </div>
                 </div>
-              ) : isBusy ? (
-                /* 3. Khi đang suy nghĩ / xử lý: Dock xám tối giản từ ngữ */
-                <div role="status" className="mt-2.5 flex max-w-full flex-col items-center gap-1 px-3.5 py-1.5 bg-stone-900/90 backdrop-blur-xl border border-stone-700/80 rounded-2xl shadow-lg text-stone-200 text-xs font-medium animate-fadeIn">
-                  {lastUserPrompt && <p className="line-clamp-2 select-text break-words text-center font-semibold text-stone-100">{lastUserPrompt}</p>}
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-stone-300 animate-ping" />
-                    <span>{isEn ? 'Processing...' : 'Đang xử lý...'}</span>
-                  </div>
-                </div>
-              ) : (
+              ) : isSpeaking || isSpeechActive ? null : (
                 /* 4. Trạng thái chờ: Nút chạm nói */
                 <div className="mt-2.5 flex items-center justify-center animate-fadeIn">
                   <button

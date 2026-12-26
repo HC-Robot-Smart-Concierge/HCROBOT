@@ -371,6 +371,22 @@ class WorkflowRuntime:
         self.expire_screen_reports(time.monotonic())
         return {key: report for key, (_, report) in self.screen_reports.items() if report.workflow_id}
 
+    def kiosk_run_status(self, robot_id):
+        """Recover a missed notification on the kiosk's regular HTTP heartbeat."""
+        if not robot_id:
+            return None
+        now = time.monotonic()
+        for item in self.running.values():
+            if item.get('robot_id') != robot_id:
+                continue
+            snapshot = item.get('screen_snapshot')
+            if (snapshot and snapshot['status'] == 'RUNNING' and snapshot['parallel']
+                    and snapshot['phase'] in ('MOVING', 'GUEST_HOLD')
+                    and now - item['status_sent_at'] <= SCREEN_STATUS_TTL
+                    and not item.get('cancel_requested') and item['process'].poll() is None):
+                return snapshot
+        return None
+
     async def stop_workflow(self, workflow_id, repo):
         for run_id in await repo.list_active_run_ids(workflow_id):
             self.signal_run_stop(run_id)
@@ -404,6 +420,7 @@ class WorkflowRuntime:
                 'step_id': params.get('source_route_step_id') or step.get('step_id'),
                 'has_looping_route': has_looping_route(steps),
                 'looping_route_active': params.get('route_forever') is True,
+                'has_guest_lane': bool((run.payload.get('lanes') or {}).get('guest')),
             }
             if include_route:
                 robot['route'] = current_route_snapshot(steps, index, run.payload.get('map_id'))
@@ -686,9 +703,11 @@ class WorkflowRuntime:
         item['status_key_sent'], item['status_sent_at'] = status_key, now
         item['status_seq'] = item.get('status_seq', 0) + 1
         try:
+            snapshot = status_payload(run, item)
+            item['screen_snapshot'] = snapshot
             from app.services.notification_manager import notification_manager
             await asyncio.wait_for(
-                notification_manager.broadcast_to_department(None, status_payload(run, item)),
+                notification_manager.broadcast_to_department(None, snapshot),
                 timeout=STATUS_SEND_TIMEOUT_SECONDS,
             )
         except Exception:

@@ -87,6 +87,7 @@ class Ros2MqttMotionClient:
         self._pending_stop = None
         self._stop_id = None
         self._stop_deadline = 0.0
+        self._stop_ack_at = 0.0
         self._sent_at = {}
         self._ack_rtt_ms = None
         self._ack_at = 0.0
@@ -182,6 +183,7 @@ class Ros2MqttMotionClient:
                         self._ack_at = time.monotonic()
                         self._ack_rtt_ms = round((self._ack_at - sent) * 1000)
                     if self._stop_id and data.get("cmd_id") == self._stop_id and data.get("ok") is True:
+                        self._stop_ack_at = time.monotonic()
                         self._stop_id = None
                 return
             if msg.topic == self.topic("vision/persons") and self.on_persons:
@@ -238,6 +240,12 @@ class Ros2MqttMotionClient:
                 self._client = None
                 self._connected = False
                 return False
+
+    @property
+    def stop_ack_at(self):
+        """Monotonic receipt time of our last acknowledged brake, zero while unconfirmed."""
+        with self._lock:
+            return self._stop_ack_at if self._connected and self._stop_id is None else 0.0
 
     @property
     def stop_retry_due(self):

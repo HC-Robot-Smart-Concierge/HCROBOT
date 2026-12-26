@@ -97,6 +97,17 @@ function WorkflowStopButton({ device, refresh, vi, currentRunOnly = false }) {
   </div>;
 }
 
+function GuestScreenNotice({ data, vi, workflowId }) {
+  const robot = data?.robot;
+  if (robot?.status !== 'RUNNING' || !robot.has_guest_lane ||
+      (workflowId && robot.workflow_id !== workflowId) || data.kiosk?.run_id === robot.run_id) return null;
+  return <p role="status" className="mt-2 w-full rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-950">
+    {vi ? 'Màn hình robot chưa nhận lượt chạy này. Trên thiết bị phát tiếng, đăng nhập bằng tài khoản robot rồi mở '
+        : 'The robot screen has not joined this run. On the playback device, sign in with the robot account and open '}
+    <code className="select-all break-all font-semibold">/robot?robot_id={encodeURIComponent(robot.robot_id)}</code>
+  </p>;
+}
+
 export function WorkflowDeviceCards({ current, workflow, deviceKeys, onViewWorkflow }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
@@ -105,6 +116,7 @@ export function WorkflowDeviceCards({ current, workflow, deviceKeys, onViewWorkf
   const devices = deviceKeys ? DEVICES.filter(([key]) => deviceKeys.includes(key)) : DEVICES;
 
   return <>
+    <GuestScreenNotice data={data} vi={vi} workflowId={workflow?.id} />
     {error && <p role="status" className="mt-2 text-xs text-amber-800">{vi ? 'Chưa cập nhật được trạng thái.' : 'Could not refresh status.'} {error}</p>}
     {!data ? !error && <p className="mt-2 text-xs text-stone-600">{vi ? 'Đang tải trạng thái workflow…' : 'Loading workflow status…'}</p> :
       <dl className={`mt-3 grid gap-2 ${deviceKeys ? '' : 'sm:grid-cols-3'}`}>
@@ -176,6 +188,7 @@ export function WorkflowCurrentStatus({ current, compact = false, workflowId, on
           <WorkflowStopButton key={device.run_id || device.workflow_id} device={device} refresh={refresh} vi={vi} />
         </div>;
       })}
+      <GuestScreenNotice data={data} vi={vi} workflowId={workflowId} />
       {error && <span role="status">{vi ? 'Chưa cập nhật được trạng thái.' : 'Could not refresh status.'} {error}</span>}
       {!error && active.length === 0 && <span>{data ? (vi ? 'Chưa có workflow đang chạy' : 'No workflow currently running') : (vi ? 'Đang tải trạng thái workflow…' : 'Loading workflow status…')}</span>}
     </div>;

@@ -120,7 +120,7 @@ async def test_current_workflows_tracks_the_active_robot_run(runtime):
         'run_id': queued['id'], 'robot_id': 'RC-001',
         'workflow_id': 'patrol', 'workflow_name': 'Patrol', 'status': 'PENDING',
         'step_index': None, 'step_title': None, 'step_id': None,
-        'map_id': 'room', 'has_looping_route': False, 'looping_route_active': False,
+        'map_id': 'room', 'has_looping_route': False, 'looping_route_active': False, 'has_guest_lane': False,
     }
     async with runtime.sessions() as db:
         run = await db.get(WorkflowRun, queued['id'])
@@ -512,6 +512,39 @@ async def test_local_queue_can_be_cancelled_or_expire_and_release_robot(runtime)
     other.launch.assert_not_awaited()
     assert (await runtime.get_run(second['id']))['error'] == NO_LOCAL_WORKER_ERROR
     assert (await enqueue(runtime))['status'] == 'PENDING'
+
+
+@pytest.mark.asyncio
+async def test_kiosk_recovers_guest_lane_from_heartbeat_without_replaying_a_stale_run(runtime, monkeypatch):
+    from app.services.notification_manager import notification_manager
+    from app.services.workflow_guest_hold import new_guest_state
+    from app.services.workflow_runtime import SCREEN_STATUS_TTL
+
+    broadcast = AsyncMock(side_effect=ConnectionError('socket unavailable'))
+    monkeypatch.setattr(notification_manager, 'broadcast_to_department', broadcast)
+    run = SimpleNamespace(id='run', robot_id='RC-001', workflow_id='patrol', name='Patrol',
+                          current_step_index=0, total_steps=1, status='RUNNING')
+    process = Mock()
+    process.poll.return_value = None
+    item = runtime.running[run.id] = dict(
+        robot_id=run.robot_id, parallel={'enabled': True}, process=process, phase='MOVING',
+        guest=new_guest_state(), guest_sources=['ad'],
+        lanes={'screen': [{'step_id': 'ad', 'type': 'SHOW'}], 'guest': [{'type': 'GREET'}]})
+    await runtime.publish_status(run, item)
+    assert runtime.kiosk_run_status('RC-002') is None
+    assert runtime.kiosk_run_status('RC-001') == broadcast.call_args.args[1]
+    assert runtime.kiosk_run_status('RC-001')['guest_source_step_ids'] == ['ad']
+    item['phase'] = 'GUEST_HOLD'
+    item['guest']['hold_id'] = 'visit'
+    await runtime.publish_status(run, item)
+    status = runtime.kiosk_run_status('RC-001')
+    assert status['guest_hold_id'] == 'visit' and status['status_seq'] == 2
+    assert status['guest_steps'][0]['type'] == 'GREET'
+    item['cancel_requested'] = True
+    assert runtime.kiosk_run_status('RC-001') is None
+    item['cancel_requested'] = False
+    item['status_sent_at'] -= SCREEN_STATUS_TTL + 1
+    assert runtime.kiosk_run_status('RC-001') is None
 
 
 @pytest.mark.parametrize('camera_source', ['PI_CAMERA', 'PHONE_CAMERA'])

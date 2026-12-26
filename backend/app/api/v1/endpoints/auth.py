@@ -36,6 +36,9 @@ class RobotSessionHub:
     def register(self, user_id: str, sid: str, websocket: WebSocket) -> None:
         self._connections.setdefault(user_id, set()).add((sid, websocket))
 
+    def connected(self, user_id: str, active_sid: Optional[str]) -> bool:
+        return bool(active_sid) and any(sid == active_sid for sid, _ in self._connections.get(user_id, ()))
+
     def unregister(self, user_id: str, sid: str, websocket: WebSocket) -> None:
         bucket = self._connections.get(user_id)
         if not bucket:
@@ -188,6 +191,7 @@ def resolve_dashboard_for_staff(staff: Staff) -> str:
     responses={
         401: {"model": UnauthorizedResponseSchema, "description": "Tên đăng nhập hoặc mật khẩu không chính xác"},
         403: {"model": ForbiddenResponseSchema, "description": "Tài khoản đã bị vô hiệu hóa hoặc bị khóa"},
+        409: {"description": "Cần xác nhận chuyển phiên robot đang kết nối"},
     },
 )
 async def login(
@@ -226,19 +230,20 @@ async def login(
             detail="Tài khoản này đã bị vô hiệu hóa (xóa mềm). Vui lòng liên hệ Quản trị viên.",
         )
 
-    # Record successful login audit
-    audit(
-        action="LOGIN",
-        resource_type="SESSION",
-        resource_id=f"user_{staff.id}",
-        actor_type=ActorTypeEnum.ADMIN if staff.role == "Admin" else ActorTypeEnum.STAFF,
-        actor_id=staff.username,
-        actor_name=staff.full_name,
-        after_state={"role": staff.role, "department": staff.department},
-    )
+    # Ask only after checking credentials, before touching the existing session.
+    resolved_dashboard = resolve_dashboard_for_staff(staff)
+    if (
+        resolved_dashboard == "robot_display"
+        and not login_in.replace_robot_session
+        and robot_session_hub.connected(staff.id, staff.active_session_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Màn hình robot khác đang dùng tài khoản này. Chuyển phiên sẽ đăng xuất màn hình đó.",
+            headers={"X-Auth-Error": "ROBOT_SESSION_ACTIVE"},
+        )
 
     # 3. Create JWT Token (with single active session enforcement for robot accounts)
-    resolved_dashboard = resolve_dashboard_for_staff(staff)
     token_payload = {
         "sub": staff.id,
         "username": staff.username,
@@ -246,14 +251,27 @@ async def login(
         "department": staff.department,
         "default_dashboard": resolved_dashboard,
     }
+    login_state = {"role": staff.role, "department": staff.department}
     if resolved_dashboard == "robot_display":
+        # Record handovers without storing session IDs or tokens in audit logs.
+        login_state["previous_robot_session"] = bool(staff.active_session_id)
+        login_state["switch_confirmed"] = login_in.replace_robot_session
         session_id = uuid.uuid4().hex
         staff.active_session_id = session_id
         await repo.commit()
         token_payload["sid"] = session_id
-        await robot_session_hub.kick_others(staff.id, keep_sid=session_id)
+        login_state["replaced_connections"] = await robot_session_hub.kick_others(staff.id, keep_sid=session_id)
 
     token = create_access_token(data=token_payload)
+    audit(
+        action="LOGIN",
+        resource_type="SESSION",
+        resource_id=f"user_{staff.id}",
+        actor_type=ActorTypeEnum.ADMIN if staff.role == "Admin" else ActorTypeEnum.STAFF,
+        actor_id=staff.username,
+        actor_name=staff.full_name,
+        after_state=login_state,
+    )
 
     user_profile = UserAuthProfile(
         id=staff.id,

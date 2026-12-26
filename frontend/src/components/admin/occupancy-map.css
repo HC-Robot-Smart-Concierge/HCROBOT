@@ -1,0 +1,5 @@
+.occupancy-map {
+  background-color: #a6ada9;
+  background-image: radial-gradient(#828b8666 1px, transparent 1px);
+  background-size: 16px 16px;
+}

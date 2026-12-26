@@ -5,11 +5,12 @@ import { AudioWave } from '../../../../components/robot/AudioWave';
 import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
 import { KioskDisplayPreview } from './KioskDisplayPreview';
 import { isGuestWaitingAd, resolveNextStepIndex } from '../../../../utils/workflowFlow';
-import { workflowFaceMode } from '../../../../utils/workflowSpeech';
+import { workflowFaceMode, workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
 
-export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
-  if (!isOpen || !workflow) return null;
+export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) =>
+  isOpen && workflow ? <WorkflowPlayback workflow={workflow} onClose={onClose} /> : null;
 
+const WorkflowPlayback = ({ workflow, onClose }) => {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isExecuting, setIsExecuting] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
@@ -17,7 +18,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [executionLogs, setExecutionLogs] = useState([]);
 
-  const { speak, cancel } = useSpeechSynthesis();
+  const { speak, cancel } = useSpeechSynthesis({ syncVoiceSettings: true });
   const timerRef = useRef(null);
 
   const steps = workflow.steps || [];
@@ -82,19 +83,13 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
     stepDurationMs = Math.max(1000, stepDurationMs / execSpeed);
 
     if (!isMuted) {
-      const voiceText =
-        step.type === 'COMMUNICATE'
-          ? (step.params?.initial_prompt || step.params?.speech_text || step.params?.text)
-          : step.type === 'GREET'
-          ? (step.params?.greeting_text || step.params?.text)
-          : step.type === 'SPEAK'
-          ? (step.params?.speech_text || step.params?.text)
-          : null;
+      const lang = workflowSpeechLanguage(step);
+      const voiceText = workflowStepSpeech(step, lang);
 
       const voiceSpeed = parseFloat(step.params?.voice_speed) || 1.0;
 
       if (voiceText && voiceText.trim()) {
-        speak(voiceText, step.params?.language || 'vi-VN', null, null, null, voiceSpeed);
+        speak(voiceText, lang, null, null, null, voiceSpeed);
       }
     }
 
@@ -159,14 +154,7 @@ export const WorkflowSimulatorModal = ({ workflow, isOpen, onClose }) => {
     return 'welcome';
   };
 
-  const speechText =
-    activeStep?.type === 'COMMUNICATE'
-      ? (activeStep.params?.initial_prompt || activeStep.params?.speech_text || activeStep.params?.text)
-      : activeStep?.type === 'GREET'
-      ? (activeStep.params?.greeting_text || activeStep.params?.text)
-      : activeStep?.type === 'SPEAK'
-      ? (activeStep.params?.speech_text || activeStep.params?.text)
-      : null;
+  const speechText = workflowStepSpeech(activeStep, workflowSpeechLanguage(activeStep));
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto select-none">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { synthesizeSpeech } from '../services/aiApi';
+import { getVoiceSettings, synthesizeSpeech } from '../services/aiApi';
 import { DEFAULT_EN_VOICE, DEFAULT_VI_VOICE, normalizeViVoiceName } from '../utils/voiceCatalogHelpers';
 
 const VI_VOICE = DEFAULT_VI_VOICE;
@@ -89,8 +89,35 @@ export async function resumeAudioContextBounded(ctx, timeoutMs = 250) {
   return ctx.state === 'running';
 }
 
+// A camera can start a greeting before the first tap on a kiosk. Keep the
+// current audio and its completion callback together while waiting for a tap.
+export async function playWithSoundUnlock(play, signal, onBlocked) {
+  try {
+    await play();
+  } catch (error) {
+    if (error?.name !== 'NotAllowedError' || !onBlocked || signal.aborted) throw error;
+    await new Promise((resolve, reject) => {
+      let pending = true;
+      const clear = () => {
+        if (!pending) return false;
+        pending = false;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        onBlocked(null);
+        return true;
+      };
+      const abort = () => { if (clear()) reject(abortError()); };
+      const timer = setTimeout(() => { if (clear()) reject(error); }, 15000);
+      signal.addEventListener('abort', abort, { once: true });
+      onBlocked({ resume: () => {
+        if (clear()) resolve(play());
+      } });
+    });
+  }
+}
+
 /** One speaker per language. Playback failures never select a browser voice. */
-export const useSpeechSynthesis = () => {
+export const useSpeechSynthesis = ({ syncVoiceSettings = false } = {}) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSpeechPending, setIsSpeechPending] = useState(false);
   const [speechError, setSpeechError] = useState(null);
@@ -201,6 +228,15 @@ export const useSpeechSynthesis = () => {
       localStorage.setItem('rora_en_voice', EN_VOICE);
     } catch { /* storage optional */ }
   }, [updateSpeechRate, updateSpeechVolume, updateViVoice]);
+
+  useEffect(() => {
+    if (!syncVoiceSettings) return;
+    let active = true;
+    getVoiceSettings()
+      .then(settings => { if (active && settings) updateVoiceSettings(settings); })
+      .catch(error => console.warn('Could not fetch voice settings.', error));
+    return () => { active = false; };
+  }, [syncVoiceSettings, updateVoiceSettings]);
 
   useEffect(() => {
     updateVoiceSettings({});
@@ -383,7 +419,8 @@ export const useSpeechSynthesis = () => {
     try {
       const data = await getAudio(clean, lang, clampRate(rate ?? rateRef.current), controller.signal, preloaded, options.timeoutMs, options.voice || null);
       checkCurrent(epoch, controller.signal);
-      await playAudio(data, epoch, controller.signal, onStart);
+      await playWithSoundUnlock(() => playAudio(data, epoch, controller.signal, onStart),
+        controller.signal, options.onPlaybackBlocked);
     } catch (error) {
       if (controller.signal.aborted || epoch !== epochRef.current) return;
       failure = error;

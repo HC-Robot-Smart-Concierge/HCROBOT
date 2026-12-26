@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronUp, ChevronDown, Trash2, Megaphone, Film, Image as ImageIcon, Navigation, Plus, CornerDownRight } from 'lucide-react';
+import { ChevronUp, ChevronDown, Trash2, Megaphone, Film, Image as ImageIcon, Navigation, Plus, CornerDownRight, Square, Volume2 } from 'lucide-react';
 import { displayStepTitle, STEP_SCRATCH_THEMES } from './workflowConstants';
 import { STANDARD_LOBBY_WAYPOINTS } from './workflowSimulatorUtils';
 import { fetchActiveAdvertisements } from '../../../../services/advertisementApi';
@@ -10,7 +10,8 @@ import { useLanguage } from '../../../../context/LanguageContext';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 import { workflowStepLabel } from '../../../../utils/workflowExecution';
 import { routeBindingForMap } from '../../../../utils/physicalMapRoute';
-import { ESCORT_SPEECH_DEFAULTS, WORKFLOW_FACE_EXPRESSIONS, escortSpeechDraft } from '../../../../utils/workflowSpeech';
+import { ESCORT_SPEECH_DEFAULTS, WORKFLOW_FACE_EXPRESSIONS, escortSpeechDraft, workflowSpeechLanguage, workflowStepSpeech } from '../../../../utils/workflowSpeech';
+import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
 
 const FLOW_SELECT_CLASS =
   'bg-stone-50 hover:bg-white text-stone-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-[#D3BF9C] focus:outline-none focus:border-stone-700 focus:bg-white cursor-pointer shadow-2xs max-w-[260px]';
@@ -57,6 +58,30 @@ function SavedRouteSettings({ step, routes, vi }) {
       </div>
     ))}
   </dl>;
+}
+
+function WorkflowVoicePreview({ step, vi }) {
+  const { speak, cancel, prime, isSpeechActive, speechError, viVoice } = useSpeechSynthesis({ syncVoiceSettings: true });
+  const lang = workflowSpeechLanguage(step);
+  const text = workflowStepSpeech(step, lang).trim();
+  const speed = parseFloat(step.params?.voice_speed) || 1;
+  useEffect(() => cancel, [cancel, text, lang, speed]);
+  if (!text) return null;
+  const play = () => {
+    if (isSpeechActive) return cancel();
+    prime();
+    void speak(text, { language: lang, rate: speed });
+  };
+  const Icon = isSpeechActive ? Square : Volume2;
+  return <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E0D0B4] pt-3 text-xs">
+    <button type="button" onClick={play}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 font-semibold text-stone-900 hover:bg-stone-50">
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      {isSpeechActive ? (vi ? 'Dừng nghe' : 'Stop') : (vi ? 'Nghe thử' : 'Preview voice')}
+    </button>
+    <span className="text-stone-600">{/^en/i.test(lang) ? 'Edge TTS · Jenny' : `VieNeuTTS · ${viVoice}`}</span>
+    {speechError && <p role="alert" className="w-full text-rose-800">{speechError}</p>}
+  </div>;
 }
 
 function StepTextInput({ readOnly, ...props }) {
@@ -575,6 +600,14 @@ export const WorkflowStepBlock = ({
                 <span>{vi ? 'giây' : 'sec'}</span>
               </>}
 
+              {params.screen_mode === 'ACTIVE_ADS' && !params.media_url && !['IMAGE', 'VIDEO'].includes(params.media_type) &&
+                <label className="w-full space-y-1.5">
+                  <span className="font-semibold text-stone-700">{vi ? 'Lời thuyết minh' : 'Voice-over'}</span>
+                  <StepTextInput readOnly={readOnly} value={params.speech_text || ''}
+                    onChange={(e) => handleFieldChange('speech_text', e.target.value)}
+                    placeholder={vi ? 'Để trống để đọc banner' : 'Leave blank to read the banner'}
+                    className={`w-full ${FLOW_INPUT_CLASS}`} />
+                </label>}
               {!legacyWayfinding && (batteryScreen || params.screen_mode === 'PROMO_VIDEO' ||
                 params.screen_mode === 'PROMO_IMAGE' ||
                 params.media_type === 'VIDEO' ||
@@ -855,6 +888,8 @@ export const WorkflowStepBlock = ({
           )}
         </div>}
 
+        {!isGuest && !readOnly && ['GREET', 'COMMUNICATE', 'SPEAK', 'SHOW', 'FEEDBACK'].includes(step.type) &&
+          <WorkflowVoicePreview step={step} vi={vi} />}
         {isGuest && step.type !== 'CHOICE' && (
           <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-dashed border-[#E0D0B4] text-xs text-stone-600">
             <CornerDownRight className="w-3.5 h-3.5 text-stone-500" />

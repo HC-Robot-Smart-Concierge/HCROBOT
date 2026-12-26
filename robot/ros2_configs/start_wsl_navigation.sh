@@ -126,6 +126,8 @@ echo "=== [4/6] LIDAR + ENCODER/IMU ODOM BRIDGE ==="
 # bo cac vong thu trong luc gyro quay nhanh (giong mapping).
 # map_cdx2: sau reboot Pi nhan lenh left/right o PWM 75, gyro dat 218 do/s.
 # Tu hanh gioi han 0.15 m/s (~43 PWM) va nghi giua cac xung de lay scan moi.
+# FollowPath: chi rut ngan nghi khi quay cung chieu, gyro dung va scan moi khop ban do.
+# Dat HCROBOT_NAV_TURN_REPEAT_REST_SEC=0 de luon dung khoang nghi thuong.
 # Tran chung 57 giu nguyen cho lai tay. PWM khong phai toc do do thuc te.
 HCROBOT_MODE=NAVIGATION \
 HCROBOT_DIFF_MPS_PER_PCT="${HCROBOT_DIFF_MPS_PER_PCT:-0.0035}" \
@@ -138,6 +140,7 @@ HCROBOT_TURN_PULSE_ON_SEC="${HCROBOT_TURN_PULSE_ON_SEC:-0.25}" \
 HCROBOT_NAV_TURN_PULSE_ON_SEC="${HCROBOT_NAV_TURN_PULSE_ON_SEC:-0.10}" \
 HCROBOT_TURN_PULSE_OFF_SEC="${HCROBOT_TURN_PULSE_OFF_SEC:-0.50}" \
 HCROBOT_NAV_TURN_PULSE_OFF_SEC="${HCROBOT_NAV_TURN_PULSE_OFF_SEC:-0.90}" \
+HCROBOT_NAV_TURN_REPEAT_REST_SEC="${HCROBOT_NAV_TURN_REPEAT_REST_SEC:-0.50}" \
 HCROBOT_SCAN_MAX_TURN_DPS="${HCROBOT_SCAN_MAX_TURN_DPS:-15}" \
 HCROBOT_ENCODER_EXCLUDE="${HCROBOT_ENCODER_EXCLUDE-m1,m3}" \
 HCROBOT_MAP_DIR="$MAPS_DIR" \

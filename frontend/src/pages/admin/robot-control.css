@@ -27,7 +27,6 @@
 .slam-viewer-switch button[aria-pressed="true"] { background: #faf6eb; color: #252823; }
 .slam-viewer [role="status"] i { width: 7px; height: 7px; border-radius: 50%; }
 .slam-viewer iframe { display: block; }
-.slam-preview { background-color: #a6ada9; background-image: radial-gradient(#828b8666 1px, transparent 1px); background-size: 16px 16px; }
 @media (max-width: 850px) { .robot-slam-view { height: clamp(26rem, 62dvh, 38rem); } }
 .robot-camera-panel { display: flex; flex-direction: column; gap: 12px; }
 .robot-slam-view[hidden], .robot-camera-panel[hidden] { display: none; }

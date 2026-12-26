@@ -7,6 +7,7 @@ import { WorkflowDiagramPanel } from '../WorkflowDiagramPanel';
 import { WorkflowCurrentStatus } from '../WorkflowCurrentStatus';
 import { WorkflowMetaPanel } from '../WorkflowMetaPanel';
 import { WorkflowTriggerPanel } from '../WorkflowTriggerPanel';
+import { playWithSoundUnlock } from '../../../../../hooks/useSpeechSynthesis';
 import { ADDABLE_OTTO_STEP_TYPES, OTTO_STEP_TYPES } from '../workflowConstants';
 import { ReactFlowProvider } from '@xyflow/react';
 import { NODE_TYPES } from '../canvas/WorkflowCanvasNodes';
@@ -29,6 +30,48 @@ describe('Workflow builder selected-step layout', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('previews Vietnamese guest lines and the active playlist banner with the kiosk voice', () => {
+    const workflow = { id: 'guest', execution_config: { execution_mode: 'ROBOT' }, steps: [
+      { step_id: 'ad', type: 'SHOW', params: { screen_mode: 'ACTIVE_ADS', display_banner: 'Xin chào' } },
+      { step_id: 'greet', type: 'GREET', params: { greeting_text: 'Chào quý khách' } },
+      { step_id: 'talk', type: 'COMMUNICATE', params: { initial_prompt: 'Em có thể giúp gì ạ?' } },
+    ] };
+    for (const step of workflow.steps) {
+      const html = renderToStaticMarkup(<LanguageProvider>
+        <WorkflowDiagramPanel workflow={workflow} selectedId={step.step_id} onSelect={() => {}} />
+      </LanguageProvider>);
+      expect(html).toContain('Nghe thử');
+      expect(html).toContain('VieNeuTTS · Trúc Ly');
+      if (step.type === 'SHOW') expect(html).toContain('Lời thuyết minh');
+    }
+  });
+
+  it('points to the matching robot when its guest screen is missing', () => {
+    const robot = { robot_id: 'RC-001', workflow_id: 'guest', run_id: 'run', status: 'RUNNING', has_guest_lane: true };
+    const render = kiosk => renderToStaticMarkup(<LanguageProvider>
+      <WorkflowCurrentStatus compact current={{ data: { robot, kiosk } }} />
+    </LanguageProvider>);
+    expect(render(null)).toContain('/robot?robot_id=RC-001');
+    expect(render({ ...robot, run_id: 'older' })).toContain('tài khoản robot');
+    expect(render(robot)).not.toContain('tài khoản robot');
+  });
+
+  it.each([true, false])('keeps the blocked line until a tap or cancellation (cancel=%s)', async cancel => {
+    const controller = new AbortController();
+    const play = vi.fn().mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError')).mockResolvedValue(undefined);
+    const blocked = vi.fn();
+    const done = playWithSoundUnlock(play, controller.signal, blocked);
+    await vi.waitFor(() => expect(blocked).toHaveBeenCalledOnce());
+    const button = blocked.mock.calls[0][0];
+    if (cancel) controller.abort();
+    button.resume();
+    button.resume();
+    if (cancel) await expect(done).rejects.toMatchObject({ name: 'AbortError' });
+    else await expect(done).resolves.toBeUndefined();
+    expect(play).toHaveBeenCalledTimes(cancel ? 1 : 2);
+    expect(blocked).toHaveBeenLastCalledWith(null);
+  });
 
   it('explains the selected conversation node outputs and shows the configured rating step', () => {
     const workflow = {

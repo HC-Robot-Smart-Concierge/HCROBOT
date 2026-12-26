@@ -5,6 +5,7 @@ import random
 import uuid
 from datetime import datetime, timedelta
 from typing import Any, Dict
+from fastapi import HTTPException
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -23,6 +24,50 @@ from app.schemas.operations import (
     RoomServiceOrderResponse,
 )
 from app.services.notification_manager import notification_manager
+from app.models.menu import MenuItem
+from app.models.room_service import RoomServiceCatalogItem
+from app.services.published_catalog import dining_query, room_services_query
+
+
+async def verified_order_lines(order, db):
+    """Check the IDs, names and quoted prices again after PIN, before creating or merging any order."""
+    dining_ids = {line.menu_item_id for line in order.items if line.menu_item_id}
+    service_ids = {line.room_service_item_id for line in order.items if line.room_service_item_id}
+    if not dining_ids and not service_ids:
+        return {}  # Free-form requests from legacy clients.
+    if (dining_ids and order.is_service_request) or (service_ids and not order.is_service_request):
+        raise HTTPException(409, detail={"code": "catalog_changed"})
+    if dining_ids:
+        query = dining_query().where(MenuItem.id.in_(dining_ids))
+    else:
+        query = room_services_query().where(RoomServiceCatalogItem.id.in_(service_ids))
+    rows = {row.id: row for row in await db.scalars(query.with_for_update(read=True))}
+    for line in order.items:
+        row = rows.get(line.menu_item_id or line.room_service_item_id)
+        if (row is None or line.name != (row.food_item.name if dining_ids else row.name)
+                or (line.food_item_id and line.food_item_id != getattr(row, "food_item_id", None))
+                or (line.price is not None and line.price != row.price)):
+            raise HTTPException(409, detail={"code": "catalog_changed"})
+    return rows
+
+
+def _merge_ticket_items(previous, incoming):
+    """Preserve separate offers and prices even when two rows share a display name."""
+    merged = {}
+    for item in [*(previous or []), *incoming]:
+        name = item.get("name") or item.get("item_name")
+        if not name:
+            continue
+        item_id = item.get("menu_item_id") or item.get("room_service_item_id") or item.get("food_item_id")
+        key = (item_id, name, item.get("unit_price"))
+        qty = int(item.get("qty") or item.get("quantity") or 1)
+        if key not in merged:
+            merged[key] = {**item, "name": name, "qty": qty}
+        else:
+            merged[key]["qty"] += qty
+            if item.get("unit_price") is not None:
+                merged[key]["subtotal"] = merged[key]["qty"] * item["unit_price"]
+    return list(merged.values())
 
 
 async def execute_create_room_service_order(
@@ -32,6 +77,7 @@ async def execute_create_room_service_order(
 ):
     """Creates or merges a Room Service order in SupportRequest, RoomServiceOrder, and OrderItem."""
     order_num = f"{random.randint(1043, 9999)}"
+    verified = await verified_order_lines(order_in, db)
 
     # Try looking up room in database via repository
     room = await repo.find_room(order_in.room_number)
@@ -45,11 +91,16 @@ async def execute_create_room_service_order(
     for it in order_in.items:
         food_item, m_item = (None, None)
         price = 0.0
-        if order_in.is_service_request:
+        if verified:
+            entry = verified[it.menu_item_id or it.room_service_item_id]
+            price = float(entry.price or 0)
+            if it.menu_item_id:
+                m_item, food_item = entry, entry.food_item
+        elif order_in.is_service_request:
             svc_item = await repo.lookup_room_service_catalog_item(it.name or "")
             if svc_item and (svc_item.price or 0) > 0:
                 price = float(svc_item.price)
-        if price == 0.0 and not order_in.is_service_request:
+        elif not order_in.is_service_request:
             food_item, m_item = await repo.lookup_food_and_menu_item(
                 name=it.name or "",
                 food_item_id=getattr(it, "food_item_id", None),
@@ -73,6 +124,7 @@ async def execute_create_room_service_order(
             "subtotal": subtotal,
             "food_item_id": food_id,
             "menu_item_id": menu_item_id,
+            "room_service_item_id": it.room_service_item_id,
             "notes": notes_str,
         })
 
@@ -133,14 +185,14 @@ async def execute_create_room_service_order(
                 existing_order.note = f"Gộp thêm: {clean_new_note}"
 
         # 3. Khử trùng và cộng dồn số lượng món vào đơn cũ (Deduplication & Quantity Aggregation)
-        existing_items_map: dict[str, OrderItemModel] = {}
+        existing_items_map = {}
         for oi in existing_order.order_items:
-            key = str(oi.food_item_id or oi.menu_item_id or oi.item_name.lower().strip())
+            key = (oi.menu_item_id or oi.food_item_id, oi.item_name, oi.unit_price)
             existing_items_map[key] = oi
 
         for oi_data in order_items_to_create:
             item_name = str(oi_data.get("item_name") or "")
-            key = str(oi_data.get("food_item_id") or oi_data.get("menu_item_id") or item_name.lower().strip())
+            key = (oi_data.get("menu_item_id") or oi_data.get("food_item_id"), item_name, oi_data["unit_price"])
             qty = int(oi_data["quantity"]) if oi_data.get("quantity") is not None else 0
             sub = float(oi_data["subtotal"]) if oi_data.get("subtotal") is not None else 0.0
             note_val = str(oi_data["notes"]) if oi_data.get("notes") else None
@@ -174,18 +226,8 @@ async def execute_create_room_service_order(
         if sr:
             sr.total_amount = existing_order.total_amount
             # Gom nhom danh sach items cua SupportRequest gon gang, tinh tong so luong
-            sr_items_dict = {}
-            for it in (sr.items or []):
-                name = it.get("name") or it.get("item_name")
-                if name:
-                    sr_items_dict[name] = sr_items_dict.get(name, 0) + int(it.get("qty") or it.get("quantity") or 1)
-            for it in items_payload:
-                name = it.get("name") or it.get("item_name")
-                if name:
-                    sr_items_dict[name] = sr_items_dict.get(name, 0) + int(it.get("qty") or it.get("quantity") or 1)
-
-            sr.items = [{"name": k, "qty": v} for k, v in sr_items_dict.items()]
-            sr.description = ", ".join([f"{v}x {k}" if v > 1 else k for k, v in sr_items_dict.items()])
+            sr.items = _merge_ticket_items(sr.items, items_payload)
+            sr.description = ", ".join(f"{item['qty']}x {item['name']}" for item in sr.items)
             sr.updated_at = datetime.utcnow()
 
         # 5. Thong bao phong ban lien quan
@@ -194,7 +236,8 @@ async def execute_create_room_service_order(
             db=db,
             department=dept_target,
             title=f"Đơn gộp món #{existing_order.order_number} - Phòng {order_in.room_number}",
-            description=f"Phòng {order_in.room_number} ({guest_name_val}): Khách gộp thêm {items_desc}. Tổng tiền mới: {existing_order.total_amount:,.0f} đ. Bếp chế biến và Robot giao cùng 1 chuyến.",
+            description=f"Phòng {order_in.room_number} ({guest_name_val}): Khách gộp thêm {items_desc}. Tổng tiền mới: {existing_order.total_amount:,.0f} đ."
+                        + ("" if order_in.is_service_request else " Bếp chế biến và Robot giao cùng 1 chuyến."),
             request_id=existing_order.id,
             request_type="room_service",
             type="Request",
@@ -330,16 +373,16 @@ async def execute_create_room_service_order(
             request_type="room_service",
             type="Request",
         )
-
-    await create_department_notification(
-        db=db,
-        department="Room Service",
-        title=f"Đơn Room Service mới #{order_num}",
-        description=f"Phòng {order_in.room_number}: {items_desc or order_in.note or 'Yêu cầu phục vụ phòng mới'}",
-        request_id=new_order.id,
-        request_type="room_service",
-        type="Request",
-    )
+    else:
+        await create_department_notification(
+            db=db,
+            department="Room Service",
+            title=f"Đơn Room Service mới #{order_num}",
+            description=f"Phòng {order_in.room_number}: {items_desc or order_in.note or 'Yêu cầu phục vụ phòng mới'}",
+            request_id=new_order.id,
+            request_type="room_service",
+            type="Request",
+        )
     # Đồng bộ thông báo hóa đơn dịch vụ phòng về Quầy Lễ Tân (Reception) đối soát khi check-out
     await create_department_notification(
         db=db,

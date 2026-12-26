@@ -20,771 +20,15 @@ import { createRoomServiceOrder } from '../../services/operationsApi';
 import { createKioskSessionId } from '../../utils/kioskSessionId';
 import { RoomPinModal } from './RoomPinModal';
 
-export const INITIAL_MENU_CATEGORIES = [
-  { id: 'appetizers', name: 'Khai vị & Ăn nhẹ', nameEn: 'Appetizers & Snacks', icon: '' },
-  { id: 'soups_porridge', name: 'Súp & Cháo', nameEn: 'Soups & Porridge', icon: '' },
-  { id: 'salads', name: 'Salad & Gỏi', nameEn: 'Salads', icon: '' },
-  { id: 'mains', name: 'Món chính', nameEn: 'Main Dishes', icon: '' },
-  { id: 'seafood', name: 'Hải sản', nameEn: 'Seafood', icon: '' },
-  { id: 'noodles_rice', name: 'Mì – Cơm – Pasta', nameEn: 'Noodles, Rice & Pasta', icon: '' },
-  { id: 'hotpot', name: 'Lẩu', nameEn: 'Hotpot', icon: '' },
-  { id: 'sides_veggies', name: 'Rau & Món thêm', nameEn: 'Sides & Vegetables', icon: '' },
-  { id: 'desserts', name: 'Trái cây & Tráng miệng', nameEn: 'Desserts & Fruits', icon: '' },
-  { id: 'drinks', name: 'Đồ uống', nameEn: 'Beverages', icon: '' },
-];
-
-export const INITIAL_FOOD_ITEMS = [
-  // 1. Khai vị & Ăn nhẹ (Menu 2)
-  {
-    id: 'APP-01',
-    name: 'Sake chiên giòn',
-    category: 'appetizers',
-    price: 65000,
-    portion: '1 đĩa',
-    badge: 'Giòn rụm',
-    prep_time: 10,
-    description: 'Trái sake thái lát chiên vàng giòn rụm, bùi béo tự nhiên, chấm tương ớt hoặc sốt mayonnaise.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Vegetable_Tempura_-_Siam_Siam_2024-07-31.jpg/500px-Vegetable_Tempura_-_Siam_Siam_2024-07-31.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'APP-02',
-    name: 'Khoai tây chiên',
-    category: 'appetizers',
-    price: 55000,
-    portion: '1 phần',
-    badge: 'Phổ biến',
-    prep_time: 8,
-    description: 'Khoai tây cọng chiên vàng giòn thơm phức, rắc chút muối tiêu nhẹ bùi ngậy.',
-    image_url: 'https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'APP-03',
-    name: 'Chả ram tôm thịt',
-    category: 'appetizers',
-    price: 85000,
-    portion: 'Đĩa 8 cuốn',
-    badge: 'Đặc sản',
-    prep_time: 12,
-    description: 'Chả ram giòn rụm cuộn tôm đất tươi và thịt băm đậm đà, ăn kèm rau sống và nước mắm chua ngọt.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/DFC_2191_vietnamese_spring_rolls_on_a_cooling_rack_%2854849339806%29.jpg/500px-DFC_2191_vietnamese_spring_rolls_on_a_cooling_rack_%2854849339806%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'APP-04',
-    name: 'Chả giò hải sản',
-    category: 'appetizers',
-    price: 89000,
-    portion: 'Đĩa 6 cuốn',
-    badge: 'Bán chạy',
-    prep_time: 12,
-    description: 'Vỏ rế giòn tan bọc nhân tôm mực hải sản tươi ngon quyện sốt béo thơm lừng.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Vietnamese_fried_spring_rolls_in_Ho_Chi_Minh_City%2C_Vietnam.jpg/500px-Vietnamese_fried_spring_rolls_in_Ho_Chi_Minh_City%2C_Vietnam.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'APP-05',
-    name: 'Đậu hũ các loại',
-    category: 'appetizers',
-    price: 59000,
-    portion: '1 đĩa',
-    badge: 'Thanh đạm',
-    prep_time: 10,
-    description: 'Đậu hũ non chiên giòn rắc chà bông hoặc mỡ hành, lớp vỏ giòn rụm nhân mềm mịn béo ngậy.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Agedashi_tofu%2C_fried_tofu_with_broth.jpg/500px-Agedashi_tofu%2C_fried_tofu_with_broth.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-
-  // 2. Súp & Cháo (Menu 2)
-  {
-    id: 'SOUP-01',
-    name: 'Súp hải sản',
-    category: 'soups_porridge',
-    price: 69000,
-    portion: '1 thố',
-    badge: 'Bổ dưỡng',
-    prep_time: 10,
-    description: 'Nước súp thanh ngọt hầm từ tôm sú, mực tươi, trứng cút và nấm tuyết sánh mịn.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Seafood_chowder_with_pieces_of_fish.JPG/500px-Seafood_chowder_with_pieces_of_fish.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SOUP-02',
-    name: 'Súp kem bí đỏ',
-    category: 'soups_porridge',
-    price: 59000,
-    portion: '1 thố',
-    badge: 'Béo mịn',
-    prep_time: 10,
-    description: 'Bí đỏ Nhật hấp chín xay nhuyễn cùng kem tươi béo ngậy, phủ hạt bí rang giòn thơm lừng.',
-    image_url: 'https://images.unsplash.com/photo-1476718406336-bb5a9690ee2a?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SOUP-03',
-    name: 'Súp bắp kem tôm',
-    category: 'soups_porridge',
-    price: 65000,
-    portion: '1 thố',
-    badge: 'Đặc sắc',
-    prep_time: 10,
-    description: 'Bắp ngọt Mỹ nấu cùng thịt tôm tươi cắt hạt lựu và kem sữa sánh mịn ấm bụng.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Vegan_Garden_Corn_Chowder_with_Chives_%28cropped%29.jpg/500px-Vegan_Garden_Corn_Chowder_with_Chives_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SOUP-04',
-    name: 'Súp bắp thanh cua',
-    category: 'soups_porridge',
-    price: 65000,
-    portion: '1 thố',
-    badge: 'Yêu thích',
-    prep_time: 10,
-    description: 'Súp trứng sánh vàng kết hợp bắp ngọt và thanh cua Nhật xé sợi thơm ngon dễ ăn.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/She-Crab_Soup.jpg/500px-She-Crab_Soup.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'PORR-01',
-    name: 'Cháo hải sản',
-    category: 'soups_porridge',
-    price: 79000,
-    portion: '1 tô lớn',
-    badge: 'Nóng hổi',
-    prep_time: 15,
-    description: 'Cháo trắng ninh nhừ sánh đặc nấu cùng tôm, mực, nghêu và hành ngò tiêu cay nồng.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Cantonese_seafood_congee_at_home.jpg/500px-Cantonese_seafood_congee_at_home.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'PORR-02',
-    name: 'Cháo bò bằm',
-    category: 'soups_porridge',
-    price: 69000,
-    portion: '1 tô lớn',
-    badge: 'Dinh dưỡng',
-    prep_time: 12,
-    description: 'Thịt bò tươi bằm nhuyễn xào thơm gừng tỏi nấu cùng gạo rang nở bung thơm bùi ấm bụng.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Chicken_congee_at_Psar_Chaa_Market_in_Siem_Reap%2C_Cambodia.jpg/500px-Chicken_congee_at_Psar_Chaa_Market_in_Siem_Reap%2C_Cambodia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-
-  // 3. Salad & Gỏi (Menu 2)
-  {
-    id: 'SALAD-01',
-    name: 'Gỏi hải sản',
-    category: 'salads',
-    price: 119000,
-    portion: '1 đĩa',
-    badge: 'Khai vị',
-    prep_time: 12,
-    description: 'Tôm sú, mực lá trộn cùng ngó sen, cà rốt chua ngọt, đậu phộng và bánh phồng tôm.',
-    image_url: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SALAD-02',
-    name: 'Gỏi bò bóp thấu',
-    category: 'salads',
-    price: 129000,
-    portion: '1 đĩa',
-    badge: 'Đậm đà',
-    prep_time: 12,
-    description: 'Bắp bò tái chanh trộn khế chua, chuối chát, hành tây và mè rang thơm phức kích thích vị giác.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Steak_salad_-_Massachusetts.jpg/500px-Steak_salad_-_Massachusetts.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SALAD-03',
-    name: 'Gỏi sứa',
-    category: 'salads',
-    price: 99000,
-    portion: '1 đĩa',
-    badge: 'Giòn sần sật',
-    prep_time: 10,
-    description: 'Sứa biển giòn sần sật trộn dưa leo, rau răm, nước mắm gừng ớt chua ngọt đặc trưng miền biển.',
-    image_url: 'https://images.unsplash.com/photo-1551248429-40975aa4de74?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SALAD-04',
-    name: 'Salad cá ngừ',
-    category: 'salads',
-    price: 89000,
-    portion: '1 đĩa',
-    badge: 'Healthy',
-    prep_time: 10,
-    description: 'Cá ngừ sốt ngâm ô-liu trộn rau mầm, cà chua bi, xà lách giòn và sốt mè rang béo ngậy.',
-    image_url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SALAD-05',
-    name: 'Salad trứng',
-    category: 'salads',
-    price: 69000,
-    portion: '1 đĩa',
-    badge: 'Tươi mát',
-    prep_time: 8,
-    description: 'Trứng gà luộc lòng đào xếp trên nền xà lách xanh mướt, dưa leo và sốt mayonnaise thơm lừng.',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/Power_protein_salad_bowl.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled',
-  },
-  {
-    id: 'SALAD-06',
-    name: 'Salad phô mai Ý',
-    category: 'salads',
-    price: 109000,
-    portion: '1 đĩa',
-    badge: 'Chuẩn Âu',
-    prep_time: 10,
-    description: 'Cà chua bi tươi mọng kết hợp phô mai Mozzarella mềm béo, lá húng tây và dầu ô-liu nguyên chất.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Mozzarella_and_cheese_salad_in_the_savour_cafe.jpg/500px-Mozzarella_and_cheese_salad_in_the_savour_cafe.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-
-  // 4. Món chính (Menu 2)
-  {
-    id: 'MAIN-01',
-    name: 'Bò nướng sốt nấm / tiêu',
-    category: 'mains',
-    price: 189000,
-    portion: 'Phần 200g',
-    badge: 'Đặc trưng',
-    prep_time: 18,
-    description: 'Thăn bò Mỹ thượng hạng nướng xém cạnh mọng nước, quyện sốt tiêu đen Phú Quốc hoặc sốt nấm béo ngậy.',
-    image_url: 'https://images.unsplash.com/photo-1558030006-450675393462?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'MAIN-02',
-    name: 'Sườn cừu nướng',
-    category: 'mains',
-    price: 239000,
-    portion: '3 dẻ sườn',
-    badge: 'Cao cấp',
-    prep_time: 20,
-    description: 'Sườn cừu Úc ướp lá hương thảo và tỏi nướng vừa chín tới, mềm ngọt không ngấy ăn kèm khoai tây nghiền.',
-    image_url: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'MAIN-03',
-    name: 'Thăn heo sốt maple',
-    category: 'mains',
-    price: 149000,
-    portion: 'Phần 200g',
-    badge: 'Mới',
-    prep_time: 15,
-    description: 'Thăn heo áp chảo mềm mại quyện sốt siro lá phong ngọt dịu và sốt mù tạt vàng tinh tế.',
-    image_url: 'https://images.unsplash.com/photo-1432139555190-58524dae6a55?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'MAIN-04',
-    name: 'Gà nướng muối ớt',
-    category: 'mains',
-    price: 159000,
-    portion: 'Nửa con',
-    badge: 'Cay nồng',
-    prep_time: 20,
-    description: 'Gà ta thả vườn ướp muối hột ớt hiểm nướng than hoa, da giòn thơm thịt săn chắc ngọt lịm.',
-    image_url: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'MAIN-05',
-    name: 'Gà chiên mắm',
-    category: 'mains',
-    price: 139000,
-    portion: '1 đĩa',
-    badge: 'Đậm vị',
-    prep_time: 15,
-    description: 'Cánh và đùi gà chiên vàng ươm đảo qua sốt nước mắm tỏi ớt kẹo ngọt bóng bẩy hao cơm.',
-    image_url: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'MAIN-06',
-    name: 'Gà hấp / xóc muối',
-    category: 'mains',
-    price: 159000,
-    portion: 'Nửa con',
-    badge: 'Truyền thống',
-    prep_time: 18,
-    description: 'Gà hấp lá chanh thơm lừng xóc muối tiêu ớt sả, giữ trọn vị ngọt nguyên bản thịt gà quê.',
-    image_url: 'https://images.unsplash.com/photo-1501200291289-c5a76c232e5f?w=500&auto=format&fit=crop&q=80',
-  },
-
-  // 5. Hải sản (Menu 2)
-  {
-    id: 'SEA-01',
-    name: 'Tôm sú sốt trứng muối',
-    category: 'seafood',
-    price: 179000,
-    portion: 'Phần 300g',
-    badge: 'Bán chạy',
-    prep_time: 15,
-    description: 'Tôm sú tươi chiên giòn áo lớp sốt trứng muối béo bùi, vàng óng ánh thơm ngào ngạt.',
-    image_url: 'https://images.unsplash.com/photo-1559742811-822873691df8?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SEA-02',
-    name: 'Tôm sú nướng / hấp',
-    category: 'seafood',
-    price: 169000,
-    portion: 'Phần 300g',
-    badge: 'Tươi sống',
-    prep_time: 12,
-    description: 'Tôm sú biển nướng muối ớt hoặc hấp nước dừa ngọt thơm chắc nịch chấm muối tiêu chanh.',
-    image_url: 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SEA-03',
-    name: 'Tôm đất cháy tỏi',
-    category: 'seafood',
-    price: 149000,
-    portion: 'Đĩa 250g',
-    badge: 'Thơm lừng',
-    prep_time: 12,
-    description: 'Tôm đất vỏ mỏng ngọt thịt đảo giòn rụm cùng tỏi phi vàng thơm nức mũi.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Prawns_in_garlic_butter_-_Taupo%2C_New_Zealand.jpg/500px-Prawns_in_garlic_butter_-_Taupo%2C_New_Zealand.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SEA-04',
-    name: 'Mực ống nướng / hấp',
-    category: 'seafood',
-    price: 169000,
-    portion: 'Con lớn 350g',
-    badge: 'Đậm đà',
-    prep_time: 15,
-    description: 'Mực ống tươi câu trong ngày nướng sa tế cay hoặc hấp hành gừng giòn sần sật.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Grilled_calamari%2C_Jax_Inn%2C_Northern_Blvd.jpg/500px-Grilled_calamari%2C_Jax_Inn%2C_Northern_Blvd.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SEA-05',
-    name: 'Mực lá nướng / hấp',
-    category: 'seafood',
-    price: 189000,
-    portion: 'Con lớn 400g',
-    badge: 'Tuyệt hảo',
-    prep_time: 15,
-    description: 'Mực lá dày cơm nướng muối ớt xanh hoặc hấp cuốn bánh tráng rau rừng.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Seafood_in_Spain_-_Gran_Canaria_grilled_fish_and_seafood_plate.jpg/500px-Seafood_in_Spain_-_Gran_Canaria_grilled_fish_and_seafood_plate.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SEA-06',
-    name: 'Mực cơm các món',
-    category: 'seafood',
-    price: 139000,
-    portion: '1 đĩa',
-    badge: 'Đặc sản biển',
-    prep_time: 12,
-    description: 'Mực cơm chiên mắm hoặc xào dưa chua, thịt mềm ngọt đầy ắp trứng béo bùi.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Fried_squid_rings_calamari_served_with_lemon_wedges_and_dipping_sauce.jpg/500px-Fried_squid_rings_calamari_served_with_lemon_wedges_and_dipping_sauce.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SEA-07',
-    name: 'Cá mú, cá bớp các món',
-    category: 'seafood',
-    price: 219000,
-    portion: 'Thố / Đĩa',
-    badge: 'Thượng hạng',
-    prep_time: 18,
-    description: 'Cá mú hấp xì dầu hành gừng hoặc cá bớp nướng muối ớt thịt trắng nõn béo ngọt.',
-    image_url: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=500&auto=format&fit=crop&q=80',
-  },
-
-  // 6. Mì – Cơm – Pasta (Menu 2)
-  {
-    id: 'NOODLE-01',
-    name: 'Mì Ý sốt thịt bò',
-    category: 'noodles_rice',
-    price: 119000,
-    portion: '1 đĩa',
-    badge: 'Bolognese',
-    prep_time: 15,
-    description: 'Sợi mì Ý dai ngon ngập tràn sốt Bolognese thịt bò bằm hầm cà chua và phô mai Parmesan.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Liat_Portal_for_Foodie_Disorder_-_Spaghetti_Bolognese_with_peas_and_broccoli.jpg/500px-Liat_Portal_for_Foodie_Disorder_-_Spaghetti_Bolognese_with_peas_and_broccoli.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'NOODLE-02',
-    name: 'Mì Ý hải sản',
-    category: 'noodles_rice',
-    price: 139000,
-    portion: '1 đĩa',
-    badge: 'Hải sản',
-    prep_time: 15,
-    description: 'Mì Ý kết hợp tôm sú, mực tươi sốt kem tỏi thơm lừng hoặc sốt cà chua thảo mộc.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Liat_Portal_for_Foodie_Disorder_-_Seafood_pasta_with_calamari_and_shrimp_in_tomato_cream_sauce.jpg/500px-Liat_Portal_for_Foodie_Disorder_-_Seafood_pasta_with_calamari_and_shrimp_in_tomato_cream_sauce.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'NOODLE-03',
-    name: 'Mì xào hải sản',
-    category: 'noodles_rice',
-    price: 109000,
-    portion: '1 đĩa lớn',
-    badge: 'Đậm đà',
-    prep_time: 12,
-    description: 'Mì trứng vàng óng xào tôm, mực, cải thìa giòn giòn cùng nước sốt dầu hào đậm đà.',
-    image_url: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'NOODLE-04',
-    name: 'Mì xào bò',
-    category: 'noodles_rice',
-    price: 99000,
-    portion: '1 đĩa lớn',
-    badge: 'Quen thuộc',
-    prep_time: 12,
-    description: 'Bò bắp hoa mềm ngọt xào lửa lớn cùng mì trứng, giá đỗ, cần tây và ớt sừng thơm phức.',
-    image_url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'RICE-01',
-    name: 'Cơm chiên hải sản',
-    category: 'noodles_rice',
-    price: 99000,
-    portion: '1 thố',
-    badge: 'Bán chạy',
-    prep_time: 12,
-    description: 'Hạt cơm tơi vàng óng chiên cùng tôm, mực, đậu Hà Lan và cà rốt giòn ngọt.',
-    image_url: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'RICE-02',
-    name: 'Cơm chiên Dương Châu',
-    category: 'noodles_rice',
-    price: 89000,
-    portion: '1 thố',
-    badge: 'Cổ điển',
-    prep_time: 12,
-    description: 'Cơm chiên xá xíu, lạp xưởng, tôm khô, trứng gà và đậu que sắc màu bắt mắt.',
-    image_url: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'RICE-03',
-    name: 'Cơm chiên trứng, cá mặn',
-    category: 'noodles_rice',
-    price: 89000,
-    portion: '1 thố',
-    badge: 'Đặc sản',
-    prep_time: 12,
-    description: 'Cơm chiên khô giòn rụm hòa quyện vị mặn mòi đặc trưng của cá thu mặn và hành phi thơm lừng.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Fried_rice_with_chicken_and_egg.jpg/500px-Fried_rice_with_chicken_and_egg.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-
-  // 7. Lẩu (Menu 2 - Thay thế Lẩu 2 & 4 ngăn)
-  {
-    id: 'HOTPOT-01',
-    name: 'Lẩu Thái',
-    category: 'hotpot',
-    price: 269000,
-    portion: 'Nồi 2-3 người',
-    badge: 'Bán chạy',
-    prep_time: 15,
-    description: 'Nước lẩu Tomyum chua thanh sả chanh, cay nồng lá chúc, kèm tôm mực và rau nấm tươi.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Tom_Yum_with_Clear_Soup.jpg/500px-Tom_Yum_with_Clear_Soup.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'HOTPOT-02',
-    name: 'Lẩu hải sản',
-    category: 'hotpot',
-    price: 289000,
-    portion: 'Nồi 2-3 người',
-    badge: 'Hải sản tươi',
-    prep_time: 15,
-    description: 'Nước dùng ngọt thanh từ xương hầm, đĩa hải sản ngập tràn tôm sú, mực lá, cá bớp, nghêu.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Hot_pot_2.jpg/500px-Hot_pot_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'HOTPOT-03',
-    name: 'Lẩu gà lá giang',
-    category: 'hotpot',
-    price: 249000,
-    portion: 'Nồi 2-3 người',
-    badge: 'Dân dã',
-    prep_time: 15,
-    description: 'Thịt gà ta săn chắc nấu cùng lá giang chua dịu thanh nhiệt, ớt xiêm xanh cay thơm.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Chicken_Soup_with_Carrot_and_Fresh_Coriander.jpg/500px-Chicken_Soup_with_Carrot_and_Fresh_Coriander.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'HOTPOT-04',
-    name: 'Lẩu nấm gà kiểu Pháp',
-    category: 'hotpot',
-    price: 279000,
-    portion: 'Nồi 2-3 người',
-    badge: 'Độc đáo',
-    prep_time: 18,
-    description: 'Gà thả vườn kết hợp các loại nấm quý, nước dùng rượu vang trắng và bơ tỏi thơm lừng kiểu Pháp.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Wonton_chicken_with_pak_choi_and_mushrooms_tofu_soup_at_home.jpg/500px-Wonton_chicken_with_pak_choi_and_mushrooms_tofu_soup_at_home.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'HOTPOT-05',
-    name: 'Lẩu chua cá mú',
-    category: 'hotpot',
-    price: 299000,
-    portion: 'Nồi 2-3 người',
-    badge: 'Thượng hạng',
-    prep_time: 18,
-    description: 'Cá mú tươi sống béo ngọt, nước dùng me chua cay, bạc hà, cà chua, đậu bắp tươi ngon.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Canh_chua_%C4%90%C3%B4ng_H%C3%A0.jpg/500px-Canh_chua_%C4%90%C3%B4ng_H%C3%A0.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'HOTPOT-06',
-    name: 'Lẩu bò nấu nấm',
-    category: 'hotpot',
-    price: 279000,
-    portion: 'Nồi 2-3 người',
-    badge: 'Bổ dưỡng',
-    prep_time: 15,
-    description: 'Bắp bò Mỹ và gân bò mềm giòn, hầm cùng nấm đông cô, nấm đùi gà ngọt thanh tự nhiên.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Shabu_Shabu_photo_Don_Ramey_Logan.jpg/500px-Shabu_Shabu_photo_Don_Ramey_Logan.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-
-  // 8. Rau & Món thêm (Menu 2)
-  {
-    id: 'SIDE-01',
-    name: 'Rau thập cẩm luộc',
-    category: 'sides_veggies',
-    price: 49000,
-    portion: '1 đĩa',
-    badge: 'Thanh đạm',
-    prep_time: 8,
-    description: 'Bông cải xanh, bắp non, cà rốt, su su luộc giòn ngọt chấm kho quẹt đậm đà.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Steamed_broccoli_and_red_cabbage_-_Col_roja_y_br%C3%A9col_al_vapor_%284817782946%29.jpg/500px-Steamed_broccoli_and_red_cabbage_-_Col_roja_y_br%C3%A9col_al_vapor_%284817782946%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SIDE-02',
-    name: 'Rau xào tỏi các loại',
-    category: 'sides_veggies',
-    price: 45000,
-    portion: '1 đĩa',
-    badge: 'Xào tỏi',
-    prep_time: 8,
-    description: 'Rau muống hoặc cải thìa non xào tỏi hoa lửa lớn xanh mướt giòn sần sật.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Stir_Fried_Morning_Glory_with_Salted_Bean_Curd_Sauce_in_Chilli_-_Good_Friends_2023-09-06.jpg/500px-Stir_Fried_Morning_Glory_with_Salted_Bean_Curd_Sauce_in_Chilli_-_Good_Friends_2023-09-06.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SIDE-03',
-    name: 'Nấm các loại',
-    category: 'sides_veggies',
-    price: 55000,
-    portion: 'Đĩa 200g',
-    badge: 'Ăn kèm',
-    prep_time: 5,
-    description: 'Nấm kim châm, nấm đùi gà, nấm linh chi tươi mát nhúng lẩu hoặc ăn kèm.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Baby_bella_mushrooms_being_saut%C3%A9ed.jpg/500px-Baby_bella_mushrooms_being_saut%C3%A9ed.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'SIDE-04',
-    name: 'Cơm trắng',
-    category: 'sides_veggies',
-    price: 15000,
-    portion: '1 tô / bát',
-    badge: 'Cơm dẻo',
-    prep_time: 3,
-    description: 'Cơm gạo dẻo thơm ST25 nấu mới nóng hổi hạt tơi ngọt bùi.',
-    image_url: 'https://images.unsplash.com/photo-1516684732162-798a0062be99?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SIDE-05',
-    name: 'Bún, bánh mì, bánh tráng',
-    category: 'sides_veggies',
-    price: 20000,
-    portion: '1 phần',
-    badge: 'Tinh bột',
-    prep_time: 3,
-    description: 'Bún tươi sợi nhỏ, bánh mì giòn rụm hoặc bánh tráng dẻo ăn kèm lẩu và món nướng.',
-    image_url: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'SIDE-06',
-    name: 'Món gọi thêm khác',
-    category: 'sides_veggies',
-    price: 35000,
-    portion: '1 phần',
-    badge: 'Gọi thêm',
-    prep_time: 5,
-    description: 'Trứng gà ta, đậu hũ tươi hoặc nước lẩu châm thêm theo yêu cầu quý khách.',
-    image_url: 'https://images.unsplash.com/photo-1496116218417-1a781b1c416c?w=500&auto=format&fit=crop&q=80',
-  },
-
-  // 9. Trái cây & Tráng miệng (Menu 2)
-  {
-    id: 'DESSERT-01',
-    name: 'Trái cây tươi theo mùa',
-    category: 'desserts',
-    price: 65000,
-    portion: 'Đĩa thập cẩm',
-    badge: 'Tươi mát',
-    prep_time: 5,
-    description: 'Dưa hấu, thanh long, dứa, ổi mọng nước gọt sẵn ướp lạnh ngọt thanh giải nhiệt.',
-    image_url: 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'DESSERT-02',
-    name: 'Món tráng miệng hấp dẫn',
-    category: 'desserts',
-    price: 45000,
-    portion: '1 chén / hũ',
-    badge: 'Ngọt ngào',
-    prep_time: 5,
-    description: 'Chè hạt sen nhãn nhục thanh mát hoặc bánh flan caramel mềm mịn béo ngậy.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Desserts_from_Sunshine_Seasons_-_Strawberry_Shortcake%2C_Chocolate_Mousse_Cake_and_Key_Lime_Pie.jpg/500px-Desserts_from_Sunshine_Seasons_-_Strawberry_Shortcake%2C_Chocolate_Mousse_Cake_and_Key_Lime_Pie.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'DESSERT-03',
-    name: 'Bánh Tiramisu Ý Cổ Điển',
-    category: 'desserts',
-    price: 95000,
-    portion: '1 phần',
-    badge: 'Best Seller',
-    prep_time: 5,
-    description: 'Bánh quy Ladyfinger nhúng espresso đậm đặc, kem Mascarpone và bột cacao Valrhona.',
-    image_url: 'https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'DESSERT-04',
-    name: 'Panna Cotta Sốt Dâu Rừng',
-    category: 'desserts',
-    price: 85000,
-    portion: '1 hũ',
-    badge: 'Tráng miệng',
-    prep_time: 5,
-    description: 'Thạch kem sữa mềm mịn béo ngậy ăn kèm sốt dâu rừng chua ngọt thanh mát.',
-    image_url: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=500&auto=format&fit=crop&q=80',
-  },
-
-  // 10. Đồ uống (Menu 2)
-  {
-    id: 'DRINK-01',
-    name: 'Nước suối tinh khiết',
-    category: 'drinks',
-    price: 20000,
-    portion: 'Chai 500ml',
-    badge: 'Tinh khiết',
-    prep_time: 2,
-    description: 'Nước khoáng thiên nhiên ướp lạnh sảng khoái mát lành.',
-    image_url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Acqua_Panna_mineral_water_in_a_glass_bottle_-_20140408.jpg/500px-Acqua_Panna_mineral_water_in_a_glass_bottle_-_20140408.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-  },
-  {
-    id: 'DRINK-02',
-    name: 'Nước ép trái cây tươi',
-    category: 'drinks',
-    price: 55000,
-    portion: 'Ly 400ml',
-    badge: 'Vitamin',
-    prep_time: 5,
-    description: 'Nước ép cam, dưa hấu, dứa hoặc cóc tươi nguyên chất 100% không thêm đường.',
-    image_url: 'https://images.unsplash.com/photo-1613478223719-2ab802602423?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'DRINK-03',
-    name: 'Nước ngọt các loại',
-    category: 'drinks',
-    price: 25000,
-    portion: 'Lon 330ml',
-    badge: 'Giải khát',
-    prep_time: 2,
-    description: 'Coca-Cola, 7Up, Pepsi, Mirinda, Soda chanh ướp lạnh kèm đá viên.',
-    image_url: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'DRINK-04',
-    name: 'Bia, rượu (theo menu)',
-    category: 'drinks',
-    price: 40000,
-    portion: 'Chai / Lon',
-    badge: 'Ướp lạnh',
-    prep_time: 2,
-    description: 'Bia Tiger, Heineken, Sài Gòn Special hoặc vang tuyển chọn ướp đá lạnh sảng khoái.',
-    image_url: 'https://images.unsplash.com/photo-1608270586620-248524c67de9?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'DRINK-05',
-    name: 'Cà Phê Muối Cố Đô',
-    category: 'drinks',
-    price: 65000,
-    portion: 'Ly 350ml',
-    badge: 'Yêu thích',
-    prep_time: 5,
-    description: 'Cà phê pha phin truyền thống phủ lớp kem muối béo mặn thơm ngậy khó cưỡng.',
-    image_url: 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'DRINK-06',
-    name: 'Cà Phê Sữa Đá Sài Gòn',
-    category: 'drinks',
-    price: 55000,
-    portion: 'Ly 350ml',
-    badge: 'Truyền thống',
-    prep_time: 5,
-    description: 'Robusta Buôn Ma Thuột rang mộc pha phin cùng sữa đặc đậm đà sảng khoái.',
-    image_url: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=500&auto=format&fit=crop&q=80',
-  },
-];
+import { useDiningCatalog, catalogMessage, catalogChangedMessage } from '../../hooks/useGuestServiceOptions';
 
 export const formatCurrency = (amount) => {
   return new Intl.NumberFormat('vi-VN').format(amount || 0);
 };
 
-const FOOD_ITEM_EN_BY_ID = {
-  'APP-01': { nameEn: 'Crispy Fried Breadfruit', badgeEn: 'Crispy', descriptionEn: 'Golden fried breadfruit slices, naturally nutty and rich, served with chili sauce or mayonnaise.' },
-  'APP-02': { nameEn: 'French Fries', badgeEn: 'Popular', descriptionEn: 'Crispy golden potato fries lightly seasoned with salt and black pepper.' },
-  'APP-03': { nameEn: 'Shrimp & Pork Spring Rolls', badgeEn: 'Specialty', descriptionEn: 'Crispy rolls stuffed with fresh shrimp and minced pork, served with herbs and sweet-sour fish sauce.' },
-  'APP-04': { nameEn: 'Crispy Seafood Net Rolls', badgeEn: 'Bestseller', descriptionEn: 'Delicate crispy net pastry filled with fresh shrimp, squid, and creamy savory sauce.' },
-  'APP-05': { nameEn: 'Crispy Silken Tofu', badgeEn: 'Light', descriptionEn: 'Golden fried silken tofu topped with pork floss or scallion oil, crispy outside and tender inside.' },
-  'SOUP-01': { nameEn: 'Seafood Soup', badgeEn: 'Nourishing', descriptionEn: 'Delicate broth simmered with tiger prawns, fresh squid, quail eggs, and snow fungus.' },
-  'SOUP-02': { nameEn: 'Creamy Pumpkin Soup', badgeEn: 'Velvety', descriptionEn: 'Steamed Japanese pumpkin blended smooth with fresh cream and topped with roasted pumpkin seeds.' },
-  'SOUP-03': { nameEn: 'Creamy Corn & Shrimp Soup', badgeEn: 'Signature', descriptionEn: 'Sweet corn cooked with diced fresh shrimp and rich creamy milk broth.' },
-  'SOUP-04': { nameEn: 'Sweet Corn & Crab Stick Soup', badgeEn: 'Favorite', descriptionEn: 'Silky egg drop soup with sweet corn and shredded Japanese crab sticks.' },
-  'PORR-01': { nameEn: 'Seafood Rice Porridge', badgeEn: 'Warm & Fresh', descriptionEn: 'Slow-simmered rice porridge with shrimp, squid, clams, scallions, and cracked black pepper.' },
-  'PORR-02': { nameEn: 'Minced Beef Porridge', badgeEn: 'Hearty', descriptionEn: 'Tender minced beef sautéed with ginger and garlic in fragrant roasted-rice porridge.' },
-  'SALAD-01': { nameEn: 'Lotus Stem & Seafood Salad', badgeEn: 'Appetizer', descriptionEn: 'Tiger prawns and squid tossed with crisp lotus stems, carrots, peanuts, and prawn crackers.' },
-  'SALAD-02': { nameEn: 'Vietnamese Marinated Beef Salad', badgeEn: 'Savory', descriptionEn: 'Lime-cured beef shank tossed with starfruit, herbs, onions, and toasted sesame seeds.' },
-  'SALAD-03': { nameEn: 'Crunchy Jellyfish Salad', badgeEn: 'Crisp', descriptionEn: 'Crisp sea jellyfish tossed with cucumber, Vietnamese herbs, and ginger-chili dressing.' },
-  'SALAD-04': { nameEn: 'Tuna Garden Salad', badgeEn: 'Healthy', descriptionEn: 'Olive-marinated tuna with microgreens, cherry tomatoes, crisp lettuce, and roasted sesame dressing.' },
-  'SALAD-05': { nameEn: 'Soft-Boiled Egg Salad', badgeEn: 'Fresh', descriptionEn: 'Soft-boiled farm eggs over crisp green lettuce, cucumber, and creamy mayonnaise.' },
-  'SALAD-06': { nameEn: 'Italian Caprese Mozzarella Salad', badgeEn: 'Western', descriptionEn: 'Ripe cherry tomatoes paired with fresh mozzarella, sweet basil, and extra-virgin olive oil.' },
-  'MAIN-01': { nameEn: 'Grilled Beef Steak (Mushroom / Pepper Sauce)', badgeEn: 'Signature', descriptionEn: 'Prime seared US beef tenderloin with Phu Quoc black pepper sauce or creamy mushroom sauce.' },
-  'MAIN-02': { nameEn: 'Herb-Crusted Grilled Lamb Chops', badgeEn: 'Premium', descriptionEn: 'Australian lamb chops marinated with rosemary and garlic, served with mashed potatoes.' },
-  'MAIN-03': { nameEn: 'Pan-Seared Pork Loin with Maple Glaze', badgeEn: 'New', descriptionEn: 'Tender pan-seared pork loin finished with sweet maple glaze and mild yellow mustard.' },
-  'MAIN-04': { nameEn: 'Chili-Salt Charcoal Grilled Chicken', badgeEn: 'Spicy', descriptionEn: 'Free-range chicken marinated in sea salt and bird’s eye chili, charcoal-grilled with crispy skin.' },
-  'MAIN-05': { nameEn: 'Caramelized Fish-Sauce Fried Chicken', badgeEn: 'Rich Flavor', descriptionEn: 'Crispy golden chicken wings and drumsticks glazed in savory garlic-chili fish sauce.' },
-  'MAIN-06': { nameEn: 'Steamed Chicken with Lime Leaves', badgeEn: 'Traditional', descriptionEn: 'Steamed free-range chicken tossed with fragrant lime leaves, lemongrass, salt, and pepper.' },
-  'SEA-01': { nameEn: 'Tiger Prawns in Salted Egg Yolk Sauce', badgeEn: 'Bestseller', descriptionEn: 'Crispy tiger prawns coated in rich, golden salted egg yolk sauce.' },
-  'SEA-02': { nameEn: 'Grilled or Coconut-Steamed Tiger Prawns', badgeEn: 'Fresh Catch', descriptionEn: 'Sea tiger prawns grilled with chili salt or steamed in fresh coconut water.' },
-  'SEA-03': { nameEn: 'Wok-Tossed Garlic Shrimp', badgeEn: 'Aromatic', descriptionEn: 'Sweet thin-shell river shrimp wok-tossed with crispy golden fried garlic.' },
-  'SEA-04': { nameEn: 'Grilled or Ginger-Steamed Whole Squid', badgeEn: 'Savory', descriptionEn: 'Day-caught squid grilled with spicy satay or steamed with fresh ginger and scallions.' },
-  'SEA-05': { nameEn: 'Grilled or Steamed Reef Squid', badgeEn: 'Chef’s Pick', descriptionEn: 'Thick, tender reef squid grilled with green chili salt or steamed with herbs.' },
-  'SEA-06': { nameEn: 'Baby Squid Specialty', badgeEn: 'Coastal Dish', descriptionEn: 'Baby squid glazed in savory sauce or stir-fried with pickled greens.' },
-  'SEA-07': { nameEn: 'Steamed Grouper or Grilled Cobia', badgeEn: 'Deluxe', descriptionEn: 'Soy-ginger steamed grouper or chili-salt grilled cobia with sweet, flaky white fillet.' },
-  'NOODLE-01': { nameEn: 'Spaghetti Bolognese', badgeEn: 'Classic', descriptionEn: 'Al dente spaghetti topped with slow-simmered minced beef tomato sauce and Parmesan cheese.' },
-  'NOODLE-02': { nameEn: 'Seafood Spaghetti', badgeEn: 'Seafood', descriptionEn: 'Spaghetti with tiger prawns and fresh squid in creamy garlic sauce or herb tomato sauce.' },
-  'NOODLE-03': { nameEn: 'Wok-Fried Seafood Egg Noodles', badgeEn: 'Savory', descriptionEn: 'Golden egg noodles stir-fried with shrimp, squid, crisp bok choy, and oyster sauce.' },
-  'NOODLE-04': { nameEn: 'Wok-Fried Beef Egg Noodles', badgeEn: 'Popular', descriptionEn: 'Tender beef shank stir-fried over high heat with egg noodles, bean sprouts, and celery.' },
-  'RICE-01': { nameEn: 'Seafood Fried Rice', badgeEn: 'Bestseller', descriptionEn: 'Fluffy golden fried rice with shrimp, squid, green peas, and diced carrots.' },
-  'RICE-02': { nameEn: 'Yangzhou Fried Rice', badgeEn: 'Classic', descriptionEn: 'Classic fried rice with char siu pork, sausage, dried shrimp, egg, and green beans.' },
-  'RICE-03': { nameEn: 'Salted Fish & Egg Fried Rice', badgeEn: 'Specialty', descriptionEn: 'Crisp wok-fried rice infused with savory salted mackerel and crispy shallots.' },
-  'HOTPOT-01': { nameEn: 'Thai Tom Yum Hotpot', badgeEn: 'Bestseller', descriptionEn: 'Tangy lemongrass and kaffir lime Tom Yum broth with shrimp, squid, and fresh mushrooms.' },
-  'HOTPOT-02': { nameEn: 'Ocean Seafood Hotpot', badgeEn: 'Fresh Catch', descriptionEn: 'Sweet bone broth served with tiger prawns, squid, cobia fillet, clams, and greens.' },
-  'HOTPOT-03': { nameEn: 'Chicken Hotpot with Sour Giang Leaves', badgeEn: 'Local Favorite', descriptionEn: 'Free-range chicken simmered with refreshing sour giang leaves and green chili.' },
-  'HOTPOT-04': { nameEn: 'French-Style Chicken & Mushroom Hotpot', badgeEn: 'Chef’s Special', descriptionEn: 'Free-range chicken and gourmet mushrooms in a fragrant white-wine garlic butter broth.' },
-  'HOTPOT-05': { nameEn: 'Sour Grouper Fish Hotpot', badgeEn: 'Deluxe', descriptionEn: 'Fresh grouper in tangy tamarind broth with tomatoes, okra, and herbs.' },
-  'HOTPOT-06': { nameEn: 'Beef & Wild Mushroom Hotpot', badgeEn: 'Nourishing', descriptionEn: 'US beef shank and tendon simmered with shiitake and king oyster mushrooms.' },
-  'SIDE-01': { nameEn: 'Boiled Mixed Vegetables', badgeEn: 'Light', descriptionEn: 'Broccoli, baby corn, carrots, and chayote served with caramelized dipping sauce.' },
-  'SIDE-02': { nameEn: 'Garlic Stir-Fried Seasonal Greens', badgeEn: 'Garlic Wok', descriptionEn: 'Crisp morning glory or baby bok choy wok-tossed over high heat with fresh garlic.' },
-  'SIDE-03': { nameEn: 'Assorted Fresh Mushrooms', badgeEn: 'Hotpot Side', descriptionEn: 'Enoki, king oyster, and shimeji mushrooms for hotpot or side pairing.' },
-  'SIDE-04': { nameEn: 'Steamed Jasmine Rice', badgeEn: 'Fragrant ST25', descriptionEn: 'Freshly steamed premium ST25 fragrant white rice.' },
-  'SIDE-05': { nameEn: 'Fresh Rice Vermicelli, Baguette, or Rice Paper', badgeEn: 'Side Staple', descriptionEn: 'Fresh vermicelli noodles, crispy baguette, or rice paper to pair with hotpot and grills.' },
-  'SIDE-06': { nameEn: 'Extra Hotpot Add-Ons', badgeEn: 'Add-On', descriptionEn: 'Farm eggs, fresh tofu, or extra hotpot broth refill upon request.' },
-  'DESSERT-01': { nameEn: 'Chilled Seasonal Fresh Fruit Platter', badgeEn: 'Refreshing', descriptionEn: 'Chilled sliced watermelon, dragon fruit, pineapple, and guava.' },
-  'DESSERT-02': { nameEn: 'Lotus Seed Sweet Soup / Caramel Flan', badgeEn: 'Sweet', descriptionEn: 'Refreshing lotus seed & longan sweet soup or silky caramel flan.' },
-  'DESSERT-03': { nameEn: 'Classic Italian Tiramisu', badgeEn: 'Bestseller', descriptionEn: 'Espresso-soaked ladyfingers layered with mascarpone cream and Valrhona cocoa.' },
-  'DESSERT-04': { nameEn: 'Wild Berry Panna Cotta', badgeEn: 'Dessert', descriptionEn: 'Silky cream pudding topped with tangy-sweet wild berry compote.' },
-  'DRINK-01': { nameEn: 'Chilled Mineral Water', badgeEn: 'Pure', descriptionEn: 'Crisp chilled natural mineral water (500ml bottle).' },
-  'DRINK-02': { nameEn: 'Freshly Squeezed Fruit Juice', badgeEn: 'Vitamin Rich', descriptionEn: '100% pure fresh orange, watermelon, pineapple, or ambarella juice with no added sugar.' },
-  'DRINK-03': { nameEn: 'Assorted Soft Drinks', badgeEn: 'Chilled', descriptionEn: 'Coca-Cola, 7Up, Pepsi, Mirinda, or lemon soda served chilled with ice.' },
-  'DRINK-04': { nameEn: 'Chilled Beer & Selected Beverages', badgeEn: 'Chilled', descriptionEn: 'Tiger, Heineken, Saigon Special, or selected house beverages served cold.' },
-  'DRINK-05': { nameEn: 'Hue Salted Cream Coffee', badgeEn: 'Signature', descriptionEn: 'Traditional phin-brewed Vietnamese coffee topped with savory-sweet salted cream foam.' },
-  'DRINK-06': { nameEn: 'Saigon Iced Milk Coffee', badgeEn: 'Traditional', descriptionEn: 'Bold Buon Ma Thuot Robusta brewed with sweetened condensed milk over ice.' },
-};
-
-const getLocalizedFoodItem = (item, isEn = false) => {
-  if (!item || !isEn) return item;
-  const mapped = FOOD_ITEM_EN_BY_ID[item.id];
-  return {
-    ...item,
-    name: item.nameEn || mapped?.nameEn || item.name,
-    badge: item.badgeEn || mapped?.badgeEn || (item.badge === 'Đặc sản' || item.badge === 'Đặc trưng' ? 'Signature' : item.badge),
-    description: item.descriptionEn || mapped?.descriptionEn || item.description,
-  };
-};
-
-export const getFoodItemDisplayName = (item, isEn = false) => {
-  if (!item) return '';
-  return getLocalizedFoodItem(item, isEn)?.name || item.name || '';
-};
+const getLocalizedFoodItem = (item, isEn) => isEn ? {
+  ...item, name: item.name_en || item.name, description: item.description_en || item.description,
+} : item;
 
 export const RobotFoodMenuScreen = ({
   activeRoomNumber = '',
@@ -803,7 +47,12 @@ export const RobotFoodMenuScreen = ({
   const isEn = language === 'English' || language === 'EN';
   const [standaloneSessionId] = useState(createKioskSessionId);
   const sessionId = parentSessionId || standaloneSessionId;
-  const [selectedCategory, setSelectedCategory] = useState(INITIAL_MENU_CATEGORIES[0]?.id || 'appetizers');
+  const catalog = useDiningCatalog();
+  const { items: catalogItems, categories } = catalog;
+  const [selectedCategory, setSelectedCategory] = useState('');
+  useEffect(() => {
+    if (!categories.some(({ id }) => id === selectedCategory)) setSelectedCategory(categories[0]?.id || '');
+  }, [categories, selectedCategory]);
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState({}); // { [itemId]: { item, qty } }
   const [orderError, setOrderError] = useState('');
@@ -884,24 +133,13 @@ export const RobotFoodMenuScreen = ({
   // Gom nhóm tất cả món ăn theo danh mục & áp dụng lọc tìm kiếm
   const itemsByCategory = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return INITIAL_MENU_CATEGORIES.map((cat) => {
-      const items = INITIAL_FOOD_ITEMS.filter((item) => {
-        const matchCategory = item.category === cat.id;
-        const enInfo = FOOD_ITEM_EN_BY_ID[item.id];
-        const matchSearch =
-          !query ||
-          item.name.toLowerCase().includes(query) ||
-          item.description.toLowerCase().includes(query) ||
-          (enInfo?.nameEn && enInfo.nameEn.toLowerCase().includes(query)) ||
-          (enInfo?.descriptionEn && enInfo.descriptionEn.toLowerCase().includes(query));
-        return matchCategory && matchSearch;
-      });
-      return {
-        category: cat,
-        items,
-      };
-    });
-  }, [searchQuery]);
+    return categories.map((category) => ({
+      category,
+      items: catalogItems.filter((item) => item.menu_id === category.id &&
+        (!query || [item.name, item.description, item.name_en, item.description_en]
+          .some((value) => value?.toLowerCase().includes(query)))),
+    }));
+  }, [searchQuery, categories, catalogItems]);
 
   const totalVisibleItems = useMemo(() => {
     return itemsByCategory.reduce((sum, group) => sum + group.items.length, 0);
@@ -1028,6 +266,8 @@ export const RobotFoodMenuScreen = ({
     setOrderError('');
     const roomToUse = targetRoom || deliveryRoom;
     const orderItemsPayload = Object.values(cart).map((entry) => ({
+      menu_item_id: entry.item.id,
+      food_item_id: entry.item.food_item_id,
       name: entry.item.name,
       qty: entry.qty,
       price: entry.item.price,
@@ -1060,6 +300,13 @@ export const RobotFoodMenuScreen = ({
       setIsReviewModalOpen(false);
       onOrderSuccess(res);
     } catch (err) {
+      if (err?.code === 'catalog_changed') {
+        setCart({});
+        setIsReviewModalOpen(false);
+        setOrderError(catalogChangedMessage(isEn));
+        catalog.refresh();
+        return;
+      }
       if (err?.code === 'room_session_required') {
         setIsLocalPinVerified(false);
         onRoomSessionExpired(roomToUse);
@@ -1134,7 +381,7 @@ export const RobotFoodMenuScreen = ({
             isReviewModalOpen ? 'overflow-hidden pointer-events-none' : 'overflow-y-auto'
           } overscroll-contain touch-pan-y no-scrollbar`}
         >
-          {INITIAL_MENU_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const isActive = selectedCategory === cat.id;
 
             return (
@@ -1221,14 +468,15 @@ export const RobotFoodMenuScreen = ({
             isReviewModalOpen ? 'overflow-hidden pointer-events-none' : 'overflow-y-auto'
           } overscroll-contain touch-pan-y custom-scrollbar`}
         >
+          {orderError && !isReviewModalOpen && <p role="alert" className="mb-3 text-red-700">{orderError}</p>}
           {totalVisibleItems === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-8">
               <ChefHat className="w-12 h-12 text-stone-300 mb-2" />
               <p className="text-sm font-bold text-stone-700">
-                {isEn ? 'No matching dishes found' : 'Không tìm thấy món ăn phù hợp'}
+                {!catalogItems.length ? catalogMessage(catalog, isEn) : isEn ? 'No matching dishes found' : 'Không tìm thấy món ăn phù hợp'}
               </p>
               <p className="text-xs text-stone-500 mt-1">
-                {isEn ? 'Please try searching with a different keyword' : 'Vui lòng thử tìm với từ khóa khác'}
+                {catalogItems.length > 0 && (isEn ? 'Please try searching with a different keyword' : 'Vui lòng thử tìm với từ khóa khác')}
               </p>
               {searchQuery && (
                 <button
@@ -1272,16 +520,16 @@ export const RobotFoodMenuScreen = ({
                           >
                             {/* Ảnh món ăn bên trái: To, rõ nét, bắt mắt */}
                             <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-2xl overflow-hidden bg-stone-100 shadow-xs">
-                              <img
-                                src={item.image_url}
-                                alt={localizedDish.name}
-                                loading="lazy"
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                onError={(e) => {
-                                  e.currentTarget.src =
-                                    'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80';
-                                }}
-                              />
+                              <ChefHat className="absolute inset-0 m-auto w-8 h-8 text-stone-400" />
+                              {item.image_url && (
+                                <img
+                                  src={item.image_url}
+                                  alt={localizedDish.name}
+                                  loading="lazy"
+                                  className="relative w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                  onError={(event) => { event.currentTarget.hidden = true; }}
+                                />
+                              )}
                               {localizedDish.badge && (
                                 <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 bg-black/70 backdrop-blur-xs text-white text-[9px] font-bold rounded-md">
                                   {localizedDish.badge}
@@ -1364,7 +612,7 @@ export const RobotFoodMenuScreen = ({
             {/* Nút Xem lại menu có hiển thị số lượng món đã chọn */}
             <button
               type="button"
-              onClick={() => setIsReviewModalOpen(true)}
+              onClick={() => { setOrderError(''); setIsReviewModalOpen(true); }}
               disabled={totalItemsCount === 0}
               className={`h-8 sm:h-9 px-3.5 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer active:scale-95 ${
                 totalItemsCount > 0
@@ -1428,11 +676,14 @@ export const RobotFoodMenuScreen = ({
                       key={item.id}
                       className="p-3 bg-white rounded-2xl border border-[#E0D0B4] flex items-center gap-3 shadow-xs"
                     >
-                      <img
-                        src={item.image_url}
-                        alt={localizedCartDish.name}
-                        className="w-14 h-14 rounded-xl object-cover shrink-0 bg-stone-100"
-                      />
+                      {item.image_url && (
+                        <img
+                          src={item.image_url}
+                          alt={localizedCartDish.name}
+                          className="w-14 h-14 rounded-xl object-cover shrink-0 bg-stone-100"
+                          onError={(event) => { event.currentTarget.hidden = true; }}
+                        />
+                      )}
 
                       <div className="flex-1 min-w-0">
                         <h4 className="text-xs font-bold text-stone-900 truncate">{localizedCartDish.name}</h4>

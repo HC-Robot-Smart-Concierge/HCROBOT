@@ -25,8 +25,11 @@ from app.services.hardware.pi5_config_service import (
     fetch_pi5_config,
 )
 from app.services.hardware.pi5_wifi_service import (
+    Pi5WifiAddProfileRequest,
     Pi5WifiConnectRequest,
     Pi5WifiPriorityUpdateRequest,
+    add_pi5_wifi_profile,
+    delete_pi5_wifi_profile,
     scan_pi5_wifi,
     switch_pi5_wifi,
     update_pi5_wifi_priority,
@@ -401,6 +404,156 @@ async def get_robot_wifi_networks(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Không thể quét danh sách Wi-Fi từ Pi 5 ({target_host}): {exc}",
         ) from exc
+
+    return {
+        **res,
+        "robot_id": robot.id,
+        "robot_code": robot.code,
+    }
+
+
+@router.post(
+    "/robot/wifi/profiles",
+    tags=TAG_OPS,
+    summary="Lưu sẵn một mạng Wi-Fi ở xa vào NetworkManager trên Pi 5 mà không làm ngắt mạng hiện tại",
+)
+async def add_robot_wifi_profile(
+    payload: Pi5WifiAddProfileRequest,
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+) -> Dict[str, Any]:
+    robot = await repo.get_by_id_or_code(robot_id)
+    if not robot and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+        robot = await repo.ensure_default_robot()
+    if not robot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy robot '{robot_id}'")
+
+    target_host = (robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ IP Pi 5 cho robot này.")
+
+    try:
+        res = await asyncio.to_thread(
+            add_pi5_wifi_profile,
+            target_host,
+            ssid=payload.ssid,
+            security=payload.security,
+            password=payload.password,
+            connection_name=payload.connection_name,
+            priority=payload.priority,
+            autoconnect=payload.autoconnect,
+            hidden=payload.hidden,
+        )
+    except Exception as exc:
+        msg = str(exc)
+        code = status.HTTP_409_CONFLICT if "đã tồn tại" in msg else status.HTTP_503_SERVICE_UNAVAILABLE
+        raise HTTPException(status_code=code, detail=msg) from exc
+
+    actor_id = str(getattr(current_user, "username", None) or getattr(current_user, "id", "admin"))
+    actor_name = str(getattr(current_user, "full_name", None) or actor_id)
+    audit(
+        action="CREATE",
+        resource_type="PI5_WIFI_PROFILE",
+        resource_id=robot.id,
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        actor_name=actor_name,
+        after_state={
+            "ssid": res.get("ssid"),
+            "connection_name": res.get("connection_name"),
+            "security": res.get("security"),
+            "priority": res.get("priority"),
+            "hidden": res.get("hidden"),
+        },
+    )
+    log_event(
+        level=LogLevelEnum.INFO,
+        category=LogCategoryEnum.ROBOT,
+        event_type="PI5_WIFI_PROFILE_ADDED",
+        module="operations.robot_ssh",
+        message=(
+            f"[{robot.code} · {target_host}] Đã lưu sẵn Wi-Fi '{res.get('ssid')}' "
+            f"(profile='{res.get('connection_name')}', priority={res.get('priority')})"
+        ),
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        robot_id=robot.id,
+        metadata={
+            "host": target_host,
+            "ssid": res.get("ssid"),
+            "connection_name": res.get("connection_name"),
+            "priority": res.get("priority"),
+        },
+    )
+
+    return {
+        **res,
+        "robot_id": robot.id,
+        "robot_code": robot.code,
+    }
+
+
+@router.delete(
+    "/robot/wifi/profiles",
+    tags=TAG_OPS,
+    summary="Xóa một profile Wi-Fi đã lưu trên Pi 5 (chặn xóa mạng đang kết nối)",
+)
+async def remove_robot_wifi_profile(
+    robot_id: str = Query(default=DEFAULT_ROBOT_ID),
+    connection_name: str = Query(..., min_length=1, max_length=128),
+    uuid: Optional[str] = Query(default=None, max_length=128),
+    repo: RobotRepository = Depends(get_robot_repository),
+    current_user=Depends(require_admin),
+) -> Dict[str, Any]:
+    robot = await repo.get_by_id_or_code(robot_id)
+    if not robot and robot_id in (DEFAULT_ROBOT_ID, "hc_pi5_01"):
+        robot = await repo.ensure_default_robot()
+    if not robot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy robot '{robot_id}'")
+
+    target_host = (robot.ip_address or "").strip()
+    if not target_host and robot.id == DEFAULT_ROBOT_ID:
+        target_host = settings.PI5_SSH_HOST.strip()
+    if not target_host:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Chưa cấu hình địa chỉ IP Pi 5 cho robot này.")
+
+    try:
+        res = await asyncio.to_thread(
+            delete_pi5_wifi_profile,
+            target_host,
+            connection_name=connection_name,
+            uuid=uuid,
+        )
+    except Exception as exc:
+        msg = str(exc)
+        code = status.HTTP_409_CONFLICT if "đang kết nối" in msg else status.HTTP_503_SERVICE_UNAVAILABLE
+        raise HTTPException(status_code=code, detail=msg) from exc
+
+    actor_id = str(getattr(current_user, "username", None) or getattr(current_user, "id", "admin"))
+    actor_name = str(getattr(current_user, "full_name", None) or actor_id)
+    audit(
+        action="DELETE",
+        resource_type="PI5_WIFI_PROFILE",
+        resource_id=robot.id,
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        actor_name=actor_name,
+        before_state={"connection_name": connection_name, "uuid": uuid},
+    )
+    log_event(
+        level=LogLevelEnum.INFO,
+        category=LogCategoryEnum.ROBOT,
+        event_type="PI5_WIFI_PROFILE_DELETED",
+        module="operations.robot_ssh",
+        message=f"[{robot.code} · {target_host}] Đã xóa profile Wi-Fi '{connection_name}' khỏi Pi 5.",
+        actor_type=ActorTypeEnum.ADMIN,
+        actor_id=actor_id,
+        robot_id=robot.id,
+        metadata={"host": target_host, "connection_name": connection_name, "uuid": uuid},
+    )
 
     return {
         **res,

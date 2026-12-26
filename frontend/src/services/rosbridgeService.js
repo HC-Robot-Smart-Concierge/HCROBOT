@@ -388,7 +388,7 @@ export class RosbridgeClient {
     return this.publish('/robot/pause_map', 'std_msgs/Empty', {});
   }
 
-  requestRelocalize({ allowMotion = true } = {}) {
+  requestRelocalize({ allowMotion = false } = {}) {
     return this.publish(ROS_TOPICS.LOCALIZATION_RELOCALIZE_CMD, ROS_MSG_TYPES.STRING, {
       data: JSON.stringify({ allow_motion: Boolean(allowMotion) }),
     });

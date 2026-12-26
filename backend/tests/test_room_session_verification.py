@@ -50,7 +50,10 @@ class RoomTestSession:
 @pytest.fixture
 def room_test_app(monkeypatch):
     engine = create_engine("sqlite://")
-    models = (Hotel, Room, ChatSession, ChatMessage, Feedback, RoomServiceOrder)
+    from app.api.v1.endpoints.operations.admin_service_catalog import CATALOGS
+    from app.models.catalog_change_request import CatalogChangeRequest
+    models = (Hotel, Room, ChatSession, ChatMessage, Feedback, RoomServiceOrder, CatalogChangeRequest,
+              *dict.fromkeys(model for key, (model, _, _) in CATALOGS.items() if key != "types"))
     Base.metadata.create_all(engine, tables=[cast(Table, model.__table__) for model in models])
     with Session(engine) as db:
         db.add(Hotel(id="HTL-TEST", name="Test Hotel", address="Test address"))
@@ -85,6 +88,212 @@ def room_test_app(monkeypatch):
     for number in ("301", "302"):
         ROOM_PIN_ATTEMPTS.pop(number, None)
     engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_pho_order_keeps_its_destination_when_room_is_given_next_turn(room_test_app, monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.models.menu import FoodItem, Menu, MenuItem
+    from app.services.ai import ai_chat_service, concierge_graph
+    from app.services.cache.redis_service import redis_service
+
+    app, engine = room_test_app
+    with Session(engine) as db:
+        menu = Menu(name="Bữa sáng")
+        db.add_all([
+            MenuItem(id="pho1", menu=menu, food_item=FoodItem(name="Phở Bò Tái Nạm"), price=65000),
+            MenuItem(id="pho2", menu=menu, food_item=FoodItem(name="Phở Bò Tái Nạm Wagyu"), price=175000),
+        ])
+        db.commit()
+    sid = f"session_kiosk_{uuid4().hex}"
+    monkeypatch.setattr(concierge_graph, "query_room_order_status_db",
+                        AsyncMock(return_value={"exists": True, "is_occupied": True, "room_number": "301"}))
+    monkeypatch.setattr(ai_chat_service.tts_service, "synthesize_with_details",
+                        AsyncMock(return_value={"audio_base64": None, "mime_type": "audio/mp3"}))
+    monkeypatch.setattr(redis_service, "get_ai_cache", AsyncMock(return_value=None))
+    monkeypatch.setattr(redis_service, "set_ai_cache", AsyncMock())
+    prompt = "Tôi muốn gọi hai tô phở bò tái nạm"
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            async def chat(text):
+                r = await client.post("/ai/chat", json={"session_id": sid, "prompt": text, "language": "Tiếng Việt"})
+                assert r.status_code == 200
+                return r.json()
+
+            clarification = await chat("Tôi muốn gọi một tô phở bò")
+            assert "Wagyu" in clarification["response"]
+            assert not clarification["require_room_pin"] and not clarification["ticket_code"]
+            assert clarification["catalog_match"]["reason"] == "choose"
+            first = await chat(prompt)
+            assert first["missing_room_number"] and not first["ticket_code"]
+            second = await chat("Phòng 301")
+            assert second["require_room_pin"] and second["target_room_number"] == "301"
+            assert second["pending_service_action"] == "food_order"
+            assert second["pending_service_items"] == prompt
+            assert first["catalog_match"] == second["catalog_match"]
+            line = second["catalog_match"]["lines"][0]
+            assert (line["menu_item_id"], line["qty"], line["price"]) == ("pho1", 2, 65000)
+            assert not second["ticket_code"]
+    finally:
+        session_manager.reset_session(sid)
+
+
+@pytest.mark.asyncio
+async def test_authenticated_stream_rechecks_menu_and_never_orders_on_ambiguity(room_test_app, monkeypatch):
+    import json
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock
+    from app.models.menu import FoodItem, Menu, MenuItem
+    from app.schemas.ai import ChatRequest
+    from app.services.ai import ai_chat_stream, concierge_graph
+
+    _, engine = room_test_app
+    sid = f"session_kiosk_{uuid4().hex}"
+    with Session(engine) as db:
+        menu = Menu(name="Mùa hè")
+        db.add_all([MenuItem(id="pink", menu=menu, food_item=FoodItem(name="Mây hồng bạc hà"), price=65000),
+                    MenuItem(id="red", menu=menu, food_item=FoodItem(name="Mây hồng dâu tây"), price=75000)])
+        db.commit()
+
+    @asynccontextmanager
+    async def test_db():
+        with Session(engine) as db:
+            yield RoomTestSession(db)
+
+    async def ask(prompt):
+        request = ChatRequest(session_id=sid, prompt=prompt, language="Tiếng Việt")
+        events = [json.loads(chunk.removeprefix("data: ")) async for chunk in ai_chat_stream.generate_chat_stream(request)]
+        return next(event for event in events if event["event"] == "done")
+
+    create = AsyncMock(return_value=SimpleNamespace(ticket_code="TEST-123"))
+    monkeypatch.setattr(ai_chat_stream, "AsyncSessionLocal", test_db)
+    monkeypatch.setattr(ai_chat_stream, "execute_create_room_service_order", create)
+    monkeypatch.setattr(concierge_graph, "query_room_order_status_db", AsyncMock(return_value={"is_occupied": True}))
+    monkeypatch.setattr(session_manager, "validate_room_session", AsyncMock(return_value="301"))
+    monkeypatch.setattr(session_manager, "is_room_authenticated", lambda *args, **kwargs: True)
+    try:
+        response = await ask("Tôi muốn gọi hai ly mây hồng")
+        assert response["catalog_match"]["reason"] == "choose"
+        assert not response["require_room_pin"] and not response["ticket_code"]
+        create.assert_not_awaited()
+        response = await ask("Mây hồng dâu tây")
+        assert response["ticket_code"] == "TEST-123"
+        create.assert_awaited_once()
+        order = create.await_args.args[0]
+        assert not order.is_service_request and order.room_number == "301"
+        assert (order.items[0].menu_item_id, order.items[0].qty, order.items[0].price) == ("red", 2, 75000)
+        with Session(engine) as db:
+            db.get(MenuItem, "red").is_available = False
+            db.commit()
+        response = await ask("Cho tôi một mây hồng dâu tây")
+        assert response["catalog_match"]["reason"] == "unavailable"
+        assert not response["ticket_code"]
+        create.assert_awaited_once()
+    finally:
+        session_manager.reset_session(sid)
+
+
+@pytest.mark.asyncio
+async def test_lost_item_reporting_opens_bell_form_without_creating_order():
+    from app.services.ai import concierge_graph
+
+    sid = f"session_kiosk_{uuid4().hex}"
+    try:
+        state = {"session_id": sid, "prompt": "quên đồ", "lang_code": "vi-VN"}
+        state.update(await concierge_graph.intent_router_node(state))
+        result = await concierge_graph.service_fsm_node(state)
+        assert result["trigger_menu"] == "bellman"
+        assert result["menu_prefill"]["service_key"] == "lost_found"
+        assert not result["require_room_pin"]
+    finally:
+        session_manager.reset_session(sid)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prompt,expected", [
+    ("Tôi muốn gọi một tô phở bò phòng 301", "food_order"),
+    ("Toi muon goi mot to pho bo phong 301", "food_order"),
+    ("Vui lòng mang lên một tô phở bò phòng 301", "food_order"),
+    ("I would like spaghetti for room 301", "food_order"),
+    ("Mang lên phòng 301 một ly cà phê", "food_order"),
+    ("Cho tôi một đĩa nem rán phòng 301", "food_order"),
+    ("Cho phong 301 2 goi", "housekeeping"),
+    ("Cho tôi thêm hai cái gối phòng 301", "housekeeping"),
+    ("Mang lên phòng 301 hai khăn tắm", "amenity_order"),
+    ("I need an iron in room 301", "housekeeping"),
+    ("Mang lên phòng 301 một ly sạch", "amenity_order"),
+    ("Tôi muốn giặt ủi phòng 301", "laundry"),
+    ("Tôi muốn gọi phở bò và thêm hai khăn tắm phòng 301", None),
+])
+async def test_voice_order_destination_survives_pin(room_test_app, monkeypatch, prompt, expected):
+    from unittest.mock import AsyncMock, Mock
+    from app.services.ai import ai_chat_stream, concierge_graph
+    from app.services.ai.catalog_match import resolve_catalog_request
+    from app.models.menu import FoodItem, Menu, MenuItem
+    from app.models.room_service import RoomServiceCatalogItem
+
+    _, engine = room_test_app
+    with Session(engine) as db:
+        menu = Menu(name="Menu")
+        db.add_all([MenuItem(menu=menu, food_item=FoodItem(name=name), price=50000)
+                    for name in ["Phở bò", "Spaghetti", "Cà phê", "Nem rán"]])
+        db.add_all([RoomServiceCatalogItem(name="Ly sạch"), RoomServiceCatalogItem(name="Khăn tắm")])
+        db.commit()
+        match = await resolve_catalog_request(RoomTestSession(db), prompt)
+    sid = f"session_kiosk_{uuid4().hex}"
+    monkeypatch.setattr(concierge_graph, "query_room_order_status_db",
+                        AsyncMock(return_value={"exists": True, "is_occupied": True, "room_number": "301"}))
+    create = AsyncMock(return_value=SimpleNamespace(order_number="TEST-1"))
+    monkeypatch.setattr(ai_chat_stream, "execute_create_room_service_order", create)
+    try:
+        state = {"prompt": prompt, "session_id": sid, "room_number": "301", "lang_code": "vi-VN", "catalog_match": match}
+        state.update(await concierge_graph.intent_router_node(state))
+        before = await concierge_graph.service_fsm_node(state)
+        after = await concierge_graph.service_fsm_node({**state, "is_room_authenticated": True})
+        if expected is None:
+            for result in (before, after):
+                assert result["action"] == "conversation" and not result["require_room_pin"]
+                assert result["pending_service_action"] is None
+            return
+        assert before["require_room_pin"] and not after["require_room_pin"]
+        assert before["pending_service_action"] == after["pending_service_action"] == expected
+        await ai_chat_stream._submit_room_service_for_chat(Mock(), "301", state["action"], state["items"], False, match)
+        assert create.await_args.args[0].is_service_request == (expected != "food_order")
+    finally:
+        session_manager.reset_session(sid)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("background", [False, True])
+@pytest.mark.parametrize("items,service,department", [
+    ("Vui lòng gọi một tô phở bò", False, "Kitchen"),
+    ("Thêm 2 gối", True, "Room Service"),
+])
+async def test_voice_order_only_notifies_responsible_team_and_billing(monkeypatch, background, items, service, department):
+    from unittest.mock import AsyncMock, Mock
+    from app.api.v1.endpoints.operations import room_service_helpers as orders
+    from app.services.ai import ai_ticket_handlers
+
+    db = Mock(execute=AsyncMock(return_value=Mock()), commit=AsyncMock(), refresh=AsyncMock())
+    db.execute.return_value.scalars.return_value.first.return_value = None
+    notify = AsyncMock()
+    monkeypatch.setattr(orders, "create_department_notification", notify)
+    monkeypatch.setattr(orders.notification_manager, "broadcast_order_created", AsyncMock())
+    if background:
+        db.execute.return_value.scalar_one_or_none.return_value = None
+        db.execute.return_value.mappings.return_value.all.return_value = [
+            dict(id="M1", catalog="dining", name="Phở bò", name_en=None, active=True, price=65000, food_item_id="F1")
+        ]
+        db.scalars = AsyncMock(return_value=[SimpleNamespace(id="M1", food_item_id="F1",
+            food_item=SimpleNamespace(id="F1", name="Phở bò"), price=65000)])
+        await ai_ticket_handlers.handle_room_service_or_restaurant_ticket(db, "301", items)
+    else:
+        repo = Mock(find_room=AsyncMock(return_value=None), lookup_room_service_catalog_item=AsyncMock(return_value=None),
+                    lookup_food_and_menu_item=AsyncMock(return_value=(None, None)))
+        order = orders.RoomServiceOrderCreate(room_number="301", items=[{"name": items, "qty": 1}], is_service_request=service)
+        await orders.execute_create_room_service_order(order, db, repo)
+    assert [call.kwargs["department"] for call in notify.await_args_list] == [department, "Reception"]
+    assert db.add.call_args_list[0].args[0].department_id == ("DEP-ROOMSERVICE" if service else "DEP-KITCHEN")
 
 
 @pytest.mark.asyncio

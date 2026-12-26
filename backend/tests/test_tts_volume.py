@@ -13,7 +13,7 @@ from app.services.ai.tts_service import TTSService, tts_service
 def test_voice_settings_uses_safe_zero_volume_and_standard_voices():
     settings = tts_service.get_voice_settings()
     assert settings["volume"] == "+0%"
-    assert settings["vi_voice"] == "vi-VN-HoaiMyNeural"
+    assert settings["vi_voice"] == "Trúc Ly"
     assert settings["en_voice"] == "en-US-JennyNeural"
 
 
@@ -72,12 +72,12 @@ async def test_failed_tts_is_not_cached(tmp_path):
 
     with patch.object(
         svc,
-        "_synthesize_edge_tts_detailed",
-        new=AsyncMock(return_value=(None, "TTS_PROVIDER_ERROR", "edge failed")),
+        "_synthesize_vieneu_tts_detailed",
+        new=AsyncMock(return_value=(None, "TTS_PROVIDER_ERROR", "vieneu failed")),
     ):
         result = await svc.synthesize_with_details(
             "Chào mừng quý khách đến khách sạn.",
-            provider="edge",
+            provider="vieneu",
             language="vi-VN",
         )
 
@@ -201,9 +201,9 @@ async def test_synthesize_with_details_cancels_orphaned_edge_task_on_timeout(tmp
 
     with patch.object(svc, "_synthesize_edge_tts_detailed", new=slow_edge):
         res = await svc.synthesize_with_details(
-            "Xin chào quý khách.",
+            "Welcome to Aurora Grand Hotel.",
             provider="edge",
-            language="vi-VN",
+            language="en-US",
             timeout=0.05,
             allow_fallback=False,
         )
@@ -269,7 +269,7 @@ async def test_multi_endpoint_falls_back_to_azure_when_edge_slow(tmp_path):
         await asyncio.sleep(5.0)
         return None, "TTS_TIMEOUT", "Edge timed out"
 
-    fake_azure_audio = base64.b64encode(b"azure_singapore_hoaimy_fast" * 10).decode("utf-8")
+    fake_azure_audio = base64.b64encode(b"azure_singapore_jenny_fast" * 10).decode("utf-8")
     mock_azure = AsyncMock(return_value=(fake_azure_audio, None, None))
 
     with (
@@ -278,14 +278,14 @@ async def test_multi_endpoint_falls_back_to_azure_when_edge_slow(tmp_path):
         patch.object(svc, "_synthesize_azure_speech_detailed", new=mock_azure),
     ):
         res = await svc.synthesize_with_details(
-            "Xung quanh đây có gì chơi không?",
-            language="vi-VN",
+            "What attractions are nearby?",
+            language="en-US",
             timeout=10.0,
         )
 
     assert res["audio_base64"] == fake_azure_audio
     assert res["provider_used"] == "azure_speech"
-    assert res["voice"] == "vi-VN-HoaiMyNeural"
+    assert res["voice"] == "en-US-JennyNeural"
     mock_azure.assert_awaited_once()
 
 
@@ -306,12 +306,132 @@ async def test_multi_endpoint_falls_back_to_azure_when_edge_fails_early(tmp_path
         patch.object(svc, "_synthesize_azure_speech_detailed", new=mock_azure),
     ):
         res = await svc.synthesize_with_details(
-            "Giới thiệu bản thân đi.",
-            language="vi-VN",
+            "Please introduce yourself.",
+            language="en-US",
             timeout=10.0,
         )
 
     assert res["audio_base64"] == fake_azure_audio
     assert res["provider_used"] == "azure_speech"
-    assert res["voice"] == "vi-VN-HoaiMyNeural"
+    assert res["voice"] == "en-US-JennyNeural"
     mock_azure.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_vietnamese_routes_to_vieneu_truc_ly_and_caches(tmp_path):
+    svc = TTSService(load_persisted=False)
+    svc._cache_dir = str(tmp_path)
+    fake_mp3 = base64.b64encode(b"ID3" + (b"\x11" * 240)).decode("utf-8")
+    mock_vieneu = AsyncMock(return_value=(fake_mp3, None, None))
+
+    with patch.object(svc, "_synthesize_vieneu_tts_detailed", new=mock_vieneu):
+        first = await svc.synthesize_with_details(
+            "Xin chào quý khách tại Aurora.",
+            language="vi-VN",
+            timeout=10.0,
+        )
+        second = await svc.synthesize_with_details(
+            "Xin chào quý khách tại Aurora.",
+            language="vi-VN",
+            timeout=10.0,
+        )
+
+    assert first["audio_base64"] == fake_mp3
+    assert first["voice"] == "Trúc Ly"
+    assert first["provider_used"] == "vieneu"
+    assert first["voice_policy"] == "fixed-female-v1"
+    assert second["provider_used"] == "vieneu_cached"
+    assert second["voice"] == "Trúc Ly"
+    mock_vieneu.assert_awaited_once()
+
+
+def test_vieneu_encode_waveform_to_mp3_returns_compact_mp3():
+    import numpy as np
+    from app.services.ai.vieneu_tts_provider import encode_waveform_to_mp3
+
+    t = np.linspace(0, 0.5, 24000, dtype=np.float32)
+    sine = 0.2 * np.sin(2 * np.pi * 440.0 * t)
+    mp3 = encode_waveform_to_mp3(sine, sample_rate=48000, rate="+0%")
+    assert isinstance(mp3, bytes)
+    assert len(mp3) > 200
+
+
+@pytest.mark.asyncio
+async def test_tts_endpoint_bridges_legacy_hoaimy_voice_to_vieneu_truc_ly():
+    from app.api.v1.endpoints.ai import synthesize_voice_speech
+    from app.schemas.ai import TTSRequest
+
+    fake_mp3 = base64.b64encode(b"ID3" + (b"\x22" * 240)).decode("utf-8")
+    fake_res = {
+        "audio_base64": fake_mp3,
+        "mime_type": "audio/mp3",
+        "provider_used": "vieneu_cached",
+        "audio_url": "/static/audio_cache/test.mp3",
+        "error_code": None,
+        "error_detail": None,
+        "voice": "Trúc Ly",
+        "language": "vi-VN",
+        "rate": "+0%",
+        "voice_policy": "fixed-female-v1",
+        "text": "Xin chào quý khách.",
+    }
+    with patch("app.api.v1.endpoints.ai.tts_service.synthesize_with_details", new=AsyncMock(return_value=fake_res)):
+        resp = await synthesize_voice_speech(
+            TTSRequest(text="Xin chào quý khách.", provider="edge", voice="vi-VN-HoaiMyNeural", language="vi-VN")
+        )
+
+    assert resp.audio_base64 == fake_mp3
+    assert resp.voice == "vi-VN-HoaiMyNeural"
+    assert resp.provider_used == "edge_cached"
+
+
+def test_list_vieneu_preset_voices_loads_full_catalog():
+    from app.services.ai.vieneu_tts_provider import is_valid_vieneu_voice, list_vieneu_preset_voices
+
+    voices = list_vieneu_preset_voices()
+    assert len(voices) >= 20
+    assert voices[0]["id"] == "Trúc Ly"
+    ids = {v["id"] for v in voices}
+    assert "Thùy Dung" in ids
+    assert "Ngọc Trân" in ids
+    assert "Hải Đăng" in ids
+    assert is_valid_vieneu_voice("Thùy Dung") is True
+    assert is_valid_vieneu_voice("vi-VN-HoaiMyNeural") is False
+
+
+@pytest.mark.asyncio
+async def test_admin_can_update_persist_and_preview_any_vieneu_voice(tmp_path):
+    svc = TTSService(load_persisted=False)
+    svc._cache_dir = str(tmp_path / "cache")
+    svc._config_file = str(tmp_path / "ai_voice_config.json")
+
+    updated = svc.update_voice_settings(speech_rate=1.1, vi_voice="Thùy Dung")
+    assert updated["vi_voice"] == "Thùy Dung"
+    assert updated["en_voice"] == "en-US-JennyNeural"
+    assert len(updated["available_vi_voices"]) >= 20
+
+    # Reload from disk must restore Admin's chosen VieNeu voice
+    reloaded = TTSService(load_persisted=False)
+    reloaded._config_file = svc._config_file
+    reloaded._load_voice_config_from_disk()
+    assert reloaded.default_vi_voice == "Thùy Dung"
+
+    # Invalid/legacy voice must be ignored and keep current configured voice
+    after_invalid = reloaded.update_voice_settings(speech_rate=1.0, vi_voice="vi-VN-HoaiMyNeural")
+    assert after_invalid["vi_voice"] == "Thùy Dung"
+
+    # Previewing a different valid VieNeu voice via /tts must synthesize with that preview voice without changing default
+    fake_mp3 = base64.b64encode(b"ID3" + (b"\x33" * 240)).decode("utf-8")
+    mock_vieneu = AsyncMock(return_value=(fake_mp3, None, None))
+    reloaded._cache_dir = str(tmp_path / "cache2")
+    with patch.object(reloaded, "_synthesize_vieneu_tts_detailed", new=mock_vieneu):
+        preview = await reloaded.synthesize_with_details(
+            "Xin chào quý khách.",
+            language="vi-VN",
+            voice="Ngọc Trân",
+            timeout=10.0,
+        )
+
+    assert preview["voice"] == "Ngọc Trân"
+    assert reloaded.default_vi_voice == "Thùy Dung"
+    assert mock_vieneu.await_args.args[1] == "Ngọc Trân"

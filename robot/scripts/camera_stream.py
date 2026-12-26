@@ -20,6 +20,7 @@ import logging
 import argparse
 import fractions
 import threading
+from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Any, Optional
 
@@ -65,6 +66,15 @@ DEFAULT_FPS = 15
 DEFAULT_WIDTH = 640
 DEFAULT_HEIGHT = 480
 DEFAULT_JPEG_QUALITY = 78
+WEAK_VIDEO_WIDTH = 424
+WEAK_VIDEO_FPS = 8
+WEAK_JPEG_QUALITY = 50
+
+
+def stream_size(width, height):
+    if width <= WEAK_VIDEO_WIDTH:
+        return width, height
+    return WEAK_VIDEO_WIDTH, max(2, round(height * WEAK_VIDEO_WIDTH / width / 2) * 2)
 
 
 def suppress_c_stderr():
@@ -623,8 +633,37 @@ class CameraBroadcaster:
         self._cond = threading.Condition(self._lock)
         self._running = False
         self._thread = None
+        self._link_client = None
+        self._small_jpeg = (None, None)
+        self._encode_lock = threading.Lock()
+
+    @property
+    def video_limited(self):
+        return self._link_client is not None and self._link_client.video_limited
+
+    @property
+    def stream_fps(self):
+        return min(self.fps, WEAK_VIDEO_FPS) if self.video_limited else self.fps
+
+    @property
+    def stream_quality(self):
+        return min(self.jpeg_quality, WEAK_JPEG_QUALITY) if self.video_limited else self.jpeg_quality
+
+    def stream_delay(self, remote, last_sent_at):
+        if remote and self.video_limited:
+            return max(0., last_sent_at + 1. / max(1, self.stream_fps) - time.monotonic())
+        return 0.
 
     def start(self):
+        try:
+            root = str(Path(__file__).resolve().parents[1])
+            if root not in sys.path:
+                sys.path.insert(0, root)
+            from pi_mqtt import PiServiceClient
+            self._link_client = PiServiceClient("camera")
+            self._link_client.start()
+        except Exception as exc:
+            logger.warning("Camera MQTT adaptation unavailable: %s", exc)
         try:
             self.backend = create_camera_backend(
                 self.width,
@@ -745,13 +784,31 @@ class CameraBroadcaster:
             cached = self._current_frame
         return self._resolve_jpeg(cached)
 
-    def get_frame_with_seq(self, last_seq=0, timeout=0.5):
+    def get_frame_with_seq(self, last_seq=0, timeout=0.5, *, remote=True):
         """Cho frame moi (seq khac last_seq) roi tra ve (jpeg_bytes, seq)."""
         with self._cond:
             if self._frame_seq == last_seq and self._running:
                 self._cond.wait(timeout=timeout)
             seq = self._frame_seq
             cached = self._current_frame
+            raw = self._current_raw_frame
+        if remote and self.video_limited and raw is not None:
+            # Never hold the capture lock while resizing or encoding for a viewer.
+            with self._encode_lock:
+                if self._small_jpeg[0] == seq:
+                    return self._small_jpeg[1], seq
+                try:
+                    cv2 = importlib.import_module("cv2")
+                    h, w = raw.shape[:2]
+                    size = stream_size(w, h)
+                    if size != (w, h):
+                        raw = cv2.resize(raw, size, interpolation=cv2.INTER_AREA)
+                    ok, buf = cv2.imencode(".jpg", raw, [cv2.IMWRITE_JPEG_QUALITY, self.stream_quality])
+                    if ok:
+                        self._small_jpeg = (seq, buf.tobytes())
+                        return self._small_jpeg[1], seq
+                except Exception as exc:
+                    logger.debug("Camera resize failed: %s", exc)
         return self._resolve_jpeg(cached), seq
 
     def get_raw_frame(self, timeout=0.2):
@@ -764,6 +821,9 @@ class CameraBroadcaster:
         self._running = False
         with self._cond:
             self._cond.notify_all()
+        if self._link_client is not None:
+            self._link_client.close()
+            self._link_client = None
         if self.backend:
             try:
                 self.backend.stop()
@@ -780,7 +840,6 @@ if WEBRTC_AVAILABLE:
         def __init__(self, broadcaster):
             super().__init__()
             self.broadcaster = broadcaster
-            self._fps = broadcaster.fps or 15
             self._start = None
             self._timestamp = 0
 
@@ -791,11 +850,12 @@ if WEBRTC_AVAILABLE:
 
             clock_rate = 90000
             time_base = fractions.Fraction(1, clock_rate)
-            frame_duration = int(clock_rate / self._fps)
+            frame_duration = int(clock_rate / max(1, self.broadcaster.stream_fps))
 
             if self._start is not None:
-                self._timestamp += frame_duration
-                wait = self._start + (self._timestamp / clock_rate) - asyncio.get_event_loop().time()
+                elapsed = asyncio.get_running_loop().time() - self._start
+                self._timestamp = max(self._timestamp + frame_duration, int(elapsed * clock_rate))
+                wait = self._timestamp / clock_rate - elapsed
                 if wait > 0:
                     await asyncio.sleep(wait)
             else:
@@ -810,6 +870,9 @@ if WEBRTC_AVAILABLE:
             if raw is None:
                 raw = generate_placeholder_raw("CAMERA RECONNECTING...")
             frame = av.VideoFrame.from_ndarray(raw, format="bgr24")
+            if self.broadcaster.video_limited and frame.width > WEAK_VIDEO_WIDTH:
+                width, height = stream_size(frame.width, frame.height)
+                frame = frame.reformat(width=width, height=height)
             frame.pts = pts
             frame.time_base = time_base
             return frame
@@ -853,7 +916,7 @@ async def handle_offer(request):
             relay = MediaRelay()
 
         if video_track:
-            pc.addTrack(relay.subscribe(video_track))
+            pc.addTrack(relay.subscribe(video_track, buffered=False))
 
         await pc.setRemoteDescription(offer)
         answer = await pc.createAnswer()
@@ -910,6 +973,7 @@ async def handle_stream(request):
         },
     )
     await resp.prepare(request)
+    remote = request.remote not in ("127.0.0.1", "::1")
     last_seq = 0
     last_sent_at = 0.0
 
@@ -920,8 +984,11 @@ async def handle_stream(request):
                 seq = last_seq
                 await asyncio.sleep(0.2)
             else:
+                delay = camera_broadcaster.stream_delay(remote, last_sent_at)
+                if delay:
+                    await asyncio.sleep(delay)
                 frame, seq = await asyncio.to_thread(
-                    camera_broadcaster.get_frame_with_seq, last_seq, 0.5
+                    camera_broadcaster.get_frame_with_seq, last_seq, 0.5, remote=remote
                 )
 
             now = time.monotonic()
@@ -941,6 +1008,14 @@ async def handle_stream(request):
     return resp
 
 
+def stream_settings():
+    return {
+        "video_limited": bool(camera_broadcaster and camera_broadcaster.video_limited),
+        "fps": camera_broadcaster.stream_fps if camera_broadcaster else DEFAULT_FPS,
+        "jpeg_quality": camera_broadcaster.stream_quality if camera_broadcaster else DEFAULT_JPEG_QUALITY,
+    }
+
+
 async def handle_health(request):
     global pcs, camera_broadcaster
     dead = [p for p in pcs if p.connectionState in ["failed", "closed", "disconnected"]]
@@ -955,8 +1030,7 @@ async def handle_health(request):
             "active_webrtc_peers": len(pcs),
             "frame_age_s": camera_frame_age(),
             "resolution": f"{res_w}x{res_h}",
-            "fps": camera_broadcaster.fps if camera_broadcaster else DEFAULT_FPS,
-            "jpeg_quality": camera_broadcaster.jpeg_quality if camera_broadcaster else DEFAULT_JPEG_QUALITY,
+            **stream_settings(),
         },
         headers={"Access-Control-Allow-Origin": "*"},
     )
@@ -1060,6 +1134,7 @@ class MJPEGHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
 
+        remote = self.client_address[0] not in ("127.0.0.1", "::1")
         last_seq = 0
         last_sent_at = 0.0
         try:
@@ -1069,7 +1144,10 @@ class MJPEGHandler(BaseHTTPRequestHandler):
                     seq = last_seq
                     time.sleep(0.2)
                 else:
-                    frame, seq = camera_broadcaster.get_frame_with_seq(last_seq, timeout=0.5)
+                    delay = camera_broadcaster.stream_delay(remote, last_sent_at)
+                    if delay:
+                        time.sleep(delay)
+                    frame, seq = camera_broadcaster.get_frame_with_seq(last_seq, timeout=0.5, remote=remote)
 
                 now = time.monotonic()
                 if seq == last_seq and (now - last_sent_at) < 1.0:
@@ -1097,7 +1175,7 @@ class MJPEGHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(json.dumps({"status": "ok", "service": "pi5-camera-stream", "webrtc": False,
-                                     "frame_age_s": camera_frame_age()}).encode())
+                                     "frame_age_s": camera_frame_age(), **stream_settings()}).encode())
 
     def _handle_index(self):
         self.send_response(200)

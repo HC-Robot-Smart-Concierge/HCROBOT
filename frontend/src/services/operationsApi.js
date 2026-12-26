@@ -121,6 +121,9 @@ export const createRoomServiceOrder = async (orderData) => {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
+    if (payload?.detail?.code === 'catalog_changed') {
+      throw Object.assign(new Error('Catalog changed'), { code: 'catalog_changed' });
+    }
     if (payload?.detail?.code === 'room_session_required') {
       throw Object.assign(new Error('Room verification is required'), { code: payload.detail.code });
     }
@@ -357,6 +360,9 @@ export const createMaintenanceRequest = async (requestData) => {
     body: JSON.stringify(requestData),
   });
   const result = await response.json();
+  if (result?.detail?.code === 'catalog_changed') {
+    throw Object.assign(new Error('Catalog changed'), { code: 'catalog_changed' });
+  }
   if (!response.ok || !result?.id || !result?.ticket_code) {
     throw new Error('Unable to create maintenance request');
   }
@@ -1049,6 +1055,13 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               return await response.json();
             }
 
+            export const piSyncRequest = (path = '', body) => requestRobotJson(
+              BASE_URL + '/robot/pi-sync' + path,
+              { method: !body ? 'GET' : path === '/auto' ? 'PUT' : 'POST',
+                body: body ? JSON.stringify(body) : undefined,
+                cache: 'no-store', signal: AbortSignal.timeout(body ? 20000 : 6000) },
+            );
+
             export const fetchRobotMission = (id) => requestRobotJson(
               `${BASE_URL}/robot/mission?robot_id=${encodeURIComponent(id)}`,
               { cache: 'no-store', signal: AbortSignal.timeout(4000) },
@@ -1140,6 +1153,24 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               return await requestRobotJson(`${BASE_URL}/robot/wifi/connect?robot_id=${encodeURIComponent(robotId)}`, {
                 method: 'POST',
                 body: JSON.stringify(payload),
+              });
+            };
+
+            export const addRobotWifiProfile = async (robotId = 'RC-001', payload = {}) => {
+              return await requestRobotJson(`${BASE_URL}/robot/wifi/profiles?robot_id=${encodeURIComponent(robotId)}`, {
+                method: 'POST',
+                body: JSON.stringify(payload),
+              });
+            };
+
+            export const deleteRobotWifiProfile = async (robotId = 'RC-001', { connectionName, uuid = '' } = {}) => {
+              const params = new URLSearchParams({
+                robot_id: robotId,
+                connection_name: connectionName || '',
+              });
+              if (uuid) params.set('uuid', uuid);
+              return await requestRobotJson(`${BASE_URL}/robot/wifi/profiles?${params.toString()}`, {
+                method: 'DELETE',
               });
             };
 

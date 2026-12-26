@@ -17,7 +17,7 @@ export function amclPoseIsReliable(msg) {
   return maxVariance <= 0.25 ** 2 && covariance[35] <= (20 * Math.PI / 180) ** 2;
 }
 
-// Trang thai tu localization_manager.py tren robot (/localization/state, phat 1 Hz). Co tin moi
+// Trang thai tu localization_manager.py tren robot (/localization/state, phat 5 Hz). Co tin moi
 // => Web CHI hien thi trang thai nay (manager da so LiDAR voi map, khong chi covariance). Im lang
 // qua lau (stack cu khong co manager) => fresh=false, Web dung kiem tra AMCL rieng.
 export const LOCALIZATION_STALE_MS = 5000;
@@ -43,12 +43,16 @@ export function localizationFromManager(msg, receivedAt, now = Date.now()) {
   const meta = { relocalizing, relocalizePhase, candidates };
   switch (msg.state) {
     case 'LOCALIZED':
+      if (msg.motion_allowed === false) {
+        return { fresh: true, localized: false, ...meta, label: `Tạm dừng kiểm tra vị trí${match}`,
+          reason: 'Xe đã dừng để chờ LiDAR và vị trí trên bản đồ khớp lại.', tone: 'busy' };
+      }
       return { fresh: true, localized: true, ...meta, label: `Đã định vị${match}`, reason, tone: 'good' };
     case 'LOCALIZING': {
       const busyLabel = relocalizePhase === 'PROBE_TURN' || relocalizePhase === 'PROBE_ADVANCE'
         ? 'Đang tự xoay/nhích phá đối xứng'
         : relocalizePhase === 'SPIN_AMCL'
-          ? 'Đang tự xoay tìm vị trí'
+          ? 'Đang kiểm tra vị trí bằng LiDAR'
           : relocalizing
             ? `Đang quét tìm vị trí${match}`
             : `Đang xác minh vị trí${match}`;

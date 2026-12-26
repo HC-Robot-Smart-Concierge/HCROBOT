@@ -3,6 +3,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
+from hashlib import sha256
 import math
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.endpoints import map as map_api, map_files, map_waypoints, workflows
 from app.api.v1.endpoints.auth import require_admin
 from app.api.v1.endpoints.workflows import router, get_workflow_repository
-from app.models.map import EndpointGroup, EndpointGroupMember
+from app.models.map import EndpointGroup, EndpointGroupMember, SavedPhysicalMap
 from app.models.workflow import RobotWaypoint, RobotWorkflow, RobotZone
 from app.names import normalized_name
 from app.repositories import MapRepository, get_map_repository
@@ -75,6 +76,8 @@ class MemoryRepository:
     async def has_active_robot_run(self): return False
     async def lock_robot_schedule(self, robot_id): pass
     async def create(self, item, autocommit=False): self.items[item.id] = item
+    async def seed_defaults(self, core_workflows): raise AssertionError("seed_defaults must not be called")
+    async def upgrade_steps(self, *args): return []
     async def commit(self): pass
     async def refresh(self, item): pass
 
@@ -403,6 +406,9 @@ class AsyncMapSession:
     def add(self, row):
         self.session.add(row)
 
+    async def get(self, model, key):
+        return self.session.get(model, key)
+
     async def execute(self, stmt):
         return self.session.execute(stmt)
 
@@ -460,3 +466,139 @@ async def test_room_stop_is_saved_with_room_and_keeps_the_same_id_on_edits(tmp_p
             assert [saved.id for saved in await repo.list_waypoints(room.map_id)] == ["manual"]
     finally:
         engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_route_save_and_room_stop_resolve_cloud_map_yaml(setup, tmp_path, monkeypatch):
+    app, wf_repo = setup
+    storage_path = "maps/cloud-map/v1"
+    yaml_bytes = b"image: cloud-map.pgm\nresolution: .1\norigin: [0, 0, 0]\n"
+    pixels = bytearray([254] * 900)
+    pixels[(29 - 4) * 30 + 5] = 0
+    pgm_bytes = b"P5\n30 30\n255\n" + pixels
+    cache_dir = tmp_path / "runtime" / "cloud-maps" / sha256(storage_path.encode()).hexdigest()
+    cache_dir.mkdir(parents=True)
+    (cache_dir / "map.yaml").write_bytes(yaml_bytes)
+    (cache_dir / "cloud-map.pgm").write_bytes(pgm_bytes)
+    maps_dir = tmp_path / "maps"
+    maps_dir.mkdir()
+    monkeypatch.setattr(ros2_runtime_service, "maps_dir", maps_dir)
+    monkeypatch.setattr(ros2_runtime_service, "runtime_dir", tmp_path / "runtime")
+    monkeypatch.setattr(map_waypoints.ros2_runtime_service, "maps_dir", maps_dir)
+    monkeypatch.setattr(map_waypoints.ros2_runtime_service, "runtime_dir", tmp_path / "runtime")
+
+    engine = create_engine("sqlite://")
+    for model in (SavedPhysicalMap, RobotWaypoint, RobotZone, EndpointGroup, EndpointGroupMember):
+        model.__table__.create(engine)
+    try:
+        with Session(engine) as db:
+            db.add(SavedPhysicalMap(
+                id="cloud-map",
+                name="cloud-map",
+                storage_path=storage_path,
+                version=1,
+                yaml_sha256=sha256(yaml_bytes).hexdigest(),
+                pgm_sha256=sha256(pgm_bytes).hexdigest(),
+                layout={"image_file": "cloud-map.pgm"},
+                updated_at=datetime.now(timezone.utc),
+            ))
+            db.commit()
+            session = AsyncMapSession(db)
+            wf_repo.db = session
+            wf_repo.list_routes_for_map = AsyncMock(return_value=[])
+            map_repo = MapRepository(session)
+            monkeypatch.setattr(workflows, "MapRepository", lambda _: map_repo)
+            monkeypatch.setattr(physical_route_geometry, "lock_route_geometry", AsyncMock())
+
+            def route_payload(a, b):
+                points = [dict(id=str(i), name=str(i), x=x, y=y) for i, (x, y) in enumerate((a, b), 1)]
+                return dict(id="cloud-route", name="Tuyến cloud", trigger_type="MANUAL", steps=[],
+                            execution_config={"route": {"map_id": "cloud-map", "points": points}})
+
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                near_wall = await client.post("/workflows", json=route_payload((.7, .45), (2.3, .8)))
+                assert near_wall.status_code == 422 and "15 cm" in near_wall.json()["detail"]
+                saved = await client.post("/workflows", json=route_payload((.8, .45), (2.3, .8)))
+                assert saved.status_code == 200, saved.text
+
+            room = ZoneSchema(id="cloud-room", name="Phòng cloud", type="ROOM", map_id="cloud-map",
+                              x=1.5, y=1.5, width=0.6, height=0.6, yaw=0)
+            room_saved = await map_waypoints.save_zone(room, map_repo)
+            assert room_saved.waypoint is not None
+            assert room_saved.waypoint.map_id == "cloud-map"
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_workflow_schedule_can_be_updated_and_cleared_to_manual(setup):
+    app, _ = setup
+
+    def make_wf(id_):
+        data = {**template(), "id": id_, "name": id_, "trigger_type": "MANUAL", "is_active": True}
+        data["execution_config"] = {
+            "execution_mode": "ROBOT",
+            "robot_id": "RC-001",
+            "repeat_mode": "COUNT",
+            "repeat_count": 1,
+            "interval_seconds": 0,
+            "schedules": [],
+        }
+        return data
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.post("/workflows", json=make_wf("wf-main"))).status_code == 200
+        assert (await client.post("/workflows", json=make_wf("wf-other"))).status_code == 200
+
+        scheduled_cfg = {
+            **make_wf("wf-main")["execution_config"],
+            "schedules": [{
+                "time": "08:30",
+                "end_time": "09:00",
+                "days": [0, 2],
+                "timezone": "Asia/Ho_Chi_Minh",
+                "enabled": True,
+            }],
+        }
+        enable_schedule = await client.put("/workflows/wf-main", json={
+            "trigger_type": "SCHEDULE",
+            "is_active": True,
+            "execution_config": scheduled_cfg,
+        })
+        assert enable_schedule.status_code == 200, enable_schedule.text
+        assert enable_schedule.json()["trigger_type"] == "SCHEDULE"
+        assert len(enable_schedule.json()["execution_config"]["schedules"]) == 1
+
+        conflict = await client.put("/workflows/wf-other", json={
+            "trigger_type": "SCHEDULE",
+            "is_active": True,
+            "execution_config": scheduled_cfg,
+        })
+        assert conflict.status_code == 409
+
+        cleared = await client.put("/workflows/wf-main", json={
+            "trigger_type": "MANUAL",
+            "is_active": True,
+            "execution_config": {**scheduled_cfg, "schedules": []},
+        })
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["trigger_type"] == "MANUAL"
+        assert cleared.json()["execution_config"]["schedules"] == []
+
+        free_now = await client.put("/workflows/wf-other", json={
+            "trigger_type": "SCHEDULE",
+            "is_active": True,
+            "execution_config": scheduled_cfg,
+        })
+        assert free_now.status_code == 200, free_now.text
+
+
+@pytest.mark.asyncio
+async def test_list_workflows_does_not_reseed_stock_workflows(setup, monkeypatch):
+    app, repo = setup
+    monkeypatch.setattr(workflows, "_workflows_seeded", False)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.get("/workflows")
+        assert res.status_code == 200
+        ids = {item["id"] for item in res.json()}
+        assert not any(wf_id.startswith("wf-0") or wf_id == "wf-10-low-battery" for wf_id in ids)

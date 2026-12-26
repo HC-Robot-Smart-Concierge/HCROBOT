@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from langchain_core.runnables import RunnableConfig
 
 from app.core.config import settings
+from app.services.ai.catalog_match import resolve_catalog_request
 from app.schemas.ai import ChatRequest, ChatResponse
 from app.services.ai.ai_chat_stream import (
     _submit_bell_for_chat,
@@ -87,6 +88,9 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     if information:
         return information
     verified_room = await session_manager.validate_room_session(db, sid)
+    catalog_match = await resolve_catalog_request(
+        db, request.prompt, previous_choice=session_manager.get_session(sid).pop("catalog_choice", None),
+    )
     session_manager.clear_unverified_room(sid)
     pending_intent_cur = session_manager.get_pending_intent(sid)
     pending_wakeup_room = (
@@ -116,7 +120,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     is_status_query_req = any(k in prompt_lower_req for k in SERVICE_KEYWORDS.get("query_order_status", []))
     pending_intent_exist = bool(session_manager.get_pending_intent(sid))
     has_room_in_prompt = bool(extracted_from_prompt or request.room_number)
-    is_actionable_service = any(
+    is_actionable_service = bool(catalog_match) or any(
         any(re.search(rf'\b{re.escape(k)}\b', prompt_lower_req) for k in kws)
         for act_key, kws in SERVICE_KEYWORDS.items()
         if act_key not in ["chitchat", "faq"]
@@ -217,6 +221,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         "fast_path_hit": False,
         "action": None,
         "items": None,
+        "catalog_match": catalog_match,
         "destination_key": None,
         "eye_expression": None,
         "trigger_video_call": False,
@@ -309,6 +314,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     # Xử lý Intent phân loại tác vụ dịch vụ / cuộc gọi
     act = graph_result.get("action")
     items = graph_result.get("items") or request.prompt
+    catalog_match = graph_result.get("catalog_match")
     is_video_call = bool(
         graph_result.get("trigger_video_call")
         or act in ("concierge", "trigger_video_call", "call_reception")
@@ -358,14 +364,14 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         # Chỉ tạo ticket khi đã có số phòng và không cần PIN
         if not missing_room and current_room:
             if act == "maintenance":
-                call_ticket_code, notice = await _submit_maintenance_for_chat(db, current_room, items, lang_code.startswith("en"))
+                call_ticket_code, notice = await _submit_maintenance_for_chat(db, current_room, items, lang_code.startswith("en"), catalog_match)
                 if notice:
                     reply = ensure_followup_question(notice, action=act, lang_code=lang_code)
             elif act == "bellman":
-                call_ticket_code, bell_reply = await _submit_bell_for_chat(db, current_room, items, lang_code.startswith("en"))
+                call_ticket_code, bell_reply = await _submit_bell_for_chat(db, current_room, items, lang_code.startswith("en"), catalog_match)
                 reply = ensure_followup_question(bell_reply, action=act, lang_code=lang_code)
             elif act in ("room_service", "housekeeping", "laundry", "restaurant"):
-                call_ticket_code, rs_reply = await _submit_room_service_for_chat(db, current_room, act, items, lang_code.startswith("en"))
+                call_ticket_code, rs_reply = await _submit_room_service_for_chat(db, current_room, act, items, lang_code.startswith("en"), catalog_match)
                 reply = ensure_followup_question(rs_reply, action=act, lang_code=lang_code)
             else:
                 asyncio.create_task(
@@ -377,7 +383,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
 
     fast_hit_matched = graph_result.get("fast_path_hit")
     fast_action = graph_result.get("action")
-    if fast_hit_matched and fast_action in ("none", "current_time"):
+    if catalog_match or (fast_hit_matched and fast_action in ("none", "current_time")):
         destination_key = None
     elif (
         act == "current_time"
@@ -411,7 +417,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         session_manager.set_active_topic(sid, topic=destination_key, destination_key=destination_key)
 
     # Lưu kết quả vào Redis Cache (bỏ qua nếu là tra cứu trạng thái, dịch vụ, số phòng, cuộc gọi video hoặc chỉ đường/bản đồ phụ thuộc session)
-    if act not in [
+    if not catalog_match and act not in [
         "current_time",
         "show_map",
         "show_feedback",
@@ -465,6 +471,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         target_room_number=target_room,
         pending_service_action=pending_act,
         pending_service_items=pending_items,
+        catalog_match=catalog_match,
         status_query_type=status_q_type,
         trigger_menu=graph_result.get("trigger_menu"),
         menu_prefill=graph_result.get("menu_prefill"),

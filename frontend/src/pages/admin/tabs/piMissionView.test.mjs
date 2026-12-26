@@ -21,6 +21,14 @@ describe('Pi route status', () => {
     expect(done.label).toContain('Đã hoàn tất tuyến · Vòng 2/2 · Điểm 3/3');
     expect(done.active).toBe(false);
   });
+  it('shows only a fresh onboard pose on the selected map without a ROS bridge', () => {
+    const pose = [1.25, 2, -0.5];
+    expect(view({ pose })).toMatchObject({ pose, poseStatus: 'located' });
+    expect(view({ pose, online: false })).toMatchObject({ pose: null, poseStatus: 'offline' });
+    expect(view({ pose, map_id: 'hall' })).toMatchObject({ pose: null, poseStatus: 'otherMap' });
+    expect(view({ pose, blocked: 'not_localized' }).pose).toBeNull();
+    expect(view({ pose: [0, NaN, 0] }).pose).toBeNull();
+  });
   it('keeps endpoint and legacy control separate from route availability', () => {
     const endpoint = view({ state: 'IDLE', progress: null, follow_path_ready: undefined });
     expect(endpoint.routeLock).toContain('bám tuyến');

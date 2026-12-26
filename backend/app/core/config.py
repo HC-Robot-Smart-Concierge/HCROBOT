@@ -54,8 +54,8 @@ class Settings(BaseSettings):
     GROQ_API_KEYS: Optional[str] = None
     GROQ_MODEL: str = "qwen/qwen3.8-27b"
 
-    # Free Edge TTS: no API key or billing configuration is required.
-    TTS_PROVIDER: str = "edge"  # Compatibility field; speech uses fixed female Edge voices only.
+    # Vietnamese uses local VieNeu-TTS v3 Turbo; English uses Edge TTS.
+    TTS_PROVIDER: str = "vieneu"
     TTS_RATE: str = "+0%"  # Default speech rate: '+0%' (natural), '-10%' (slower), '+10%' (faster)
 
     # Multi-Endpoint TTS: Microsoft Azure Speech Services (Optional Secondary Fallback for HoaiMy/Jenny Neural)
@@ -94,7 +94,7 @@ class Settings(BaseSettings):
     MQTT_USERNAME: Optional[str] = None
     MQTT_PASSWORD: Optional[str] = None
     MQTT_ROBOT_ID: str = "hc_pi5_01"
-    # Exact fleet profile bound to MQTT_ROBOT_ID. Empty keeps WSL navigation.
+    # Optional fixed fleet binding. Otherwise Admin can pair a controller explicitly.
     PI_NAV_PROFILE: str = ""
     MQTT_TOPIC_PREFIX: str = "hcrobot"
     MQTT_KEEPALIVE: int = 10

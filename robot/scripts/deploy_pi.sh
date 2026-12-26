@@ -13,7 +13,7 @@ set -euo pipefail
 PI="${PI:-phuc@100.93.152.7}"
 REMOTE_DIR="${REMOTE_DIR:-HCROBOT/robot}"   # tính từ thư mục home trên Pi
 ROBOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FILES=(main.py mqtt_bridge.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py ultrasonic_serial.py settings.yaml
+FILES=(main.py mqtt_bridge.py pi_wifi_radio.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py ultrasonic_serial.py settings.yaml
        scripts/lidar_service.py scripts/camera_stream.py scripts/person_vision.py scripts/setup_person_vision.sh
        src/hc_robot_client/hc_robot_client/nodes/person_detection_node.py)
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -28,6 +28,9 @@ if [ -x "$VISION_PY" ]; then
   "$VISION_PY" -c "import paho.mqtt.client" || { echo "Vision: install paho-mqtt in $VISION_PY" >&2; exit 1; }
 fi
 python3 -c "import paho.mqtt.client" || { echo "Pi: missing python3-paho-mqtt" >&2; exit 1; }
+if [ -x .venv/bin/python ]; then
+  .venv/bin/python -c "import paho.mqtt.client, yaml" || echo "Camera: install paho-mqtt and PyYAML in $PWD/.venv to enable adaptive video" >&2
+fi
 shift
 for f in "$@"; do
   if [ -f "$f" ]; then
@@ -65,7 +68,7 @@ done
 echo "== Kiểm tra trên Pi"
 ssh "$PI" bash -s -- "$REMOTE_DIR" <<'EOS'
 cd "$1"
-python3 -m py_compile main.py mqtt_bridge.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py scripts/lidar_service.py \
+python3 -m py_compile main.py mqtt_bridge.py pi_wifi_radio.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py scripts/lidar_service.py \
   scripts/camera_stream.py scripts/person_vision.py \
   && echo "   Cú pháp Python: OK"
 python3 - <<'PY'

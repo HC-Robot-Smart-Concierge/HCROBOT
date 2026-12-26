@@ -14,16 +14,7 @@ import {
 } from '../services/operationsApi';
 import { createConciergeRequest } from '../services/conciergeApi';
 import { bellRequestMessage } from '../components/robot/RobotBellmanMenuScreen';
-import { INITIAL_FOOD_ITEMS, getFoodItemDisplayName } from '../components/robot/RobotFoodMenuScreen';
-import { ROOM_SERVICE_CATALOG, getRoomServiceItemDisplayName } from '../components/robot/RobotRoomServiceScreen';
-import { matchCatalogItemsByVoice, normalizeVoiceText } from './menuVoiceAssistant';
-
-const ROOM_SERVICE_AMENITY_HINTS = [
-  'khan', 'goi', 'chan', 'men', 'nem', 'don phong', 've sinh', 'thu don', 'tinh dau',
-  'giat', 'ui', 'ban ui', 'ban chai', 'kem danh rang', 'dao cao', 'dau goi', 'sua tam',
-  'ao choang', 'dep', 'massage', 'spa', 'towel', 'pillow', 'blanket', 'clean', 'laundry',
-  'iron', 'toothbrush', 'shampoo', 'slipper',
-];
+import { normalizeVoiceText } from './menuVoiceAssistant';
 
 function isLostFoundItems(action, itemsText) {
   if (action === 'lost_found') return true;
@@ -33,8 +24,12 @@ function isLostFoundItems(action, itemsText) {
 
 function isRoomAmenityRequest(action, itemsText) {
   if (['housekeeping', 'laundry', 'amenity_order'].includes(action)) return true;
+  if (action !== 'room_service') return false;
+  // Older servers only sent room_service. Preserve Vietnamese tones for ambiguous nouns.
+  if (/(?:^|[^\p{L}])(?:gối|nệm|mền|chăn|ủi)(?!\p{L})/iu.test(itemsText.normalize('NFC'))) return true;
   const norm = normalizeVoiceText(itemsText);
-  return ROOM_SERVICE_AMENITY_HINTS.some((tok) => norm.includes(tok));
+  return /\b(?:khan|don phong|ve sinh|thu don|tinh dau|giat|ban ui|ban chai|kem danh rang|dao cao|dau goi|sua tam|ao choang|dep|massage|spa|towels?|pillows?|blankets?|clean|laundry|iron|toothbrush|shampoo|slippers?)\b/.test(norm)
+    || /\b(?:\d+|mot|hai|ba|them|chiec|cai) goi(?= |$)(?! cuon\b)/.test(norm);
 }
 
 async function postReceptionRequestStrict(payload) {
@@ -66,13 +61,17 @@ export async function dispatchVerifiedServiceRequest({
   isEn = false,
   source = 'HCRobot Voice AI',
   precreatedResult = null,
+  catalogMatch = null,
 }) {
   const room = String(roomNumber || '').trim();
   const text = String(itemsText || '').trim();
 
+  if (catalogMatch?.action === 'clarify_catalog') throw new Error('Catalog selection required');
+
   if (action === 'maintenance') {
     const res = await createMaintenanceRequest({
       title: text || (isEn ? 'Room maintenance request' : 'Yêu cầu bảo trì phòng qua giọng nói'),
+      catalog_item_id: catalogMatch?.id,
       category: 'general',
       location: room,
       description: text ? `Khách yêu cầu qua giọng nói: ${text}` : 'Khách yêu cầu bảo trì qua giọng nói',
@@ -128,7 +127,7 @@ export async function dispatchVerifiedServiceRequest({
       title: text || (isEn ? 'Luggage assistance' : 'Hỗ trợ hành lý'),
       location: room,
       description: text || 'Hỗ trợ hành lý',
-      service_key: 'auto',
+      service_key: catalogMatch?.code || 'auto',
       source,
     });
     return {
@@ -140,15 +139,11 @@ export async function dispatchVerifiedServiceRequest({
   }
 
   if (['housekeeping', 'laundry', 'room_service', 'food_order', 'amenity_order', 'restaurant'].includes(action)) {
-    const isServiceReq = isRoomAmenityRequest(action, text);
-    const catalog = isServiceReq ? ROOM_SERVICE_CATALOG : INITIAL_FOOD_ITEMS;
-    const matched = matchCatalogItemsByVoice(text, catalog);
-    const orderItems = matched.length > 0
-      ? matched.map(({ item, qty }) => ({
-          name: item.name,
-          qty,
-          ...(isServiceReq ? {} : { menu_item_id: item.id }),
-        }))
+    const isServiceReq = catalogMatch?.lines?.length
+      ? catalogMatch.catalog === 'room-service'
+      : isRoomAmenityRequest(action, text);
+    const orderItems = catalogMatch?.lines?.length
+      ? catalogMatch.lines
       : [{ name: text || (isServiceReq ? 'Dịch vụ buồng phòng' : 'Đơn gọi món tại phòng'), qty: 1 }];
 
     const res = await createRoomServiceOrder({
@@ -162,23 +157,7 @@ export async function dispatchVerifiedServiceRequest({
 
     const code = res?.order_number || res?.ticket_code || res?.id || '';
     const deptLabel = isServiceReq ? (isEn ? 'Room Service' : 'Buồng phòng') : (isEn ? 'Kitchen' : 'Bếp');
-    const summaryList = matched.length > 0
-      ? matched
-          .map(({ item, qty }) => {
-            const label = isServiceReq
-              ? getRoomServiceItemDisplayName(item, isEn)
-              : getFoodItemDisplayName(item, isEn);
-            return `${qty}x ${label || item.name}`;
-          })
-          .join(', ')
-      : orderItems
-          .map((i) => {
-            if (isEn && !text) {
-              return `${i.qty}x ${isServiceReq ? 'In-room service' : 'In-room dining order'}`;
-            }
-            return `${i.qty}x ${i.name}`;
-          })
-          .join(', ');
+    const summaryList = orderItems.map((item) => `${item.qty}x ${item.name}`).join(', ');
     return {
       ticketCode: code,
       department: isServiceReq ? 'Room Service' : 'Kitchen',
@@ -229,6 +208,7 @@ export async function dispatchVerifiedServiceRequest({
   }
 
   const res = await postReceptionRequestStrict({
+    request_type: catalogMatch?.code || 'reception',
     title: text ? `Yêu cầu Phòng ${room}: ${text.slice(0, 80)}` : `Yêu cầu hỗ trợ Phòng ${room}`,
     room_number: room || 'Lobby Desk',
     guest_name: room ? `Khách Phòng ${room}` : 'Hotel Guest',

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Copy, Search, Trash2, XCircle } from 'lucide-react';
 import {
   clearAdminErrorLogs,
+  getAdminErrorLogs,
   subscribeAdminErrorLogs,
 } from '../../../services/adminErrorLogger';
 
@@ -9,7 +10,7 @@ const LEVEL_OPTIONS = ['ALL', 'ERROR', 'WARNING'];
 
 export default function AdminRuntimeErrorsView({ language = 'VI', formatTimestamp }) {
   const isEn = language === 'EN';
-  const [logs, setLogs] = useState([]);
+  const [logs, setLogs] = useState(getAdminErrorLogs);
   const [levelFilter, setLevelFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [copied, setCopied] = useState(false);
@@ -49,135 +50,93 @@ export default function AdminRuntimeErrorsView({ language = 'VI', formatTimestam
     }
   };
 
+  const levels = {
+    ALL: { label: isEn ? 'All' : 'Tất cả', count: logs.length },
+    ERROR: { label: isEn ? 'Errors' : 'Lỗi', count: errorCount },
+    WARNING: { label: isEn ? 'Warnings' : 'Cảnh báo', count: warnCount },
+  };
+  const searchLabel = isEn ? 'Search message or source' : 'Tìm theo nội dung hoặc nguồn';
+  const actionClass = 'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[#EEEDE8] disabled:opacity-40';
+
   return (
-    <div className="space-y-3 text-[#252823]">
-      {/* Summary & Controls */}
-      <div className="rounded-xl border border-[#D3BF9C] bg-white p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="px-2.5 py-1 rounded-lg bg-[#FAF6EB] border border-[#D3BF9C] font-bold">
-            {isEn ? 'Total' : 'Tổng lỗi'}: {logs.length}
-          </span>
-          <span className="px-2.5 py-1 rounded-lg bg-[#FBEAE8] border border-[#E8C5C2] text-[#9C3B36] font-bold">
-            ERROR: {errorCount}
-          </span>
-          <span className="px-2.5 py-1 rounded-lg bg-[#FDF6E3] border border-[#E8D5A3] text-[#7A5D18] font-bold">
-            WARNING: {warnCount}
-          </span>
+    <section aria-label={isEn ? 'System errors' : 'Lỗi hệ thống'}
+      className="min-w-0 overflow-hidden rounded-xl border border-[#DAD6CC] bg-white text-[#323936]">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E4E1DA] bg-[#FCFBF9] p-3">
+        <div className="flex flex-wrap gap-0.5 rounded-lg bg-[#EEEDE8] p-1">
+          {LEVEL_OPTIONS.map((level) => (
+            <button type="button" key={level} aria-pressed={level === levelFilter}
+              onClick={() => setLevelFilter(level)}
+              className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${level === levelFilter
+                ? 'bg-white text-[#29574F] shadow-sm' : 'text-[#5C605A] hover:bg-white/60'}`}>
+              {levels[level].label}
+              <span className="text-[11px] font-medium tabular-nums">{levels[level].count}</span>
+            </button>
+          ))}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] p-0.5">
-            {LEVEL_OPTIONS.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => setLevelFilter(opt)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
-                  levelFilter === opt
-                    ? 'bg-[#252823] text-[#FAF6EB]'
-                    : 'text-[#4E4A42] hover:text-[#252823]'
-                }`}
-              >
-                {opt === 'ALL' ? (isEn ? 'All' : 'Tất cả') : opt}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#8A8173] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={isEn ? 'Filter errors...' : 'Tìm lỗi, thiết bị, API...'}
-              className="pl-8 pr-3 py-1.5 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] text-xs text-[#252823] placeholder-[#8A8173] focus:outline-none focus:border-[#9E8055] w-52"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleCopyJson}
-            disabled={filteredLogs.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] hover:bg-[#F2ECE1] text-xs font-semibold cursor-pointer disabled:opacity-40"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? (isEn ? 'Copied' : 'Đã chép') : 'Copy JSON'}</span>
+        <label className="relative min-w-0 basis-48 grow sm:ml-auto sm:max-w-xs">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#626962]" aria-hidden="true" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+            aria-label={searchLabel} placeholder={searchLabel}
+            className="h-9 w-full rounded-lg border border-[#DAD6CC] bg-white pl-8 pr-2 text-xs placeholder:text-[#686D67] focus:outline-[#457168]" />
+        </label>
+        <div className="flex items-center">
+          <button type="button" onClick={handleCopyJson} disabled={!filteredLogs.length} className={actionClass}>
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? (isEn ? 'Copied' : 'Đã chép') : (isEn ? 'Copy JSON' : 'Chép JSON')}
           </button>
-
-          <button
-            type="button"
-            onClick={clearAdminErrorLogs}
-            disabled={logs.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E8C5C2] bg-[#FFF8F7] hover:bg-[#FBEAE8] text-xs font-semibold text-[#9C3B36] cursor-pointer disabled:opacity-40"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Clear' : 'Xóa log'}</span>
+          <button type="button" onClick={clearAdminErrorLogs} disabled={!logs.length}
+            className={`${actionClass} text-[#874A48]`}>
+            <Trash2 className="h-3.5 w-3.5" />
+            {isEn ? 'Clear all' : 'Xóa tất cả'}
           </button>
         </div>
       </div>
-
-      {/* Log entries */}
-      {filteredLogs.length === 0 ? (
-        <div className="rounded-xl border border-[#D3BF9C] bg-white p-8 text-center text-xs text-[#4E4A42]">
-          {isEn
-            ? 'No system/hardware/API errors recorded in this session.'
-            : 'Chưa ghi nhận lỗi hệ thống, phần cứng hoặc API nào trong phiên làm việc này.'}
-        </div>
+      {!filteredLogs.length ? (
+        <p className="p-8 text-center text-xs text-[#61665F]">
+          {logs.length
+            ? (isEn ? 'No matching entries.' : 'Không có bản ghi phù hợp với bộ lọc.')
+            : (isEn ? 'No issues recorded this session.' : 'Chưa ghi nhận sự cố trong phiên này.')}
+        </p>
       ) : (
-        <div className="space-y-2">
+        <ul className="divide-y divide-[#EBE9E4]">
           {filteredLogs.map((entry) => {
-            const isWarn = entry.level === 'WARNING';
+            const warning = entry.level === 'WARNING';
+            const Icon = warning ? AlertTriangle : XCircle;
             return (
-              <div
-                key={entry.id}
-                className={`rounded-xl border p-3.5 bg-white space-y-1.5 ${
-                  isWarn ? 'border-[#E8D5A3]' : 'border-[#E8C5C2]'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        isWarn
-                          ? 'bg-[#FDF6E3] text-[#7A5D18] border-[#E8D5A3]'
-                          : 'bg-[#FBEAE8] text-[#9C3B36] border-[#E8C5C2]'
-                      }`}
-                    >
-                      {isWarn ? <AlertTriangle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                      {entry.level}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#FAF6EB] border border-[#D3BF9C] text-[10px] font-mono font-bold text-[#252823]">
-                      {entry.source}
-                    </span>
+              <li key={entry.id} className="flex gap-3 px-4 py-3">
+                <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg ${warning
+                  ? 'bg-[#F5F1E8] text-[#745932]' : 'bg-[#F6EEED] text-[#8C4745]'}`}>
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <span className="sr-only">{entry.level}</span>
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#626961]">
+                    <span className="break-words font-medium">{entry.source}</span>
                     {entry.count > 1 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#252823] text-[#FAF6EB] text-[10px] font-mono font-bold">
-                        x{entry.count}
-                      </span>
+                      <span className="rounded bg-[#EFEFEA] px-1.5 font-medium tabular-nums">×{entry.count}</span>
                     )}
+                    <time className="tabular-nums sm:ml-auto" dateTime={entry.lastSeenAt}>
+                      {formatTimestamp ? formatTimestamp(entry.lastSeenAt) : entry.lastSeenAt}
+                    </time>
                   </div>
-                  <span className="text-[11px] font-mono text-[#4E4A42]">
-                    {formatTimestamp ? formatTimestamp(entry.lastSeenAt) : entry.lastSeenAt}
-                  </span>
+                  <p className="select-text text-[13px] font-semibold leading-5 [overflow-wrap:anywhere]">{entry.message}</p>
+                  {(entry.detail || entry.meta) && (
+                    <details className="text-[11px] text-[#555E55]">
+                      <summary className="w-fit cursor-pointer font-medium text-[#37685E] hover:underline">
+                        {isEn ? 'Technical details' : 'Chi tiết kỹ thuật'}
+                      </summary>
+                      <pre className="mt-2 max-h-56 select-text overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[#F5F6F3] p-3 font-mono leading-5">
+                        {entry.detail}
+                        {entry.meta ? `${entry.detail ? '\n' : ''}${JSON.stringify(entry.meta, null, 2)}` : ''}
+                      </pre>
+                    </details>
+                  )}
                 </div>
-
-                <p className="text-xs font-semibold text-[#252823] break-words">{entry.message}</p>
-
-                {(entry.detail || entry.meta) && (
-                  <details className="text-[11px] text-[#4E4A42]">
-                    <summary className="cursor-pointer font-medium text-[#86693F] hover:underline select-none">
-                      {isEn ? 'Technical details' : 'Chi tiết kỹ thuật'}
-                    </summary>
-                    <pre className="mt-1.5 p-2.5 rounded-lg bg-[#FAF6EB] border border-[#E0D0B4] font-mono text-[10.5px] overflow-x-auto whitespace-pre-wrap break-all">
-                      {entry.detail}
-                      {entry.meta ? `${entry.detail ? '\n' : ''}${JSON.stringify(entry.meta, null, 2)}` : ''}
-                    </pre>
-                  </details>
-                )}
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
-    </div>
+    </section>
   );
 }

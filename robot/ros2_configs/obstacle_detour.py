@@ -18,6 +18,7 @@ REJOIN_CLEARANCE_M = 0.30   # past the last blocked sample
 MIN_PATH_M = 0.35           # Nav2 counts anything closer as already arrived
 MAX_PATH_M = 6.0
 COST_WEIGHT = 4.0
+TURN_COST = 0.35            # in grid cells, prefer fewer bends on similar-cost paths
 SONAR_RANGE_CM = {'front': 60.0, 'left': 30.0, 'right': 30.0, 'rear': 30.0}
 SONAR_MOUNT = {'front': (0.0, HALF_LENGTH_M), 'rear': (math.pi, HALF_LENGTH_M),
                'left': (math.pi / 2, HALF_WIDTH_M), 'right': (-math.pi / 2, HALF_WIDTH_M)}
@@ -28,12 +29,13 @@ SONAR_HALF_CONE = math.radians(15)
 FRONT_RESUME_MARGIN_CM = 2.0
 
 
-def front_obstacle_blocked(snapshot, lidar_front_cm=None):
+def front_obstacle_blocked(snapshot, lidar_front_cm=None, *, fallback_limit_cm=None):
     """Test only the front clearance before retrying forward motion."""
-    if not isinstance(snapshot, dict):
-        return False
+    snapshot = snapshot if isinstance(snapshot, dict) else {}
     distance = (snapshot.get('sonar') or {}).get('front')
     limit = (snapshot.get('thresholds') or {}).get('forward')
+    if limit is None:
+        limit = fallback_limit_cm
     if limit is None:
         return False
     return any(gap is not None and gap <= limit + FRONT_RESUME_MARGIN_CM
@@ -103,6 +105,9 @@ class DetourGrid:
             return math.hypot(cell[0] - goal[0], cell[1] - goal[1])
 
         escape, limit = START_ESCAPE_M / self.res, MAX_PATH_M / self.res
+        initial = self.value(start)
+        if initial is None or initial >= LETHAL:
+            return None
         best, came, travelled = {start: 0.0}, {}, {start: 0.0}
         queue, closed = [(heuristic(start), start)], set()
         while queue:
@@ -116,6 +121,7 @@ class DetourGrid:
             if cell in closed:
                 continue
             closed.add(cell)
+            prev = came.get(cell)
             for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 nxt = (cell[0] + i, cell[1] + j)
                 value = self.value(nxt)
@@ -124,9 +130,15 @@ class DetourGrid:
                 allowed = SONAR_ESCAPE_M / self.res if nxt in self.sonar else escape
                 if value >= INSCRIBED and math.hypot(nxt[0] - start[0], nxt[1] - start[1]) > allowed:
                     continue
+                # A diagonal cannot squeeze between the corners of blocked cells.
+                if i and j and (not self.free((cell[0] + i, cell[1]))
+                                or not self.free((cell[0], cell[1] + j))):
+                    continue
                 step = math.hypot(i, j)
                 length = travelled[cell] + step
                 cost = best[cell] + step * (1 + COST_WEIGHT * value / 100)
+                if prev is not None and (cell[0] - prev[0], cell[1] - prev[1]) != (i, j):
+                    cost += TURN_COST
                 if length + heuristic(nxt) <= limit and cost < best.get(nxt, math.inf):
                     best[nxt], came[nxt], travelled[nxt] = cost, cell, length
                     heapq.heappush(queue, (cost + heuristic(nxt), nxt))
@@ -165,7 +177,9 @@ def plan_detour(grid, pose, samples, lengths, progress, snapshot=None):
         path = area.search(start, cell)
         if path is None:
             continue
-        points = [tuple(pose[:2])] + [area.center(c) for c in path[2:-1:2]] + [tuple(samples[i][:2])]
+        # Keep the checked bends. Dropping every other cell can cut a corner
+        # directly through an obstacle even though the A* path was clear.
+        points = [tuple(pose[:2])] + [area.center(c) for c in path[1:-1]] + [tuple(samples[i][:2])]
         poses = [(a[0], a[1], math.atan2(b[1] - a[1], b[0] - a[0]), -1) for a, b in zip(points, points[1:])]
         return poses + [(points[-1][0], points[-1][1], samples[i][2], -1)], i
     return None

@@ -71,9 +71,36 @@ const FaultRow = ({ fault, isEn }) => {
   );
 };
 
+export function HardwareFaultBadge({
+  faults = [],
+  onOpenPopup,
+  language = 'VI',
+  className = 'absolute top-3 left-1/2 -translate-x-1/2 z-30',
+}) {
+  if (!Array.isArray(faults) || faults.length === 0) return null;
+  const isEn = language === 'EN';
+
+  return (
+    <button
+      type="button"
+      onClick={onOpenPopup}
+      className={`${className} flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-md cursor-pointer transition-all hover:opacity-95 bg-[#FFF8F7] border-[#E8C5C2] text-[#9C3B36]`.trim()}
+      title={isEn ? 'View faulty hardware details' : 'Xem chi tiết thiết bị đang lỗi'}
+    >
+      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+      <span className="text-xs font-bold whitespace-nowrap">
+        {isEn
+          ? `${faults.length} hardware issue(s) detected`
+          : `Cảnh báo: ${faults.length} thiết bị đang lỗi`}
+      </span>
+    </button>
+  );
+}
+
 export default function HardwareFaultAlertModal({
   faults = [],
   isOpen = false,
+  hideBadge = false,
   refreshing = false,
   onClose,
   onOpenPopup,
@@ -88,20 +115,8 @@ export default function HardwareFaultAlertModal({
 
   return (
     <>
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={onOpenPopup}
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-md cursor-pointer transition-all hover:opacity-95 bg-[#FFF8F7] border-[#E8C5C2] text-[#9C3B36]"
-          title={isEn ? 'View faulty hardware details' : 'Xem chi tiết thiết bị đang lỗi'}
-        >
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-          <span className="text-xs font-bold whitespace-nowrap">
-            {isEn
-              ? `${faults.length} hardware issue(s) detected`
-              : `Cảnh báo: ${faults.length} thiết bị đang lỗi`}
-          </span>
-        </button>
+      {!isOpen && !hideBadge && (
+        <HardwareFaultBadge faults={faults} onOpenPopup={onOpenPopup} language={language} />
       )}
 
       {isOpen && (

@@ -13,8 +13,10 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "ros2_configs"))
 
 from drawn_route import (  # noqa: E402
-    WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, tracking_window_end, turnaround_indices,
+    WINDOW_HANDOFF_M, advance, arc_lengths, densify, reached_end, samples_ahead, straight_span,
+    tracking_window_end, turnaround_indices,
 )
+from obstacle_detour import DetourGrid  # noqa: E402
 import workflow_obstacle_detour as detour_module  # noqa: E402
 from workflow_navigation_logic import (  # noqa: E402
     HEALTH_UNAVAILABLE_REASON, LIDAR_UNAVAILABLE_REASON, ReadinessDebouncer,
@@ -30,6 +32,103 @@ def pts(*xy, last_yaw=None):
 
 
 L_ROUTE = pts((0, 0), (1, 0), (1, 1))  # an L: right 1 m, then up 1 m
+
+
+@pytest.mark.parametrize('origin,heading,length', [
+    ((0, 0), 0, .85), ((-.558, -.075), .257, 1.78), ((40, -15), math.pi / 2, 6.25),
+    ((-21, -10), -2.7, 17), ((37, 65), math.pi, 80),
+])
+def test_out_and_back_uses_one_window_per_straight_regardless_of_map(origin, heading, length):
+    def position(fraction):
+        return (origin[0] + math.cos(heading) * length * fraction,
+                origin[1] + math.sin(heading) * length * fraction)
+
+    far = position(1)
+    samples = densify(pts(origin, position(.3), far, position(.8), origin, last_yaw=0))
+    lengths = arc_lengths(samples)
+    turn, = turnaround_indices(samples)
+    assert tracking_window_end(samples[:turn + 1], lengths[:turn + 1], 0, origin) == turn + 1
+    assert tracking_window_end(samples, lengths, turn, far) == len(samples)
+    assert straight_span(samples[:turn + 1]) and straight_span(samples[turn:])
+    assert not straight_span(samples)
+
+
+def test_straight_window_reaches_bend_and_hands_off_to_short_lookahead_before_turning():
+    samples = densify(pts((0, 0), (4, 0), (7, 0), (7, 3), (9, 3)))
+    lengths = arc_lengths(samples)
+    end = tracking_window_end(samples, lengths, 0, (0, 0))
+    assert samples[end - 1][:2] == (7, 0)
+    assert straight_span(samples[:end])
+    handoff = next(i for i in range(end) if lengths[end - 1] - lengths[i] <= WINDOW_HANDOFF_M)
+    extension = tracking_window_end(samples, lengths, handoff, samples[handoff][:2])
+    assert extension > end
+    assert not straight_span(samples[handoff:extension])
+    assert samples[end - 1] in samples[handoff:extension]
+
+
+def test_gradual_bend_cannot_become_one_long_straight_by_adding_more_markers():
+    points = [(0., 0.)]
+    for degrees in range(0, 90, 2):
+        angle = math.radians(degrees)
+        x, y = points[-1]
+        points.append((x + .3 * math.cos(angle), y + .3 * math.sin(angle)))
+    samples = densify(pts(*points))
+    end = tracking_window_end(samples, arc_lengths(samples), 0, points[0])
+    assert end < len(samples)
+    assert not straight_span(samples[:end])
+
+
+def test_longer_lookahead_only_on_drawn_straights():
+    # Bearings wrap through +/- pi, and the saved endpoint yaw is unrelated.
+    assert straight_span(densify(pts((1, 0), (.5, .01), (0, 0), last_yaw=0)))
+    assert not straight_span(densify(pts((0, 0), (.6, 0))))
+    assert not straight_span(densify(L_ROUTE))
+    assert not straight_span(densify(pts((1, 0), (2, 0)), start=(0, 0)))
+    assert not straight_span([(0, 0, 0, -1), (2, 0, 0, -1)])
+
+
+@pytest.mark.parametrize('blocked', [-1, 99, 100])
+def test_detour_cannot_squeeze_diagonally_between_two_blocked_cells(blocked):
+    origin = SimpleNamespace(position=SimpleNamespace(x=0, y=0), orientation=SimpleNamespace(x=0, y=0, z=0, w=1))
+    grid = SimpleNamespace(info=SimpleNamespace(width=2, height=2, resolution=.5, origin=origin),
+                           data=[0, blocked, blocked, 0])
+    area = DetourGrid(grid, [])
+    assert area.search((0, 0), (1, 1)) is None
+    grid.data[1] = 0
+    assert area.search((0, 0), (1, 1)) == [(0, 0), (1, 0), (1, 1)]
+
+
+def test_front_blockage_uses_fresh_lidar_when_sonar_is_missing(monkeypatch):
+    monkeypatch.setattr(detour_module, 'time', SimpleNamespace(monotonic=lambda: 100))
+    worker = detour_module.ObstacleDetourMixin()
+    worker.health_at = 100
+    worker.health = {'last_scan_age_sec': .2, 'lidar_clearances_cm': {'front': 30}}
+    assert worker._front_obstacle_blocked()
+    worker.health['lidar_clearances_cm']['front'] = 31
+    assert not worker._front_obstacle_blocked()
+    worker.health['lidar_clearances_cm']['front'] = 10
+    worker.health['last_scan_age_sec'] = 2
+    assert not worker._front_obstacle_blocked()
+
+
+def test_failed_detours_back_off_but_clear_front_releases_wait_immediately(monkeypatch):
+    monkeypatch.setattr(detour_module, 'time', SimpleNamespace(monotonic=lambda: 100))
+    monkeypatch.setattr(detour_module, 'plan_detour', lambda *_: ([(0, 0, 0, -1), (1, 0, 0, -1)], 1))
+    worker = detour_module.ObstacleDetourMixin()
+    worker.costmap, worker.goal = object(), None
+    worker._route_robot_pose = lambda: (0, 0, 0)
+    worker._sonar = lambda: None
+    worker.emit, worker._refresh_active_goals = Mock(), Mock()
+    worker._try_turn_escape = Mock()
+    worker._send_follow_path = Mock(return_value=SimpleNamespace(
+        done=lambda: True, result=lambda: SimpleNamespace(status=6)))
+    worker._wait_route_front_clear = Mock(side_effect=[False, False, False, False, True])
+    worker._mark_blocked()
+    assert worker._wait_or_detour([], [], 0, 200) == (0, 0)
+    assert [c.args[0] - 100 for c in worker._wait_route_front_clear.call_args_list] == [30, 10, 20, 30, 30]
+    assert worker._send_follow_path.call_count == 4
+    worker._clear_blocked()
+    assert worker.detour_retry_sec == detour_module.DETOUR_RETRY_SEC
 
 
 def test_samples_lie_on_the_drawn_segments_not_a_shortcut():
@@ -95,7 +194,7 @@ def executor_methods(clock):
     executor = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Executor')
     methods = [node for node in executor.body if isinstance(node, ast.FunctionDef) and node.name in (
         '_follow_drawn_route', '_approach_route_entry', '_wait_route_front_clear', '_wait_point_free',
-        'run_route_laps', 'on_collision_wait_cancel', 'spin_checked',
+        'run_route_laps', 'on_nav_cancel', 'spin_checked',
     )]
     scope = dict(globals(), time=SimpleNamespace(monotonic=clock),
                  GoalStatus=SimpleNamespace(STATUS_SUCCEEDED=4, STATUS_CANCELED=5),
@@ -277,7 +376,7 @@ def test_wait_for_obstacle_clear_and_resume_same_route(
         if now >= 100 + costmap_resumes_at:
             worker.costmap_at = now
         if stopped_at is not None and now >= 100 + stopped_at:
-            scope['on_collision_wait_cancel'](worker, None)
+            scope['on_nav_cancel'](worker, None)
         if worker.interrupted:
             raise RuntimeError('Đã nhận yêu cầu dừng')
         if driving:

@@ -181,6 +181,17 @@ async def synthesize_voice_speech(request: TTSRequest):
             language=request.language,
             rate=request.rate,
         )
+        # Compatibility bridge for already-deployed frontend bundles still expecting the legacy VI voice label.
+        if (
+            request.voice == "vi-VN-HoaiMyNeural"
+            and tts_res.get("language") == "vi-VN"
+            and tts_res.get("audio_base64")
+        ):
+            tts_res = {
+                **tts_res,
+                "voice": "vi-VN-HoaiMyNeural",
+                "provider_used": "edge_cached" if tts_res.get("provider_used") == "vieneu_cached" else "edge",
+            }
         return TTSResponse(**tts_res)
     except Exception as e:
         logger.error(f"[TTS Endpoint Error] {str(e)}")

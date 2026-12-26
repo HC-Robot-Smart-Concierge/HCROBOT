@@ -142,8 +142,11 @@ async def get_or_create_maintenance_request(
     lock_key = int.from_bytes(hashlib.sha256(f"maintenance:{room}".encode()).digest()[:8], "big", signed=True)
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
 
-    catalog = list((await db.execute(select(MaintenanceCatalogItem))).scalars().all())
-    if catalog_item_id and any(item.id == catalog_item_id for item in catalog):
+    from app.services.published_catalog import maintenance_query
+    catalog = list((await db.execute(maintenance_query())).scalars().all())
+    if catalog_item_id:
+        if not any(item.id == catalog_item_id for item in catalog):
+            raise ValueError("catalog_changed")
         request.extra_data = {**(request.extra_data or {}), "maintenance_catalog_item_id": catalog_item_id}
     keys = issue_keys(request, catalog)
     device = equipment_key(request, catalog)

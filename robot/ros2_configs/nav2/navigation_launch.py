@@ -59,6 +59,8 @@ def _launch_setup(context, *args, **kwargs):
         managed_nodes += ["map_server", "amcl"]
 
     for package, name in NAV_NODES:
+        if name == "waypoint_follower" and os.getenv("HCROBOT_PI_NAV_MODE") == "endpoint":
+            continue
         node_params = common_params
         if name == "bt_navigator" and not with_slam:
             # Xe that theo map da luu: recovery lui-thoat-ket + khong huy goal khi TF nghen

@@ -7,6 +7,7 @@ const states = {
   INTERRUPTED: 'Chuyến đi bị gián đoạn, cần giao đích lại',
 };
 const errors = {
+  switching: 'Đang chuyển quyền điều khiển. Chờ Pi xác nhận.',
   safety_offline: 'Kiểm tra ESP32 và khóa an toàn trên Pi.',
   lidar_offline: 'Mất dữ liệu LiDAR.', encoder_offline: 'Mất dữ liệu encoder.',
   not_localized: 'Chờ Pi xác nhận vị trí trên bản đồ.', nav2_offline: 'Nav2 chưa sẵn sàng.',
@@ -30,7 +31,7 @@ export function usePiMission(profile, physical, mapId) {
         const status = await fetchRobotMission(profile);
         if (disposed) return;
         setSample({ ...status, profile });
-        if (!status.enabled) return;
+        // Keep polling in WSL mode so other admin tabs see controller changes.
       } catch {
         if (disposed) return;
         setSample((prev) => prev?.profile === profile && prev.enabled ? { ...prev, online: false } : null);
@@ -52,6 +53,9 @@ export function piMissionView(current, physical, mapId) {
   const lock = !current.online ? offline
     : current.map_id !== mapId ? `Pi đang dùng bản đồ ${current.map_id}.`
       : errors[current.blocked] || current.blocked;
+  const validPose = Array.isArray(current.pose) && current.pose.length === 3 && current.pose.every(Number.isFinite);
+  const poseStatus = !current.online ? 'offline' : current.map_id !== mapId ? 'otherMap'
+    : !validPose || current.blocked === 'not_localized' ? 'waiting' : 'located';
   const reason = errors[current.detail] || (current.state === 'FAILED' ? current.detail : '');
   const progress = current.progress;
   const route = progress && current.target?.points
@@ -60,5 +64,6 @@ export function piMissionView(current, physical, mapId) {
   const state = route && current.state === 'SUCCEEDED' ? 'Đã hoàn tất tuyến' : states[current.state];
   const description = [state, stage, reason, lock].filter(Boolean).join(' · ');
   const routeLock = lock || (current.follow_path_ready === true ? '' : errors.follow_path_offline);
-  return { ...current, active, route, lock, routeLock, label: current.online ? description : offline };
+  return { ...current, active, route, lock, routeLock, poseStatus,
+    pose: poseStatus === 'located' ? current.pose : null, label: current.online ? description : offline };
 }

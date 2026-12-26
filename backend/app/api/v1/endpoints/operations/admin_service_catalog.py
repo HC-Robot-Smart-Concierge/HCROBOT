@@ -5,14 +5,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, select, text, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.v1.endpoints.auth import require_admin
 from app.core.database import AsyncSessionLocal, get_db
 from app.services.cache.knowledge_revision import invalidate_knowledge_answers
-from app.models.catalog_change_request import CatalogChangeRequest
+from app.services.published_catalog import dining_options, live_catalog_entries, maintenance_query, room_services_query
 from app.models.guest_service_option import GuestServiceOption
 from app.models.maintenance import MaintenanceCatalogItem
 from app.models.menu import FoodItem, Menu, MenuItem
@@ -33,6 +33,13 @@ guest_catalog_router = APIRouter(tags=["Service Catalog"])
 
 @guest_catalog_router.get("/service-options/{catalog}")
 async def list_guest_catalog_options(catalog: str, db: AsyncSession = Depends(get_db)):
+    if catalog == "dining":
+        return await dining_options(db)
+    if catalog in ("room-service", "maintenance"):
+        model, fields, _ = CATALOGS[catalog]
+        query = room_services_query() if catalog == "room-service" else maintenance_query()
+        rows = await db.scalars(query.order_by(model.display_order, model.id))
+        return [catalog_values(row, ("id", *fields)) for row in rows]
     if catalog not in CATALOG_KEYS:
         raise HTTPException(status_code=404, detail="Catalog not found")
     options = await get_guest_service_options(db, catalog, active_only=True)
@@ -105,23 +112,6 @@ def catalog_values(item, fields):
             "menu_name": item.menu.name if item.menu else None,
         }
     return {field: getattr(item, field) for field in fields}
-
-
-def live_catalog_entries(catalog, model):
-    archived = select(CatalogChangeRequest.target_id).where(
-        CatalogChangeRequest.catalog == catalog,
-        CatalogChangeRequest.operation == "delete",
-        CatalogChangeRequest.status == "approved",
-        CatalogChangeRequest.target_id.is_not(None),
-    )
-    visible = ~model.id.in_(archived)
-    if model is MenuItem:
-        return and_(
-            visible,
-            MenuItem.menu_id.in_(select(Menu.id).where(live_catalog_entries("menus", Menu))),
-            MenuItem.food_item_id.in_(select(FoodItem.id).where(live_catalog_entries("dishes", FoodItem))),
-        )
-    return visible
 
 
 @router.get("")

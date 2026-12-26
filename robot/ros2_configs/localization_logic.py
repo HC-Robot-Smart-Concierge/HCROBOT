@@ -25,6 +25,26 @@ OCCUPIED = 65  # OccupancyGrid >= 65 = tuong (giong occupied_thresh 0.65 cua map
 Grid = Tuple[int, int, float, float, float]  # (rong, cao, do phan giai, goc x, goc y)
 
 
+@dataclass
+class InPlaceTurnMonitor:
+    """Count real turns in either direction, including corrections between pulses."""
+    origin: Optional[Tuple[float, float]] = None
+    last_yaw: float = 0.0
+    turned: float = 0.0
+
+    def exceeded(self, x: float, y: float, yaw: float) -> bool:
+        # A U-turn plus 30 degrees of correction is enough for one alignment.
+        # Only translational progress starts a new allowance.
+        if self.origin is None or math.hypot(x - self.origin[0], y - self.origin[1]) >= 0.12:
+            self.origin, self.last_yaw, self.turned = (x, y), yaw, 0.0
+            return False
+        delta = abs(math.remainder(yaw - self.last_yaw, 2.0 * math.pi))
+        if delta >= math.radians(1.0):
+            self.turned += delta
+            self.last_yaw = yaw
+        return self.turned >= math.radians(210)
+
+
 def near_wall_mask(data: Sequence[int], width: int, height: int, resolution: float,
                    tol_m: float = 0.15) -> bytearray:
     """1 = o cach o tuong gan nhat <= tol_m (khoang cach Euclid giua tam o)."""
@@ -113,6 +133,13 @@ class LocalizationStateMachine:
     def should_cancel_goals(self) -> bool:
         return self.state != LOCALIZED
 
+    def require_pose_confirmation(self):
+        self.fail_relocalize("Đã dừng vì xe xoay quá nhiều tại chỗ. Hãy xác nhận lại vị trí và hướng xe.")
+
+    def fail_relocalize(self, reason: str) -> None:
+        """An old AMCL estimate cannot release an aborted or ambiguous search."""
+        self._set(UNLOCALIZED, reason)
+
     def on_initial_pose(self, now: float, source: str) -> None:
         """Co vi tri ban dau moi (Web / Foxglove / khoi phuc pose cu): xac minh lai tu dau."""
         self.state = LOCALIZING
@@ -198,7 +225,7 @@ class LocalizationStateMachine:
         if good:
             self._good_since = self._good_since if self._good_since is not None else now
             if now - self._good_since >= self.confirm_sec:
-                return self._set(LOCALIZED, f"Đã khớp lại bản đồ ({pct}). Gửi lại endpoint để đi tiếp.")
+                return self._set(LOCALIZED, f"Đã khớp lại bản đồ ({pct}).")
         else:
             self._good_since = None
         return False

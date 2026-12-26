@@ -17,7 +17,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/bridge_ports.sh"
 python3 -c "import paho.mqtt.client" || { echo "WSL: missing python3-paho-mqtt" >&2; exit 1; }
 EXPLORE="${EXPLORE:-0}"
+# The backend can cancel while this launcher waits for sensors, /map or the countdown.
+EXPLORE_REQUEST="$SCRIPT_DIR/../../output/runtime/explore-request"
+explore_requested() {
+  [ -r "$EXPLORE_REQUEST" ] && [ "$(cat "$EXPLORE_REQUEST")" = "$HCROBOT_EXPLORE_ID" ]
+}
 if [ "$EXPLORE" = "1" ]; then
+  if [ -z "${HCROBOT_EXPLORE_ID:-}" ]; then
+    # Direct CLI launch. Use a new ID so a prior countdown cannot resume.
+    HCROBOT_EXPLORE_ID="cli-$$-$RANDOM"
+    mkdir -p "$(dirname "$EXPLORE_REQUEST")"
+    printf '%s' "$HCROBOT_EXPLORE_ID" > "$EXPLORE_REQUEST"
+  fi
+  explore_requested || { echo "Da huy tu quet."; exit 0; }
   # Tu quet xe that di thang cham dung bang lai tay (30% PWM, ~0.105 m/s) va xoay nhip ngan
   # (34%, ON 0.14s / OFF 0.85s) de LiDAR kip thu vong tinh sach cho SLAM Toolbox khop tuong muot.
   # Lai tay (EXPLORE=0 hoac /cmd_vel_manual) van giu nguyen toc do cu (30% thang, 38% xoay).
@@ -113,12 +125,13 @@ if [ "$SLAM_READY" != "1" ]; then
 fi
 
 NAV_PID=""; EXPLORE_PID=""
-if [ "$EXPLORE" = "1" ] && [ "$SLAM_READY" = "1" ]; then
+if [ "$EXPLORE" = "1" ] && [ "$SLAM_READY" = "1" ] && explore_requested; then
   echo "=== [6/6] TU KHAM PHA: kiem tra cam bien truoc khi cho xe chay ==="
   # Chi cho xe tu chay khi Pi da ket noi, LiDAR co du lieu va co encoder. Khong dat
   # trong 60 s thi bo qua che do tu chay (xe dung yen, SLAM van chay de lai tay).
   READY=0
   for _ in $(seq 1 30); do
+    explore_requested || break
     # --full-length: ros2 topic echo MAC DINH CAT chuoi o 128 ky tu. JSON suc khoe dai ~550 ky tu
     # nen "lidar_live" nam o phan bi cat => truoc day script khong bao gio thay LiDAR san sang
     # va xe khong bao gio tu chay (09/11). Phan tich JSON thay vi grep chuoi.
@@ -162,24 +175,34 @@ print(("READY " if ok else "WAIT ") + (", ".join(reasons) or "-"))
       READY=0
     fi
   fi
-  if [ "$READY" = "1" ]; then
+  if [ "$READY" = "1" ] && explore_requested; then
     echo ">> Cam bien OK. Bat Nav2 (dung map cua SLAM, khong AMCL)..."
     ros2 launch "$SCRIPT_DIR/nav2/navigation_launch.py" slam:=true use_sim_time:=False \
       params_file:="$SCRIPT_DIR/nav2/nav2_params.yaml" autostart:=True &
     NAV_PID=$!
     sleep 8
     echo "!!! XE THAT SE TU CHAY SAU 10 GIAY. Dung xa xe ra. Ctrl+C de huy/dung bat ky luc nao."
-    for i in 10 9 8 7 6 5 4 3 2 1; do echo "   $i..."; sleep 1; done
-    # EXPLORE_SAVE khong dat -> ten tu dong; dat rong (EXPLORE_SAVE=, Web) -> quet xong KHONG tu
-    # luu, Web hoi ten roi luu. Khong truyen "-p save_map_name:=" rong: rcl khong parse duoc gia
-    # tri rong => explorer chet ngay luc khoi dong, xe khong bao gio tu chay.
-    EXPLORE_SAVE_NAME="${EXPLORE_SAVE-auto_map_$(date +%Y_%m_%d_%H%M)}"
-    EXPLORE_ARGS=()
-    if [ -n "$EXPLORE_SAVE_NAME" ]; then
-      EXPLORE_ARGS=(--ros-args -p "save_map_name:=$EXPLORE_SAVE_NAME")
+    for i in 10 9 8 7 6 5 4 3 2 1; do
+      explore_requested && kill -0 "$NAV_PID" 2>/dev/null || break
+      echo "   $i..."
+      sleep 1
+    done
+    if explore_requested && kill -0 "$NAV_PID" 2>/dev/null; then
+      # EXPLORE_SAVE khong dat -> ten tu dong; dat rong (EXPLORE_SAVE=, Web) -> quet xong KHONG tu
+      # luu, Web hoi ten roi luu. Khong truyen "-p save_map_name:=" rong: rcl khong parse duoc gia
+      # tri rong => explorer chet ngay luc khoi dong, xe khong bao gio tu chay.
+      EXPLORE_SAVE_NAME="${EXPLORE_SAVE-auto_map_$(date +%Y_%m_%d_%H%M)}"
+      EXPLORE_ARGS=()
+      if [ -n "$EXPLORE_SAVE_NAME" ]; then
+        EXPLORE_ARGS=(--ros-args -p "save_map_name:=$EXPLORE_SAVE_NAME")
+      fi
+      python3 "$SCRIPT_DIR/frontier_explorer.py" "${EXPLORE_ARGS[@]}" &
+      EXPLORE_PID=$!
+    else
+      echo "Da huy tu quet hoac Nav2 da dung."
+      kill "$NAV_PID" 2>/dev/null || true
+      NAV_PID=""
     fi
-    python3 "$SCRIPT_DIR/frontier_explorer.py" "${EXPLORE_ARGS[@]}" &
-    EXPLORE_PID=$!
   fi
 fi
 

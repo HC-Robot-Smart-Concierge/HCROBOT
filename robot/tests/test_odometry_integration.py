@@ -13,6 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ros2_configs'))
+from diff_drive import NavigationTurnGuard
 from encoder_guard import PARTNER, EncoderSampleGuard, side_tick_deltas
 from lidar_odometry import LidarScanOdometry
 from localization_support import has_fresh_encoder_sample
@@ -72,7 +73,7 @@ def bridge():
     node = NS(last_encoder_sample_id=None, encoder_packets=0,
               last_encoder_publish_time=time.monotonic() + 100,
               encoder_signs=dict.fromkeys(('m1', 'm2', 'm3', 'm4'), 1),
-              gyro_sign=1, imu_seen=False, desired_motion='forward',
+              gyro_sign=1, imu_seen=False, desired_motion='forward', nav_turn_guard=None,
               _pose_lock=threading.RLock(), has_prev_encoder_ticks=False,
               encoder_guard=EncoderSampleGuard(), encoder_fault_cancelled=False,
               encoder_motion_detected=False, wheel_radius=.0325, encoder_cpr=330,
@@ -116,6 +117,20 @@ def test_gyro_angle_is_integrated_once():
     callback(node, enc, yaw_rate_dps=10, sample_id=1, imu_available=True, sample_time=10.1)
     assert node.current_pose['yaw'] == pytest.approx(1)
     assert node.current_pose['x'] == 0
+
+
+def test_rotation_after_stop_must_not_be_learned_as_gyro_bias():
+    node, callback = bridge()
+    node.desired_motion = 'stop'
+    node.nav_turn_guard = NavigationTurnGuard(.70, stopped_at=time.monotonic())
+    enc = {wheel: {'ticks': 0} for wheel in node.encoder_signs}
+    callback(node, enc, sample_id=0, imu_available=True, sample_time=10)
+    callback(node, enc, yaw_rate_dps=-80, sample_id=1, imu_available=True, sample_time=10.1)
+    assert node.current_pose['yaw'] == pytest.approx(-8)
+    assert node.gyro_bias_dps == 0
+    callback(node, enc, yaw_rate_dps=.5, sample_id=2, imu_available=True, sample_time=10.2)
+    assert node.gyro_bias_dps == pytest.approx(.01)
+    assert node.current_pose['yaw'] == pytest.approx(-8)
 
 
 def test_encoder_speed_guard_rejects_impossible_distance():

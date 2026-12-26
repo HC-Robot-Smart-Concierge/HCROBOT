@@ -19,9 +19,10 @@ import {
 import { RoomPinModal } from './RoomPinModal';
 import { RoomPickerModal } from './RoomPickerModal';
 import {
-  fetchMaintenanceCatalog,
   createMaintenanceRequest,
 } from '../../services/operationsApi';
+
+import { useGuestCatalog, useCatalogCategories, catalogMessage, catalogChangedMessage } from '../../hooks/useGuestServiceOptions';
 
 export const MAINTENANCE_CATEGORIES = [
   { id: 'hvac', nameVi: 'Điều Hòa', nameEn: 'AC & Climate', icon: ThermometerSnowflake },
@@ -30,149 +31,6 @@ export const MAINTENANCE_CATEGORIES = [
   { id: 'door_lock', nameVi: 'Khóa & Cửa', nameEn: 'Door & Lock', icon: KeyRound },
   { id: 'media_network', nameVi: 'Wifi & Tivi', nameEn: 'Wifi & Media', icon: Wifi },
   { id: 'other', nameVi: 'Sự Cố Khác', nameEn: 'Other', icon: Wrench },
-];
-
-export const FALLBACK_MAINTENANCE_CATALOG = [
-  {
-    id: 'MNT-HVAC-01',
-    category: 'hvac',
-    name_vi: 'Điều hòa không mát / Chỉ có gió',
-    name_en: 'AC not cooling / Fan only',
-    description_vi: 'Máy lạnh chạy nhưng không phả hơi lạnh, nhiệt độ phòng tăng cao.',
-    description_en: 'AC running but no cold air blowing, room temp high.',
-    priority: 'HIGH',
-    estimated_fix_time: 20,
-  },
-  {
-    id: 'MNT-HVAC-02',
-    category: 'hvac',
-    name_vi: 'Điều hòa rò nước / Chảy nước',
-    name_en: 'AC water leakage',
-    description_vi: 'Dàn lạnh điều hòa chảy nước xuống sàn nhà hoặc tường.',
-    description_en: 'AC indoor unit leaking water onto floor or wall.',
-    priority: 'URGENT',
-    estimated_fix_time: 25,
-  },
-  {
-    id: 'MNT-PLUMB-01',
-    category: 'plumbing',
-    name_vi: 'Vòi nước rò rỉ / Không vặn chặt được',
-    name_en: 'Leaking faucet / Cannot close tightly',
-    description_vi: 'Vòi lavabo hoặc vòi sen nhỏ giọt liên tục không ngắt được.',
-    description_en: 'Lavabo or shower faucet dripping continuously.',
-    priority: 'HIGH',
-    estimated_fix_time: 15,
-  },
-  {
-    id: 'MNT-PLUMB-02',
-    category: 'plumbing',
-    name_vi: 'Bồn cầu bị tắc / Xả không trôi',
-    name_en: 'Toilet clogged / Flushing issue',
-    description_vi: 'Bồn cầu thoát nước chậm hoặc xả không trôi gây ngập.',
-    description_en: 'Toilet draining slowly or not flushing properly.',
-    priority: 'URGENT',
-    estimated_fix_time: 20,
-  },
-  {
-    id: 'MNT-PLUMB-03',
-    category: 'plumbing',
-    name_vi: 'Vòi sen nước yếu / Không có nước nóng',
-    name_en: 'Low shower pressure / No hot water',
-    description_vi: 'Nước tắm chảy yếu hoặc bình nước nóng không hoạt động.',
-    description_en: 'Water pressure weak or hot water heater not functioning.',
-    priority: 'NORMAL',
-    estimated_fix_time: 20,
-  },
-  {
-    id: 'MNT-ELEC-01',
-    category: 'electrical',
-    name_vi: 'Mất điện toàn bộ phòng / Nhảy aptomat',
-    name_en: 'Complete room blackout / Circuit breaker tripped',
-    description_vi: 'Toàn bộ thiết bị điện và đèn trong phòng mất nguồn hoàn toàn.',
-    description_en: 'All electrical appliances and lights in room lost power.',
-    priority: 'URGENT',
-    estimated_fix_time: 15,
-  },
-  {
-    id: 'MNT-ELEC-02',
-    category: 'electrical',
-    name_vi: 'Đèn phòng nhấp nháy hoặc cháy bóng',
-    name_en: 'Flickering or burnt light bulb',
-    description_vi: 'Bóng đèn trần, đèn phòng tắm hoặc đèn ngủ chập chờn.',
-    description_en: 'Ceiling, bathroom, or bedside lamp flickering or burnt out.',
-    priority: 'NORMAL',
-    estimated_fix_time: 15,
-  },
-  {
-    id: 'MNT-ELEC-03',
-    category: 'electrical',
-    name_vi: 'Ổ cắm điện đầu giường không có điện',
-    name_en: 'Bedside power outlet not working',
-    description_vi: 'Cắm sạc điện thoại không nhận nguồn điện.',
-    description_en: 'Charger does not receive power when plugged in.',
-    priority: 'NORMAL',
-    estimated_fix_time: 15,
-  },
-  {
-    id: 'MNT-LOCK-01',
-    category: 'door_lock',
-    name_vi: 'Khóa từ phòng báo đèn đỏ / Không mở được',
-    name_en: 'Smart door lock red light / Unable to unlock',
-    description_vi: 'Quẹt thẻ từ báo đèn đỏ hoặc chốt khóa cửa điện tử bị kẹt.',
-    description_en: 'Keycard reader shows red light or electronic bolt jammed.',
-    priority: 'URGENT',
-    estimated_fix_time: 10,
-  },
-  {
-    id: 'MNT-LOCK-02',
-    category: 'door_lock',
-    name_vi: 'Cửa ban công / Cửa phòng khó đóng chặt',
-    name_en: 'Balcony / Room door hard to close',
-    description_vi: 'Bản lề hoặc tay nắm cửa bị xệ, phát ra tiếng kêu.',
-    description_en: 'Door hinges or handle sagged, making screeching noise.',
-    priority: 'NORMAL',
-    estimated_fix_time: 25,
-  },
-  {
-    id: 'MNT-NET-01',
-    category: 'media_network',
-    name_vi: 'Wifi phòng mất kết nối / Sóng rất yếu',
-    name_en: 'Room Wifi disconnected / Weak signal',
-    description_vi: 'Không thể kết nối vào mạng Wifi khách sạn hoặc tốc độ rất chậm.',
-    description_en: 'Unable to connect to hotel Wifi or extremely slow speed.',
-    priority: 'HIGH',
-    estimated_fix_time: 15,
-  },
-  {
-    id: 'MNT-NET-02',
-    category: 'media_network',
-    name_vi: 'Tivi không lên hình / Mất tín hiệu truyền hình',
-    name_en: 'TV no display / No signal',
-    description_vi: 'Tivi màn hình đen hoặc điều khiển từ xa không phản hồi.',
-    description_en: 'TV screen blank or remote control unresponsive.',
-    priority: 'NORMAL',
-    estimated_fix_time: 20,
-  },
-  {
-    id: 'MNT-OTH-01',
-    category: 'other',
-    name_vi: 'Két sắt phòng bị khóa / Quên mã số',
-    name_en: 'In-room safe locked / Code forgotten',
-    description_vi: 'Không thể mở két sắt để lấy tư trang, cần kỹ thuật hỗ trợ mở.',
-    description_en: 'Unable to open room safe, requires master key assistance.',
-    priority: 'HIGH',
-    estimated_fix_time: 15,
-  },
-  {
-    id: 'MNT-OTH-02',
-    category: 'other',
-    name_vi: 'Tủ lạnh mini bar không làm lạnh',
-    name_en: 'Minibar fridge not cooling',
-    description_vi: 'Tủ lạnh nhỏ không mát làm hỏng đồ uống và thực phẩm.',
-    description_en: 'Minibar fridge not cold, causing drinks/food to spoil.',
-    priority: 'NORMAL',
-    estimated_fix_time: 30,
-  },
 ];
 
 export const RobotMaintenanceMenuScreen = ({
@@ -191,9 +49,13 @@ export const RobotMaintenanceMenuScreen = ({
   // Follow the guest conversation, independently of the staff portal language.
   const isEn = language === 'English' || language === 'EN';
 
-  const [activeCategory, setActiveCategory] = useState(MAINTENANCE_CATEGORIES[0].id);
-  const [catalogItems, setCatalogItems] = useState(FALLBACK_MAINTENANCE_CATALOG);
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState(true);
+  const catalog = useGuestCatalog('maintenance');
+  const { items: catalogItems, loading: isLoadingCatalog } = catalog;
+  const categories = useCatalogCategories(catalogItems, MAINTENANCE_CATEGORIES, Wrench);
+  const [activeCategory, setActiveCategory] = useState('');
+  useEffect(() => {
+    if (!categories.some(({ id }) => id === activeCategory)) setActiveCategory(categories[0]?.id || '');
+  }, [categories, activeCategory]);
 
   // Selection & Room states
   const [selectedIssue, setSelectedIssue] = useState(null);
@@ -224,27 +86,6 @@ export const RobotMaintenanceMenuScreen = ({
       setIsLocalPinVerified(false);
     }
   };
-
-  // Load catalog on mount
-  useEffect(() => {
-    let isMounted = true;
-    const loadCatalog = async () => {
-      try {
-        const items = await fetchMaintenanceCatalog();
-        if (isMounted && Array.isArray(items)) {
-          setCatalogItems(items.filter((item) => item.is_active));
-        }
-      } catch (err) {
-        console.warn('[RobotMaintenanceMenuScreen] Using fallback catalog:', err);
-      } finally {
-        if (isMounted) setIsLoadingCatalog(false);
-      }
-    };
-    loadCatalog();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   // Sync activeRoomNumber
   useEffect(() => {
@@ -342,6 +183,11 @@ export const RobotMaintenanceMenuScreen = ({
         });
       }
     } catch (err) {
+      if (err?.code === 'catalog_changed') {
+        catalog.refresh();
+        setErrorMsg(catalogChangedMessage(isEn));
+        return;
+      }
       console.error('[RobotMaintenanceMenuScreen] Submit error:', err);
       setErrorMsg(
         isEn
@@ -378,7 +224,7 @@ export const RobotMaintenanceMenuScreen = ({
 
         {/* Danh sách danh mục dọc */}
         <nav className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
-          {MAINTENANCE_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const CatIcon = cat.icon;
             const isActive = activeCategory === cat.id;
             return (
@@ -449,7 +295,7 @@ export const RobotMaintenanceMenuScreen = ({
           ) : filteredIssues.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-stone-500 py-12">
               <p className="text-xs sm:text-sm">
-                {isEn ? 'No repair issues match your search' : 'Không tìm thấy sự cố phù hợp'}
+                {catalogMessage(catalog, isEn)}
               </p>
             </div>
           ) : (

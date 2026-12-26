@@ -134,6 +134,10 @@ export function activatePhysicalWorkflow(workflow) {
   return updateWorkflow(workflow.id, { is_active: true, execution_config: workflow.execution_config });
 }
 
+export function saveWorkflowSchedule(workflowId, { trigger_type, is_active, execution_config }) {
+  return updateWorkflow(workflowId, { trigger_type, is_active, execution_config });
+}
+
 export async function previewWorkflowSchedule(executionConfig, signal) {
   const res = await fetch(`${API_BASE}/workflows/schedule-preview`, {
     method: 'POST',
@@ -174,8 +178,11 @@ export async function executeWorkflow(workflowId, payload = {}) {
   return res.json();
 }
 
-export async function fetchWorkflowRuns(signal) {
-  const res = await fetch(`${API_BASE}/workflows/runs/recent`, { signal, headers: getAuthHeaders() });
+export async function fetchWorkflowRuns(signal, workflowId) {
+  const query = workflowId ? `?${new URLSearchParams({ workflow_id: workflowId })}` : '';
+  const res = await fetch(`${API_BASE}/workflows/runs/recent${query}`, {
+    signal, headers: getAuthHeaders(), cache: 'no-store',
+  });
   if (!res.ok) throw await errorFromResponse(res, 'Không tải được lịch sử chạy workflow');
   return res.json();
 }
@@ -517,7 +524,7 @@ async function parseRos2RuntimeResponse(res, fallbackMessage) {
   } catch {
     // Phản hồi lỗi từ backend có thể không phải JSON.
   }
-  if (!res.ok) throw new Error(data?.detail || data?.message || fallbackMessage);
+  if (!res.ok) throw new Error(data?.detail?.message || data?.detail || data?.message || fallbackMessage);
   return data;
 }
 
@@ -563,12 +570,18 @@ export async function startRos2Explore(mapName, autoSave = true, signal) {
 }
 
 // Dung xe tu quet: tat explorer + Nav2, gui stop toi Pi; GIU SLAM de con luu map.
-export async function stopRos2Explore() {
-  const res = await fetch(`${API_BASE}/map/ros2/stop_explore`, {
+export async function stopRos2Explore(robotId) {
+  const query = robotId ? '?robot_id=' + encodeURIComponent(robotId) : '';
+  const res = await fetch(`${API_BASE}/map/ros2/stop_explore` + query, {
+    signal: AbortSignal.timeout(10000),
     method: 'POST',
     headers: getAuthHeaders(),
   });
-  return parseRos2RuntimeResponse(res, 'Không dừng được chế độ tự quét map');
+  const result = await parseRos2RuntimeResponse(res, 'Không dừng được chế độ tự quét map');
+  if (result?.status !== 'STOPPED' || !result.nav_stopped || !result.motor_acknowledged) {
+    throw new Error('Chưa xác nhận được Nav2 và Pi đã nhận lệnh dừng.');
+  }
+  return result;
 }
 
 export async function startRos2Navigation(mapName, piIp = null, robotId = null) {

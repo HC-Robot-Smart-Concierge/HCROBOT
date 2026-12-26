@@ -15,7 +15,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MAPS_DIR = os.path.abspath(os.path.join(HERE, "..", "..", "maps"))
+MAPS_DIR = os.getenv("HCROBOT_MAP_DIR") or os.path.abspath(os.path.join(HERE, "..", "..", "maps"))
 PARAMS = os.path.join(HERE, "zone_filter_params.yaml")
 
 # (mask server, info server, thu muc mask)

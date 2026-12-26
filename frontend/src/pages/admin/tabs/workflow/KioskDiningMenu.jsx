@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import { Utensils, Sparkles, ChefHat, Tag, Check, ShoppingBag, Clock } from 'lucide-react';
-import {
-  INITIAL_MENU_CATEGORIES,
-  INITIAL_FOOD_ITEMS,
-} from '../../../../components/robot/RobotFoodMenuScreen';
+import { useDiningCatalog, catalogMessage } from '../../../../hooks/useGuestServiceOptions';
 
 export const KioskDiningMenu = ({ activeStep }) => {
   const params = activeStep?.params || {};
-  const [activeCategory, setActiveCategory] = useState('all');
+  const [selection, setActiveCategory] = useState('all');
 
+  const catalog = useDiningCatalog();
+  const activeCategory = catalog.categories.some((cat) => cat.id === selection) ? selection : 'all';
   const filteredItems =
     activeCategory === 'all'
-      ? INITIAL_FOOD_ITEMS.slice(0, 8)
-      : INITIAL_FOOD_ITEMS.filter((item) => item.category === activeCategory).slice(0, 8);
+      ? catalog.items
+      : catalog.items.filter((item) => item.menu_id === activeCategory);
 
   return (
     <div className="space-y-3.5 animate-in fade-in duration-300 select-none">
@@ -51,7 +50,7 @@ export const KioskDiningMenu = ({ activeStep }) => {
         >
           Tất cả món
         </button>
-        {INITIAL_MENU_CATEGORIES.slice(0, 5).map((cat) => (
+        {catalog.categories.map((cat) => (
           <button
             key={cat.id}
             type="button"
@@ -62,7 +61,6 @@ export const KioskDiningMenu = ({ activeStep }) => {
                 : 'bg-white text-stone-700 border border-[#E0D0B4] hover:bg-stone-50'
             }`}
           >
-            <span>{cat.icon}</span>
             <span>{cat.name}</span>
           </button>
         ))}
@@ -70,6 +68,7 @@ export const KioskDiningMenu = ({ activeStep }) => {
 
       {/* Food Items Grid (2 Cột x 3-4 Hàng) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
+        {!catalog.items.length && <p role="status">{catalogMessage(catalog, false)}</p>}
         {filteredItems.map((item) => (
           <div
             key={item.id}
@@ -77,11 +76,15 @@ export const KioskDiningMenu = ({ activeStep }) => {
           >
             {/* Dish Image */}
             <div className="w-16 h-16 rounded-xl overflow-hidden bg-stone-100 shrink-0 relative">
-              <img
-                src={item.image_url}
-                alt={item.name}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-              />
+              <ChefHat className="absolute inset-0 m-auto w-6 h-6 text-stone-400" />
+              {item.image_url && (
+                <img
+                  src={item.image_url}
+                  alt={item.name}
+                  className="relative w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  onError={(event) => { event.currentTarget.hidden = true; }}
+                />
+              )}
               {item.badge && (
                 <span className="absolute bottom-0.5 left-0.5 px-1 py-0.2 rounded text-[8px] font-black bg-amber-500 text-white">
                   {item.badge}

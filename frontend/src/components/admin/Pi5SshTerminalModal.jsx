@@ -23,6 +23,12 @@ const isPermanentAuthError = (message) => {
 
 const QUICK_COMMANDS = [
   {
+    id: 'cd_robot',
+    labelVi: 'cd HCROBOT/robot',
+    labelEn: 'cd HCROBOT/robot',
+    cmd: 'cd ~/HCROBOT/robot',
+  },
+  {
     id: 'restart_hcrobot',
     labelVi: 'Restart hcrobot.service',
     labelEn: 'Restart hcrobot.service',

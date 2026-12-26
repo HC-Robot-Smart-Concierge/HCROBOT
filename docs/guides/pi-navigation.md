@@ -16,7 +16,24 @@ Pi chạy Mosquitto, đọc LiDAR và encoder qua WebSocket cục bộ, chạy m
 
 Khi xe đã dừng, ngắt nguồn cấp động cơ trong lúc cài đặt. Kiểm tra đúng bản đồ và lưu các vùng trong Dashboard. Cần đủ ba cặp YAML/PGM trong `robot/maps`, `keepout` và `speed`. Ví dụ dưới đây dùng `map_main`. Nếu địa điểm thực tế khác, thay tên map cho đúng.
 
-Tại thư mục HCROBOT trên Windows, chạy PowerShell sau khi đã xác minh đúng máy SSH.
+### Gói chỉ nhận Endpoint
+
+Nếu Pi đã có driver và cấu hình cảm biến, dùng [bộ cài Endpoint kèm sao lưu, khôi phục và thử mất mạng](pi-endpoint-release.md) để giữ nguyên `settings.yaml`. Bộ cài đó thay thế bước đóng gói, đồng bộ và giải nén thủ công ở mục 1.
+
+Pi tự định vị trên bản đồ đã lưu bằng AMCL và LiDAR. Nav2 dùng các lớp vật cản, vùng cấm và vùng giới hạn tốc độ để tìm đường đến đích. Khi không xác nhận được vị trí, không có đường đi hợp lệ hoặc cảm biến bị lỗi, xe có thể dừng hoặc hủy nhiệm vụ. Mất kết nối với laptop sau khi Pi đã xác nhận nhiệm vụ không làm Pi mất bản đồ hay đích đến.
+
+Gói `--endpoint-only` chỉ nhận `navigate_endpoint`. Không đóng gói Workflow Executor, không yêu cầu camera nhận diện người, không nhận nhiệm vụ chạy tuyến. Các lệnh dừng và dừng khẩn cấp đi qua bộ điều khiển phần cứng riêng. Giữ Workflow và công cụ quét bản đồ trên máy hiện tại. Dùng đúng bản đồ của khu vực xe đang hoạt động. Sau khi xác minh máy SSH, chạy trong PowerShell tại thư mục HCROBOT.
+
+```powershell
+python robot/scripts/package_pi_navigation.py map_main output/hc-pi-endpoint-map_main.tar.gz --endpoint-only
+scp output/hc-pi-endpoint-map_main.tar.gz phuc@100.93.152.7:~/hc-nav.tar.gz
+```
+
+Tiếp tục các bước đồng bộ phần cứng, giải nén và cài dịch vụ bên dưới. Kiểm tra `cat config/pi-nav.mode` trả về `endpoint`. Khi nghiệm thu, chọn **Bản đồ thực tế → Pi 5 → Tới Đích**, bỏ qua mục 5 và bài thử chạy tuyến ở mục 6.
+
+### Gói hỗ trợ cả Endpoint và tuyến riêng
+
+Nếu cần chạy thêm tuyến riêng, dùng cặp lệnh sau thay cho cặp lệnh ở trên.
 
 ```powershell
 python robot/scripts/package_pi_navigation.py map_main hc-nav.tar.gz
@@ -32,12 +49,12 @@ mkdir -p ~/hc-nav
 tar -xzf ~/hc-nav.tar.gz -C ~/hc-nav
 cd ~/hc-nav
 sha256sum --quiet -c checksums
-cat map.name map.version
+cat map.name map.version config/pi-nav.mode
 cat /etc/os-release
 uname -m
 ```
 
-Nếu map hoặc lớp vùng trên máy chủ thay đổi, đóng gói và nạp lại. Pi từ chối nhận đích nếu các phiên bản khác nhau. Chỉnh sửa vùng không thay đổi nhiệm vụ đang chạy.
+Với bộ cài có tab **Đồng bộ Pi 5**, khi map hoặc lớp vùng thay đổi, đợi Pi nhận đủ bản mới rồi bấm **Kích hoạt** khi xe đã dừng. Xem [đồng bộ tự động và hẹn giờ Wi-Fi](pi-endpoint-release.md#đồng-bộ-pi-5-trong-admin). Các bộ cài cũ cần cập nhật code một lần. Pi từ chối nhận đích nếu các phiên bản khác nhau. Chỉnh sửa vùng không thay đổi nhiệm vụ đang chạy.
 
 ## 2. Broker và phần cứng trên Pi
 
@@ -54,6 +71,8 @@ sudo mosquitto_passwd /etc/mosquitto/pi-nav.passwd hc-backend
 sudo chown root:mosquitto /etc/mosquitto/pi-nav.passwd
 sudo chmod 640 /etc/mosquitto/pi-nav.passwd
 ```
+
+Khi cập nhật từ bản cũ, thêm quyền ghi `cmd/wifi` cho `hc-backend` và đọc cho `hc-motor` theo đúng prefix và ID. Gộp cả quyền đọc `ack` cho `hc-nav` và `hc-motor`, cùng quyền đọc `telemetry/sensors` cho camera dùng tài khoản `hc-motor`. Pi phải nhận đúng xác nhận phanh trước khi gửi vận tốc cho chặng tiếp theo. Cập nhật đồng thời code điều khiển phần cứng và gói Nav2.
 
 Thiết lập listener MQTT đang dùng. Chỉ khai báo cổng một lần. Giới hạn cổng 1883 cho localhost và máy chủ qua mạng riêng, ví dụ Tailscale.
 
@@ -97,7 +116,7 @@ Nếu chưa có dịch vụ phần cứng thì dùng `bash ~/HCROBOT/robot/setup
 
 ```bash
 cd ~/hc-nav
-sudo apt install ros-jazzy-navigation2 ros-jazzy-robot-state-publisher ros-jazzy-slam-toolbox ros-jazzy-rmw-fastrtps-cpp python3-numpy python3-websockets python3-paho-mqtt
+sudo apt install ros-jazzy-navigation2 ros-jazzy-robot-state-publisher ros-jazzy-slam-toolbox ros-jazzy-rmw-fastrtps-cpp python3-yaml python3-numpy python3-websockets python3-paho-mqtt
 sudo install -m 0644 config/hc-pi-nav.service /etc/systemd/system/hc-pi-nav.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now hc-pi-nav
@@ -130,7 +149,7 @@ MQTT_USERNAME=hc-backend
 MQTT_PASSWORD=THAY_MAT_KHAU_BACKEND
 ```
 
-Cài thư viện từ `backend/requirements.txt` nếu thiếu, sau đó chạy `.\start_all.bat --pi-nav` và tải lại Dashboard. Chọn **Pi 5**, đúng hồ sơ và bản đồ. Không mở thêm WSL Navigation. Mặc định khi `PI_NAV_PROFILE` trống, giao diện vẫn theo luồng WSL.
+Cài thư viện từ `backend/requirements.txt` nếu thiếu, sau đó chạy `.\start_all.bat --pi-nav` và tải lại Dashboard. Chọn **Pi 5**, đúng hồ sơ và bản đồ. Không mở thêm WSL Navigation. Nếu để trống `PI_NAV_PROFILE`, có thể liên kết hồ sơ tại **Admin → Đồng bộ Pi 5**. Khi chưa liên kết, giao diện vẫn theo luồng WSL.
 
 ## 5. Chạy tuyến đã vẽ
 
@@ -149,4 +168,4 @@ Cài thư viện từ `backend/requirements.txt` nếu thiếu, sau đó chạy 
 5. Thử riêng tuyến ngắn khép kín hai vòng. Ngắt kết nối laptop sau khi xe bắt đầu chặng đầu, giữ nguyên broker nội bộ. Kiểm tra xe đi đúng thứ tự, kết thúc đủ hai vòng khi đường thông và cảm biến tốt. Kết nối lại và kiểm tra trạng thái **Đã hoàn tất tuyến**. Xe không được tự chạy vòng thứ ba.
 6. Nhật ký nhiệm vụ ở `~/.local/state/hcrobot/missions.sqlite3` của tài khoản chạy Nav2. Dashboard đồng bộ trạng thái gần nhất và vị trí khi có định vị, không phát lại toàn bộ lịch sử scan.
 
-Muốn quay lại luồng WSL, dừng xe và dịch vụ Nav2 trên Pi, bỏ `HCROBOT_PI_NAV=1` cùng `PI_NAV_PROFILE`, khởi động lại phần cứng và backend rồi tải lại Dashboard. Kiểm tra quyền MQTT của WSL trước khi dùng lại.
+Với bộ cài hỗ trợ [bật và tắt Pi tự hành](pi-endpoint-release.md#bật-và-tắt-pi-tự-hành), dừng xe, tắt công tắc **Pi tự hành**, chờ xác nhận rồi mở trang bản đồ để chạy WSL. Giữ hai dịch vụ trên Pi hoạt động. Kiểm tra quyền MQTT của WSL trước khi dùng lại.

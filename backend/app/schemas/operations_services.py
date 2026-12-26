@@ -13,6 +13,8 @@ class OrderItem(BaseModel):
     qty: Any # string or number, e.g. 2 or "Set of 4"
     menu_item_id: Optional[str] = None
     food_item_id: Optional[str] = None
+    room_service_item_id: Optional[str] = None
+    price: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
     notes: Optional[str] = None
 
 class OrderItemResponse(BaseModel):

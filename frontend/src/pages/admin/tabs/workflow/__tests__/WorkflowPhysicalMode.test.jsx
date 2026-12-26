@@ -3,6 +3,69 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../../../context/LanguageContext';
 import { WorkflowScheduleSettings } from '../WorkflowExecutionSettings';
+import { PhysicalMapRoutePlanner } from '../../PhysicalMapRoutePlanner';
+import { PhysicalWorkflowPicker } from '../../PhysicalWorkflowPicker';
+import { PhysicalMapWorkflowRunControls } from '../../PhysicalMapWorkflowRunControls';
+import { PhysicalMapBatterySimulator } from '../../PhysicalMapBatterySimulator';
+import { PhysicalWorkflowActivity, workflowPause } from '../../PhysicalWorkflowActivity';
+import { currentWorkflowRunLog } from '../../../../../utils/workflowRunLog';
+import { scheduleListError } from '../../../../../utils/workflowExecution';
+import HardwareFaultAlertModal, { HardwareFaultBadge } from '../../../../../components/admin/HardwareFaultAlertModal';
+import { buildFaultKeys, shouldOpenFaultPopup } from '../../hardwareFaultMonitor';
+import { robotMapStatus, focusRobotView } from '../../physicalMapRobot';
+import { mapFrame } from '../../physicalMapView';
+import { localizationFromManager } from '../../physicalMapNavigation';
+import { RosbridgeClient } from '../../../../../services/rosbridgeService';
+
+describe('Physical route pause and run log', () => {
+  const retry = { type: 'STEP_RETRY', step_index: 2, at: 100, message: 'Xe dừng vì tuyến bị chắn.' };
+  const sample = { now: 130000, speedAt: 129960, stillSince: 100000, stepIndex: 2, events: [retry], vi: true };
+
+  it('shows the last retry throughout a wait, including when opening the map mid-wait', () => {
+    expect(workflowPause(sample)).toMatchObject({ label: 'Đứng yên 30 giây', reason: retry.message });
+    expect(workflowPause({ ...sample, stillSince: 125000 }).reason).toBe(retry.message);
+    const stuck = { ...retry, type: 'ROBOT_STUCK', at: 129, message: 'Robot bị kẹt' };
+    expect(workflowPause({ ...sample, events: [retry, stuck] }).reason).toBe(stuck.message);
+  });
+
+  it('prioritizes a fresh Pi block and never counts stale odometry as time stopped', () => {
+    const block = { code: 'PI_BLOCK_TURN', message: 'Pi chặn xoay: LiDAR 1.7 cm.', at: 129500 };
+    expect(workflowPause({ ...sample, block, stillSince: 129900 }).reason).toContain('Không đủ chỗ để xoay');
+    expect(workflowPause({ ...sample, block: { ...block, at: 110000 } }).reason).toBe(retry.message);
+    expect(workflowPause({ ...sample, speedAt: 120000 }).label).toBe('Thiếu dữ liệu vận tốc');
+  });
+
+  it('clears the warning on motion or step change and ignores prior runs', () => {
+    expect(workflowPause({ ...sample, stillSince: 0 })).toBeNull();
+    expect(workflowPause({ ...sample, stillSince: 129500 })).toBeNull();
+    expect(workflowPause({ ...sample, stepIndex: 3 }).reason).toBeUndefined();
+    const previous = { workflow_id: 'guide', id: 'old', events: [retry] };
+    expect(currentWorkflowRunLog([previous], 'guide', 'new')).toEqual([]);
+  });
+
+  it('exposes the log beside stop and keeps point numbering and escort status', () => {
+    const run = { run_id: 'new', workflow_name: 'Dẫn đường', route: { point_index: 2, points: Array(100).fill({}) } };
+    const html = renderToStaticMarkup(
+      <PhysicalWorkflowActivity run={run} vi speedAt={Date.now()}>Đang dẫn khách</PhysicalWorkflowActivity>,
+    );
+    for (const label of ['Dừng workflow', 'Nhật ký', 'Điểm 3/100', 'Đang dẫn khách']) expect(html).toContain(label);
+  });
+});
+
+describe('Physical navigation safety', () => {
+  it('shows a hold while the manager verifies a suspected localization loss', () => {
+    const state = localizationFromManager({ state: 'LOCALIZED', motion_allowed: false, score: .17 }, 100, 110);
+    expect(state.localized).toBe(false);
+    expect(state.label).toContain('Tạm dừng');
+  });
+
+  it('requests stationary relocalization by default', () => {
+    const client = new RosbridgeClient('ws://127.0.0.1:9090', { autoReconnect: false });
+    const publish = vi.spyOn(client, 'publish').mockReturnValue(true);
+    expect(client.requestRelocalize()).toBe(true);
+    expect(JSON.parse(publish.mock.calls[0][2].data)).toEqual({ allow_motion: false });
+  });
+});
 
 describe('Physical workflow schedule configuration', () => {
   beforeEach(() => {
@@ -69,5 +132,204 @@ describe('Physical workflow schedule configuration', () => {
     expect(html).toContain('Start time');
     expect(html).toContain('End time (optional)');
     expect(html).toContain('Workflow is inactive');
+  });
+});
+
+describe('Workflow library on a physical map', () => {
+  const workflow = {
+    name: 'Tuần tra', id: 'patrol', is_active: true, execution_config: { execution_mode: 'ROBOT' },
+    steps: [
+      { step_id: 'go', type: 'FOLLOW_ROUTE', title: 'Sảnh', params: { route_bindings: { hall: { route_id: 'a' } } } },
+      { step_id: 'return', type: 'FOLLOW_ROUTE', title: 'Trở về', params: { route_bindings: { hall: { route_id: 'b' } } } },
+    ],
+  };
+  const routes = ['a', 'b'].map((id) => ({ id, execution_config: { route: { map_id: id === 'a' ? 'hall' : 'garden' } } }));
+
+  it('only marks routes on the displayed map as assigned', () => {
+    const html = renderToStaticMarkup(<PhysicalWorkflowPicker vi selected={workflow} workflows={[workflow]}
+      mapId="hall" routes={routes} stepId="go" />);
+    expect(html).toContain('1/2 đã gán');
+    expect(html).toContain('Chưa gán');
+    expect(html).toContain('aria-pressed="true"');
+  });
+
+  it('keeps the workflow picker and shows standalone Pi controls only for the onboard profile', () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'VI' });
+    try {
+      const route = { id: 'demo', name: 'Lobby', execution_config: { route: {
+        map_id: 'hall', points: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 1, y: 1 }],
+      } } };
+      const render = (onPiRoute, piEndpointOnly = false) => renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapRoutePlanner mapId="hall" endpoints={[]} initialWorkflows={[workflow, route]}
+          draft={route} piEndpointOnly={piEndpointOnly} onPiRoute={onPiRoute} onPiStop={() => {}} />
+      </LanguageProvider>);
+      const onboard = render(() => {});
+      expect(onboard).toContain('Tìm workflow');
+      expect(onboard).toContain('Chạy tuyến trên Pi');
+      expect(onboard).toContain('Dừng xe');
+      expect(render(undefined)).not.toContain('Chạy tuyến trên Pi');
+      const endpointOnly = render(undefined, true);
+      expect(endpointOnly).toContain('Pi chỉ nhận điểm đến');
+      expect(endpointOnly).not.toContain('Chạy tuyến trên Pi');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('prevents starting a physical workflow with a missing route', () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'VI' });
+    try {
+      const html = renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapWorkflowRunControls workflow={workflow} awaitingRoutes />
+      </LanguageProvider>);
+      expect(html).toContain('Bắt đầu workflow');
+      expect(html).toContain('disabled=""');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('distinguishes a live estimate from a verified pose and hides stale or unrelated positions', () => {
+    const state = { connected: true, runtime: { mode: 'NAVIGATION', activeMap: 'hall' },
+      mapId: 'hall', localized: true, poseAt: 1000, now: 1100 };
+    expect(robotMapStatus(state)).toBe('located');
+    expect(robotMapStatus({ ...state, localized: false })).toBe('estimate');
+    expect(robotMapStatus({ ...state, mapId: 'lobby' })).toBe('otherMap');
+    expect(robotMapStatus({ ...state, poseAt: 0 })).toBe('waiting');
+    expect(robotMapStatus({ ...state, now: 3001 })).toBe('waiting');
+    expect(robotMapStatus({ ...state, connected: false })).toBe('offline');
+  });
+
+  it('focuses on the robot without zooming out or reusing old pan offsets', () => {
+    const geometry = { widthMeters: 4, heightMeters: 4 };
+    const project = (x, y, w, h, config) => {
+      const { offsetX, offsetY, scale } = mapFrame(w, h, config);
+      return { x: offsetX + x * scale, y: offsetY + y * scale };
+    };
+    const view = focusRobotView({ x: 1.5, y: 2 }, 448, 448, geometry, 3, project);
+    expect(view.zoom).toBe(3);
+    expect(project(1.5, 2, 448, 448, { ...geometry, view })).toEqual({ x: 224, y: 224 });
+  });
+
+  it('shows battery simulation only when the selected workflow has a low-battery branch', () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'VI' });
+    try {
+      const renderSim = (wf) => renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapBatterySimulator workflow={wf} />
+      </LanguageProvider>);
+      expect(renderSim(null)).toBe('');
+      expect(renderSim(workflow)).toBe('');
+      const withBattery = {
+        ...workflow,
+        execution_config: {
+          ...workflow.execution_config,
+          event_branches: [{ event: 'LOW_BATTERY', threshold_percent: 25, next_step_id: 'return' }],
+        },
+      };
+      const html = renderSim(withBattery);
+      expect(html).toContain('Giả lập pin');
+      expect(html).toContain('25%');
+
+      const plannerHtml = (selectedId, wf) => renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapRoutePlanner mapId="hall" endpoints={[]} initialWorkflows={[wf]}
+          binding={{ workflowId: selectedId, stepId: 'go' }} />
+      </LanguageProvider>);
+      expect(plannerHtml('', workflow)).not.toContain('Giả lập pin');
+      expect(plannerHtml(workflow.id, workflow)).not.toContain('Giả lập pin');
+      expect(plannerHtml(withBattery.id, withBattery)).toContain('Giả lập pin');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('places route save controls right below draw action before the waypoint list', () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'VI' });
+    try {
+      const draft = {
+        id: 'route-1',
+        name: 'Tuyến kiểm tra',
+        trigger_type: 'MANUAL',
+        execution_config: {
+          route: {
+            map_id: 'hall',
+            points: [
+              { id: 'a', name: 'A', x: 0, y: 0 },
+              { id: 'b', name: 'B', x: 1, y: 0 },
+            ],
+          },
+        },
+      };
+      const html = renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapRoutePlanner mapId="hall" endpoints={[]} initialWorkflows={[workflow]}
+          binding={{ workflowId: workflow.id, stepId: 'go' }} draft={draft} />
+      </LanguageProvider>);
+      const drawIdx = html.indexOf('Vẽ và chỉnh tuyến trên map');
+      const saveIdx = html.indexOf('Lưu tuyến &amp; gán vào bước');
+      const listIdx = html.indexOf('pm-waypoints');
+      expect(drawIdx).toBeGreaterThan(-1);
+      expect(saveIdx).toBeGreaterThan(drawIdx);
+      expect(listIdx).toBeGreaterThan(saveIdx);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('splits run workflow into immediate and schedule tabs, preserving existing schedules and clear action', () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'VI' });
+    try {
+      const scheduled = {
+        ...workflow,
+        trigger_type: 'SCHEDULE',
+        execution_config: {
+          execution_mode: 'ROBOT',
+          schedules: [{ time: '08:30', end_time: '09:00', days: [0, 2], timezone: 'Asia/Ho_Chi_Minh', enabled: true }],
+        },
+      };
+      const immediateHtml = renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapWorkflowRunControls workflow={scheduled} onSaveSchedule={() => {}} onClearSchedule={() => {}} />
+      </LanguageProvider>);
+      expect(immediateHtml).toContain('Chạy ngay lập tức');
+      expect(immediateHtml).toContain('Lên lịch chạy');
+      expect(immediateHtml).toContain('>1</span>');
+      expect(immediateHtml).toContain('Bắt đầu workflow');
+
+      const scheduleHtml = renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapWorkflowRunControls workflow={scheduled} initialTab="schedule"
+          onSaveSchedule={() => {}} onClearSchedule={() => {}} />
+      </LanguageProvider>);
+      expect(scheduleHtml).toContain('Đang đặt lịch chạy tự động (1 lịch bật)');
+      expect(scheduleHtml).toContain('value="08:30"');
+      expect(scheduleHtml).toContain('value="09:00"');
+      expect(scheduleHtml).toContain('Lưu lịch chạy');
+      expect(scheduleHtml).toContain('Không đặt lịch nữa');
+
+      const manualHtml = renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapWorkflowRunControls workflow={{ ...workflow, trigger_type: 'MANUAL', execution_config: { execution_mode: 'ROBOT', schedules: [] } }}
+          initialTab="schedule" onSaveSchedule={() => {}} onClearSchedule={() => {}} />
+      </LanguageProvider>);
+      expect(manualHtml).toContain('Chưa đặt lịch chạy tự động');
+      expect(manualHtml).toContain('Lưu lịch chạy');
+      expect(manualHtml).not.toContain('Không đặt lịch nữa');
+
+      expect(scheduleListError([])).toContain('Thêm ít nhất một lịch đang bật');
+      expect(scheduleListError([
+        { time: '08:30', days: [0], timezone: 'Asia/Ho_Chi_Minh', enabled: true },
+        { time: '08:30', days: [0, 1], timezone: 'Asia/Ho_Chi_Minh', enabled: true },
+      ])).toContain('không được trùng');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('renders HardwareFaultBadge inline below toolbar when hideBadge suppresses the floating top-3 pill', () => {
+    const faults = [{ id: 'ros2', name: 'ROS 2', severity: 'critical', detail: 'Offline' }];
+    expect(renderToStaticMarkup(<HardwareFaultAlertModal faults={faults} isOpen={false} hideBadge />)).toBe('');
+    const badgeHtml = renderToStaticMarkup(<HardwareFaultBadge faults={faults} className="pointer-events-auto" />);
+    expect(badgeHtml).toContain('Cảnh báo: 1 thiết bị đang lỗi');
+    expect(badgeHtml).toContain('pointer-events-auto');
+    expect(badgeHtml).not.toContain('top-3');
+    const ackKeys = buildFaultKeys(faults);
+    expect(shouldOpenFaultPopup(faults, ackKeys)).toBe(false);
+    expect(shouldOpenFaultPopup([...faults, { id: 'lidar', name: 'LiDAR', severity: 'critical', detail: 'Offline' }], ackKeys)).toBe(true);
   });
 });

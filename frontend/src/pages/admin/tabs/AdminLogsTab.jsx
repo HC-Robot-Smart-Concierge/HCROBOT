@@ -534,14 +534,16 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
       >
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
-            {t('logsTabTitle')}
+            {activeView === 'errors' ? (language === 'EN' ? 'System errors' : 'Lỗi hệ thống') : t('logsTabTitle')}
           </h2>
           <p className="text-[10px] sm:text-[11px] font-normal truncate mt-0.5" style={{ color: '#4E4A42' }}>
-            {t('logsTabSubtitle')}
+            {activeView === 'errors'
+              ? (language === 'EN' ? 'Issues recorded in this browser session' : 'Các sự cố ghi nhận trong phiên làm việc này')
+              : t('logsTabSubtitle')}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        {activeView !== 'errors' && <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => handleExportLogs('csv')}
             className="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all hover:bg-[#F2ECE1]/80"
@@ -564,14 +566,14 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
           >
             {t('logsExportJson')}
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Content Body */}
       <div className="p-4 space-y-3">
 
       {/* 4 Metric Cards (Single Compact Row) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {activeView !== 'errors' && <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div className="p-3 rounded-xl border flex flex-col justify-between" style={{ backgroundColor: '#FFFFFF', borderColor: '#D3BF9C' }}>
           <div className="text-[11px] font-semibold" style={{ color: '#4E4A42' }}>{t('logsMetricTotal')}</div>
           <div className="flex items-baseline gap-1.5 my-1">
@@ -607,7 +609,7 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
             <span className="text-2xl font-bold" style={{ color: '#252823' }}>{isLiveStreaming ? t('logsMetricLiveAuto') : t('logsMetricManual')}</span>
           </div>
         </div>
-      </div>
+      </div>}
 
       {activeView === 'audit' && (
         <FilterBar search={

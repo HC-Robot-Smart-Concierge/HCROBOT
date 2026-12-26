@@ -7,7 +7,21 @@ cd "$ROOT"
 sha256sum --quiet -c checksums
 read -r HCROBOT_MAP_NAME < map.name
 read -r HCROBOT_MAP_VERSION < map.version
-export HCROBOT_MAP_NAME HCROBOT_MAP_VERSION HCROBOT_MAP_DIR="$ROOT/maps"
+read -r HCROBOT_PI_NAV_MODE < config/pi-nav.mode
+case "$HCROBOT_PI_NAV_MODE" in
+    endpoint|endpoint-route) ;;
+    *) echo "Invalid Pi navigation mode" >&2; exit 1 ;;
+esac
+export HCROBOT_PI_NAV_MODE
+HCROBOT_MAP_DIR="$ROOT/maps"
+selected=$(python3 "$ROOT/ros2_configs/pi_maps.py")
+if [[ -n "$selected" ]]; then
+    mapfile -t choice <<< "$selected"
+    HCROBOT_MAP_NAME="${choice[0]}"
+    HCROBOT_MAP_VERSION="${choice[1]}"
+    HCROBOT_MAP_DIR="${choice[2]}"
+fi
+export HCROBOT_MAP_NAME HCROBOT_MAP_VERSION HCROBOT_MAP_DIR
 export HCROBOT_MODE=NAVIGATION HCROBOT_PI_NAV=1 HCROBOT_ROS2_MQTT_CMD=1
 export PI5_IP=127.0.0.1 MQTT_BROKER_HOST=127.0.0.1
 export HCROBOT_ALLOW_CMD_VEL_ODOM=0 HCROBOT_ALLOW_LIDAR_ODOM_FALLBACK=0
@@ -43,7 +57,7 @@ pids+=("$!")
 python3 "$cfg/localization_manager.py" --ros-args -p map_name:="$HCROBOT_MAP_NAME" \
     -p pose_dir:="$HOME/.local/state/hcrobot/poses/$HCROBOT_MAP_VERSION" -p auto_active_motion:=false &
 pids+=("$!")
-ros2 launch "$cfg/nav2/navigation_launch.py" map:="$ROOT/maps/$HCROBOT_MAP_NAME.yaml" \
+ros2 launch "$cfg/nav2/navigation_launch.py" map:="$HCROBOT_MAP_DIR/$HCROBOT_MAP_NAME.yaml" \
     params_file:="$cfg/nav2/nav2_params.yaml" use_sim_time:=False autostart:=True &
 pids+=("$!")
 wait -n

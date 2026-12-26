@@ -378,10 +378,11 @@ export const synthesizeSpeech = async (text, optionsOrProvider = 'edge', voice =
   let targetRate = null;
 
   if (typeof optionsOrProvider === 'object' && optionsOrProvider !== null) {
-    provider = 'edge';
     targetRate = optionsOrProvider.rate ?? null;
     targetVoice = optionsOrProvider.voice || voice;
     targetLang = optionsOrProvider.language || language;
+    const defaultProvider = String(targetLang || '').toLowerCase().startsWith('en') ? 'edge' : 'vieneu';
+    provider = optionsOrProvider.provider || defaultProvider;
     externalSignal = optionsOrProvider.signal || optionalSignal || null;
     if (typeof optionsOrProvider.timeoutMs === 'number' && optionsOrProvider.timeoutMs > 0) {
       timeoutMs = optionsOrProvider.timeoutMs;
@@ -681,8 +682,19 @@ export const getVoiceSettings = async () => {
     return {
       speech_rate: savedRate ? parseFloat(savedRate) : 1.0,
       rate_percentage: '+0%',
-      vi_voice: 'vi-VN-HoaiMyNeural',
+      vi_voice: 'Trúc Ly',
       en_voice: 'en-US-JennyNeural',
+      available_vi_voices: [
+        {
+          id: 'Trúc Ly',
+          name: 'Trúc Ly',
+          description: 'Nữ · Bắc · Phong cách tự nhiên',
+          gender: 'female',
+          region: 'north',
+          featured: 2,
+          provider: 'vieneu',
+        },
+      ],
     };
   }
 };
@@ -690,8 +702,11 @@ export const getVoiceSettings = async () => {
 /**
  * Admin cập nhật cấu hình tốc độ phát và giọng nói toàn hệ thống
  */
-export const updateVoiceSettings = async ({ speech_rate }) => {
-  const vi_voice = 'vi-VN-HoaiMyNeural';
+export const updateVoiceSettings = async ({ speech_rate, vi_voice: requestedViVoice }) => {
+  const cleanedVi = typeof requestedViVoice === 'string' ? requestedViVoice.trim() : '';
+  const vi_voice = cleanedVi && !['vi-VN-HoaiMyNeural', 'vi-VN-NamMinhNeural'].includes(cleanedVi)
+    ? cleanedVi
+    : 'Trúc Ly';
   const en_voice = 'en-US-JennyNeural';
   try {
     const res = await fetch(`${API_BASE_URL}/voice-settings`, {
@@ -722,7 +737,7 @@ export const updateVoiceSettings = async ({ speech_rate }) => {
     return {
       speech_rate,
       rate_percentage: '+0%',
-      vi_voice: vi_voice || 'vi-VN-HoaiMyNeural',
+      vi_voice: vi_voice || 'Trúc Ly',
       en_voice: en_voice || 'en-US-JennyNeural',
     };
   }

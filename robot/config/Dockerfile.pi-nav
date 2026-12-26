@@ -1,7 +1,7 @@
 FROM ros:jazzy-ros-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-jazzy-navigation2 ros-jazzy-robot-state-publisher ros-jazzy-slam-toolbox \
-      ros-jazzy-rmw-fastrtps-cpp python3-numpy python3-websockets python3-paho-mqtt util-linux \
+      ros-jazzy-rmw-fastrtps-cpp python3-yaml python3-numpy python3-websockets python3-paho-mqtt util-linux \
     && apt-get clean
 WORKDIR /opt/hc-nav
 COPY config ./config

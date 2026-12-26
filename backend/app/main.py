@@ -101,9 +101,13 @@ async def lifespan(app: FastAPI):
         mqtt_bridge.start()
     except Exception as e_mqtt_start:
         logger.warning(f"[WARN] MQTT bridge startup skipped: {e_mqtt_start}")
+    from app.services.hardware.pi_sync import pi_sync
+    pi_sync_task = asyncio.create_task(pi_sync.run())
     try:
         yield
     finally:
+        pi_sync_task.cancel()
+        await asyncio.gather(pi_sync_task, return_exceptions=True)
         robot_maintenance_task.cancel()
         await asyncio.gather(robot_maintenance_task, return_exceptions=True)
         try:

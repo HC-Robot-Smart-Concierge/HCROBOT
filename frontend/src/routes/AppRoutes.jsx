@@ -131,8 +131,8 @@ export const AppRoutes = () => {
         manifestEl.setAttribute('href', '/manifest.json');
       }
       const titleEl = document.getElementById('app-title') || document.querySelector('meta[name="apple-mobile-web-app-title"]');
-      if (titleEl && titleEl.getAttribute('content') !== 'HCRobot') {
-        titleEl.setAttribute('content', 'HCRobot');
+      if (titleEl && titleEl.getAttribute('content') !== 'HC-ROBOT') {
+        titleEl.setAttribute('content', 'HC-ROBOT');
       }
     } catch (e) {
       console.warn('Failed to ensure PWA manifest', e);

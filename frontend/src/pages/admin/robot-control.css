@@ -19,7 +19,16 @@
 .robot-workspace.is-sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
 .robot-workspace-main, .robot-workspace-sidebar { min-width: 0; }
 .robot-workspace-sidebar { display: flex; flex-direction: column; gap: 12px; }
-.robot-slam-view { display: flex; flex-direction: column; gap: 10px; height: clamp(22rem, 58dvh, 37rem); }
+.robot-slam-view { display: flex; flex-direction: column; gap: 10px; height: clamp(28rem, calc(100dvh - 13rem), 58rem); }
+.slam-viewer-switch { display: inline-flex; gap: 2px; padding: 3px; background: #141613; border-radius: 9px; }
+.slam-viewer-switch button, .slam-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.slam-tool { width: 32px; padding: 0; }
+.slam-viewer-switch button:hover, .slam-tool:hover, .slam-tool[aria-expanded="true"] { background: #ffffff1a; }
+.slam-viewer-switch button[aria-pressed="true"] { background: #faf6eb; color: #252823; }
+.slam-viewer [role="status"] i { width: 7px; height: 7px; border-radius: 50%; }
+.slam-viewer iframe { display: block; }
+.slam-preview { background-color: #a6ada9; background-image: radial-gradient(#828b8666 1px, transparent 1px); background-size: 16px 16px; }
+@media (max-width: 850px) { .robot-slam-view { height: clamp(26rem, 62dvh, 38rem); } }
 .robot-camera-panel { display: flex; flex-direction: column; gap: 12px; }
 .robot-slam-view[hidden], .robot-camera-panel[hidden] { display: none; }
 .robot-card, .robot-control-page .robot-telemetry { background: #FFFFFF !important; border: 1px solid var(--robot-line) !important; border-radius: 12px; padding: 15px; box-shadow: none; }

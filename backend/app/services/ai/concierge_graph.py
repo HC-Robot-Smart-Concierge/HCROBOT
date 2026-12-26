@@ -26,6 +26,7 @@ from app.services.ai.constants import (
     contains_keyword,
     get_room_pin_prompt,
     is_lost_found_text,
+    voice_order_action,
 )
 from app.services.ai.ollama_service import ollama_service
 from app.services.ai.session_manager import (
@@ -124,6 +125,21 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "response": format_invalid_room_reply(invalid_room, is_en=is_en),
         }
 
+    catalog_match = state.get("catalog_match")
+    if action == "clarify_catalog" and isinstance(catalog_match, dict):
+        from app.services.ai.catalog_match import clarification_reply
+        session_manager.clear_pending_intent(session_id)
+        if catalog_match.get("reason") == "choose":
+            session_manager.get_session(session_id)["catalog_choice"] = catalog_match
+        return {
+            "action": "conversation", "require_room_pin": False, "missing_room_number": False,
+            "pending_service_action": None, "pending_service_items": None,
+            "response": clarification_reply(catalog_match, is_en),
+        }
+    order_action = voice_order_action(action, items, catalog_match)
+    # The kiosk receives a resolved order type alongside the quoted catalog lines.
+    pending_action = order_action if action == "room_service" or (catalog_match and catalog_match.get("lines")) else action
+
     # Trường hợp 1: Khách yêu cầu Live Video Call với Concierge / Nhân viên
     if action == "concierge":
         effective_room = current_room or "Main Lobby Robot"
@@ -156,7 +172,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
     is_general_mnt_menu_request = contains_keyword(user_p_text, MAINTENANCE_MENU_TRIGGER_KEYWORDS) or \
                                   (action == "maintenance" and contains_keyword((items or "").lower(), MAINTENANCE_MENU_TRIGGER_KEYWORDS))
 
-    if action == "maintenance" and is_general_mnt_menu_request:
+    if action == "maintenance" and is_general_mnt_menu_request and not catalog_match:
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
@@ -179,7 +195,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
     # touch menu, where the guest picks the service and verifies the room with PIN. A specific
     # request for a known room ("mang hành lý lên phòng") falls through and becomes a ticket.
     bell_text = user_p_text or (items or "").lower()  # the stream endpoint passes only "items"
-    if action == "bellman" and not is_lost_found_text(bell_text) and (
+    if action == "bellman" and not catalog_match and not is_lost_found_text(bell_text) and (
         not current_room
         or any(k in bell_text for k in BELLMAN_MENU_TRIGGER_KEYWORDS)
         or not classify_bell_request(bell_text)
@@ -325,7 +341,16 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "food menu", "order food", "can i order food", "want to order food", "in-room dining",
         "in room dining", "order meal", "order meals", "order dishes", "show menu", "open food menu"
     ])
-    if action == "room_service" and is_general_food_menu_request:
+    # An unrecognized food name must never turn into a zero-price order.
+    # Kiểm tra yêu cầu mở menu / tiện ích & dịch vụ buồng phòng tổng quát (Room Service & Amenities) trước khi bắt buộc số phòng (giống Kitchen)
+    is_general_svc_menu_request = any(k in f"{items or ''} {raw_prompt}".lower() for k in [
+        "đặt dịch vụ", "dat dich vu", "dịch vụ lên phòng", "dich vu len phong",
+        "đặt thêm dịch vụ", "dat them dich vu", "thêm dịch vụ", "them dich vu",
+        "dịch vụ phòng", "dich vu phong", "tiện ích phòng", "tien ich phong", "room service"
+    ])
+    if action == "room_service" and not catalog_match and (
+        is_general_food_menu_request or (order_action == "food_order" and not is_general_svc_menu_request)
+    ):
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
@@ -343,13 +368,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "require_room_pin": False,
         }
 
-    # Kiểm tra yêu cầu mở menu / tiện ích & dịch vụ buồng phòng tổng quát (Room Service & Amenities) trước khi bắt buộc số phòng (giống Kitchen)
-    is_general_svc_menu_request = any(k in f"{items or ''} {raw_prompt}".lower() for k in [
-        "đặt dịch vụ", "dat dich vu", "dịch vụ lên phòng", "dich vu len phong",
-        "đặt thêm dịch vụ", "dat them dich vu", "thêm dịch vụ", "them dich vu",
-        "dịch vụ phòng", "dich vu phong", "tiện ích phòng", "tien ich phong", "room service"
-    ])
-    if action in ["room_service", "housekeeping", "laundry"] and is_general_svc_menu_request:
+    if action in ["room_service", "housekeeping", "laundry"] and is_general_svc_menu_request and not catalog_match:
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
@@ -430,54 +449,6 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
             "trigger_video_call": False,
             "room_number": None,
             "response": ask_reply,
-        }
-
-    # 1. Kiểm tra yêu cầu mở menu thực đơn món ăn / ẩm thực nhà bếp (Food & Dining Menu)
-    is_general_food_menu_request = any(k in (items or "").lower() for k in [
-        "thực đơn", "thuc don", "menu món", "menu do an", "menu đồ ăn",
-        "đặt món", "dat mon", "gọi món", "goi mon", "chọn món", "chon mon",
-        "món ăn", "mon an", "đồ ăn", "do an", "menu ẩm thực", "menu nhà bếp", "dining menu"
-    ])
-    if action == "room_service" and is_general_food_menu_request:
-        not_checked_in_resp = await _reject_if_room_not_checked_in()
-        if not_checked_in_resp:
-            return not_checked_in_resp
-        if lang_code == "en-US":
-            food_reply = f"Certainly! I have opened our In-Room Dining Menu on screen for Room {current_room}. Please browse and choose your favorite dishes and drinks!"
-        else:
-            food_reply = f"Dạ em đã mở Thực đơn chọn món trên màn hình cho Phòng {current_room} rồi ạ. Quý khách chạm chọn món ăn và đồ uống yêu thích nhé ạ!"
-        return {
-            "missing_room_number": False,
-            "room_number": current_room,
-            "target_room_number": current_room,
-            "response": food_reply,
-            "trigger_menu": "food_menu",
-            "action": "open_food_menu",
-            "require_room_pin": False,
-        }
-
-    # 2. Kiểm tra yêu cầu mở menu / tiện ích & dịch vụ buồng phòng tổng quát (Room Service & Amenities)
-    is_general_svc_menu_request = any(k in (items or "").lower() for k in [
-        "đặt dịch vụ", "dat dich vu", "dịch vụ lên phòng", "dich vu len phong",
-        "đặt thêm dịch vụ", "dat them dich vu", "thêm dịch vụ", "them dich vu",
-        "dịch vụ phòng", "dich vu phong", "tiện ích phòng", "room service"
-    ])
-    if action in ["room_service", "housekeeping", "laundry"] and is_general_svc_menu_request:
-        not_checked_in_resp = await _reject_if_room_not_checked_in()
-        if not_checked_in_resp:
-            return not_checked_in_resp
-        if lang_code == "en-US":
-            svc_reply = f"Certainly! I have opened our Room Service menu on screen for Room {current_room}. Please browse and choose your favorite items!"
-        else:
-            svc_reply = f"Dạ em đã mở danh mục Dịch vụ phòng trên màn hình cho Phòng {current_room} rồi ạ. Quý khách chạm chọn khăn tắm, massage spa hoặc giặt ủi nhé ạ!"
-        return {
-            "missing_room_number": False,
-            "room_number": current_room,
-            "target_room_number": current_room,
-            "response": svc_reply,
-            "trigger_menu": "room_service",
-            "action": "open_room_service_menu",
-            "require_room_pin": False,
         }
 
     # Kiểm tra phòng đã check-in chưa trước khi cho phép đặt dịch vụ
@@ -573,7 +544,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 "response": confirm_reply,
                 "require_room_pin": False,
                 "target_room_number": current_room,
-                "pending_service_action": action,
+                "pending_service_action": pending_action,
                 "pending_service_items": items,
             }
     elif action in ["taxi", "book_taxi", "taxi_booking"]:
@@ -598,7 +569,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         "response": confirm_reply,
         "require_room_pin": True,
         "target_room_number": current_room,
-        "pending_service_action": action,
+        "pending_service_action": pending_action,
         "pending_service_items": items,
     }
 

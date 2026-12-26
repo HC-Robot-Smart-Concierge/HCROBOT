@@ -76,6 +76,7 @@ import { RobotAdPlayer } from '../../components/robot/RobotAdPlayer';
 import { RoomPinModal, getRoomPinPrompt } from '../../components/robot/RoomPinModal';
 import { RoomPickerModal } from '../../components/robot/RoomPickerModal';
 import { extractSpokenRoomNumber, isValidHotelRoom } from '../../utils/roomHelper';
+import { catalogChangedMessage } from '../../hooks/useGuestServiceOptions';
 import { dispatchVerifiedServiceRequest } from '../../utils/robotVoiceServiceDispatch';
 import {
   isNoFurtherHelpOrThankYou,
@@ -334,6 +335,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const [pinModalRoomNumber, setPinModalRoomNumber] = useState('');
   const [pinModalAction, setPinModalAction] = useState('room_service');
   const [pinModalItems, setPinModalItems] = useState('');
+  const [pinModalCatalog, setPinModalCatalog] = useState(null);
   const [pinModalSuppressInitialSpeech, setPinModalSuppressInitialSpeech] = useState(false);
 
   // Room Picker Modal States (Tra cứu trạng thái đơn hàng & dịch vụ cảm ứng không cần mã PIN)
@@ -3190,7 +3192,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           const items = chatRes.pending_service_items || query;
           const dispatched = await dispatchVerifiedServiceRequest({
             action: pendingAction,
+            catalogMatch: chatRes.catalog_match,
             roomNumber: String(authenticatedRoom).trim(),
+            sessionId,
             itemsText: items,
             isEn: english,
             source: 'HCRobot Voice AI (Session Authenticated)',
@@ -3202,9 +3206,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           chatRes.ticket_code = dispatched.ticketCode || chatRes.ticket_code;
           roomServiceSubmitted = true;
           chatRes.response = appendFollowUpQuestion(dispatched.spokenMessage, english);
-        } catch {
+        } catch (error) {
           if (currentChatId === activeChatRequestIdRef.current) recordConversationActivity('REQUEST_FAILED');
-          chatRes.response = english
+          chatRes.response = error?.code === 'catalog_changed' ? catalogChangedMessage(english) : english
             ? 'Could not submit your request right now. Please try again.'
             : 'Chưa gửi được yêu cầu vào hệ thống. Quý khách vui lòng thử lại ạ.';
         }
@@ -3269,6 +3273,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         }
         const isFoodModalAction =
           chatRes.action === 'room_service' &&
+          !chatRes.catalog_match &&
+          !chatRes.missing_room_number &&
+          chatRes.pending_service_action !== 'amenity_order' &&
           !isStatusQueryPrompt &&
           hasFoodMenuIntent(query);
         const willOpenMenuModal =
@@ -3418,6 +3425,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
             setPinModalRoomNumber(targetRoom);
             setPinModalAction(actionToExecute);
             setPinModalItems(chatRes.pending_service_items || query);
+            setPinModalCatalog(chatRes.catalog_match || null);
             setPinModalSuppressInitialSpeech(true);
             isPinModalOpenRef.current = true;
             setIsPinModalOpen(true);
@@ -3436,7 +3444,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           } else if (
             (chatRes.trigger_menu === 'room_service' ||
               chatRes.action === 'open_room_service_menu' ||
-              ['housekeeping', 'laundry'].includes(chatRes.action)) &&
+              (!chatRes.missing_room_number && ['housekeeping', 'laundry'].includes(chatRes.action))) &&
             chatRes.action !== 'show_map' &&
             !chatRes.destination_key
           ) {
@@ -3479,20 +3487,14 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           } else if (['book_taxi', 'taxi', 'taxi_booking'].includes(chatRes.action) || ['book_taxi', 'taxi', 'taxi_booking'].includes(chatRes.pending_service_action)) {
             dispatchTaxiVoiceFlow(updatedRoom);
             return;
-          } else if (chatRes.action === 'room_service') {
-            // Backend action 'room_service' là Ẩm thực F&B -> Chỉ mở menu đồ ăn nếu khách có ý định chọn món, TUYỆT ĐỐI KHÔNG mở dịch vụ phòng
-            const isFoodIntent = hasFoodMenuIntent(query);
-            if (isFoodIntent) {
-              if (updatedRoom) {
-                setActiveRoomNumber(updatedRoom);
-              }
-              setIsFoodMenuOpen(true);
-              setIsRoomServiceMenuOpen(false);
-              setIsMaintenanceMenuOpen(false);
-              setIsBellmanMenuOpen(false);
-              setIsTaxiModalOpen(false);
-              setIsFacilitiesModalOpen(false);
-            }
+          } else if (isFoodModalAction) {
+            if (updatedRoom) setActiveRoomNumber(updatedRoom);
+            setIsFoodMenuOpen(true);
+            setIsRoomServiceMenuOpen(false);
+            setIsMaintenanceMenuOpen(false);
+            setIsBellmanMenuOpen(false);
+            setIsTaxiModalOpen(false);
+            setIsFacilitiesModalOpen(false);
           } else if (chatRes.action === 'show_facilities' || chatRes.trigger_menu === 'facilities') {
             setIsFacilitiesModalOpen(true);
             setIsFoodMenuOpen(false);
@@ -3616,7 +3618,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           if (destObj.isDifferentFloor && cleanStep2) {
             synthesizeSpeech(step2Speech, {
               language: isEn ? 'en-US' : 'vi-VN',
-              voice: isEn ? (enVoice || 'en-US-JennyNeural') : (viVoice || 'vi-VN-HoaiMyNeural')
+              voice: isEn ? (enVoice || 'en-US-JennyNeural') : (viVoice || 'Trúc Ly')
             })
               .then((res) => {
                 if (res?.audio_base64 && currentChatId === activeChatRequestIdRef.current) {
@@ -3628,7 +3630,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
           synthesizeSpeech(qrVoicePrompt, {
             language: isEn ? 'en-US' : 'vi-VN',
-            voice: isEn ? (enVoice || 'en-US-JennyNeural') : (viVoice || 'vi-VN-HoaiMyNeural')
+            voice: isEn ? (enVoice || 'en-US-JennyNeural') : (viVoice || 'Trúc Ly')
           })
             .then((res) => {
               if (res?.audio_base64 && currentChatId === activeChatRequestIdRef.current) {
@@ -4107,7 +4109,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         const dispatched = await dispatchVerifiedServiceRequest({
           action: pinModalAction,
           roomNumber: verifiedRoom,
+          sessionId,
           itemsText: pinModalItems,
+          catalogMatch: pinModalCatalog,
           isEn,
           source: 'HCRobot Voice AI (PIN Verified)',
           precreatedResult: result,
@@ -4118,9 +4122,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           ? `${dispatched.spokenMessage} Do you need any further assistance?`
           : `${dispatched.spokenMessage} Quý khách có cần Rora hỗ trợ thêm gì nữa không ạ?`;
         triggerFollowUpPrompt(finalMsg, isEn);
-      } catch {
+      } catch (error) {
         recordConversationActivity('REQUEST_FAILED');
-        const errMsg = isEn
+        const errMsg = error?.code === 'catalog_changed' ? catalogChangedMessage(isEn) : isEn
           ? `Room ${verifiedRoom} was verified, but I could not save your request right now. Please try again or use the menu.`
           : `Dạ phòng ${verifiedRoom} đã xác thực thành công, nhưng em chưa lưu được yêu cầu vào hệ thống. Quý khách vui lòng thử lại hoặc đặt trực tiếp trên menu giúp em ạ.`;
         triggerFollowUpPrompt(errMsg, isEn);
@@ -4133,7 +4137,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       ? `${baseMsg} Do you need any further assistance?`
       : `${baseMsg} Quý khách có cần Rora hỗ trợ thêm gì nữa không ạ?`;
     triggerFollowUpPrompt(finalMsg, isEn);
-  }, [language, pinModalRoomNumber, pinModalAction, pinModalItems, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted, handleSelectTaxiConciergeBooking, logLocalTurns]);
+  }, [language, sessionId, pinModalRoomNumber, pinModalAction, pinModalItems, pinModalCatalog, updateStatusQueryType, setTaxiFlowStage, triggerFollowUpPrompt, speak, recordConversationActivity, markRoomServiceCompleted, handleSelectTaxiConciergeBooking, logLocalTurns]);
 
   const handlePinNotCheckedIn = useCallback((info) => {
     const isEn = languageRef.current === 'English';
@@ -6109,9 +6113,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         pendingAction={pinModalAction}
         sessionId={sessionId}
         pendingItems={pinModalItems}
-        // A spoken Bellman request has no menu to submit it after verification, so the
-        // PIN endpoint creates the ticket (it de-duplicates open requests per room).
-        skipTicketCreation={pinModalAction !== 'bellman'}
+        // Catalog requests are sent once, with their service code, by the post-PIN dispatcher.
+        skipTicketCreation={pinModalAction !== 'bellman' || Boolean(pinModalCatalog)}
         onVerifiedSuccess={handlePinVerifiedSuccess}
         onNotCheckedIn={handlePinNotCheckedIn}
         onForgotPin={handleForgotPinFallback}

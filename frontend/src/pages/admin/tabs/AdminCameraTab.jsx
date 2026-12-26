@@ -1,3 +1,4 @@
+import { requestMotion } from '../../../services/robotMotion';
 import { RobotManualControls } from '../../../components/admin/RobotManualControls';
 import { useRobotControlText } from '../../../context/RobotControlLanguage';
 import { useFleetRobotSelector } from '../../../hooks/useFleetRobotSelector';
@@ -293,6 +294,7 @@ export const AdminCameraTab = ({
   piPowerBadge,
   piBattery,
   emergencyStopVersion = 0,
+  motionLocked = false,
   fleetState: externalFleetState,
   renderWorkspace,
 }) => {
@@ -619,13 +621,14 @@ export const AdminCameraTab = ({
 
   const pressedKeysRef = useRef(new Set());
   const activeMotionRef = useRef('stop');
+  const [motionError, setMotionError] = useState('');
 
   // The shared E-stop keeps the camera's displayed command in sync, without sending another command.
   useEffect(() => {
     pressedKeysRef.current.clear();
     activeMotionRef.current = 'stop';
     setActiveMotion('stop');
-  }, [emergencyStopVersion]);
+  }, [emergencyStopVersion, motionLocked, selectedRobotId]);
 
   const handleSpeedChange = useCallback(
     async (newSpeed) => {
@@ -647,22 +650,9 @@ export const AdminCameraTab = ({
         ...prev.slice(0, 24),
       ]);
 
-      try {
-        await fetch('/api/v1/operations/robot/control', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            command: `speed:${clamped}`,
-            target_ip: controlIp,
-            robot_id: selectedRobotId,
-            speed: clamped,
-          }),
-        });
-      } catch (err) {
-        console.warn('Speed set error:', err);
-      }
+      // The next direction heartbeat carries the updated PWM.
     },
-    [controlIp, selectedRobotId]
+    [rc]
   );
 
   const computeMotionCommand = useCallback((keysSet) => {
@@ -684,7 +674,7 @@ export const AdminCameraTab = ({
 
   const sendControlCommand = useCallback(
     async (cmd) => {
-      if (cmd === activeMotionRef.current && cmd !== 'stop') {
+      if (cmd !== 'stop' && (motionLocked || cmd === activeMotionRef.current)) {
         return;
       }
       setActiveMotion(cmd);
@@ -708,18 +698,20 @@ export const AdminCameraTab = ({
         ...prev.slice(0, 24),
       ]);
 
+      setMotionError('');
       try {
-        await fetch('/api/v1/operations/robot/control', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            command: cmd,
-            target_ip: controlIp,
-            robot_id: selectedRobotId,
-            speed: cmdSpeed,
-          }),
-        });
+        await requestMotion(selectedRobotId, cmd, { speed: cmdSpeed });
+        if (cmd !== 'stop' && activeMotionRef.current === 'stop') {
+          await requestMotion(selectedRobotId, 'stop');
+        }
       } catch (err) {
+        if (activeMotionRef.current === cmd) {
+          activeMotionRef.current = 'stop';
+          pressedKeysRef.current.clear();
+          setActiveMotion('stop');
+          setMotionError(err.message);
+          if (cmd !== 'stop') requestMotion(selectedRobotId, 'stop').catch(() => setMotionError('Pi chưa xác nhận lệnh dừng.'));
+        }
         recordAdminError({
           level: 'ERROR',
           source: 'Camera Teleop',
@@ -729,35 +721,33 @@ export const AdminCameraTab = ({
         });
       }
     },
-    [controlIp, selectedRobotId]
+    [controlIp, selectedRobotId, motionLocked]
   );
 
   // Đang giữ phím/nút -> gửi lại lệnh hiện tại định kỳ để watchdog trên Pi không cắt động cơ.
   // Nhả tay -> activeMotion = 'stop' -> ngừng gửi.
   useEffect(() => {
-    if (activeMotion === 'stop') return undefined;
+    if (!active || motionLocked || activeMotion === 'stop') return undefined;
 
     const isSpin = activeMotion === 'a' || activeMotion === 'd';
     let inFlight = false;
     let cancelled = false;
 
-    const post = (command, speedVal) =>
-      fetch('/api/v1/operations/robot/control', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          command,
-          target_ip: controlIp,
-          robot_id: selectedRobotId,
-          speed: speedVal,
-        }),
-      });
+    const post = (command, speed) => requestMotion(selectedRobotId, command, { speed });
 
     const intervalId = setInterval(() => {
-      if (inFlight) return; // mạng chậm: không dồn request
+      if (inFlight || activeMotionRef.current !== activeMotion) return;
       inFlight = true;
       post(activeMotion, isSpin ? Math.max(25, Math.round(speedRef.current * 0.75)) : speedRef.current)
-        .catch(() => {})
+        .catch((err) => {
+          if (!cancelled && activeMotionRef.current === activeMotion) {
+            setMotionError(err.message);
+            pressedKeysRef.current.clear();
+            activeMotionRef.current = 'stop';
+            setActiveMotion('stop');
+            return post('stop').catch(() => setMotionError('Pi chưa xác nhận lệnh dừng.'));
+          }
+        })
         .finally(() => {
           inFlight = false;
           // Lệnh gửi lại có thể tới Pi SAU lệnh 'stop' -> gửi 'stop' thêm lần nữa.
@@ -771,7 +761,7 @@ export const AdminCameraTab = ({
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [activeMotion, controlIp, selectedRobotId]);
+  }, [activeMotion, active, motionLocked, selectedRobotId]);
 
   useEffect(() => {
     if (!active) return;
@@ -781,6 +771,7 @@ export const AdminCameraTab = ({
     ]);
 
     const handleKeyDown = (e) => {
+      if (e.repeat || motionLocked) return;
       if (
         ['input', 'textarea'].includes(
           document.activeElement?.tagName?.toLowerCase()
@@ -844,7 +835,7 @@ export const AdminCameraTab = ({
     };
 
     const handleBlur = () => {
-      if (pressedKeysRef.current.size > 0) {
+      if (pressedKeysRef.current.size > 0 || activeMotionRef.current !== 'stop') {
         pressedKeysRef.current.clear();
         sendControlCommand('stop');
       }
@@ -862,7 +853,7 @@ export const AdminCameraTab = ({
         sendControlCommand('stop');
       }
     };
-  }, [active, computeMotionCommand, sendControlCommand]);
+  }, [active, motionLocked, computeMotionCommand, sendControlCommand]);
 
   const checkHealth = useCallback(async () => {
     const startedAt = performance.now();
@@ -1171,7 +1162,9 @@ export const AdminCameraTab = ({
 
           <div className="robot-camera-osd">
             <strong>{telemetry ? <>{telemetry.linearVelocity.toFixed(2)} <small>m/s</small></> : '—'}</strong>
-            <span>{activeMotion === 'stop' ? rc("Stopped") : rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)}</span>
+            {motionError
+              ? <span role="alert">{motionError}</span>
+              : <span>{activeMotion === 'stop' ? 'Không gửi lệnh chạy' : rc(MOTION_CONFIG[activeMotion]?.label || activeMotion)}</span>}
           </div>
 
           {showOverlayControls && (

@@ -264,7 +264,7 @@ export const AdminWorkflowTab = () => {
     }
   };
 
-  const listedWorkflows = useMemo(() => [...workflows, ...guestScenarios], [workflows, guestScenarios]);
+  const listedWorkflows = workflows;
   const totalPages = Math.max(1, Math.ceil(listedWorkflows.length / WORKFLOW_PAGE_SIZE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const paginatedWorkflows = useMemo(() => {
@@ -320,7 +320,6 @@ export const AdminWorkflowTab = () => {
 
         {activeView === 'list' && (
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={editing.openRouteWorkflow} className="rounded-lg border border-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-900">{rc('New route workflow')}</button>
             <button
               type="button"
               onClick={editing.openCreate}

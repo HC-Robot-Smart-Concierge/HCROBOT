@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.interceptors import RouteInterceptor, measure_performance
 from app.services.hardware.mqtt_bridge import mqtt_bridge
 from app.services.hardware.pi_map import navigation_map
+from app.services.hardware.pi_sync import pi_sync
 from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
 from app.schemas.workflow import WorkflowRoute
 from app.services.physical_route_geometry import route_keepout_overlap, validate_route_wall_clearance
@@ -35,7 +36,9 @@ _MOTION_MAP = {
     "forward_right": "wd", "wd": "wd", "dw": "wd", "up_right": "wd",
     "backward_left": "sa", "sa": "sa", "as": "sa", "down_left": "sa",
     "backward_right": "sd", "sd": "sd", "ds": "sd", "down_right": "sd",
-    "stop": "stop", "x": "stop", "space": "stop", "": "stop",
+    "stop": "stop", "x": "stop", "space": "stop",
+    "emergency_stop": "emergency_stop", "emergency_status": "emergency_status",
+    "reset_emergency_stop": "reset_emergency_stop",
 }
 
 
@@ -58,7 +61,7 @@ class RouteMission(PiMissionRequest):
 
 
 def _pi_profile(robot_id: str) -> bool:
-    return bool(settings.PI_NAV_PROFILE and robot_id == settings.PI_NAV_PROFILE)
+    return bool(pi_sync.profile and robot_id == pi_sync.profile)
 
 
 @router.get("/robot/mission", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
@@ -67,7 +70,12 @@ def robot_mission(robot_id: str):
         return {"enabled": False}
     snapshot = mqtt_bridge.get_mission_status()
     snapshot.pop("session", None)
-    return {**snapshot, "enabled": True}
+    sync = snapshot.pop("map_sync", None) or {}
+    if sync.get("controller") == "wsl" and not sync.get("switching"):
+        return {"enabled": False, "managed": True}
+    if sync.get("switching"):
+        snapshot["blocked"] = "switching"
+    return {**snapshot, "enabled": True, "managed": True}
 
 
 def _confirmed_command(action, payload=None):
@@ -88,6 +96,9 @@ def _mission_context(task: PiMissionRequest):
     status = mqtt_bridge.get_mission_status()
     if not status["online"] or not status.get("session"):
         raise HTTPException(503, "Chưa kết nối bộ điều khiển cục bộ trên Pi.")
+    sync = status.get("map_sync") or {}
+    if sync.get("controller") == "wsl" or sync.get("switching"):
+        raise HTTPException(409, "Pi chưa nhận quyền tự hành. Kiểm tra tab Đồng bộ Pi 5.")
     if isinstance(task, RouteMission) and status.get("follow_path_ready") is not True:
         raise HTTPException(503, "Pi chưa báo sẵn sàng chạy tuyến. Kiểm tra phiên bản gói Nav2 và FollowPath.")
     try:
@@ -154,6 +165,8 @@ class RobotMoveCommand(BaseModel):
     port: Optional[int] = None
     speed: Optional[int] = None
     robot_id: Optional[str] = None
+    estop_id: Optional[str] = None
+    require_ack: bool = False
 
 
 class WebRTCOfferRequest(BaseModel):
@@ -232,7 +245,19 @@ async def sync_guest_perception(payload: GuestPerceptionSync):
 async def control_robot_movement(cmd: RobotMoveCommand):
     raw_cmd = cmd.command.lower().strip()
     is_speed_only = raw_cmd.startswith("speed:") or raw_cmd.startswith("speed_")
-    cmd_str = raw_cmd if is_speed_only else _MOTION_MAP.get(raw_cmd, "stop")
+    cmd_str = raw_cmd if is_speed_only else _MOTION_MAP.get(raw_cmd)
+    if not cmd_str:
+        raise HTTPException(status_code=422, detail="Lệnh di chuyển không hợp lệ.")
+    if cmd.require_ack or cmd_str in ("stop", "emergency_stop", "emergency_status", "reset_emergency_stop"):
+        if cmd_str == "reset_emergency_stop" and not cmd.estop_id:
+            raise HTTPException(status_code=422, detail="Thiếu mã khóa E-STOP.")
+        result = await asyncio.to_thread(
+            mqtt_bridge.publish_confirmed_motion, cmd_str, robot_id=cmd.robot_id, estop_id=cmd.estop_id, speed=cmd.speed)
+        if not result.get("ok"):
+            raise HTTPException(status_code=409 if result.get("acked") else 503,
+                                detail=result.get("reason") or "Pi chưa xác nhận lệnh.")
+        return {"status": "ok", "transport": "mqtt_qos1", "command_sent": cmd_str,
+                "cmd_id": result["cmd_id"], "robot_id": result["robot_id"], "ack": result["ack"]}
     mqtt_res = mqtt_bridge.publish_motion_command(cmd_str, speed=cmd.speed, robot_id=cmd.robot_id)
     if mqtt_res.get("ok"):
         if is_speed_only:

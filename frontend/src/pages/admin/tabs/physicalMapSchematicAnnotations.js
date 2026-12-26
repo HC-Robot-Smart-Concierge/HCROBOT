@@ -9,7 +9,8 @@ export const SCHEMATIC_ANNOTATIONS = {
   SPEED_ZONE: { label: 'Giới hạn tốc độ', labelEn: 'Speed limit', color: '#895209', tint: '#FFF4DD', icon: 'M2 9a4.5 4.5 0 1 1 8 0 M6 8l2-3' },
   NO_STOP: { label: 'Cấm dừng', labelEn: 'No stopping', color: '#A03383', tint: '#FCECF8', icon: 'M4 1.5h4L10.5 4v4L8 10.5H4L1.5 8V4Z M4 6h4' },
   ROUTE: { label: 'Tuyến đường', labelEn: 'Route', color: '#315CCB', tint: '#E8EFFF', icon: 'M1.5 6h9 M7 2.5 10.5 6 7 9.5' },
-  ROBOT: { label: 'Robot', labelEn: 'Robot', color: '#17655A', tint: '#E6F3EF', icon: 'M6 3V1 M2 4h8v6H2Z M4 7h.5 M7.5 7H8' },
+  ESTIMATE: { label: 'Vị trí ước tính', labelEn: 'Estimated pose', color: '#97560F', tint: '#FFF3DC', icon: 'M11 6a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M6 3v3 M6 8.5h.1' },
+  ROBOT: { label: 'Robot', labelEn: 'Robot', color: '#00786D', tint: '#E6F3EF', icon: 'M6 3V1 M2 4h8v6H2Z M4 7h.5 M7.5 7H8' },
 };
 
 const glyphs = new Map();
@@ -57,11 +58,14 @@ function drawBadge(ctx, screen, name, style, offsetY, showGlyph, occupied) {
   const screenLeft = Math.max(4, Math.min(screen.x - width / 2, ctx.canvas.width - width - 4));
   const left = screenLeft - screen.x;
   const preferred = screen.y + offsetY < 14 ? 28 : offsetY;
-  const shifts = [preferred, preferred - 25, preferred + 25, -28, 28, -53, 53];
+  const robot = style === SCHEMATIC_ANNOTATIONS.ROBOT || style === SCHEMATIC_ANNOTATIONS.ESTIMATE;
+  const shifts = robot ? [offsetY, -offsetY, offsetY + 25, -offsetY - 25] : [preferred, preferred - 25, preferred + 25, -28, 28, -53, 53];
   const positions = shifts.map((shift) => Math.max(14, Math.min(ctx.canvas.height - 14, screen.y + shift)));
-  const position = positions.find((candidate) => (showGlyph || Math.abs(candidate - screen.y) >= 22)
+  const position = positions.find((candidate) => (!robot || Math.abs(candidate - screen.y) >= offsetY - 1)
+    && (showGlyph || Math.abs(candidate - screen.y) >= 22)
     && !occupied.some((badge) => screenLeft < badge.right + 3 && screenLeft + width > badge.left - 3
       && Math.abs(candidate - badge.y) < 24));
+  if (robot && position == null) return;
   const center = position ?? positions[0];
   occupied.push({ left: screenLeft, right: screenLeft + width, y: center });
   const y = center - screen.y;

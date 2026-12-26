@@ -150,8 +150,11 @@ async def start_ros2_explore(request: Ros2ExploreRequest):
 
 
 @router.post("/ros2/stop_explore", summary="Dừng xe tự quét (giữ SLAM để còn lưu map)", dependencies=[Depends(require_admin)])
-async def stop_ros2_explore():
-    return await asyncio.to_thread(ros2_runtime_service.stop_exploration)
+async def stop_ros2_explore(robot_id: str | None = None):
+    result = await asyncio.to_thread(ros2_runtime_service.stop_exploration, robot_id)
+    if result.get("status") != "STOPPED":
+        raise HTTPException(status_code=503, detail=result)
+    return result
 
 
 async def sync_saved_ros2_map(yaml_path: Path, session: AsyncSession | None) -> dict:

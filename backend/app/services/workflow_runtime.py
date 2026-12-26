@@ -17,7 +17,7 @@ from app.repositories.workflow_repository import WorkflowRepository
 from app.schemas.workflow import WorkflowExecutionConfig, WorkflowScreenReport, WorkflowScreenScheduleReport
 from app.services.workflow_battery import POLL_SECONDS, has_battery_branch, run_percent, simulation
 from app.services.workflow_guest_hold import (
-    apply_guest_report, clear_guest_hold, guest_control_fields, guest_source_step_ids, new_guest_state, run_phase,
+    apply_guest_report, begin_guest_hold, clear_guest_hold, guest_control_fields, guest_source_step_ids, new_guest_state, run_phase,
     status_payload,
 )
 from app.services.workflow_lanes import BATTERY_PRESENTATION_TYPES
@@ -191,10 +191,17 @@ class WorkflowRuntime:
         if schedule_end_at is not None:
             plan['schedule_end_at'] = schedule_end_at
         from app.repositories.map_repository import MapRepository
+        from app.services.physical_map_storage import MapStorageError, resolve_map_yaml
         from app.services.physical_route_geometry import validate_run_routes
         from app.services.zone_geometry import point_in_zone
         zones = await MapRepository(repo.db).list_zones(plan['map_id'])
-        await asyncio.to_thread(validate_run_routes, plan['steps'], plan['map_id'], self.root / 'robot' / 'maps', zones)
+        try:
+            map_yaml = await resolve_map_yaml(
+                plan['map_id'], repo.db, self.root / 'robot' / 'maps', self.root / 'output' / 'runtime'
+            )
+        except MapStorageError as exc:
+            raise ValueError(f'Chưa đọc được bản đồ “{plan["map_id"]}” để kiểm tra tuyến trước khi chạy.') from exc
+        await asyncio.to_thread(validate_run_routes, plan['steps'], plan['map_id'], self.root / 'robot' / 'maps', zones, map_yaml=map_yaml)
         for step in plan['steps']:
             if step['type'] != 'MOVE':
                 continue
@@ -650,7 +657,7 @@ class WorkflowRuntime:
         item['battery_speech_done'] = presentation_id
         return True
 
-    def report_guest(self, robot_id, state, idle_ms, *, run_id=None, source='SCREEN', step_id=None):
+    def report_guest(self, robot_id, state, idle_ms, *, run_id=None, hold_id=None, source='SCREEN', step_id=None):
         """Robot screen: REQUEST stops the vehicle, ENGAGED renews the hold, DONE releases it."""
         if not run_id or (source != 'SCREEN' and state != 'REQUEST'):
             return {'accepted': False, 'run_id': None}
@@ -664,12 +671,13 @@ class WorkflowRuntime:
             if not step_id or step_id != self.active_guest_step(item) or item.get('cancel_requested'):
                 return {'accepted': False, 'run_id': run_id}
         accepted = apply_guest_report(item['guest'], item.get('phase'), state, idle_ms,
-                                      max(item['parallel'].get('no_interaction_sec', 300), 300), time.time())
+                                      max(item['parallel'].get('no_interaction_sec', 300), 300), time.time(),
+                                      hold_id=hold_id)
         if accepted:
             if state == 'REQUEST':
                 item['guest'].update(request_source=source, request_step_id=step_id)
             self.refresh_control(item)
-        return {'accepted': accepted, 'run_id': run_id}
+        return {'accepted': accepted, 'run_id': run_id, 'hold_id': item['guest'].get('hold_id')}
 
     async def publish_status(self, run, item, force=False):
         """Tell the robot screen on a phase change, and every 10 s so a reopened screen catches up."""
@@ -677,11 +685,13 @@ class WorkflowRuntime:
             return
         now = time.monotonic()
         presentation = item.get('battery_presentation') or {}
-        status_key = (item.get('phase'), presentation.get('version'))
+        guest = item.get('guest') or {}
+        status_key = (item.get('phase'), presentation.get('version'), guest.get('hold_id'), guest.get('done'))
         if not force and item.get('status_key_sent') == status_key \
                 and now - item.get('status_sent_at', -STATUS_REFRESH_SECONDS) < STATUS_REFRESH_SECONDS:
             return
         item['status_key_sent'], item['status_sent_at'] = status_key, now
+        item['status_seq'] = item.get('status_seq', 0) + 1
         try:
             from app.services.notification_manager import notification_manager
             await asyncio.wait_for(
@@ -1000,8 +1010,13 @@ class WorkflowRuntime:
                                         elif step['type'] == 'SHOW':
                                             presentation['show'] = step
                                         item['battery_presentation'] = presentation
-                            if event['type'] == 'GUEST_RESUME' and item.get('guest'):
-                                clear_guest_hold(item['guest'])
+                            if event['type'] in {'GUEST_HOLD', 'GUEST_RESUME'} and item.get('guest'):
+                                if event['type'] == 'GUEST_HOLD':
+                                    # The event offset is stable for older executors without an ID.
+                                    hold_id = event.get('guest_hold_id') or event.get('escort_hold_id') or f'event-{offset}'
+                                    begin_guest_hold(item['guest'], hold_id)
+                                else:
+                                    clear_guest_hold(item['guest'])
                                 if item.get('parallel'):
                                     self.refresh_control(item)
                             if event['type'] == 'STEP_COMPLETED':

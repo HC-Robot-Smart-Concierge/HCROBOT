@@ -1,4 +1,5 @@
 import ast
+import json
 import math
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 CONFIG = Path(__file__).resolve().parents[1] / 'ros2_configs'
 sys.path.insert(0, str(CONFIG))
 from encoder_guard import EncoderSampleGuard
-from diff_drive import StraightDriveConfig, twist_to_straight_command
+from diff_drive import NavigationTurnGuard, StraightDriveConfig, twist_to_straight_command
 from speed_zone_logic import limit_wheel_pwm, speed_mask_limit_at
 
 SIGNS = dict.fromkeys(('m1', 'm2', 'm3', 'm4'), 1)
@@ -228,13 +229,182 @@ def test_autonomous_turn_pwm_preserves_manual_speed_and_limit():
     assert turn_pwm(node, 2) == 50
 
 
+def test_navigation_profile_agrees_across_route_approach_drawn_path_and_bridge():
+    import re
+    import yaml
+
+    launch = (CONFIG / 'start_wsl_navigation.sh').read_text(encoding='utf-8')
+    def default(name):
+        return float(re.search(r'HCROBOT_' + name + r':-([0-9.]+)', launch)[1])
+
+    params = yaml.safe_load((CONFIG / 'nav2/physical_navigation_overrides.yaml').read_text(encoding='utf-8'))
+    controllers = params['controller_server']['ros__parameters']
+    approach, route = controllers['FollowPath'], controllers['FollowDrawnPath']
+    speed = default('NAV_MAX_LINEAR_SPEED')
+    assert approach['max_vel_x'] == approach['max_speed_xy'] == route['desired_linear_vel'] == speed == .15
+    assert approach['rotate_to_heading_angular_vel'] == route['rotate_to_heading_angular_vel'] == .35
+    assert default('NAV_TURN_PWM') == 34
+    assert default('NAV_TURN_PULSE_ON_SEC') == .10
+    assert default('NAV_TURN_PULSE_OFF_SEC') == .90
+    assert default('LOC_LOST_SEC') == 1.5
+    manual = StraightDriveConfig(mps_per_pct=default('DIFF_MPS_PER_PCT'), min_pwm=35, max_pwm=57)
+    auto = manual.for_navigation(speed)
+    assert auto.max_pwm == 43
+    assert manual.max_pwm == 57
+    assert twist_to_straight_command(.20, 0, auto) == ('drive', 43, 43)
+    assert twist_to_straight_command(.02, .07, auto) == ('drive', 35, 43)
+    with pytest.raises(ValueError):
+        manual.for_navigation(.08)
+
+
+def test_nav_turn_stops_on_measured_yaw_and_waits_for_new_sweep_and_command():
+    guard = NavigationTurnGuard(.70)
+    def request(motion, now, yaw, scan_start=9., command_at=10.9):
+        return guard.filter_motion(motion, now=now, yaw=yaw, scan_start=scan_start,
+                                   last_fast_turn=10.25, command_at=command_at)
+
+    # 161 deg/s observed on map_cdx2. Crossing +/-180 must not be a 360 degree jump.
+    assert request('left', 10., 176., command_at=10.) == 'left'
+    assert request('left', 10.03, -179., command_at=10.) == 'left'
+    assert request('left', 10.06, -174., command_at=10.) == 'stop'
+    assert request('left', 10.09, -173.) == 'stop'
+    assert request('drive:35:43', 10.5, -172., 10.3) == 'stop'
+    assert request('right', 10.90, -172., 10.2) == 'stop'
+    assert request('right', 10.91, -172., 10.6, command_at=10.4) == 'stop'
+    assert request('right', 10.92, -172., 10.6) == 'right'
+    assert request('stop', 10.93, -173., 10.6) == 'stop'
+    # A good sweep after the turn can itself become stale during an outage.
+    assert request('left', 13., -173., 11.2, command_at=13.) == 'stop'
+    assert request('left', 13.1, -173., 12.9, command_at=13.1) == 'left'
+
+
+def test_turn_cannot_skip_rest_by_switching_directly_to_drive_or_reversing():
+    for next_motion in ('drive:42:39', 'right'):
+        guard = NavigationTurnGuard(.70)
+        def request(motion, now, scan):
+            return guard.filter_motion(motion, now=now, yaw=0., scan_start=scan,
+                                       last_fast_turn=0., command_at=now)
+        assert request('left', 2., 1.8) == 'left'
+        assert request(next_motion, 2.04, 1.8) == 'stop'
+        assert request(next_motion, 2.2, 2.1) == 'stop'
+        assert request(next_motion, 2.8, 2.7) == next_motion
+
+
+def test_bridge_sends_stop_after_turn_and_keeps_manual_override():
+    clock = SimpleNamespace(monotonic=Mock(return_value=5.))
+    publish = Mock(return_value=True)
+    node = SimpleNamespace(robot_mode='NAVIGATION', nav_turn_guard=NavigationTurnGuard(.70), current_pose={'yaw': 0.},
+                           nav_straight_cfg=StraightDriveConfig(), _turn_command_pwm=lambda now: 38,
+                           _brake_if_unlocalized=Mock(return_value=False),
+                           manual_active_until=0., last_cmd_time=5., last_clean_scan_start=4.9,
+                           _last_fast_turn_time=0., last_sent_motion='stop',
+                           mqtt_cmd=SimpleNamespace(publish_command=publish, stop_retry_due=False))
+    send = bridge_method('_send_motion', time=clock)
+    send(node, 'right')
+    publish.assert_called_once_with('drive:38:-38', qos=1)
+    node.current_pose['yaw'] = -9.
+    clock.monotonic.return_value = 5.06
+    send(node, 'right')
+    publish.assert_called_with('stop', qos=1)
+    assert node.last_sent_motion == 'stop'
+    clock.monotonic.return_value = 5.09
+    send(node, 'drive:35:35')
+    assert publish.call_count == 2
+    node.manual_active_until = 6.
+    send(node, 'left')
+    publish.assert_called_with('left', speed=38, qos=1)
+    assert node.mqtt_cmd.source == 'manual'
+
+
+def test_drive_state_reports_last_published_motion_during_turn_rest():
+    node = SimpleNamespace(current_vx=0., current_wz=.35, last_cmd_time=5.,
+                           desired_motion='left', last_sent_motion='stop',
+                           _last_moving_time=4., _cmd_started=5.)
+    active, sent, stuck_for = bridge_method('_drive_state')(node, 5.25)
+    assert active and sent == 'stop' and stuck_for == .25
+
+
+def test_localization_loss_retries_failed_mqtt_stop_without_replaying_turn():
+    clock = SimpleNamespace(monotonic=Mock(return_value=5.))
+    publish = Mock(side_effect=[False, True])
+    node = SimpleNamespace(robot_mode='NAVIGATION', manual_active_until=0., nav_localized_until=0.,
+                           desired_motion='left', last_sent_motion='drive:-34:34',
+                           current_vx=0., current_wz=.35, _turn_pulse_started=4.95,
+                           nav_turn_guard=None, get_logger=Mock(),
+                           mqtt_cmd=SimpleNamespace(publish_command=publish, stop_retry_due=False))
+    for name in ('_brake_if_unlocalized', '_send_motion'):
+        setattr(node, name, bridge_method(name, time=clock).__get__(node))
+
+    assert node._brake_if_unlocalized(5.)
+    publish.assert_called_once_with('stop', qos=1)
+    assert node.desired_motion == 'stop' and node._turn_pulse_started is None
+    assert node.last_sent_motion == 'drive:-34:34'
+    clock.monotonic.return_value = 5.05
+    assert node._brake_if_unlocalized(5.05)
+    publish.assert_called_with('stop', qos=1)
+    assert node.last_sent_motion == 'stop'
+    node._send_motion('left')
+    assert publish.call_count == 2
+
+
+def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat():
+    ns = SimpleNamespace
+    clock = ns(monotonic=Mock(return_value=5.0))
+    publish = Mock(return_value=True)
+    node = ns(robot_mode='NAVIGATION', cmd_vel_mode='straight', nav_turn_guard=NavigationTurnGuard(.9),
+              current_pose={'yaw': 0.}, current_vx=0., current_wz=0., desired_motion='stop',
+              manual_active_until=0., last_cmd_time=0., last_clean_scan_start=4.9,
+              nav_localized_until=0., _last_fast_turn_time=0., last_sent_motion='stop',
+              straight_cfg=StraightDriveConfig(), nav_straight_cfg=StraightDriveConfig(),
+              nav_turn_pwm=34, nav_turn_pulse_on_sec=.10, nav_turn_pulse_off_sec=.90,
+              _turn_pulse_started=None,
+              _is_autonomous_odom_ready=lambda: True, get_logger=Mock(),
+              mqtt_cmd=ns(publish_command=publish, stop_retry_due=False))
+    for name in ('on_cmd_vel_received', 'on_localization_state', '_brake_if_unlocalized',
+                 '_apply_cmd_vel', '_send_motion', '_gate_turn_pulse', '_turn_command_pwm'):
+        fn = bridge_method(name, time=clock, String=object, json=json,
+                           twist_to_straight_command=twist_to_straight_command)
+        setattr(node, name, fn.__get__(node))
+    twist = ns(linear=ns(x=0.), angular=ns(z=.35))
+    ok = ns(data=json.dumps(dict(state='LOCALIZED', motion_allowed=True)))
+    node.on_cmd_vel_received(twist)
+    publish.assert_not_called()
+    node.on_localization_state(ok)
+    node.on_cmd_vel_received(twist)
+    publish.assert_called_once_with('drive:-34:34', qos=1)
+    assert node.last_sent_motion == 'drive:-34:34'
+    node.on_localization_state(ns(data='{"state":"LOCALIZED","motion_allowed":false}'))
+    publish.assert_called_with('stop', qos=1)
+    assert node.desired_motion == node.last_sent_motion == 'stop' and node._turn_pulse_started is None
+    assert node.current_wz == 0.
+    for data in ('{"state":"LOCALIZATION_LOST"}', '{"state":"LOCALIZING"}', '{}', '{'):
+        node.on_localization_state(ns(data=data))
+        node.on_cmd_vel_received(twist)
+        node._send_motion('left')  # a delayed timer must also fail closed
+    assert publish.call_count == 2
+    clock.monotonic.return_value = 7.
+    node.last_clean_scan_start = 6.7
+    node.on_localization_state(ok)
+    assert publish.call_count == 2
+    node.on_cmd_vel_received(twist)
+    assert publish.call_count == 3
+    assert node._brake_if_unlocalized(7.76)
+    publish.assert_called_with('stop', qos=1)
+    node.manual_active_until = 9.
+    assert not node._brake_if_unlocalized(8.)
+
+
 def test_invalid_encoder_blocks_autonomy_and_manual_takes_priority():
     from lidar_odometry import is_autonomous_odom_ready
     node = SimpleNamespace(manual_active_until=0, encoder_guard=EncoderSampleGuard(),
-        _pose_lock=nullcontext(), last_scan_time=0, allow_lidar_odom_fallback=False,
+        _brake_if_unlocalized=Mock(return_value=False),
+        _pose_lock=nullcontext(), pi_ws_connected=True, last_scan_points=180,
+        has_prev_encoder_ticks=True, last_encoder_time=time.monotonic(), max_sensor_age_sec=1.,
+        last_scan_time=time.monotonic(), allow_lidar_odom_fallback=False,
         _send_motion=Mock(), _apply_cmd_vel=Mock())
     ready = bridge_method('_is_autonomous_odom_ready', is_autonomous_odom_ready=is_autonomous_odom_ready)
-    node._is_autonomous_odom_ready = lambda: ready(node)
+    node._is_lidar_odom_ready_locked = bridge_method('_is_lidar_odom_ready_locked').__get__(node)
+    node._is_autonomous_odom_ready = ready.__get__(node)
     bridge_method('on_cmd_vel_received')(node, object())
     node._send_motion.assert_called_with('stop')
     node._apply_cmd_vel.assert_not_called()
@@ -245,6 +415,55 @@ def test_invalid_encoder_blocks_autonomy_and_manual_takes_priority():
     node.manual_active_until = 0
     bridge_method('on_cmd_vel_received')(node, 'nav-message')
     node._apply_cmd_vel.assert_called_once_with('nav-message')
+    now = time.monotonic()
+    assert not ready(node, now + 1.1)
+    node.last_scan_time = now + 1.1
+    assert not ready(node, now + 1.1)
+    node.last_encoder_time = now + 1.1
+    assert ready(node, now + 1.1)
+    node.pi_ws_connected = False
+    assert not ready(node, now + 1.1)
+    node.pi_ws_connected = True
+    node.last_scan_time = now
+    assert not ready(node, now + 1.1)
+
+
+@pytest.mark.parametrize("stale,elapsed", [(True, .05), (False, .81)])
+def test_motion_timer_brakes_without_further_cmd_vel_and_retries(stale, elapsed):
+    override = Mock()
+    override.is_set.return_value = False
+    node = SimpleNamespace(
+        _override_requested=override, desired_motion="left", last_sent_motion="left",
+        manual_active_until=0., last_cmd_time=4., _turn_pulse_started=4.,
+        current_vx=0., current_wz=.35, _is_autonomous_odom_ready=lambda now: not stale,
+        _brake_if_unlocalized=Mock(return_value=False), _send_motion=Mock(),
+        mqtt_cmd=SimpleNamespace(stop_retry_due=False))
+    check_deadline = bridge_method('_check_motion_deadline')
+    check_deadline(node, 4. + elapsed)
+    node._send_motion.assert_called_once_with('stop')
+    assert node.desired_motion == 'stop' and node.current_wz == 0. and node._turn_pulse_started is None
+    node.last_sent_motion = 'stop'
+    node.mqtt_cmd.stop_retry_due = True
+    check_deadline(node, 5.2)
+    assert node._send_motion.call_count == 2
+    node.mqtt_cmd.stop_retry_due = False
+    check_deadline(node, 5.5)
+    assert node._send_motion.call_count == 2
+
+
+def test_discrete_heartbeat_always_carries_manual_pwm_after_speed_change():
+    clock = SimpleNamespace(monotonic=Mock(return_value=5.))
+    publish = Mock(return_value=True)
+    node = SimpleNamespace(
+        nav_turn_guard=None, nav_straight_cfg=None, manual_active_until=6.,
+        last_sent_motion='stop', _brake_if_unlocalized=Mock(return_value=False),
+        mqtt_cmd=SimpleNamespace(publish_command=publish, stop_retry_due=False))
+    send = bridge_method('_send_motion', time=clock)
+    send(node, 'forward', 30)
+    clock.monotonic.return_value = 5.11
+    send(node, 'forward', 30)
+    send(node, 'forward', 24)
+    assert [call.kwargs['speed'] for call in publish.call_args_list] == [30, 30, 24]
 
 
 def test_manual_reverse_cancels_nav_once_then_reaches_existing_motor_interlock():

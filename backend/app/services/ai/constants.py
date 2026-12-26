@@ -28,8 +28,10 @@ SERVICE_KEYWORDS: Dict[str, List[str]] = {
         "wake up", "wake-up", "wakeup", "wake up call", "wake-up call", "wakeup call"
     ],
     "housekeeping": [
-        "khăn", "khan", "dọn phòng", "don phong", "gối", "goi", "chăn", "chan",
-        "nệm", "nem", "dọn dẹp", "dọn vệ sinh", "vệ sinh phòng", "làm vệ sinh",
+        # Bare "goi" can mean gọi/gỏi/gối and "nem" is also a dish.
+        "khăn", "khan", "dọn phòng", "don phong", "gối", "cai goi", "goi nam", "chăn", "chan",
+        "nệm", "tam nem", "nem giuong", "dọn dẹp", "dọn vệ sinh", "vệ sinh phòng", "làm vệ sinh",
+        "pillow", "pillows", "blanket", "blankets", "towels", "iron", "shampoo", "toothbrush",
         "towel", "clean room", "cleaning", "bàn ủi", "máy sấy", "dao cạo", "kem đánh răng",
         "bàn chải", "dầu gội", "sữa tắm", "giấy vệ sinh", "nước suối trong phòng",
         "massage tại phòng", "mát xa tại phòng", "mat xa tai phong", "đặt massage", "gọi massage", "spa tại phòng",
@@ -303,15 +305,8 @@ FOOD_MENU_TRIGGER_KEYWORDS: List[str] = sorted(list(set(
 
 
 def contains_keyword(text: str, keywords: List[str]) -> bool:
-    """Match keywords as whole words; only longer ones may also match inside a phrase.
-
-    Short keywords (<= 3 chars) are word-boundary only: "hu" (= "hư") is inside
-    "chuyển", "hư" inside "như" and "ăn" inside "xe lăn".
-    """
-    return any(
-        re.search(rf"(?<!\w){re.escape(k)}(?!\w)", text) or (len(k) > 3 and k in text)
-        for k in keywords if k
-    )
+    """Match whole words, including longer tokens like 'hong' that occur in 'phong'."""
+    return any(re.search(rf"(?<!\w){re.escape(k)}(?!\w)", text) for k in keywords if k)
 
 
 def build_keyword_regex(keywords: List[str]) -> re.Pattern:
@@ -326,6 +321,26 @@ ROOM_SERVICE_FOOD_REGEX: re.Pattern = build_keyword_regex(SERVICE_KEYWORDS["room
 STATUS_QUERY_REGEX: re.Pattern = build_keyword_regex(SERVICE_KEYWORDS["query_order_status"])
 TAXI_REGEX: re.Pattern = build_keyword_regex(SERVICE_KEYWORDS["taxi"])
 CANCEL_SERVICE_REGEX: re.Pattern = build_keyword_regex(SERVICE_KEYWORDS["cancel_service"])
+
+PILLOW_REQUEST = re.compile(r"\b(?:\d+|mot|hai|ba|bon|them|chiec|cai) goi(?=[.,!?]|\s*(?:$|phong\b|cho\b|nua\b|nam\b|a\b))")
+CORRESPONDING_ORDER = {"dining": "food_order", "room-service": "amenity_order"}
+
+
+def voice_order_action(action: str, items: str, catalog_match=None) -> str:
+    """Only general, non-catalog service requests still need intent-based routing."""
+    if catalog_match and catalog_match.get("lines"):
+        return CORRESPONDING_ORDER[catalog_match["catalog"]]
+    if action in {"housekeeping", "laundry"}:
+        return "amenity_order"
+    if action == "restaurant":
+        return "food_order"
+    if action != "room_service":
+        return action
+    text = (items or "").casefold()
+    if HOUSEKEEPING_REGEX.search(text) or PILLOW_REQUEST.search(text):
+        return "amenity_order"
+    return "food_order"
+
 
 # Compiled exclusion regex for wayfinding / map routing to NEVER intercept orders or maintenance requests
 ORDER_OR_SERVICE_EXCLUSION_KEYWORDS: List[str] = sorted(list(set(

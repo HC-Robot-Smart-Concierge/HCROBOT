@@ -28,12 +28,14 @@ from app.schemas.robot import (
     RobotProfileUpdate,
 )
 from .robot_hardware import router as hardware_router
+from .pi_sync import router as pi_sync_router
 from .robot_ssh import router as ssh_router
 from .shared import TAG_OPS, create_department_notification
 from app.services.hardware.pi5_ssh_service import normalize_mac
 
 router = APIRouter(route_class=RouteInterceptor)
 router.include_router(hardware_router)
+router.include_router(pi_sync_router)
 router.include_router(ssh_router)
 
 

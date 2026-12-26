@@ -47,14 +47,14 @@ export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes, wa
 
   return <section aria-labelledby={`${id}-heading`} className="rounded-xl border border-[#D3BF9C] bg-white p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id={`${id}-heading`} className="text-sm font-bold text-stone-800">Run Detail</h3>
-      <div role="tablist" aria-labelledby={`${id}-heading`} className="inline-flex rounded-lg border border-[#D3BF9C] bg-stone-100 p-0.5 text-xs font-semibold">
+      <h3 id={`${id}-heading`} className="text-sm font-bold text-stone-800">{vi ? 'Chi tiết lượt chạy' : 'Run details'}</h3>
+      <div role="tablist" aria-labelledby={`${id}-heading`} className="inline-flex max-w-full flex-wrap rounded-lg border border-[#D3BF9C] bg-stone-100 p-0.5 text-xs font-semibold">
         {tabs.map(([key, label]) => {
           const selected = activeTab === key;
           return <button key={key} id={`${id}-${key}`} type="button" role="tab" aria-selected={selected}
             aria-controls={`${id}-panel`} tabIndex={selected ? 0 : -1}
             onClick={() => setActiveTab(key)} onKeyDown={(event) => handleTabKey(event, key)}
-            className={`rounded-md px-2.5 py-1 ${selected ? 'bg-[#9E8055] text-[#FFFFFF] shadow-sm' : 'text-[#252823] hover:bg-white'}`}>
+            className={`rounded-md px-2 py-1.5 ${selected ? 'bg-[#155f55] text-[#FFFFFF] shadow-sm' : 'text-[#252823] hover:bg-white'}`}>
             {label}
           </button>;
         })}

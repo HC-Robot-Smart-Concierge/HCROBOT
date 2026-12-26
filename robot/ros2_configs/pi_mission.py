@@ -5,6 +5,7 @@ import queue
 import re
 import sqlite3
 import time
+import uuid
 
 
 ACTIVE = ("STARTING", "RUNNING")
@@ -27,7 +28,12 @@ def _valid_route(target):
 
 
 class PiMission:
-    def __init__(self, path, link, nav, map_id, map_version):
+    def __init__(self, path, link, nav, map_id, map_version, *, endpoint_only=False, maps=None):
+        self.maps = maps
+        self.sync_session = uuid.uuid4().hex
+        self.switch_at = None
+        self.handoff = None
+        self.endpoint_only = endpoint_only
         self.link, self.nav = link, nav
         self.map_id, self.map_version = map_id, map_version
         self.inbox = queue.Queue(maxsize=16)
@@ -69,13 +75,64 @@ class PiMission:
                             "WHERE id=:mission_id", {**self.latest, "progress": json.dumps(self.latest["progress"])})
         self.next_status = 0.0
 
+    def _map_command(self, msg, task, now):
+        cmd = msg["cmd_id"]
+        stamp = msg.get("ts")
+        if (not self.maps or task.get("sync_session") != self.sync_session or
+                type(stamp) not in (int, float) or not -1 <= time.time() - stamp <= 15):
+            return self._ack(cmd, False, "expired")
+        if self.latest["state"] in ACTIVE or not self.nav.stationary(now):
+            return self._ack(cmd, False, "busy")
+        try:
+            if msg["action"] == "sync_map":
+                self.maps.store(task)
+                self.next_status = 0.0
+                return self._ack(cmd, True, "stored")
+            self.maps.select(task)
+        except Exception as exc:
+            self.nav.log_error(f"Map rejected: {exc}")
+            return self._ack(cmd, False, "invalid_map")
+        # Let the MQTT loop flush its ACK. The service supervisor restarts the
+        # whole launch group, including both zone servers and localization.
+        self.switch_at = time.monotonic() + 0.5
+        self._ack(cmd, True, "restarting")
+
+    def _set_controller(self, msg, task, now):
+        cmd, stamp = msg["cmd_id"], msg.get("ts")
+        epoch = getattr(self.nav, "controller_epoch", None)
+        target = task.get("controller")
+        if (not epoch or task.get("epoch") != epoch or task.get("sync_session") != self.sync_session
+                or type(stamp) not in (float, int) or not -0.5 <= time.time() - stamp <= 3
+                or target not in ("pi", "wsl") or target == self.nav.controller):
+            return self._ack(cmd, False, "controller_changed")
+        if self.latest["state"] in ACTIVE or not self.nav.stationary(now):
+            return self._ack(cmd, False, "busy")
+        # Serialize the handoff with mission submission. Only the motor driver
+        # ACKs the original request, after braking and persisting the selection.
+        self.handoff = (epoch, now + 4.0)
+        self.next_status = 0.0
+        self.link.publish_event("cmd/nav_motion", dict(
+            command="set_controller", cmd_id=cmd, robot_id=self.link.robot_id, ts=stamp,
+            controller=target, epoch=epoch, session=self.nav.session))
+
     def _receive(self, msg, now):
         cmd = msg.get("cmd_id")
         task = msg.get("payload")
         if not (isinstance(cmd, str) and cmd and isinstance(task, dict)
-                and msg.get("robot_id") == self.link.robot_id
-                and msg.get("action") in ("navigate_endpoint", "follow_route")):
+                and msg.get("robot_id") == self.link.robot_id):
             return
+        if self.switch_at is not None or self.handoff is not None:
+            return self._ack(cmd, False, "busy")
+        if msg.get("action") == "set_controller":
+            return self._set_controller(msg, task, now)
+        if msg.get("action") in ("sync_map", "activate_map"):
+            return self._map_command(msg, task, now)
+        if self.endpoint_only and msg.get("action") != "navigate_endpoint":
+            return self._ack(cmd, False, "endpoint_only")
+        if msg.get("action") not in ("navigate_endpoint", "follow_route"):
+            return
+        if getattr(self.nav, "controller", None) == "wsl":
+            return self._ack(cmd, False, "wsl_exclusive")
         mid = task.get("mission_id")
         ts = msg.get("ts")
         if not isinstance(ts, (float, int)) or not -1 <= time.time() - ts <= 5:
@@ -194,6 +251,13 @@ class PiMission:
 
     def tick(self):
         now = time.monotonic()
+        if self.handoff is not None:
+            previous, deadline = self.handoff
+            if (self.nav.controller_epoch and self.nav.controller_epoch != previous) or now >= deadline:
+                self.handoff = None
+                self.next_status = 0.0
+        if self.switch_at is not None and now >= self.switch_at:
+            raise SystemExit(42)
         try:
             if self.latest["state"] in ACTIVE:
                 self._advance(now)
@@ -208,7 +272,14 @@ class PiMission:
             self.link.publish_event("mission/status", dict(
                 **self.latest, robot_id=self.link.robot_id, ts=time.time(), map_id=self.map_id,
                 map_version=self.map_version, session=self.nav.session, pose=self.nav.pose,
-                follow_path_ready=self.nav.follow_ready(), blocked=self.nav.blocked(now)))
+                endpoint_only=self.endpoint_only, follow_path_ready=not self.endpoint_only and self.nav.follow_ready(),
+                map_sync=dict(versions=self.maps.versions, sync_session=self.sync_session,
+                              controller=getattr(self.nav, "controller", None),
+                              epoch=getattr(self.nav, "controller_epoch", None),
+                              switching=self.handoff is not None,
+                              stationary=self.nav.stationary(now) and self.switch_at is None and not self.handoff)
+                if self.maps else None,
+                blocked=self.nav.blocked(now)))
             self.next_status = now + 1.0
 
     def close(self):

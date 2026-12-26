@@ -12,12 +12,12 @@ from nav_msgs.msg import OccupancyGrid, Path as RosPath
 from rclpy.action import ActionClient
 from std_msgs.msg import String
 
-from drawn_route import densify
 from pi_mission import PiMission, free_cell
+from pi_maps import MapCache
 
 
 class LocalNav2:
-    def __init__(self, node, map_id, qos):
+    def __init__(self, node, map_id, qos, *, endpoint_only=False):
         self.node = node
         self.map_id = map_id
         self.localized = False
@@ -25,7 +25,7 @@ class LocalNav2:
         self.loc_at = self.cost_at = 0.0
         self.costmap = self.keepout = None
         self.client = ActionClient(node, NavigateToPose, "/navigate_to_pose")
-        self.follow = ActionClient(node, FollowPath, "/follow_path")
+        self.follow = None if endpoint_only else ActionClient(node, FollowPath, "/follow_path")
         node.create_subscription(String, "/localization/state", self.localization, qos)
         node.create_subscription(OccupancyGrid, "/global_costmap/costmap", self.cost, qos)
         node.create_subscription(OccupancyGrid, "/keepout_filter_mask", self.mask, qos)
@@ -46,6 +46,19 @@ class LocalNav2:
     @property
     def session(self):
         return (self.node.pi_status or {}).get("nav_session")
+
+    @property
+    def controller(self):
+        return (self.node.pi_status or {}).get("controller")
+
+    @property
+    def controller_epoch(self):
+        return (self.node.pi_status or {}).get("controller_epoch")
+
+    def stationary(self, now):
+        motion, at = self.node.pi_motion
+        return bool(self.session and motion == "stop" and now - at < 0.6
+                    and not self.node.mqtt_cmd.stop_pending and now - self.node.pi_status_time < 1.5)
 
     def blocked(self, now):
         n = self.node
@@ -73,7 +86,7 @@ class LocalNav2:
         return ""
 
     def follow_ready(self):
-        return self.follow.server_is_ready()
+        return self.follow is not None and self.follow.server_is_ready()
 
     def route_blocked(self, points):
         if not self.follow_ready():
@@ -107,6 +120,7 @@ class LocalNav2:
         return self.client.send_goal_async(goal)
 
     def follow_leg(self, leg, *, final):
+        from drawn_route import densify
         # Keep each action on one segment. Sending a complete closed loop can
         # immediately satisfy Nav2's goal checker while still at the start.
         targets = [dict(target_x=p["x"], target_y=p["y"]) for p in leg]
@@ -146,7 +160,10 @@ def attach_missions(node, qos):
     name = os.environ["HCROBOT_MAP_NAME"]
     folder = Path.home() / ".local" / "state" / "hcrobot"
     folder.mkdir(parents=True, exist_ok=True)
-    runner = PiMission(folder / "missions.sqlite3", node.mqtt_cmd, LocalNav2(node, name, qos),
-                       name, os.environ["HCROBOT_MAP_VERSION"])
+    endpoint_only = os.getenv("HCROBOT_PI_NAV_MODE") == "endpoint"
+    nav = LocalNav2(node, name, qos, endpoint_only=endpoint_only)
+    runner = PiMission(folder / "missions.sqlite3", node.mqtt_cmd, nav, name,
+                       os.environ["HCROBOT_MAP_VERSION"], endpoint_only=endpoint_only,
+                       maps=MapCache(folder / "maps-v1"))
     node.create_timer(0.05, runner.tick)
     return runner

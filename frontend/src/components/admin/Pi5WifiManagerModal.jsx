@@ -6,13 +6,17 @@ import {
   EyeOff,
   Lock,
   Pencil,
+  Plus,
   RefreshCw,
+  Trash2,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
 import {
+  addRobotWifiProfile,
   connectRobotWifi,
+  deleteRobotWifiProfile,
   fetchRobotWifiNetworks,
   updateRobotWifiPriority,
 } from '../../services/operationsApi';
@@ -51,6 +55,20 @@ export const Pi5WifiManagerModal = ({
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [makeHighestPriority, setMakeHighestPriority] = useState(true);
   const [isSubmittingSwitch, setIsSubmittingSwitch] = useState(false);
+
+  // Add remote Wi-Fi profile form state (pre-save without dropping current Wi-Fi)
+  const [isAddWifiOpen, setIsAddWifiOpen] = useState(false);
+  const [addSsid, setAddSsid] = useState('');
+  const [addSecurity, setAddSecurity] = useState('wpa-psk');
+  const [addPassword, setAddPassword] = useState('');
+  const [showAddPassword, setShowAddPassword] = useState(false);
+  const [addPriority, setAddPriority] = useState('100');
+  const [addHidden, setAddHidden] = useState(false);
+  const [isAddingWifi, setIsAddingWifi] = useState(false);
+
+  // Delete saved Wi-Fi confirmation state
+  const [confirmDeleteProfile, setConfirmDeleteProfile] = useState(null);
+  const [isDeletingProfile, setIsDeletingProfile] = useState(false);
 
   // Detached switch polling state
   const [switchStatus, setSwitchStatus] = useState(null);
@@ -106,6 +124,13 @@ export const Pi5WifiManagerModal = ({
       stopPolling();
       setConnectingTarget(null);
       setIsEditingPriorities(false);
+      setIsAddWifiOpen(false);
+      setConfirmDeleteProfile(null);
+      setAddSsid('');
+      setAddPassword('');
+      setShowAddPassword(false);
+      setAddSecurity('wpa-psk');
+      setAddHidden(false);
       setWifiPassword('');
       setShowPassword(false);
       setShowChangePassword(false);
@@ -125,6 +150,8 @@ export const Pi5WifiManagerModal = ({
   const suggestedHighestPriority = Math.min(999, Math.max(maxSavedPriority + 10, 100));
 
   const openConnectPanel = (network) => {
+    setIsAddWifiOpen(false);
+    setConfirmDeleteProfile(null);
     setConnectingTarget({
       ssid: network.ssid,
       connection_name: network.connection_name || network.name || null,
@@ -150,7 +177,76 @@ export const Pi5WifiManagerModal = ({
     [savedNetworks, priorityDrafts]
   );
 
+  const handleOpenAddWifi = () => {
+    setConnectingTarget(null);
+    setIsEditingPriorities(false);
+    setConfirmDeleteProfile(null);
+    setErrorMsg('');
+    setNoticeMsg('');
+    setAddSsid('');
+    setAddSecurity('wpa-psk');
+    setAddPassword('');
+    setShowAddPassword(false);
+    setAddPriority(String(suggestedHighestPriority));
+    setAddHidden(false);
+    setIsAddWifiOpen(true);
+  };
+
+  const handleSubmitAddWifi = async (e) => {
+    e.preventDefault();
+    const cleanSsid = addSsid.trim();
+    if (!cleanSsid) {
+      setErrorMsg(isEN ? 'Please enter the Wi-Fi name (SSID).' : 'Vui lòng nhập tên mạng Wi-Fi (SSID).');
+      return;
+    }
+    if (addSecurity === 'wpa-psk' && (addPassword.length < 8 || addPassword.length > 63)) {
+      setErrorMsg(
+        isEN
+          ? 'WPA2/WPA3 password must be between 8 and 63 characters.'
+          : 'Mật khẩu Wi-Fi WPA2/WPA3 phải có từ 8 đến 63 ký tự.'
+      );
+      return;
+    }
+    const parsedPriority = Number.parseInt(String(addPriority).trim(), 10);
+    if (!Number.isFinite(parsedPriority) || parsedPriority < -999 || parsedPriority > 999) {
+      setErrorMsg(
+        isEN ? 'Priority must be an integer between -999 and 999.' : 'Độ ưu tiên phải là số nguyên từ -999 đến 999.'
+      );
+      return;
+    }
+
+    setIsAddingWifi(true);
+    setErrorMsg('');
+    setNoticeMsg('');
+    try {
+      await addRobotWifiProfile(robotId, {
+        ssid: cleanSsid,
+        security: addSecurity,
+        password: addSecurity === 'wpa-psk' ? addPassword : null,
+        priority: parsedPriority,
+        autoconnect: true,
+        hidden: addHidden,
+      });
+      setIsAddWifiOpen(false);
+      setAddSsid('');
+      setAddPassword('');
+      setActiveTab('saved');
+      setNoticeMsg(
+        isEN
+          ? `Saved Wi-Fi "${cleanSsid}" (Priority ${parsedPriority}) on Pi 5. It will auto-connect when in range.`
+          : `Đã lưu sẵn Wi-Fi "${cleanSsid}" (Ưu tiên ${parsedPriority}) trên Pi 5. Robot sẽ tự kết nối khi tới vùng phủ sóng.`
+      );
+      await loadWifi({ rescan: false, silent: true });
+    } catch (err) {
+      setErrorMsg(err?.message || (isEN ? 'Failed to save Wi-Fi profile.' : 'Không thể lưu profile Wi-Fi mới lên Pi 5.'));
+    } finally {
+      if (isMountedRef.current) setIsAddingWifi(false);
+    }
+  };
+
   const handleStartEditPriorities = () => {
+    setIsAddWifiOpen(false);
+    setConfirmDeleteProfile(null);
     const freshDrafts = {};
     for (const item of savedNetworks) {
       freshDrafts[item.name] = String(item.priority ?? 0);
@@ -213,6 +309,45 @@ export const Pi5WifiManagerModal = ({
       setErrorMsg(err?.message || (isEN ? 'Failed to update priority.' : 'Lỗi cập nhật độ ưu tiên Wi-Fi.'));
     } finally {
       if (isMountedRef.current) setIsSavingPriorities(false);
+    }
+  };
+
+  const handleRequestDeleteProfile = (profile) => {
+    setConnectingTarget(null);
+    setIsAddWifiOpen(false);
+    setIsEditingPriorities(false);
+    setErrorMsg('');
+    setNoticeMsg('');
+    setConfirmDeleteProfile(profile);
+  };
+
+  const handleConfirmDeleteProfile = async () => {
+    if (!confirmDeleteProfile) return;
+    setIsDeletingProfile(true);
+    setErrorMsg('');
+    setNoticeMsg('');
+    try {
+      await deleteRobotWifiProfile(robotId, {
+        connectionName: confirmDeleteProfile.name,
+        uuid: confirmDeleteProfile.uuid || '',
+      });
+      const deletedLabel =
+        confirmDeleteProfile.name !== confirmDeleteProfile.ssid
+          ? `${confirmDeleteProfile.ssid} (${confirmDeleteProfile.name})`
+          : confirmDeleteProfile.ssid;
+      setConfirmDeleteProfile(null);
+      setNoticeMsg(
+        isEN
+          ? `Deleted saved Wi-Fi "${deletedLabel}" from Pi 5.`
+          : `Đã xóa mạng Wi-Fi đã lưu "${deletedLabel}" khỏi Pi 5.`
+      );
+      await loadWifi({ rescan: false, silent: true });
+    } catch (err) {
+      setErrorMsg(
+        err?.message || (isEN ? 'Failed to delete saved Wi-Fi.' : 'Không thể xóa profile Wi-Fi trên Pi 5.')
+      );
+    } finally {
+      if (isMountedRef.current) setIsDeletingProfile(false);
     }
   };
 
@@ -423,6 +558,189 @@ export const Pi5WifiManagerModal = ({
             </div>
           )}
 
+          {/* Inline Delete Saved Wi-Fi Confirmation Box */}
+          {activeTab === 'saved' && confirmDeleteProfile && (
+            <div className="rounded-xl border border-rose-300 bg-rose-50/90 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-900">
+              <div className="min-w-0">
+                <p className="font-bold">
+                  {isEN
+                    ? `Delete saved Wi-Fi "${confirmDeleteProfile.ssid}"?`
+                    : `Xóa Wi-Fi đã lưu "${confirmDeleteProfile.ssid}"?`}
+                </p>
+                <p className="text-[11px] text-rose-800 mt-0.5">
+                  {isEN
+                    ? `Profile "${confirmDeleteProfile.name}" (Priority ${confirmDeleteProfile.priority ?? 0}) will be permanently removed from Pi 5 NetworkManager.`
+                    : `Profile "${confirmDeleteProfile.name}" (Ưu tiên ${confirmDeleteProfile.priority ?? 0}) sẽ bị xóa khỏi NetworkManager trên Pi 5.`}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteProfile(null)}
+                  disabled={isDeletingProfile}
+                  className="px-3 py-1.5 rounded-lg border border-rose-300 bg-white text-xs font-semibold text-stone-700 cursor-pointer hover:bg-stone-50 disabled:opacity-50"
+                >
+                  {isEN ? 'Cancel' : 'Hủy'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteProfile}
+                  disabled={isDeletingProfile}
+                  className="px-3.5 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                >
+                  {isDeletingProfile
+                    ? isEN
+                      ? 'Deleting...'
+                      : 'Đang xóa...'
+                    : isEN
+                    ? 'Delete'
+                    : 'Xóa Wi-Fi'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Inline Add Remote Wi-Fi Profile Form */}
+          {activeTab === 'saved' && isAddWifiOpen && (
+            <form
+              onSubmit={handleSubmitAddWifi}
+              className="rounded-xl border p-3.5 space-y-3"
+              style={{ backgroundColor: '#FAF6EB', borderColor: '#9E8055' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold">
+                    {isEN ? 'Pre-save Wi-Fi Network on Pi 5' : 'Thêm sẵn mạng Wi-Fi mới trên Pi 5'}
+                  </div>
+                  <p className="text-[11px] text-[#4E4A42] mt-0.5">
+                    {isEN
+                      ? 'Saves the profile without disconnecting your current Wi-Fi. Pi 5 will auto-connect when you arrive at that location.'
+                      : 'Lưu sẵn profile vào Pi 5 mà không làm ngắt Wi-Fi hiện tại. Khi mang robot tới nơi có sóng, Pi 5 sẽ tự kết nối theo độ ưu tiên.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsAddWifiOpen(false)}
+                  className="text-xs text-[#4E4A42] hover:underline cursor-pointer shrink-0"
+                >
+                  {isEN ? 'Cancel' : 'Hủy'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-[#4E4A42] mb-1">
+                    {isEN ? 'Wi-Fi Name (SSID)' : 'Tên mạng Wi-Fi (SSID)'} *
+                  </label>
+                  <input
+                    type="text"
+                    value={addSsid}
+                    onChange={(e) => setAddSsid(e.target.value)}
+                    placeholder={isEN ? 'e.g. Hotel_Lobby_5G' : 'VD: Hotel_Lobby_5G'}
+                    className="w-full px-3 py-1.5 rounded-lg border text-xs bg-white"
+                    style={{ borderColor: '#D3BF9C' }}
+                    autoFocus
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#4E4A42] mb-1">
+                    {isEN ? 'Priority' : 'Độ ưu tiên'}
+                  </label>
+                  <input
+                    type="number"
+                    min={-999}
+                    max={999}
+                    value={addPriority}
+                    onWheel={(e) => e.currentTarget.blur()}
+                    onChange={(e) => setAddPriority(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border text-xs font-mono font-bold bg-white"
+                    style={{ borderColor: '#D3BF9C' }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#4E4A42] mb-1">
+                    {isEN ? 'Security' : 'Bảo mật'}
+                  </label>
+                  <select
+                    value={addSecurity}
+                    onChange={(e) => setAddSecurity(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border text-xs bg-white cursor-pointer"
+                    style={{ borderColor: '#D3BF9C' }}
+                  >
+                    <option value="wpa-psk">WPA2 / WPA3</option>
+                    <option value="open">{isEN ? 'Open (No password)' : 'Mở (Không mật khẩu)'}</option>
+                  </select>
+                </div>
+
+                {addSecurity === 'wpa-psk' && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-[#4E4A42] mb-1">
+                      {isEN ? 'Wi-Fi Password (8–63 chars)' : 'Mật khẩu Wi-Fi (8–63 ký tự)'} *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showAddPassword ? 'text' : 'password'}
+                        value={addPassword}
+                        onChange={(e) => setAddPassword(e.target.value)}
+                        placeholder={isEN ? 'Enter Wi-Fi password...' : 'Nhập mật khẩu Wi-Fi...'}
+                        className="w-full pr-9 px-3 py-1.5 rounded-lg border text-xs bg-white"
+                        style={{ borderColor: '#D3BF9C' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAddPassword((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#4E4A42] cursor-pointer"
+                        tabIndex={-1}
+                      >
+                        {showAddPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                <label className="flex items-center gap-2 text-xs text-[#4E4A42] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={addHidden}
+                    onChange={(e) => setAddHidden(e.target.checked)}
+                    className="accent-[#9E8055]"
+                  />
+                  <span>{isEN ? 'Hidden network (SSID not broadcast)' : 'Mạng ẩn (Hidden SSID)'}</span>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddWifiOpen(false)}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-[#EFE6D4]"
+                    style={{ borderColor: '#D3BF9C' }}
+                  >
+                    {isEN ? 'Cancel' : 'Hủy'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isAddingWifi}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                    style={{ backgroundColor: '#86693F' }}
+                  >
+                    {isAddingWifi
+                      ? isEN
+                        ? 'Saving...'
+                        : 'Đang lưu...'
+                      : isEN
+                      ? 'Save Wi-Fi'
+                      : 'Lưu Wi-Fi'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
           {/* Inline Connect / Switch Confirmation Box */}
           {connectingTarget && (
             <form
@@ -600,6 +918,8 @@ export const Pi5WifiManagerModal = ({
               onClick={() => {
                 setActiveTab('available');
                 setIsEditingPriorities(false);
+                setIsAddWifiOpen(false);
+                setConfirmDeleteProfile(null);
               }}
               className={`px-3 py-2 font-semibold border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'available'
@@ -622,18 +942,32 @@ export const Pi5WifiManagerModal = ({
             </button>
           </div>
 
-          {activeTab === 'saved' && savedNetworks.length > 0 && (
+          {activeTab === 'saved' && (
             <div className="flex items-center gap-2 pb-1.5">
               {!isEditingPriorities ? (
-                <button
-                  type="button"
-                  onClick={handleStartEditPriorities}
-                  className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#EFE6D4]"
-                  style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
-                >
-                  <Pencil className="w-3 h-3" />
-                  <span>{isEN ? 'Edit Priority' : 'Sửa độ ưu tiên'}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddWifi}
+                    disabled={isLoading && !wifiData}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white flex items-center gap-1 cursor-pointer hover:opacity-95 disabled:opacity-50"
+                    style={{ backgroundColor: '#86693F' }}
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{isEN ? 'Add Wi-Fi' : 'Thêm Wi-Fi'}</span>
+                  </button>
+                  {savedNetworks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleStartEditPriorities}
+                      className="px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#EFE6D4]"
+                      style={{ backgroundColor: '#FAF6EB', borderColor: '#D3BF9C', color: '#252823' }}
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>{isEN ? 'Edit Priority' : 'Sửa độ ưu tiên'}</span>
+                    </button>
+                  )}
+                </>
               ) : (
                 <>
                   <button
@@ -750,22 +1084,34 @@ export const Pi5WifiManagerModal = ({
                       )}
 
                       {!profile.active && !isEditingPriorities && (
-                        <button
-                          type="button"
-                          onClick={() => openConnectPanel({ ...profile, saved: true })}
-                          disabled={!profile.in_range}
-                          title={
-                            !profile.in_range
-                              ? isEN
-                                ? 'Network is currently out of range'
-                                : 'Mạng này hiện không nằm trong vùng phủ sóng'
-                              : ''
-                          }
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                          style={{ backgroundColor: '#252823' }}
-                        >
-                          {isEN ? 'Connect' : 'Kết nối'}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openConnectPanel({ ...profile, saved: true })}
+                            disabled={!profile.in_range}
+                            title={
+                              !profile.in_range
+                                ? isEN
+                                  ? 'Network is currently out of range'
+                                  : 'Mạng này hiện không nằm trong vùng phủ sóng'
+                                : ''
+                            }
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            style={{ backgroundColor: '#252823' }}
+                          >
+                            {isEN ? 'Connect' : 'Kết nối'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRequestDeleteProfile(profile)}
+                            title={isEN ? 'Delete saved Wi-Fi' : 'Xóa Wi-Fi đã lưu'}
+                            aria-label={isEN ? `Delete ${profile.ssid}` : `Xóa ${profile.ssid}`}
+                            className="p-1.5 rounded-lg border text-rose-700 hover:bg-rose-50 cursor-pointer"
+                            style={{ backgroundColor: '#FCF9F2', borderColor: '#E0D0B4' }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>

@@ -94,14 +94,18 @@ def workflow_response(workflow):
 
 async def validate_route_geometry(route, repo):
     from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
+    from app.services.physical_map_storage import MapStorageError, resolve_map_yaml
     from app.services.physical_route_geometry import lock_route_geometry, route_keepout_overlap, validate_route_wall_clearance
 
     try:
         map_id = ros2_runtime_service.normalize_map_name(route.map_id)
-        await asyncio.to_thread(validate_route_wall_clearance, route.points, ros2_runtime_service.maps_dir / f'{map_id}.yaml')
+        yaml_path = await resolve_map_yaml(
+            map_id, repo.db, ros2_runtime_service.maps_dir, ros2_runtime_service.runtime_dir
+        )
+        await asyncio.to_thread(validate_route_wall_clearance, route.points, yaml_path)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except (OSError, KeyError, TypeError, Ros2RuntimeError) as exc:
+    except (OSError, KeyError, TypeError, Ros2RuntimeError, MapStorageError) as exc:
         raise HTTPException(status_code=422, detail='Chưa đọc được bản đồ đã lưu để kiểm tra điểm tuyến.') from exc
 
     await lock_route_geometry(repo.db, map_id)
@@ -168,12 +172,11 @@ async def preview_workflow_schedule(payload: WorkflowSchedulePreviewRequest):
 
 
 async def ensure_default_workflow(repo: WorkflowRepository):
-    """Seed all standard Core Workflows from Stepflow.md if database is empty or missing."""
+    """Upgrade legacy steps once without re-seeding stock demo templates."""
     global _workflows_seeded
     if _workflows_seeded:
         return
 
-    await repo.seed_defaults(CORE_WORKFLOWS)
     upgraded = await repo.upgrade_steps(upgrade_legacy_move_step, upgrade_guest_service_steps)
     if upgraded:
         logger.info("Updated legacy lobby workflow steps in: %s", ", ".join(upgraded))
@@ -452,7 +455,8 @@ async def report_screen_schedule(payload: WorkflowScreenScheduleReport):
 async def report_run_guest(payload: WorkflowGuestReport):
     from app.services.workflow_runtime import workflow_runtime
     return workflow_runtime.report_guest(payload.robot_id, payload.state, payload.idle_ms,
-                                         run_id=payload.run_id, source=payload.source, step_id=payload.step_id)
+                                         run_id=payload.run_id, hold_id=payload.hold_id,
+                                         source=payload.source, step_id=payload.step_id)
 
 
 @router.post("/runs/{run_id}/battery-speech-done", summary="Màn hình robot báo hoàn thành lời thoại pin yếu")

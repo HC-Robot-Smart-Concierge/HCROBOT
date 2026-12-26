@@ -49,6 +49,9 @@ class CatalogTestSession:
     async def scalars(self, stmt):
         return self.session.scalars(stmt)
 
+    async def execute(self, stmt):
+        return self.session.execute(stmt)
+
     async def scalar(self, stmt):
         return self.session.scalar(stmt)
 
@@ -72,6 +75,124 @@ class CatalogTestSession:
 
     def get_bind(self):
         return self.session.get_bind()
+
+
+@pytest.mark.asyncio
+async def test_published_catalog_drives_voice_touch_and_checkout():
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.operations.admin_service_catalog import list_guest_catalog_options
+    from app.api.v1.endpoints.operations.room_service_helpers import verified_order_lines
+    from app.models.room_service import RoomServiceCatalogItem
+    from app.schemas.operations_services import RoomServiceOrderCreate
+    from app.services.ai.catalog_match import resolve_catalog_request
+
+    engine = create_engine("sqlite://")
+    tables = [Department.__table__, CatalogChangeRequest.__table__,
+              *dict.fromkeys(model.__table__ for model, _, _ in CATALOGS.values())]
+    Base.metadata.create_all(engine, tables=tables)
+    with Session(engine) as session:
+        db = CatalogTestSession(session)
+        dish = FoodItem(id="dish", name="Mây hồng")
+        menu = Menu(id="menu", name="Buổi sáng")
+        offer = MenuItem(id="offer", menu=menu, food_item=dish, price=62000, name="Old name")
+        amenity = RoomServiceCatalogItem(id="svc", name="Tinh cầu", category="new", price=7000)
+        session.add_all([offer, amenity])
+        session.commit()
+
+        assert (await list_guest_catalog_options("dining", db))[0]["name"] == "Mây hồng"
+        dish.name = "Mây bạc"
+        session.commit()
+        assert (await list_guest_catalog_options("dining", db))[0]["name"] == "Mây bạc"
+        assert (await list_guest_catalog_options("room-service", db))[0]["category"] == "new"
+        assert await resolve_catalog_request(db, "Cho tôi Mây hồng") is None
+        assert await resolve_catalog_request(db, "Cho tôi hỏi Mây bạc giá bao nhiêu?") is None
+        assert (await resolve_catalog_request(db, "Tôi không muốn gọi Mây bạc"))["reason"] == "negative"
+        match = await resolve_catalog_request(db, "Cho phong 301 hai ly may bac")
+        assert match["catalog"] == "dining"
+        assert match["lines"] == [{"menu_item_id": "offer", "food_item_id": "dish",
+                                   "price": 62000, "name": "Mây bạc", "qty": 2}]
+        order = RoomServiceOrderCreate(room_number="301", items=match["lines"])
+        assert (await verified_order_lines(order, db))["offer"].price == 62000
+        service = await resolve_catalog_request(db, "Cho tôi 3 Tinh cầu")
+        assert service["catalog"] == "room-service"
+        assert service["lines"] == [{"room_service_item_id": "svc", "name": "Tinh cầu", "qty": 3, "price": 7000}]
+        with pytest.raises(HTTPException) as wrong_department:
+            await verified_order_lines(RoomServiceOrderCreate(room_number="301", items=service["lines"]), db)
+        assert wrong_department.value.status_code == 409
+        assert (await resolve_catalog_request(db, "Mang Mây bạc và Tinh cầu"))["reason"] == "departments"
+
+        offer.price = 81000
+        session.commit()
+        with pytest.raises(HTTPException) as price_changed:
+            await verified_order_lines(order, db)
+        assert price_changed.value.detail == {"code": "catalog_changed"}
+        offer.price = 62000
+        for row, field in [(menu, "is_active"), (dish, "is_available"), (offer, "is_available")]:
+            setattr(row, field, False)
+            session.commit()
+            assert not await list_guest_catalog_options("dining", db)
+            assert (await resolve_catalog_request(db, "Cho tôi mây bạc"))["reason"] == "unavailable"
+            with pytest.raises(HTTPException):
+                await verified_order_lines(order, db)
+            setattr(row, field, True)
+        amenity.name = dish.name
+        session.commit()
+        assert (await resolve_catalog_request(db, "Cho tôi Mây bạc"))["reason"] == "departments"
+        amenity.is_available = False
+        session.add(MenuItem(id="night", menu=Menu(id="late", name="Buổi tối"), food_item=dish, price=91000))
+        session.commit()
+        assert not await list_guest_catalog_options("room-service", db)
+        choice = await resolve_catalog_request(db, "Cho tôi Mây bạc")
+        assert choice["reason"] == "choose"
+        bare_selected = await resolve_catalog_request(db, "Mây bạc Buổi tối", previous_choice=choice)
+        assert bare_selected["lines"][0]["menu_item_id"] == "night"
+        selected = await resolve_catalog_request(db, "Cho tôi Mây bạc trong thực đơn buổi tối")
+        assert selected["lines"][0]["menu_item_id"] == "night"
+        session.add(CatalogChangeRequest(department_id="DEP-KITCHEN", requester_id="STAFF", requester_name="Staff",
+                                        catalog="dishes", operation="delete", target_id=dish.id,
+                                        target_name=dish.name, reason="removed", status="approved"))
+        session.commit()
+        assert not await list_guest_catalog_options("dining", db)
+        assert (await resolve_catalog_request(db, "Cho tôi Mây bạc"))["reason"] == "unavailable"
+    engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_service_names_across_departments_use_the_current_catalog():
+    from app.models.guest_service_option import GuestServiceOption
+    from app.services.ai.catalog_match import resolve_catalog_request
+
+    engine = create_engine("sqlite://")
+    tables = [Department.__table__, CatalogChangeRequest.__table__,
+              *dict.fromkeys(model.__table__ for model, _, _ in CATALOGS.values())]
+    Base.metadata.create_all(engine, tables=tables)
+    with Session(engine) as session:
+        db = CatalogTestSession(session)
+        session.add(MaintenanceCatalogItem(id="M1", name_vi="Quạt ồn", name_en="Noisy fan"))
+        session.commit()
+        assert (await resolve_catalog_request(db, "Tôi cần sửa quạt ồn"))["id"] == "M1"
+        for catalog, action in [("reception", "reception"), ("bell", "bellman"), ("taxi", "taxi")]:
+            row = GuestServiceOption(id=f"{catalog}:custom", catalog=catalog, category="new", code="custom",
+                                     name_vi="Sao chổi", name_en="Custom option")
+            session.add(row)
+            session.commit()
+            for prompt in ("Tôi muốn đặt Sao chổi", "I need Custom option"):
+                result = await resolve_catalog_request(db, prompt)
+                assert result["action"] == action and result["code"] == "custom"
+            row.is_active = False
+            session.commit()
+            assert (await resolve_catalog_request(db, "Tôi muốn đặt Sao chổi"))["reason"] == "unavailable"
+    engine.dispose()
+
+
+def test_merging_tickets_preserves_menu_ids_and_price_changes():
+    from app.api.v1.endpoints.operations.room_service_helpers import _merge_ticket_items
+
+    earlier = dict(menu_item_id="A", name="Mây bạc", qty=2, unit_price=50000, subtotal=100000)
+    newer = {**earlier, "unit_price": 60000, "subtotal": 120000}
+    merged = _merge_ticket_items([earlier], [earlier, newer, {**earlier, "menu_item_id": "B"}])
+    assert len(merged) == 3
+    assert [record["subtotal"] for record in merged] == [200000, 120000, 100000]
 
 
 @pytest.mark.asyncio

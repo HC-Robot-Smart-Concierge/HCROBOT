@@ -13,9 +13,9 @@ import base64
 from datetime import datetime, timezone
 import json
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.core.config import settings
 from app.services.hardware.pi5_ssh_service import create_ssh_client
@@ -35,6 +35,31 @@ class Pi5WifiPriorityUpdateRequest(BaseModel):
     connection_name: str = Field(..., min_length=1, max_length=128)
     priority: int = Field(..., ge=-999, le=999)
     autoconnect: bool = True
+
+
+class Pi5WifiAddProfileRequest(BaseModel):
+    ssid: str = Field(..., min_length=1, max_length=128)
+    security: Literal["wpa-psk", "open"] = "wpa-psk"
+    password: Optional[str] = Field(None, max_length=128)
+    connection_name: Optional[str] = Field(None, max_length=128)
+    priority: int = Field(100, ge=-999, le=999)
+    autoconnect: bool = True
+    hidden: bool = False
+
+    @model_validator(mode="after")
+    def validate_security_and_password(self):
+        self.ssid = self.ssid.strip()
+        if not self.ssid:
+            raise ValueError("Tên mạng Wi-Fi (SSID) không được để trống.")
+        if self.connection_name is not None:
+            self.connection_name = self.connection_name.strip() or None
+        if self.security == "wpa-psk":
+            pwd = self.password or ""
+            if len(pwd) < 8 or len(pwd) > 63:
+                raise ValueError("Mật khẩu Wi-Fi WPA2/WPA3 phải từ 8 đến 63 ký tự.")
+        else:
+            self.password = None
+        return self
 
 
 _SSH_WIFI_SCAN_SCRIPT = r"""
@@ -668,4 +693,211 @@ def switch_pi5_wifi(
         timeout=timeout,
     )
     res["requested_at"] = datetime.now(timezone.utc).isoformat()
+    return res
+
+
+_SSH_WIFI_ADD_PROFILE_SCRIPT = r"""
+import base64, json, subprocess, sys
+
+payload = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
+ssid = str(payload["ssid"]).strip()
+conn_name = (payload.get("connection_name") or "").strip() or ssid
+security = str(payload.get("security") or "wpa-psk").strip().lower()
+password = payload.get("password")
+priority = int(payload.get("priority", 100))
+autoconnect = "yes" if payload.get("autoconnect", True) else "no"
+hidden = bool(payload.get("hidden", False))
+
+def run_nmcli(args, timeout=12):
+    proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
+    if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
+        proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+    return proc
+
+def split_terse(line):
+    fields, buf, esc = [], [], False
+    for ch in line:
+        if esc:
+            buf.append(ch); esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            fields.append("".join(buf)); buf = []
+        else:
+            buf.append(ch)
+    fields.append("".join(buf))
+    return fields
+
+# Prevent silently overwriting an existing saved profile with the same name
+existing = run_nmcli(["-t", "-f", "NAME,TYPE", "connection", "show"], timeout=8)
+if existing.returncode == 0:
+    for raw in existing.stdout.splitlines():
+        if not raw.strip():
+            continue
+        parts = split_terse(raw)
+        if len(parts) >= 2 and parts[0] == conn_name:
+            print(json.dumps({
+                "ok": False,
+                "error": f"Profile Wi-Fi '{conn_name}' đã tồn tại trên Pi 5. Hãy đặt tên profile khác hoặc chỉnh trực tiếp trong danh sách Saved Wi-Fi.",
+            }, ensure_ascii=False))
+            sys.exit(0)
+
+cmd = [
+    "connection", "add",
+    "type", "wifi",
+    "ifname", "*",
+    "con-name", conn_name,
+    "ssid", ssid,
+    "connection.autoconnect", autoconnect,
+    "connection.autoconnect-priority", str(priority),
+]
+if hidden:
+    cmd.extend(["802-11-wireless.hidden", "yes"])
+if security == "wpa-psk":
+    cmd.extend(["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", str(password)])
+
+proc = run_nmcli(cmd, timeout=12)
+if proc.returncode != 0:
+    print(json.dumps({"ok": False, "error": (proc.stderr or proc.stdout or "nmcli connection add failed").strip()}, ensure_ascii=False))
+    sys.exit(0)
+
+print(json.dumps({
+    "ok": True,
+    "connection_name": conn_name,
+    "ssid": ssid,
+    "security": security,
+    "priority": priority,
+    "autoconnect": autoconnect == "yes",
+    "hidden": hidden,
+}, ensure_ascii=False))
+"""
+
+
+def add_pi5_wifi_profile(
+    host: str,
+    *,
+    ssid: str,
+    security: str = "wpa-psk",
+    password: Optional[str] = None,
+    connection_name: Optional[str] = None,
+    priority: int = 100,
+    autoconnect: bool = True,
+    hidden: bool = False,
+    ssh_port: Optional[int] = None,
+    timeout: float = 15.0,
+) -> Dict[str, Any]:
+    """Pre-save a Wi-Fi profile on Pi 5 without disconnecting the active network."""
+    payload_b64 = base64.b64encode(
+        json.dumps(
+            {
+                "ssid": ssid.strip(),
+                "security": security,
+                "password": password if security == "wpa-psk" else None,
+                "connection_name": connection_name.strip() if connection_name else None,
+                "priority": int(priority),
+                "autoconnect": bool(autoconnect),
+                "hidden": bool(hidden),
+            }
+        ).encode("utf-8")
+    ).decode("ascii")
+    res = _exec_remote_python(
+        host,
+        _SSH_WIFI_ADD_PROFILE_SCRIPT,
+        args=[payload_b64],
+        ssh_port=ssh_port,
+        timeout=timeout,
+    )
+    res["created_at"] = datetime.now(timezone.utc).isoformat()
+    return res
+
+
+_SSH_WIFI_DELETE_PROFILE_SCRIPT = r"""
+import base64, json, subprocess, sys
+
+payload = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
+conn_name = (payload.get("connection_name") or "").strip()
+conn_uuid = (payload.get("uuid") or "").strip()
+
+def run_nmcli(args, timeout=12):
+    proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
+    if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
+        proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+    return proc
+
+def split_terse(line):
+    fields, buf, esc = [], [], False
+    for ch in line:
+        if esc:
+            buf.append(ch); esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            fields.append("".join(buf)); buf = []
+        else:
+            buf.append(ch)
+    fields.append("".join(buf))
+    return fields
+
+# Block deleting the currently active Wi-Fi connection to prevent remote lockout
+active_proc = run_nmcli(["-t", "-f", "NAME,UUID,TYPE,DEVICE", "connection", "show", "--active"], timeout=8)
+if active_proc.returncode == 0:
+    for raw in active_proc.stdout.splitlines():
+        if not raw.strip():
+            continue
+        parts = split_terse(raw)
+        if len(parts) < 4 or parts[2] != "802-11-wireless":
+            continue
+        a_name, a_uuid = parts[0], parts[1]
+        if (conn_uuid and a_uuid == conn_uuid) or (conn_name and a_name == conn_name):
+            print(json.dumps({
+                "ok": False,
+                "error": f"Không thể xóa mạng Wi-Fi đang kết nối ('{a_name}'). Hãy chuyển sang mạng khác trước khi xóa.",
+            }, ensure_ascii=False))
+            sys.exit(0)
+
+if conn_uuid:
+    proc = run_nmcli(["connection", "delete", "uuid", conn_uuid], timeout=12)
+elif conn_name:
+    proc = run_nmcli(["connection", "delete", conn_name], timeout=12)
+else:
+    print(json.dumps({"ok": False, "error": "Thiếu tên hoặc UUID của profile Wi-Fi cần xóa."}, ensure_ascii=False))
+    sys.exit(0)
+
+if proc.returncode != 0:
+    print(json.dumps({"ok": False, "error": (proc.stderr or proc.stdout or "nmcli connection delete failed").strip()}, ensure_ascii=False))
+    sys.exit(0)
+
+print(json.dumps({
+    "ok": True,
+    "connection_name": conn_name,
+    "uuid": conn_uuid or None,
+}, ensure_ascii=False))
+"""
+
+
+def delete_pi5_wifi_profile(
+    host: str,
+    *,
+    connection_name: str = "",
+    uuid: Optional[str] = None,
+    ssh_port: Optional[int] = None,
+    timeout: float = 12.0,
+) -> Dict[str, Any]:
+    """Delete an inactive saved Wi-Fi profile from NetworkManager on Pi 5."""
+    payload_b64 = base64.b64encode(
+        json.dumps(
+            {
+                "connection_name": (connection_name or "").strip(),
+                "uuid": (uuid or "").strip() or None,
+            }
+        ).encode("utf-8")
+    ).decode("ascii")
+    res = _exec_remote_python(
+        host,
+        _SSH_WIFI_DELETE_PROFILE_SCRIPT,
+        args=[payload_b64],
+        ssh_port=ssh_port,
+        timeout=timeout,
+    )
+    res["deleted_at"] = datetime.now(timezone.utc).isoformat()
     return res

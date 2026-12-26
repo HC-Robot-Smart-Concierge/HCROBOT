@@ -43,3 +43,63 @@ class MotionWatchdog:
             self.active = False
             return True
         return False
+
+
+class MotionLink:
+    """Track remote delay separately from the motor watchdog. Owned by the motion lock."""
+
+    def __init__(self):
+        self.weak = False
+        self._slow = self._good = 0
+        self._last_bad = 0.0
+        self._sample_at = None
+        self._age_ms = None
+        self.dropped = self.timeouts = self.disconnects = 0
+        self.last_event = None
+        self._event_no = 0
+
+    def event(self, reason, now, wall_time):
+        if reason == "watchdog":
+            self.timeouts += 1
+        elif reason == "disconnect":
+            self.disconnects += 1
+        elif reason == "delayed":
+            self.dropped += 1
+        self._event_no += 1
+        self.last_event = {"id": self._event_no, "reason": reason, "ts": round(wall_time, 3)}
+        if reason in ("watchdog", "disconnect", "delayed"):
+            self.weak = True
+            self._good = 0
+            self._last_bad = now
+
+    def observe(self, age, rtt_ms, now, *, ack_timed_out=False):
+        # The Pi broker is local. Measure commands arriving from the laptop,
+        # not the time to the local broker. RTT is optional and needs no clock sync.
+        if not -0.25 <= age <= 10:
+            return
+        self._sample_at = now
+        self._age_ms = round(max(0., age) * 1000)
+        rtt = rtt_ms if isinstance(rtt_ms, (float, int)) and 0 <= rtt_ms <= 30000 else 0
+        if ack_timed_out is True:
+            self.weak = True
+            self._good = 0
+            self._last_bad = now
+        elif age >= 0.20 or rtt >= 400:
+            self._slow += 1
+            self._good = 0
+            self._last_bad = now
+            if self._slow >= 2 or age >= 0.4 or rtt >= 800:
+                self.weak = True
+        else:
+            self._slow = 0
+            self._good = self._good + 1 if age < 0.15 and rtt < 300 else 0
+            if self._good >= 5 and now - self._last_bad >= 5.0:
+                self.weak = False
+
+    def snapshot(self, now, pwm_limit):
+        recent = self._sample_at is not None and now - self._sample_at <= 15
+        return {
+            "weak": self.weak, "age_ms": self._age_ms if recent else None,
+            "dropped": self.dropped, "timeouts": self.timeouts, "disconnects": self.disconnects,
+            "last_event": self.last_event, "pwm_limit": pwm_limit,
+        }

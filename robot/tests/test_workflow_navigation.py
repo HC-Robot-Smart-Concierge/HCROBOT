@@ -98,6 +98,36 @@ def test_waypoint_move_does_not_read_charger_position():
     assert nearest_charger(candidates, lambda: (3.0, 3.0))['target_x'] == 3.0
 
 
+@pytest.mark.parametrize('route_step', [None, {'params': {'source_route_step_id': 'route'}}])
+def test_guest_hold_ignores_stale_control_even_after_two_seconds(monkeypatch, route_step):
+    clock = NS(now=0)
+    monkeypatch.setattr('workflow_guest_hold.time', NS(monotonic=lambda: clock.now, time=lambda: clock.now))
+
+    class Worker(GuestHoldMixin):
+        def emit(self, kind, message, **extra):
+            assert kind == 'GUEST_HOLD'
+            self.hold_id = extra['guest_hold_id']
+            assert self.hold_id
+            assert extra['escort_hold_id'] == (self.hold_id if route_step else None)
+
+        def spin_idle(self):
+            clock.now += 1
+            assert clock.now <= 6
+
+        def check_control(self):
+            self.last_control = {'guest_done': True}
+            if clock.now != 4:  # A control file with no ID must not release the robot either.
+                self.last_control['guest_hold_id'] = 'old' if clock.now < 5 else self.hold_id
+
+        def check_battery(self):
+            pass
+
+    worker = Worker()
+    worker.setup_guest_hold({'config': {'parallel': {'enabled': True}}})
+    assert worker._hold_for_guest('guest', route_step) == 'Kết thúc trò chuyện'
+    assert clock.now == 5
+
+
 def test_battery_branch_preempts_guest_hold_at_configured_threshold():
     class Worker(GuestHoldMixin, BatteryBranchMixin):
         def _abandon_goal(self):

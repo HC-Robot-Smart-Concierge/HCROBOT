@@ -3,10 +3,12 @@ user hc-motor
 topic read hcrobot/hc_pi5_01/cmd/nav_motion
 topic readwrite hcrobot/hc_pi5_01/cmd/motion
 topic read hcrobot/hc_pi5_01/cmd/system
+topic read hcrobot/hc_pi5_01/cmd/wifi
 topic write hcrobot/hc_pi5_01/status
-topic write hcrobot/hc_pi5_01/ack
+topic readwrite hcrobot/hc_pi5_01/ack
 topic write hcrobot/hc_pi5_01/alert
 topic write hcrobot/hc_pi5_01/telemetry/#
+topic read hcrobot/hc_pi5_01/telemetry/sensors
 topic read hcrobot/hc_pi5_01/vision/request
 topic write hcrobot/hc_pi5_01/vision/persons
 
@@ -17,7 +19,7 @@ topic read hcrobot/hc_pi5_01/vision/persons
 topic write hcrobot/hc_pi5_01/vision/request
 topic write hcrobot/hc_pi5_01/cmd/nav_motion
 topic write hcrobot/hc_pi5_01/mission/status
-topic write hcrobot/hc_pi5_01/ack
+topic readwrite hcrobot/hc_pi5_01/ack
 
 user hc-backend
 topic read hcrobot/hc_pi5_01/status
@@ -27,4 +29,5 @@ topic read hcrobot/hc_pi5_01/telemetry/#
 topic read hcrobot/hc_pi5_01/mission/status
 topic write hcrobot/hc_pi5_01/cmd/mission
 topic write hcrobot/hc_pi5_01/cmd/system
+topic write hcrobot/hc_pi5_01/cmd/wifi
 topic write hcrobot/hc_pi5_01/cmd/motion

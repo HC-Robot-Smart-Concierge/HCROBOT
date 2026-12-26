@@ -8,6 +8,7 @@ import { isFeedbackWorkflowStep } from './workflowFeedback';
 
 export const RUN_STALE_MS = 25000;
 export const GUEST_PING_MS = 3000;
+export const MIN_NO_FACE_HOLD_SEC = 300;
 const AD_MODES = new Set(['ACTIVE_ADS', 'PROMO_VIDEO', 'PROMO_IMAGE']);
 const GOODBYE = /\b(tam biet|hen gap lai|bye|goodbye|ket thuc phien)\b/;
 const EXPLICIT_DONE = /^(?:da |vang )?(?:(?:toi|minh|em|anh|chi) )?(?:khong (?:can|muon) (?:em |rora )?(?:ho tro(?: gi)?(?: them| nua)?|gi them|gi nua)|khong con yeu cau gi(?: them| nua)?|no (?:more|further) (?:help|assistance)|i (?:do not|don't) need (?:any )?(?:more|further) (?:help|assistance)|that(?:'s| is) all)(?: (?:a|nhe|cam on|thank you|thanks))*$/;
@@ -37,14 +38,21 @@ export const isGuestTalkStep = (workflow, step) =>
   laneOfWorkflow(workflow?.id) === 'guest' && step?.type === 'COMMUNICATE';
 
 /** The run this screen should follow, or null when it ended or its status went stale. */
-export function activeParallelRun(run, now) {
-  if (!run?.parallel || now - run.received_at > RUN_STALE_MS) return null;
+export function activeParallelRun(run, now, lastEngagedAt = 0) {
+  if (!run?.parallel) return null;
+  // The status socket can drop while the HTTP lease is still being renewed.
+  // Bound a full outage by the vehicle's own no-interaction window.
+  const holding = run.phase === 'GUEST_HOLD' && !run.guest_done;
+  const lastContact = holding ? Math.max(run.received_at, lastEngagedAt) : run.received_at;
+  const ttl = holding ? Math.max(MIN_NO_FACE_HOLD_SEC, run.no_interaction_sec || 0) * 1000 : RUN_STALE_MS;
+  if (now - lastContact > ttl) return null;
   return run.status === 'RUNNING' && ['MOVING', 'GUEST_HOLD'].includes(run.phase) ? run : null;
 }
 
 export function laneWorkflow(run, lane) {
   return {
     id: laneWorkflowId(run.run_id, lane),
+    guest_hold_id: lane === 'guest' ? run.guest_hold_id : undefined,
     name: run.workflow_name,
     steps: (lane === 'screen' ? run.screen_steps : run.guest_steps) || [],
   };

@@ -233,7 +233,7 @@ export function evaluateSpokenTextCommit({
  * - Khi role === 'staff' nói:
  *   + Nếu khách là người Việt (guestLang là 'Tiếng Việt' / 'vi') -> targetLang = 'vi', isBypassMode = true (nghe âm thanh gốc cuộc gọi, không dịch, không TTS thừa)
  *   + Nếu khách là người nói tiếng Anh (guestLang là 'English' / 'en') -> targetLang = 'en', voice = 'en-US-JennyNeural'
- * - Khi role === 'guest' nói -> người nhận là Staff -> targetLang = 'vi', voice = 'vi-VN-HoaiMyNeural'
+ * - Khi role === 'guest' nói -> người nhận là Staff -> targetLang = 'vi', voice = 'Trúc Ly'
  */
 export function resolveTranslationTarget(senderRole, translateMode = 'auto', guestLang = 'English') {
   if (translateMode === 'bypass') {
@@ -241,7 +241,7 @@ export function resolveTranslationTarget(senderRole, translateMode = 'auto', gue
       peerRole: senderRole === 'staff' ? 'robot' : 'staff',
       targetLang: 'vi',
       ttsLangCode: 'vi-VN',
-      ttsVoice: 'vi-VN-HoaiMyNeural',
+      ttsVoice: 'Trúc Ly',
       isBypassMode: true,
     };
   }
@@ -254,7 +254,7 @@ export function resolveTranslationTarget(senderRole, translateMode = 'auto', gue
         peerRole: 'robot',
         targetLang: 'vi',
         ttsLangCode: 'vi-VN',
-        ttsVoice: 'vi-VN-HoaiMyNeural',
+        ttsVoice: 'Trúc Ly',
         isBypassMode: true,
       };
     }
@@ -271,7 +271,7 @@ export function resolveTranslationTarget(senderRole, translateMode = 'auto', gue
     peerRole: 'staff',
     targetLang: 'vi',
     ttsLangCode: 'vi-VN',
-    ttsVoice: 'vi-VN-HoaiMyNeural',
+    ttsVoice: 'Trúc Ly',
     isBypassMode: false,
   };
 }

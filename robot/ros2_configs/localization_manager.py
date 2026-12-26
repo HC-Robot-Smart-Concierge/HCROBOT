@@ -746,6 +746,7 @@ class LocalizationManager(Node):
             "reason": self.sm.reason,
             "source": self.sm.source,
             "map": self.map_name,
+            "pose": self._lookup("base_link") if self.sm.state == LOCALIZED else None,
             "score": round(m.score, 3) if m else None,
             "weak_sector": round(m.weak_sector, 3) if m else None,
             "beams": m.beams if m else 0,

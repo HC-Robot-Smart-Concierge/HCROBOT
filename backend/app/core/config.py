@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     MQTT_USERNAME: Optional[str] = None
     MQTT_PASSWORD: Optional[str] = None
     MQTT_ROBOT_ID: str = "hc_pi5_01"
+    # Exact fleet profile bound to MQTT_ROBOT_ID. Empty keeps WSL navigation.
+    PI_NAV_PROFILE: str = ""
     MQTT_TOPIC_PREFIX: str = "hcrobot"
     MQTT_KEEPALIVE: int = 10
 

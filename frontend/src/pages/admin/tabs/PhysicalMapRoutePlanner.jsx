@@ -12,7 +12,8 @@ import { useAppDialog } from '../../../context/AppDialogContext';
 
 export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
   selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
-  editingLocked = false, lockMessage, onRunStarted, currentRunStatus, initialWorkflows = [] }) {
+  editingLocked = false, lockMessage, onRunStarted, currentRunStatus, initialWorkflows = [],
+  onPiRoute, onPiStop, piLock = '', piStatus = '' }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   const askDialog = useAppDialog();
@@ -24,6 +25,8 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
   const [selectedEndpoint, setSelectedEndpoint] = useState('');
   const [editedRepeatCount, setEditedRepeatCount] = useState(null);
   const [editedForever, setEditedForever] = useState(null);
+  const [piLaps, setPiLaps] = useState(1);
+  useEffect(() => { setPiLaps(1); }, [draft?.id, mapId, robotId]);
   const robotRun = currentRunStatus?.data?.robot;
   const screenRun = currentRunStatus?.data?.kiosk;
   const runningWorkflow = robotRun?.workflow_id ? robotRun : screenRun?.workflow_id ? screenRun : null;
@@ -43,7 +46,7 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
   const workflowHasRouteSteps = workflowUsesRoutes(workflow);
   const isScreenWorkflow = Boolean(workflow && !workflowUsesVehicle(workflow));
   const detailScreenOnly = runningWorkflowId ? !robotRun?.workflow_id : isScreenWorkflow;
-  const showRouteSetup = !runningWorkflowId && (workflow ? workflowHasRouteSteps : Boolean(draft));
+  const showRouteSetup = !runningWorkflowId && (workflow ? workflowHasRouteSteps : Boolean(draft || onPiRoute));
   const awaitingRoutes = Boolean(workflow && unconfiguredRouteSteps(workflow, allRoutes, mapId).length);
   const routeSteps = (workflow?.steps || []).filter((step) => step.type === 'FOLLOW_ROUTE');
   const selectedStep = workflowHasRouteSteps ? routeSteps.find((step) => step.step_id === binding?.stepId) : null;
@@ -236,13 +239,14 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
         setWorkflows((list) => list.map((wf) => wf.id === updated.id ? updated : wf));
         setEditedRepeatCount(null); setEditedForever(null);
         if (activeMap.current === mapId) onBindingChange?.({ ...binding, expectedRouteId: saved.id });
-        const next = unconfiguredRouteSteps(updated, [...allRoutes, saved], mapId).length
+        const next = onPiRoute ? 'Có thể chạy riêng tuyến này trên Pi.'
+          : unconfiguredRouteSteps(updated, [...allRoutes, saved], mapId).length
           ? 'Gán các tuyến còn thiếu trước khi chạy.'
           : updated.is_active && updated.execution_config?.execution_mode === 'ROBOT'
             ? 'Bấm “Bắt đầu workflow” bên dưới để chạy.'
             : 'Bật workflow trên xe thật để chạy.';
         setMessage(`Đã lưu và gán tuyến cho “${updated.name}” → “${selectedStep.title}”. ${next}`);
-      } else setMessage('Đã lưu tuyến. Chọn workflow và bước ở trên để gán tuyến.');
+      } else setMessage(onPiRoute ? 'Đã lưu tuyến. Chọn số vòng để chạy trên Pi.' : 'Đã lưu tuyến. Chọn workflow và bước ở trên để gán tuyến.');
     } catch (err) { setMessage(savedRoute ? `Đã lưu tuyến nhưng chưa gán vào workflow: ${err.message}` : err.message); }
     finally { setBusy(false); }
   };
@@ -259,7 +263,26 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
     finally { setBusy(false); }
   };
 
-  const showRunControls = Boolean(!runningWorkflowId && workflow && (!workflowHasRouteSteps || selectedStep));
+  const showRunControls = Boolean(!runningWorkflowId && workflow && (!workflowHasRouteSteps || selectedStep)
+    && (!onPiRoute || isScreenWorkflow));
+  const piIssue = piLock || routeIssue || (unsavedEndpoints ? 'Đợi lưu xong các điểm mốc.' : '')
+    || (!draft?.id || !savedDraft || JSON.stringify(savedDraft.execution_config.route) !== JSON.stringify(draft.execution_config.route)
+      ? 'Chọn tuyến đã lưu hoặc vẽ và lưu tuyến mới.' : '')
+    || (!Number.isInteger(piLaps) || piLaps < 1 || piLaps > 100 ? 'Chọn từ 1 đến 100 vòng.' : '')
+    || (!closed && piLaps > 1 ? 'Khép kín tuyến và lưu lại trước khi chạy nhiều vòng.' : '');
+
+  const runPiRoute = async () => {
+    if (!onPiRoute || busy || editingLockedRef.current || piIssue) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await onPiRoute(savedDraft, piLaps);
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const activeRobotLabel = robotId || workflow?.execution_config?.robot_id || 'RC-001';
 
@@ -291,13 +314,41 @@ export function PhysicalMapRoutePlanner({ mapId, robotId = '', endpoints, draft,
       {!runningWorkflowId && workflow && !workflowHasRouteSteps && <p className="text-[#4E4A42] text-[11px]">{vi
         ? 'Workflow này không có bước Đi theo tuyến nên không cần thiết lập tuyến trên bản đồ.'
         : 'This workflow has no Follow Route step, so no map route setup is needed.'}</p>}
-      {!runningWorkflowId && !workflows.length && <p className="text-[#4E4A42] text-[11px]">{vi
+      {!onPiRoute && !runningWorkflowId && !workflows.length && <p className="text-[#4E4A42] text-[11px]">{vi
         ? 'Chưa có workflow nào. Tạo và lưu workflow để chọn và vận hành tại đây.'
         : 'No workflows yet. Create and save a workflow to select and run it here.'}</p>}
       {!runningWorkflowId && !workflow && workflows.length > 0 && !showRouteSetup && <p className="text-[#4E4A42] text-[11px]">{vi
         ? 'Chọn một workflow để vận hành. Nếu workflow có bước Đi theo tuyến, bảng thiết lập tuyến sẽ hiện tại đây.'
         : 'Select a workflow to run. If it includes a Follow Route step, route setup controls will appear here.'}</p>}
     </div>
+    {onPiRoute && <div className="space-y-2 rounded-xl border border-[#D3BF9C] bg-white p-3 text-[#252823]">
+      <div className="flex items-center justify-between gap-2">
+        <strong>{vi ? 'Tự hành trên Pi' : 'Onboard navigation'}</strong>
+        <button type="button" onClick={onPiStop} className="rounded-lg bg-rose-700 px-3 py-1.5 font-bold text-white">
+          {vi ? 'Dừng xe' : 'Stop robot'}
+        </button>
+      </div>
+      <p role="status">{piStatus}</p>
+      {workflow && !isScreenWorkflow && !showRouteSetup && <p className="text-[#4E4A42]">
+        {vi ? 'Chế độ Pi hỗ trợ tuyến riêng. Bỏ chọn workflow để mở danh sách tuyến.' :
+          'Clear the workflow selection to open standalone routes on the Pi.'}
+      </p>}
+      {showRouteSetup && <p className="text-[#4E4A42]">{vi
+        ? 'Pi chỉ chạy tuyến đã chọn. Các bước khác trong workflow sẽ không chạy.'
+        : 'Only the selected route runs on the Pi. Other workflow steps are skipped.'}</p>}
+      {showRouteSetup && draft && <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1">{vi ? 'Số vòng trên Pi' : 'Pi laps'}
+          <input type="number" min="1" max="100" step="1" value={piLaps} disabled={busy || locked}
+            onChange={(e) => setPiLaps(e.target.value === '' ? '' : Number(e.target.value))}
+            className="w-16 rounded border border-[#D3BF9C] px-2 py-1.5" />
+        </label>
+        <button type="button" onClick={runPiRoute} disabled={busy || locked || Boolean(piIssue)}
+          className="flex-1 rounded-lg bg-[#286342] px-3 py-2 font-bold text-white disabled:opacity-40">
+          {vi ? 'Chạy tuyến trên Pi' : 'Run route on Pi'}
+        </button>
+      </div>}
+      {showRouteSetup && !locked && piIssue && <p className="text-amber-800">{piIssue}</p>}
+    </div>}
     {showRouteSetup && <>
       <div className="flex gap-2">
         <select aria-label={vi ? 'Tuyến đã lưu' : 'Saved routes'} value={draft?.id || ''} disabled={busy || editingLocked} onChange={async (e) => {

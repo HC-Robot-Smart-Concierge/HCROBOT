@@ -1,0 +1,47 @@
+"""Build an offline Nav2 release with one map, both masks and no credentials."""
+import argparse
+import hashlib
+import io
+from pathlib import Path
+import sys
+import tarfile
+
+ROBOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROBOT.parent / "backend" / "app" / "services" / "hardware"))
+from pi_map import navigation_map  # noqa: E402
+
+
+def package(name, output):
+    files, version = navigation_map(name)
+    configs = ROBOT / "ros2_configs"
+    assets = {"maps/" + k: v for k, v in files.items()}
+    modules = ("lidar_ws_to_ros2", "pi_nav2", "pi_mission", "ros2_mqtt_cmd", "check_pi_navigation",
+               "localization_manager", "localization_logic", "global_localization", "localization_support",
+               "lidar_odometry", "encoder_guard", "diff_drive", "drawn_route", "nav_result_tracker", "robot_status",
+               "sonar_escape", "speed_zone_logic", "vision_mqtt", "robot_geometry")
+    for file in [*(configs / f"{module}.py" for module in modules),
+                 configs / "nav2" / "navigation_launch.py", configs / "nav2" / "zone_filters_launch.py",
+                 *configs.glob("nav2/*.yaml"), configs / "nav2" / "physical_navigate.xml",
+                 ROBOT / "config" / "Dockerfile.pi-nav", ROBOT / "config" / "hc-pi-nav.service",
+                 ROBOT / "config" / "pi-nav.acl",
+                 ROBOT / "description" / "foxglove_robot.urdf",
+                 configs / "start_pi_navigation.sh", ROBOT / "description" / "robot.urdf"]:
+        assets[file.relative_to(ROBOT).as_posix()] = file.read_bytes().replace(b"\r\n", b"\n")
+    assets["map.name"] = (name + "\n").encode()
+    assets["map.version"] = (version + "\n").encode()
+    assets["checksums"] = "".join(f"{hashlib.sha256(data).hexdigest()}  {path}\n"
+                                  for path, data in assets.items()).encode()
+    with tarfile.open(output, "w:gz") as tar:
+        for path, data in assets.items():
+            item = tarfile.TarInfo(path)
+            item.size = len(data)
+            tar.addfile(item, io.BytesIO(data))
+    print(f"{output}  map={name}  version={version}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("map")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    package(args.map, args.output)

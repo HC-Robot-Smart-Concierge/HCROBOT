@@ -1,4 +1,5 @@
 @echo off
+setlocal
 title HC-Robot Master 1-Click Launcher
 
 set MAP_NAME=MAP_MAIN
@@ -14,6 +15,11 @@ start "HC-Robot [Backend :8000]" /D "%~dp0backend" cmd /k run.bat
 
 echo [2/4] Khoi chay Frontend React App (Port 3000)...
 start "HC-Robot [Frontend :3000]" cmd /k "cd /d %~dp0frontend && npm run dev"
+
+if /i "%~1"=="--pi-nav" (
+    echo Pi Nav2: chi chay Dashboard va Backend. Kiem tra PI_NAV_PROFILE trong backend\.env.
+    goto open_dashboard
+)
 
 echo [3/4] Khoi chay ROS 2 Navigation map tinh ^(%MAP_NAME%^) va Rosbridge ^(Port 9090^)...
 start "HC-Robot [Navigation Map Tinh :9090]" cmd /k "cd /d %~dp0 && wsl -d Ubuntu-24.04 bash robot/ros2_configs/start_wsl_navigation.sh %MAP_NAME%"
@@ -32,6 +38,7 @@ echo - Quet map moi: dung quet_map_mot_lan.bat
 echo - Raspberry Pi 5 SSH: phuc@100.93.152.7
 echo ============================================================
 echo.
+:open_dashboard
 timeout /t 3 >nul
 start "" "https://localhost:3000/admin/portal"
 

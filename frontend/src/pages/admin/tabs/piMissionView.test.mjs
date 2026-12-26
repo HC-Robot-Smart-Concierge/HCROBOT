@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { piMissionView } from './usePiMission';
+
+const sample = {
+  enabled: true, online: true, follow_path_ready: true, state: 'RUNNING', map_id: 'map_main',
+  target: { map_id: 'map_main', repeat_count: 2, points: [{ x: 0 }, { x: 1 }, { x: 0 }] },
+  progress: { lap: 2, point_index: 1 },
+};
+const view = (changes) => piMissionView({ ...sample, ...changes }, true, 'map_main');
+
+describe('Pi route status', () => {
+  it('shows the active target and one-based lap and point', () => {
+    expect(view().label).toContain('Vòng 2/2 · Điểm 2/3');
+    expect(view().route.point_index).toBe(1);
+    expect(view().active).toBe(true);
+  });
+  it('gates stale data and recovers a completed lap', () => {
+    expect(view({ online: false }).routeLock).toContain('Mất kết nối');
+    expect(view({ map_id: 'different' }).routeLock).toContain('different');
+    const done = view({ state: 'SUCCEEDED', progress: { lap: 2, point_index: 2 } });
+    expect(done.label).toContain('Đã hoàn tất tuyến · Vòng 2/2 · Điểm 3/3');
+    expect(done.active).toBe(false);
+  });
+  it('keeps endpoint and legacy control separate from route availability', () => {
+    const endpoint = view({ state: 'IDLE', progress: null, follow_path_ready: undefined });
+    expect(endpoint.routeLock).toContain('bám tuyến');
+    expect(endpoint.lock).toBeFalsy();
+    expect(piMissionView(null, true, 'map_main').checking).toBe(true);
+    expect(piMissionView({ enabled: false }, true, 'map_main')).toEqual({});
+  });
+});

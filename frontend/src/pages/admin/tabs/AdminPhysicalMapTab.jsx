@@ -14,8 +14,11 @@ import {
 } from '../../../services/rosbridgeService';
 import {
   fetchRobotActivityLogs,
+  sendRobotMission,
+  stopRobotMission,
   listRobotProfiles,
 } from '../../../services/operationsApi';
+import { usePiMission } from './usePiMission';
 import {
   fetchWaypoints,
   saveWaypoint,
@@ -414,7 +417,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [selectedGoal, setSelectedGoal] = useState(null);
   const [navStatus, setNavStatus] = useState('');
   const [annotationError, setAnnotationError] = useState('');
-  const [isNavigating, setIsNavigating] = useState(false);
+  const [rosNavigating, setIsNavigating] = useState(false);
+  const [missionPending, setMissionPending] = useState(false);
   // Planner overlay for an endpoint selected directly on this map.
   const [navPath, setNavPath] = useState([]);
 
@@ -571,15 +575,33 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [mapListLoading, setMapListLoading] = useState(true);
   const [mapListError, setMapListError] = useState('');
   const [mapConfig, setMapConfig] = useState(DEFAULT_MAP_CONFIG);
+  const piMission = usePiMission(selectedRobotId, connectionMode === 'pi5', mapConfig.mapId);
+  const piNav = Boolean(piMission.enabled);
+  const isNavigating = piNav ? piMission.active || missionPending : rosNavigating;
+  useEffect(() => {
+    if (!piNav) return;
+    if (piMission.online && piMission.map_id === mapConfig.mapId && piMission.pose) {
+      const [x, y, yaw] = piMission.pose;
+      setRobotPose({ x, y, yaw, linearVelocity: 0, angularVelocity: 0 });
+    }
+    if (piMission.active && piMission.target?.map_id === mapConfig.mapId) {
+      setSelectedGoal(piMission.target.points?.[piMission.progress?.point_index] ?? piMission.target);
+    } else if (piMission.online && !missionPending) {
+      setSelectedGoal(null);
+      setNavigatingEndpointId(null);
+    }
+  }, [piNav, piMission.online, piMission.map_id, piMission.pose, piMission.active, piMission.target, piMission.progress, mapConfig.mapId, missionPending]);
   const endpointNavigationLock = runningRobot ? 'Workflow xe thật đang điều khiển robot.'
     : currentWorkflowError ? 'Chưa xác nhận được trạng thái workflow xe thật.'
     : !currentWorkflows ? 'Đang kiểm tra trạng thái workflow xe thật…'
-    : isNavigating || robotMoving ? 'Đợi xe dừng và hoàn tất điều hướng để chọn đích mới.'
+    : piMission.lock ? piMission.lock
+    : piNav && hasUnsavedMapZones ? 'Hãy lưu vùng an toàn trước khi giao đích.'
+    : isNavigating || (!piNav && robotMoving) ? 'Đợi xe dừng và hoàn tất điều hướng để chọn đích mới.'
     : '';
   const goalContextRef = useRef(null);
   useEffect(() => {
-    goalContextRef.current = { connectionMode, mapConfig, nav2Runtime, zones, endpointNavigationLock };
-  }, [connectionMode, mapConfig, nav2Runtime, zones, endpointNavigationLock]);
+    goalContextRef.current = { connectionMode, mapConfig, nav2Runtime, zones, endpointNavigationLock, selectedRobotId, piNav };
+  }, [connectionMode, mapConfig, nav2Runtime, zones, endpointNavigationLock, selectedRobotId, piNav]);
   const [deletingMapId, setDeletingMapId] = useState(null);
   const [mapAppearances, setMapAppearances] = useState(loadMapAppearances);
   const [showOriginalMap, setShowOriginalMap] = useState(false);
@@ -591,7 +613,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setShowOriginalMap(false);
   };
   const followRunningMapOnOpen = useRef(true);
-  const activeRouteOnMap = activeRoute?.map_id === mapConfig.mapId ? activeRoute : null;
+  const displayedRoute = piNav ? (piMission.active ? piMission.route : null) : activeRoute;
+  const activeRouteOnMap = displayedRoute?.map_id === mapConfig.mapId ? displayedRoute : null;
   const escortOnMap = activeEscort?.map_id === mapConfig.mapId ? activeEscort.navigation : null;
   // Zoom/keo map (lan chuot, keo vung trong / chuot phai, nut goc duoi phai). Doi map => ve "vua khung".
   const [mapView, setMapView] = useState(DEFAULT_VIEW);
@@ -636,7 +659,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const boundWorkflowRunning = routeBinding?.mapId === mapConfig.mapId
     && workflowIsRunning(currentWorkflows, routeBinding.workflowId);
   const routeEditingLocked = Boolean(!currentWorkflows || currentWorkflowError || runningRobot
-    || isNavigating || robotMoving || boundWorkflowRunning);
+    || isNavigating || (!piNav && robotMoving) || boundWorkflowRunning);
   const routeLockMessage = currentWorkflowError ? 'Chưa xác nhận được xe đã dừng.'
     : !currentWorkflows ? 'Đang kiểm tra trạng thái xe…' : 'Dừng xe và chờ lượt chạy kết thúc để chỉnh tuyến.';
   useEffect(() => {
@@ -792,7 +815,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
     const layout = mapLayouts.find((m) => m.map_id === mapId);
     if (!layout) return;
-    handleStop();
+    if (piNav && isNavigating) return setNavStatus('Hãy đợi Pi hoàn tất chuyến đi trước khi đổi bản đồ.');
+    if (!piNav) handleStop();
     applyMapSelection(layoutToMapConfig(layout));
     setNavStatus(`Đã chuyển sang bản đồ "${layout.name}"`);
   };
@@ -1000,6 +1024,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Localization, planning and obstacle avoidance use ROS in both hardware views.
   useEffect(() => {
+    if (piNav || piMission.checking) return;
     let active = true;
     let mapToOdom = null;
     let odom = null;
@@ -1276,10 +1301,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       rosClientRef.current = null;
       costmapRef.current = null;
     };
-  }, [connectionMode, mapConfig.mapId]);
+  }, [connectionMode, mapConfig.mapId, piNav, piMission.checking]);
 
   // Trang thai stack ROS 2 tren laptop (OFFLINE / MAPPING / EXPLORING / NAVIGATION + map dang nap)
   useEffect(() => {
+    if (piNav || piMission.checking) return;
     let alive = true;
     const poll = () =>
       fetchRos2RuntimeStatus()
@@ -1295,11 +1321,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       alive = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [piNav, piMission.checking]);
 
   // Bat map_server + AMCL + Nav2 voi map dang chon (backend sinh lai mask vung cam truoc).
   const handleStartNav2 = async () => {
-    if (isStartingNav2) return;
+    if (isStartingNav2 || piNav || piMission.checking) return;
     if (
       ['MAPPING', 'EXPLORING'].includes(nav2Runtime.mode) &&
       !(await askDialog('Đang quét map. Bật chế độ tự đi sẽ dừng phiên quét (map chưa lưu sẽ mất). Tiếp tục?', { tone: 'warning' }))
@@ -1413,7 +1439,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
     if (!(await handleSendGoal(x, y, yaw, request))) return;
     setNavigatingEndpointId(ep.id);
-    setNavStatus(`Đang điều hướng tới “${ep.name}” (${x.toFixed(2)}, ${y.toFixed(2)})…`);
+    setNavStatus(piNav ? `Pi đã nhận đích “${ep.name}”.` : `Đang điều hướng tới “${ep.name}” (${x.toFixed(2)}, ${y.toFixed(2)})…`);
   };
 
   const handleUpdateSelectedEndpoint = (field, value) => {
@@ -3203,11 +3229,36 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Every endpoint uses map-frame localization and Nav2's live obstacle costmap.
   // Tra ve true neu da gui goal toi Nav2.
+  const handlePiRoute = async (saved, repeatCount) => {
+    const current = goalContextRef.current;
+    if (!current.piNav || current.mapConfig.mapId !== mapConfig.mapId || current.selectedRobotId !== selectedRobotId) {
+      throw new Error('Robot hoặc bản đồ đã thay đổi. Hãy chọn lại tuyến.');
+    }
+    if (current.endpointNavigationLock) throw new Error(current.endpointNavigationLock);
+    const request = {};
+    endpointRequestRef.current = request;
+    setMissionPending(true);
+    setNavStatus('Đang chờ Pi nhận tuyến…');
+    try {
+      await sendRobotMission({
+        robot_id: selectedRobotId, map_id: mapConfig.mapId, route_id: saved.id,
+        route: saved.execution_config.route, repeat_count: repeatCount,
+      });
+      if (endpointRequestRef.current === request) setNavStatus(`Pi đã nhận tuyến “${saved.name}”.`);
+    } catch (error) {
+      if (endpointRequestRef.current === request) setNavStatus(error.message);
+      throw error;
+    } finally {
+      setMissionPending(false);
+    }
+  };
+
   const handleSendGoal = async (gx, gy, gyaw, request) => {
     const target = { x: gx, y: gy, yaw: gyaw };
     const getNavState = () => {
       const current = goalContextRef.current;
-      if (current.mapConfig.mapId !== mapConfig.mapId || current.connectionMode !== connectionMode) {
+      if (current.mapConfig.mapId !== mapConfig.mapId || current.connectionMode !== connectionMode
+          || current.selectedRobotId !== selectedRobotId || current.piNav !== piNav) {
         throw new Error('Bản đồ hoặc kết nối đã thay đổi. Hãy chọn lại điểm đến.');
       }
       if (current.endpointNavigationLock) throw new Error(current.endpointNavigationLock);
@@ -3227,6 +3278,22 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     };
     try {
       const navState = getNavState();
+      if (piNav) {
+        const workflows = await fetchCurrentWorkflows();
+        if (workflows.robot) throw new Error('Workflow xe thật đang điều khiển robot.');
+        if (endpointRequestRef.current !== request) return false;
+        getNavState();
+        setMissionPending(true);
+        setNavStatus('Đang chờ Pi xác nhận điểm đến…');
+        try {
+          await sendRobotMission({ ...target, map_id: mapConfig.mapId, robot_id: selectedRobotId });
+          if (endpointRequestRef.current !== request) return false;
+          setSelectedGoal(target);
+          return true;
+        } finally {
+          setMissionPending(false);
+        }
+      }
       // Bao loi Nav2/dinh vi truoc, roi moi hoi ve cho quay dau (khong hoi xong lai bao loi khac).
       const blocking = navigationBlockingReason({ ...navState, connected: !!rosClientRef.current?.isConnected });
       if (blocking) throw new Error(blocking);
@@ -3270,6 +3337,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Dieu khien Teleop thu cong
   const physicalTeleopRef = useRef({ timer: null, command: null, deliver: null });
   const deliverTeleopCommand = (commandDirection, linearVel, angularVel) => {
+    if (piNav) return;
     if (rosClientRef.current?.isConnected) {
       rosClientRef.current.publishManualCmdVel(linearVel, angularVel);
       return;
@@ -3300,6 +3368,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   };
   physicalTeleopRef.current.deliver = deliverTeleopCommand;
   const sendTeleopCommand = (commandDirection, linearVel, angularVel) => {
+    if (piNav) return;
     const control = physicalTeleopRef.current;
     if (control.timer) clearInterval(control.timer);
     control.timer = null;
@@ -3329,6 +3398,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   }, []);
 
   const handleStop = () => {
+    endpointRequestRef.current = null;
+    if (piNav) {
+      setNavStatus('Đang chờ Pi xác nhận dừng…');
+      stopRobotMission(selectedRobotId)
+        .then(() => setNavStatus('Pi đã xác nhận phanh.'))
+        .catch(() => setNavStatus('Chưa xác nhận xe dừng. Hãy dùng nút dừng tại xe.'));
+      return;
+    }
     // Che do ROS 2: huy goal Nav2 (bridge goi cancel_goal + gui stop cho Pi); chi /cmd_vel=0
     // thi controller Nav2 van phat lenh va xe chay tiep.
     if (rosClientRef.current?.isConnected) {
@@ -3415,7 +3492,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [maxLinearSpeed]);
+  }, [maxLinearSpeed, piNav, selectedRobotId]);
 
   const mapActions = [
     { key: 'laser', label: `Laser LiDAR (${scanPoints.length})`, active: showLaserScan, onClick: () => setShowLaserScan((value) => !value) },
@@ -3975,6 +4052,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
           <div className="mt-2 flex w-full flex-wrap items-center gap-2">
             <p role="status" aria-live="polite" className={`min-w-[12rem] flex-1 text-[11px] ${mapSchematic ? 'text-[#252823]' : 'text-slate-300'}`}>
+              {piNav && <span className="block font-semibold">Pi · {piMission.label}</span>}
               {displayNavStatus}
             </p>
             {showInitialPoseAction && (
@@ -3988,7 +4066,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               </button>
             )}
             {annotationError && <span role="status" className="text-[11px] font-semibold text-amber-600">{annotationError}</span>}
-            {isNavigating && (
+            {(isNavigating || piNav) && (
               <button
                 type="button"
                 onClick={handleStop}
@@ -4079,6 +4157,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 />
               )}
               {sectionKey === 'ROUTES' && <PhysicalMapRoutePlanner
+                onPiRoute={piNav ? handlePiRoute : undefined}
+                piLock={piMission.routeLock || endpointNavigationLock || (!mapPixels ? 'Chờ tải bản đồ.' : '')}
+                piStatus={piNav ? piMission.label : ''}
+                onPiStop={piNav ? handleStop : undefined}
                 robotId={selectedRobotId}
                 unsavedEndpoints={hasUnsavedEndpoints}
                 editingLocked={routeEditingLocked}
@@ -4118,7 +4200,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                             : 'bg-white text-[#4E4A42] border-[#D3BF9C]'
                           }`}
                       >
-                        {isNavigating ? 'Đang di chuyển' : navigationMapReady && isLocalized ? 'Đã định vị' : 'Chưa sẵn sàng'}
+                        {piNav ? piMission.label : isNavigating ? 'Đang di chuyển' : navigationMapReady && isLocalized ? 'Đã định vị' : 'Chưa sẵn sàng'}
                       </span>
                       <span className="font-mono text-[11px] text-[#286342] bg-[#E7F3EC] border border-[#C5DEC9] px-2 py-0.5 rounded-md">
                         Pin {hardwareInfo.battery}%
@@ -4149,6 +4231,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       <span className="text-[11px] font-semibold text-[#4E4A42] mr-1.5 shrink-0">Robot</span>
                       <select
                         aria-label="Chọn robot điều hướng"
+                        disabled={piNav && isNavigating}
                         value={selectedRobotId}
                         onChange={(e) => handleSelectFleetRobot(e.target.value)}
                         className="bg-white text-[11px] font-semibold text-[#252823] outline-none cursor-pointer flex-1 min-w-0"
@@ -4256,6 +4339,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                         <button
                           type="button"
                           onClick={() => setConnectionMode('ros2')}
+                          disabled={piNav && isNavigating}
                           className={`px-2 py-1 rounded-md font-semibold cursor-pointer transition-colors ${connectionMode === 'ros2'
                             ? 'bg-[#9E8055] text-[#FAF6EB]'
                             : 'text-[#4E4A42] hover:text-[#252823]'
@@ -4287,26 +4371,27 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                           : 'bg-white text-[#4E4A42] border-[#D3BF9C]'
                           }`}
                       >
-                        {({ NAVIGATION: 'Đang bật', STARTING: 'Đang khởi động', MAPPING: 'Đang quét map', EXPLORING: 'Đang tự quét', OFFLINE: 'Đang tắt', IDLE: 'Đang tắt', STOPPED: 'Đang tắt' })[nav2Runtime.mode] || nav2Runtime.mode}
-                        {nav2Runtime.activeMap ? ` • ${nav2Runtime.activeMap}` : ''}
+                        {piNav ? (piMission.online ? 'Pi online' : 'Pi offline') :
+                          ({ NAVIGATION: 'Đang bật', STARTING: 'Đang khởi động', MAPPING: 'Đang quét map', EXPLORING: 'Đang tự quét', OFFLINE: 'Đang tắt', IDLE: 'Đang tắt', STOPPED: 'Đang tắt' })[nav2Runtime.mode] || nav2Runtime.mode}
+                        {piNav ? piMission.map_id && ` • ${piMission.map_id}` : nav2Runtime.activeMap && ` • ${nav2Runtime.activeMap}`}
                       </span>
                     </div>
 
                     <button
                       type="button"
                       onClick={handleStartNav2}
-                      disabled={isStartingNav2}
+                      disabled={isStartingNav2 || piNav || piMission.checking}
                       className="w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors border bg-[#9E8055] text-[#FAF6EB] border-[#9E8055] hover:bg-[#3A3D36] disabled:opacity-60"
                       title="Nạp bản đồ khu vực đang chọn để robot tự định vị và tự đi"
                     >
                       {isStartingNav2 && <RefreshCw className="w-3 h-3 animate-spin" />}
-                      {nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId
+                      {piNav ? 'Nav2 chạy trực tiếp trên Pi' : nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId
                         ? 'Khởi động lại định vị bản đồ'
                         : `Bật định vị bản đồ (${mapConfig.mapId})`}
                     </button>
 
                     <p role="status" aria-live="polite" className="text-[11px] leading-snug text-[#252823] bg-white border border-[#D3BF9C] rounded-lg px-2.5 py-1.5 break-words">
-                      {displayNavStatus}
+                      {piNav ? piMission.label : displayNavStatus}
                     </p>
                   </div>
 
@@ -4386,7 +4471,16 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 </div>
               )}
 
-              {sectionKey === 'TELEOP' && (
+              {sectionKey === 'TELEOP' && piNav && (
+                <div className="space-y-3 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-3 text-xs text-[#252823]">
+                  <p>Pi đang giữ quyền điều khiển. Lái tay qua mạng đã khóa.</p>
+                  <button type="button" onClick={handleStop}
+                    className="w-full rounded-lg bg-rose-600 px-3 py-2 font-bold text-white">
+                    Dừng xe
+                  </button>
+                </div>
+              )}
+              {sectionKey === 'TELEOP' && !piNav && (
                 <div className="p-3 rounded-xl bg-[#F2ECE1] border border-[#D3BF9C] space-y-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-[#252823]">
                     <span>Điều khiển (WASD)</span>

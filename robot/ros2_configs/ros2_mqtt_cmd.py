@@ -79,6 +79,8 @@ class Ros2MqttMotionClient:
         self.on_status = None
         self.on_motion = None
         self.on_persons = None
+        self.on_mission = None
+        self.nav_session = None
 
         self._lock = threading.Lock()
         self._client: Any = None
@@ -113,7 +115,7 @@ class Ros2MqttMotionClient:
 
     @property
     def motion_topic(self) -> str:
-        return self.topic("cmd/motion")
+        return self.topic("cmd/nav_motion" if self.on_mission else "cmd/motion")
 
     @property
     def connected(self) -> bool:
@@ -136,6 +138,8 @@ class Ros2MqttMotionClient:
         with self._lock:
             self._connected = ok
         if ok:
+            if self.on_mission:
+                _client.subscribe(self.topic("cmd/mission"), qos=1)
             for suffix, callback in (("telemetry/sensors", self.on_status),
                                      ("telemetry/motion", self.on_motion),
                                      ("vision/persons", self.on_persons)):
@@ -164,7 +168,9 @@ class Ros2MqttMotionClient:
             data = json.loads(msg.payload)
             if not isinstance(data, dict):
                 return
-            if msg.topic == self.topic("vision/persons") and self.on_persons:
+            if msg.topic == self.topic("cmd/mission") and self.on_mission:
+                self.on_mission(data)
+            elif msg.topic == self.topic("vision/persons") and self.on_persons:
                 if abs(time.time() - float(data["timestamp"])) <= 2:
                     self.on_persons(msg.payload)
             elif abs(time.time() - float(data["ts"])) <= 1:
@@ -214,6 +220,12 @@ class Ros2MqttMotionClient:
                 self._connected = False
                 return False
 
+    def publish_event(self, suffix, data):
+        with self._lock:
+            client = self._client if self._connected else None
+        if client is not None:
+            client.publish(self.topic(suffix), json.dumps(data), qos=1, retain=False)
+
     def publish_command(
         self,
         command: str,
@@ -227,6 +239,10 @@ class Ros2MqttMotionClient:
                 return False
             client = self._client
         payload = build_motion_payload(command, speed=speed)
+        if self.on_mission:
+            if command != "stop" and not self.nav_session:
+                return False
+            payload["session"] = self.nav_session
         try:
             info = client.publish(
                 self.motion_topic,

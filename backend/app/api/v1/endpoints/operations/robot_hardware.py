@@ -10,13 +10,18 @@ from typing import Any, Literal, Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, FiniteFloat
 
 from app.api.v1.endpoints.auth import require_admin_fast
 
 from app.core.config import settings
 from app.interceptors import RouteInterceptor, measure_performance
 from app.services.hardware.mqtt_bridge import mqtt_bridge
+from app.services.hardware.pi_map import navigation_map
+from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
+from app.schemas.workflow import WorkflowRoute
+from app.services.physical_route_geometry import route_keepout_overlap, validate_route_wall_clearance
+from app.services.zone_geometry import point_in_zone
 from .shared import TAG_OPS
 
 router = APIRouter(route_class=RouteInterceptor)
@@ -32,6 +37,115 @@ _MOTION_MAP = {
     "backward_right": "sd", "sd": "sd", "ds": "sd", "down_right": "sd",
     "stop": "stop", "x": "stop", "space": "stop", "": "stop",
 }
+
+
+class PiMissionRequest(BaseModel):
+    robot_id: str
+    mission_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    map_id: str = Field(min_length=1, max_length=128)
+
+
+class EndpointMission(PiMissionRequest):
+    x: FiniteFloat
+    y: FiniteFloat
+    yaw: FiniteFloat
+
+
+class RouteMission(PiMissionRequest):
+    route_id: str = Field(min_length=1, max_length=160)
+    route: WorkflowRoute
+    repeat_count: int = Field(ge=1, le=100, strict=True)
+
+
+def _pi_profile(robot_id: str) -> bool:
+    return bool(settings.PI_NAV_PROFILE and robot_id == settings.PI_NAV_PROFILE)
+
+
+@router.get("/robot/mission", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+def robot_mission(robot_id: str):
+    if not _pi_profile(robot_id):
+        return {"enabled": False}
+    snapshot = mqtt_bridge.get_mission_status()
+    snapshot.pop("session", None)
+    return {**snapshot, "enabled": True}
+
+
+def _confirmed_command(action, payload=None):
+    response = mqtt_bridge.publish_system_command(action, payload, wait_ack_sec=5)
+    if not response.get("ok"):
+        raise HTTPException(503, "Không gửi được lệnh qua MQTT. Kiểm tra kết nối Pi.")
+    if not response.get("acked"):
+        raise HTTPException(504, "Chưa rõ Pi đã nhận lệnh hay chưa. Kiểm tra trạng thái trước khi gửi lại.")
+    ack = response["ack"]
+    if not ack.get("ok"):
+        raise HTTPException(409, f"Pi từ chối lệnh ({ack.get('detail')}).")
+    return {"confirmed": True, "detail": ack.get("detail")}
+
+
+def _mission_context(task: PiMissionRequest):
+    if not _pi_profile(task.robot_id):
+        raise HTTPException(409, "Robot chưa cấu hình tự hành trên Pi.")
+    status = mqtt_bridge.get_mission_status()
+    if not status["online"] or not status.get("session"):
+        raise HTTPException(503, "Chưa kết nối bộ điều khiển cục bộ trên Pi.")
+    if isinstance(task, RouteMission) and status.get("follow_path_ready") is not True:
+        raise HTTPException(503, "Pi chưa báo sẵn sàng chạy tuyến. Kiểm tra phiên bản gói Nav2 và FollowPath.")
+    try:
+        _, version = navigation_map(task.map_id)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(409, "Thiếu bản đồ hoặc lớp vùng cấm, giảm tốc.") from exc
+    if status.get("map_id") != task.map_id or status.get("map_version") != version:
+        raise HTTPException(409, "Bản đồ hoặc vùng an toàn trên Pi khác máy chủ. Cần đồng bộ lại.")
+    return dict(session=status["session"], map_version=version)
+
+
+@router.post("/robot/mission", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+def send_robot_mission(task: EndpointMission):
+    payload = task.model_dump(exclude={"robot_id"})
+    payload.update(_mission_context(task))
+    return {**_confirmed_command("navigate_endpoint", payload), "mission_id": task.mission_id}
+
+
+@router.post("/robot/mission/route", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+async def send_robot_route(task: RouteMission, repo: WorkflowRepository = Depends(get_workflow_repository)):
+    from app.services.hardware.ros2_runtime_service import ros2_runtime_service
+    from app.services.workflow_runtime import workflow_runtime
+
+    # Pin the motor session before doing any asynchronous checks. A STOP invalidates it.
+    context = await asyncio.to_thread(_mission_context, task)
+    saved = await repo.get_by_id(task.route_id)
+    raw = (saved.execution_config or {}).get("route") if saved and saved.is_active else None
+    if not raw or task.route.map_id != task.map_id or WorkflowRoute.model_validate(raw) != task.route:
+        raise HTTPException(409, "Tuyến đã thay đổi, bị tắt hoặc thuộc bản đồ khác. Tải lại tuyến.")
+    points = task.route.points
+    if task.repeat_count > 1 and (points[0].x, points[0].y) != (points[-1].x, points[-1].y):
+        raise HTTPException(409, "Hãy khép kín tuyến và lưu chặng quay về trước khi chạy nhiều vòng.")
+    if any((a.x, a.y) == (b.x, b.y) for a, b in zip(points, points[1:])):
+        raise HTTPException(409, "Hai điểm liên tiếp của tuyến trùng nhau.")
+    zones = await MapRepository(repo.db).list_zones(task.map_id)
+    for zone in zones:
+        if route_keepout_overlap(points, zone) or (zone.type == "NO_STOP" and
+                any(point_in_zone(p.x, p.y, zone) for p in points)):
+            raise HTTPException(409, f"Tuyến vi phạm vùng {zone.name}.")
+    try:
+        await asyncio.to_thread(validate_route_wall_clearance, points,
+                                ros2_runtime_service.maps_dir / f"{task.map_id}.yaml")
+    except (OSError, ValueError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if (await workflow_runtime.current_workflows(robot_id=task.robot_id)).get("robot"):
+        raise HTTPException(409, "Workflow đang điều khiển xe.")
+    payload = task.model_dump(exclude={"robot_id", "route"})
+    payload.update(context, points=[p.model_dump(include={"x", "y", "yaw"}) for p in points])
+    ack = await asyncio.to_thread(_confirmed_command, "follow_route", payload)
+    return {**ack, "mission_id": task.mission_id}
+
+
+@router.post("/robot/mission/stop", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+def stop_robot_mission(robot_id: str):
+    if not _pi_profile(robot_id):
+        raise HTTPException(409, "Robot chưa cấu hình tự hành trên Pi.")
+    # The hardware process can brake even if the ROS executor has stopped responding.
+    return _confirmed_command("stop")
 
 
 class RobotMoveCommand(BaseModel):

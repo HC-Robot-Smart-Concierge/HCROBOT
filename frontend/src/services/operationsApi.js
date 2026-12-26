@@ -1049,6 +1049,22 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               return await response.json();
             }
 
+            export const fetchRobotMission = (id) => requestRobotJson(
+              `${BASE_URL}/robot/mission?robot_id=${encodeURIComponent(id)}`,
+              { cache: 'no-store', signal: AbortSignal.timeout(4000) },
+            );
+            export const sendRobotMission = (task) => {
+              const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                (byte) => byte.toString(16).padStart(2, '0')).join('');
+              return requestRobotJson(`${BASE_URL}/robot/mission${task.route ? '/route' : ''}`, {
+                method: 'POST', body: JSON.stringify({ mission_id: id, ...task }), signal: AbortSignal.timeout(7000),
+              });
+            };
+            export const stopRobotMission = (id) => requestRobotJson(
+              `${BASE_URL}/robot/mission/stop?robot_id=${encodeURIComponent(id)}`,
+              { method: 'POST', signal: AbortSignal.timeout(7000) },
+            );
+
             export const fetchRobotProfile = async (robotId = 'RC-001') => {
               return await requestRobotJson(`${BASE_URL}/robot/profile?robot_id=${encodeURIComponent(robotId)}`);
             };

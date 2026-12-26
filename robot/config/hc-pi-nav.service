@@ -1,0 +1,18 @@
+[Unit]
+Description=HC Robot local endpoint navigation
+After=mosquitto.service hc-robot.service
+Wants=mosquitto.service hc-robot.service
+
+[Service]
+Type=simple
+User=phuc
+EnvironmentFile=/etc/hcrobot/nav.env
+WorkingDirectory=/home/phuc/hc-nav
+ExecStart=/bin/bash /home/phuc/hc-nav/ros2_configs/start_pi_navigation.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=12
+KillSignal=SIGINT
+
+[Install]
+WantedBy=multi-user.target

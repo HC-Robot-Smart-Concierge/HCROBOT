@@ -328,6 +328,10 @@ class LidarWsToRos2Bridge(Node):
         self.person_detections_pub = self.create_publisher(String, '/robot/person_detections', 10)
         self.mqtt_cmd.on_motion = self._handle_pi_motion
         self.mqtt_cmd.on_persons = self._handle_persons
+        self.mission = None
+        if os.getenv("HCROBOT_PI_NAV") == "1":
+            from pi_nav2 import attach_missions
+            self.mission = attach_missions(self, model_qos)
         if not self.mqtt_cmd.start():
             self.get_logger().error("MQTT unavailable: cannot send motor commands or receive Pi telemetry")
         self.vision_timer = self.create_timer(1.0, self.mqtt_cmd.request_vision)
@@ -650,8 +654,16 @@ class LidarWsToRos2Bridge(Node):
                 + diagnose_stuck(encoder_fresh or self.lidar_odom_active, self.pi_status, pi_age, sent)
             )
 
-    def on_nav_cancel(self, _msg=None):
-        self.get_logger().warn("🛑 Web yêu cầu DỪNG: huỷ mọi goal Nav2 + dừng motor")
+    def on_nav_cancel(self, _msg=None, *, brake_only=False):
+        self.current_vx = 0.0
+        self.current_wz = 0.0
+        self.desired_motion = "stop"
+        self._turn_pulse_started = None
+        self.last_sent_motion = None
+        self._send_motion("stop")
+        if brake_only:
+            return
+        self.get_logger().warn("🛑 Hủy goal Nav2 và dừng motor")
         if self.nav_cancel_client.service_is_ready():
             # goal_info rong (uuid 0, stamp 0) = huy tat ca goal dang chay
             self.nav_cancel_client.call_async(CancelGoal.Request())
@@ -660,11 +672,6 @@ class LidarWsToRos2Bridge(Node):
         for client in (self.route_cancel_client, self.follow_cancel_client, self.backup_cancel_client, self.spin_cancel_client):
             if client.service_is_ready():
                 client.call_async(CancelGoal.Request())
-        self.current_vx = 0.0
-        self.current_wz = 0.0
-        self.desired_motion = "stop"
-        self._turn_pulse_started = None
-        self._send_motion("stop")
 
     def on_nav2_status(self, msg: GoalStatusArray):
         statuses = [(bytes(s.goal_info.goal_id.uuid), int(s.status)) for s in msg.status_list]
@@ -1088,6 +1095,8 @@ class LidarWsToRos2Bridge(Node):
                 self.encoder_fault_cancelled = True
 
     def on_manual_cmd_vel(self, msg: Twist):
+        if getattr(self, "mission", None):
+            return
         now = time.monotonic()
         if not all(math.isfinite(v) for v in (msg.linear.x, msg.angular.z)):
             self.on_nav_cancel()
@@ -1100,6 +1109,8 @@ class LidarWsToRos2Bridge(Node):
         self._apply_cmd_vel(msg)
 
     def on_cmd_vel_received(self, msg: Twist):
+        if getattr(self, "mission", None) and not self.mqtt_cmd.nav_session:
+            return
         if time.monotonic() < self.manual_active_until:
             return
         odom_ready = (
@@ -1673,9 +1684,11 @@ def main(args=None):
 
     try:
         rclpy.spin(node)
-    except (KeyboardInterrupt, Exception):
+    except KeyboardInterrupt:
         pass
     finally:
+        if node.mission:
+            node.mission.close()
         try:
             node.mqtt_cmd.close()
         except Exception:

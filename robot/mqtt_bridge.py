@@ -104,6 +104,9 @@ class PiMQTTBridge(MotionPublisher):
         timeout = float(os.getenv("HCROBOT_MQTT_CMD_TIMEOUT", "1.0"))
         self._watchdog = MotionWatchdog(timeout if 0 < timeout <= 5 else 1.0)
         self._motion_lock = threading.RLock()
+        self.pi_nav = os.getenv("HCROBOT_PI_NAV") == "1"
+        # A brake invalidates even commands already queued by the local controller.
+        self.nav_session = uuid.uuid4().hex if self.pi_nav else None
         self._last_motion_ts = 0.0
 
     def topic(self, suffix: str) -> str:
@@ -224,6 +227,7 @@ class PiMQTTBridge(MotionPublisher):
             [
                 (self.topic("cmd/motion"), 1),
                 (self.topic("cmd/system"), 1),
+                *([(self.topic("cmd/nav_motion"), 1)] if self.pi_nav else []),
             ]
         )
         online_msg = json.dumps(
@@ -249,6 +253,8 @@ class PiMQTTBridge(MotionPublisher):
                 self._last_error_stage = "pi5_broker_disconnect"
                 self._last_error = f"Mất kết nối Mosquitto (rc={rc})"
         with self._motion_lock:
+            if self.pi_nav:
+                self.nav_session = uuid.uuid4().hex
             if self._watchdog.active:
                 self._stop_remote_motion()
         if was_connected and not self._stop_event.is_set():
@@ -338,6 +344,8 @@ class PiMQTTBridge(MotionPublisher):
     def brake_local(self):
         # Serialize the local interlock with MQTT callbacks and reject queued older moves.
         with self._motion_lock:
+            if self.pi_nav:
+                self.nav_session = uuid.uuid4().hex
             self._last_motion_ts = max(self._last_motion_ts, time.time())
             self._stop_remote_motion()
             return not self._watchdog.active
@@ -350,9 +358,14 @@ class PiMQTTBridge(MotionPublisher):
             self._watchdog.active = True  # retry on the next watchdog tick
             logger.exception("Motor stop failed")
 
-    def _receive_motion(self, payload, retained):
+    def _receive_motion(self, payload, retained, *, nav=False):
         command = str(payload.get("command") or "").strip().lower()
         stop = command in ("stop", "x", "drive:0:0")
+        if self.pi_nav:
+            if stop and not nav:
+                self.nav_session = uuid.uuid4().hex
+            elif not stop and (not nav or payload.get("session") != self.nav_session):
+                return False, "pi_nav_exclusive"
         try:
             ts = float(payload.get("ts", 0))
         except (TypeError, ValueError, OverflowError):
@@ -430,6 +443,8 @@ class PiMQTTBridge(MotionPublisher):
                 return self._receive_motion({"command": "stop"}, False)
 
         if action == "scan_360":
+            if self.pi_nav:
+                return False, "pi_nav_exclusive"
             try:
                 from scripts.lidar_service import slam_core
                 slam_core.scan_room_360()
@@ -459,10 +474,11 @@ class PiMQTTBridge(MotionPublisher):
 
         cmd_id = payload.get("cmd_id")
         topic = getattr(msg, "topic", "")
-        if topic == self.topic("cmd/motion"):
+        nav = self.pi_nav and topic == self.topic("cmd/nav_motion")
+        if nav or topic == self.topic("cmd/motion"):
             with self._motion_lock:
                 try:
-                    ok, detail = self._receive_motion(payload, getattr(msg, "retain", False))
+                    ok, detail = self._receive_motion(payload, getattr(msg, "retain", False), nav=nav)
                 except Exception:
                     logger.exception("MQTT motion handler failed")
                     self._stop_remote_motion()
@@ -562,6 +578,8 @@ class PiMQTTBridge(MotionPublisher):
         if hasattr(self.safety, "status"):
             try:
                 data["safety"] = self.safety.status()
+                if self.pi_nav and self.broker_host in ("127.0.0.1", "localhost", "::1"):
+                    data["safety"]["nav_session"] = self.nav_session
             except Exception:
                 pass
 
@@ -686,7 +704,7 @@ class PiMQTTBridge(MotionPublisher):
             with self._motion_lock:
                 if self._watchdog.should_stop(time.monotonic()):
                     logger.warning("MQTT motion timeout, stopping motor")
-                    self._stop_remote_motion()
+                    self.brake_local()
 
     def _telemetry_loop(self) -> None:
         last_sensor_pub = 0.0

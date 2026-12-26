@@ -67,12 +67,15 @@ import json, os, socket, subprocess, sys
 from pathlib import Path
 
 rescan = (sys.argv[1] if len(sys.argv) > 1 else "1") == "1"
+SUDO_PW = sys.stdin.readline().rstrip("\r\n")
 STATUS_FILE = Path("/tmp/hcrobot_wifi_switch_status.json")
 
 def run_nmcli(args, timeout=12):
     proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
         proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        if proc.returncode != 0 and SUDO_PW:
+            proc = subprocess.run(["sudo", "-S", "-p", "", "nmcli", *args], input=SUDO_PW + "\n", capture_output=True, text=True, timeout=timeout)
     return proc
 
 def split_terse(line):
@@ -250,6 +253,7 @@ print(json.dumps({
 _SSH_WIFI_PRIORITY_SCRIPT = r"""
 import base64, json, subprocess, sys
 
+SUDO_PW = sys.stdin.readline().rstrip("\r\n")
 payload = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
 conn_name = str(payload["connection_name"]).strip()
 priority = int(payload["priority"])
@@ -259,6 +263,8 @@ def run_nmcli(args, timeout=10):
     proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
         proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        if proc.returncode != 0 and SUDO_PW:
+            proc = subprocess.run(["sudo", "-S", "-p", "", "nmcli", *args], input=SUDO_PW + "\n", capture_output=True, text=True, timeout=timeout)
     return proc
 
 proc = run_nmcli([
@@ -283,6 +289,7 @@ _SSH_WIFI_SWITCH_LAUNCHER = r"""
 import base64, json, subprocess, sys
 from pathlib import Path
 
+SUDO_PW = sys.stdin.readline().rstrip("\r\n")
 payload = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
 STATUS_FILE = Path("/tmp/hcrobot_wifi_switch_status.json")
 WORKER_FILE = Path("/tmp/hcrobot_wifi_switch_worker.py")
@@ -291,6 +298,8 @@ def run_nmcli(args, timeout=10):
     proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
         proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        if proc.returncode != 0 and SUDO_PW:
+            proc = subprocess.run(["sudo", "-S", "-p", "", "nmcli", *args], input=SUDO_PW + "\n", capture_output=True, text=True, timeout=timeout)
     return proc
 
 def split_terse(line):
@@ -385,6 +394,7 @@ plan = {
     "prev_priority": prev_active["priority"] if prev_active else None,
     "auto_rollback": auto_rollback,
     "rollback_timeout_sec": rollback_timeout,
+    "sudo_password": SUDO_PW,
 }
 
 worker_code = '''
@@ -422,6 +432,9 @@ def run_nmcli(args, timeout=25):
     proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
         proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        sudo_pw = plan.get("sudo_password") or ""
+        if proc.returncode != 0 and sudo_pw:
+            proc = subprocess.run(["sudo", "-S", "-p", "", "nmcli", *args], input=sudo_pw + "\n", capture_output=True, text=True, timeout=timeout)
     return proc
 
 def check_connectivity(expected_ssid):
@@ -593,7 +606,14 @@ def _exec_remote_python(
         script_b64 = base64.b64encode(script.encode("utf-8")).decode("ascii")
         extra_args = " ".join(f"'{a}'" for a in (args or []))
         cmd = f"python3 -c \"import base64,sys; exec(base64.b64decode('{script_b64}').decode())\" {extra_args}".strip()
-        _, stdout, stderr = client.exec_command(cmd, timeout=timeout)
+        stdin, stdout, stderr = client.exec_command(cmd, timeout=timeout)
+        sudo_pw = getattr(settings, "PI5_SSH_PASSWORD", "") or ""
+        try:
+            stdin.write(sudo_pw + "\n")
+            stdin.flush()
+            stdin.channel.shutdown_write()
+        except Exception:
+            pass
         out = stdout.read().decode("utf-8", errors="replace").strip()
         err = stderr.read().decode("utf-8", errors="replace").strip()
         latency_ms = round((time.perf_counter() - started) * 1000.0, 1)
@@ -699,6 +719,7 @@ def switch_pi5_wifi(
 _SSH_WIFI_ADD_PROFILE_SCRIPT = r"""
 import base64, json, subprocess, sys
 
+SUDO_PW = sys.stdin.readline().rstrip("\r\n")
 payload = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
 ssid = str(payload["ssid"]).strip()
 conn_name = (payload.get("connection_name") or "").strip() or ssid
@@ -712,6 +733,8 @@ def run_nmcli(args, timeout=12):
     proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
         proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        if proc.returncode != 0 and SUDO_PW:
+            proc = subprocess.run(["sudo", "-S", "-p", "", "nmcli", *args], input=SUDO_PW + "\n", capture_output=True, text=True, timeout=timeout)
     return proc
 
 def split_terse(line):
@@ -728,17 +751,35 @@ def split_terse(line):
     fields.append("".join(buf))
     return fields
 
-# Prevent silently overwriting an existing saved profile with the same name
-existing = run_nmcli(["-t", "-f", "NAME,TYPE", "connection", "show"], timeout=8)
+# Prevent duplicating an existing saved Wi-Fi SSID or profile name
+existing = run_nmcli(["-t", "-f", "NAME,UUID,TYPE", "connection", "show"], timeout=8)
 if existing.returncode == 0:
     for raw in existing.stdout.splitlines():
         if not raw.strip():
             continue
         parts = split_terse(raw)
-        if len(parts) >= 2 and parts[0] == conn_name:
+        if len(parts) < 3:
+            continue
+        ex_name, ex_uuid, ex_type = parts[0], parts[1], parts[2]
+        if ex_type == "802-11-wireless":
+            det = run_nmcli(["-t", "-f", "802-11-wireless.ssid", "connection", "show", "uuid", ex_uuid], timeout=5)
+            ex_ssid = ex_name
+            if det.returncode == 0:
+                for dline in det.stdout.splitlines():
+                    if ":" in dline:
+                        k, v = dline.split(":", 1)
+                        if k.strip() == "802-11-wireless.ssid" and v.strip():
+                            ex_ssid = v.strip()
+            if ex_ssid.lower() == ssid.lower():
+                print(json.dumps({
+                    "ok": False,
+                    "error": f"Mạng Wi-Fi '{ssid}' đã được lưu sẵn trên Pi 5 (profile '{ex_name}'). Không thể tạo trùng.",
+                }, ensure_ascii=False))
+                sys.exit(0)
+        if ex_name.lower() == conn_name.lower():
             print(json.dumps({
                 "ok": False,
-                "error": f"Profile Wi-Fi '{conn_name}' đã tồn tại trên Pi 5. Hãy đặt tên profile khác hoặc chỉnh trực tiếp trong danh sách Saved Wi-Fi.",
+                "error": f"Mạng Wi-Fi / profile '{conn_name}' đã được lưu sẵn trên Pi 5. Không thể tạo trùng.",
             }, ensure_ascii=False))
             sys.exit(0)
 
@@ -814,6 +855,7 @@ def add_pi5_wifi_profile(
 _SSH_WIFI_DELETE_PROFILE_SCRIPT = r"""
 import base64, json, subprocess, sys
 
+SUDO_PW = sys.stdin.readline().rstrip("\r\n")
 payload = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
 conn_name = (payload.get("connection_name") or "").strip()
 conn_uuid = (payload.get("uuid") or "").strip()
@@ -822,6 +864,8 @@ def run_nmcli(args, timeout=12):
     proc = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0 and any(k in (proc.stderr or "").lower() for k in ("not authorized", "permission", "insufficient privileges")):
         proc = subprocess.run(["sudo", "-n", "nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        if proc.returncode != 0 and SUDO_PW:
+            proc = subprocess.run(["sudo", "-S", "-p", "", "nmcli", *args], input=SUDO_PW + "\n", capture_output=True, text=True, timeout=timeout)
     return proc
 
 def split_terse(line):

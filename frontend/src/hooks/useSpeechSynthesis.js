@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { synthesizeSpeech } from '../services/aiApi';
+import { DEFAULT_EN_VOICE, DEFAULT_VI_VOICE, normalizeViVoiceName } from '../utils/voiceCatalogHelpers';
 
-const VI_VOICE = 'Trúc Ly';
-const EN_VOICE = 'en-US-JennyNeural';
+const VI_VOICE = DEFAULT_VI_VOICE;
+const EN_VOICE = DEFAULT_EN_VOICE;
 const POLICY = 'fixed-female-v1';
 const FIXED_VOICE_PROVIDERS = new Set(['vieneu', 'vieneu_cached', 'edge', 'edge_cached', 'azure_speech']);
 const audioCache = new Map();
@@ -99,8 +100,12 @@ export const useSpeechSynthesis = () => {
   const [speechVolume, setVolume] = useState(() => {
     try { return clampSpeechVolume(localStorage.getItem('rora_speech_volume')); } catch { return DEFAULT_SPEECH_VOLUME; }
   });
+  const [viVoice, setViVoice] = useState(() => {
+    try { return normalizeViVoiceName(localStorage.getItem('rora_vi_voice'), VI_VOICE); } catch { return VI_VOICE; }
+  });
   const rateRef = useRef(speechRate);
   const volumeRef = useRef(speechVolume);
+  const viVoiceRef = useRef(viVoice);
   const activeSourceRef = useRef(null);
   const epochRef = useRef(0);
   const controllerRef = useRef(null);
@@ -175,6 +180,12 @@ export const useSpeechSynthesis = () => {
     setVolume(next);
     try { localStorage.setItem('rora_speech_volume', String(next)); } catch { /* storage optional */ }
   }, []);
+  const updateViVoice = useCallback(value => {
+    const next = normalizeViVoiceName(value, VI_VOICE);
+    viVoiceRef.current = next;
+    setViVoice(next);
+    try { localStorage.setItem('rora_vi_voice', next); } catch { /* storage optional */ }
+  }, []);
   const updateVoiceSettings = useCallback(settings => {
     if (settings?.speech_rate != null) updateSpeechRate(settings.speech_rate);
     const rawVolume = settings?.speech_volume ?? settings?.volume;
@@ -182,12 +193,14 @@ export const useSpeechSynthesis = () => {
     if (rawVolume != null && Number.isFinite(Number(rawVolume)) && Number(rawVolume) > 0) {
       updateSpeechVolume(rawVolume);
     }
-    // Ignore stale/male voice selections in storage and cross-tab messages.
+    if (settings?.vi_voice) {
+      updateViVoice(settings.vi_voice);
+    }
     try {
-      localStorage.setItem('rora_vi_voice', VI_VOICE);
+      localStorage.setItem('rora_vi_voice', viVoiceRef.current || VI_VOICE);
       localStorage.setItem('rora_en_voice', EN_VOICE);
     } catch { /* storage optional */ }
-  }, [updateSpeechRate, updateSpeechVolume]);
+  }, [updateSpeechRate, updateSpeechVolume, updateViVoice]);
 
   useEffect(() => {
     updateVoiceSettings({});
@@ -215,15 +228,23 @@ export const useSpeechSynthesis = () => {
     if (signal.aborted || epoch !== epochRef.current) throw abortError();
   };
 
-  const getAudio = async (text, language, rate, signal, preloaded, timeoutMs = 18000) => {
-    const voice = language === 'en-US' ? EN_VOICE : VI_VOICE;
+  const getAudio = async (text, language, rate, signal, preloaded, timeoutMs = 18000, voiceOverride = null) => {
+    const requestedViVoice = voiceOverride ? normalizeViVoiceName(voiceOverride, viVoiceRef.current || VI_VOICE) : (viVoiceRef.current || VI_VOICE);
+    const voice = language === 'en-US' ? EN_VOICE : requestedViVoice;
     const provider = language === 'en-US' ? 'edge' : 'vieneu';
     const percentage = ratePercent(rate);
-    const matchesPolicy = data => data?.audio_base64 && data.voice_policy === POLICY &&
-      data.voice === voice && data.language === language && data.rate === percentage && data.text === text &&
+    const matchesBase = data => data?.audio_base64 && data.voice_policy === POLICY &&
+      data.language === language && data.rate === percentage && data.text === text &&
       FIXED_VOICE_PROVIDERS.has(data.provider_used);
+    const matchesPolicy = data => matchesBase(data) && data.voice === voice;
+    // Accept server-authoritative preloaded VI voice when Admin changed voice on another device.
+    if (preloaded && matchesBase(preloaded) && (preloaded.voice === voice || (language !== 'en-US' && !voiceOverride && preloaded.voice))) {
+      if (language !== 'en-US' && !voiceOverride && preloaded.voice && preloaded.voice !== viVoiceRef.current) {
+        updateViVoice(preloaded.voice);
+      }
+      return preloaded;
+    }
     const key = JSON.stringify([POLICY, voice, percentage, text]);
-    if (matchesPolicy(preloaded)) return preloaded;
     if (audioCache.has(key)) return audioCache.get(key);
     const data = await synthesizeSpeech(text, { provider, language, voice, rate: percentage, signal, timeoutMs });
     if (signal.aborted) throw abortError();
@@ -360,7 +381,7 @@ export const useSpeechSynthesis = () => {
     setIsSpeechPending(true);
     let failure = null;
     try {
-      const data = await getAudio(clean, lang, clampRate(rate ?? rateRef.current), controller.signal, preloaded, options.timeoutMs);
+      const data = await getAudio(clean, lang, clampRate(rate ?? rateRef.current), controller.signal, preloaded, options.timeoutMs, options.voice || null);
       checkCurrent(epoch, controller.signal);
       await playAudio(data, epoch, controller.signal, onStart);
     } catch (error) {
@@ -436,10 +457,10 @@ export const useSpeechSynthesis = () => {
   return {
     speak, speakWebSpeech, prime, cancel, stop: cancel, isSpeaking, isSpeechPending,
     isSpeechActive: isSpeaking || isSpeechPending, speechError,
-    voices: [{ name: VI_VOICE, lang: 'vi-VN' }, { name: EN_VOICE, lang: 'en-US' }],
+    voices: [{ name: viVoice, lang: 'vi-VN' }, { name: EN_VOICE, lang: 'en-US' }],
     speechRate, setSpeechRate: updateSpeechRate, updateSpeechRate,
     speechVolume, setSpeechVolume: updateSpeechVolume, updateSpeechVolume,
-    viVoice: VI_VOICE, enVoice: EN_VOICE, updateVoiceSettings,
+    viVoice, enVoice: EN_VOICE, updateVoiceSettings,
     initStreamSpeech, enqueueStreamChunk, endStreamSpeech,
   };
 };

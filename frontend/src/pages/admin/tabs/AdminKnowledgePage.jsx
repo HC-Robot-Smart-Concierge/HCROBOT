@@ -27,6 +27,14 @@ import {
 } from '../../../services/knowledgeApi';
 import { getVoiceSettings, updateVoiceSettings } from '../../../services/aiApi';
 import { useSpeechSynthesis } from '../../../hooks/useSpeechSynthesis';
+import {
+  DEFAULT_EN_VOICE,
+  DEFAULT_VI_VOICE,
+  formatVoiceOptionLabel,
+  groupViVoicesByGender,
+  normalizeAvailableViVoices,
+  normalizeViVoiceName,
+} from '../../../utils/voiceCatalogHelpers';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useSystemSettings } from '../../../context/SystemSettingsContext';
@@ -217,37 +225,62 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   const [voiceSettings, setVoiceSettings] = useState({
     speech_rate: 1.0,
     rate_percentage: '+0%',
-    vi_voice: 'Trúc Ly',
-    en_voice: 'en-US-JennyNeural',
+    vi_voice: DEFAULT_VI_VOICE,
+    en_voice: DEFAULT_EN_VOICE,
   });
+  const [availableViVoices, setAvailableViVoices] = useState(() =>
+    normalizeAvailableViVoices([], DEFAULT_VI_VOICE)
+  );
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [tempRate, setTempRate] = useState(1.0);
-  const [tempVoice, setTempVoice] = useState('Trúc Ly');
-  const [tempEnVoice, setTempEnVoice] = useState('en-US-JennyNeural');
+  const [tempVoice, setTempVoice] = useState(DEFAULT_VI_VOICE);
+  const [tempEnVoice, setTempEnVoice] = useState(DEFAULT_EN_VOICE);
   const [isSavingVoice, setIsSavingVoice] = useState(false);
   const [isTestSpeaking, setIsTestSpeaking] = useState(false);
 
   // Local Web Speech Synthesis for quick test preview
   const { speak, stop } = useSpeechSynthesis();
 
-  // Load Voice Settings from backend
+  // Load Voice Settings from backend and stay synced with Persona tab updates
   useEffect(() => {
     getVoiceSettings()
       .then((cfg) => {
         if (cfg) {
-          setVoiceSettings(cfg);
+          const safeVi = normalizeViVoiceName(cfg.vi_voice, DEFAULT_VI_VOICE);
+          setVoiceSettings({ ...cfg, vi_voice: safeVi });
           setTempRate(cfg.speech_rate || 1.0);
-          setTempVoice(cfg.vi_voice || 'Trúc Ly');
-          setTempEnVoice(cfg.en_voice || 'en-US-JennyNeural');
+          setTempVoice(safeVi);
+          setTempEnVoice(cfg.en_voice || DEFAULT_EN_VOICE);
+          setAvailableViVoices(normalizeAvailableViVoices(cfg.available_vi_voices, safeVi));
         }
       })
       .catch((err) => console.warn('Could not load voice settings:', err));
+
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('hcrobot_voice_settings') : null;
+    if (channel) {
+      channel.onmessage = (event) => {
+        const data = event?.data;
+        if (!data) return;
+        const safeVi = normalizeViVoiceName(data.vi_voice, DEFAULT_VI_VOICE);
+        setVoiceSettings((prev) => ({
+          ...prev,
+          ...(data.speech_rate != null ? { speech_rate: data.speech_rate } : {}),
+          ...(data.vi_voice ? { vi_voice: safeVi } : {}),
+        }));
+        if (data.available_vi_voices) {
+          setAvailableViVoices(normalizeAvailableViVoices(data.available_vi_voices, safeVi));
+        }
+      };
+    }
+    return () => {
+      channel?.close();
+    };
   }, []);
 
   const handleOpenVoiceModal = () => {
     setTempRate(voiceSettings.speech_rate || 1.0);
-    setTempVoice(voiceSettings.vi_voice || 'Trúc Ly');
-    setTempEnVoice(voiceSettings.en_voice || 'en-US-JennyNeural');
+    setTempVoice(normalizeViVoiceName(voiceSettings.vi_voice, DEFAULT_VI_VOICE));
+    setTempEnVoice(voiceSettings.en_voice || DEFAULT_EN_VOICE);
     setIsVoiceModalOpen(true);
   };
 
@@ -2349,21 +2382,31 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
               {/* Giọng đọc Tiếng Việt */}
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-700 mb-1">
-                  {isEN ? 'Vietnamese Voice (TTS)' : 'Giọng đọc Tiếng Việt'}
+                  {isEN
+                    ? `Vietnamese Voice (VieNeu-TTS · ${availableViVoices.length} voices)`
+                    : `Giọng đọc Tiếng Việt (VieNeu-TTS · ${availableViVoices.length} giọng)`}
                 </label>
                 <div className="flex items-center gap-2">
                   <select
                     value={tempVoice}
                     onChange={(e) => setTempVoice(e.target.value)}
-                    className="flex-1 px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer bg-white"
+                    className="flex-1 min-w-0 px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer bg-white"
                     style={{ borderColor: '#D3BF9C', color: '#252823' }}
                   >
-                    <option value="Trúc Ly">Trúc Ly (Nữ - Bắc, tự nhiên · VieNeu-TTS)</option>
+                    {groupViVoicesByGender(availableViVoices, isEN).map((group) => (
+                      <optgroup key={group.key} label={group.label}>
+                        {group.options.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {formatVoiceOptionLabel(option)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                   <button
                     type="button"
                     onClick={() => handleTestVoice('vi')}
-                    className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 flex items-center gap-1 cursor-pointer shrink-0"
                     title={isEN ? 'Test Vietnamese Voice' : 'Nghe thử giọng Việt'}
                   >
                     <Play className="w-3 h-3 fill-current" />
@@ -2378,21 +2421,17 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                   {isEN ? 'English Voice (TTS)' : 'Giọng đọc Tiếng Anh'}
                 </label>
                 <div className="flex items-center gap-2">
-                  <select
-                    value={tempEnVoice}
-                    onChange={(e) => setTempEnVoice(e.target.value)}
-                    className="flex-1 px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer bg-white"
+                  <div
+                    className="flex-1 px-3 py-2 border rounded-xl text-xs bg-white"
                     style={{ borderColor: '#D3BF9C', color: '#252823' }}
                   >
-                    <option value="en-US-JennyNeural">Jenny (Female - Warm & Professional)</option>
-                    <option value="en-US-GuyNeural">Guy (Male - Clear & Confident)</option>
-                    <option value="en-US-AriaNeural">Aria (Female - Expressive)</option>
-                  </select>
+                    {isEN ? 'Jenny · Female · Fixed (EdgeTTS)' : 'Jenny · Nữ · Cố định (EdgeTTS)'}
+                  </div>
                   <button
                     type="button"
                     onClick={() => handleTestVoice('en')}
-                    className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 flex items-center gap-1 cursor-pointer"
-                    title={isEN ? 'Test English Voice (Jenny/Guy)' : 'Nghe thử giọng Anh (Jenny/Guy)'}
+                    className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 flex items-center gap-1 cursor-pointer shrink-0"
+                    title={isEN ? 'Test English Voice (Jenny)' : 'Nghe thử giọng Anh (Jenny)'}
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>Test EN</span>

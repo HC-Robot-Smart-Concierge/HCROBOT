@@ -383,3 +383,55 @@ async def test_tts_endpoint_bridges_legacy_hoaimy_voice_to_vieneu_truc_ly():
     assert resp.audio_base64 == fake_mp3
     assert resp.voice == "vi-VN-HoaiMyNeural"
     assert resp.provider_used == "edge_cached"
+
+
+def test_list_vieneu_preset_voices_loads_full_catalog():
+    from app.services.ai.vieneu_tts_provider import is_valid_vieneu_voice, list_vieneu_preset_voices
+
+    voices = list_vieneu_preset_voices()
+    assert len(voices) >= 20
+    assert voices[0]["id"] == "Trúc Ly"
+    ids = {v["id"] for v in voices}
+    assert "Thùy Dung" in ids
+    assert "Ngọc Trân" in ids
+    assert "Hải Đăng" in ids
+    assert is_valid_vieneu_voice("Thùy Dung") is True
+    assert is_valid_vieneu_voice("vi-VN-HoaiMyNeural") is False
+
+
+@pytest.mark.asyncio
+async def test_admin_can_update_persist_and_preview_any_vieneu_voice(tmp_path):
+    svc = TTSService(load_persisted=False)
+    svc._cache_dir = str(tmp_path / "cache")
+    svc._config_file = str(tmp_path / "ai_voice_config.json")
+
+    updated = svc.update_voice_settings(speech_rate=1.1, vi_voice="Thùy Dung")
+    assert updated["vi_voice"] == "Thùy Dung"
+    assert updated["en_voice"] == "en-US-JennyNeural"
+    assert len(updated["available_vi_voices"]) >= 20
+
+    # Reload from disk must restore Admin's chosen VieNeu voice
+    reloaded = TTSService(load_persisted=False)
+    reloaded._config_file = svc._config_file
+    reloaded._load_voice_config_from_disk()
+    assert reloaded.default_vi_voice == "Thùy Dung"
+
+    # Invalid/legacy voice must be ignored and keep current configured voice
+    after_invalid = reloaded.update_voice_settings(speech_rate=1.0, vi_voice="vi-VN-HoaiMyNeural")
+    assert after_invalid["vi_voice"] == "Thùy Dung"
+
+    # Previewing a different valid VieNeu voice via /tts must synthesize with that preview voice without changing default
+    fake_mp3 = base64.b64encode(b"ID3" + (b"\x33" * 240)).decode("utf-8")
+    mock_vieneu = AsyncMock(return_value=(fake_mp3, None, None))
+    reloaded._cache_dir = str(tmp_path / "cache2")
+    with patch.object(reloaded, "_synthesize_vieneu_tts_detailed", new=mock_vieneu):
+        preview = await reloaded.synthesize_with_details(
+            "Xin chào quý khách.",
+            language="vi-VN",
+            voice="Ngọc Trân",
+            timeout=10.0,
+        )
+
+    assert preview["voice"] == "Ngọc Trân"
+    assert reloaded.default_vi_voice == "Thùy Dung"
+    assert mock_vieneu.await_args.args[1] == "Ngọc Trân"

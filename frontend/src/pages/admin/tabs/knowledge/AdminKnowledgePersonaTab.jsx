@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAppDialog } from '../../../../context/AppDialogContext';
 import {
   Bot,
@@ -13,6 +13,8 @@ import {
   MessageSquare,
   HeartHandshake,
   ShieldAlert,
+  Play,
+  Square,
 } from 'lucide-react';
 import {
   getPersonaSettings,
@@ -21,6 +23,15 @@ import {
   getVoiceSettings,
   updateVoiceSettings,
 } from '../../../../services/aiApi';
+import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
+import {
+  DEFAULT_EN_VOICE,
+  DEFAULT_VI_VOICE,
+  formatVoiceOptionLabel,
+  groupViVoicesByGender,
+  normalizeAvailableViVoices,
+  normalizeViVoiceName,
+} from '../../../../utils/voiceCatalogHelpers';
 
 export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} }) => {
   const askDialog = useAppDialog();
@@ -52,9 +63,19 @@ export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} 
   // Voice Settings State
   const [voiceSettings, setVoiceSettings] = useState({
     speech_rate: 1.0,
-    vi_voice: 'Trúc Ly',
-    en_voice: 'en-US-JennyNeural',
+    vi_voice: DEFAULT_VI_VOICE,
+    en_voice: DEFAULT_EN_VOICE,
   });
+  const [availableViVoices, setAvailableViVoices] = useState(() =>
+    normalizeAvailableViVoices([], DEFAULT_VI_VOICE)
+  );
+  const [isTestSpeaking, setIsTestSpeaking] = useState(false);
+  const { speak, stop } = useSpeechSynthesis();
+
+  const groupedViVoices = useMemo(
+    () => groupViVoicesByGender(availableViVoices, isEN),
+    [availableViVoices, isEN]
+  );
 
   // Load initial settings
   useEffect(() => {
@@ -71,11 +92,13 @@ export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} 
             setFormData((prev) => ({ ...prev, ...personaRes }));
           }
           if (voiceRes) {
+            const safeViVoice = normalizeViVoiceName(voiceRes.vi_voice, DEFAULT_VI_VOICE);
             setVoiceSettings({
               speech_rate: voiceRes.speech_rate || 1.0,
-              vi_voice: voiceRes.vi_voice || 'Trúc Ly',
-              en_voice: voiceRes.en_voice || 'en-US-JennyNeural',
+              vi_voice: safeViVoice,
+              en_voice: voiceRes.en_voice || DEFAULT_EN_VOICE,
             });
+            setAvailableViVoices(normalizeAvailableViVoices(voiceRes.available_vi_voices, safeViVoice));
           }
         }
       } catch (err) {
@@ -87,8 +110,26 @@ export const AdminKnowledgePersonaTab = ({ isEN = false, onShowToast = () => {} 
     fetchAll();
     return () => {
       isMounted = false;
+      stop();
     };
-  }, []);
+  }, [stop]);
+
+  const handleTestViVoice = () => {
+    if (isTestSpeaking) {
+      stop();
+      setIsTestSpeaking(false);
+      return;
+    }
+    const sampleText = `Xin chào quý khách đến với ${formData.hotel_name || 'Aurora Grand Hotel'}. Em là ${formData.bot_name || 'Rora'}, rất hân hạnh được phục vụ quý khách ạ.`;
+    setIsTestSpeaking(true);
+    speak(sampleText, {
+      lang: 'vi-VN',
+      voice: voiceSettings.vi_voice,
+      rate: voiceSettings.speech_rate,
+      onEnd: () => setIsTestSpeaking(false),
+      onError: () => setIsTestSpeaking(false),
+    });
+  };
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -514,10 +555,46 @@ When providing directions, end with: '${formData.qr_cta_en}'`;
 
             <div>
               <label className="block text-xs font-semibold mb-1" style={{ color: '#252823' }}>
-                {isEN ? 'Vietnamese Voice (TTS)' : 'Giọng đọc Tiếng Việt'}
+                {isEN
+                  ? `Vietnamese Voice (VieNeu-TTS · ${availableViVoices.length} voices)`
+                  : `Giọng đọc Tiếng Việt (VieNeu-TTS · ${availableViVoices.length} giọng)`}
               </label>
-              <div className="w-full px-3 py-2 border rounded-xl text-xs bg-white" style={{ borderColor: '#D3BF9C' }}>
-                {isEN ? 'Trúc Ly · Female · Fixed' : 'Trúc Ly · Nữ · Cố định'}
+              <div className="flex items-center gap-2">
+                <select
+                  value={voiceSettings.vi_voice}
+                  onChange={(e) =>
+                    setVoiceSettings((prev) => ({
+                      ...prev,
+                      vi_voice: e.target.value,
+                    }))
+                  }
+                  className="flex-1 min-w-0 px-3 py-2 border rounded-xl text-xs bg-white outline-none cursor-pointer"
+                  style={{ borderColor: '#D3BF9C', color: '#252823' }}
+                >
+                  {groupedViVoices.map((group) => (
+                    <optgroup key={group.key} label={group.label}>
+                      {group.options.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {formatVoiceOptionLabel(option)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleTestViVoice}
+                  className="px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shrink-0 hover:opacity-85 active:scale-95"
+                  style={{
+                    background: isTestSpeaking ? '#252823' : '#F2ECE1',
+                    borderColor: '#D3BF9C',
+                    color: isTestSpeaking ? '#FFFFFF' : '#252823',
+                  }}
+                  title={isEN ? 'Preview selected Vietnamese voice' : 'Nghe thử giọng tiếng Việt đang chọn'}
+                >
+                  {isTestSpeaking ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                  <span>{isTestSpeaking ? (isEN ? 'Stop' : 'Dừng') : (isEN ? 'Preview' : 'Nghe thử')}</span>
+                </button>
               </div>
             </div>
 

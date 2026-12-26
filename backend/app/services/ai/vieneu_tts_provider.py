@@ -2,13 +2,14 @@
 
 import asyncio
 import base64
+import json
 import logging
 import pathlib
 import re
 import shutil
 import subprocess
 import threading
-from typing import Any, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -25,6 +26,99 @@ VIENEU_TARGET_MP3_BITRATE = 48
 _engine_lock = threading.Lock()
 _infer_lock = threading.Lock()
 _vieneu_engine: Optional[Any] = None
+_preset_voices_cache: Optional[List[Dict[str, Any]]] = None
+
+
+def _parse_voice_metadata(description: str) -> Tuple[str, str]:
+    """Extract normalized gender and region tags from VieNeu voice description."""
+    lower = (description or "").lower()
+    gender = "female" if "nữ" in lower else ("male" if "nam" in lower else "unknown")
+    parts = [part.strip().lower() for part in (description or "").split("·")]
+    region_part = parts[1] if len(parts) > 1 else lower
+    if "bắc" in region_part:
+        region = "north"
+    elif "trung" in region_part:
+        region = "central"
+    elif "nam" in region_part:
+        region = "south"
+    else:
+        region = "unknown"
+    return gender, region
+
+
+def _default_fallback_voices() -> List[Dict[str, Any]]:
+    return [
+        {
+            "id": VIENEU_DEFAULT_VOICE,
+            "name": VIENEU_DEFAULT_VOICE,
+            "description": "Nữ · Bắc · Phong cách tự nhiên",
+            "gender": "female",
+            "region": "north",
+            "featured": 2,
+            "provider": "vieneu",
+        }
+    ]
+
+
+def list_vieneu_preset_voices() -> List[Dict[str, Any]]:
+    """Dynamically load all preset voices bundled with VieNeu-TTS v3 Turbo."""
+    global _preset_voices_cache
+    if _preset_voices_cache is not None:
+        return [dict(item) for item in _preset_voices_cache]
+
+    try:
+        import vieneu
+
+        voices_path = pathlib.Path(vieneu.__file__).parent / "assets" / "voices_v3_turbo.json"
+        raw = json.loads(voices_path.read_text(encoding="utf-8"))
+        presets = raw.get("presets", raw) if isinstance(raw, dict) else {}
+        if not isinstance(presets, dict) or not presets:
+            _preset_voices_cache = _default_fallback_voices()
+            return [dict(item) for item in _preset_voices_cache]
+
+        items: List[Dict[str, Any]] = []
+        for idx, (name, meta) in enumerate(presets.items()):
+            desc = str(meta.get("description", "")).strip() if isinstance(meta, dict) else ""
+            raw_feat = meta.get("featured") if isinstance(meta, dict) else None
+            try:
+                featured = int(raw_feat) if raw_feat is not None and int(raw_feat) > 0 else None
+            except (TypeError, ValueError):
+                featured = None
+            gender, region = _parse_voice_metadata(desc)
+            items.append({
+                "id": str(name),
+                "name": str(name),
+                "description": desc,
+                "gender": gender,
+                "region": region,
+                "featured": featured,
+                "provider": "vieneu",
+                "_order": idx,
+            })
+
+        items.sort(
+            key=lambda v: (
+                0 if v["id"] == VIENEU_DEFAULT_VOICE else 1,
+                0 if v["featured"] is not None else 1,
+                v["featured"] if v["featured"] is not None else 9999,
+                v["_order"],
+            )
+        )
+        cleaned = [{k: val for k, val in item.items() if k != "_order"} for item in items]
+        _preset_voices_cache = cleaned or _default_fallback_voices()
+    except Exception as exc:
+        logger.warning("[VieNeuTTS] Failed to load voices_v3_turbo.json, using default fallback: %s", exc)
+        _preset_voices_cache = _default_fallback_voices()
+
+    return [dict(item) for item in _preset_voices_cache]
+
+
+def is_valid_vieneu_voice(voice: Optional[str]) -> bool:
+    """Return True if the given voice name exists in the installed VieNeu v3 Turbo catalog."""
+    if not voice or not str(voice).strip():
+        return False
+    candidate = str(voice).strip()
+    return any(item["id"] == candidate for item in list_vieneu_preset_voices())
 
 
 def _ensure_flat_onnx_int8_dir() -> Optional[str]:

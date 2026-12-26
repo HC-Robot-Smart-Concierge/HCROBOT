@@ -20,6 +20,8 @@ from .tts_providers import (
 )
 from .vieneu_tts_provider import (
     VIENEU_DEFAULT_VOICE,
+    is_valid_vieneu_voice,
+    list_vieneu_preset_voices,
     preload_vieneu_engine,
     synthesize_vieneu_tts_detailed,
 )
@@ -64,7 +66,9 @@ class TTSService:
                 saved = json.load(f)
             if not isinstance(saved, dict):
                 return
-            # Legacy voice preferences must not override the fixed speakers.
+            saved_vi_voice = str(saved.get("vi_voice") or "").strip()
+            if is_valid_vieneu_voice(saved_vi_voice):
+                self.default_vi_voice = saved_vi_voice
             if saved.get("volume"):
                 # Không gửi volume dương (+35%...) vào EdgeTTS để tránh lỗi NoAudioReceived; giữ +0% an toàn
                 self.default_volume = "+0%"
@@ -101,7 +105,7 @@ class TTSService:
     is_vietnamese = staticmethod(_is_vi)
 
     def get_voice_settings(self) -> dict:
-        """Lấy cấu hình giọng nói và tốc độ hiện tại của robot."""
+        """Lấy cấu hình giọng nói, tốc độ và danh sách giọng VieNeu khả dụng của robot."""
         rate = getattr(self, "current_rate", 1.0)
         return {
             "speech_rate": rate,
@@ -109,6 +113,7 @@ class TTSService:
             "vi_voice": self.default_vi_voice,
             "en_voice": self.default_en_voice,
             "volume": getattr(self, "default_volume", "+0%"),
+            "available_vi_voices": list_vieneu_preset_voices(),
         }
 
     def update_voice_settings(
@@ -118,13 +123,14 @@ class TTSService:
         en_voice: Optional[str] = None,
         volume: Optional[str] = None,
     ) -> dict:
-        """Cập nhật tốc độ đọc, giọng nói và âm lượng của robot trên toàn hệ thống."""
+        """Cập nhật tốc độ đọc, giọng tiếng Việt VieNeu và âm lượng của robot trên toàn hệ thống."""
         clamped_rate = max(0.5, min(2.0, float(speech_rate)))
         self.current_rate = clamped_rate
         rate_str = self.rate_float_to_percentage(clamped_rate)
         self.current_rate_str = rate_str
         settings.TTS_RATE = rate_str
-        # Accept legacy fields for API compatibility, but keep the fixed speakers.
+        if vi_voice is not None and is_valid_vieneu_voice(vi_voice):
+            self.default_vi_voice = str(vi_voice).strip()
         if volume is not None:
             # Luôn giữ +0% cho EdgeTTS (khuếch đại âm lượng do GainNode ở frontend đảm nhiệm)
             self.default_volume = "+0%"
@@ -151,6 +157,8 @@ class TTSService:
         _, lang_code = resolve_request_language(clean_text, language, detect_bilingual_language)
         if lang_code == "en-US":
             return self.default_en_voice, "en"
+        if voice and is_valid_vieneu_voice(voice):
+            return str(voice).strip(), "vi"
         return self.default_vi_voice, "vi"
 
     @staticmethod

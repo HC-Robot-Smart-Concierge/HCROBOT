@@ -107,9 +107,19 @@ class TTSResponse(BaseModel):
     text: Optional[str] = None
 
 
+class VoiceOptionResponse(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    gender: str = "unknown"
+    region: str = "unknown"
+    featured: Optional[int] = None
+    provider: str = "vieneu"
+
+
 class VoiceSettingsRequest(BaseModel):
     speech_rate: float = Field(1.0, ge=0.5, le=2.0, description="Tốc độ nói từ 0.5x đến 2.0x")
-    vi_voice: Optional[str] = Field("Trúc Ly", description="Fixed female Vietnamese voice (VieNeu-TTS)")
+    vi_voice: Optional[str] = Field("Trúc Ly", description="Giọng tiếng Việt VieNeu-TTS")
     en_voice: Optional[str] = Field("en-US-JennyNeural", description="Giọng đọc tiếng Anh")
     volume: Optional[str] = Field("+0%", description="Fixed neutral volume")
 
@@ -120,6 +130,10 @@ class VoiceSettingsResponse(BaseModel):
     vi_voice: str = Field("Trúc Ly", description="Giọng tiếng Việt đang dùng (VieNeu-TTS)")
     en_voice: str = Field("en-US-JennyNeural", description="Giọng tiếng Anh đang dùng")
     volume: Optional[str] = Field("+0%", description="Âm lượng TTS đang dùng")
+    available_vi_voices: List[VoiceOptionResponse] = Field(
+        default_factory=list,
+        description="Danh sách toàn bộ giọng tiếng Việt khả dụng từ gói VieNeu-TTS",
+    )
 
 
 class PersonaSettingsRequest(BaseModel):

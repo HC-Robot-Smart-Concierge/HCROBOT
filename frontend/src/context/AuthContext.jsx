@@ -139,7 +139,8 @@ export function AuthProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const syncProfile = useCallback(async () => {
-    if (!getStoredToken()) {
+    const token = getStoredToken();
+    if (!token) {
       clearLocalAuthSession();
       setCurrentUser(null);
       setIsLoading(false);
@@ -147,9 +148,8 @@ export function AuthProvider({ children }) {
     }
     try {
       const freshUser = await fetchCurrentUser();
-      if (freshUser) {
+      if (freshUser && getStoredToken() === token) {
         setCurrentUser(freshUser);
-        updateStoredUser(freshUser);
       } else if (!getStoredToken()) {
         setCurrentUser(null);
       }
@@ -166,15 +166,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const handleAuthExpired = () => {
-      clearLocalAuthSession();
       setCurrentUser(null);
       setIsLoading(false);
     };
 
     const handleStorageChange = (event) => {
-      if (event.key === 'aurora_jwt_token' && !event.newValue) {
-        setCurrentUser(null);
-      }
+      if (event.key === 'aurora_jwt_token') syncProfile();
     };
 
     window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
@@ -183,13 +180,14 @@ export function AuthProvider({ children }) {
       window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
       window.removeEventListener('storage', handleStorageChange);
     };
-  }, []);
+  }, [syncProfile]);
 
   // Single active session watcher for Robot accounts (kicks old device immediately when another logs in)
   const robotSessionActive = isRobotUser(currentUser);
   const currentUserId = currentUser?.id || null;
+  const watchedToken = robotSessionActive ? getStoredToken() : null;
   useEffect(() => {
-    if (!robotSessionActive || !currentUserId) return undefined;
+    if (!watchedToken || !currentUserId) return undefined;
     if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return undefined;
 
     let cancelled = false;
@@ -210,8 +208,8 @@ export function AuthProvider({ children }) {
 
     const connect = () => {
       if (cancelled) return;
-      const token = getStoredToken();
-      if (!token) return;
+      const token = watchedToken;
+      if (token !== getStoredToken()) return;
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${protocol}//${window.location.host}/api/v1/auth/ws/session?token=${encodeURIComponent(token)}`;
@@ -238,6 +236,7 @@ export function AuthProvider({ children }) {
       };
 
       ws.onmessage = (event) => {
+        if (cancelled || token !== getStoredToken()) return;
         if (event.data === 'pong') return;
         try {
           const data = JSON.parse(event.data);
@@ -252,7 +251,7 @@ export function AuthProvider({ children }) {
               status: 401,
               url: '/api/v1/auth/ws/session',
               reason: data?.reason || 'SESSION_REPLACED',
-            });
+            }, token);
           }
         } catch {
           // ignore non-JSON frames
@@ -261,13 +260,13 @@ export function AuthProvider({ children }) {
 
       ws.onclose = (event) => {
         clearTimers();
-        if (cancelled || kicked) return;
+        if (cancelled || kicked || token !== getStoredToken()) return;
         if (event.code === 4401) {
           notifyAuthExpired({
             status: 401,
             url: '/api/v1/auth/ws/session',
             reason: event.reason || 'SESSION_REPLACED',
-          });
+          }, token);
           return;
         }
         reconnectTimer = setTimeout(() => {
@@ -307,7 +306,7 @@ export function AuthProvider({ children }) {
         ws = null;
       }
     };
-  }, [robotSessionActive, currentUserId, syncProfile]);
+  }, [watchedToken, currentUserId, syncProfile]);
 
   const login = (user, targetDashboard = null) => {
     if (user?.username === 'manager') {
@@ -331,7 +330,9 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     await logoutUser();
+    if (getStoredToken()) return false;
     setCurrentUser(null);
+    return true;
   };
 
   const updateUser = (updated) => {

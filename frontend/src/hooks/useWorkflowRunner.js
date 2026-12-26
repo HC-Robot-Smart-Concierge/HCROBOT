@@ -16,7 +16,7 @@ import {
 
 /**
  * Custom Hook điều phối chu trình Workflow trực tiếp trên màn hình Robot
- * Tích hợp Micro & Loa trực tiếp trên máy tính qua Web Speech API
+ * Màn hình robot cung cấp micro và giọng đọc qua dịch vụ TTS.
  * Bước kế tiếp được chọn bởi resolveNextStepIndex, giống bộ chạy trong Studio.
  */
 export function useWorkflowRunner({

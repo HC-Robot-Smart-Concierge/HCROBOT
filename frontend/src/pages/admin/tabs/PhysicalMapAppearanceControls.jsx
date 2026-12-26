@@ -54,7 +54,6 @@ export default function PhysicalMapAppearanceControls({
     update(
       {
         schematic: true,
-        showGrid: true,
         smoothWalls: true,
         rotation: estimatedRotation === null ? appearance.rotation : null,
       },
@@ -95,7 +94,7 @@ export default function PhysicalMapAppearanceControls({
 
       <fieldset disabled={!hasImage} className="space-y-3 disabled:opacity-50">
         <div role="group" aria-label="Kiểu hiển thị" className="grid grid-cols-2 gap-1 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-1">
-          {[[false, 'Bản quét'], [true, 'Sơ đồ tường']].map(([schematic, label]) => (
+          {[[true, 'Bản đồ 2D'], [false, 'Bản quét']].map(([schematic, label]) => (
             <button
               key={label}
               type="button"

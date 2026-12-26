@@ -220,8 +220,9 @@ export async function fetchEscortNavigation(runId, signal) {
   return res.json();
 }
 
-export async function reportScreenWorkflow(payload, signal) {
-  const res = await fetch(`${API_BASE}/workflows/runs/screen-status`, {
+export async function reportScreenWorkflow(payload, signal, robotId) {
+  const query = robotId ? `?robot_id=${encodeURIComponent(robotId)}` : '';
+  const res = await fetch(`${API_BASE}/workflows/runs/screen-status${query}`, {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   });
   if (!res.ok) throw await errorFromResponse(res, 'Không gửi được trạng thái workflow của màn hình');

@@ -5,6 +5,7 @@ import { RobotAdPlayer } from '../../components/robot/RobotAdPlayer';
 import { useLanguage } from '../../context/LanguageContext';
 import { fetchActiveAdvertisements } from '../../services/advertisementApi';
 import { useWorkflowPreviewRecommendations } from '../../hooks/useWorkflowPreviewRecommendations';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { createSimulationSessionId, fetchSimulationScreen } from '../../services/workflowSimulationApi';
 import { adPlaylist } from '../../utils/workflowParallelRun';
 import { usesAdPlaylist } from '../../utils/workflowFlow';
@@ -35,7 +36,9 @@ export default function WorkflowSimulationScreen() {
   const [ads, setAds] = useState([]);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundError, setSoundError] = useState(false);
+  const { speak, prime, cancel } = useSpeechSynthesis({ syncVoiceSettings: true });
   const spokenCue = useRef(null);
+  const playingCue = useRef(null);
   const step = frame?.step;
   const usePlaylist = usesAdPlaylist(step);
   const english = language === 'EN';
@@ -80,56 +83,52 @@ export default function WorkflowSimulationScreen() {
     return () => { active = false; };
   }, [usePlaylist]);
 
-  const speak = (text, lang) => {
-    const synthesis = window.speechSynthesis;
-    if (!synthesis || !window.SpeechSynthesisUtterance) {
-      setSoundError(true);
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang;
-    const voice = synthesis.getVoices().find((candidate) => candidate.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
-    if (voice) utterance.voice = voice;
-    utterance.onstart = () => setSoundError(false);
-    utterance.onerror = (event) => {
-      if (!['canceled', 'interrupted'].includes(event.error)) setSoundError(true);
-    };
-    synthesis.speak(utterance);
+  const playCue = () => {
+    spokenCue.current = playingCue.current = voiceCue;
+    void speak(voiceText, {
+      language: voiceLanguage,
+      rate: parseFloat(step?.params?.voice_speed) || 1,
+      onStart: () => setSoundError(false),
+      onEnd: error => {
+        playingCue.current = null;
+        setSoundError(Boolean(error));
+      },
+    });
   };
 
   useEffect(() => {
-    spokenCue.current = null;
-    return () => window.speechSynthesis?.cancel();
-  }, [voiceCue]);
+    spokenCue.current = playingCue.current = null;
+    setSoundError(false);
+    return cancel;
+  }, [voiceCue, cancel]);
 
   useEffect(() => {
-    if (!soundEnabled) return;
-    if (frame?.paused) window.speechSynthesis?.pause();
-    else window.speechSynthesis?.resume();
-  }, [frame?.paused, soundEnabled]);
+    if (!frame?.paused) return;
+    if (playingCue.current) spokenCue.current = null;
+    playingCue.current = null;
+    cancel();
+  }, [frame?.paused, cancel]);
 
   useEffect(() => {
     if (!soundEnabled || frame?.paused || !voiceCue || !voiceText || spokenCue.current === voiceCue) return;
-    spokenCue.current = voiceCue;
-    speak(voiceText, voiceLanguage);
+    playCue();
   }, [soundEnabled, frame?.paused, voiceCue, voiceText, voiceLanguage]);
 
   const toggleSound = () => {
     if (soundEnabled && !soundError) {
-      window.speechSynthesis?.cancel();
-      spokenCue.current = null;
+      cancel();
+      spokenCue.current = playingCue.current = null;
       setSoundEnabled(false);
       return;
     }
     setSoundError(false);
     setSoundEnabled(true);
-    // Start an utterance inside the tap, before the next frame arrives.
-    window.speechSynthesis?.resume();
+    prime();
     if (voiceText && voiceCue && !frame?.paused) {
-      spokenCue.current = voiceCue;
-      speak(voiceText, voiceLanguage);
-    } else {
-      speak(english ? 'Sound is on.' : 'Đã bật âm thanh.', english ? 'en-US' : 'vi-VN');
+      playCue();
+    } else if (!frame?.paused) {
+      speak(english ? 'Sound is on.' : 'Đã bật âm thanh.', english ? 'en-US' : 'vi-VN',
+        error => setSoundError(Boolean(error)));
     }
   };
 

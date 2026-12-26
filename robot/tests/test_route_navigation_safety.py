@@ -139,12 +139,15 @@ def test_motion_permit_expires_before_localization_loss_confirmation():
                           LOCALIZED=LOCALIZED, LOCALIZING='LOCALIZING')
     node = NS(sm=LocalizationStateMachine(), _sigmas=lambda: (.1, .1), reloc_phase='',
               match=NS(score=.68, weak_sector=.5, beams=130), scan_at=9.8, odom_at=9.9,
+              matched_scan_stamp_ns=9_700_000_000,
               state_pub=Mock(), map_name='map_cdx2', auto_relocalize=True,
               match_failure_reason='', reloc_candidates=[])
     node.sm.state = LOCALIZED
     def decision():
         publish(node)
-        return json.loads(node.state_pub.publish.call_args.args[0].data)['motion_allowed']
+        state = json.loads(node.state_pub.publish.call_args.args[0].data)
+        assert state['matched_scan_stamp_ns'] == node.matched_scan_stamp_ns
+        return state['motion_allowed']
     assert decision()
     node.match.score = .17
     assert not decision()

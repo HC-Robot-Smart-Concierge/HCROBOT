@@ -9,6 +9,7 @@ export const AUTH_EXPIRED_EVENT = 'aurora:auth-expired';
 
 const LOGIN_API_PATH = `${AUTH_URL}/login`;
 const LOGOUT_API_PATH = `${AUTH_URL}/logout`;
+const PROFILE_API_PATH = `${AUTH_URL}/me`;
 
 let installedFetchState = null;
 
@@ -31,7 +32,9 @@ export function getAuthHeaders(extraHeaders = {}) {
     : { ...extraHeaders };
 }
 
-export function notifyAuthExpired(detail = {}) {
+export function notifyAuthExpired(detail = {}, expectedToken = undefined) {
+  // A response or socket from a previous sign-in can arrive after a new login.
+  if (expectedToken !== undefined && getStoredToken() !== expectedToken) return false;
   const hadSession = Boolean(getStoredToken() || getStoredUser());
   clearLocalAuthSession();
   if (!hadSession && !detail?.force) {
@@ -88,7 +91,7 @@ function resolveSameOriginApiPath(input) {
  * - Automatically attaches `Authorization: Bearer <token>` when a JWT is stored (except `/api/v1/auth/login`)
  *   without forcing `Content-Type` (preserving `FormData` multipart boundaries).
  * - Never leaks the JWT to cross-origin URLs (e.g., Pi 5 LAN IPs or external services).
- * - Automatically clears local auth state and emits `aurora:auth-expired` on HTTP 401.
+ * - Confirms an API 401 against the current session before signing the user out.
  */
 export function installAuthFetchInterceptor() {
   if (typeof globalThis === 'undefined' || typeof globalThis.fetch !== 'function') {
@@ -100,6 +103,34 @@ export function installAuthFetchInterceptor() {
   }
 
   const originalFetch = globalThis.fetch.bind(globalThis);
+  const checks = new Map();
+
+  const confirmSession = (token) => {
+    if (checks.has(token)) return checks.get(token);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    // Use the original fetch so a rejected profile check cannot recurse.
+    const check = originalFetch(PROFILE_API_PATH, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: controller.signal,
+    }).then(profile => {
+      if (profile.status === 401 || profile.status === 403) {
+        notifyAuthExpired({
+          status: profile.status,
+          url: PROFILE_API_PATH,
+          reason: profile.headers?.get?.('X-Auth-Error') || 'unauthorized',
+        }, token);
+      }
+    }).catch(() => {
+      // A network failure cannot establish whether the account is still active.
+    }).finally(() => {
+      clearTimeout(timer);
+      checks.delete(token);
+    });
+    checks.set(token, check);
+    return check;
+  };
 
   const wrappedFetch = async (input, init) => {
     const apiPath = resolveSameOriginApiPath(input);
@@ -113,14 +144,14 @@ export function installAuthFetchInterceptor() {
 
     let nextInput = input;
     let nextInit = init;
-    let hadAuthHeader = false;
+    let authorization;
 
     if (typeof Request !== 'undefined' && input instanceof Request) {
       const headers = new Headers(init?.headers || input.headers);
       if (storedToken && !isLoginPath && !headers.has('authorization')) {
         headers.set('Authorization', `Bearer ${storedToken}`);
       }
-      hadAuthHeader = headers.has('authorization');
+      authorization = headers.get('authorization');
       if (storedToken && !isLoginPath) {
         nextInput = new Request(input, { ...init, headers });
         nextInit = undefined;
@@ -131,7 +162,7 @@ export function installAuthFetchInterceptor() {
         headers.set('Authorization', `Bearer ${storedToken}`);
         nextInit = { ...(init || {}), headers };
       }
-      hadAuthHeader = headers.has('authorization');
+      authorization = headers.get('authorization');
     }
 
     const response = await originalFetch(nextInput, nextInit);
@@ -141,14 +172,14 @@ export function installAuthFetchInterceptor() {
       response.status === 401 &&
       !isLoginPath &&
       !isLogoutPath &&
-      (hadAuthHeader || Boolean(getStoredToken()) || Boolean(getStoredUser()))
+      storedToken && storedToken === getStoredToken() && authorization === `Bearer ${storedToken}`
     ) {
       const authError = response.headers?.get?.('X-Auth-Error');
-      notifyAuthExpired({
-        status: 401,
-        url: apiPath,
-        reason: authError || 'unauthorized',
-      });
+      if (apiPath === PROFILE_API_PATH || authError === 'SESSION_REPLACED') {
+        notifyAuthExpired({ status: 401, url: apiPath, reason: authError || 'unauthorized' }, storedToken);
+      } else {
+        void confirmSession(storedToken);
+      }
     }
 
     return response;
@@ -171,19 +202,22 @@ export function installAuthFetchInterceptor() {
 /**
  * Perform login via the FastAPI backend.
  */
-export async function loginUser(username, password) {
+export async function loginUser(username, password, { replaceRobotSession = false } = {}) {
   const usernameClean = username.trim().toLowerCase();
 
   try {
     const response = await fetch(`${AUTH_URL}/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: usernameClean, password }),
+      body: JSON.stringify({ username: usernameClean, password, replace_robot_session: replaceRobotSession }),
     });
 
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
+      if (response.status === 409 && response.headers.get('X-Auth-Error') === 'ROBOT_SESSION_ACTIVE') {
+        return { success: false, errorCode: 'ROBOT_SESSION_ACTIVE' };
+      }
       return {
         success: false,
         errorCode: response.status === 401 ? 'INVALID_CREDENTIALS' : 'SERVER_ERROR',
@@ -242,7 +276,8 @@ export async function logoutUser() {
       console.warn('[AuthApi] Backend logout notification warning:', e);
     }
   }
-  clearLocalAuthSession();
+  // A different tab can sign in while the logout request is in flight.
+  if (getStoredToken() === token) clearLocalAuthSession();
 }
 
 export function updateStoredUser(updatedUser) {
@@ -269,27 +304,30 @@ export async function fetchCurrentUser() {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
-    const response = await fetch(`${AUTH_URL}/me`, {
+    const response = await fetch(PROFILE_API_PATH, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
       signal: controller.signal,
+      cache: 'no-store',
     });
     clearTimeout(timer);
 
+    if (getStoredToken() !== token) return null;
     if (response.status === 401 || response.status === 403) {
       const authError = response.headers?.get?.('X-Auth-Error');
       notifyAuthExpired({
         status: response.status,
-        url: `${AUTH_URL}/me`,
+        url: PROFILE_API_PATH,
         reason: authError || 'unauthorized',
-      });
+      }, token);
       return null;
     }
 
     if (!response.ok) return null;
 
     const user = await response.json();
+    if (getStoredToken() !== token) return null;
     if (user) {
       updateStoredUser(user);
       return user;

@@ -71,11 +71,15 @@ export const AppRoutes = () => {
   } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
+  // The protected route may redirect again while the lazy login page loads.
+  const [sessionReason, setSessionReason] = React.useState(null);
 
   // Auto-logout & redirect to /login when backend rejects an expired/invalid/replaced JWT (HTTP 401)
   React.useEffect(() => {
     const handleAuthExpired = (event) => {
       const reason = event?.detail?.reason;
+      setSessionReason(reason || 'unauthorized');
+      if (reason === 'LOGGED_OUT') return;
       const isReplaced = reason === 'SESSION_REPLACED';
       showNotification(
         isReplaced
@@ -83,8 +87,8 @@ export const AppRoutes = () => {
               ? 'Tài khoản Robot đã được đăng nhập trên thiết bị khác. Phiên này đã bị đăng xuất.'
               : 'This Robot account was signed in on another device. This session has been signed out.')
           : (language === 'VI'
-              ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-              : 'Your session has expired. Please sign in again.')
+              ? 'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.'
+              : 'Your session is no longer valid. Please sign in again.')
       );
       if (
         location.pathname.startsWith('/admin') ||
@@ -182,6 +186,7 @@ export const AppRoutes = () => {
       showNotification(res.message);
       return;
     }
+    setSessionReason(null);
     showNotification(
       language === 'VI'
         ? `Đăng nhập thành công! Vai trò: ${user.role || user.department}`
@@ -198,7 +203,7 @@ export const AppRoutes = () => {
   };
 
   const handleLogout = async () => {
-    await logout();
+    if (!(await logout())) return;
     showNotification(language === 'VI' ? 'Đã đăng xuất khỏi phiên làm việc.' : 'Signed out successfully.');
     navigate('/');
   };
@@ -262,6 +267,7 @@ export const AppRoutes = () => {
             />
           ) : (
             <LoginPage
+              sessionReason={sessionReason}
               onLoginSuccess={handleLoginSuccess}
               onBackToHome={() => navigate('/')}
             />

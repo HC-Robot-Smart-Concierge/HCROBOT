@@ -1,10 +1,11 @@
 from typing import Optional
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 
 class LoginRequest(BaseModel):
     username: str
     password: str
+    replace_robot_session: StrictBool = False
 
 
 class UserAuthProfile(BaseModel):

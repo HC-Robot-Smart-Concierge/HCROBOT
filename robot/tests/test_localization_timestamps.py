@@ -48,6 +48,7 @@ class TestLocalizationTimestamps(unittest.TestCase):
                                    rotation=NS(yaw=0.3)))
         self.node.tf_buffer.lookup_transform.side_effect = transform_at
         self.compute()
+        self.assertEqual(self.node.matched_scan_stamp_ns, 10**10)
         self.assertEqual(self.node.tf_buffer.lookup_transform.call_args.args[2].nanoseconds, 10**10)
         self.assertEqual(self.scorer.call_args.args[5], (1, 2, 0.3))
 
@@ -68,8 +69,10 @@ class TestLocalizationTimestamps(unittest.TestCase):
         self.scorer.assert_not_called()
 
     def test_insufficient_beams_provides_diagnostic(self):
+        self.compute()
         self.scorer.return_value = None
         self.assertIsNone(self.compute())
+        self.assertIsNone(self.node.matched_scan_stamp_ns)
         self.assertIn('tia LiDAR', self.node.match_failure_reason)
 
     def test_save_pose_can_still_request_latest_transform(self):

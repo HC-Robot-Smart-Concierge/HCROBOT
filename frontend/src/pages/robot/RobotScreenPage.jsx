@@ -52,7 +52,7 @@ import { useNotificationWebSocket } from '../../hooks/useNotificationWebSocket';
 
 import { useSpeechRecognition, getSemanticSilenceDebounce, isMobileLoudspeakerDevice } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
-import { CHAT_REQUEST_TIMEOUT_MS, checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, recordSessionTurns, getVoiceSettings, synthesizeSpeech, fetchServiceRecommendations, quickTranslateText } from '../../services/aiApi';
+import { CHAT_REQUEST_TIMEOUT_MS, checkGuestInput, sendChatPrompt, sendChatStreamSSE, resetSession, flushSession, recordSessionTurns, synthesizeSpeech, fetchServiceRecommendations, quickTranslateText } from '../../services/aiApi';
 import { getStoredToken } from '../../services/authApi';
 import { playEarcon } from '../../utils/audioFeedback';
 
@@ -626,11 +626,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isSpeechPending = false,
     isSpeechActive = false,
     speechRate,
-    updateSpeechRate,
     viVoice,
     enVoice,
-    updateVoiceSettings,
-  } = useSpeechSynthesis();
+  } = useSpeechSynthesis({ syncVoiceSettings: true });
   const stopListeningRef = useRef(null);
   const speak = (...args) => {
     if (batteryScreenRef.current) return Promise.resolve();
@@ -639,6 +637,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     }
     return speakMessage(...args);
   };
+  const [workflowSound, setWorkflowSound] = useState(null);
+  const speakWorkflow = (text, lang, onEnd, onStart, preloaded, rate) =>
+    speak(text, lang, onEnd, onStart, preloaded, rate, { onPlaybackBlocked: setWorkflowSound });
   const stopSpeaking = useCallback(() => {
     if (!batteryScreenRef.current) cancelSpeech();
   }, [cancelSpeech]);
@@ -880,21 +881,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     };
   }, []);
 
-  // Sync global robot voice settings from Backend (fetch once on mount)
-  useEffect(() => {
-    getVoiceSettings()
-      .then((data) => {
-        if (data) {
-          if (updateVoiceSettings) {
-            updateVoiceSettings(data);
-          } else if (data.speech_rate) {
-            updateSpeechRate(data.speech_rate);
-          }
-        }
-      })
-      .catch((err) => console.warn('Could not fetch voice settings:', err));
-  }, [updateVoiceSettings, updateSpeechRate]);
-
   const escort = useRobotEscort(isRobot, sessionId, async (message, en, activity) => {
     if (activity) recordConversationActivity(activity);
     setAiResponseText(message);
@@ -921,7 +907,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     chooseOption,
     cancelChoice,
   } = useWorkflowRunner({
-    speak,
+    speak: speakWorkflow,
     preferredLanguage: language,
     stopSpeaking,
     startListening,
@@ -1129,7 +1115,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       if (workflowTalkRef.current !== talk || !talk.opening || workflowFarewellRef.current) return;
       setAiResponseText(prompt);
       try {
-        await speak(prompt, voiceLanguage, null, null, null, parseFloat(params.voice_speed) || 1.0);
+        await speakWorkflow(prompt, voiceLanguage, null, null, null, parseFloat(params.voice_speed) || 1.0);
       } catch (error) {
         console.warn('Could not play the workflow conversation prompt.', error);
       }
@@ -1435,6 +1421,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     activity,
     reportedStep && !screenLane ? null : parallelRun.runId,
     stopWorkflow,
+    activeRobotId,
+    parallelRun.handleRunStatus,
   );
   const greetedAdGuestRef = useRef(false);
   const adGuestPresentRef = useRef(false);
@@ -2175,7 +2163,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Khi người dùng đi xa khỏi Camera -> Đóng gói lưu DB, dọn dẹp âm thanh & chuyển sang ngủ nhẹ (RT-01)
   const handleGuestApproachedByTouch = () => {
     if (!batteryGuard.canStartGuestSession) { announceLowBattery(); return; }
-    if (parallelRun.phase === 'MOVING') { parallelRun.requestGuest(); return; }
+    if (parallelRun.phase === 'MOVING') { prime(); parallelRun.requestGuest(); return; }
     pausePromoForGuest();
     handleStartTalk();
   };
@@ -3613,7 +3601,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           let preloadedStep2Audio = null;
           let preloadedQrAudio = null;
 
-          // Preload background EdgeTTS ngay khi Chặng 1 bắt đầu (cửa sổ 10 giây)
+          // Chuẩn bị lời chỉ đường ngay khi chặng 1 bắt đầu.
           // Lưu nguyên payload object từ synthesizeSpeech để khớp voice_policy cache trong useSpeechSynthesis
           if (destObj.isDifferentFloor && cleanStep2) {
             synthesizeSpeech(step2Speech, {
@@ -4710,6 +4698,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         onClose={showGuestAdPlaylist ? undefined : () => {
           // Xe đang đi tuyến: chạm quảng cáo là khách muốn nói chuyện, báo xe dừng
           if (showParallelAds) {
+            prime();
             parallelRun.requestGuest();
             return;
           }
@@ -4738,6 +4727,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         </div>
       )}
 
+      {workflowSound && isWorkflowRunning && (
+        <button type="button" className="fixed bottom-4 left-1/2 z-[90] -translate-x-1/2 rounded-full bg-stone-950 px-5 py-3 text-sm font-semibold text-white shadow-lg"
+          onClick={() => { prime(); workflowSound.resume(); }}>
+          {language === 'English' ? 'Tap to hear the robot' : 'Chạm để nghe robot nói'}
+        </button>
+      )}
       {isAdGuestGreeting && greetingNeedsSound && (
         <button type="button" className="fixed bottom-4 left-1/2 z-[65] -translate-x-1/2 rounded-full bg-stone-950 px-4 py-2 text-sm font-semibold text-white"
           onClick={() => { prime?.(); setGreetingAttempt((attempt) => attempt + 1); }}>

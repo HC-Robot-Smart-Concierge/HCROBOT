@@ -4,6 +4,8 @@ import { useRobotControlText } from '../../context/RobotControlLanguage';
 import { ROS_MSG_TYPES, ROS_TOPICS, parseLaserScan, quaternionToYaw } from '../../services/rosbridgeService';
 import { composeMapPose, endpointScanPose, laserPointToMap } from '../../pages/admin/tabs/physicalMapNavigation';
 import { DEFAULT_VIEW, mapFrame, panView, zoomViewAt } from '../../pages/admin/tabs/physicalMapView';
+import { drawOccupancyRaster, liveMapRaster } from '../../utils/occupancyRaster';
+import './occupancy-map.css';
 
 const frame = (name) => name?.replace(/^\//, '');
 const stampMs = (stamp) => stamp?.sec * 1000 + stamp?.nanosec / 1e6;
@@ -43,30 +45,10 @@ export function watchMapOverlay(client, update) {
   };
 }
 
-function makeRaster(grid) {
-  const { width, height, resolution } = grid?.metadata || {};
-  if (!(width > 0 && height > 0 && resolution > 0) || grid.gridData?.length !== width * height) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  const pixels = context.createImageData(width, height);
-  // Row zero in nav_msgs/OccupancyGrid is the bottom of the map.
-  for (let i = 0; i < grid.gridData.length; i++) {
-    const cell = grid.gridData[i];
-    if (cell < 0) continue;
-    const offset = 4 * ((height - 1 - Math.floor(i / width)) * width + i % width);
-    pixels.data[offset] = pixels.data[offset + 1] = pixels.data[offset + 2] = cell >= 65 ? 25 : 250;
-    pixels.data[offset + 3] = 255;
-  }
-  context.putImageData(pixels, 0, 0);
-  return { canvas, widthMeters: width * resolution, heightMeters: height * resolution };
-}
-
 export const SlamMapPreview = React.memo(function SlamMapPreview({ grid, rosClient }) {
   const rc = useRobotControlText();
   const canvas = useRef(null);
-  const raster = useMemo(() => makeRaster(grid), [grid]);
+  const raster = useMemo(() => liveMapRaster(grid), [grid]);
   const [view, setView] = useState(DEFAULT_VIEW);
   const [overlay, setOverlay] = useState(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -93,9 +75,9 @@ export const SlamMapPreview = React.memo(function SlamMapPreview({ grid, rosClie
     canvas.current.width = Math.round(width * ratio);
     canvas.current.height = Math.round(height * ratio);
     ctx.scale(ratio, ratio);
-    const { offsetX, offsetY, roomW, roomH, scale } = mapFrame(width, height, { ...raster, view });
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(raster.canvas, offsetX, offsetY, roomW, roomH);
+    const frame = mapFrame(width, height, { ...raster, view });
+    const { offsetX, offsetY, roomH, scale } = frame;
+    drawOccupancyRaster(ctx, raster.canvas, frame);
     if (!live || !overlay) return;
     const { origin_x, origin_y } = grid.metadata;
     const x = (point) => offsetX + (point.x - origin_x) * scale;
@@ -125,7 +107,7 @@ export const SlamMapPreview = React.memo(function SlamMapPreview({ grid, rosClie
   );
   const zoom = (factor) => setView((v) => zoomViewAt(v, factor, width / 2, height / 2, width, height, raster));
   return (
-    <div className="slam-preview relative h-full overflow-hidden">
+    <div className="slam-preview occupancy-map relative h-full overflow-hidden">
       <canvas ref={canvas} aria-label={rc('2D map')} className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
         onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
         onPointerMove={(event) => {

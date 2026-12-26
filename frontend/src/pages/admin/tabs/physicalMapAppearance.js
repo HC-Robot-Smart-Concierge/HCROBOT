@@ -1,4 +1,4 @@
-import { simplifyMapContour, traceMapContours } from './physicalMapContours.js';
+import { drawOccupancyRaster, occupancyCanvas, FREE, UNKNOWN, WALL } from '../../../utils/occupancyRaster.js';
 import { rotateCanvasPoint } from './physicalMapView.js';
 
 const STORAGE_KEY = 'hcrobot.physicalMap.appearance';
@@ -6,7 +6,7 @@ export const MAX_MAP_ROTATION = 45;
 export const MAP_GRID_SPACING_METERS = 0.5;
 export const DEFAULT_MAP_APPEARANCE = Object.freeze({
   schematic: true,
-  showGrid: true,
+  showGrid: false,
   filterNoise: true,
   smoothWalls: true,
   hideUnknown: false,
@@ -29,10 +29,6 @@ export function saveMapAppearance(mapId, appearance) {
     // Keep the current preview available when browser storage is disabled.
   }
 }
-
-const UNKNOWN = 0;
-const FREE = 1;
-const WALL = 2;
 
 function classifyPixels({ data, width, height }, map) {
   const cells = new Uint8Array(width * height);
@@ -200,71 +196,121 @@ export function makeMapDisplayCanvas(image, map, appearance) {
   return canvas;
 }
 
-export function mapSchematicContours(image, map, appearance) {
-  const { width, height } = image;
-  const data = cleanMapPixels(image, map, appearance);
-  const cells = classifyPixels({ data, width, height }, map);
-  const tolerance = appearance.smoothWalls ? 0.75 : 0;
-  const toContours = (mask) => traceMapContours(mask, width, height).map((points) => simplifyMapContour(points, tolerance));
-  return {
-    width,
-    height,
-    scanned: toContours(cells.map((cell) => cell !== UNKNOWN ? 1 : 0)),
-    walls: toContours(cells.map((cell) => cell === WALL ? 1 : 0)),
-  };
-}
-
-export function makeMapSchematic(image, map, appearance) {
-  const { width, height, scanned, walls } = mapSchematicContours(image, map, appearance);
-  const toPath = (contours) => {
-    const path = new Path2D();
-    for (const [start, ...points] of contours) {
-      path.moveTo(start.x, start.y);
-      for (const point of points) path.lineTo(point.x, point.y);
-      path.closePath();
+// Re-sample the display copy once in the straightened frame. Rotating enlarged
+// source pixels instead would turn each step along a wall into a visible tooth.
+export function alignMapCells(source, width, height, angle) {
+  if (!angle) return { cells: source, width, height };
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const w = Math.ceil(width * Math.abs(cos) + height * Math.abs(sin) - 1e-9);
+  const h = Math.ceil(height * Math.abs(cos) + width * Math.abs(sin) - 1e-9);
+  const cells = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - w / 2;
+      const dy = y + 0.5 - h / 2;
+      const u = width / 2 + dx * cos + dy * sin;
+      const v = height / 2 - dx * sin + dy * cos;
+      // Sample the footprint, giving thin walls priority over free space.
+      let walls = 0, free = 0;
+      if (u < -1 || v < -1 || u > width + 1 || v > height + 1) continue;
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) {
+          const col = Math.floor(u + (i * cos + j * sin) / 3);
+          const row = Math.floor(v + (j * cos - i * sin) / 3);
+          if (col < 0 || col >= width || row < 0 || row >= height) continue;
+          const cell = source[row * width + col];
+          if (cell === WALL) walls++;
+          if (cell === FREE) free++;
+        }
+      }
+      cells[y * w + x] = walls >= 3 ? WALL : free >= 5 ? FREE : UNKNOWN;
     }
-    return path;
-  };
-  return { width, height, scanned: toPath(scanned), walls: toPath(walls) };
-}
-
-export function drawMapSchematic(ctx, schematic, frame, { hideUnknown, showGrid, rotation }) {
-  const { offsetX, offsetY, roomW, roomH } = frame;
-  const sx = roomW / schematic.width;
-  const sy = roomH / schematic.height;
-  ctx.save();
-  ctx.translate(offsetX, offsetY);
-  ctx.scale(sx, sy);
-  if (!hideUnknown) {
-    ctx.fillStyle = '#D6E0E9';
-    ctx.fillRect(0, 0, schematic.width, schematic.height);
   }
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fill(schematic.scanned, 'evenodd');
-  ctx.restore();
+  return { cells, width: w, height: h };
+}
 
-  if (showGrid) drawMapGrid(ctx, frame, rotation, schematic);
+// Correct short bumps only along a supported straight edge. An isolated
+// obstacle or a doorway with no parallel wall behind it must stay intact.
+export function smoothMapEdges(cells, width, height) {
+  const result = cells.slice();
+  const smooth = (i, along, across) => {
+    const backing = cells[i + across];
+    const outside = cells[i - across];
+    if (backing !== WALL || outside === WALL || cells[i + across - along] !== WALL
+      || cells[i + across + along] !== WALL) return;
+    const replacement = cells[i] === WALL ? outside : WALL;
+    let votes = 0;
+    for (const step of [-2, -1, 1, 2]) {
+      if (cells[i + along * step] === replacement) votes++;
+    }
+    if (votes >= 3) result[i] = replacement;
+  };
+  for (let y = 2; y < height - 2; y++) {
+    for (let x = 2; x < width - 2; x++) {
+      const i = y * width + x;
+      // A pinhole fully enclosed in a thick wall is not a passage.
+      if (cells[i] !== WALL && cells[i - 1] === WALL && cells[i + 1] === WALL
+        && cells[i - width] === WALL && cells[i + width] === WALL) {
+        result[i] = WALL;
+        continue;
+      }
+      smooth(i, 1, width);
+      smooth(i, 1, -width);
+      smooth(i, width, 1);
+      smooth(i, width, -1);
+    }
+  }
+  return result;
+}
 
+export function makeMapSchematic(image, map, appearance, rotation = 0) {
+  const data = cleanMapPixels(image, map, appearance);
+  const source = classifyPixels({ data, width: image.width, height: image.height }, map);
+  const aligned = alignMapCells(source, image.width, image.height, rotation);
+  const { width, height } = aligned;
+  const cells = appearance.smoothWalls ? smoothMapEdges(aligned.cells, width, height) : aligned.cells;
+  const floor = appearance.showGrid ? new Path2D() : null;
+  if (floor) {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (cells[y * width + x] !== FREE) continue;
+        const start = x;
+        while (x + 1 < width && cells[y * width + x + 1] === FREE) x++;
+        floor.rect(start, y, x - start + 1, 1);
+      }
+    }
+  }
+  return { canvas: occupancyCanvas(width, height, cells), floor, rotation, cols: image.width, rows: image.height };
+}
+
+export function drawMapSchematic(ctx, schematic, frame) {
+  const { canvas, floor, rotation, cols, rows } = schematic;
+  const roomW = canvas.width * frame.roomW / cols;
+  const roomH = canvas.height * frame.roomH / rows;
+  // Keep the original map centre and metres per cell. Only the bitmap is
+  // pre-rotated. All route, robot and zone overlays still use the world frame.
   ctx.save();
-  ctx.translate(offsetX, offsetY);
-  ctx.scale(sx, sy);
-  ctx.fillStyle = '#253141';
-  ctx.fill(schematic.walls, 'evenodd');
+  ctx.translate(frame.offsetX + frame.roomW / 2, frame.offsetY + frame.roomH / 2);
+  ctx.rotate(-rotation);
+  drawOccupancyRaster(ctx, canvas, { offsetX: -roomW / 2, offsetY: -roomH / 2, roomW, roomH });
+  if (floor) {
+    ctx.translate(-roomW / 2, -roomH / 2);
+    ctx.scale(roomW / canvas.width, roomH / canvas.height);
+    ctx.clip(floor);
+    drawMapGrid(ctx, frame, rotation, true);
+  }
   ctx.restore();
 }
 
-export function drawMapGrid(ctx, { offsetX, offsetY, roomW, roomH, scale }, rotation, schematic) {
+export function drawMapGrid(ctx, { offsetX, offsetY, roomW, roomH, scale }, rotation, clipped = false) {
   const { width, height } = ctx.canvas;
   const spacing = scale * MAP_GRID_SPACING_METERS;
   if (!Number.isFinite(spacing) || spacing < 6) return;
   const anchor = rotateCanvasPoint(offsetX, offsetY, width, height, rotation);
 
   ctx.save();
-  if (schematic) {
-    ctx.translate(offsetX, offsetY);
-    ctx.scale(roomW / schematic.width, roomH / schematic.height);
-    ctx.clip(schematic.scanned, 'evenodd');
-  } else {
+  if (!clipped) {
     ctx.beginPath();
     ctx.rect(offsetX, offsetY, roomW, roomH);
     ctx.clip();

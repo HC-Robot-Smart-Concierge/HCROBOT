@@ -437,9 +437,13 @@ async def get_escort_navigation(run_id: str):
 
 
 @router.post("/runs/screen-status", summary="Màn hình robot cập nhật bước workflow hiện tại")
-async def report_screen_workflow(payload: WorkflowScreenReport):
+async def report_screen_workflow(payload: WorkflowScreenReport, robot_id: Optional[str] = None):
     from app.services.workflow_runtime import workflow_runtime
-    return {"status": "ok", "stop_requested": workflow_runtime.report_screen(payload)}
+    stop = workflow_runtime.report_screen(payload)
+    response = {"status": "ok", "stop_requested": stop}
+    if payload.source == 'kiosk' and robot_id and not stop:
+        response["run_status"] = workflow_runtime.kiosk_run_status(robot_id)
+    return response
 
 
 @router.post("/runs/screen-schedule", summary="Ghi nhận lượt workflow màn hình chạy theo lịch")

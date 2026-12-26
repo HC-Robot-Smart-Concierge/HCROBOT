@@ -71,6 +71,28 @@ def test_bridge_status_and_motion():
     ros.on_status.assert_called_once()
 
 
+def test_early_turn_requires_positive_ack_for_current_brake():
+    ros = Ros2MqttMotionClient(broker_host="localhost")
+    ros._client = Mock()
+    ros._client.publish.return_value.rc = 0
+    ros._on_connect(ros._client, None, {}, 0)
+    assert ros.publish_command("stop")
+    stop_id = json.loads(ros._client.publish.call_args.args[1])["cmd_id"]
+    def ack(cmd_id, ok, retained=False):
+        ros._on_message(None, None, SimpleNamespace(topic=ros.topic("ack"), retain=retained,
+                        payload=json.dumps({"cmd_id": cmd_id, "ok": ok})))
+    ack("other", True)
+    ack(stop_id, True, retained=True)
+    ack(stop_id, False)
+    assert ros.stop_ack_at == 0
+    before = time.monotonic()
+    ack(stop_id, True)
+    assert before <= ros.stop_ack_at <= time.monotonic()
+    assert ros.publish_command("stop")
+    ack(stop_id, True)
+    assert ros.stop_ack_at == 0
+
+
 def test_vision_lease_and_motion_topics():
     from pi_mqtt import PiServiceClient, broker_settings
     link = PiServiceClient("vision", broker_settings({"id": "pi-test"}))
@@ -432,6 +454,7 @@ def test_exploration_stop_verifies_wsl_and_pi(monkeypatch, tmp_path):
     send = Mock(return_value={"ok": True, "acked": True, "ack": {"ok": False}})
     monkeypatch.setattr(mqtt_bridge, "publish_motion_command", send)
     result = service.stop_exploration("sim")
+    assert run.call_args.args[0][3:6] == ["--exec", "bash", "-lc"]
     assert send.call_count == 4
     assert request.read_text() == "cancelled"
     assert result["status"] == "STOP_UNCONFIRMED" and not result["motor_acknowledged"]
@@ -439,6 +462,10 @@ def test_exploration_stop_verifies_wsl_and_pi(monkeypatch, tmp_path):
     send.return_value = {"ok": True, "acked": True, "ack": {"ok": True}}
     assert service.stop_exploration()["status"] == "STOP_UNCONFIRMED"
     run.side_effect = None
+    run.return_value.returncode = 1
+    result = service.stop_exploration()
+    assert result["status"] == "STOP_UNCONFIRMED" and not result["nav_stopped"]
+    assert result["motor_acknowledged"]
     run.return_value.returncode = 0
     send.return_value = {"ok": True, "acked": False}
     assert service.stop_exploration()["status"] == "STOP_UNCONFIRMED"
@@ -675,7 +702,9 @@ def test_backend_link_trace_ack_timeout_and_expiry():
     assert len([e for e in backend._trace_events if e["stage"] == "motion_link"]) == 1
     assert backend.get_status()["motion_link"] == link
     state = backend._robots["sim"]
-    state.last_ack_at = time.monotonic()
+    # A 1 ms timeout can fall within one Windows GetTickCount64 tick.
+    # Model the previous successful ACK as an earlier event.
+    state.last_ack_at = time.monotonic() - 0.1
     state.last_ack_rtt_ms = 421
     result = backend.publish_motion_command("forward", wait_ack_sec=.001)
     assert not result["acked"] and backend.get_status()["ack_timeouts"] == 1

@@ -132,6 +132,7 @@ class LocalizationManager(Node):
         self.turn_monitor = InPlaceTurnMonitor()
         self.amcl = None
         self.match = None
+        self.matched_scan_stamp_ns = None
         self.match_failure_reason = None
         self.active_goals = 0
         self.active_goals_by_action = {}
@@ -639,13 +640,15 @@ class LocalizationManager(Node):
 
     def _compute_match(self):
         self.match_failure_reason = None
+        self.matched_scan_stamp_ns = None
         s = self.scan
         if s is None or self.mask is None:
             return None
         if s.header.stamp.sec == 0 and s.header.stamp.nanosec == 0:
             self.match_failure_reason = "Scan thieu timestamp, chua danh gia duoc dinh vi."
             return None
-        scan_age = (self.get_clock().now() - Time.from_msg(s.header.stamp)).nanoseconds / 1e9
+        stamp = Time.from_msg(s.header.stamp)
+        scan_age = (self.get_clock().now() - stamp).nanoseconds / 1e9
         if scan_age < -0.1 or scan_age > self.input_timeout:
             self.match_failure_reason = f"Timestamp scan khong hop le hoac du lieu cu ({scan_age:.2f} s)."
             return None
@@ -656,6 +659,9 @@ class LocalizationManager(Node):
                            s.range_max, laser, self.mask, self.grid)
         if match is None:
             self.match_failure_reason = "Khong du tia LiDAR hop le de kiem tra dinh vi."
+        else:
+            # Tie the score to this exact sweep, even if a newer scan arrives before publication.
+            self.matched_scan_stamp_ns = stamp.nanoseconds
         return match
 
     def _sigmas(self):
@@ -804,6 +810,7 @@ class LocalizationManager(Node):
             "source": self.sm.source,
             "map": self.map_name,
             "score": round(m.score, 3) if m else None,
+            "matched_scan_stamp_ns": self.matched_scan_stamp_ns if m else None,
             "weak_sector": round(m.weak_sector, 3) if m else None,
             "beams": m.beams if m else 0,
             "sigma_xy": round(sigma_xy, 3) if sigma_xy is not None else None,

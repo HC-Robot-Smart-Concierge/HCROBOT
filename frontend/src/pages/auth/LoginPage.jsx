@@ -21,6 +21,11 @@ const LOGIN_COPY = {
     invalidCredentials: 'Tên đăng nhập hoặc mật khẩu không chính xác.',
     networkError: 'Không thể kết nối tới máy chủ xác thực. Vui lòng thử lại sau.',
     genericError: 'Đăng nhập không thành công. Vui lòng kiểm tra lại.',
+    activeRobot: 'Tài khoản này đang được dùng trên một màn hình robot khác. Chuyển sang máy này sẽ đăng xuất màn hình đó và có thể ngắt cuộc trò chuyện với khách.',
+    keepSession: 'Giữ phiên hiện tại',
+    switchSession: 'Chuyển sang máy này',
+    replaced: 'Phiên robot đã được chuyển sang thiết bị khác.',
+    expired: 'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.',
   },
   EN: {
     backHome: '← Home',
@@ -39,10 +44,15 @@ const LOGIN_COPY = {
     invalidCredentials: 'Invalid username or password.',
     networkError: 'Unable to reach the authentication server. Please try again.',
     genericError: 'Sign in failed. Please check your credentials and try again.',
+    activeRobot: 'Another robot screen is using this account. Switching to this device will sign out that screen and may interrupt a guest conversation.',
+    keepSession: 'Keep current session',
+    switchSession: 'Switch to this device',
+    replaced: 'The robot session was transferred to another device.',
+    expired: 'Your session is no longer valid. Please sign in again.',
   },
 };
 
-export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }) => {
+export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {}, sessionReason }) => {
   const { language } = useLanguage();
   const copy = LOGIN_COPY[language] || LOGIN_COPY.EN;
   const isEn = language !== 'VI';
@@ -52,6 +62,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
 
   const resolveLoginError = (result) => {
     if (result?.errorCode === 'INVALID_CREDENTIALS') return copy.invalidCredentials;
@@ -73,8 +84,8 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
     return raw;
   };
 
-  const handleSubmit = async (e) => {
-    if (e) e.preventDefault();
+  const signIn = async (replaceRobotSession = false) => {
+    if (isLoading) return;
     if (!username || !password) {
       setErrorMessage(copy.missingFields);
       return;
@@ -83,8 +94,10 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
     setIsLoading(true);
     setErrorMessage(null);
 
-    const result = await loginUser(username, password);
+    const result = await loginUser(username, password, { replaceRobotSession });
     setIsLoading(false);
+    setConfirmSwitch(result.errorCode === 'ROBOT_SESSION_ACTIVE');
+    if (result.errorCode === 'ROBOT_SESSION_ACTIVE') return;
 
     if (result.success) {
       onLoginSuccess(result.user, result.targetDashboard);
@@ -123,6 +136,11 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
           </div>
 
           {/* Error Banner */}
+          {sessionReason && !errorMessage && !confirmSwitch && sessionReason !== 'LOGGED_OUT' && (
+            <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+              {sessionReason === 'SESSION_REPLACED' ? copy.replaced : copy.expired}
+            </p>
+          )}
           {errorMessage && (
             <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-700">
               {errorMessage}
@@ -130,7 +148,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
           )}
 
           {/* Login Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={e => { e.preventDefault(); if (!confirmSwitch) signIn(); }} className="space-y-4">
             <div>
               <label className="block text-[11px] font-bold text-stone-600 uppercase tracking-wider mb-1.5">
                 {copy.usernameLabel}
@@ -139,7 +157,8 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
                 type="text"
                 placeholder={copy.usernamePlaceholder}
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                disabled={isLoading}
+                onChange={(e) => { setUsername(e.target.value); setConfirmSwitch(false); }}
                 required
                 className="w-full px-4 py-2.5 rounded-2xl bg-[#FCFAF4] border border-[#E0D0B4] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
               />
@@ -154,7 +173,8 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
                   type={showPassword ? 'text' : 'password'}
                   placeholder={copy.passwordPlaceholder}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={isLoading}
+                  onChange={(e) => { setPassword(e.target.value); setConfirmSwitch(false); }}
                   required
                   className="w-full pl-4 pr-11 py-2.5 rounded-2xl bg-[#FCFAF4] border border-[#E0D0B4] text-xs font-bold text-stone-900 outline-none focus:border-stone-600 transition-colors"
                 />
@@ -173,13 +193,26 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {} }
               </div>
             </div>
 
-            <button
+            {confirmSwitch ? (
+              <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                <p role="alert" className="text-sm text-amber-950">{copy.activeRobot}</p>
+                <button type="button" disabled={isLoading}
+                  onClick={() => { setConfirmSwitch(false); setPassword(''); }}
+                  className="w-full rounded-xl bg-stone-900 px-3 py-3 text-sm font-semibold text-white">
+                  {copy.keepSession}
+                </button>
+                <button type="button" disabled={isLoading} onClick={() => signIn(true)}
+                  className="w-full rounded-xl border border-amber-300 bg-white px-3 py-3 text-sm font-semibold text-stone-900">
+                  {isLoading ? copy.loading : copy.switchSession}
+                </button>
+              </div>
+            ) : <button
               type="submit"
               disabled={isLoading}
               className="w-full py-3 rounded-2xl bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-60 mt-2"
             >
               {isLoading ? copy.loading : copy.submit}
-            </button>
+            </button>}
           </form>
         </div>
       </div>

@@ -20,7 +20,7 @@ from std_srvs.srv import Empty as EmptyService
 from std_msgs.msg import Empty, String
 from visualization_msgs.msg import Marker, MarkerArray
 from slam_toolbox.srv import Reset, SaveMap, Pause
-from action_msgs.msg import GoalStatusArray
+from action_msgs.msg import GoalStatus, GoalStatusArray
 from action_msgs.srv import CancelGoal
 from tf2_ros import Buffer, TransformBroadcaster, TransformException, TransformListener
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
@@ -123,6 +123,10 @@ class LidarWsToRos2Bridge(Node):
         self.last_scan_time = 0.0
         self.last_published_scan_time = 0.0
         self.last_clean_scan_start = 0.0
+        self.recent_turn_scans = ()
+        self.turn_match = None
+        self.still_gyro_at = 0.0
+        self.follow_path_active = False
         self.dropped_stale_scans = 0
         self.last_scan_points = 0
         self.pi_ws_connected = False
@@ -320,8 +324,16 @@ class LidarWsToRos2Bridge(Node):
             self.nav_straight_cfg = self.straight_cfg.for_navigation(
                 float(os.getenv("HCROBOT_NAV_MAX_LINEAR_SPEED", "0.15")))
             if self.nav_turn_pulse_on_sec > 0 and self.nav_turn_pulse_off_sec > 0:
+                repeat_rest = float(os.getenv("HCROBOT_NAV_TURN_REPEAT_REST_SEC", "0"))
                 self.nav_turn_guard = NavigationTurnGuard(
-                    self.nav_turn_pulse_off_sec, max_scan_age_sec=self.max_sensor_age_sec)
+                    self.nav_turn_pulse_off_sec, max_scan_age_sec=self.max_sensor_age_sec,
+                    repeat_rest_sec=repeat_rest)
+                if 0.5 <= repeat_rest < self.nav_turn_pulse_off_sec:
+                    self.create_subscription(
+                        GoalStatusArray, '/follow_path/_action/status', self.on_follow_path_status,
+                        QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                                   durability=DurabilityPolicy.TRANSIENT_LOCAL))
+                    self.get_logger().info(f"FollowPath: nghỉ tối thiểu {repeat_rest:.2f}s khi định vị tốt")
             self.get_logger().info(
                 f"Nav2: drive PWM <= {self.nav_straight_cfg.max_pwm}, turn PWM {self.nav_turn_pwm}, "
                 f"pulse {self.nav_turn_pulse_on_sec:.2f}s / rest {self.nav_turn_pulse_off_sec:.2f}s")
@@ -682,6 +694,8 @@ class LidarWsToRos2Bridge(Node):
         self.current_wz = 0.0
         self.desired_motion = "stop"
         self._turn_pulse_started = None
+        self.follow_path_active = False
+        self.turn_match = None
         if external_override:
             # The Pi already transferred control or latched E-STOP. Do not
             # interrupt the operator who just took over with a second stop.
@@ -700,6 +714,11 @@ class LidarWsToRos2Bridge(Node):
                 reached = String()
                 reached.data = "Nav2"
                 self.goal_reached_pub.publish(reached)
+
+    def on_follow_path_status(self, msg: GoalStatusArray):
+        self.follow_path_active = any(s.status == GoalStatus.STATUS_EXECUTING for s in msg.status_list)
+        if not self.follow_path_active:
+            self.turn_match = None
 
     def broadcast_static_laser_tf(self):
         # Alias static transform laser_frame -> laser (tương thích cả 2 tên frame)
@@ -805,8 +824,8 @@ class LidarWsToRos2Bridge(Node):
         now = self.get_clock().now().to_msg()
         self._record_and_publish_state(now, px, py, yaw_deg, broadcast_tf=True)
 
-    def update_from_encoder_telemetry(self, encoders, yaw_rate_dps=0.0, sample_id=None,
-                                      imu_available=None, sample_time=None):
+    def update_from_encoder_telemetry(self, encoders, yaw_rate_dps=None, sample_id=None,
+                                      imu_available=None, sample_time=None, sample_age_sec=None):
         """Tinh odom tu encoder that; khong suy dien quang duong tu /cmd_vel.
 
         sample_time là time.monotonic() trên Pi lúc nhận dòng serial ESP32, dùng
@@ -825,6 +844,7 @@ class LidarWsToRos2Bridge(Node):
 
         self.encoder_packets += 1
         now_mono = time.monotonic()
+        self.still_gyro_at = 0.0
         if now_mono - self.last_encoder_publish_time >= 0.1:
             telemetry = dict(encoders)
             telemetry["yaw_rate_dps"] = yaw_rate_dps
@@ -1005,6 +1025,10 @@ class LidarWsToRos2Bridge(Node):
             self.current_pose['yaw'] = math.degrees(math.atan2(math.sin(yaw_rad_new), math.cos(yaw_rad_new)))
             self.measured_vx = delta_s / dt
             self.measured_wz = delta_yaw / dt
+            if (imu_available is True and type(yaw_rate_dps) in (int, float)
+                    and type(sample_age_sec) in (int, float) and 0 <= sample_age_sec <= 0.20
+                    and abs(gyro_rate - self.gyro_bias_dps) <= 3.0 and abs(self.measured_vx) <= 0.01):
+                self.still_gyro_at = now_mono - sample_age_sec
             if self.scan_max_turn_dps > 0.0 and abs(math.degrees(self.measured_wz)) > self.scan_max_turn_dps:
                 self._last_fast_turn_time = now_mono
             # TF/odom chỉ do timer 30 Hz phát; không phát ở thread WebSocket để
@@ -1126,6 +1150,15 @@ class LidarWsToRos2Bridge(Node):
         allowed = (isinstance(state, dict) and state.get('state') == 'LOCALIZED'
                    and state.get('motion_allowed') is True and not state.get('relocalizing'))
         self.nav_localized_until = now + 0.75 if allowed else 0.0
+        self.turn_match = None
+        if allowed and self.follow_path_active:
+            # A heartbeat may reuse a scan from before braking. Match its exact
+            # ROS stamp to the start of the sweep on our monotonic clock.
+            stamp = state.get('matched_scan_stamp_ns')
+            if type(stamp) is int and self.nav_turn_guard.strong_match(state):
+                start = dict(self.recent_turn_scans).get(stamp)
+                if start is not None:
+                    self.turn_match = (start, now)
         self._brake_if_unlocalized(now)
 
     def _brake_if_unlocalized(self, now):
@@ -1239,6 +1272,27 @@ class LidarWsToRos2Bridge(Node):
         ) and now >= self.manual_active_until
         return max(20, min(50, self.nav_turn_pwm if autonomous else self.teleop_pwm_turn))
 
+    def _release_follow_turn(self, motion, now):
+        guard = self.nav_turn_guard
+        if (not guard.resting(now) or self.turn_match is None
+                or self._turn_pulse_started > guard.stopped_at):
+            return False
+        rest = now - guard.stopped_at
+        sweep_start, matched_at = self.turn_match
+        if not (rest >= guard.repeat_rest_sec and self.last_sent_motion == 'stop'
+                and guard.stopped_at <= self.mqtt_cmd.stop_ack_at < sweep_start
+                and self.encoder_guard.valid and sweep_start < self.still_gyro_at <= now
+                and now - self.still_gyro_at <= 0.20
+                and self._last_moving_time < sweep_start and matched_at <= self.last_cmd_time):
+            return False
+        ready = guard.release_if_ready(
+            motion, now=now, scan_start=self.last_clean_scan_start, last_fast_turn=self._last_fast_turn_time,
+            command_at=self.last_cmd_time, matched_scan_start=sweep_start)
+        if ready:
+            self.get_logger().info(f"FollowPath: quay tiếp {motion} sau {rest:.2f}s nghỉ, LiDAR đã khớp.",
+                                   throttle_duration_sec=2.0)
+        return ready
+
     def _gate_turn_pulse(self, motion: str, now: float) -> str:
         """Giữ nhịp xoay lớn và giảm độ dài xung khi Nav2 đảo chiều để chỉnh hướng."""
         autonomous = (
@@ -1249,6 +1303,9 @@ class LidarWsToRos2Bridge(Node):
         if on_sec <= 0.0 or off_sec <= 0.0 or motion not in ('left', 'right'):
             if not autonomous or motion != 'stop':
                 self._turn_pulse_started = None
+            elif getattr(self, 'follow_path_active', False):
+                # An explicit zero Twist ends the sequence, unlike a timed pause.
+                self._turn_pulse_motion = 'stop'
             return motion
         period = on_sec + off_sec
         if self._turn_pulse_started is None or now - self._turn_pulse_requested_at >= 2 * period:
@@ -1260,7 +1317,13 @@ class LidarWsToRos2Bridge(Node):
             self._turn_pulse_direction = motion
             self._turn_pulse_motion = 'stop'
             self._turn_pulse_correcting = True
-        if now - self._turn_pulse_started >= period:
+        # Only rearm a continuing spin. The timer still bounds each pulse,
+        # including after a late scan or an early cut at the yaw limit.
+        repeat = (autonomous and self._turn_pulse_motion == motion and not self._turn_pulse_correcting
+                  and now - self._turn_pulse_started >= on_sec
+                  and getattr(self, 'follow_path_active', False)
+                  and self._release_follow_turn(motion, now))
+        if repeat or now - self._turn_pulse_started >= period:
             self._turn_pulse_started = now
             self._turn_pulse_motion = motion
         if autonomous:
@@ -1647,6 +1710,9 @@ class LidarWsToRos2Bridge(Node):
             # also account for the uncapped age of the scan on the Pi.
             sweep_start = now_mono - float(scan_age_sec or 0.0) - self.scan_period_sec
             self.last_clean_scan_start = min(scan_start_mono, sweep_start)
+            if self.follow_path_active:
+                stamp = Time.from_msg(msg.header.stamp).nanoseconds
+                self.recent_turn_scans = (*self.recent_turn_scans[-4:], (stamp, self.last_clean_scan_start))
 
     def on_initial_pose(self, msg):
         if self.robot_mode == "NAVIGATION" and msg.header.frame_id.lstrip('/') == 'map':
@@ -1706,10 +1772,11 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
                         if encoder_fresh:
                             node.update_from_encoder_telemetry(
                                 data["encoders"],
-                                data.get("yaw_rate_dps", 0.0),
+                                data.get("yaw_rate_dps"),
                                 data.get("encoder_sequence"),
                                 imu_available=data.get("imu_available"),
                                 sample_time=data.get("encoder_received_at"),
+                                sample_age_sec=data.get("encoder_age_sec"),
                             )
                         # Bỏ qua robot_pose noi suy tren Pi 5; odom phai den tu
                         # encoder/IMU de scan matching khong keo xeo static map.

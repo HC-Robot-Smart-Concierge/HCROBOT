@@ -558,6 +558,7 @@ def test_onboard_brake_ack_must_precede_next_velocity(monkeypatch):
     stop = json.loads(raw)
     assert topic == ros.topic("cmd/nav_motion")
     assert pi._receive_motion(stop, False, nav=True)[0]
+    pi._last_motion_ts -= 0.01  # Windows time.time() can stay identical across fast statements.
     assert not pi._manual_override
     assert ros.stop_pending and not ros.publish_command("forward")
     ros._stop_deadline = 0

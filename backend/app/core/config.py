@@ -54,13 +54,8 @@ class Settings(BaseSettings):
     GROQ_API_KEYS: Optional[str] = None
     GROQ_MODEL: str = "qwen/qwen3.8-27b"
 
-    # Vietnamese uses local VieNeu-TTS v3 Turbo; English uses Edge TTS.
-    TTS_PROVIDER: str = "vieneu"
-    TTS_RATE: str = "+0%"  # Default speech rate: '+0%' (natural), '-10%' (slower), '+10%' (faster)
-
-    # Multi-Endpoint TTS: Microsoft Azure Speech Services (Optional Secondary Fallback for HoaiMy/Jenny Neural)
-    AZURE_SPEECH_KEY: Optional[str] = None
-    AZURE_SPEECH_REGION: str = "southeastasia"
+    # Both languages use local VieNeu-TTS.
+    TTS_RATE: str = "-15%"  # Default speech rate: '+0%' (natural), '-10%' (slower), '+10%' (faster)
 
     # Pipecat Realtime Audio Pipeline Configuration
     ENABLE_PIPECAT: bool = True

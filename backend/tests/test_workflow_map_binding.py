@@ -602,3 +602,21 @@ async def test_list_workflows_does_not_reseed_stock_workflows(setup, monkeypatch
         assert res.status_code == 200
         ids = {item["id"] for item in res.json()}
         assert not any(wf_id.startswith("wf-0") or wf_id == "wf-10-low-battery" for wf_id in ids)
+
+
+@pytest.mark.asyncio
+async def test_map_waypoints_write_routes_require_admin_and_reads_resolve_lobby(monkeypatch):
+    app = FastAPI()
+    app.include_router(map_waypoints.router)
+    fake_repo = SimpleNamespace(
+        list_waypoints=AsyncMock(return_value=[]),
+        list_zones=AsyncMock(return_value=[]),
+    )
+    app.dependency_overrides[get_map_repository] = lambda: fake_repo
+    monkeypatch.setattr(map_waypoints, "ensure_default_zones", AsyncMock())
+    monkeypatch.setattr(map_waypoints, "ensure_new_lobby_layout", AsyncMock())
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get("/waypoints")).status_code == 200
+        assert (await client.get("/zones")).status_code == 200
+        assert (await client.post("/waypoints", json={"id": "wp1", "name": "A", "x": 0, "y": 0})).status_code == 401
+        assert (await client.post("/zones", json={"id": "z1", "name": "Z", "x": 0, "y": 0, "width": 1, "height": 1})).status_code == 401

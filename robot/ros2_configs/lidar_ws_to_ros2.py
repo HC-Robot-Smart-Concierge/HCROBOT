@@ -707,18 +707,8 @@ class LidarWsToRos2Bridge(Node):
         for client in (self.route_cancel_client, self.follow_cancel_client, self.backup_cancel_client, self.spin_cancel_client):
             if client.service_is_ready():
                 client.call_async(CancelGoal.Request())
-        self.current_vx = 0.0
-        self.current_wz = 0.0
-        self.desired_motion = "stop"
-        self._turn_pulse_started = None
         self.follow_path_active = False
         self.turn_match = None
-        if external_override:
-            # The Pi already transferred control or latched E-STOP. Do not
-            # interrupt the operator who just took over with a second stop.
-            self.last_sent_motion = "stop"
-        else:
-            self._send_motion("stop")
 
     def on_nav2_status(self, msg: GoalStatusArray):
         statuses = [(bytes(s.goal_info.goal_id.uuid), int(s.status)) for s in msg.status_list]

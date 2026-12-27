@@ -317,7 +317,7 @@ class TestFastPathWorkflowRagAlignment:
             ai_chat_stream.session_manager, "validate_room_session", AsyncMock(return_value=None)
         )
         monkeypatch.setattr(
-            ai_chat_stream.tts_service, "synthesize", AsyncMock(return_value=(None, "audio/mp3", "edge"))
+            ai_chat_stream.tts_service, "synthesize", AsyncMock(return_value=(None, "audio/mp3", "vieneu"))
         )
 
         # 1. Explicit feedback streams action='show_feedback' + trigger_menu='feedback'

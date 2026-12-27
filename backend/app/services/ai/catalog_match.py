@@ -35,6 +35,15 @@ _REQUEST = re.compile(r"\b(cho|xin|muon|can|dat|goi|mang|lay|them|gui|yeu cau|ba
                       r"book|order|bring|please|want|need|would like|can i get|send|fix)\b")
 _INQUIRY = re.compile(r"\b(bao nhieu|o dau|may gio|khi nao|gia|xem|chi duong|trang thai|tien do|"
                       r"cho (?:toi )?hoi|co .+ khong|da dat|da goi|huy|where|how much|price|status|when|cancel|show me)\b")
+# A complete menu command has no item to resolve. Never use a substring
+# match here: additional words may identify a product or a prior offer.
+_BROWSE_ONLY = re.compile(
+    r"(?:(?:cho toi|toi muon|toi can|vui long) )?"
+    r"(?:(?:goi|dat) (?:mon(?: an)?|do an|dich vu(?: phong)?)|"
+    r"(?:mo )?(?:thuc don|menu(?: do an| mon an| dich vu phong| sua chua| bao hong| hanh ly)?|dich vu phong))"
+    r"|(?:(?:can i|i want to|i would like to|please) )?"
+    r"(?:order (?:food|a meal)|open (?:the )?(?:(?:food|room service|maintenance|luggage) )?menu)"
+)
 _NEGATIVE = re.compile(r"\b(khong (?:muon|can|lay|goi|dat)|dung (?:goi|dat|mang)|do not|don t|no longer)\b")
 _NUMBERS = {"mot": 1, "hai": 2, "ba": 3, "bon": 4, "nam": 5, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
 _QTY = re.compile(r"\b([1-9]\d?|" + "|".join(_NUMBERS) + r")(?: (?:to|bat|ly|cai|phan|suat|dia|bo|chai|chiec|cups? of|bowls? of))?$")
@@ -151,7 +160,7 @@ async def resolve_catalog_request(db, prompt, *, previous_choice=None):
     choosing = bool(previous_choice and any(_offer_matches_followup(offer, text) for offer in previous_choice["offers"]))
     if text in ("xin chao", "xin chao rora") or (not choosing and not _REQUEST.search(text)):
         return None
-    if not choosing and _INQUIRY.search(text):
+    if not choosing and (_BROWSE_ONLY.fullmatch(text) or _INQUIRY.search(text)):
         return None
     if _NEGATIVE.search(text) or re.search(r"\b(di ung|allergic|allergy)\b", text):
         return _clarify("negative")

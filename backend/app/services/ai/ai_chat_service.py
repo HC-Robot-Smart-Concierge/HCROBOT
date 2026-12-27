@@ -110,21 +110,17 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         current_room = None
     knowledge_revision = get_knowledge_revision()
 
-    # 0. REDIS CLOUD FAST AI CACHE CHECK (< 5ms)
+    # Check optional shared answers only for eligible informational prompts.
     # Bỏ qua Redis Cache nếu:
     # 1. Session đang có pending_intent chờ khách bổ sung số phòng
     # 2. Câu hỏi kiểm tra tiến độ/trạng thái đơn món (cần dữ liệu DB thời gian thực của bếp)
     # 3. Yêu cầu dịch vụ cụ thể hoặc câu nói có số phòng hoặc mở menu
-    from app.services.ai.constants import SERVICE_KEYWORDS
+    from app.services.ai.constants import SERVICE_KEYWORDS, has_service_keyword
     prompt_lower_req = (request.prompt or "").lower()
     is_status_query_req = any(k in prompt_lower_req for k in SERVICE_KEYWORDS.get("query_order_status", []))
     pending_intent_exist = bool(session_manager.get_pending_intent(sid))
     has_room_in_prompt = bool(extracted_from_prompt or request.room_number)
-    is_actionable_service = bool(catalog_match) or any(
-        any(re.search(rf'\b{re.escape(k)}\b', prompt_lower_req) for k in kws)
-        for act_key, kws in SERVICE_KEYWORDS.items()
-        if act_key not in ["chitchat", "faq"]
-    ) or is_fault_report(request.prompt)
+    is_actionable_service = bool(catalog_match) or has_service_keyword(prompt_lower_req) or is_fault_report(request.prompt)
     is_menu_action = any(k in prompt_lower_req for k in ["menu", "thực đơn", "thuc don", "đặt món", "gọi món", "order", "đồ ăn", "thức ăn", "dịch vụ phòng", "room service"])
     is_feedback_or_closing = is_explicit_feedback_request(request.prompt) or bool(
         _BARE_NO_MORE_HELP_RE.match((request.prompt or "").strip())
@@ -134,9 +130,12 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
     from app.services.cache.redis_service import redis_service
     cached_ai = None
     if not request.rag_context and not pending_intent_exist and not is_status_query_req and not has_room_in_prompt and not is_actionable_service and not is_menu_action and not is_feedback_or_closing and not is_time_sensitive:
-        cached_ai = await redis_service.get_ai_cache(
-            request.prompt, cur_lang_code, knowledge_revision=knowledge_revision
-        )
+        # A remote cache outage must not delay a locally answerable kiosk turn.
+        lookup = redis_service.get_ai_cache(request.prompt, cur_lang_code, knowledge_revision=knowledge_revision)
+        try:
+            cached_ai = await asyncio.wait_for(lookup, timeout=0.1) if request.audio_mode == "cached" else await lookup
+        except asyncio.TimeoutError:
+            cached_ai = None
     if cached_ai and cached_ai.get("full_text"):
         reply = cached_ai["full_text"]
         detected_lang, lang_code = cur_lang_name, cur_lang_code
@@ -169,7 +168,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         session_manager.add_turn(sid, "user", request.prompt, language=lang_code)
         session_manager.add_turn(sid, "assistant", reply, language=lang_code, intent_action=act)
 
-        speech_audio = await tts_service.synthesize_with_details(reply, language=lang_code)
+        speech_audio = await tts_service.synthesize_with_details(reply, language=lang_code, cache_only=request.audio_mode == "cached")
         audio_b64, mime_type = speech_audio["audio_base64"], speech_audio["mime_type"]
 
         suggested = get_dynamic_suggested_prompts(
@@ -250,7 +249,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
             if is_en
             else "Dạ, em chưa trả lời được câu hỏi này. Quý khách vui lòng hỏi lại hoặc chọn dịch vụ trên màn hình giúp em nhé ạ."
         )
-        speech_audio = await tts_service.synthesize_with_details(reason_text, language=cur_lang_code)
+        speech_audio = await tts_service.synthesize_with_details(reason_text, language=cur_lang_code, cache_only=request.audio_mode == "cached")
         audio_b64, mime_type = speech_audio["audio_base64"], speech_audio["mime_type"]
         session_manager.add_turn(sid, "user", request.prompt, language=cur_lang_code)
         session_manager.add_turn(sid, "assistant", reason_text, language=cur_lang_code, intent_action="conversation")
@@ -417,7 +416,7 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         session_manager.set_active_topic(sid, topic=destination_key, destination_key=destination_key)
 
     # Lưu kết quả vào Redis Cache (bỏ qua nếu là tra cứu trạng thái, dịch vụ, số phòng, cuộc gọi video hoặc chỉ đường/bản đồ phụ thuộc session)
-    if not catalog_match and act not in [
+    if not fast_hit_matched and not catalog_match and act not in [
         "current_time",
         "show_map",
         "show_feedback",
@@ -447,12 +446,16 @@ async def process_chat_request(db: AsyncSession, request: ChatRequest) -> ChatRe
         except Exception:
             pass
 
-    speech_audio = await tts_service.synthesize_with_details(reply, language=lang_code)
+    speech_audio = await tts_service.synthesize_with_details(reply, language=lang_code, cache_only=request.audio_mode == "cached")
     audio_b64, mime_type = speech_audio["audio_base64"], speech_audio["mime_type"]
 
     return ChatResponse(
         response=reply,
-        model_used=settings.active_llm_model,
+        model_used=(
+            "scenario_fast_path" if fast_hit_matched else
+            "service_fsm" if graph_result.get("intent_category") == "service" else
+            settings.active_llm_model
+        ),
         detected_language=detected_lang,
         lang_code=lang_code,
         action=act,

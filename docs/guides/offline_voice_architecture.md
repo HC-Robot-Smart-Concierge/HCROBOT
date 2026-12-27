@@ -1,4 +1,7 @@
-	# Kien Truc Xu Ly Giong Noi va Hoi Thoai Khi Wi-Fi Yeu Hoac Mat Mang (Offline-First Voice Architecture)
+# Kien Truc Xu Ly Giong Noi va Hoi Thoai Khi Wi-Fi Yeu Hoac Mat Mang (Offline-First Voice Architecture)
+
+> **Cập nhật về giọng nói** — RORA dùng [VieNeu-TTS tại backend](fast_consistent_tts_architecture.md) cho cả tiếng Việt và tiếng Anh. Các phương án chuyển giọng và số liệu của hệ thống TTS cũ trong tài liệu này chỉ dùng để tham khảo.
+
 
 ## 1. Phan Tich Diem Nghen Ky Thuat (Bottlenecks)
 

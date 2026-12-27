@@ -18,6 +18,7 @@ from app.api.v1.endpoints.auth import get_current_user
 from app.core.security import create_access_token, decode_access_token
 from app.repositories import MapRepository, get_map_repository
 from app.schemas.auth import UserAuthProfile
+from app.services.ai.escort_dialogue import GuidanceTurn, interpret_guidance
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
 from app.services.physical_route_geometry import validate_route_wall_clearance
 from app.services.workflow_runtime import workflow_runtime
@@ -38,10 +39,15 @@ class EscortLookup(BaseModel):
     floor: int | None = Field(None, ge=-10, le=100)
     patrol_run_id: str | None = Field(None, min_length=1, max_length=80)
     communicate_step_id: str | None = Field(None, min_length=1, max_length=120)
+    previous_confirmation: str | None = Field(None, min_length=1, max_length=2500)
 
 
 class EscortConfirmation(BaseModel):
     confirmation: str = Field(min_length=1, max_length=2500)
+
+
+class EscortTurn(EscortConfirmation):
+    processing: bool
 
 
 def normalized(value: str) -> str:
@@ -128,6 +134,11 @@ def escort_start_conflict(detail: str, *, reason: str | None = None) -> HTTPExce
     return HTTPException(status_code=409, detail=detail)
 
 
+@router.post("/interpret")
+async def interpret_escort(payload: GuidanceTurn, user=Depends(kiosk_user)):
+    return await interpret_guidance(payload)
+
+
 @router.post("/resolve")
 async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
                          repo: MapRepository = Depends(get_map_repository)):
@@ -136,8 +147,16 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
         return {"status": "UNAVAILABLE"}
     floor = payload.floor
     hold_id = None
+    previous_id = None
+    if payload.previous_confirmation:
+        previous = escort_claim(EscortConfirmation(confirmation=payload.previous_confirmation), user)
+        if (not payload.patrol_run_id or previous.get("patrol_run_id") != payload.patrol_run_id
+                or previous.get("communicate_step_id") != payload.communicate_step_id
+                or previous.get("map_id") != map_id):
+            return {"status": "PATROL_UNAVAILABLE"}
+        previous_id = previous["run_id"]
     if payload.patrol_run_id and payload.destination is not None:
-        hold_id = workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id)
+        hold_id = workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id, previous_id)
         if not hold_id:
             return {"status": "PATROL_UNAVAILABLE"}
     points = [p for p in await repo.list_waypoints(map_id) if guidance_point(p, map_id)]
@@ -146,9 +165,7 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
         return {"status": "DIRECTORY", "names": names[:10], "total": len(names)}
     matches = matching_waypoints(points, payload.destination, floor)
     if len(matches) > 1:
-        if is_restroom_waypoint(payload.destination):
-            return {"status": "AMBIGUOUS", "names": sorted({point.name for point in matches})[:10]}
-        return {"status": "AMBIGUOUS"}
+        return {"status": "AMBIGUOUS", "names": sorted({point.name for point in matches})[:10]}
     if not matches:
         return {"status": "NO_MATCH"}
     point = matches[0]
@@ -156,12 +173,13 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
     if not all(math.isfinite(value) for value in snapshot[2:]):
         return {"status": "UNAVAILABLE"}
     if payload.patrol_run_id:
-        if workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id) != hold_id:
+        if workflow_runtime.escort_hold_id(payload.patrol_run_id, map_id, payload.communicate_step_id, previous_id) != hold_id:
             return {"status": "PATROL_UNAVAILABLE"}
     confirmation = create_access_token({
         "kind": "robot_escort", "kiosk": user.id, "map_id": map_id, "waypoint": point.id,
         "snapshot": snapshot, "run_id": f"GUIDE-{uuid.uuid4().hex}", "confirm_until": time.time() + 45,
         "patrol_run_id": payload.patrol_run_id, "hold_id": hold_id,
+        "previous_id": previous_id,
         "communicate_step_id": payload.communicate_step_id,
     }, expires_delta=timedelta(minutes=15))
     return {"status": "CONFIRM", "name": point.name, "confirmation": confirmation}
@@ -210,7 +228,7 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
         try:
             return workflow_runtime.start_guest_escort(
                 patrol_run_id, claim.get("hold_id"), map_id, run_id, params, claim["exp"],
-                communicate_step_id=claim.get("communicate_step_id"))
+                communicate_step_id=claim.get("communicate_step_id"), previous_id=claim.get("previous_id"))
         except ValueError as exc:
             raise escort_start_conflict(str(exc)) from exc
     workflow = SimpleNamespace(
@@ -239,6 +257,14 @@ async def escort_arrival_spoken(payload: EscortConfirmation, user=Depends(kiosk_
     claim = escort_claim(payload, user)
     if claim.get("patrol_run_id"):
         workflow_runtime.guest_escort_arrival_spoken(claim["run_id"])
+    return {"ok": True}
+
+
+@router.post("/arrival-turn")
+async def escort_arrival_turn(payload: EscortTurn, user=Depends(kiosk_user)):
+    claim = escort_claim(payload, user)
+    if not claim.get("patrol_run_id") or not workflow_runtime.guest_escort_turn(claim["run_id"], payload.processing):
+        raise HTTPException(409, "Robot đã kết thúc thời gian chờ tại điểm đến.")
     return {"ok": True}
 
 

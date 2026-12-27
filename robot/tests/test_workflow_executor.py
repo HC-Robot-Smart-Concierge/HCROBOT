@@ -449,6 +449,48 @@ def test_guest_escort_returns_to_the_interrupted_leg_not_the_marker_or_destinati
     assert steps == route_steps()
 
 
+def test_followup_escort_keeps_the_original_patrol_reentry(worker, monkeypatch):
+    monkeypatch.setattr(workflow_guest_hold, "time", NS(monotonic=lambda: worker.clock.value,
+                                                       time=lambda: worker.clock.value))
+    worker.plan['steps'] = route_steps()
+    worker.route_tracking_started = True
+    worker._route_robot_xy.return_value = (1.6, 1.05)
+    worker._approach_route_entry = Mock()
+    worker._wait_navigation_ready = Mock()
+    worker.move = Mock(side_effect=lambda _: setattr(worker._route_robot_xy, 'return_value', (2, 1.8)))
+    first = dict(id='a', target={'target_x': 2}, hold_id='hold', arrival_wait_sec=7)
+    second = dict(id='b', previous_id='a', target={'target_x': 3}, hold_id='hold', arrival_wait_sec=7)
+    worker.last_control['guest_escort'] = first
+    commands = iter([dict(first, arrival_spoken=True, wait_until=107), second,
+                     dict(second, arrival_spoken=True, wait_until=107)])
+
+    def tick():
+        worker.clock.value += 1
+        worker.last_control['guest_escort'] = next(commands, worker.last_control['guest_escort'])
+        assert worker.clock.value <= 107
+
+    worker.spin_checked.side_effect = tick
+    worker._run_guest_escort(first, worker.plan['steps'][0])
+    assert [call.args[0] for call in worker.move.call_args_list] == [first['target'], second['target']]
+    worker._approach_route_entry.assert_called_once()
+    target = worker._approach_route_entry.call_args.args[0]
+    assert (target['target_x'], target['target_y']) == (1.6, 1)
+    assert worker.clock.value == 107
+    assert [call.args[0] for call in worker.emit.call_args_list] == [
+        'GUEST_ESCORT_STARTED', 'GUEST_ESCORT_ARRIVED', 'GUEST_ESCORT_STARTED',
+        'GUEST_ESCORT_ARRIVED', 'GUEST_ESCORT_RETURNING', 'GUEST_ESCORT_FINISHED']
+
+
+@pytest.mark.parametrize('update', [
+    dict(id='b', hold_id='other', previous_id='a'),
+    dict(id='b', hold_id='hold', previous_id='stale'),
+    dict(id='a', hold_id='hold', finish_wait=True),
+])
+def test_escort_wait_rejects_stale_or_cancelled_followup(worker, update):
+    worker.last_control['guest_escort'] = update
+    assert worker._next_guest_escort(dict(id='a', hold_id='hold', arrival_wait_sec=5)) is None
+
+
 def test_temporary_pose_loss_cannot_advance_or_extend_the_path(worker):
     enable_drawn_mode(worker)
     worker._route_robot_xy.return_value = (1, 1)

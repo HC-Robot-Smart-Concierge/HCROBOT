@@ -4,6 +4,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ChatRequest(BaseModel):
+    audio_mode: Literal["inline", "cached"] = Field(
+        "inline", description="Use cached for clients that can request /tts separately on a miss."
+    )
     session_id: Optional[str] = Field("default_session", description="ID phiên làm việc để duy trì bộ nhớ hội thoại")
     prompt: str = Field(..., description="Câu hỏi hoặc lệnh thoại từ khách hàng/robot", json_schema_extra={"example": "Tôi muốn gọi dịch vụ dọn phòng"})
     rag_context: Optional[str] = Field(None, description="Ngữ cảnh truy vấn từ ChromaDB RAG", json_schema_extra={"example": "Khách sạn cung cấp dịch vụ dọn phòng từ 8h đến 22h."})
@@ -23,7 +26,7 @@ class ServiceRecommendationsRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     response: str = Field(..., description="Câu trả lời của AI Concierge phát lại cho khách hàng")
-    model_used: str = Field(..., description="Model Ollama được sử dụng")
+    model_used: str = Field(..., description="Nguồn trả lời, gồm fast path, dịch vụ hoặc mô hình AI")
     detected_language: Optional[str] = Field(default="Tiếng Việt", description="Ngôn ngữ được nhận dạng tự động từ câu nói của khách")
     lang_code: Optional[str] = Field(default="vi-VN", description="Mã IETF language tag cho TTS (vi-VN, en-US, zh-CN, ja-JP)")
     session_id: Optional[str] = Field(default="default_session", description="ID phiên làm việc")
@@ -87,8 +90,8 @@ class SessionTurnsRequest(BaseModel):
 
 class TTSRequest(BaseModel):
     text: str = Field(..., description="Văn bản cần chuyển thành giọng nói", json_schema_extra={"example": "Xin chào quý khách, tôi có thể giúp gì?"})
-    provider: Optional[str] = Field("edge", description="Legacy field; fixed Edge voices are always used")
-    voice: Optional[str] = Field(None, description="Legacy field; the speaker is fixed per language")
+    provider: Optional[str] = Field("vieneu", description="Compatibility field; synthesis always uses local VieNeu")
+    voice: Optional[str] = Field(None, description="Optional VieNeu preset for this utterance")
     language: Optional[str] = Field("vi-VN", description="Language of the whole utterance: vi-VN or en-US")
     rate: Optional[str] = Field(None, pattern=r"^[+-]\d+%$", description="Speech rate; omit to use system settings")
 
@@ -96,7 +99,7 @@ class TTSRequest(BaseModel):
 class TTSResponse(BaseModel):
     audio_base64: str
     mime_type: str = "audio/mp3"
-    provider_used: str = "edge"
+    provider_used: str = "vieneu"
     audio_url: Optional[str] = None
     error_code: Optional[str] = None
     error_detail: Optional[str] = None
@@ -118,21 +121,21 @@ class VoiceOptionResponse(BaseModel):
 
 
 class VoiceSettingsRequest(BaseModel):
-    speech_rate: float = Field(1.0, ge=0.5, le=2.0, description="Tốc độ nói từ 0.5x đến 2.0x")
-    vi_voice: Optional[str] = Field("Trúc Ly", description="Giọng tiếng Việt VieNeu-TTS")
-    en_voice: Optional[str] = Field("en-US-JennyNeural", description="Giọng đọc tiếng Anh")
+    speech_rate: Optional[float] = Field(None, ge=0.5, le=2.0, description="Tốc độ nói từ 0.5x đến 2.0x")
+    vi_voice: Optional[str] = Field(None, description="Giọng tiếng Việt VieNeu-TTS")
+    en_voice: Optional[str] = Field(None, description="Giọng tiếng Anh VieNeu-TTS")
     volume: Optional[str] = Field("+0%", description="Fixed neutral volume")
 
 
 class VoiceSettingsResponse(BaseModel):
-    speech_rate: float = Field(1.0, description="Tốc độ nói float (0.5 - 2.0)")
-    rate_percentage: str = Field("+0%", description="Tốc độ theo định dạng % của TTS")
+    speech_rate: float = Field(0.85, description="Tốc độ nói float (0.5 - 2.0)")
+    rate_percentage: str = Field("-15%", description="Tốc độ theo định dạng % của TTS")
     vi_voice: str = Field("Trúc Ly", description="Giọng tiếng Việt đang dùng (VieNeu-TTS)")
-    en_voice: str = Field("en-US-JennyNeural", description="Giọng tiếng Anh đang dùng")
+    en_voice: str = Field("Trúc Ly", description="Giọng tiếng Anh đang dùng (VieNeu-TTS)")
     volume: Optional[str] = Field("+0%", description="Âm lượng TTS đang dùng")
     available_vi_voices: List[VoiceOptionResponse] = Field(
         default_factory=list,
-        description="Danh sách toàn bộ giọng tiếng Việt khả dụng từ gói VieNeu-TTS",
+        description="Danh sách giọng VieNeu-TTS dùng chung cho tiếng Việt và tiếng Anh",
     )
 
 

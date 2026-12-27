@@ -208,7 +208,7 @@ def _scenario_matches_prompt(scn: Dict[str, Any], normalized: str, prompt_lower:
 
     for kw in keywords:
         kw_clean = kw.lower().strip()
-        if not kw_clean:
+        if not kw_clean or (kw_clean not in normalized and kw_clean not in prompt_lower):
             continue
         pattern = rf'\b{re.escape(kw_clean)}\b' if kw_clean.isdigit() else rf'(?<!\w){re.escape(kw_clean)}(?!\w)'
         if re.search(pattern, normalized) or re.search(pattern, prompt_lower):
@@ -275,10 +275,39 @@ def _build_matched_response(
                 else f"Dạ em rất xin lỗi vì sự bất tiện này trong phòng {room_candidate} ạ! Em đã mở danh mục Báo hỏng & Sửa chữa trên màn hình cho phòng mình rồi ạ. Quý khách vui lòng chọn sự cố hoặc tra cứu tiến độ nhé ạ."
             )
 
-    logger.info(f"[ScenarioService FastPath Hit] Matched scenario '{scn.get('id')}' - '{scn.get('title')}' in <1ms")
     if append_followup:
         resp_text = _append_continuation_hook(resp_text, scn, action_type, is_en)
     return resp_text, lang_name, lang_code, action_type, action_payload
+
+
+def scenario_speech_texts(scenario: Dict[str, Any]) -> Dict[str, str]:
+    """Return the actual spoken replies, excluding requests that depend on live data."""
+    # Local import avoids the router -> Ollama -> ScenarioService import cycle.
+    from .concierge_router_nodes import ensure_followup_question, strip_direction_question
+
+    if scenario.get("action_type") == "current_time":
+        return {}
+    guest_info = scenario.get("id") in GUEST_INFORMATION_SCENARIO_IDS
+    texts = {}
+    for lang, name in (("vi-VN", "Tiếng Việt"), ("en-US", "English")):
+        english = lang == "en-US"
+        raw = scenario.get("response_en" if english else "response_vi")
+        if not raw or render_live_clock_placeholders(raw) != raw:
+            continue
+        reply, _, target, action, payload = _build_matched_response(
+            scenario, None, english, name, lang, append_followup=not guest_info,
+        )
+        payload = payload or {}
+        if not guest_info:
+            reply = strip_direction_question(reply, action, payload.get("destination_key"))
+            reply = ensure_followup_question(
+                reply, lang_code=target, action=action,
+                trigger_menu=payload.get("trigger_menu"),
+                trigger_video_call=action in ("trigger_video_call", "call_reception"),
+            )
+        if reply:
+            texts[target] = reply
+    return texts
 
 
 def _match_time_greeting(
@@ -352,6 +381,7 @@ def match_fast_path_scenarios(
         if _should_bypass_scenario(scn, normalized):
             continue
         if _scenario_matches_prompt(scn, normalized, prompt_lower):
+            logger.info("[ScenarioService FastPath Hit] Matched scenario %s", scn.get("id"))
             return _build_matched_response(
                 scn, room_candidate, is_en, lang_name, lang_code, append_followup=append_followup,
             )

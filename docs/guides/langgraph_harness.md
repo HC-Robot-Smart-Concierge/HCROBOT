@@ -1,5 +1,8 @@
 # Hướng Dẫn Kỹ Thuật: LangGraph Agent Harness & Tối Ưu Toàn Diện Voice Pipeline Cho HCROBOT
 
+> **Cập nhật về giọng nói** — RORA dùng [VieNeu-TTS tại backend](fast_consistent_tts_architecture.md) cho cả tiếng Việt và tiếng Anh. Các phương án chuyển giọng và số liệu của hệ thống TTS cũ trong tài liệu này chỉ dùng để tham khảo.
+
+
 > Tài liệu giảng dạy và ghi chép kỹ thuật về **LangGraph**, **Agent Harness**, và toàn bộ quy trình tối ưu hóa **Voice Pipeline** giúp Robot Concierge đạt phản xạ giọng nói tức thì (< 0.5s) với mô hình **Qwen 2.5 3B**.
 
 ---

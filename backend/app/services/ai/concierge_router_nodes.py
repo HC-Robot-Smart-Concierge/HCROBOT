@@ -7,6 +7,7 @@ from typing_extensions import TypedDict
 
 from app.services.bell_request_service import is_bell_inquiry
 from app.services.maintenance_request_service import is_fault_report
+from app.services.ai.service_speech import service_prompt
 from app.services.ai.constants import (
     BELLMAN_MENU_TRIGGER_KEYWORDS,
     MAINTENANCE_MENU_TRIGGER_KEYWORDS,
@@ -14,6 +15,7 @@ from app.services.ai.constants import (
     SERVICE_KEYWORDS,
     contains_keyword,
     get_room_pin_prompt,
+    has_service_keyword,
     is_found_item_text,
     is_lost_found_text,
 )
@@ -260,6 +262,19 @@ async def reject_if_room_not_checked_in(
     return result
 
 
+def strip_direction_question(reply: str, action_type: Optional[str], dest_key: Optional[str]) -> str:
+    is_direction_fast_hit = action_type == "show_map" or bool(dest_key)
+    if is_direction_fast_hit and reply:
+        # Never ask permission to open the map when showing directions; map + QR open automatically.
+        reply = re.sub(
+            r'\s*(?:Quý khách có muốn (?:Rora |em )?mở bản đồ[^?.!]*\?|Would you like me to show directions on the map[^?.!]*\?)',
+            '',
+            reply,
+            flags=re.IGNORECASE,
+        ).strip()
+    return reply
+
+
 async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
     """
     Node 1: Dynamic Fast-Path Rule Engine.
@@ -446,11 +461,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         )
         if not_checked_in_rs:
             return not_checked_in_rs
-        reply_rs = (
-            "Here is our in-room service menu. You can tap items or speak directly to order towels, housekeeping, laundry, or spa!"
-            if lang_code_rs == "en-US"
-            else "Dạ đây là menu dịch vụ phòng. Quý khách có thể chọn trực tiếp hoặc nói với em món dịch vụ cần phục vụ nhé ạ!"
-        )
+        reply_rs = service_prompt("services_overview", lang_code_rs)
         return {
             "fast_path_hit": True,
             "response": reply_rs,
@@ -505,11 +516,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         }
 
     # Nếu khách yêu cầu dịch vụ phòng thực tế (Actionable Service Request) -> Bỏ qua fast-path để intent_router & service_fsm xử lý
-    is_service_action = any(
-        any(re.search(rf'\b{re.escape(k)}\b', prompt_lower_fp) for k in kws)
-        for act, kws in SERVICE_KEYWORDS.items()
-        if act not in ["chitchat", "faq"]
-    ) or PILLOW_REQUEST.search(prompt_lower_fp) or is_lost_found_text(prompt) or is_fault_report(prompt)
+    is_service_action = has_service_keyword(prompt_lower_fp) or PILLOW_REQUEST.search(prompt_lower_fp) or is_lost_found_text(prompt) or is_fault_report(prompt)
     pending_fp = pending_intent_for_turn(session_id, prompt)
 
     is_actionable_call = bool(re.search(
@@ -552,7 +559,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
         }
 
     has_explicit_kb_ctx = bool((state.get("rag_context") or "").strip())
-    fast_hit = None if has_explicit_kb_ctx else ollama_service.check_fast_path_full(prompt, language)
+    fast_hit = None if has_explicit_kb_ctx else early_fast_hit
     if fast_hit:
         fast_action_check = fast_hit[3] if len(fast_hit) > 3 else None
         if fast_action_check in ("open_food_menu", "open_room_service_menu") and _is_map_or_nav_view_query(prompt_lower_fp):
@@ -574,15 +581,7 @@ async def fast_path_node(state: ConciergeState) -> Dict[str, Any]:
             action_type = "show_map"
             dest_key = "restaurant"
 
-        is_direction_fast_hit = action_type == "show_map" or bool(dest_key)
-        if is_direction_fast_hit and reply:
-            # Never ask permission to open the map when showing directions; map + QR open automatically.
-            reply = re.sub(
-                r'\s*(?:Quý khách có muốn (?:Rora |em )?mở bản đồ[^?.!]*\?|Would you like me to show directions on the map[^?.!]*\?)',
-                '',
-                reply,
-                flags=re.IGNORECASE,
-            ).strip()
+        reply = strip_direction_question(reply, action_type, dest_key)
 
         if action_payload and action_payload.get("invalid_room"):
             return {
@@ -893,6 +892,8 @@ async def intent_router_node(state: ConciergeState) -> Dict[str, Any]:
         action = "bellman"
     elif not action and any(k in prompt_lower for k in MAINTENANCE_MENU_TRIGGER_KEYWORDS):
         action = "maintenance"
+    elif not action and re.fullmatch(r"(?:please )?open (?:the )?menu[.!?]*", prompt_lower):
+        action = "room_service"
     elif not action and any(k in prompt_lower for k in (
         "menu đồ ăn", "menu do an", "menu món", "menu mon", "menu ẩm thực", "thực đơn món", "food menu", "dining menu",
     )):

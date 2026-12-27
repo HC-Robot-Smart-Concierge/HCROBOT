@@ -71,6 +71,9 @@ async def chat_with_robot(request: ChatRequest, db: AsyncSession = Depends(get_d
         with open("ai_chat_debug.log", "a", encoding="utf-8") as f:
             f.write(f"[{datetime.utcnow().isoformat()}] INCOMING CHAT: prompt_len={len(request.prompt)}\n")
         res = await process_chat_request(db=db, request=request)
+        # Kiosks consume the structured clip. Do not transmit the same MP3 twice.
+        if request.audio_mode == "cached" and res.speech_audio and res.speech_audio.get("audio_base64"):
+            res.audio_base64 = None
         with open("ai_chat_debug.log", "a", encoding="utf-8") as f:
             f.write(f"[{datetime.utcnow().isoformat()}] OK CHAT: action='{res.action}', resp_len={len(res.response or '')}\n")
         return res
@@ -181,17 +184,6 @@ async def synthesize_voice_speech(request: TTSRequest):
             language=request.language,
             rate=request.rate,
         )
-        # Compatibility bridge for already-deployed frontend bundles still expecting the legacy VI voice label.
-        if (
-            request.voice == "vi-VN-HoaiMyNeural"
-            and tts_res.get("language") == "vi-VN"
-            and tts_res.get("audio_base64")
-        ):
-            tts_res = {
-                **tts_res,
-                "voice": "vi-VN-HoaiMyNeural",
-                "provider_used": "edge_cached" if tts_res.get("provider_used") == "vieneu_cached" else "edge",
-            }
         return TTSResponse(**tts_res)
     except Exception as e:
         logger.error(f"[TTS Endpoint Error] {str(e)}")

@@ -1,5 +1,11 @@
 const englishLanguage = (language) => /^(english|en(?:-|$))/i.test(language || '');
 
+// The workflow editor stores 1x on new steps. Use the robot's configured pace for that preset.
+export function workflowSpeechRate(params) {
+  const speed = Number(params?.voice_speed);
+  return Number.isFinite(speed) && speed > 0 && speed !== 1 ? speed : null;
+}
+
 export const workflowSpeechLanguage = (step, language) =>
   step?.params?.language || (step?.type !== 'GREET' && englishLanguage(language) ? 'en-US' : 'vi-VN');
 

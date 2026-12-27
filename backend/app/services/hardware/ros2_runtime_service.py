@@ -439,7 +439,9 @@ class Ros2RuntimeService:
         nav_stopped = False
         try:
             result = subprocess.run(
-                ["wsl.exe", "-d", self.distro, "--", "bash", "-lc", kill_cmd],
+                # --exec passes the script directly to Bash. With "--" the
+                # default WSL shell expands $? and $rc before pgrep runs.
+                ["wsl.exe", "-d", self.distro, "--exec", "bash", "-lc", kill_cmd],
                 capture_output=True, text=True, timeout=6, creationflags=self._creation_flags,
             )
             nav_stopped = cancelled and result.returncode == 0

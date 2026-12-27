@@ -192,11 +192,31 @@ export const Pi5WifiManagerModal = ({
     setIsAddWifiOpen(true);
   };
 
+  const duplicateSavedWifi = useMemo(() => {
+    const target = addSsid.trim().toLowerCase();
+    if (!target) return null;
+    return (
+      savedNetworks.find(
+        (p) =>
+          String(p.ssid || '').trim().toLowerCase() === target ||
+          String(p.name || '').trim().toLowerCase() === target
+      ) || null
+    );
+  }, [addSsid, savedNetworks]);
+
   const handleSubmitAddWifi = async (e) => {
     e.preventDefault();
     const cleanSsid = addSsid.trim();
     if (!cleanSsid) {
       setErrorMsg(isEN ? 'Please enter the Wi-Fi name (SSID).' : 'Vui lòng nhập tên mạng Wi-Fi (SSID).');
+      return;
+    }
+    if (duplicateSavedWifi) {
+      setErrorMsg(
+        isEN
+          ? `Wi-Fi "${cleanSsid}" is already saved on Pi 5 (Profile: ${duplicateSavedWifi.name}).`
+          : `Mạng Wi-Fi "${cleanSsid}" đã được lưu sẵn trên Pi 5 (Profile: ${duplicateSavedWifi.name}).`
+      );
       return;
     }
     if (addSecurity === 'wpa-psk' && (addPassword.length < 8 || addPassword.length > 63)) {
@@ -635,12 +655,24 @@ export const Pi5WifiManagerModal = ({
                   <input
                     type="text"
                     value={addSsid}
-                    onChange={(e) => setAddSsid(e.target.value)}
+                    onChange={(e) => {
+                      setAddSsid(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
                     placeholder={isEN ? 'e.g. Hotel_Lobby_5G' : 'VD: Hotel_Lobby_5G'}
-                    className="w-full px-3 py-1.5 rounded-lg border text-xs bg-white"
-                    style={{ borderColor: '#D3BF9C' }}
+                    className={`w-full px-3 py-1.5 rounded-lg border text-xs bg-white ${
+                      duplicateSavedWifi ? 'border-rose-400 bg-rose-50/40' : ''
+                    }`}
+                    style={duplicateSavedWifi ? undefined : { borderColor: '#D3BF9C' }}
                     autoFocus
                   />
+                  {duplicateSavedWifi && (
+                    <p className="text-[11px] text-rose-700 font-semibold mt-1">
+                      {isEN
+                        ? `This Wi-Fi is already saved on Pi 5 (Profile: ${duplicateSavedWifi.name}).`
+                        : `Mạng Wi-Fi này đã được lưu sẵn trên Pi 5 (Profile: ${duplicateSavedWifi.name}).`}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#4E4A42] mb-1">
@@ -724,8 +756,8 @@ export const Pi5WifiManagerModal = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={isAddingWifi}
-                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                    disabled={isAddingWifi || Boolean(duplicateSavedWifi)}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     style={{ backgroundColor: '#86693F' }}
                   >
                     {isAddingWifi

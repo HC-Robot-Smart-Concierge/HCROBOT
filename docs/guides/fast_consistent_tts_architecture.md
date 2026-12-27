@@ -1,4 +1,52 @@
-# Kien Truc Toi Uu Toc Do TTS Khong Thay Doi Giong Noi (Fast Consistent Voice Architecture)
+# Giọng nói song ngữ của RORA
+
+HC-ROBOT dùng **VieNeu-TTS v3 Turbo** cho cả `vi-VN` và `en-US`. Chat, hội thoại theo luồng, bản dịch cuộc gọi, trình mô phỏng và phần nghe thử trong Admin đều dùng cùng dịch vụ tại backend. Nếu tổng hợp lỗi, hệ thống trả mã lỗi và giữ lại văn bản. Máy khách không tự đổi giọng.
+
+## Chuẩn bị máy chạy backend
+
+1. Cài các thư viện từ `backend/requirements.txt` trong môi trường Python của backend.
+2. Khởi động backend khi có mạng để tải mô hình và bộ giải mã lần đầu. Dịch vụ ưu tiên CUDA nếu dùng được, sau đó có thể chạy ONNX trên CPU.
+3. Sau khi tải đủ tệp, có thể đặt `HF_HUB_OFFLINE=1` để kiểm tra TTS từ bộ nhớ đệm mô hình của chính tài khoản chạy dịch vụ. Kiosk vẫn cần kết nối đến backend. Nhận dạng giọng nói, dịch và sinh câu trả lời có thể có yêu cầu mạng riêng.
+
+## Chọn và kiểm tra giọng
+
+Trong Admin, chọn giọng tiếng Việt và tiếng Anh, nghe thử rồi lưu. Hai ngôn ngữ mặc định dùng **Trúc Ly** ở tốc độ **0,85×**. Bước workflow để 1× dùng tốc độ chung của robot. Các mức khác dùng tốc độ riêng của bước. `GET /api/v1/ai/voice-settings` trả danh sách dùng chung trong `available_vi_voices` để tương thích với máy khách cũ. `POST /api/v1/ai/voice-settings` cần quyền Admin và lưu `vi_voice`, `en_voice`, `speech_rate` vào `backend/data/ai_voice_config.json`.
+
+Ví dụ nội dung gửi đến `POST /api/v1/ai/tts`
+
+```json
+{"text": "Welcome to the hotel.", "language": "en-US"}
+```
+
+Bỏ qua `voice` để dùng giọng đã lưu. Khi nghe thử, có thể gửi tên giọng VieNeu trong `voice` và tốc độ như `"+10%"` trong `rate`. Các giá trị này chỉ áp dụng cho câu hiện tại. Trường `provider` của máy khách cũ không thay đổi bộ tổng hợp.
+
+## Câu chờ và phụ đề
+
+Khi trình duyệt xác nhận đã nhận dạng xong một lệnh rõ nghĩa như “Mở menu” hay “Cho tôi gọi món”, kiosk đợi thêm 0,5 giây. Nếu khách nói tiếp, kết quả mới thay thế bộ đếm cũ. Câu dang dở vẫn có thể chờ 2,8 giây. Chế độ thu âm gửi về Whisper giữ ngưỡng im lặng 2 giây vì chưa có văn bản để phân loại.
+
+Kiosk tải trước câu chờ tiếng Việt và tiếng Anh khi nhận cấu hình giọng. Nếu sau 1,3 giây vẫn chưa có câu trả lời để phát, RORA nói một câu chờ ngắn. Cả thời gian chờ phản hồi và thời gian tạo MP3 đều tính vào khoảng này. Khi khách ngắt lời, kiosk hủy lượt cũ.
+
+Trong lúc nhận dạng giọng nói, chờ phản hồi hoặc chuẩn bị âm thanh, màn hình hội thoại hiển thị vòng xoay và dòng “Đang xử lý…” hoặc “Processing…”. Khi RORA nói câu chờ, vòng xoay tiếp tục chạy. Màn hình không hiện lại câu hỏi của khách, phụ đề câu chờ hay nút “Chạm hoặc nói”.
+
+Khuôn mặt và phụ đề câu trả lời chính xuất hiện khi âm thanh bắt đầu phát. Nếu không phát được, kiosk hiển thị văn bản. Với câu trả lời dài, thời điểm chuyển câu được ước tính theo số từ và thời lượng thực của MP3.
+
+## Bộ nhớ đệm và xử lý lỗi
+
+- `provider_used` là `vieneu` khi tạo MP3 mới hoặc `vieneu_cached` khi đọc lại. Dữ liệu gồm `audio_base64`, `voice`, `language`, `rate` và `voice_policy`.
+- Khóa đệm chứa phiên bản chính sách, ngôn ngữ, giọng, tốc độ, âm lượng và văn bản đã chuẩn hóa. MP3 của hệ thống cũ không được dùng lại. Khi khởi động hoặc đổi giọng và tốc độ, backend lần lượt tạo các câu còn thiếu cho lời chờ, lời mời mở dịch vụ và các kịch bản fast path đang bật. Admin và kiosk dùng chung nội dung sau khi xử lý lời hỏi tiếp.
+- Kiosk gửi `audio_mode: "cached"` đến `/chat`. Nếu MP3 đã có, phản hồi chứa một bản trong `speech_audio`. Nếu thiếu, kiosk mở menu trước và lấy âm thanh qua `/tts`. Thời hạn 1,3 giây chỉ dùng để quyết định có phát câu chờ hay không.
+- Lệnh chỉ mở menu không cần tra từng sản phẩm. Yêu cầu có món, số lượng hoặc lượt chọn trước vẫn kiểm tra danh mục hiện hành. Giờ hiện tại, số phòng, giá và trạng thái đơn có thể làm thay đổi lời thoại.
+- Kiểm tra số file sẵn sàng từ thư mục gốc bằng `backend\venv\Scripts\python.exe scripts\pre_cache_voices.py --check`. Có thể chạy `dong_bo_giong_offline.bat` trước khi khởi động backend để chuẩn bị cả các kịch bản đang bật ngoài fast path.
+- Khi chưa có MP3 trong RAM hay `backend/static/audio_cache/`, các yêu cầu đồng thời có cùng khóa dùng chung một lần tổng hợp.
+- Nếu gặp `TTS_TIMEOUT` hoặc `TTS_PROVIDER_ERROR`, xem nhật ký tải mô hình và thử một câu ngắn. Chỉ kết quả thành công mới được lưu.
+
+---
+
+## Tài liệu thiết kế trước đây
+
+> Phần dưới lưu lại các phương án từng được cân nhắc. Hướng dẫn vận hành hiện tại nằm ở phần trên.
+
+### Kien Truc Toi Uu Toc Do TTS Khong Thay Doi Giong Noi (Fast Consistent Voice Architecture)
 
 ## 1. Tong Quan Muc Tieu
 

@@ -102,10 +102,43 @@ class NavigationTurnGuard:
     direction: str = ""
     start_yaw: float = 0.0
     stopped_at: float | None = None
+    previous_direction: str = ""
+    repeat_rest_sec: float = 0.0
 
     def resting(self, now: float) -> bool:
         stopped_at = self.stopped_at
         return stopped_at is not None and now - stopped_at < self.rest_sec
+
+    @staticmethod
+    def strong_match(state: dict) -> bool:
+        """Require more evidence than the ordinary motion interlock for a short pause."""
+        limits = (("score", 0.75, 1.0), ("weak_sector", 0.50, 1.0), ("beams", 60, 360),
+                  ("sigma_xy", 0.0, 0.15), ("sigma_yaw", 0.0, 0.18))
+        for key, low, high in limits:
+            value = state.get(key)
+            if type(value) not in (int, float) or not low <= value <= high:
+                return False
+        return True
+
+    def release_if_ready(self, motion: str, *, now: float, scan_start: float,
+                         last_fast_turn: float, command_at: float,
+                         matched_scan_start: float | None = None) -> bool:
+        """Only a confirmed sweep can shorten the pause between like spins."""
+        if self.stopped_at is None:
+            return True
+        after = max(self.stopped_at, last_fast_turn)
+        if not (after < scan_start <= command_at <= now
+                and now - scan_start <= self.max_scan_age_sec):
+            return False
+        if self.resting(now):
+            if not (motion == self.previous_direction and motion in ("left", "right")
+                    and 0.5 <= self.repeat_rest_sec <= now - self.stopped_at
+                    and matched_scan_start is not None
+                    and after < matched_scan_start <= scan_start
+                    and now - matched_scan_start <= 0.45 and now - command_at <= 0.20):
+                return False
+        self.stopped_at = None
+        return True
 
     def filter_motion(self, motion: str, *, now: float, yaw: float, scan_start: float,
                       last_fast_turn: float, command_at: float) -> str:
@@ -114,19 +147,16 @@ class NavigationTurnGuard:
             if motion == self.direction and abs(delta) < self.max_step_deg:
                 return motion
             # Latch even if the next command switches straight to drive or reverses.
+            self.previous_direction = self.direction
             self.direction = ""
             self.stopped_at = now
             return "stop"
 
         if motion == "stop":
             return motion
-        if self.stopped_at is not None:
-            if (self.resting(now)
-                    or scan_start <= max(self.stopped_at, last_fast_turn)
-                    or not 0 <= now - scan_start <= self.max_scan_age_sec
-                    or command_at < scan_start):
-                return "stop"
-            self.stopped_at = None
+        if not self.release_if_ready(motion, now=now, scan_start=scan_start,
+                                     last_fast_turn=last_fast_turn, command_at=command_at):
+            return "stop"
         if motion in ("left", "right"):
             self.direction = motion
             self.start_yaw = yaw

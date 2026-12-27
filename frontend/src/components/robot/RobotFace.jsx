@@ -35,6 +35,25 @@ const EYE_GAZE_PROFILES = {
   sparkle: { eyes: 'translate(0px, -16px)', glint: { dx: 0, dy: -12 }, faceClass: 'robot-face-happy-bounce' },
 };
 
+// Both kiosk layouts keep the same spinner mounted while a wait cue plays.
+export function RobotProcessing({ isEn, mobile = false }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 cursor-wait">
+      <RobotFace
+        mode="processing"
+        size={mobile ? 'mobile' : null}
+        className={mobile ? 'max-w-[90vw]' : 'max-h-[60dvh]'}
+      />
+      <div
+        role="status"
+        className="rounded-full border border-stone-700/80 bg-stone-900/90 px-4 py-1.5 text-xs font-semibold text-stone-100 shadow-lg"
+      >
+        {isEn ? 'Processing…' : 'Đang xử lý…'}
+      </div>
+    </div>
+  );
+}
+
 export const RobotFace = ({
   mode = 'welcome',
   compact = false,

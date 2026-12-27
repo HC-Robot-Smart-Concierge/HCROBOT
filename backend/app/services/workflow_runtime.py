@@ -378,6 +378,22 @@ class WorkflowRuntime:
         self.expire_screen_reports(time.monotonic())
         return {key: report for key, (_, report) in self.screen_reports.items() if report.workflow_id}
 
+    def kiosk_run_status(self, robot_id):
+        """Recover a missed notification on the kiosk's regular HTTP heartbeat."""
+        if not robot_id:
+            return None
+        now = time.monotonic()
+        for item in self.running.values():
+            if item.get('robot_id') != robot_id:
+                continue
+            snapshot = item.get('screen_snapshot')
+            if (snapshot and snapshot['status'] == 'RUNNING' and snapshot['parallel']
+                    and snapshot['phase'] in ('MOVING', 'GUEST_HOLD')
+                    and now - item['status_sent_at'] <= SCREEN_STATUS_TTL
+                    and not item.get('cancel_requested') and item['process'].poll() is None):
+                return snapshot
+        return None
+
     async def stop_workflow(self, workflow_id, repo):
         for run_id in await repo.list_active_run_ids(workflow_id):
             self.signal_run_stop(run_id)
@@ -411,6 +427,7 @@ class WorkflowRuntime:
                 'step_id': params.get('source_route_step_id') or step.get('step_id'),
                 'has_looping_route': has_looping_route(steps),
                 'looping_route_active': params.get('route_forever') is True,
+                'has_guest_lane': bool((run.payload.get('lanes') or {}).get('guest')),
             }
             if include_route:
                 robot['route'] = current_route_snapshot(steps, index, run.payload.get('map_id'))
@@ -496,12 +513,20 @@ class WorkflowRuntime:
             return latest[1].step_id
         return None
 
-    def escort_hold_id(self, run_id, map_id, communicate_step_id=None):
+    def escort_hold_id(self, run_id, map_id, communicate_step_id=None, previous_id=None):
         item = self.running.get(run_id)
         if (not item or item.get('phase') != 'GUEST_HOLD' or item.get('map_id') != map_id
                 or item['guest']['done'] or item.get('cancel_requested')
-                or item.get('guest_escort') or item['process'].poll() is not None):
+                or item['process'].poll() is not None):
             return None
+        previous = item.get('guest_escort')
+        if previous or previous_id:
+            if (not previous or previous['command']['id'] != previous_id
+                    or previous.get('step_id') != communicate_step_id
+                    or previous['view']['status'] != 'WAITING_RETURN'
+                    or previous['command'].get('finish_wait')
+                    or previous['command'].get('wait_until', 0) <= time.time() + 0.5):
+                return None
         guest_steps = (item.get('lanes') or {}).get('guest') or []
         if communicate_step_id:
             step = next((step for step in guest_steps if step.get('step_id') == communicate_step_id
@@ -518,10 +543,11 @@ class WorkflowRuntime:
             return None
         return item.get('escort_hold_id')
 
-    def start_guest_escort(self, run_id, hold_id, map_id, escort_id, target, expires_at, *, communicate_step_id=None):
+    def start_guest_escort(self, run_id, hold_id, map_id, escort_id, target, expires_at, *,
+                           communicate_step_id=None, previous_id=None):
         if existing := self.guest_escorts.get(escort_id):
             return existing['view']
-        if not hold_id or self.escort_hold_id(run_id, map_id, communicate_step_id) != hold_id:
+        if not hold_id or self.escort_hold_id(run_id, map_id, communicate_step_id, previous_id) != hold_id:
             raise ValueError('Robot đã rời phiên trò chuyện hoặc đang bận dẫn đường.')
         item = self.running[run_id]
         steps = (item.get('lanes') or {}).get('guest') or []
@@ -534,9 +560,14 @@ class WorkflowRuntime:
             'command': {'id': escort_id, 'hold_id': hold_id, 'target': target, 'cancel': False,
                         'arrival_wait_sec': arrival_wait},
             'view': {'id': escort_id, 'patrol_run_id': run_id, 'status': 'PENDING'},
-            'expires_at': expires_at,
+            'expires_at': expires_at, 'step_id': communicate_step_id,
         }
+        if previous_id:
+            escort['command']['previous_id'] = previous_id
+            item['guest_escort']['view']['status'] = 'COMPLETED'
         self.guest_escorts[escort_id] = item['guest_escort'] = escort
+        if previous_id:
+            self.refresh_control(item)
         return escort['view']
 
     def guest_escort_status(self, escort_id, *, cancel=False):
@@ -549,6 +580,11 @@ class WorkflowRuntime:
             view['status'] = 'CANCELLING'
             if item := self.running.get(view['patrol_run_id']):
                 self.refresh_control(item)
+        elif cancel and view['status'] in {'ARRIVED', 'WAITING_RETURN'}:
+            item = self.running.get(view['patrol_run_id'])
+            if item and item.get('guest_escort') is escort:
+                escort['command']['finish_wait'] = True
+                self.refresh_control(item)
         return view
 
     def guest_escort_arrival_spoken(self, escort_id):
@@ -559,8 +595,24 @@ class WorkflowRuntime:
         if not item or item.get('guest_escort') is not escort:
             return
         escort['command']['arrival_spoken'] = True
+        if escort['view'].get('accepts_followup'):
+            escort['command']['wait_until'] = time.time() + escort['command']['arrival_wait_sec']
         escort['view']['status'] = 'WAITING_RETURN'
         self.refresh_control(item)
+
+    def guest_escort_turn(self, escort_id, processing):
+        """Only a real guest turn pauses the configured reply timer. Status polls never renew it."""
+        escort = self.guest_escorts.get(escort_id)
+        if not escort:
+            return False
+        run_id = escort['view']['patrol_run_id']
+        item = self.running.get(run_id)
+        if not item or not self.escort_hold_id(run_id, item['map_id'], escort.get('step_id'), escort_id):
+            return False
+        command = escort['command']
+        command['wait_until'] = time.time() + (45 if processing else command['arrival_wait_sec'])
+        self.refresh_control(item)
+        return True
 
     async def current_escort_navigation(self, run_id):
         item = self.running.get(run_id)
@@ -608,6 +660,7 @@ class WorkflowRuntime:
                 view['status'] = 'RUNNING'
             elif kind == 'GUEST_ESCORT_ARRIVED':
                 view['status'] = 'ARRIVED'
+                view['accepts_followup'] = bool(event.get('accepts_followup') and escort['command'].get('arrival_wait_sec'))
             elif kind == 'GUEST_ESCORT_RETURNING':
                 view.update(status='RETURNING', escort_result=event['escort_result'])
             elif kind == 'GUEST_ESCORT_FINISHED':
@@ -693,9 +746,11 @@ class WorkflowRuntime:
         item['status_key_sent'], item['status_sent_at'] = status_key, now
         item['status_seq'] = item.get('status_seq', 0) + 1
         try:
+            snapshot = status_payload(run, item)
+            item['screen_snapshot'] = snapshot
             from app.services.notification_manager import notification_manager
             await asyncio.wait_for(
-                notification_manager.broadcast_to_department(None, status_payload(run, item)),
+                notification_manager.broadcast_to_department(None, snapshot),
                 timeout=STATUS_SEND_TIMEOUT_SECONDS,
             )
         except Exception:

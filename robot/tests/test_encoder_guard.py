@@ -347,25 +347,34 @@ def test_localization_loss_retries_failed_mqtt_stop_without_replaying_turn():
     assert publish.call_count == 2
 
 
-def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat():
+def nav_turn_bridge():
     ns = SimpleNamespace
     clock = ns(monotonic=Mock(return_value=5.0))
     publish = Mock(return_value=True)
     node = ns(robot_mode='NAVIGATION', cmd_vel_mode='straight', nav_turn_guard=NavigationTurnGuard(.9),
               current_pose={'yaw': 0.}, current_vx=0., current_wz=0., desired_motion='stop',
               manual_active_until=0., last_cmd_time=0., last_clean_scan_start=4.9,
-              nav_localized_until=0., _last_fast_turn_time=0., last_sent_motion='stop',
+              nav_localized_until=0., _last_fast_turn_time=0., last_sent_motion='stop', follow_path_active=False,
               straight_cfg=StraightDriveConfig(), nav_straight_cfg=StraightDriveConfig(),
               nav_turn_pwm=34, nav_turn_pulse_on_sec=.10, nav_turn_pulse_off_sec=.90,
-              _turn_pulse_started=None,
+              _turn_pulse_started=None, encoder_guard=ns(valid=True), _last_moving_time=0.,
+              still_gyro_at=0., recent_turn_scans=(), turn_match=None,
               _is_autonomous_odom_ready=lambda: True, get_logger=Mock(),
-              mqtt_cmd=ns(publish_command=publish, stop_retry_due=False))
+              mqtt_cmd=ns(publish_command=publish, stop_retry_due=False, stop_ack_at=0.))
     for name in ('on_cmd_vel_received', 'on_localization_state', '_brake_if_unlocalized',
-                 '_apply_cmd_vel', '_send_motion', '_gate_turn_pulse', '_turn_command_pwm'):
+                 '_apply_cmd_vel', '_send_motion', '_gate_turn_pulse', '_turn_command_pwm',
+                 '_release_follow_turn', 'on_follow_path_status'):
         fn = bridge_method(name, time=clock, String=object, json=json,
+                           GoalStatusArray=object, GoalStatus=ns(STATUS_EXECUTING=2),
                            twist_to_straight_command=twist_to_straight_command)
         setattr(node, name, fn.__get__(node))
     twist = ns(linear=ns(x=0.), angular=ns(z=.35))
+    return node, clock, publish, twist
+
+
+def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat():
+    ns = SimpleNamespace
+    node, clock, publish, twist = nav_turn_bridge()
     ok = ns(data=json.dumps(dict(state='LOCALIZED', motion_allowed=True)))
     node.on_cmd_vel_received(twist)
     publish.assert_not_called()
@@ -392,6 +401,95 @@ def test_nav_turn_survives_pi_speed_reset_and_brakes_on_loss_or_stale_heartbeat(
     publish.assert_called_with('stop', qos=1)
     node.manual_active_until = 9.
     assert not node._brake_if_unlocalized(8.)
+
+
+def localization(stamp, **fields):
+    data = dict(state='LOCALIZED', motion_allowed=True, matched_scan_stamp_ns=stamp,
+                score=.91, weak_sector=.67, beams=170, sigma_xy=.08, sigma_yaw=.12)
+    return SimpleNamespace(data=json.dumps({**data, **fields}))
+
+
+def test_follow_turn_repeats_only_after_confirmed_stop_new_match_and_fresh_command():
+    node, clock, publish, twist = nav_turn_bridge()
+    node.nav_turn_guard.repeat_rest_sec = .5
+    node.on_follow_path_status(SimpleNamespace(status_list=[SimpleNamespace(status=2)]))
+    node.on_localization_state(localization(1))
+    node.on_cmd_vel_received(twist)
+    clock.monotonic.return_value = 5.11
+    node.on_cmd_vel_received(twist)
+    assert node.last_sent_motion == 'stop'
+    node.recent_turn_scans = ((1, 4.9), (2, 5.18), (3, 5.32))
+    node.last_clean_scan_start = 5.32
+    node.still_gyro_at = 5.55
+    clock.monotonic.return_value = 5.60
+    node.on_localization_state(localization(3))
+    node.on_cmd_vel_received(twist)
+    clock.monotonic.return_value = 5.62
+    node.on_cmd_vel_received(twist)  # still waiting for ACK
+    node.mqtt_cmd.stop_ack_at = 5.22
+    for msg in (localization(1), localization(2), localization(42), localization(3, score=.65),
+                localization(3, weak_sector=.4), localization(3, sigma_xy=None),
+                localization(3, sigma_yaw=.21), localization(3, beams=40)):
+        node.on_localization_state(msg)
+        node.on_cmd_vel_received(twist)
+        assert node.last_sent_motion == 'stop'
+    clock.monotonic.return_value = 5.65
+    node.on_localization_state(localization(3))
+    assert node._gate_turn_pulse('left', 5.65) == 'stop'  # previous command predates the match
+    node.still_gyro_at = 0.
+    node.on_cmd_vel_received(twist)
+    node.still_gyro_at = 5.63
+    node.encoder_guard.valid = False
+    node.on_cmd_vel_received(twist)
+    assert publish.call_count == 2
+    node.encoder_guard.valid = True
+    node.on_cmd_vel_received(twist)
+    publish.assert_called_with('drive:-34:34', qos=1)
+    assert publish.call_count == 3
+    clock.monotonic.return_value = 5.76
+    node.on_cmd_vel_received(twist)
+    assert node.last_sent_motion == 'stop'
+    node.on_follow_path_status(SimpleNamespace(status_list=[SimpleNamespace(status=4)]))
+    assert not node.follow_path_active and node.turn_match is None
+
+
+@pytest.mark.parametrize('direction', ['right', 'drive:34:34', 'stop'])
+def test_fast_rest_cannot_release_a_reversal_drive_or_stop(direction):
+    guard = NavigationTurnGuard(.9, stopped_at=5., previous_direction='left', repeat_rest_sec=.5)
+    assert not guard.release_if_ready(direction, now=5.6, command_at=5.6, last_fast_turn=5.1,
+                                      scan_start=5.4, matched_scan_start=5.3)
+    assert guard.stopped_at == 5.
+
+
+@pytest.mark.parametrize('reason', ['zero_twist', 'end_path', 'stale_match', 'moving', 'legacy_manager'])
+def test_interrupted_or_uncertain_turn_keeps_normal_rest(reason):
+    node, clock, publish, twist = nav_turn_bridge()
+    node.nav_turn_guard.repeat_rest_sec = .5
+    node.follow_path_active = True
+    node.on_localization_state(localization(1))
+    node.on_cmd_vel_received(twist)
+    clock.monotonic.return_value = 5.11
+    node.on_cmd_vel_received(twist)
+    node.mqtt_cmd.stop_ack_at = 5.20
+    if reason == 'zero_twist':
+        twist.angular.z = 0.
+        node.on_cmd_vel_received(twist)
+        twist.angular.z = .35
+    if reason == 'end_path':
+        node.on_follow_path_status(SimpleNamespace(status_list=[]))
+    node.recent_turn_scans = ((2, 5.25), (3, 5.48))
+    node.last_clean_scan_start = 5.48
+    node.still_gyro_at = 5.69
+    node._last_moving_time = 5.5 if reason == 'moving' else 5.15
+    clock.monotonic.return_value = 5.73
+    stamp = {'legacy_manager': None, 'stale_match': 2}.get(reason, 3)
+    node.on_localization_state(localization(stamp))
+    node.on_cmd_vel_received(twist)
+    assert node.last_sent_motion == 'stop' and publish.call_count == 2
+    clock.monotonic.return_value = 6.02
+    node.last_clean_scan_start = 5.82
+    node.on_cmd_vel_received(twist)
+    assert node.last_sent_motion == 'drive:-34:34'
 
 
 def test_invalid_encoder_blocks_autonomy_and_manual_takes_priority():

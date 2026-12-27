@@ -125,12 +125,18 @@ def test_rotation_after_stop_must_not_be_learned_as_gyro_bias():
     node.nav_turn_guard = NavigationTurnGuard(.70, stopped_at=time.monotonic())
     enc = {wheel: {'ticks': 0} for wheel in node.encoder_signs}
     callback(node, enc, sample_id=0, imu_available=True, sample_time=10)
-    callback(node, enc, yaw_rate_dps=-80, sample_id=1, imu_available=True, sample_time=10.1)
+    callback(node, enc, yaw_rate_dps=-80, sample_id=1, imu_available=True, sample_time=10.1, sample_age_sec=.02)
+    assert node.still_gyro_at == 0
     assert node.current_pose['yaw'] == pytest.approx(-8)
     assert node.gyro_bias_dps == 0
-    callback(node, enc, yaw_rate_dps=.5, sample_id=2, imu_available=True, sample_time=10.2)
+    callback(node, enc, yaw_rate_dps=.5, sample_id=2, imu_available=True, sample_time=10.2, sample_age_sec=.02)
+    assert node.still_gyro_at > 0
     assert node.gyro_bias_dps == pytest.approx(.01)
     assert node.current_pose['yaw'] == pytest.approx(-8)
+    callback(node, enc, yaw_rate_dps=None, sample_id=3, imu_available=False, sample_time=10.3)
+    assert node.still_gyro_at == 0
+    callback(node, enc, yaw_rate_dps=0., sample_id=4, imu_available=True, sample_time=10.4, sample_age_sec=.4)
+    assert node.still_gyro_at == 0
 
 
 def test_encoder_speed_guard_rejects_impossible_distance():

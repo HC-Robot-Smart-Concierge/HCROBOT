@@ -41,6 +41,7 @@ import {
   PlusCircle,
 } from 'lucide-react';
 import { useSpeechSynthesis } from '../../../../hooks/useSpeechSynthesis';
+import { workflowSpeechLanguage, workflowSpeechRate, workflowStepSpeech } from '../../../../utils/workflowSpeech';
 import { useRobotControlText } from '../../../../context/RobotControlLanguage';
 import { LobbyFloorPlan } from './LobbyFloorPlan';
 import { LOBBY_HEIGHT, LOBBY_PADDING, LOBBY_SVG_HEIGHT, LOBBY_SVG_WIDTH, LOBBY_WIDTH } from './simulatorLobbyLayout';
@@ -1130,7 +1131,7 @@ export const WorkflowSimulatorStudio = ({
   };
 
   // TTS Voice Hook
-  const { speak, cancel: stopSpeaking } = useSpeechSynthesis();
+  const { speak, cancel: stopSpeaking } = useSpeechSynthesis({ syncVoiceSettings: true });
 
   // Refs de tranh re-render loop va dong bo trang thai thoi gian thuc
   const timerRef = useRef(null);
@@ -1513,21 +1514,10 @@ export const WorkflowSimulatorStudio = ({
 
 
 
-    // Phat giong noi TTS neu buoc co loi thoai hoac buoc SHOW co thuyet minh
-    if (
-      (stepType === 'GREET' ||
-        stepType === 'SPEAK' ||
-        (stepType === 'CHOICE' && Boolean(params.prompt)) ||
-        (stepType === 'SHOW' && Boolean(params.speech_text || params.text)))
-    ) {
-      const voiceText =
-        stepType === 'GREET'
-          ? params.greeting_text || params.text || 'Xin chao quy khach'
-          : stepType === 'CHOICE'
-            ? params.prompt
-            : params.speech_text || params.text || '';
-      const voiceSpeed = parseFloat(params.speed || params.voice_speed) || 1.0;
-      const lang = params.language || 'vi-VN';
+    if (['GREET', 'SPEAK', 'COMMUNICATE', 'CHOICE', 'SHOW', 'FEEDBACK'].includes(stepType)) {
+      const lang = workflowSpeechLanguage(activeStep, language);
+      const voiceText = workflowStepSpeech(activeStep, lang);
+      const voiceSpeed = workflowSpeechRate(params);
 
       if (voiceText.trim() && speakRef.current) {
         speakRef.current(voiceText, lang, null, null, null, voiceSpeed);
@@ -1544,7 +1534,7 @@ export const WorkflowSimulatorStudio = ({
       const broadcastText = (params.broadcast_speech || params.speech_text || '').trim();
       if (broadcastText && speakRef.current) {
         const lang = params.language || 'vi-VN';
-        const voiceSpeed = parseFloat(params.speed || params.voice_speed) || 1.0;
+        const voiceSpeed = workflowSpeechRate(params);
         speakRef.current(broadcastText, lang, null, null, null, voiceSpeed);
       }
 

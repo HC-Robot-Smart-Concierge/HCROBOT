@@ -26,14 +26,13 @@ import {
   syncServiceCatalogKnowledge,
 } from '../../../services/knowledgeApi';
 import { getVoiceSettings, updateVoiceSettings } from '../../../services/aiApi';
-import { useSpeechSynthesis } from '../../../hooks/useSpeechSynthesis';
+import { VieNeuVoiceFields } from './knowledge/VieNeuVoiceFields';
 import {
   DEFAULT_EN_VOICE,
+  DEFAULT_SPEECH_RATE,
   DEFAULT_VI_VOICE,
-  formatVoiceOptionLabel,
-  groupViVoicesByGender,
-  normalizeAvailableViVoices,
-  normalizeViVoiceName,
+  normalizeAvailableVoices,
+  normalizeVoiceName,
 } from '../../../utils/voiceCatalogHelpers';
 import { Pagination } from '../../../components/common/Pagination';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -220,38 +219,33 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   const audioPlayerRef = useRef(null);
 
   // =========================================================================
-  // VOICE & SPEED SETTINGS STATE (ROBOT TTS NEURAL)
+  // VieNeu voice and speech rate settings
   // =========================================================================
   const [voiceSettings, setVoiceSettings] = useState({
-    speech_rate: 1.0,
+    speech_rate: DEFAULT_SPEECH_RATE,
     rate_percentage: '+0%',
     vi_voice: DEFAULT_VI_VOICE,
     en_voice: DEFAULT_EN_VOICE,
   });
-  const [availableViVoices, setAvailableViVoices] = useState(() =>
-    normalizeAvailableViVoices([], DEFAULT_VI_VOICE)
+  const [availableVoices, setAvailableVoices] = useState(() =>
+    normalizeAvailableVoices([], DEFAULT_VI_VOICE)
   );
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
-  const [tempRate, setTempRate] = useState(1.0);
+  const [tempRate, setTempRate] = useState(DEFAULT_SPEECH_RATE);
   const [tempVoice, setTempVoice] = useState(DEFAULT_VI_VOICE);
   const [tempEnVoice, setTempEnVoice] = useState(DEFAULT_EN_VOICE);
   const [isSavingVoice, setIsSavingVoice] = useState(false);
-  const [isTestSpeaking, setIsTestSpeaking] = useState(false);
-
-  // Local Web Speech Synthesis for quick test preview
-  const { speak, stop } = useSpeechSynthesis();
-
   // Load Voice Settings from backend and stay synced with Persona tab updates
   useEffect(() => {
     getVoiceSettings()
       .then((cfg) => {
         if (cfg) {
-          const safeVi = normalizeViVoiceName(cfg.vi_voice, DEFAULT_VI_VOICE);
+          const safeVi = normalizeVoiceName(cfg.vi_voice, DEFAULT_VI_VOICE);
           setVoiceSettings({ ...cfg, vi_voice: safeVi });
-          setTempRate(cfg.speech_rate || 1.0);
+          setTempRate(cfg.speech_rate || DEFAULT_SPEECH_RATE);
           setTempVoice(safeVi);
           setTempEnVoice(cfg.en_voice || DEFAULT_EN_VOICE);
-          setAvailableViVoices(normalizeAvailableViVoices(cfg.available_vi_voices, safeVi));
+          setAvailableVoices(normalizeAvailableVoices(cfg.available_vi_voices, safeVi));
         }
       })
       .catch((err) => console.warn('Could not load voice settings:', err));
@@ -261,14 +255,15 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
       channel.onmessage = (event) => {
         const data = event?.data;
         if (!data) return;
-        const safeVi = normalizeViVoiceName(data.vi_voice, DEFAULT_VI_VOICE);
+        const safeVi = normalizeVoiceName(data.vi_voice, DEFAULT_VI_VOICE);
         setVoiceSettings((prev) => ({
           ...prev,
           ...(data.speech_rate != null ? { speech_rate: data.speech_rate } : {}),
           ...(data.vi_voice ? { vi_voice: safeVi } : {}),
+          ...(data.en_voice ? { en_voice: normalizeVoiceName(data.en_voice, safeVi) } : {}),
         }));
         if (data.available_vi_voices) {
-          setAvailableViVoices(normalizeAvailableViVoices(data.available_vi_voices, safeVi));
+          setAvailableVoices(normalizeAvailableVoices(data.available_vi_voices, safeVi));
         }
       };
     }
@@ -278,37 +273,13 @@ export const AdminKnowledgePage = ({ activeSubView = 'sources' }) => {
   }, []);
 
   const handleOpenVoiceModal = () => {
-    setTempRate(voiceSettings.speech_rate || 1.0);
-    setTempVoice(normalizeViVoiceName(voiceSettings.vi_voice, DEFAULT_VI_VOICE));
+    setTempRate(voiceSettings.speech_rate || DEFAULT_SPEECH_RATE);
+    setTempVoice(normalizeVoiceName(voiceSettings.vi_voice, DEFAULT_VI_VOICE));
     setTempEnVoice(voiceSettings.en_voice || DEFAULT_EN_VOICE);
     setIsVoiceModalOpen(true);
   };
 
-  const handleCloseVoiceModal = () => {
-    stop();
-    setIsTestSpeaking(false);
-    setIsVoiceModalOpen(false);
-  };
-
-  const handleTestVoice = (lang = 'vi') => {
-    if (isTestSpeaking) {
-      stop();
-      setIsTestSpeaking(false);
-      return;
-    }
-    const isEnTarget = lang === 'en';
-    const sampleText = isEnTarget
-      ? 'Welcome to Aurora Grand Hotel. I am Robot Concierge, ready to assist you.'
-      : 'Xin kính chào quý khách đến với khách sạn Aurora Grand. Em là Robot Lễ Tân, rất vui được hỗ trợ quý khách ạ.';
-    setIsTestSpeaking(true);
-    speak(sampleText, {
-      rate: tempRate,
-      lang: isEnTarget ? 'en-US' : 'vi-VN',
-      voice: isEnTarget ? tempEnVoice : tempVoice,
-      onEnd: () => setIsTestSpeaking(false),
-      onError: () => setIsTestSpeaking(false),
-    });
-  };
+  const handleCloseVoiceModal = () => setIsVoiceModalOpen(false);
 
   const handleSaveVoiceSettings = async () => {
     setIsSavingVoice(true);
@@ -1629,7 +1600,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                                         type="button"
                                         onClick={() => handlePlayAudio(item.audio_url_en)}
                                         className="p-1 rounded text-stone-600 hover:text-sky-700 hover:bg-sky-50 border border-[#E0D0B4] cursor-pointer transition-colors"
-                                        title={isEN ? 'Play English audio (Jenny/Guy)' : 'Nghe giọng Tiếng Anh (Jenny/Guy)'}
+                                        title={isEN ? 'Play English audio' : 'Nghe giọng Tiếng Anh'}
                                       >
                                         {playingAudioUrl === item.audio_url_en ? (
                                           <Square className="w-2.5 h-2.5 text-red-500 fill-current" />
@@ -2379,65 +2350,15 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
                 </div>
               </div>
 
-              {/* Giọng đọc Tiếng Việt */}
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-700 mb-1">
-                  {isEN
-                    ? `Vietnamese Voice (VieNeu-TTS · ${availableViVoices.length} voices)`
-                    : `Giọng đọc Tiếng Việt (VieNeu-TTS · ${availableViVoices.length} giọng)`}
-                </label>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={tempVoice}
-                    onChange={(e) => setTempVoice(e.target.value)}
-                    className="flex-1 min-w-0 px-3 py-2 border rounded-xl text-xs outline-none cursor-pointer bg-white"
-                    style={{ borderColor: '#D3BF9C', color: '#252823' }}
-                  >
-                    {groupViVoicesByGender(availableViVoices, isEN).map((group) => (
-                      <optgroup key={group.key} label={group.label}>
-                        {group.options.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {formatVoiceOptionLabel(option)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => handleTestVoice('vi')}
-                    className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 flex items-center gap-1 cursor-pointer shrink-0"
-                    title={isEN ? 'Test Vietnamese Voice' : 'Nghe thử giọng Việt'}
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Test VI</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Giọng đọc Tiếng Anh */}
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-700 mb-1">
-                  {isEN ? 'English Voice (TTS)' : 'Giọng đọc Tiếng Anh'}
-                </label>
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex-1 px-3 py-2 border rounded-xl text-xs bg-white"
-                    style={{ borderColor: '#D3BF9C', color: '#252823' }}
-                  >
-                    {isEN ? 'Jenny · Female · Fixed (EdgeTTS)' : 'Jenny · Nữ · Cố định (EdgeTTS)'}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleTestVoice('en')}
-                    className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 flex items-center gap-1 cursor-pointer shrink-0"
-                    title={isEN ? 'Test English Voice (Jenny)' : 'Nghe thử giọng Anh (Jenny)'}
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Test EN</span>
-                  </button>
-                </div>
-              </div>
+              <VieNeuVoiceFields
+                isEN={isEN}
+                voices={availableVoices}
+                rate={tempRate}
+                viVoice={tempVoice}
+                enVoice={tempEnVoice}
+                onViChange={setTempVoice}
+                onEnChange={setTempEnVoice}
+              />
             </div>
 
             <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: '#E0D0B4' }}>

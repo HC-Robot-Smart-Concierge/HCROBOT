@@ -1,7 +1,12 @@
+export const DEFAULT_SPEECH_RATE = 0.85;
 export const DEFAULT_VI_VOICE = 'Trúc Ly';
-export const DEFAULT_EN_VOICE = 'en-US-JennyNeural';
+export const DEFAULT_EN_VOICE = DEFAULT_VI_VOICE;
+export const VOICE_POLICY = 'vieneu-v3-turbo-v1';
 
-const LEGACY_VI_VOICES = new Set(['vi-VN-HoaiMyNeural', 'vi-VN-NamMinhNeural']);
+export function isVieNeuAudio(data) {
+  return Boolean(data?.audio_base64 && data.voice_policy === VOICE_POLICY &&
+    (data.provider_used === 'vieneu' || data.provider_used === 'vieneu_cached'));
+}
 
 export const FALLBACK_VI_VOICE_OPTION = {
   id: DEFAULT_VI_VOICE,
@@ -13,21 +18,21 @@ export const FALLBACK_VI_VOICE_OPTION = {
   provider: 'vieneu',
 };
 
-export function normalizeViVoiceName(value, fallback = DEFAULT_VI_VOICE) {
+export function normalizeVoiceName(value, fallback = DEFAULT_VI_VOICE) {
   const cleaned = typeof value === 'string' ? value.trim() : '';
-  if (!cleaned || LEGACY_VI_VOICES.has(cleaned)) {
+  if (!cleaned || /^[a-z]{2}-[a-z]{2}-.+Neural$/i.test(cleaned)) {
     return fallback;
   }
   return cleaned;
 }
 
-export function normalizeAvailableViVoices(list, currentVoice = DEFAULT_VI_VOICE) {
+export function normalizeAvailableVoices(list, currentVoice = DEFAULT_VI_VOICE) {
   const seen = new Set();
   const normalized = [];
 
   for (const item of Array.isArray(list) ? list : []) {
     const id = typeof item === 'string' ? item.trim() : String(item?.id || item?.name || '').trim();
-    if (!id || seen.has(id)) continue;
+    if (!normalizeVoiceName(id, null) || seen.has(id) || (item?.provider && item.provider !== 'vieneu')) continue;
     seen.add(id);
     normalized.push(
       typeof item === 'string'
@@ -49,7 +54,7 @@ export function normalizeAvailableViVoices(list, currentVoice = DEFAULT_VI_VOICE
     seen.add(FALLBACK_VI_VOICE_OPTION.id);
   }
 
-  const safeCurrent = normalizeViVoiceName(currentVoice);
+  const safeCurrent = normalizeVoiceName(currentVoice);
   if (safeCurrent && !seen.has(safeCurrent)) {
     normalized.unshift({
       id: safeCurrent,
@@ -72,8 +77,8 @@ export function formatVoiceOptionLabel(voice) {
   return desc ? `${name} — ${desc}` : name;
 }
 
-export function groupViVoicesByGender(voices, isEN = false) {
-  const normalized = normalizeAvailableViVoices(voices);
+export function groupVoicesByGender(voices, isEN = false) {
+  const normalized = normalizeAvailableVoices(voices);
   const female = normalized.filter((v) => v.gender === 'female');
   const male = normalized.filter((v) => v.gender === 'male');
   const other = normalized.filter((v) => v.gender !== 'female' && v.gender !== 'male');

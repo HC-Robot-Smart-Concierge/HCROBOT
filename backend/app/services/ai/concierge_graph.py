@@ -19,6 +19,7 @@ from app.services.ai.concierge_router_nodes import (
     intent_router_node,
     reject_if_room_not_checked_in,
 )
+from app.services.ai.service_speech import room_number_prompt, service_prompt
 from app.services.ai.concierge_status_formatter import handle_order_status_inquiry
 from app.services.ai.constants import (
     BELLMAN_MENU_TRIGGER_KEYWORDS,
@@ -177,10 +178,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         if not_checked_in_resp:
             return not_checked_in_resp
         session_manager.clear_pending_intent(session_id)
-        if lang_code == "en-US":
-            mnt_reply = f"Certainly! I have opened our Maintenance & Repair menu on screen{f' for Room {current_room}' if current_room else ''}. Please select the issue you are experiencing or track your repair progress!"
-        else:
-            mnt_reply = f"Dạ em đã mở danh mục Báo hỏng & Sửa chữa trên màn hình{f' cho Phòng {current_room}' if current_room else ''} rồi ạ. Quý khách chạm chọn sự cố hoặc tra cứu tiến độ nhé ạ!"
+        mnt_reply = service_prompt("maintenance", lang_code, current_room)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -204,13 +202,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         if not_checked_in_resp:
             return not_checked_in_resp
         session_manager.clear_pending_intent(session_id)  # The menu collects the room itself.
-        room_part_en = f" for Room {current_room}" if current_room else ""
-        room_part_vi = f" cho Phòng {current_room}" if current_room else ""
-        bell_reply = (
-            f"I have opened the Luggage & Bell Services menu{room_part_en}. Please choose the service you need."
-            if lang_code == "en-US" else
-            f"Dạ em đã mở danh mục Hỗ trợ Hành lý{room_part_vi} trên màn hình. Quý khách chạm chọn dịch vụ cần hỗ trợ nhé ạ!"
-        )
+        bell_reply = service_prompt("bellman", lang_code, current_room)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -318,11 +310,6 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         from app.services.ai.concierge_router_nodes import extract_wakeup_time
         has_wakeup_time = extract_wakeup_time(items or "") or extract_wakeup_time(raw_prompt)
         if not has_wakeup_time:
-            ask_time_reply = (
-                "What time would you like me to schedule your wake-up call?"
-                if is_en
-                else "Dạ quý khách muốn đặt báo thức lúc mấy giờ ạ?"
-            )
             return {
                 "missing_room_number": False,
                 "require_room_pin": False,
@@ -330,7 +317,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 "room_number": current_room,
                 "action": "wake_up",
                 "trigger_video_call": False,
-                "response": ask_time_reply,
+                "response": service_prompt("wake_up", lang_code),
             }
 
     # Kiểm tra yêu cầu mở menu thực đơn món ăn / ẩm thực nhà bếp (Food & Dining Menu) trước khi bắt buộc số phòng
@@ -354,10 +341,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
-        if is_en:
-            food_reply = f"Certainly! I have opened our In-Room Dining Menu on screen{' for Room ' + current_room if current_room else ''}. Please browse and choose your favorite dishes and drinks!"
-        else:
-            food_reply = f"Dạ em đã mở Thực đơn chọn món trên màn hình{' cho Phòng ' + current_room if current_room else ''} rồi ạ. Quý khách chạm chọn món ăn và đồ uống yêu thích nhé ạ!"
+        food_reply = service_prompt("food_menu", lang_code, current_room)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -372,10 +356,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
-        if is_en:
-            svc_reply = f"Certainly! I have opened our Room Service menu on screen{' for Room ' + current_room if current_room else ''}. Please browse and choose your favorite items!"
-        else:
-            svc_reply = f"Dạ em đã mở danh mục Dịch vụ phòng trên màn hình{' cho Phòng ' + current_room if current_room else ''} rồi ạ. Quý khách chạm chọn khăn tắm, massage spa hoặc giặt ủi nhé ạ!"
+        svc_reply = service_prompt("room_service", lang_code, current_room)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -390,10 +371,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
     if not current_room:
         if action == "maintenance":
             session_manager.clear_pending_intent(session_id)
-            if is_en:
-                mnt_ask_reply = "I have opened the Maintenance & Repair menu on screen for you. Please select the issue you are experiencing and enter your room number!"
-            else:
-                mnt_ask_reply = "Dạ em đã mở danh mục Báo hỏng & Sửa chữa trên màn hình rồi ạ. Quý khách vui lòng chạm chọn sự cố và nhập số phòng của mình nhé ạ!"
+            mnt_ask_reply = service_prompt("maintenance_choose", lang_code)
             return {
                 "missing_room_number": True,
                 "room_number": None,
@@ -404,44 +382,8 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
                 "require_room_pin": False,
             }
 
-        if is_en:
-            action_en_map = {
-                "room_service": "room service and dining",
-                "housekeeping": "housekeeping services",
-                "bellman": "luggage assistance",
-                "maintenance": "maintenance support",
-                "restaurant": "restaurant reservation",
-                "taxi": "taxi booking",
-                "reception": "front desk services",
-                "laundry": "laundry and dry cleaning services",
-                "wake_up": "wake-up call scheduling",
-                "cancel_service": "cancelling your request",
-            }
-            action_en = (
-                "lost and found item report"
-                if (action == "bellman" and is_lost_found_text(f"{items or ''} {raw_prompt}"))
-                else action_en_map.get(action, "this service")
-            )
-            ask_reply = f"Certainly! I would be glad to help you with {action_en}. Could you please let me know your room number?"
-        else:
-            action_vn_map = {
-                "room_service": "đồ ăn, thức uống và phục vụ phòng",
-                "housekeeping": "dọn phòng và tiện ích buồng phòng",
-                "bellman": "dịch vụ hành lý",
-                "maintenance": "bộ phận kỹ thuật sửa chữa",
-                "restaurant": "đặt bàn nhà hàng",
-                "taxi": "đặt xe taxi và di chuyển",
-                "reception": "dịch vụ lễ tân tiền sảnh",
-                "laundry": "dịch vụ giặt ủi buồng phòng",
-                "wake_up": "đặt lịch báo thức",
-                "cancel_service": "hủy yêu cầu dịch vụ",
-            }
-            action_vn = (
-                "báo cáo và tìm kiếm đồ thất lạc"
-                if (action == "bellman" and is_lost_found_text(f"{items or ''} {raw_prompt}"))
-                else action_vn_map.get(action, "dịch vụ")
-            )
-            ask_reply = f"Dạ em sẽ hỗ trợ {action_vn} cho quý khách ngay ạ! Quý khách vui lòng cho em xin số phòng của mình là bao nhiêu ạ?"
+        subject = "lost_found" if action == "bellman" and is_lost_found_text(f"{items or ''} {raw_prompt}") else action
+        ask_reply = room_number_prompt(subject, lang_code)
 
         return {
             "missing_room_number": True,

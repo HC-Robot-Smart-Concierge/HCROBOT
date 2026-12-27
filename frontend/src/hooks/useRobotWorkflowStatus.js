@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { reportScreenWorkflow } from '../services/workflowApi';
 
-export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId, onStop) {
+export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId, onStop, robotId, onRunStatus) {
   const [screenId] = useState(() => globalThis.crypto?.randomUUID?.() ?? `screen-${Date.now()}-${Math.random()}`);
   const sequence = useRef(0);
   const stop = useRef(onStop);
@@ -20,8 +20,10 @@ export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTit
       step_index: Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : undefined,
       step_id: stepId?.slice(0, 160),
       conversation_activity: conversationActivity || undefined,
-    }, controller.signal).then(({ stop_requested }) => {
-      if (stop_requested && !controller.signal.aborted) stop.current?.();
+    }, controller.signal, robotId).then(({ stop_requested, run_status }) => {
+      if (controller.signal.aborted) return;
+      if (stop_requested) stop.current?.();
+      else if (run_status?.robot_id === robotId && run_status?.parallel) onRunStatus?.(run_status);
     }).catch(() => {});
     publish();
     const timer = setInterval(publish, 5000);
@@ -29,5 +31,5 @@ export function useRobotWorkflowStatus(source, workflowId, workflowName, stepTit
       clearInterval(timer);
       controller.abort();
     };
-  }, [source, screenId, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId]);
+  }, [source, screenId, workflowId, workflowName, stepTitle, stepIndex, stepId, conversationActivity, runId, robotId, onRunStatus]);
 }

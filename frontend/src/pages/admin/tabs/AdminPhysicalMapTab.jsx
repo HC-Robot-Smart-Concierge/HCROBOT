@@ -116,6 +116,7 @@ import { recordAdminError } from '../../../services/adminErrorLogger';
 import { useCurrentWorkflows, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
 import { currentConversationActivity } from '../../../utils/workflowLiveStatus';
+import '../../../components/admin/occupancy-map.css';
 import {
   DEFAULT_VIEW, MAX_ZOOM, clampView, fitWidthView, isDefaultView, mapFrame, panView, rotateCanvasPoint, wheelZoomFactor, zoomViewAt,
 } from './physicalMapView';
@@ -746,8 +747,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const showSchematic = Boolean(displayPixels) && schematic && !showOriginalMap;
   const mapSchematic = useMemo(() => {
     if (!showSchematic) return null;
-    return makeMapSchematic(displayPixels, mapConfig, { filterNoise, smoothWalls });
-  }, [showSchematic, displayPixels, mapConfig, filterNoise, smoothWalls]);
+    return makeMapSchematic(displayPixels, mapConfig, { filterNoise, smoothWalls, showGrid }, rotationRadians);
+  }, [showSchematic, displayPixels, mapConfig, filterNoise, smoothWalls, showGrid, rotationRadians]);
   const displayMapImage = useMemo(() => {
     if (showSchematic) return null;
     if (!displayPixels || showOriginalMap || (!filterNoise && !smoothWalls && !hideRasterUnknown)) return mapImage;
@@ -1916,17 +1917,20 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // 1. Xoa canvas voi mau nen kem (#FAF6EB) khi o che do So do, Slate toi khi o che do quet tho
-    ctx.fillStyle = mapSchematic ? '#FAF6EB' : '#0F172A';
-    ctx.fillRect(0, 0, width, height);
+    // Leave unknown cells transparent over the shared 2D map backdrop.
+    if (mapSchematic && !hideUnknown) ctx.clearRect(0, 0, width, height);
+    else {
+      ctx.fillStyle = mapSchematic ? '#FAF6EB' : '#0F172A';
+      ctx.fillRect(0, 0, width, height);
+    }
 
     const frame = mapFrame(width, height, viewConfig);
     const { scale, offsetX, offsetY, roomW, roomH, displayBounds } = frame;
 
-    if (scannedBounds && !hideUnknown) {
+    if (!mapSchematic && scannedBounds && !hideUnknown) {
       // Paint the backing in screen coordinates so it stays upright when the layers rotate.
       const padding = 8;
-      ctx.fillStyle = mapSchematic ? '#D6E0E9' : '#C9CDD4';
+      ctx.fillStyle = '#C9CDD4';
       ctx.fillRect(displayBounds.x - padding, displayBounds.y - padding,
         displayBounds.width + padding * 2, displayBounds.height + padding * 2);
     }
@@ -1942,7 +1946,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     // 2. Tinh toan padding va ti le thu phong
     // (cung cong thuc voi worldToCanvas, gom ca zoom/keo map)
     if (mapSchematic) {
-      drawMapSchematic(ctx, mapSchematic, frame, { hideUnknown: hideRasterUnknown, showGrid, rotation: rotationRadians });
+      drawMapSchematic(ctx, mapSchematic, frame);
     } else {
       if (!scannedBounds) {
         ctx.fillStyle = '#1E293B';
@@ -2153,7 +2157,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const mappedScan = liveEndpointScan && now - liveEndpointScan.receivedAt < ENDPOINT_SCAN_MAX_AGE_MS ? liveEndpointScan : null;
     if (showLaserScan && hasRobotPose && displayScan && now - displayScan.receivedAt < ENDPOINT_SCAN_MAX_AGE_MS) {
       const rayStroke = 'rgba(34, 211, 238, 0.12)';
-      const dotFill = mapSchematic ? 'rgba(8, 141, 189, 0.78)' : 'rgba(34, 211, 238, 0.8)';
+      const dotFill = mapSchematic ? '#e44928' : 'rgba(34, 211, 238, 0.8)';
       const dotRadius = mapSchematic ? 1.4 : 1.6;
       ctx.save();
       ctx.lineWidth = 1;
@@ -3730,7 +3734,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               }}
               style={{ touchAction: 'none', cursor: !zoneDrawType && !isPoseSetMode && !isAddEndpointMode ? (dragState ? 'grabbing' : zoneCursor || undefined) : undefined }}
               onContextMenu={(e) => e.preventDefault()}
-              className={`pm-canvas absolute inset-0 w-full h-full rounded-xl border ${mapSchematic ? 'border-[#D3BF9C] bg-[#FAF6EB]' : 'border-slate-800 bg-slate-900'} ${dragState?.type === 'PAN'
+              className={`pm-canvas absolute inset-0 w-full h-full rounded-xl border ${mapSchematic ? 'border-[#D3BF9C] occupancy-map' : 'border-slate-800 bg-slate-900'} ${dragState?.type === 'PAN'
                 ? 'cursor-grabbing'
                 : isPickingRoute || zoneDrawType
                   ? 'cursor-crosshair'

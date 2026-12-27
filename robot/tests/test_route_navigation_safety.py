@@ -141,6 +141,7 @@ def test_motion_permit_expires_before_localization_loss_confirmation():
               match=NS(score=.68, weak_sector=.5, beams=130), scan_at=9.8, odom_at=9.9,
               matched_scan_stamp_ns=9_700_000_000,
               state_pub=Mock(), map_name='map_cdx2', auto_relocalize=True,
+              _lookup=Mock(return_value=(1.0, 2.0, .25)),
               match_failure_reason='', reloc_candidates=[])
     node.sm.state = LOCALIZED
     def decision():
@@ -149,6 +150,8 @@ def test_motion_permit_expires_before_localization_loss_confirmation():
         assert state['matched_scan_stamp_ns'] == node.matched_scan_stamp_ns
         return state['motion_allowed']
     assert decision()
+    node._lookup.assert_called_once_with("base_link")
+    assert json.loads(node.state_pub.publish.call_args.args[0].data)["pose"] == [1.0, 2.0, .25]
     node.match.score = .17
     assert not decision()
     node.match.score = .68

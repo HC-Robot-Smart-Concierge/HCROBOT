@@ -191,10 +191,17 @@ class WorkflowRuntime:
         if schedule_end_at is not None:
             plan['schedule_end_at'] = schedule_end_at
         from app.repositories.map_repository import MapRepository
+        from app.services.physical_map_storage import MapStorageError, resolve_map_yaml
         from app.services.physical_route_geometry import validate_run_routes
         from app.services.zone_geometry import point_in_zone
         zones = await MapRepository(repo.db).list_zones(plan['map_id'])
-        await asyncio.to_thread(validate_run_routes, plan['steps'], plan['map_id'], self.root / 'robot' / 'maps', zones)
+        try:
+            map_yaml = await resolve_map_yaml(
+                plan['map_id'], repo.db, self.root / 'robot' / 'maps', self.root / 'output' / 'runtime'
+            )
+        except MapStorageError as exc:
+            raise ValueError(f'Chưa đọc được bản đồ “{plan["map_id"]}” để kiểm tra tuyến trước khi chạy.') from exc
+        await asyncio.to_thread(validate_run_routes, plan['steps'], plan['map_id'], self.root / 'robot' / 'maps', zones, map_yaml=map_yaml)
         for step in plan['steps']:
             if step['type'] != 'MOVE':
                 continue

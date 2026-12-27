@@ -1,0 +1,13 @@
+FROM ros:jazzy-ros-base
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-jazzy-navigation2 ros-jazzy-robot-state-publisher ros-jazzy-slam-toolbox \
+      ros-jazzy-rmw-fastrtps-cpp python3-yaml python3-numpy python3-websockets python3-paho-mqtt util-linux \
+    && apt-get clean
+WORKDIR /opt/hc-nav
+COPY config ./config
+COPY maps ./maps
+COPY description ./description
+COPY ros2_configs ./ros2_configs
+COPY map.name map.version checksums ./
+ENV HOME=/var/lib/hc-nav
+CMD ["bash", "ros2_configs/start_pi_navigation.sh"]

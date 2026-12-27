@@ -3,7 +3,9 @@ import json
 import threading
 import time
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
+
+import pytest
 
 from mqtt_bridge import PiMQTTBridge
 from ros2_configs.ros2_mqtt_cmd import Ros2MqttMotionClient, build_motion_payload
@@ -289,6 +291,686 @@ def test_backend_wsl_mqtt_settings(monkeypatch):
     assert "MQTT_PASSWORD/u" in env["WSLENV"].split(":")
     assert "OTHER/u" in env["WSLENV"].split(":")
     assert os.environ["WSLENV"] == "OTHER/u:MQTT_PASSWORD/w"
+
+
+class FakeNav:
+    def __init__(self, link):
+        from concurrent.futures import Future
+        self.link = link
+        self.pose = [0, 0, 0]
+        self.reason = ""
+        self.session = "test-session"
+        self.accept = Future()
+        self.result = Future()
+        self.submit = Mock(return_value=self.accept)
+        self.follow_ready = Mock(return_value=True)
+        self.route_blocked = Mock(return_value="")
+        self.legs = []
+        self.outcome = lambda state: state
+        self.log_error = lambda error: (_ for _ in ()).throw(AssertionError(error))
+
+    def accept_goal(self):
+        self.accept.set_result(SimpleNamespace(accepted=True, get_result_async=lambda: self.result))
+
+    def follow_leg(self, leg, final):
+        from concurrent.futures import Future
+        self.legs.append((leg[0]["x"], leg[1]["x"], final))
+        self.accept, self.result = Future(), Future()
+        return self.accept
+
+    def brake(self):
+        assert self.link.nav_session is None
+        self.link.publish_command("stop")
+
+    def blocked(self, now):
+        return self.reason
+
+    def target_blocked(self, target):
+        return ""
+
+    def stop(self):
+        self.link.publish_command("stop")
+
+
+def mission_message():
+    return dict(cmd_id="cmd1", action="navigate_endpoint", ts=time.time(), robot_id="sim",
+                payload=dict(mission_id="a" * 32, map_id="map_main", map_version="v1",
+                             x=1.2, y=0.5, yaw=0, session="test-session"))
+
+
+def test_endpoint_profile_rejects_routes_and_workflows_before_admission(tmp_path):
+    from ros2_configs.pi_mission import PiMission
+
+    link = Mock(robot_id="sim", connected=True, nav_session=None)
+    nav = FakeNav(link)
+    runner = PiMission(tmp_path / "single.db", link, nav, "map_main", "v1", endpoint_only=True)
+    try:
+        for msg in [route_message(), dict(mission_message(), action="workflow")]:
+            runner.enqueue(msg)
+            runner.tick()
+        acks = [body for (topic, body), _ in link.publish_event.call_args_list if topic == "ack"]
+        assert len(acks) == 2 and all(not a["ok"] and a["detail"] == "endpoint_only" for a in acks)
+        assert runner.db.execute("SELECT COUNT(*) FROM missions").fetchone()[0] == 0
+        nav.submit.assert_not_called()
+        nav.route_blocked.assert_not_called()
+        runner.enqueue(mission_message())
+        runner.tick()
+        nav.accept_goal()
+        runner.tick()
+        assert runner.latest["state"] == "RUNNING"
+        nav.result.set_result("SUCCEEDED")
+        runner.tick()
+        nav.submit.assert_called_once()
+        assert runner.latest["state"] == "SUCCEEDED" and link.nav_session is None
+    finally:
+        runner.close()
+
+
+def test_mission_admission_and_recovery(tmp_path):
+    from ros2_configs.pi_mission import PiMission
+    link = Mock(robot_id="sim", connected=True, nav_session=None)
+    nav = FakeNav(link)
+    path = tmp_path / "missions.db"
+    mission = PiMission(path, link, nav, "map_main", "v1")
+    msg = mission_message()
+    for updates in (dict(x=float("nan")), dict(session="stopped"), dict(map_version="old"),
+                    dict(map_id="another"), dict(mission_id="bad")):
+        mission.enqueue(dict(msg, payload={**msg["payload"], **updates}))
+        mission.tick()
+    mission.enqueue(dict(msg, ts=time.time()-10))
+    mission.tick()
+    nav.reason = "not_localized"
+    mission.enqueue(msg)
+    mission.tick()
+    nav.submit.assert_not_called()
+    nav.reason = ""
+    mission.enqueue(msg)
+    mission.tick()
+    assert not link.nav_session
+    nav.accept_goal()
+    mission.tick()
+    assert link.nav_session == nav.session
+    mission.enqueue(dict(msg, payload={**msg["payload"], "mission_id": "b"*32}))
+    mission.tick()
+    nav.submit.assert_called_once()
+    # Simulate a crash, i.e. no graceful close().
+    mission.db.close()
+    link.nav_session = None
+    nav = FakeNav(link)
+    restored = PiMission(path, link, nav, "map_main", "v1")
+    restored.enqueue(msg)
+    restored.tick()
+    assert restored.latest["state"] == "INTERRUPTED" and not link.nav_session
+    nav.submit.assert_not_called()
+    restored.close()
+
+
+def test_local_faults_and_stop_close_velocity_gate(tmp_path):
+    from ros2_configs.pi_mission import PiMission
+    for event in ("not_localized", "lidar_offline", "encoder_offline", "stop", "local_broker_lost"):
+        link = Mock(robot_id="sim", connected=True, nav_session=None)
+        nav = FakeNav(link)
+        runner = PiMission(tmp_path / event, link, nav, "map_main", "v1")
+        runner.enqueue(mission_message())
+        runner.tick()
+        nav.accept_goal()
+        runner.tick()
+        assert link.nav_session
+        if event == "stop":
+            nav.session = "after-stop"
+        elif event == "local_broker_lost":
+            link.connected = False
+        else:
+            nav.reason = event
+        runner.tick()
+        link.publish_command.assert_called_once_with("stop")
+        assert not link.nav_session
+        assert runner.latest["state"] == ("CANCELED" if event == "stop" else "FAILED")
+        runner.close()
+
+
+def test_pi_nav_ignores_external_velocity_and_invalidates_old_session(monkeypatch):
+    monkeypatch.setenv("HCROBOT_PI_NAV", "1")
+    pi = PiMQTTBridge(safety=Mock())
+    assert not pi._receive_motion(build_motion_payload("forward"), False)[0]
+    move = dict(build_motion_payload("left"), session=pi.nav_session)
+    assert pi._receive_motion(move, False, nav=True)[0]
+    assert pi._handle_system_payload({"action": "stop"})[0]
+    assert not pi._receive_motion(dict(move, ts=time.time()), False, nav=True)[0]
+    pi.safety.command.assert_called_once_with("left")
+    pi.safety.stop.assert_called_once()
+
+
+def test_controller_switch_guards_motion_and_persists(tmp_path, monkeypatch):
+    monkeypatch.setenv("HCROBOT_PI_NAV", "1")
+    state = tmp_path / "var" / "nav-controller"
+    safety = Mock(motion="stop", speed=30)
+    safety.stop.side_effect = lambda: setattr(safety, "motion", "stop")
+    safety.command.side_effect = lambda cmd: setattr(safety, "motion", cmd) or True
+    pi = PiMQTTBridge(safety=safety, controller_path=state)
+    def change(target):
+        return dict(cmd_id="mode1", command="set_controller", robot_id=pi.robot_id, ts=time.time(),
+                    session=pi.nav_session, controller=target, epoch=pi.controller_epoch)
+
+    msg = change("wsl")
+    for command, retained, nav in [(msg, True, True), (msg, False, False),
+                                   (dict(msg, ts=time.time()-25), False, True),
+                                   (dict(msg, session="old"), False, True),
+                                   (dict(msg, controller="unknown"), False, True)]:
+        assert not pi._receive_motion(command, retained, nav=nav)[0]
+    safety.motion = "forward"
+    assert pi._receive_motion(msg, False, nav=True) == (False, "busy")
+    assert not state.exists() and pi.controller == "pi"
+    safety.motion = "stop"
+    assert pi._receive_motion(msg, False, nav=True) == (True, "controller_wsl")
+    assert pi.nav_session != msg["session"]
+    assert state.read_text().strip() == "wsl"
+    assert not pi._receive_motion(msg, False, nav=True)[0]
+    assert not pi._receive_motion(dict(build_motion_payload("forward"), session=pi.nav_session), False, nav=True)[0]
+    safety.command.assert_not_called()
+
+    reboot = PiMQTTBridge(safety=safety, controller_path=state)
+    assert reboot.controller == "wsl"
+    assert reboot._receive_motion(dict(build_motion_payload("forward"), source="nav2"), False)[0]
+    assert reboot._receive_motion(build_motion_payload("stop"), False)[0]
+    assert pi._receive_motion(change("pi"), False, nav=True)[0]
+    assert state.read_text().strip() == "pi"
+    assert not pi._receive_motion(dict(build_motion_payload("forward"), source="nav2"), False)[0]
+    assert pi.emergency_stop()
+    assert not pi._receive_motion(change("wsl"), False, nav=True)[0]
+    assert pi.emergency_stopped and pi.controller == "pi"
+
+
+def test_controller_switch_rejects_unconfirmed_or_inflight_mission(tmp_path):
+    from ros2_configs.pi_mission import PiMission
+    link = Mock(robot_id="sim", connected=True)
+    nav = FakeNav(link)
+    nav.controller, nav.controller_epoch = "pi", "old"
+    nav.stationary = Mock(return_value=True)
+    runner = PiMission(tmp_path / "mode-test.db", link, nav, "map_main", "v1")
+    try:
+        msg = dict(action="set_controller", cmd_id="mode", robot_id="sim", ts=time.time(),
+                   payload=dict(epoch="old", controller="wsl", sync_session=runner.sync_session))
+        runner.latest["state"] = "RUNNING"
+        runner._receive(msg, time.monotonic())
+        assert link.publish_event.call_args.args[1]["detail"] == "busy"
+        runner.latest["state"] = "IDLE"
+        nav.stationary.return_value = False
+        runner._receive(msg, time.monotonic())
+        assert link.publish_event.call_args.args[1]["detail"] == "busy"
+        nav.stationary.return_value = True
+        runner._receive(msg, time.monotonic())
+        assert link.publish_event.call_args.args[0] == "cmd/nav_motion"
+        runner._receive(mission_message(), time.monotonic())
+        assert link.publish_event.call_args.args[1]["detail"] == "busy"
+        nav.controller, nav.controller_epoch = "wsl", "new"
+        runner.tick()
+        runner._receive(mission_message(), time.monotonic())
+        assert link.publish_event.call_args.args[1]["detail"] == "wsl_exclusive"
+        nav.submit.assert_not_called()
+    finally:
+        runner.close()
+
+
+def test_pi_nav_emergency_stop_and_guarded_reset(monkeypatch):
+    monkeypatch.setenv("HCROBOT_PI_NAV", "1")
+    safety = Mock(motion="stop", speed=40)
+    pi = PiMQTTBridge(safety=safety, broker_host="127.0.0.1")
+    safety.status.side_effect = lambda: {"sonar_age": 0.01}
+    pi._publish_ack = Mock()
+
+    def send(command, *, nav=False, retained=False, **extra):
+        payload = dict(build_motion_payload(command), **extra)
+        msg = SimpleNamespace(topic=pi.topic("cmd/nav_motion" if nav else "cmd/motion"),
+                              payload=json.dumps(payload).encode(), retain=retained)
+        pi._on_message(None, None, msg)
+        return pi._publish_ack.call_args.args[1:]
+
+    session = pi.nav_session
+    assert send("forward", nav=True, session=session)[0]
+    assert send("emergency_stop", ts=0) == (True, "emergency_stop")
+    assert pi.emergency_stopped and pi.nav_session != session
+    safety.stop.assert_called_once()
+    assert pi._build_sensor_telemetry()["safety"]["nav_session"] is None
+    assert send("emergency_status") == (True, "emergency_status")
+    assert not send("reset_emergency_stop", estop_id="incorrect")[0]
+    assert not send("reset_emergency_stop", retained=True, estop_id=pi._estop_id)[0]
+    assert not send("reset_emergency_stop", estop_id=pi._estop_id)[0]
+    pi._last_intent -= 2
+    assert send("reset_emergency_stop", estop_id=pi._estop_id) == (True, "estop_reset")
+    assert send("forward", nav=True, session=session) == (False, "pi_nav_exclusive")
+    safety.command.assert_called_once_with("forward")
+
+
+def test_onboard_brake_ack_must_precede_next_velocity(monkeypatch):
+    monkeypatch.setenv("HCROBOT_PI_NAV", "1")
+    pi = PiMQTTBridge(safety=Mock(motion="stop"))
+    ros = Ros2MqttMotionClient(broker_host="127.0.0.1")
+    ros.on_mission = Mock()
+    ros.nav_session = pi.nav_session
+    client = ros._client = Mock()
+    client.publish.return_value.rc = 0
+    ros._on_connect(client, None, {}, 0)
+    client.subscribe.assert_any_call(ros.topic("ack"), qos=1)
+    client.subscribe.assert_any_call(ros.topic("cmd/mission"), qos=1)
+    assert ros.publish_command("stop")
+    topic, raw = client.publish.call_args.args
+    stop = json.loads(raw)
+    assert topic == ros.topic("cmd/nav_motion")
+    assert pi._receive_motion(stop, False, nav=True)[0]
+    assert not pi._manual_override
+    assert ros.stop_pending and not ros.publish_command("forward")
+    ros._stop_deadline = 0
+    assert ros.publish_command("stop")
+    assert json.loads(client.publish.call_args.args[1])["cmd_id"] == stop["cmd_id"]
+    for ok in [False, True]:
+        ack = json.dumps(dict(cmd_id=stop["cmd_id"], ok=ok))
+        ros._on_message(None, None, SimpleNamespace(topic=ros.topic("ack"), retain=False, payload=ack))
+        assert ros.stop_pending is not ok
+        assert ros.publish_command("forward") is ok
+    move = json.loads(client.publish.call_args.args[1])
+    assert move["session"] == pi.nav_session
+    assert pi._receive_motion(move, False, nav=True)[0]
+    pi._brake_on_timeout()
+    assert pi.nav_session != move["session"]
+    assert not pi._receive_motion(dict(move, ts=time.time()), False, nav=True)[0]
+
+
+def route_message():
+    msg = mission_message()
+    msg["action"] = "follow_route"
+    msg["payload"].update(route_id="route-1", repeat_count=2, points=[
+        dict(x=x, y=0.3, yaw=0.0) for x in (0.0, 0.7, 0.0)])
+    return msg
+
+
+@pytest.mark.parametrize("event", ["stop", "sensor", "blocked", "timeout", "rejected", "server", "restart"])
+def test_route_interruption_never_starts_another_leg(event, tmp_path):
+    from ros2_configs.pi_mission import PiMission
+    link = Mock(robot_id="sim", connected=True, nav_session=None)
+    nav = FakeNav(link)
+    db = tmp_path / "pi.db"
+    runner = PiMission(db, link, nav, "map_main", "v1")
+    runner.enqueue(route_message())
+    runner.tick()
+    nav.accept_goal()
+    runner.tick()
+    nav.result.set_result("SUCCEEDED")
+    runner.tick()
+    assert not link.nav_session and len(nav.legs) == 1
+    if event == "rejected":
+        nav.accept.set_result(SimpleNamespace(accepted=False))
+    else:
+        nav.accept_goal()
+        runner.tick()
+        assert link.nav_session
+    if event == "stop":
+        nav.session = "braked"
+    elif event == "sensor":
+        nav.reason = "not_localized"
+    elif event == "blocked":
+        nav.route_blocked.return_value = "unsafe_leg"
+        nav.result.set_result("SUCCEEDED")
+    elif event == "timeout":
+        runner.started -= 121
+    elif event == "server":
+        nav.follow_ready.return_value = False
+    elif event == "restart":
+        runner.db.close()
+        link.nav_session = None
+        runner = PiMission(db, link, nav, "map_main", "v1")
+    runner.tick()
+    expected = {"stop": "CANCELED", "restart": "INTERRUPTED"}.get(event, "FAILED")
+    assert runner.latest["state"] == expected
+    assert not link.nav_session
+    runner.enqueue(route_message())
+    runner.tick()
+    nav.submit.assert_called_once()
+    assert len(nav.legs) == 1 and runner.latest["state"] == expected
+    runner.close()
+
+
+def test_invalid_route_and_retained_commands_do_not_start():
+    from ros2_configs.pi_mission import PiMission
+    ros = Ros2MqttMotionClient(broker_host="localhost", robot_id="sim")
+    ros.publish_event = Mock()
+    nav = FakeNav(ros)
+    runner = PiMission(":memory:", ros, nav, "map_main", "v1")
+    msg = route_message()
+    ros._on_message(None, None, SimpleNamespace(topic=ros.topic("cmd/mission"), retain=True,
+                                               payload=json.dumps(msg).encode()))
+    runner.tick()
+    points = msg["payload"]["points"]
+    for change in (dict(points=points[:2]), dict(points=[points[0]] * 3), dict(points=points * 67),
+                   dict(repeat_count=True), dict(repeat_count=0), dict(repeat_count=101),
+                   dict(points=[points[0], dict(points[1], x=float("inf")), points[2]])):
+        runner.enqueue(dict(msg, payload={**msg["payload"], **change}))
+        runner.tick()
+    nav.submit.assert_not_called()
+    assert runner.latest["state"] == "IDLE"
+    runner.close()
+
+
+@pytest.mark.parametrize("route", [False, True], ids=["endpoint", "two_laps"])
+def test_pi_navigation_without_backend(monkeypatch, tmp_path, route):
+    """Run real MQTT TCP and API handlers with simulated DB, Nav2 and hardware."""
+    import asyncio
+    import socket
+    import sys
+    from pathlib import Path
+    import pytest
+    pytest.importorskip("paho.mqtt.client")
+    broker_module = pytest.importorskip("amqtt.broker")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+    from app.services.hardware.mqtt_bridge import BackendMQTTBridge
+    from app.services.hardware.pi_map import navigation_map
+    from app.api.v1.endpoints.operations import robot_hardware as api
+    from ros2_configs.pi_mission import PiMission
+
+    monkeypatch.setenv("HCROBOT_PI_NAV", "1")
+    monkeypatch.setattr(api.settings, "PI_NAV_PROFILE", "RC-001")
+
+    async def exercise():
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        broker = broker_module.Broker({
+            "listeners": {"default": {"type": "tcp", "bind": f"127.0.0.1:{port}"}},
+            "plugins": {"amqtt.plugins.authentication.AnonymousAuthPlugin": {"allow_anonymous": True}},
+        })
+        await broker.start()
+        cfg = dict(broker_host="127.0.0.1", broker_port=port, robot_id="sim", topic_prefix="test")
+        backend = BackendMQTTBridge(**cfg)
+        monkeypatch.setattr(api, "mqtt_bridge", backend)
+        ros = Ros2MqttMotionClient(**cfg)
+        safety = Mock(motion="stop")
+        safety.status.return_value = {"motion": "stop", "sonar_age": 0.01}
+        safety.command.side_effect = lambda cmd: setattr(safety, "motion", cmd)
+        safety.stop.side_effect = lambda: setattr(safety, "motion", "stop")
+        pi = PiMQTTBridge(**cfg, safety=safety, hardware_provider=lambda: {}, pose_provider=lambda: {})
+        nav = FakeNav(ros)
+        nav.session = None
+        def telemetry(raw):
+            data = json.loads(raw)
+            nav.session = data["nav_session"]
+            nav.controller = data["controller"]
+            nav.controller_epoch = data["controller_epoch"]
+
+        ros.on_status = telemetry
+        from ros2_configs.pi_maps import MapCache
+        from app.services.hardware.pi_sync import PiSync
+        from app.services.hardware.ros2_runtime_service import ros2_runtime_service
+        nav.stationary = lambda now: safety.motion == "stop"
+        cache = MapCache(tmp_path / "cache")
+        runner = PiMission(tmp_path / "real.db", ros, nav, "map_main", navigation_map("map_main")[1],
+                           endpoint_only=not route, maps=cache)
+        sync = PiSync(SimpleNamespace(runtime_dir=tmp_path, maps_dir=ros2_runtime_service.maps_dir), backend)
+        # Stub only the radio, never touch the host network.
+        pi.radio = Mock()
+        pi.radio.status.return_value = dict(nonce="qa", enabled=True)
+        pi.radio.submit.side_effect = lambda command, ack, stop: ack(True, "wifi_timer_armed")
+        task = api.EndpointMission(robot_id="RC-001", mission_id="d"*32, map_id="map_main", x=1, y=2, yaw=0)
+        if route:
+            from app.services.workflow_runtime import workflow_runtime
+            points = [dict(p, id=str(i), name=f"Point {i}") for i, p in enumerate(route_message()["payload"]["points"])]
+            data = dict(map_id="map_main", points=points)
+            task = api.RouteMission(robot_id="RC-001", mission_id="d"*32, map_id="map_main",
+                                    route_id="route-1", route=data, repeat_count=2)
+            repo = Mock(get_by_id=AsyncMock(return_value=SimpleNamespace(
+                is_active=True, execution_config={"route": data})))
+            monkeypatch.setattr(api.MapRepository, "list_zones", AsyncMock(return_value=[]))
+            monkeypatch.setattr(workflow_runtime, "current_workflows", AsyncMock(return_value={"robot": None}))
+
+        async def send():
+            if route:
+                return await api.send_robot_route(task, repo)
+            return await asyncio.to_thread(api.send_robot_mission, task)
+
+        async def wait_until(predicate):
+            deadline = time.monotonic() + 6
+            while not predicate():
+                assert time.monotonic() < deadline, "MQTT timeout"
+                runner.tick()
+                await asyncio.sleep(.025)
+
+        try:
+            assert backend.start() and ros.start() and pi.start()
+            await wait_until(lambda: backend.get_mission_status().get("session") and
+                             backend.get_mission_status()["online"])
+            if not route:
+                for mode in ("wsl", "pi"):
+                    before = sync.status()
+                    change = asyncio.create_task(sync.set_controller(mode, before["epoch"]))
+                    await wait_until(change.done)
+                    await change
+                    assert sync.status()["controller"] == pi.controller == mode
+                    assert sync.status()["epoch"] != before["epoch"]
+                    assert api.robot_mission("RC-001")["enabled"] == (mode == "pi")
+                    if mode == "wsl":
+                        with pytest.raises(api.HTTPException) as refused:
+                            await send()
+                        assert refused.value.status_code == 409
+                        nav.submit.assert_not_called()
+                transfer = asyncio.create_task(sync.send("map_main"))
+                await wait_until(transfer.done)
+                await transfer
+                await wait_until(lambda: backend.get_mission_status()["map_sync"]["versions"] == cache.versions)
+                assert cache.versions == {"map_main": navigation_map("map_main")[1]}
+                assert not cache.selected()
+                await wait_until(lambda: (backend.get_latest_sensors() or {}).get("wifi_radio"))
+                request = asyncio.create_task(sync.wifi(30, True))
+                await wait_until(request.done)
+                await request
+                assert pi.radio.submit.call_args.args[0]["payload"] == {"nonce": "qa", "seconds": 30}
+            assert not ros.publish_command("forward")
+            sending = asyncio.create_task(send())
+            await wait_until(lambda: nav.submit.called)
+            assert not sending.done()
+            nav.accept_goal()
+            await wait_until(sending.done)
+            assert (await sending)["confirmed"]
+            if route:
+                nav.result.set_result("SUCCEEDED")  # Arrived at the first vertex.
+                runner.tick()
+                nav.accept_goal()
+                runner.tick()
+                assert nav.legs == [(0.0, 0.7, False)]
+                await wait_until(lambda: not ros.stop_pending)
+                await asyncio.to_thread(backend.stop)
+                assert ros.publish_command("forward")
+                await wait_until(lambda: safety.motion == "forward")
+            else:
+                # Cut the backend only after the Pi ACK, observable RUNNING state and
+                # first motor command. Keep both local MQTT peers alive throughout.
+                await wait_until(lambda: api.robot_mission("RC-001").get("state") == "RUNNING")
+                from app.services.hardware.pi_sync import SyncError
+                with pytest.raises(SyncError):
+                    await sync.set_controller("wsl", sync.status()["epoch"])
+                assert pi.controller == "pi"
+                assert ros.publish_command("forward")
+                await wait_until(lambda: safety.motion == "forward")
+                brakes = safety.stop.call_count
+                closing = asyncio.create_task(asyncio.to_thread(backend.stop))
+                deadline = time.monotonic() + 6
+                while not closing.done():
+                    assert time.monotonic() < deadline
+                    assert ros.publish_command("forward")
+                    runner.tick()
+                    await asyncio.sleep(.1)
+                await closing
+                assert not backend.get_mission_status()["online"]
+                moves = safety.command.call_count
+                # Longer than the motor watchdog and backend freshness window.
+                until = time.monotonic() + 4
+                while time.monotonic() < until:
+                    runner.tick()
+                    assert runner.latest["state"] == "RUNNING" and ros.connected
+                    assert ros.publish_command("forward")
+                    await asyncio.sleep(.1)
+                    assert safety.motion == "forward" and safety.stop.call_count == brakes
+                assert safety.command.call_count > moves
+            nav.result.set_result("SUCCEEDED")
+            await wait_until(lambda: safety.motion == "stop" and not ros.stop_pending)
+            if route:
+                for lap, index in [(1, 2), (2, 1), (2, 2)]:
+                    assert runner.latest["progress"] == dict(lap=lap, point_index=index)
+                    assert not ros.publish_command("forward")
+                    nav.accept_goal()
+                    runner.tick()
+                    assert ros.publish_command("forward")
+                    await wait_until(lambda: safety.motion == "forward")
+                    nav.result.set_result("SUCCEEDED")
+                    await wait_until(lambda: safety.motion == "stop" and not ros.stop_pending)
+                assert nav.legs == [(0.0, 0.7, False), (0.7, 0.0, True)] * 2
+            assert not ros.publish_command("forward")
+            backend = BackendMQTTBridge(**cfg)
+            monkeypatch.setattr(api, "mqtt_bridge", backend)
+            assert backend.start()
+            await wait_until(lambda: api.robot_mission("RC-001").get("online"))
+            snapshot = api.robot_mission("RC-001")
+            assert snapshot["state"] == "SUCCEEDED" and snapshot["mission_id"] == task.mission_id
+            assert snapshot["endpoint_only"] is (not route)
+            assert snapshot["follow_path_ready"] is route
+            if route:
+                assert snapshot["progress"] == dict(lap=2, point_index=2)
+            retry = asyncio.create_task(send())
+            await wait_until(retry.done)
+            assert (await retry)["detail"] == "SUCCEEDED"
+            nav.submit.assert_called_once()
+        finally:
+            runner.close()
+            for close in (ros.close, backend.stop, pi.stop):
+                await asyncio.to_thread(close)
+            await broker.shutdown()
+
+    asyncio.run(exercise())
+
+
+def test_pi_map_sync_automatic_offline_retry_and_activation(tmp_path, monkeypatch):
+    import asyncio
+    import sys
+    from pathlib import Path
+    from ros2_configs.pi_maps import MapCache
+    from ros2_configs.pi_mission import PiMission
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "backend"))
+    from app.services.hardware import pi_sync as service
+
+    monkeypatch.setattr(service.settings, "PI_NAV_PROFILE", "qa")
+    runtime = SimpleNamespace(runtime_dir=tmp_path, maps_dir=tmp_path / "maps")
+    source = Path(__file__).parent / "maps"
+    name = "qa_map"
+    for folder in ("", "keepout", "speed"):
+        for ext in ("yaml", "pgm"):
+            target = runtime.maps_dir / folder / f"{name}.{ext}"
+            target.parent.mkdir(exist_ok=True, parents=True)
+            raw = (source / folder / f"map_main.{ext}").read_bytes()
+            if ext == "yaml":
+                raw = raw.replace(b"map_main.pgm", b"qa_map.pgm").replace(b"MAP_MAIN.pgm", b"qa_map.pgm")
+            target.write_bytes(raw)
+    link = Mock(robot_id="sim", connected=True)
+    nav = FakeNav(link)
+    nav.stationary = Mock(return_value=True)
+    cache = MapCache(tmp_path / "pi")
+    runner = PiMission(tmp_path / "missions.db", link, nav, "previous", "v1", maps=cache)
+    bridge = Mock()
+    state = dict(online=False, map_id="previous", map_version="v1", state="IDLE",
+                 map_sync=dict(stationary=True, sync_session=runner.sync_session, versions={}))
+    bridge.get_mission_status.return_value = state
+    bridge.get_latest_sensors.return_value = {}
+    bridge.publish_system_command.return_value = dict(ok=True, acked=True, ack=dict(ok=True))
+    manager = service.PiSync(runtime, bridge)
+
+    async def exercise():
+        await manager.cycle()
+        assert not bridge.publish_system_command.called
+        state["online"] = True
+        manager.preference(False)
+        assert not service.PiSync(runtime, bridge).auto
+        await manager.cycle()
+        manager.preference(True)
+        state["state"] = "RUNNING"
+        await manager.cycle()
+        assert not bridge.publish_system_command.called
+        state["state"] = "IDLE"
+        await manager.cycle()
+        action, payload = bridge.publish_system_command.call_args.args
+        assert action == "sync_map"
+        msg = dict(cmd_id="1", robot_id="sim", action=action, ts=time.time(), payload=payload)
+        runner.enqueue(msg)
+        runner.tick()
+        version = cache.versions[name]
+        assert version == payload["map_version"] and cache.selected() is None
+        state["map_sync"]["versions"] = dict(cache.versions)
+        await manager.cycle()
+        bridge.publish_system_command.assert_called_once()
+        with pytest.raises(service.SyncError):
+            await manager.wifi(60, False)
+        await manager.send(name, activate=True, expected=version)
+        action, data = bridge.publish_system_command.call_args.args
+        assert action == "activate_map" and "files" not in data
+        change = dict(msg, action=action, payload=data)
+        nav.stationary.return_value = False
+        runner.enqueue(change)
+        runner.tick()
+        assert cache.selected() is None
+        nav.stationary.return_value = True
+        runner.enqueue(dict(change, ts=time.time() - 40))
+        runner.tick()
+        assert cache.selected() is None
+        runner.enqueue(change)
+        runner.tick()
+        assert MapCache(cache.root).selected()[:2] == (name, version)
+        runner.enqueue(mission_message())
+        runner.tick()
+        nav.submit.assert_not_called()
+        with pytest.raises(ValueError):
+            cache.store(dict(payload, map_version="0" * 64))
+        with pytest.raises(ValueError):
+            cache.store(dict(payload, map_id="../qa_map"))
+        with pytest.raises(ValueError):
+            cache.store(dict(payload, files=payload["files"][:-1]))
+        assert cache.selected()[:2] == (name, version)
+        (cache.selected()[2] / "speed/qa_map.pgm").write_bytes(b"broken")
+        with pytest.raises(ValueError):
+            cache.selected()
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        runner.close()
+
+
+def test_pi_wifi_timer_must_be_armed_first(tmp_path, monkeypatch):
+    import pi_wifi_radio
+    radio = pi_wifi_radio.WifiRadio(tmp_path / "marker")
+    calls = []
+    def command(*args):
+        calls.append(args)
+        if args[0].endswith("systemd-run"):
+            raise OSError("systemd unavailable")
+        return "enabled"
+    monkeypatch.setattr(pi_wifi_radio, "run", command)
+    ack, stopped = Mock(), Mock()
+    stopped.wait.return_value = False
+    radio.lock.acquire()
+    radio.apply(30, ack, stopped)
+    ack.assert_called_once_with(False, "wifi_timer_failed")
+    assert not any(args[-1] == "off" for args in calls)
+    calls.clear()
+    def success(*args):
+        calls.append(args)
+        return "disabled" if any(a[-1] == "off" for a in calls) else "enabled"
+    monkeypatch.setattr(pi_wifi_radio, "run", success)
+    radio.lock.acquire()
+    radio.apply(60, ack, stopped)
+    assert calls[1][0].endswith("systemd-run") and calls[1][-1] == "on"
+    assert calls[2][-1] == "off"
+    assert radio.enabled is False and radio.marker.exists()
+    for change in (dict(nonce="reused"), dict(seconds=0.5), dict(seconds=600)):
+        radio.submit(dict(ts=time.time(), payload={**dict(nonce=radio.nonce, seconds=30), **change}), ack, threading.Event())
+        assert ack.call_args.args[0] is False
+
 
 def _live_lidar():
     from scripts.lidar_service import RPLidarSLAMCore

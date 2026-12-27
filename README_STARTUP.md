@@ -1,4 +1,7 @@
 # HUONG DAN KHOI CHAY TOAN BO HE THONG HC-ROBOT
+
+**Tự đi theo tuyến hoặc tới Endpoint khi mất Wi-Fi** — xem [cấu hình Nav2 và MQTT cục bộ trên Pi](docs/guides/pi-navigation.md). Sau khi nạp và cấu hình, chạy `start_all.bat --pi-nav` để chỉ mở backend và dashboard.
+
 (RASPBERRY PI 5 - BACKEND - FRONTEND - WSL2 ROS 2 - GAZEBO SIM)
 
 Tai lieu nay huong dan quy trinh van hanh va khoi dong day du tat ca cac thanh phan cua he thong HC-Robot, bao gom ca khoi chay tu dong (1-Click) va khoi chay thu cong tung service bang Terminal.

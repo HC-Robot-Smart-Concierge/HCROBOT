@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowDown, Plus, Save, Trash2, MousePointer2, Bot, Map as MapIcon } from 'lucide-react';
-import { fetchWorkflows, saveWorkflow, deleteWorkflow, bindWorkflowRoute, activatePhysicalWorkflow, executeWorkflow, setWorkflowActive } from '../../../services/workflowApi';
+import { fetchWorkflows, saveWorkflow, deleteWorkflow, bindWorkflowRoute, activatePhysicalWorkflow, executeWorkflow, saveWorkflowSchedule, setWorkflowActive } from '../../../services/workflowApi';
 import { newMapRoute, routePoint, routeWorkflow, moveRoutePoint, physicalWorkflowLibrary, workflowUsesRoutes, workflowUsesVehicle, routeStepOnMap, routeBindingForMap, routeIsClosed, closeRoutePoints, routePointRole, physicalWorkflowForMap, unconfiguredRouteSteps } from '../../../utils/physicalMapRoute';
-import { executionError } from '../../../utils/workflowExecution';
+import { executionConfig, executionError, robotScheduleCoverage } from '../../../utils/workflowExecution';
 import { PhysicalMapWorkflowRunControls } from './PhysicalMapWorkflowRunControls';
 import { PhysicalMapBatterySimulator } from './PhysicalMapBatterySimulator';
 import { PhysicalMapRunDetail } from './PhysicalMapRunDetail';
@@ -12,7 +12,8 @@ import { useAppDialog } from '../../../context/AppDialogContext';
 
 export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', endpoints, draft, onDraftChange, onPickPoints, validatePoint, validateLeg, routeIssue = '',
   selectedPointId, onSelectPoint, onDeletePoint, onPointKeyDown, binding, onBindingChange, unsavedEndpoints = false,
-  editingLocked = false, lockMessage, onRunStarted, currentRunStatus, initialWorkflows = [] }) {
+  editingLocked = false, lockMessage, onRunStarted, currentRunStatus, initialWorkflows = [],
+  onPiRoute, onPiStop, piEndpointOnly = false, piLock = '', piStatus = '' }) {
   const { language } = useLanguage();
   const vi = language === 'VI';
   const askDialog = useAppDialog();
@@ -25,9 +26,12 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
   const [workflows, setWorkflows] = useState(() => physicalWorkflowLibrary(initialWorkflows));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [runMessage, setRunMessage] = useState('');
   const [selectedEndpoint, setSelectedEndpoint] = useState('');
   const [editedRepeatCount, setEditedRepeatCount] = useState(null);
   const [editedForever, setEditedForever] = useState(null);
+  const [piLaps, setPiLaps] = useState(1);
+  useEffect(() => { setPiLaps(1); }, [draft?.id, mapId, robotId]);
   const robotRun = currentRunStatus?.data?.robot;
   const screenRun = currentRunStatus?.data?.kiosk;
   const runningWorkflow = robotRun?.workflow_id ? robotRun : screenRun?.workflow_id ? screenRun : null;
@@ -47,7 +51,7 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
   const workflowHasRouteSteps = workflowUsesRoutes(workflow);
   const isScreenWorkflow = Boolean(workflow && !workflowUsesVehicle(workflow));
   const detailScreenOnly = runningWorkflowId ? !robotRun?.workflow_id : isScreenWorkflow;
-  const showRouteSetup = !runningWorkflowId && (workflow ? workflowHasRouteSteps : Boolean(draft));
+  const showRouteSetup = !runningWorkflowId && (workflow ? workflowHasRouteSteps : Boolean(draft || onPiRoute));
   const awaitingRoutes = Boolean(workflow && unconfiguredRouteSteps(workflow, allRoutes, mapId).length);
   const routeSteps = (workflow?.steps || []).filter((step) => step.type === 'FOLLOW_ROUTE');
   const selectedStep = workflowHasRouteSteps ? routeSteps.find((step) => step.step_id === binding?.stepId) : null;
@@ -86,7 +90,7 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
   const runAction = async (activate) => {
     if (busy || editingLockedRef.current || (!activate && (runIssue || awaitingRoutes))
       || (needsSave && !(activate && awaitingRoutes))) return;
-    setBusy(true); setMessage('');
+    setBusy(true); setRunMessage('');
     try {
       // Use the latest saved workflow, including route bindings edited elsewhere.
       const list = await fetchWorkflows();
@@ -103,12 +107,12 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
         if (activate) {
           const updated = await setWorkflowActive(latest.id, true);
           setWorkflows((previous) => previous.map((item) => item.id === updated.id ? updated : item));
-          setMessage('Đã bật workflow trên màn hình robot. Bấm “Bắt đầu workflow” khi sẵn sàng.');
+          setRunMessage('Đã bật workflow trên màn hình robot. Bấm “Bắt đầu workflow” khi sẵn sàng.');
         } else {
           if (!latest.is_active) throw new Error('Bật workflow trước khi bắt đầu.');
           const result = await executeWorkflow(latest.id, { robot_id: targetRobotId, map_id: mapId });
           onRunStarted?.();
-          setMessage(result.message || 'Đã gửi workflow lên màn hình robot.');
+          setRunMessage(result.message || 'Đã gửi workflow lên màn hình robot.');
         }
         return;
       }
@@ -126,7 +130,7 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
           ? await activatePhysicalWorkflow(candidateForRobot)
           : await setWorkflowActive(latest.id, true);
         setWorkflows((previous) => previous.map((item) => item.id === updated.id ? updated : item));
-        setMessage(unconfiguredRouteSteps(updated, latestRoutes, mapId).length
+        setRunMessage(unconfiguredRouteSteps(updated, latestRoutes, mapId).length
           ? 'Đã bật workflow. Gán các tuyến còn thiếu trước khi chạy.'
           : `Đã bật workflow trên xe thật (${targetRobotId}). Bấm “Bắt đầu workflow” khi sẵn sàng.`);
       } else {
@@ -138,11 +142,64 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
         if (editingLockedRef.current || activeMap.current !== mapId) return;
         const result = await executeWorkflow(latest.id, { robot_id: targetRobotId, map_id: mapId });
         onRunStarted?.();
-        setMessage(result.message || `Đã tạo lượt chạy workflow cho ${targetRobotId}.`);
+        setRunMessage(result.message || `Đã tạo lượt chạy workflow cho ${targetRobotId}.`);
       }
-    } catch (err) { setMessage(err.message); }
+    } catch (err) { setRunMessage(err.message); }
     finally { setBusy(false); }
   };
+
+  const updateScheduleConfig = async (applyUpdate) => {
+    if (busy || editingLockedRef.current || !workflow) return;
+    setBusy(true); setRunMessage('');
+    try {
+      const list = await fetchWorkflows();
+      setWorkflows(physicalWorkflowLibrary(list));
+      const latestRoutes = list.filter((item) => item.execution_config?.route);
+      setAllRoutes(latestRoutes);
+      const latest = list.find((item) => item.id === workflow.id);
+      if (!latest) throw new Error('Workflow không còn tồn tại.');
+      if (editingLockedRef.current || activeMap.current !== mapId) return;
+      const targetRobotId = robotId || latest.execution_config?.robot_id || 'RC-001';
+      const latestScreenOnly = !workflowUsesVehicle(latest);
+      const { payload, message: doneMessage } = applyUpdate(latest, latestRoutes, targetRobotId, latestScreenOnly);
+      const updated = await saveWorkflowSchedule(latest.id, payload);
+      setWorkflows((previous) => previous.map((item) => item.id === updated.id ? updated : item));
+      setRunMessage(doneMessage(updated));
+    } catch (err) { setRunMessage(err.message); }
+    finally { setBusy(false); }
+  };
+
+  const saveSchedule = (schedules) => updateScheduleConfig((latest, latestRoutes, targetRobotId, latestScreenOnly) => {
+    if (!latestScreenOnly && needsSave && !unconfiguredRouteSteps(latest, latestRoutes, mapId).length) {
+      throw new Error('Lưu gán tuyến đang chỉnh trước khi lưu lịch chạy.');
+    }
+    const nextConfig = {
+      ...executionConfig(latest.execution_config),
+      execution_mode: latestScreenOnly ? (latest.execution_config?.execution_mode || 'SCREEN') : 'ROBOT',
+      robot_id: targetRobotId,
+      schedules,
+    };
+    const validation = executionError({ ...latest, trigger_type: 'SCHEDULE', execution_config: nextConfig }, { forSave: true });
+    if (validation) throw new Error(validation);
+    return {
+      payload: { trigger_type: 'SCHEDULE', is_active: true, execution_config: nextConfig },
+      message: (updated) => {
+        if (latestScreenOnly) return 'Đã lưu lịch chạy trên màn hình robot.';
+        return unconfiguredRouteSteps(updated, latestRoutes, mapId).length
+          ? 'Đã lưu lịch chạy và bật workflow. Gán các tuyến còn thiếu để lịch tự chạy.'
+          : `Đã lưu lịch chạy cho ${targetRobotId}.`;
+      },
+    };
+  });
+
+  const clearSchedule = () => updateScheduleConfig((latest) => ({
+    payload: {
+      trigger_type: 'MANUAL',
+      is_active: latest.is_active,
+      execution_config: { ...executionConfig(latest.execution_config), schedules: [] },
+    },
+    message: () => 'Đã bỏ lịch chạy tự động. Workflow chuyển sang chạy thủ công.',
+  }));
 
   useEffect(() => {
     activeMap.current = mapId;
@@ -175,12 +232,12 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
     if (!wf) {
       onBindingChange?.({ workflowId: '', stepId: '', expectedRouteId: null });
       onDraftChange?.(null);
-      setMessage(''); return;
+      setMessage(''); setRunMessage(''); return;
     }
     if (!workflowUsesRoutes(wf) || !stepId) {
       onBindingChange?.({ workflowId: wf.id, stepId: '', expectedRouteId: null });
       onDraftChange?.(null);
-      setMessage(''); return;
+      setMessage(''); setRunMessage(''); return;
     }
     const target = routeStepOnMap(wf, stepId, allRoutes, mapId);
     onBindingChange?.({ workflowId: wf.id, stepId, expectedRouteId: target.binding.route_id || null });
@@ -190,7 +247,7 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
       next.name = `${wf.name} · ${target.step.title || 'Đi theo tuyến'} · ${mapId}`.slice(0, 150);
       onDraftChange(next);
     }
-    setMessage('');
+    setMessage(''); setRunMessage('');
   };
 
   const update = (key, value) => onDraftChange((previous) => ({ ...previous, [key]: value }));
@@ -227,7 +284,7 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
   };
   const save = async () => {
     if (editingLockedRef.current) return;
-    setBusy(true); setMessage('');
+    setBusy(true); setMessage(''); setRunMessage('');
     let savedRoute = null;
     try {
       const payload = routeWorkflow({ ...draft, trigger_type: 'MANUAL' });
@@ -256,13 +313,14 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
         setWorkflows((list) => list.map((wf) => wf.id === updated.id ? updated : wf));
         setEditedRepeatCount(null); setEditedForever(null);
         if (activeMap.current === mapId) onBindingChange?.({ ...binding, expectedRouteId: saved.id });
-        const next = unconfiguredRouteSteps(updated, [...allRoutes, saved], mapId).length
+        const next = onPiRoute ? 'Có thể chạy riêng tuyến này trên Pi.'
+          : unconfiguredRouteSteps(updated, [...allRoutes, saved], mapId).length
           ? 'Gán các tuyến còn thiếu trước khi chạy.'
           : updated.is_active && updated.execution_config?.execution_mode === 'ROBOT'
             ? 'Bấm “Bắt đầu workflow” bên dưới để chạy.'
             : 'Bật workflow trên xe thật để chạy.';
         setMessage(`Đã lưu và gán tuyến cho “${updated.name}” → “${selectedStep.title}”. ${next}`);
-      } else setMessage('Đã lưu tuyến. Chọn workflow và bước ở trên để gán tuyến.');
+      } else setMessage(onPiRoute ? 'Đã lưu tuyến. Chọn số vòng để chạy trên Pi.' : 'Đã lưu tuyến. Chọn workflow và bước ở trên để gán tuyến.');
     } catch (err) { setMessage(savedRoute ? `Đã lưu tuyến nhưng chưa gán vào workflow: ${err.message}` : err.message); }
     finally { setBusy(false); }
   };
@@ -279,7 +337,26 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
     finally { setBusy(false); }
   };
 
-  const showRunControls = Boolean(!runningWorkflowId && workflow && (!workflowHasRouteSteps || selectedStep));
+  const showRunControls = Boolean(!runningWorkflowId && workflow && (!workflowHasRouteSteps || selectedStep)
+    && ((!piEndpointOnly && !onPiRoute) || isScreenWorkflow));
+  const piIssue = piLock || routeIssue || (unsavedEndpoints ? 'Đợi lưu xong các điểm mốc.' : '')
+    || (!draft?.id || !savedDraft || JSON.stringify(savedDraft.execution_config.route) !== JSON.stringify(draft.execution_config.route)
+      ? 'Chọn tuyến đã lưu hoặc vẽ và lưu tuyến mới.' : '')
+    || (!Number.isInteger(piLaps) || piLaps < 1 || piLaps > 100 ? 'Chọn từ 1 đến 100 vòng.' : '')
+    || (!closed && piLaps > 1 ? 'Khép kín tuyến và lưu lại trước khi chạy nhiều vòng.' : '');
+
+  const runPiRoute = async () => {
+    if (!onPiRoute || busy || editingLockedRef.current || piIssue) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await onPiRoute(savedDraft, piLaps);
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const activeRobotLabel = robotId || workflow?.execution_config?.robot_id || 'RC-001';
 
@@ -297,6 +374,38 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
     <PhysicalWorkflowPicker vi={vi} workflows={workflows} selected={detailWorkflow}
       running={Boolean(runningWorkflowId)} locked={busy || locked} loading={loading} routes={allRoutes}
       mapId={mapId} stepId={selectedStep?.step_id} onSelect={selectStep} changing={choosing} setChanging={setChanging} />
+    {piEndpointOnly && <p role="status" className="rounded-lg bg-[#f5f0e6] p-3 text-stone-700">
+      {vi ? 'Pi chỉ nhận điểm đến. Chọn điểm trên bản đồ rồi bấm Tới Đích.'
+        : 'This Pi accepts single destinations only. Select a waypoint on the map and send the goal.'}
+    </p>}
+    {onPiRoute && <div className="space-y-2 rounded-xl border border-[#D3BF9C] bg-white p-3 text-[#252823]">
+      <div className="flex items-center justify-between gap-2">
+        <strong>{vi ? 'Tự hành trên Pi' : 'Onboard navigation'}</strong>
+        <button type="button" onClick={onPiStop} className="rounded-lg bg-rose-700 px-3 py-1.5 font-bold text-white">
+          {vi ? 'Dừng xe' : 'Stop robot'}
+        </button>
+      </div>
+      <p role="status">{piStatus}</p>
+      {workflow && !runningWorkflowId && !isScreenWorkflow && !showRouteSetup && <p className="text-[#4E4A42]">
+        {vi ? 'Chế độ Pi hỗ trợ tuyến riêng. Bỏ chọn workflow để mở danh sách tuyến.' :
+          'Clear the workflow selection to open standalone routes on the Pi.'}
+      </p>}
+      {showRouteSetup && <p className="text-[#4E4A42]">{vi
+        ? 'Pi chỉ chạy tuyến đã chọn. Các bước khác trong workflow sẽ không chạy.'
+        : 'Only the selected route runs on the Pi. Other workflow steps are skipped.'}</p>}
+      {showRouteSetup && !choosing && draft && <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1">{vi ? 'Số vòng trên Pi' : 'Pi laps'}
+          <input type="number" min="1" max="100" step="1" value={piLaps} disabled={busy || locked}
+            onChange={(e) => setPiLaps(e.target.value === '' ? '' : Number(e.target.value))}
+            className="w-16 rounded border border-[#D3BF9C] px-2 py-1.5" />
+        </label>
+        <button type="button" onClick={runPiRoute} disabled={busy || locked || Boolean(piIssue)}
+          className="flex-1 rounded-lg bg-[#286342] px-3 py-2 font-bold text-white disabled:opacity-40">
+          {vi ? 'Chạy tuyến trên Pi' : 'Run route on Pi'}
+        </button>
+      </div>}
+      {showRouteSetup && !locked && piIssue && <p className="text-amber-800">{piIssue}</p>}
+    </div>}
     {!choosing && <>
     {showRouteSetup && <details key={selectedStep?.step_id} className="rounded-xl border border-[#dfd7c9] bg-[#faf7ef] p-3"
       open={needsSave || Boolean(routeIssue)}>
@@ -331,6 +440,10 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
       {draft && <fieldset disabled={busy || locked} className="min-w-0 space-y-3">
       <label className="block space-y-1"><span className="font-bold">{vi ? 'Tên tuyến' : 'Route name'}</span><input value={draft.name} maxLength={150} onChange={(e) => update('name', e.target.value)} className="w-full rounded-lg border border-[#D3BF9C] bg-white px-3 py-2 text-[#252823]" /></label>
       <button type="button" onClick={() => onPickPoints()} className="pm-cta w-full flex items-center justify-center gap-2 rounded-lg py-2.5 font-bold"><MousePointer2 className="w-4 h-4" />{vi ? 'Vẽ và chỉnh tuyến trên map' : 'Draw & edit route on map'}</button>
+      {points.length < 2 && <p className="text-xs font-medium text-stone-600">{vi ? 'Chọn ít nhất 2 điểm để lưu tuyến.' : 'Select at least 2 points to save.'}</p>}
+      {routeIssue && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-rose-800">{routeIssue}</p>}
+      {message && <p role="status" className="rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">{message}</p>}
+      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2 || Boolean(routeIssue)} onClick={save} className="pm-cta flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg font-bold"><Save className="w-4 h-4" />{busy ? (vi ? 'Đang xử lý…' : 'Saving…') : selectedStep ? (vi ? 'Lưu tuyến & gán vào bước' : 'Save route & assign to step') : (vi ? 'Lưu tuyến' : 'Save route')}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label={vi ? 'Xóa tuyến' : 'Delete route'} className="px-3 rounded-lg border border-[#E7C2BE] bg-[#FBEAE8] text-[#9B3B34] hover:bg-[#F5D6D2]"><Trash2 className="w-4 h-4" /></button>}</div>
       <p className="text-[#4E4A42] text-[11px]">{vi ? 'Bấm cạnh để chèn điểm, kéo điểm để dời, nhấn Delete để xóa, hoặc bấm lại điểm đầu để khép kín.' : 'Click an edge to insert a point, drag to move, press Delete to remove, or click the start point to close the loop.'}</p>
       <div className="flex items-center justify-between gap-2 rounded-lg border border-[#D3BF9C] bg-white p-2">
         <span className={closed ? 'text-[#252823] font-bold' : 'text-[#4E4A42]'}>{closed ? (vi ? 'Tuyến khép kín · quay về điểm đầu' : 'Closed loop · returns to start') : (vi ? 'Tuyến mở' : 'Open route')}</span>
@@ -367,16 +480,17 @@ export function PhysicalMapRoutePlanner({ active = true, mapId, robotId = '', en
           </>}
         </li>)}
       </ol>
-      {points.length < 2 && <p className="text-xs font-medium text-stone-600">{vi ? 'Chọn ít nhất 2 điểm để lưu tuyến.' : 'Select at least 2 points to save.'}</p>}
-      {routeIssue && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-rose-800">{routeIssue}</p>}
-      <div className="flex gap-2"><button type="button" disabled={busy || points.length < 2 || Boolean(routeIssue)} onClick={save} className="pm-cta flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg font-bold"><Save className="w-4 h-4" />{busy ? (vi ? 'Đang xử lý…' : 'Saving…') : selectedStep ? (vi ? 'Lưu tuyến & gán vào bước' : 'Save route & assign to step') : (vi ? 'Lưu tuyến' : 'Save route')}</button>{draft.id && <button type="button" disabled={busy} onClick={remove} aria-label={vi ? 'Xóa tuyến' : 'Delete route'} className="px-3 rounded-lg border border-[#E7C2BE] bg-[#FBEAE8] text-[#9B3B34] hover:bg-[#F5D6D2]"><Trash2 className="w-4 h-4" /></button>}</div>
       </fieldset>}
+      {!draft && message && <p role="status" className="rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">{message}</p>}
       </div>
     </details>}
-    {message && !showRunControls && <p role="status" className="rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">{message}</p>}
-    {showRunControls && <PhysicalMapWorkflowRunControls workflow={workflow} issue={runIssue} needsSave={needsSave}
-      busy={busy || locked} feedback={message} awaitingRoutes={awaitingRoutes}
-      screenOnly={isScreenWorkflow} onActivate={() => runAction(true)} onStart={() => runAction(false)} />}
+    {!showRouteSetup && message && <p role="status" className="rounded-lg border border-[#D3BF9C] bg-white p-2 text-[#252823]">{message}</p>}
+    {showRunControls && <PhysicalMapWorkflowRunControls workflow={workflow} robotId={activeRobotLabel}
+      issue={runIssue} needsSave={needsSave} busy={busy || locked} feedback={runMessage}
+      awaitingRoutes={awaitingRoutes} screenOnly={isScreenWorkflow}
+      scheduleCoverage={isScreenWorkflow ? null : robotScheduleCoverage(workflows, workflow.id, activeRobotLabel)}
+      onActivate={() => runAction(true)} onStart={() => runAction(false)}
+      onSaveSchedule={saveSchedule} onClearSchedule={clearSchedule} />}
     {detailWorkflow && <PhysicalMapRunDetail key={`${detailWorkflow.id}:${detailScreenOnly}`} workflow={detailWorkflow}
       current={currentRunStatus} screenOnly={detailScreenOnly} routes={allRoutes} waypoints={endpoints} />}
     <PhysicalMapBatterySimulator workflow={workflow} />

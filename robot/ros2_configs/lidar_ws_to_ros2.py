@@ -359,10 +359,15 @@ class LidarWsToRos2Bridge(Node):
         self.pi_motion = ("stop", 0.0)
         self.person_detections_pub = self.create_publisher(String, '/robot/person_detections', 10)
         self.mqtt_cmd.on_motion = self._handle_pi_motion
-        self.mqtt_cmd.on_persons = self._handle_persons
+        self.mission = None
+        if os.getenv("HCROBOT_PI_NAV") == "1":
+            from pi_nav2 import attach_missions
+            self.mission = attach_missions(self, model_qos)
+        if not self.mission or not self.mission.endpoint_only:
+            self.mqtt_cmd.on_persons = self._handle_persons
+            self.vision_timer = self.create_timer(1.0, self.mqtt_cmd.request_vision)
         if not self.mqtt_cmd.start():
             self.get_logger().error("MQTT unavailable: cannot send motor commands or receive Pi telemetry")
-        self.vision_timer = self.create_timer(1.0, self.mqtt_cmd.request_vision)
 
         # Timer 30Hz tính toán di chuyển Dead Reckoning
         self.kinematics_timer = self.create_timer(1.0 / 30.0, self.update_kinematics)
@@ -680,7 +685,19 @@ class LidarWsToRos2Bridge(Node):
                 + diagnose_stuck(encoder_fresh or self.lidar_odom_active, self.pi_status, pi_age, sent)
             )
 
-    def on_nav_cancel(self, _msg=None, *, external_override=False):
+    def on_nav_cancel(self, _msg=None, *, brake_only=False, external_override=False):
+        self.current_vx = self.current_wz = 0.0
+        self.desired_motion = "stop"
+        self._turn_pulse_started = None
+        if external_override:
+            # Control has already transferred to the operator or the E-STOP latch.
+            self.last_sent_motion = "stop"
+        else:
+            if getattr(self, "mission", None):
+                self.last_sent_motion = ""  # Force a brake even if the cached velocity is zero.
+            self._send_motion("stop")
+        if brake_only:
+            return
         self.get_logger().warn("Dừng robot, hủy các lệnh Nav2 và dừng motor.")
         if self.nav_cancel_client.service_is_ready():
             # goal_info rong (uuid 0, stamp 0) = huy tat ca goal dang chay
@@ -1130,6 +1147,8 @@ class LidarWsToRos2Bridge(Node):
                 self.encoder_fault_cancelled = True
 
     def on_manual_cmd_vel(self, msg: Twist):
+        if getattr(self, "mission", None):
+            return
         now = time.monotonic()
         if not all(math.isfinite(v) for v in (msg.linear.x, msg.angular.z)):
             self.on_nav_cancel()
@@ -1176,6 +1195,8 @@ class LidarWsToRos2Bridge(Node):
         return True
 
     def on_cmd_vel_received(self, msg: Twist):
+        if getattr(self, "mission", None) and not self.mqtt_cmd.nav_session:
+            return
         if time.monotonic() < self.manual_active_until:
             return
         if self._brake_if_unlocalized(time.monotonic()):
@@ -1403,10 +1424,10 @@ class LidarWsToRos2Bridge(Node):
         if self.desired_motion == "stop":
             if self.last_sent_motion != "stop" or self.mqtt_cmd.stop_retry_due:
                 self._send_motion("stop")
-        elif self.desired_motion in ("left", "right"):
-            self._send_motion(self._gate_turn_pulse(self.desired_motion, now))
         elif self.mqtt_cmd.stop_retry_due:
             self._send_motion("stop")
+        elif self.desired_motion in ("left", "right"):
+            self._send_motion(self._gate_turn_pulse(self.desired_motion, now))
 
     def update_kinematics(self):
         now_mono = time.monotonic()
@@ -1822,9 +1843,11 @@ def main(args=None):
 
     try:
         rclpy.spin(node)
-    except (KeyboardInterrupt, Exception):
+    except KeyboardInterrupt:
         pass
     finally:
+        if node.mission:
+            node.mission.close()
         try:
             if not node.mqtt_cmd.stop_and_wait():
                 node.get_logger().warn('Pi chưa xác nhận lệnh dừng khi tắt ROS 2.')

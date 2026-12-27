@@ -54,8 +54,13 @@ class Settings(BaseSettings):
     GROQ_API_KEYS: Optional[str] = None
     GROQ_MODEL: str = "qwen/qwen3.8-27b"
 
-    # Both languages use local VieNeu-TTS.
-    TTS_RATE: str = "-15%"  # Default speech rate: '+0%' (natural), '-10%' (slower), '+10%' (faster)
+    # Vietnamese uses local VieNeu-TTS v3 Turbo; English uses Edge TTS.
+    TTS_PROVIDER: str = "vieneu"
+    TTS_RATE: str = "+0%"  # Default speech rate: '+0%' (natural), '-10%' (slower), '+10%' (faster)
+
+    # Multi-Endpoint TTS: Microsoft Azure Speech Services (Optional Secondary Fallback for HoaiMy/Jenny Neural)
+    AZURE_SPEECH_KEY: Optional[str] = None
+    AZURE_SPEECH_REGION: str = "southeastasia"
 
     # Pipecat Realtime Audio Pipeline Configuration
     ENABLE_PIPECAT: bool = True
@@ -89,6 +94,8 @@ class Settings(BaseSettings):
     MQTT_USERNAME: Optional[str] = None
     MQTT_PASSWORD: Optional[str] = None
     MQTT_ROBOT_ID: str = "hc_pi5_01"
+    # Optional fixed fleet binding. Otherwise Admin can pair a controller explicitly.
+    PI_NAV_PROFILE: str = ""
     MQTT_TOPIC_PREFIX: str = "hcrobot"
     MQTT_KEEPALIVE: int = 10
 

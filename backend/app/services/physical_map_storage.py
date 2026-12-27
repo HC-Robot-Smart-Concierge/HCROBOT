@@ -15,6 +15,7 @@ import httpx
 import yaml
 from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -224,6 +225,24 @@ async def cached_map_files(row: SavedPhysicalMap, cache_dir: Path) -> tuple[Path
                     raise MapStorageError("File bản đồ trên cloud sai checksum.")
                 await asyncio.to_thread(cache_file, path, response.content)
     return yaml_path, pgm_path
+
+
+async def resolve_map_yaml(map_id: str, db, maps_dir: Path, runtime_dir: Path) -> Path:
+    """Return the local map YAML if present, else the verified cloud-map cache YAML."""
+    local_yaml = maps_dir / f"{map_id}.yaml"
+    if local_yaml.is_file():
+        return local_yaml
+    if db is not None and hasattr(db, "get"):
+        try:
+            row = await db.get(SavedPhysicalMap, map_id)
+        except OperationalError as exc:
+            if "physical_maps" not in str(exc):
+                raise
+            row = None
+        if row is not None:
+            yaml_path, _ = await cached_map_files(row, runtime_dir / "cloud-maps")
+            return yaml_path
+    return local_yaml
 
 
 def install_map_for_navigation(row: SavedPhysicalMap, files: tuple[Path, Path], maps_dir: Path) -> None:

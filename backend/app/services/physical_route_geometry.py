@@ -111,7 +111,7 @@ def validate_route_wall_clearance(points, map_yaml: Path, *, clearance_m: float 
                                      'Hãy đổi tuyến qua phần bản đồ đã quét.')
 
 
-def validate_run_routes(steps, map_id: str, maps_dir: Path, zones) -> None:
+def validate_run_routes(steps, map_id: str, maps_dir: Path, zones, *, map_yaml: Path | None = None) -> None:
     """Recheck the path sent to FollowPath, including joins between iterations."""
     from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, Ros2RuntimeService
 
@@ -125,7 +125,7 @@ def validate_run_routes(steps, map_id: str, maps_dir: Path, zones) -> None:
         points = [SimpleNamespace(x=step['params']['target_x'], y=step['params']['target_y']) for step in group]
         try:
             name = Ros2RuntimeService.normalize_map_name(map_id)
-            validate_route_wall_clearance(points, maps_dir / f'{name}.yaml')
+            validate_route_wall_clearance(points, map_yaml or (maps_dir / f'{name}.yaml'))
         except (OSError, KeyError, TypeError, yaml.YAMLError, Ros2RuntimeError) as exc:
             raise ValueError(f'Chưa đọc được bản đồ “{map_id}” để kiểm tra tuyến trước khi chạy.') from exc
         for zone in zones:

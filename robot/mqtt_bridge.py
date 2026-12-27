@@ -22,6 +22,7 @@ import uuid
 from typing import Any, Callable, Optional
 
 from pi_mqtt import MotionPublisher, create_client, publish_json
+from pi_wifi_radio import host_radio
 
 logger = logging.getLogger("PiMQTTBridge")
 
@@ -71,6 +72,7 @@ class PiMQTTBridge(MotionPublisher):
         local_only: bool = False,
         job_cancelled: Optional[Callable[[], bool]] = None,
         estop_path: Optional[Path] = None,
+        controller_path: Optional[Path] = None,
         on_halt: Optional[Callable[[bool], None]] = None,
     ) -> None:
         self.safety = safety
@@ -125,6 +127,20 @@ class PiMQTTBridge(MotionPublisher):
         self._weak_pwm = max(20, min(100, _motion_setting("HCROBOT_MQTT_WEAK_PWM", 35)))
         self._limited_until_stop = False
         self._motion_lock = threading.RLock()
+        self.pi_nav = os.getenv("HCROBOT_PI_NAV") == "1"
+        # pi_nav is a startup capability (requires all sensor guards). The motor
+        # owns the live choice even if the dashboard or ROS process restarts.
+        self.controller_path = controller_path
+        self.controller = "pi" if self.pi_nav else "wsl"
+        if self.pi_nav and controller_path and controller_path.exists():
+            self.controller = controller_path.read_text(encoding="ascii").strip()
+            if self.controller not in ("pi", "wsl"):
+                raise ValueError("Invalid saved navigation controller")
+        self.controller_epoch = uuid.uuid4().hex
+        self._external_motion_at = float("-inf")
+        self.radio = host_radio(self.pi_nav)
+        # A brake invalidates even commands already queued by the local controller.
+        self.nav_session = uuid.uuid4().hex if self.pi_nav else None
         self._local_commands = {}
         self._last_motion_ts = 0.0
         self._local_only = local_only
@@ -188,6 +204,9 @@ class PiMQTTBridge(MotionPublisher):
                 daemon=True,
             )
             self._telemetry_thread.start()
+            if self.radio:
+                threading.Thread(target=self.radio.watch, args=(self._stop_event,),
+                                 name="wifi-monitor", daemon=True).start()
             threading.Thread(target=self._watch_motion, name="pi-mqtt-watchdog", daemon=True).start()
             logger.info(
                 "📡 Pi MQTT Bridge đang kết nối Mosquitto %s:%d (LWT + QoS1 cmd + QoS0 sensors)",
@@ -258,6 +277,8 @@ class PiMQTTBridge(MotionPublisher):
             [
                 (self.topic("cmd/motion"), 1),
                 (self.topic("cmd/system"), 1),
+                *([(self.topic("cmd/wifi"), 1)] if self.pi_nav and self.radio else []),
+                *([(self.topic("cmd/nav_motion"), 1)] if self.pi_nav else []),
             ]
         )
         online_msg = json.dumps(
@@ -287,6 +308,8 @@ class PiMQTTBridge(MotionPublisher):
                 now = time.time()
                 self._link.event("disconnect", time.monotonic(), now)
                 self._remote_resume_after = now + 0.25
+            if self.pi_nav and not self._watchdog.active:
+                self.nav_session = uuid.uuid4().hex
             if self._watchdog.active:
                 self.brake_local()
                 if self._on_halt:
@@ -385,6 +408,8 @@ class PiMQTTBridge(MotionPublisher):
         """Latch before braking. Ordinary stop, reconnect and new goals cannot release it."""
         with self._motion_lock:
             self._estop_id = uuid.uuid4().hex
+            if self.pi_nav:
+                self.nav_session = uuid.uuid4().hex
             self._link.event("emergency_stop", time.monotonic(), time.time())
             self._last_intent = time.monotonic()
             self._last_motion_ts = max(self._last_motion_ts, time.time())
@@ -447,6 +472,8 @@ class PiMQTTBridge(MotionPublisher):
 
     def brake_local(self):
         with self._motion_lock:
+            if self.pi_nav:
+                self.nav_session = uuid.uuid4().hex
             self._last_motion_ts = max(self._last_motion_ts, time.time())
             self._stop_remote_motion()
             return not self._stop_failed
@@ -507,7 +534,45 @@ class PiMQTTBridge(MotionPublisher):
                 self._watchdog.active = False
             return allowed
 
-    def _receive_motion(self, payload, retained):
+    def _switch_controller(self, payload, now, stamp):
+        # Only the local mission runner can publish to cmd/nav_motion.
+        target = payload.get("controller")
+        if (not self.pi_nav or self._local_only or target not in ("pi", "wsl")
+                or payload.get("robot_id") != self.robot_id
+                or payload.get("epoch") != self.controller_epoch
+                or payload.get("session") != self.nav_session or not self.nav_session
+                or not -0.5 <= now - stamp <= 3):
+            return False, "expired"
+        mono = time.monotonic()
+        if (self.emergency_stopped or self._stop_failed or self._watchdog.active
+                or self.safety.motion != "stop" or mono - self._last_intent < 1
+                or mono - self._external_motion_at < 1):
+            return False, "busy"
+        if target == self.controller:
+            return False, "controller_changed"
+        self._stop_remote_motion()
+        if self._stop_failed:
+            return False, "motor_stop_failed"
+        if self.controller_path:
+            try:
+                self.controller_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                stage = self.controller_path.with_suffix(".new")
+                stage.write_text(target + "\n", encoding="ascii")
+                stage.replace(self.controller_path)
+            except OSError:
+                logger.exception("Cannot persist navigation controller")
+                return False, "controller_storage_failed"
+        self.controller = target
+        self.controller_epoch = uuid.uuid4().hex
+        self.nav_session = uuid.uuid4().hex
+        self._last_motion_ts = time.time()
+        self._remote_resume_after = self._last_motion_ts + 0.25
+        self._manual_override = target == "wsl"
+        self._manual_until = 0.0
+        self._last_auto = mono if self._manual_override else float("-inf")
+        return True, "controller_" + target
+
+    def _receive_motion(self, payload, retained, *, nav=False):
         command = str(payload.get("command") or "").strip().lower()
         stop = command in ("stop", "x", "drive:0:0")
         try:
@@ -518,7 +583,9 @@ class PiMQTTBridge(MotionPublisher):
         if command == "emergency_stop":
             return self.emergency_stop(), "emergency_stop"
         if stop:
-            if payload.get("source") not in ("nav2", "slam", "pi_nav"):
+            if self.pi_nav and not nav:
+                self.nav_session = uuid.uuid4().hex
+            if not nav and payload.get("source") not in ("nav2", "slam", "pi_nav"):
                 self._manual_override = True
                 self._manual_until = time.monotonic() + self._watchdog.timeout
                 if self._on_halt:
@@ -535,6 +602,19 @@ class PiMQTTBridge(MotionPublisher):
         if command == "reset_emergency_stop":
             return self._reset_emergency_stop(payload, now, ts)
 
+        if command == "set_controller":
+            if not nav:
+                return False, "wrong_topic"
+            return self._switch_controller(payload, now, ts)
+        # Only velocity commands require the current onboard session. The
+        # emergency latch, its status and its guarded reset must stay available.
+        if self.pi_nav and self.controller == "pi":
+            if not nav or payload.get("session") != self.nav_session:
+                if not nav and -0.25 <= now - ts <= self._max_motion_age:
+                    self._external_motion_at = time.monotonic()
+                return False, "pi_nav_exclusive"
+        elif nav:
+            return False, "wsl_exclusive"
         if self._local_only:
             return False, "local_test_only"
         mono = time.monotonic()
@@ -549,7 +629,7 @@ class PiMQTTBridge(MotionPublisher):
         # its timestamp. Remote duplicates and pre-brake packets stay rejected.
         cmd_id = payload.get("cmd_id")
         local = isinstance(cmd_id, str) and isinstance(self._local_commands.get(cmd_id), threading.Event)
-        if not local:
+        if not local and not nav:
             self._link.observe(now - ts, payload.get("ack_rtt_ms"), mono,
                                ack_timed_out=payload.get("ack_timed_out"))
         if (ts < self._last_motion_ts or (ts == self._last_motion_ts and not local)
@@ -558,7 +638,7 @@ class PiMQTTBridge(MotionPublisher):
             if not local and ts > 0 and now - ts > self._max_motion_age:
                 self._link.event("delayed", mono, now)
             return False, "stale_or_retained_motion"
-        source = str(payload.get("source") or "legacy")
+        source = "pi_nav" if nav else str(payload.get("source") or "legacy")
         if local and source == "pi_nav" and self._job_cancelled and self._job_cancelled():
             return False, "cancelled"
         autonomous = source in ("nav2", "slam", "pi_nav")
@@ -589,7 +669,7 @@ class PiMQTTBridge(MotionPublisher):
         issued_at = mono - max(0.0, now - ts)
         # Do not accelerate a held command just because the link recovered.
         # Pi navigation runs locally and is independent of the laptop's Wi-Fi.
-        if not (local and source == "pi_nav") and self._link.weak:
+        if not nav and not (local and source == "pi_nav") and self._link.weak:
             self._limited_until_stop = True
         limit = self._weak_pwm if self._limited_until_stop else 100
         result = self._handle_motion_payload(payload, issued_at=issued_at, limit=limit)
@@ -675,6 +755,8 @@ class PiMQTTBridge(MotionPublisher):
                 return self._receive_motion({"command": "stop"}, False)
 
         if action == "scan_360":
+            if self.pi_nav:
+                return False, "pi_nav_exclusive"
             try:
                 from scripts.lidar_service import slam_core
                 if not slam_core.scan_room_360():
@@ -705,14 +787,15 @@ class PiMQTTBridge(MotionPublisher):
 
         cmd_id = payload.get("cmd_id")
         topic = getattr(msg, "topic", "")
-        if topic == self.topic("cmd/motion"):
+        nav = self.pi_nav and topic == self.topic("cmd/nav_motion")
+        if nav or topic == self.topic("cmd/motion"):
             with self._motion_lock:
                 try:
                     local = isinstance(cmd_id, str) and cmd_id.startswith("local-")
                     if local and not isinstance(self._local_commands.get(cmd_id), threading.Event):
                         ok, detail = False, "expired_local_command"
                     else:
-                        ok, detail = self._receive_motion(payload, getattr(msg, "retain", False))
+                        ok, detail = self._receive_motion(payload, getattr(msg, "retain", False), nav=nav)
                 except Exception:
                     logger.exception("MQTT motion handler failed")
                     self._stop_remote_motion()
@@ -722,6 +805,12 @@ class PiMQTTBridge(MotionPublisher):
                     self._local_commands[cmd_id] = ok
                     pending.set()
             self._publish_ack(cmd_id, ok, detail)
+        elif topic == self.topic("cmd/wifi") and self.pi_nav and self.radio:
+            if (getattr(msg, "retain", False) or payload.get("action") != "wifi_radio"
+                    or payload.get("robot_id") != self.robot_id or not isinstance(cmd_id, str)
+                    or self.broker_host not in ("127.0.0.1", "localhost", "::1")):
+                return
+            self.radio.submit(payload, lambda ok, detail: self._publish_ack(cmd_id, ok, detail), self._stop_event)
         elif topic == self.topic("cmd/system"):
             if getattr(msg, "retain", False) and payload.get("action") != "stop":
                 ok, detail = False, "retained_system_command"
@@ -802,6 +891,8 @@ class PiMQTTBridge(MotionPublisher):
                 snap = None
 
         data: dict[str, Any] = {"ts": round(time.time(), 3), "robot_id": self.robot_id}
+        if self.pi_nav and self.radio:
+            data["wifi_radio"] = self.radio.status()
         with self._motion_lock:
             data["emergency_stopped"] = self.emergency_stopped
             data["motion_source"] = self._owner
@@ -821,6 +912,13 @@ class PiMQTTBridge(MotionPublisher):
         if hasattr(self.safety, "status"):
             try:
                 data["safety"] = self.safety.status()
+                if self.pi_nav and self.broker_host in ("127.0.0.1", "localhost", "::1"):
+                    with self._motion_lock:
+                        data["safety"]["controller"] = self.controller
+                        data["safety"]["controller_epoch"] = self.controller_epoch
+                        data["safety"]["nav_session"] = (
+                            None if self.emergency_stopped or self._stop_failed else self.nav_session
+                        )
             except Exception:
                 pass
 
@@ -944,6 +1042,8 @@ class PiMQTTBridge(MotionPublisher):
         now = time.time()
         self._last_motion_ts = max(self._last_motion_ts, now)
         self._remote_resume_after = now + 0.25
+        if self.pi_nav:
+            self.nav_session = uuid.uuid4().hex
         self._link.event("watchdog", time.monotonic(), now)
         self._stop_remote_motion()
 
@@ -958,7 +1058,7 @@ class PiMQTTBridge(MotionPublisher):
                     logger.warning("MQTT motion timeout, stopping motor")
 
     def _telemetry_intervals(self):
-        if self._link.weak:
+        if self._link.weak and self.controller == "wsl":
             # Keep the heartbeat below the ROS 2 motion freshness window (0.6 s).
             return 0.30, max(self.sensor_interval_sec, 1.0), max(self.hardware_interval_sec, 4.0)
         return 0.15, self.sensor_interval_sec, self.hardware_interval_sec

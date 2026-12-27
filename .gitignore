@@ -252,3 +252,6 @@ graphify-out/
 
 # Temporary video call recordings
 backend/uploaded_recordings/
+
+# Local VieNeu-TTS repository clone
+VieNeu-TTS/

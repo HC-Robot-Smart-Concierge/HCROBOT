@@ -52,6 +52,8 @@ class _RobotMQTTState:
 
     latest_sensors: Optional[dict[str, Any]] = None
     latest_sensors_at: float = 0.0
+    mission_status: Optional[dict[str, Any]] = None
+    mission_at: float = 0.0
     sensor_hz: float = 0.0
     sensors_received: int = 0
 
@@ -330,6 +332,7 @@ class BackendMQTTBridge:
                     (f"{self.topic_prefix}/+/status", 1),
                     (f"{self.topic_prefix}/+/ack", 1),
                     (f"{self.topic_prefix}/+/alert", 1),
+                    (f"{self.topic_prefix}/+/mission/status", 1),
                     (f"{self.topic_prefix}/+/telemetry/sensors", 0),
                     (f"{self.topic_prefix}/+/telemetry/hardware", 0),
                 ]
@@ -362,6 +365,7 @@ class BackendMQTTBridge:
             was_connected = self._broker_connected
             self._broker_connected = False
             for state in self._robots.values():
+                state.mission_at = 0.0
                 state.last_ack_at = state.last_ack_timeout_at = 0.0
                 state.last_ack_rtt_ms = None
             if rc not in (0, None):
@@ -395,6 +399,19 @@ class BackendMQTTBridge:
         if parsed is None:
             return
         rid, suffix = parsed
+
+        if suffix == "mission/status":
+            stamp = payload.get("ts")
+            if (getattr(msg, "retain", False) or payload.get("robot_id") != rid
+                    or not isinstance(stamp, (int, float)) or not abs(time.time() - stamp) <= 5):
+                return
+            with self._lock:
+                state = self._get_state_locked(rid)
+                if state.mission_status and stamp <= state.mission_status["ts"]:
+                    return
+                state.mission_status = payload
+                state.mission_at = now_mono
+            return
 
         if suffix == "status":
             is_online = bool(payload.get("online"))
@@ -861,6 +878,13 @@ class BackendMQTTBridge:
                 )
             return {"ok": False, "robot_id": rid, "reason": str(exc)}
 
+    def get_mission_status(self) -> dict[str, Any]:
+        with self._lock:
+            state = self._get_state_locked(self.robot_id)
+            online = bool(self._broker_connected and state.online and state.mission_status
+                          and time.monotonic() - state.mission_at <= 3.5)
+            return {**(state.mission_status or {}), "online": online}
+
     def publish_system_command(
         self,
         action: str,
@@ -896,7 +920,12 @@ class BackendMQTTBridge:
             "ts": time.time(),
         }
         try:
-            info = client.publish(self.topic("cmd/system", robot_id=rid), json.dumps(body), qos=1, retain=False)
+            suffix = "cmd/system"
+            if action in ("navigate_endpoint", "follow_route", "sync_map", "activate_map", "set_controller"):
+                suffix = "cmd/mission"
+            elif action == "wifi_radio":
+                suffix = "cmd/wifi"
+            info = client.publish(f"{self.topic_prefix}/{rid}/{suffix}", json.dumps(body), qos=1, retain=False)
             rc = getattr(info, "rc", 0)
             if rc != 0:
                 with self._lock:
@@ -912,7 +941,7 @@ class BackendMQTTBridge:
                         status="error",
                         channel="mqtt_qos1",
                         summary=f"[{rid}] Gửi lệnh hệ thống '{action}' THẤT BẠI (rc={rc})",
-                        detail=f"Mosquitto trả mã lỗi rc={rc}; sẽ fallback sang HTTP",
+                        detail=f"Mosquitto trả mã lỗi rc={rc}",
                         error_source="broker",
                         robot_id=rid,
                     )
@@ -939,7 +968,7 @@ class BackendMQTTBridge:
                             status="warn",
                             channel="mqtt_qos1",
                             summary=f"[{rid}] Quá hạn chờ ACK lệnh '{action}' ({wait_ack_sec:.1f}s)",
-                            detail="Pi 5 chưa phản hồi ACK trong thời gian chờ; fallback sang HTTP",
+                            detail="Pi 5 chưa phản hồi ACK trong thời gian chờ",
                             error_source="pi5_or_network",
                             robot_id=rid,
                         )

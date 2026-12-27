@@ -23,7 +23,7 @@ def is_charger_move(step) -> bool:
     return step.get("type") == "MOVE" and params.get("target_type") == "CHARGER" and params.get("target_x") is None
 
 
-def reachable_chargers(points, map_id):
+def reachable_chargers(points, map_id, *, map_yaml=None):
     """Drop chargers the saved map shows as walls or unknown, instead of failing when the battery is low."""
     from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
     from app.services.physical_route_geometry import validate_route_wall_clearance
@@ -31,7 +31,7 @@ def reachable_chargers(points, map_id):
     for point in points:
         try:
             name = ros2_runtime_service.normalize_map_name(map_id)
-            validate_route_wall_clearance([point], ros2_runtime_service.maps_dir / f"{name}.yaml", clearance_m=0.25)
+            validate_route_wall_clearance([point], map_yaml or (ros2_runtime_service.maps_dir / f"{name}.yaml"), clearance_m=0.25)
         except ValueError:
             bad.append(f"{point.name} ({point.x:.2f}, {point.y:.2f})")
             continue
@@ -47,13 +47,24 @@ def reachable_chargers(points, map_id):
 async def fill_chargers(steps, repo):
     """Give nearest-charger moves the chargers of the route's map; the robot picks one."""
     from app.repositories.map_repository import MapRepository
+    from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
+    from app.services.physical_map_storage import MapStorageError, resolve_map_yaml
     map_id = next((s["params"].get("map_id") for s in steps if s.get("type") == "MOVE"
                    and not is_charger_move(s) and (s.get("params") or {}).get("map_id")), None)
     points = await MapRepository(repo.db).list_waypoints(map_id) if map_id else []
     points = [p for p in points if str(p.type or "").lower() in CHARGER_TYPES]
     if not points:
         raise ValueError(NO_CHARGER)
-    points = reachable_chargers(points, map_id)
+    map_yaml = None
+    if map_id:
+        try:
+            name = ros2_runtime_service.normalize_map_name(map_id)
+            map_yaml = await resolve_map_yaml(
+                name, repo.db, ros2_runtime_service.maps_dir, ros2_runtime_service.runtime_dir
+            )
+        except (Ros2RuntimeError, MapStorageError):
+            map_yaml = None
+    points = reachable_chargers(points, map_id, map_yaml=map_yaml)
     candidates = [{"target_x": p.x, "target_y": p.y, "target_yaw": p.yaw or 0.0, "waypoint_name": p.name}
                   for p in points]
     for step in steps:

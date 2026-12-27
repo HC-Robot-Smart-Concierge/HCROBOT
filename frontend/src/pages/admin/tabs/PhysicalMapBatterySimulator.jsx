@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BatteryLow } from 'lucide-react';
 import { fetchBatterySimulation, setBatterySimulation } from '../../../services/workflowApi';
 import { useLanguage } from '../../../context/LanguageContext';
+import { DEFAULT_BATTERY_THRESHOLD, eventBranch } from '../../../utils/workflowGraph';
 
 /** Pretend the battery is at some percent, to try the low-battery branch of a running workflow. */
 export function PhysicalMapBatterySimulator({ workflow = null }) {
@@ -11,17 +12,26 @@ export function PhysicalMapBatterySimulator({ workflow = null }) {
   const [percent, setPercent] = useState(15);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const threshold = (workflow?.execution_config?.event_branches || [])
-    .find((branch) => branch.event === 'LOW_BATTERY')?.threshold_percent;
+  const batteryBranch = eventBranch(workflow, 'LOW_BATTERY');
+  const hasBatteryBranch = Boolean(batteryBranch);
+  const threshold = hasBatteryBranch
+    ? (batteryBranch.threshold_percent ?? DEFAULT_BATTERY_THRESHOLD)
+    : null;
+  const simulated = state?.simulated_percent;
+  const active = simulated != null;
+  const visible = hasBatteryBranch || active;
 
   useEffect(() => {
     let current = true;
     const load = () => fetchBatterySimulation().then((data) => { if (current) { setState(data); setError(''); } })
       .catch((err) => { if (current) setError(err.message); });
     load();
+    if (!visible) return () => { current = false; };
     const timer = setInterval(load, 10000);
     return () => { current = false; clearInterval(timer); };
-  }, []);
+  }, [visible]);
+
+  if (!visible) return null;
 
   const apply = async (value) => {
     setBusy(true); setError('');
@@ -30,8 +40,6 @@ export function PhysicalMapBatterySimulator({ workflow = null }) {
     finally { setBusy(false); }
   };
 
-  const simulated = state?.simulated_percent;
-  const active = simulated != null;
   const real = state?.real_percent == null ? (vi ? 'không đọc được' : 'unavailable') : `${Math.round(state.real_percent)}%`;
   return <details open={active} className="space-y-2 rounded-xl border border-[#ddd4c3] bg-[#faf7ef] p-3">
     <summary className="cursor-pointer font-semibold text-stone-700">

@@ -79,6 +79,8 @@ class Ros2MqttMotionClient:
         self.on_status = None
         self.on_motion = None
         self.on_persons = None
+        self.on_mission = None
+        self.nav_session = None
 
         self._lock = threading.Lock()
         self._client: Any = None
@@ -121,7 +123,7 @@ class Ros2MqttMotionClient:
 
     @property
     def motion_topic(self) -> str:
-        return self.topic("cmd/motion")
+        return self.topic("cmd/nav_motion" if self.on_mission else "cmd/motion")
 
     @property
     def connected(self) -> bool:
@@ -148,6 +150,8 @@ class Ros2MqttMotionClient:
                 self._log_warn("MQTT client cannot subscribe. Motor stops will remain unconfirmed.")
                 return
             _client.subscribe(self.topic("ack"), qos=1)
+            if self.on_mission:
+                _client.subscribe(self.topic("cmd/mission"), qos=1)
             for suffix, callback in (("telemetry/sensors", self.on_status),
                                      ("telemetry/motion", self.on_motion),
                                      ("vision/persons", self.on_persons)):
@@ -175,6 +179,9 @@ class Ros2MqttMotionClient:
         try:
             data = json.loads(msg.payload)
             if not isinstance(data, dict):
+                return
+            if msg.topic == self.topic("cmd/mission") and self.on_mission:
+                self.on_mission(data)
                 return
             if msg.topic == self.topic("ack"):
                 with self._lock:
@@ -241,6 +248,17 @@ class Ros2MqttMotionClient:
                 self._connected = False
                 return False
 
+    def publish_event(self, suffix, data):
+        with self._lock:
+            client = self._client if self._connected else None
+        if client is not None:
+            client.publish(self.topic(suffix), json.dumps(data), qos=1, retain=False)
+
+    @property
+    def stop_pending(self):
+        with self._lock:
+            return self._stop_id is not None
+
     @property
     def stop_ack_at(self):
         """Monotonic receipt time of our last acknowledged brake, zero while unconfirmed."""
@@ -261,7 +279,7 @@ class Ros2MqttMotionClient:
     ) -> bool:
         """Publish motion command asynchronously via MQTT. Returns False when unavailable."""
         payload = build_motion_payload(command, speed=speed)
-        payload["source"] = self.source
+        payload["source"] = "pi_nav" if self.on_mission else self.source
         with self._lock:
             # Register before publish so a fast Pi ACK cannot be lost.
             if command == "stop":
@@ -275,6 +293,12 @@ class Ros2MqttMotionClient:
             if not self._connected or self._client is None:
                 return False
             client = self._client
+            if self.on_mission:
+                # The motor discards pre-brake timestamps. Wait for a positive
+                # brake ACK before sending the first velocity of the next leg.
+                if command != "stop" and (not self.nav_session or self._stop_id):
+                    return False
+                payload["session"] = self.nav_session
             now = time.monotonic()
             # A fresh outgoing stream can hide loss on the return path. Ignore
             # isolated missing ACKs once a newer command has had a reply.
@@ -300,7 +324,7 @@ class Ros2MqttMotionClient:
             with self._lock:
                 if command == "stop":
                     self._pending_stop = info
-                elif not command.startswith("speed:"):
+                elif not self.on_mission and not command.startswith("speed:"):
                     self._stop_id = None
             return True
         except Exception:

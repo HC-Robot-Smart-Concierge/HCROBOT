@@ -75,6 +75,7 @@ def start_mqtt_bridge(safety, reader, robot_cfg, *, local_only=False):
             job_cancelled=slam_core._job_cancel.is_set if slam_core is not None else None,
             sensor_reader=reader,
             estop_path=Path(__file__).resolve().with_name(".motion_estop"),
+            controller_path=Path("/var/lib/hcrobot/nav-controller"),
             on_halt=slam_core.cancel_motion if slam_core is not None else None,
             **broker_settings(robot_cfg),
             sensor_interval_sec=float(mqtt_cfg.get("sensor_interval_sec", 0.5)),
@@ -434,6 +435,11 @@ def main(argv=None):
     gpio_cfg = robot_cfg.get("gpio", {})
     serial_cfg = robot_cfg.get("ultrasonic_serial", {})
     safety_cfg = robot_cfg.get("safety", {})
+    pi_nav = os.getenv("HCROBOT_PI_NAV") == "1"
+    if pi_nav and (args.no_safety or args.motor_only or args.no_lidar or args.drive_test or args.ignore_sensors
+                   or args.auto_drive or args.auto_forward or not safety_cfg.get("lidar_safety", True)):
+        logger.error("Pi Nav2 cần LiDAR, ESP32 và khóa an toàn. Không dùng chế độ thử motor.")
+        return 1
 
     motor = MotorController(
         left_forward_pin=gpio_cfg.get("left_forward", 17),
@@ -553,6 +559,11 @@ def main(argv=None):
     else:
         if reader is None:
             logger.error("Không mở được ESP32. Khóa chuyển động cho đến khi có dữ liệu cảm biến.")
+            if pi_nav:
+                logger.error("Pi Nav2: thiếu ESP32, không cho phép chạy không có cảm biến.")
+                motor.stop()
+                motor.cleanup()
+                return 1
 
         stale_timeout = float(
             _value(args.sensor_timeout, safety_cfg, "stale_timeout_seconds", 0.4)
@@ -581,6 +592,13 @@ def main(argv=None):
         if ignored:
             logger.info("🛡️ Cấu hình bỏ qua cảm biến an toàn: %s", ", ".join(ignored).upper())
 
+        lidar_source = _lidar_clearance_source(args, safety_cfg)
+        if pi_nav and not lidar_source:
+            logger.error("Pi Nav2: không nạp được khóa an toàn LiDAR.")
+            motor.stop()
+            reader.stop()
+            motor.cleanup()
+            return 1
         safety = ObstacleSafetyController(
             motor=motor,
             sensor_reader=reader,
@@ -593,12 +611,18 @@ def main(argv=None):
             turn_clearance_cm=turn_clearance,
             ignored_sensors=ignored,
             turn_check_opposite_side=bool(safety_cfg.get("turn_check_opposite_side", True)),
-            lidar_clearances=_lidar_clearance_source(args, safety_cfg),
+            lidar_clearances=lidar_source,
             lidar_turn_clearance_cm=float(safety_cfg.get("lidar_turn_clearance_cm", 2.0)),
         )
 
         if reader and reader.wait_for_packet(timeout=4.5):
             logger.info("Đã nhận packet ultrasonic đầu tiên; khóa fail-safe sẵn sàng.")
+        elif pi_nav:
+            logger.error("Pi Nav2: ESP32 không phản hồi, dừng khởi động.")
+            safety.stop()
+            reader.stop()
+            motor.cleanup()
+            return 1
         else:
             logger.warning(
                 "⚠️ Không nhận được packet từ ESP32 sau 4.5 giây (cổng %s).",
@@ -699,6 +723,13 @@ def main(argv=None):
                 time.sleep(0.01)
                 continue
             key = char.lower()
+            if pi_nav and key not in ("p", "\x03"):
+                if key in ("x", "5", " ", "\r", "\n"):
+                    if mqtt_bridge_instance:
+                        mqtt_bridge_instance.brake_local()
+                    else:
+                        safety.stop()
+                continue
             if key in key_to_motion:
                 target_cmd = key_to_motion[key]
                 mqtt_bridge_instance.local_command(target_cmd)

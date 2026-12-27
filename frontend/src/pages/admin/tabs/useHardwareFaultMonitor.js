@@ -20,6 +20,7 @@ export function useHardwareFaultMonitor({
   const [devices, setDevices] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
+  const [acknowledgedKeys, setAcknowledgedKeys] = useState([]);
   const acknowledgedKeysRef = useRef([]);
   const loggedKeysRef = useRef(new Set());
   const inFlightRef = useRef(false);
@@ -84,6 +85,7 @@ export function useHardwareFaultMonitor({
   useEffect(() => {
     if (faults.length === 0) {
       acknowledgedKeysRef.current = [];
+      setAcknowledgedKeys((prev) => (prev.length ? [] : prev));
       loggedKeysRef.current.clear();
       setIsPopupOpen(false);
       return;
@@ -116,7 +118,9 @@ export function useHardwareFaultMonitor({
   }, [faults]);
 
   const dismissPopup = useCallback(() => {
-    acknowledgedKeysRef.current = buildFaultKeys(faults);
+    const keys = buildFaultKeys(faults);
+    acknowledgedKeysRef.current = keys;
+    setAcknowledgedKeys(keys);
     setIsPopupOpen(false);
   }, [faults]);
 
@@ -128,8 +132,14 @@ export function useHardwareFaultMonitor({
     pollHardware({ manual: true });
   }, [pollHardware]);
 
+  const hasUnacknowledgedFaults = useMemo(
+    () => shouldOpenFaultPopup(faults, acknowledgedKeys),
+    [faults, acknowledgedKeys]
+  );
+
   return {
     faults,
+    hasUnacknowledgedFaults,
     isPopupOpen,
     refreshing,
     dismissPopup,

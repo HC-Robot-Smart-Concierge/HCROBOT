@@ -134,6 +134,10 @@ export function activatePhysicalWorkflow(workflow) {
   return updateWorkflow(workflow.id, { is_active: true, execution_config: workflow.execution_config });
 }
 
+export function saveWorkflowSchedule(workflowId, { trigger_type, is_active, execution_config }) {
+  return updateWorkflow(workflowId, { trigger_type, is_active, execution_config });
+}
+
 export async function previewWorkflowSchedule(executionConfig, signal) {
   const res = await fetch(`${API_BASE}/workflows/schedule-preview`, {
     method: 'POST',

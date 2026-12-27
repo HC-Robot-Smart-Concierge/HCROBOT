@@ -19,6 +19,7 @@ const AdminOperationsTab = lazy(() => import('./tabs/AdminOperationsTab').then((
 const AdminRobotControlTab = lazy(() => import('./tabs/AdminRobotControlTab').then((m) => ({ default: m.AdminRobotControlTab })));
 const AdminRobotManagementTab = lazy(() => import('./tabs/AdminRobotManagementTab').then((m) => ({ default: m.AdminRobotManagementTab })));
 const AdminPhysicalMapTab = lazy(() => import('./tabs/AdminPhysicalMapTab').then((m) => ({ default: m.AdminPhysicalMapTab })));
+const AdminPiSyncTab = lazy(() => import('./tabs/AdminPiSyncTab'));
 const AdminWorkflowTab = lazy(() => import('./tabs/AdminWorkflowTab').then((m) => ({ default: m.AdminWorkflowTab })));
 const AdminKnowledgePage = lazy(() => import('./tabs/AdminKnowledgePage').then((m) => ({ default: m.AdminKnowledgePage })));
 const AdminDepartmentTab = lazy(() => import('./tabs/AdminDepartmentTab').then((m) => ({ default: m.AdminDepartmentTab })));
@@ -89,7 +90,7 @@ function RuntimeNotice({ issue, collapsed, isEn, onOpen, onDismiss }) {
 }
 
 const adminMenus = new Set([
-  'Dashboard', 'Operations', 'Robot Control', 'Manage Robot', 'Automation', 'Knowledge',
+  'Dashboard', 'Operations', 'Robot Control', 'Manage Robot', 'Pi Sync', 'Automation', 'Knowledge',
   'Advertisements', 'Department', 'Account', 'Video Calls', 'Logs', 'Settings', 'Notifications',
 ]);
 const adminMenuAliases = { Analytics: 'Dashboard', 'Service Requests': 'Operations', Staff: 'Account', 'Hotel Content': 'Advertisements' };
@@ -258,6 +259,7 @@ const menuItems = [
     { id: 'physical_map', label: t('adminSubPhysicalMap') },
     { id: 'robot_maintenance', label: t('adminSubRobotMaintenance') },
   ] },
+  { id: 'Pi Sync', label: t('adminPiSync') },
   { id: 'Automation', label: t('adminRobotAutomation') },
   { id: 'Knowledge', label: t('adminKnowledge'), subItems: [
     { id: 'sources', label: t('adminSubKnowledgeVault') },
@@ -515,6 +517,7 @@ return (
           : <AdminRobotManagementTab initialView={activeView} onSwitchSubTab={(view) => handleSelectTab('Manage Robot', view)} />
         )}
 
+        {activeMenu === 'Pi Sync' && <AdminPiSyncTab language={language} onOpenMaps={() => handleSelectTab('Manage Robot', 'physical_map')} />}
         {activeMenu === 'Automation' && <AdminWorkflowTab />}
 
         {activeMenu === 'Knowledge' && (

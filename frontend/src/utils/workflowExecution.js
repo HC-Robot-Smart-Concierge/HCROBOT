@@ -158,6 +158,25 @@ export function isChargerMove(step) {
   return step.type === 'MOVE' && step.params?.target_type === 'CHARGER' && step.params?.target_x == null;
 }
 
+export function scheduleListError(schedules = [], { requireEnabled = true } = {}) {
+  const list = Array.isArray(schedules) ? schedules : [];
+  if (requireEnabled && !list.some((s) => s.enabled)) return 'Thêm ít nhất một lịch đang bật.';
+  const slots = new Set();
+  for (const schedule of list) {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule.time) || !schedule.days.length) return 'Mỗi lịch cần giờ hợp lệ và ít nhất một ngày trong tuần.';
+    if (schedule.end_time != null && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule.end_time) || schedule.end_time === schedule.time)) {
+      return 'Giờ kết thúc phải hợp lệ và khác giờ bắt đầu.';
+    }
+    if (!schedule.enabled) continue;
+    for (const day of schedule.days) {
+      const key = `${schedule.timezone}:${day}:${schedule.time}`;
+      if (slots.has(key)) return 'Các lịch đang bật không được trùng giờ, ngày và múi giờ.';
+      slots.add(key);
+    }
+  }
+  return '';
+}
+
 export function executionError(workflow, { allowDraft = false, forSave = false } = {}) {
   const config = executionConfig(workflow.execution_config);
   if (config.ui_start_disconnected) {
@@ -196,20 +215,10 @@ export function executionError(workflow, { allowDraft = false, forSave = false }
   if (!['COUNT', 'CONTINUOUS'].includes(config.repeat_mode)) return 'Chọn chế độ lặp hợp lệ.';
   if (!Number.isInteger(config.repeat_count) || config.repeat_count < 1 || config.repeat_count > 1000) return 'Số vòng phải từ 1 đến 1000.';
   if (!Number.isInteger(config.interval_seconds) || config.interval_seconds < 0 || config.interval_seconds > 86400) return 'Thời gian nghỉ phải từ 0 đến 86400 giây.';
-  if (!allowDraft && workflow.trigger_type === 'SCHEDULE' && !config.schedules.some((s) => s.enabled)) return 'Thêm ít nhất một lịch đang bật.';
-  const slots = new Set();
-  for (const schedule of config.schedules) {
-    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule.time) || !schedule.days.length) return 'Mỗi lịch cần giờ hợp lệ và ít nhất một ngày trong tuần.';
-    if (schedule.end_time != null && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(schedule.end_time) || schedule.end_time === schedule.time)) {
-      return 'Giờ kết thúc phải hợp lệ và khác giờ bắt đầu.';
-    }
-    if (!schedule.enabled) continue;
-    for (const day of schedule.days) {
-      const key = `${schedule.timezone}:${day}:${schedule.time}`;
-      if (slots.has(key)) return 'Các lịch đang bật không được trùng giờ, ngày và múi giờ.';
-      slots.add(key);
-    }
-  }
+  const scheduleIssue = scheduleListError(config.schedules, {
+    requireEnabled: !allowDraft && workflow.trigger_type === 'SCHEDULE',
+  });
+  if (scheduleIssue) return scheduleIssue;
   return '';
 }
 

@@ -58,6 +58,8 @@ if ROBOT_DIR not in sys.path:
 
 from scripts.pi_battery_estimator import PiBatteryEstimator  # noqa: E402
 from scripts.pi_power_monitor import PiPowerMonitor  # noqa: E402
+from scripts.pi_network_status import BandwidthLimit, NetworkStatus  # noqa: E402
+from scripts.wifi_watchdog import split_terse  # noqa: E402
 from scripts.zone_geometry import polygon_geometry  # noqa: E402
 from scripts.nav_planner import PlanGrid, plan_path, point_in_zone, zones_of_type  # noqa: E402
 from scripts.ros_map_io import load_ros_map_yaml, read_ros_map_info  # noqa: E402
@@ -2896,6 +2898,7 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
         pass
 
     ssid: Optional[str] = None
+    bssid: Optional[str] = None
     tx_mbps: Optional[float] = None
     rx_mbps: Optional[float] = None
     signal_dbm: Optional[int] = None
@@ -2914,6 +2917,9 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
         )
         out = proc.stdout or ""
         if proc.returncode == 0 and out and "Not connected" not in out:
+            ap = re.search(r"Connected to ((?:[0-9a-f]{2}:){5}[0-9a-f]{2})\b", out, re.IGNORECASE)
+            if ap:
+                bssid = ap.group(1).lower()
             m_ssid = re.search(r"^\s*SSID:\s*(.+?)\s*$", out, re.MULTILINE)
             if m_ssid:
                 ssid = m_ssid.group(1).strip()
@@ -2938,7 +2944,9 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
     if not ssid or tx_mbps is None:
         try:
             proc = subprocess.run(
-                ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,RATE", "dev", "wifi"],
+                ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,RATE,BSSID", "dev", "wifi", "list",
+                 "ifname", iface, "--rescan", "no"],
+                env={**os.environ, "LC_ALL": "C"},
                 capture_output=True,
                 text=True,
                 timeout=1.5,
@@ -2948,11 +2956,13 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
                 for line in (proc.stdout or "").splitlines():
                     if not line.startswith("yes:"):
                         continue
-                    parts = line.split(":")
+                    parts = split_terse(line)
                     if len(parts) >= 4:
                         connected = True
                         if not ssid and parts[1]:
                             ssid = parts[1].strip()
+                        if not bssid and len(parts) > 4 and re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", parts[4], re.I):
+                            bssid = parts[4].lower()
                         if signal_percent is None and parts[2].isdigit():
                             signal_percent = int(parts[2])
                         if tx_mbps is None:
@@ -3001,6 +3011,7 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
         "connected": connected,
         "interface": iface,
         "ssid": ssid,
+        "bssid": bssid,
         "tx_mbps": tx_mbps,
         "rx_mbps": rx_mbps,
         "link_speed_mbps": link_speed_mbps,
@@ -3008,6 +3019,27 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
         "signal_percent": signal_percent,
         "band": band,
     }
+
+
+network_status = NetworkStatus()
+bandwidth_limited = BandwidthLimit()
+
+
+@app.get("/api/v1/system/roaming_ready")
+async def roaming_ready():
+    """Only report idle if the integrated motor and safety controller both agree."""
+    bridge = getattr(slam_core, "mqtt_bridge", None)
+    ready = (getattr(slam_core.pi_motor, "motion", None) == "stop"
+             and getattr(slam_core.safety, "motion", None) == "stop"
+             and getattr(bridge, "_owner", "unknown") is None
+             and not (slam_core.is_exploring or slam_core.is_navigating or slam_core.is_workflow_running)
+             and not (slam_core._motion_thread and slam_core._motion_thread.is_alive()))
+    return {"ready": bool(ready)}
+
+
+@app.get("/api/v1/system/network_status")
+def get_pi_network_status():
+    return network_status.snapshot(_read_pi_wifi_status)
 
 
 @app.get("/api/v1/system/hardware_status")
@@ -3733,6 +3765,7 @@ async def map_ws_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("🔌 Web Admin LiDAR Canvas đã kết nối WebSocket")
     ros2_consumer = websocket.query_params.get("consumer", "").lower() == "ros2"
+    summary = websocket.query_params.get("consumer") == "admin-summary"
     ws_cycle = 0
     last_ros2_scan_id = None
     last_ros2_enc_seq = None
@@ -3753,6 +3786,13 @@ async def map_ws_endpoint(websocket: WebSocket):
 
     try:
         while True:
+            if summary:
+                # The admin map uses ROS map-frame scans and only needs this Pi's battery and port.
+                percent = pi_battery_estimator.snapshot()["percent"]
+                await websocket.send_json({"battery": None if percent is None else round(percent),
+                                           "hardware_info": {"port": slam_core.port}})
+                await asyncio.sleep(4 if bandwidth_limited() else 1)
+                continue
             scans = slam_core.get_latest_scans()
 
             encoders_payload = {}

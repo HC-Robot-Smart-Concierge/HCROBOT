@@ -66,6 +66,8 @@ robot/.motion_estop
 robot/tests/*
 !robot/tests/test_person_vision.py
 !robot/tests/test_pi_guest_detection.py
+!robot/tests/test_pi_network_status.py
+!robot/tests/test_wifi_roaming.py
 *.log
 **/*.log
 scratch/
@@ -150,6 +152,7 @@ pnpm-debug.log*
 **/*.spec.ts
 **/*.spec.tsx
 !frontend/src/services/robotMotion.test.js
+!frontend/src/pages/admin/tabs/RobotConnection.test.jsx
 
 # ==============================================================================
 # 5. Robot / ROS 2 / Hardware / RPLiDAR SDK / AI Models

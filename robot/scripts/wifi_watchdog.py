@@ -20,6 +20,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 import logging
+import os
 from pathlib import Path
 import signal
 import socket
@@ -82,6 +83,7 @@ def parse_int(val: Any, default: int = 0) -> int:
 def run_nmcli(args: List[str], timeout: int = 15) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["nmcli", *args],
+        env={**os.environ, "LC_ALL": "C"},
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -506,6 +508,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--cooldown", type=int, default=DEFAULT_COOLDOWN_SEC, help="Cooldown seconds for failed SSIDs (default: 300)")
     parser.add_argument("--backoff", type=int, default=DEFAULT_ALL_FAILED_BACKOFF_SEC, help="Backoff seconds if all Wi-Fi fail (default: 60)")
     parser.add_argument("--once", action="store_true", help="Run one check cycle and exit")
+    parser.add_argument("--smart-roaming", action="store_true", help="Enable guarded same-SSID AP switching")
+    parser.add_argument("--link-monitor", action="store_true", help="Adapt video and admin traffic to Wi-Fi quality")
+    parser.add_argument("--interface", default="wlan0", help="Wi-Fi interface for link monitoring and roaming")
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -546,16 +551,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         logger.info("Single check result: %s", result)
         return 0
 
+    monitor = None
+    if args.smart_roaming or args.link_monitor:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from scripts.wifi_roaming import RoamingMonitor
+        monitor = RoamingMonitor(args.smart_roaming, args.interface)
+    next_check = next_sample = 0
     while not stop_requested:
-        try:
-            watchdog.tick()
-        except Exception as exc:
-            logger.exception("Unexpected error in watchdog tick: %s", exc)
-        # Sleep in 1s slices so SIGTERM stops promptly.
-        for _ in range(watchdog.interval_sec):
-            if stop_requested:
-                break
-            time.sleep(1)
+        # Serialize profile failover and roaming. Sampling must not increment the WAN failure count.
+        if time.monotonic() >= next_check:
+            try:
+                watchdog.tick()
+            except Exception as exc:
+                logger.exception("Unexpected error in watchdog tick: %s", exc)
+            next_check = time.monotonic() + watchdog.interval_sec
+        if monitor and not stop_requested and time.monotonic() >= next_sample:
+            next_sample = time.monotonic() + 2
+            try:
+                monitor.tick()
+            except Exception as exc:
+                logger.warning("Link sample unavailable: %s", exc)
+                monitor.weak_since = monitor.idle_since = None
+                next_sample = time.monotonic() + 5
+        time.sleep(1)
 
     logger.info("Wi-Fi Watchdog stopped cleanly.")
     return 0

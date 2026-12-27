@@ -9,13 +9,22 @@ set -e
 SERVICE_FILE="/etc/systemd/system/hcrobot-wifi-watchdog.service"
 ROBOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT_PATH="$ROBOT_DIR/scripts/wifi_watchdog.py"
+case "${1:-}" in
+    --smart-roaming) MODE=--smart-roaming ;;
+    ""|--link-monitor) MODE=--link-monitor ;;
+    *) echo "Usage: bash setup_wifi_watchdog_service.sh [--link-monitor|--smart-roaming]" >&2; exit 2 ;;
+esac
+for tool in nmcli iw ip ping; do
+    command -v "$tool" >/dev/null || { echo "Thieu $tool" >&2; exit 1; }
+done
 
 if [ ! -f "$SCRIPT_PATH" ]; then
     echo "Khong tim thay $SCRIPT_PATH"
     exit 1
 fi
 
-chmod +x "$SCRIPT_PATH"
+cd "$ROBOT_DIR"
+python3 -B -c 'from scripts.wifi_roaming import RoamingMonitor'
 
 echo "==> Dang tao service systemd tai $SERVICE_FILE..."
 
@@ -30,7 +39,7 @@ Type=simple
 User=root
 WorkingDirectory=$ROBOT_DIR
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 $SCRIPT_PATH --interval 15 --fail-threshold 3 --cooldown 300
+ExecStart=/usr/bin/python3 $SCRIPT_PATH --interval 15 --fail-threshold 3 --cooldown 300 $MODE
 Restart=always
 RestartSec=5
 StandardOutput=journal
@@ -47,6 +56,7 @@ sudo systemctl restart hcrobot-wifi-watchdog.service
 
 echo "============================================================"
 echo "HOAN TAT! Wi-Fi Watchdog dang chay nen va tu bat khi khoi dong Pi 5."
+echo "  - Che do     : $MODE"
 echo "  - Trang thai : sudo systemctl status hcrobot-wifi-watchdog.service"
 echo "  - Xem log    : journalctl -u hcrobot-wifi-watchdog.service -f"
 echo "  - Tat service: sudo systemctl disable --now hcrobot-wifi-watchdog.service"

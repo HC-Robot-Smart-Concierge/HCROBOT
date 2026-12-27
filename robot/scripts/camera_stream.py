@@ -634,12 +634,14 @@ class CameraBroadcaster:
         self._running = False
         self._thread = None
         self._link_client = None
+        self._wifi_limited = None
         self._small_jpeg = (None, None)
         self._encode_lock = threading.Lock()
 
     @property
     def video_limited(self):
-        return self._link_client is not None and self._link_client.video_limited
+        return bool((self._link_client is not None and self._link_client.video_limited)
+                    or (self._wifi_limited and self._wifi_limited()))
 
     @property
     def stream_fps(self):
@@ -659,6 +661,8 @@ class CameraBroadcaster:
             root = str(Path(__file__).resolve().parents[1])
             if root not in sys.path:
                 sys.path.insert(0, root)
+            from scripts.pi_network_status import BandwidthLimit
+            self._wifi_limited = BandwidthLimit()
             from pi_mqtt import PiServiceClient
             self._link_client = PiServiceClient("camera")
             self._link_client.start()

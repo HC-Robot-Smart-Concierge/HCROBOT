@@ -156,6 +156,7 @@ pnpm-debug.log*
 **/*.spec.ts
 **/*.spec.tsx
 !frontend/src/services/robotMotion.test.js
+!frontend/src/components/dashboard/PortalSidebar.test.jsx
 !frontend/src/pages/admin/tabs/RobotConnection.test.jsx
 !frontend/src/pages/admin/tabs/RobotEco.test.jsx
 

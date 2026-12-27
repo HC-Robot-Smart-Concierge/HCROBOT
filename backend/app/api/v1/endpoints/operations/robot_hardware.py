@@ -19,7 +19,7 @@ from app.interceptors import RouteInterceptor, measure_performance
 from app.services.hardware.mqtt_bridge import mqtt_bridge
 from app.services.hardware.pi_map import navigation_map
 from app.services.hardware.pi_sync import pi_sync
-from app.repositories import MapRepository, WorkflowRepository, get_workflow_repository
+from app.repositories import MapRepository, WorkflowRepository, get_map_repository, get_workflow_repository
 from app.schemas.workflow import WorkflowRoute
 from app.services.physical_route_geometry import route_keepout_overlap, validate_route_wall_clearance
 from app.services.zone_geometry import point_in_zone
@@ -110,17 +110,36 @@ def _mission_context(task: PiMissionRequest):
     return dict(session=status["session"], map_version=version)
 
 
+def _check_mission_zones(points, zones):
+    # NO_STOP is not part of Nav2's masks. Check every stop against the saved zones.
+    for zone in zones:
+        if route_keepout_overlap(points, zone) or (zone.type == "NO_STOP" and
+                any(point_in_zone(p.x, p.y, zone) for p in points)):
+            raise HTTPException(409, f"Điểm đến hoặc tuyến vi phạm vùng {zone.name}.")
+
+
+async def _dispatch_mission(task: PiMissionRequest, action: str, payload: dict):
+    from app.services.workflow_runtime import workflow_runtime
+
+    if (await workflow_runtime.current_workflows(robot_id=task.robot_id)).get("robot"):
+        raise HTTPException(409, "Workflow đang điều khiển xe.")
+    ack = await asyncio.to_thread(_confirmed_command, action, payload)
+    return {**ack, "mission_id": task.mission_id}
+
+
 @router.post("/robot/mission", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
-def send_robot_mission(task: EndpointMission):
+async def send_robot_mission(task: EndpointMission, repo: MapRepository = Depends(get_map_repository)):
+    # Keep the original motor session so a STOP during the DB checks cancels this request.
+    context = await asyncio.to_thread(_mission_context, task)
+    _check_mission_zones([task], await repo.list_zones(task.map_id))
     payload = task.model_dump(exclude={"robot_id"})
-    payload.update(_mission_context(task))
-    return {**_confirmed_command("navigate_endpoint", payload), "mission_id": task.mission_id}
+    payload.update(context)
+    return await _dispatch_mission(task, "navigate_endpoint", payload)
 
 
 @router.post("/robot/mission/route", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
 async def send_robot_route(task: RouteMission, repo: WorkflowRepository = Depends(get_workflow_repository)):
     from app.services.hardware.ros2_runtime_service import ros2_runtime_service
-    from app.services.workflow_runtime import workflow_runtime
 
     # Pin the motor session before doing any asynchronous checks. A STOP invalidates it.
     context = await asyncio.to_thread(_mission_context, task)
@@ -133,22 +152,15 @@ async def send_robot_route(task: RouteMission, repo: WorkflowRepository = Depend
         raise HTTPException(409, "Hãy khép kín tuyến và lưu chặng quay về trước khi chạy nhiều vòng.")
     if any((a.x, a.y) == (b.x, b.y) for a, b in zip(points, points[1:])):
         raise HTTPException(409, "Hai điểm liên tiếp của tuyến trùng nhau.")
-    zones = await MapRepository(repo.db).list_zones(task.map_id)
-    for zone in zones:
-        if route_keepout_overlap(points, zone) or (zone.type == "NO_STOP" and
-                any(point_in_zone(p.x, p.y, zone) for p in points)):
-            raise HTTPException(409, f"Tuyến vi phạm vùng {zone.name}.")
+    _check_mission_zones(points, await MapRepository(repo.db).list_zones(task.map_id))
     try:
         await asyncio.to_thread(validate_route_wall_clearance, points,
                                 ros2_runtime_service.maps_dir / f"{task.map_id}.yaml")
     except (OSError, ValueError) as exc:
         raise HTTPException(409, str(exc)) from exc
-    if (await workflow_runtime.current_workflows(robot_id=task.robot_id)).get("robot"):
-        raise HTTPException(409, "Workflow đang điều khiển xe.")
     payload = task.model_dump(exclude={"robot_id", "route"})
     payload.update(context, points=[p.model_dump(include={"x", "y", "yaw"}) for p in points])
-    ack = await asyncio.to_thread(_confirmed_command, "follow_route", payload)
-    return {**ack, "mission_id": task.mission_id}
+    return await _dispatch_mission(task, "follow_route", payload)
 
 
 @router.post("/robot/mission/stop", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])

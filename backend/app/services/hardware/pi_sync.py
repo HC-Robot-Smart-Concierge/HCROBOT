@@ -240,7 +240,7 @@ class PiSync:
         async with self.lock:
             status = await asyncio.to_thread(self.status)
             if seconds and (not supervised or not status["online"] or not status["supported"]
-                            or status["controller"] == "wsl" or
+                            or status["controller"] != "pi" or status["switching"] or
                             not (status["ready"] or status["mission"] == "RUNNING")):
                 raise SyncError("Cần xác nhận giám sát tại xe và kiểm tra kết nối Pi.")
             radio = (self.bridge.get_latest_sensors() or {}).get("wifi_radio") or {}

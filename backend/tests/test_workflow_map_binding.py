@@ -618,5 +618,13 @@ async def test_map_waypoints_write_routes_require_admin_and_reads_resolve_lobby(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         assert (await client.get("/waypoints")).status_code == 200
         assert (await client.get("/zones")).status_code == 200
-        assert (await client.post("/waypoints", json={"id": "wp1", "name": "A", "x": 0, "y": 0})).status_code == 401
-        assert (await client.post("/zones", json={"id": "z1", "name": "Z", "x": 0, "y": 0, "width": 1, "height": 1})).status_code == 401
+        for path, body in (
+            ("/waypoints", {"id": "wp1", "name": "A", "x": 0, "y": 0}),
+            ("/zones", {"id": "z1", "name": "Z", "x": 0, "y": 0, "width": 1, "height": 1}),
+        ):
+            assert (await client.get(path, params={"map_id": map_waypoints.NEW_LOBBY_MAP_ID})).status_code == 200
+            assert (await client.post(path, json=body)).status_code == 401
+            item = f"{path}/{body['id']}"
+            assert (await client.put(item, json=body)).status_code == 401
+            assert (await client.delete(item)).status_code == 401
+        assert map_waypoints.ensure_new_lobby_layout.await_count == 2

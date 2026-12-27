@@ -21,14 +21,20 @@ class WifiRadio:
         self.enabled = None
         self.until = 0
         self.error = None
+        self._pausing = False
+
+    @property
+    def pause_active(self):
+        # Cover the worker startup window as well as the armed restore timer.
+        return self._pausing or self.until != 0
 
     def status(self):
         return dict(enabled=self.enabled, restore_at=self.until, error=self.error, nonce=self.nonce)
 
-    def refresh(self):
+    def refresh(self, *, restored=False):
         value = run("/usr/bin/nmcli", "radio", "wifi")
         self.enabled = {"enabled": True, "disabled": False}.get(value)
-        if self.enabled and self.until <= time.time():
+        if self.enabled and (restored or self.until <= time.time()):
             self.marker.unlink(missing_ok=True)
             self.until = 0
 
@@ -59,8 +65,14 @@ class WifiRadio:
             self.lock.release()
             return ack(False, "expired")
         self.nonce = uuid.uuid4().hex
-        threading.Thread(target=self.apply, args=(payload["seconds"], ack, stopped),
-                         name="wifi-radio", daemon=True).start()
+        self._pausing = payload["seconds"] > 0
+        try:
+            threading.Thread(target=self.apply, args=(payload["seconds"], ack, stopped),
+                             name="wifi-radio", daemon=True).start()
+        except RuntimeError:
+            self._pausing = False
+            self.lock.release()
+            ack(False, "wifi_timer_failed")
 
     def apply(self, seconds, ack, stopped):
         acknowledged = False
@@ -68,8 +80,7 @@ class WifiRadio:
             self.error = None
             if not seconds:
                 run("/usr/bin/nmcli", "radio", "wifi", "on")
-                self.until = 0
-                self.refresh()
+                self.refresh(restored=True)
                 return ack(self.enabled is True, "wifi_on" if self.enabled else "radio_unavailable")
             self.refresh()
             if not self.enabled or self.until > time.time():
@@ -94,6 +105,7 @@ class WifiRadio:
             if not acknowledged:
                 ack(False, self.error)
         finally:
+            self._pausing = False
             self.lock.release()
 
 

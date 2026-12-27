@@ -134,7 +134,8 @@ export default function AdminPiSyncTab({ language, onOpenMaps }) {
   const online = !!data?.online && !unreachable;
   const configured = !!data?.profile;
   const ready = online && data.ready && !busy;
-  const canPause = configured && online && data.controller !== 'wsl' && data.supported && !busy && !remaining && data.radio === true
+  const canPause = configured && online && data.controller === 'pi' && !data.switching
+    && data.supported && !busy && !remaining && data.radio === true
     && (ready || data.mission === 'RUNNING');
   const rows = data?.maps || [];
   const stored = rows.filter(row => row.active || row.stored).length;

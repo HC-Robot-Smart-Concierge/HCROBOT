@@ -545,6 +545,7 @@ class PiMQTTBridge(MotionPublisher):
             return False, "expired"
         mono = time.monotonic()
         if (self.emergency_stopped or self._stop_failed or self._watchdog.active
+                or (target == "wsl" and self.radio and self.radio.pause_active)
                 or self.safety.motion != "stop" or mono - self._last_intent < 1
                 or mono - self._external_motion_at < 1):
             return False, "busy"
@@ -810,7 +811,13 @@ class PiMQTTBridge(MotionPublisher):
                     or payload.get("robot_id") != self.robot_id or not isinstance(cmd_id, str)
                     or self.broker_host not in ("127.0.0.1", "localhost", "::1")):
                 return
-            self.radio.submit(payload, lambda ok, detail: self._publish_ack(cmd_id, ok, detail), self._stop_event)
+            # Serialize acceptance with controller handoff. A delayed pause must
+            # never cut the WSL link, but an explicit restore is always allowed.
+            with self._motion_lock:
+                request = payload.get("payload")
+                if self.controller != "pi" and (not isinstance(request, dict) or request.get("seconds") != 0):
+                    return self._publish_ack(cmd_id, False, "controller_changed")
+                self.radio.submit(payload, lambda ok, detail: self._publish_ack(cmd_id, ok, detail), self._stop_event)
         elif topic == self.topic("cmd/system"):
             if getattr(msg, "retain", False) and payload.get("action") != "stop":
                 ok, detail = False, "retained_system_command"

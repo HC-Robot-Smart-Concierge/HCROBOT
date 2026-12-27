@@ -707,12 +707,13 @@ def test_pi_navigation_without_backend(monkeypatch, tmp_path, route):
                            endpoint_only=not route, maps=cache)
         sync = PiSync(SimpleNamespace(runtime_dir=tmp_path, maps_dir=ros2_runtime_service.maps_dir), backend)
         # Stub only the radio, never touch the host network.
-        pi.radio = Mock()
+        pi.radio = Mock(pause_active=False)
         pi.radio.status.return_value = dict(nonce="qa", enabled=True)
         pi.radio.submit.side_effect = lambda command, ack, stop: ack(True, "wifi_timer_armed")
         task = api.EndpointMission(robot_id="RC-001", mission_id="d"*32, map_id="map_main", x=1, y=2, yaw=0)
+        from app.services.workflow_runtime import workflow_runtime
+        monkeypatch.setattr(workflow_runtime, "current_workflows", AsyncMock(return_value={"robot": None}))
         if route:
-            from app.services.workflow_runtime import workflow_runtime
             points = [dict(p, id=str(i), name=f"Point {i}") for i, p in enumerate(route_message()["payload"]["points"])]
             data = dict(map_id="map_main", points=points)
             task = api.RouteMission(robot_id="RC-001", mission_id="d"*32, map_id="map_main",
@@ -720,12 +721,13 @@ def test_pi_navigation_without_backend(monkeypatch, tmp_path, route):
             repo = Mock(get_by_id=AsyncMock(return_value=SimpleNamespace(
                 is_active=True, execution_config={"route": data})))
             monkeypatch.setattr(api.MapRepository, "list_zones", AsyncMock(return_value=[]))
-            monkeypatch.setattr(workflow_runtime, "current_workflows", AsyncMock(return_value={"robot": None}))
+        else:
+            repo = Mock(list_zones=AsyncMock(return_value=[]))
 
         async def send():
             if route:
                 return await api.send_robot_route(task, repo)
-            return await asyncio.to_thread(api.send_robot_mission, task)
+            return await api.send_robot_mission(task, repo)
 
         async def wait_until(predicate):
             deadline = time.monotonic() + 6
@@ -942,6 +944,47 @@ def test_pi_map_sync_automatic_offline_retry_and_activation(tmp_path, monkeypatc
         runner.close()
 
 
+def test_wifi_pause_and_wsl_handoff_are_mutually_exclusive(tmp_path, monkeypatch):
+    import pi_wifi_radio
+
+    monkeypatch.setenv("HCROBOT_PI_NAV", "1")
+    pi = PiMQTTBridge(safety=Mock(motion="stop"), broker_host="127.0.0.1")
+    pi.radio = pi_wifi_radio.WifiRadio(tmp_path / "marker")
+    pi._publish_ack = Mock()
+    # Hold the worker before it arms the timer. Never run NetworkManager in tests.
+    worker = Mock()
+    monkeypatch.setattr(pi_wifi_radio, "threading", SimpleNamespace(Thread=worker))
+    msg = dict(cmd_id="wifi", action="wifi_radio", robot_id=pi.robot_id, ts=time.time(),
+               payload=dict(seconds=30, nonce=pi.radio.nonce))
+    pi._on_message(None, None, SimpleNamespace(topic=pi.topic("cmd/wifi"), retain=False,
+                                             payload=json.dumps(msg).encode()))
+    worker.return_value.start.assert_called_once()
+    switch = dict(command="set_controller", robot_id=pi.robot_id, ts=time.time(),
+                  controller="wsl", session=pi.nav_session, epoch=pi.controller_epoch)
+    assert pi._receive_motion(switch, False, nav=True) == (False, "busy")
+    assert pi.controller == "pi"
+
+
+def test_wsl_refuses_delayed_wifi_pause_but_allows_restore(monkeypatch):
+    monkeypatch.setenv("HCROBOT_PI_NAV", "1")
+    pi = PiMQTTBridge(safety=Mock(motion="stop"), broker_host="127.0.0.1")
+    pi.controller = "wsl"
+    pi.radio = Mock()
+    pi._publish_ack = Mock()
+
+    def send(seconds):
+        msg = dict(cmd_id="wifi", action="wifi_radio", robot_id=pi.robot_id, ts=time.time(),
+                   payload=dict(seconds=seconds, nonce="fresh"))
+        pi._on_message(None, None, SimpleNamespace(topic=pi.topic("cmd/wifi"), retain=False,
+                                                 payload=json.dumps(msg).encode()))
+
+    send(30)
+    pi.radio.submit.assert_not_called()
+    pi._publish_ack.assert_called_once_with("wifi", False, "controller_changed")
+    send(0)
+    pi.radio.submit.assert_called_once()
+
+
 def test_pi_wifi_timer_must_be_armed_first(tmp_path, monkeypatch):
     import pi_wifi_radio
     radio = pi_wifi_radio.WifiRadio(tmp_path / "marker")
@@ -968,6 +1011,12 @@ def test_pi_wifi_timer_must_be_armed_first(tmp_path, monkeypatch):
     assert calls[1][0].endswith("systemd-run") and calls[1][-1] == "on"
     assert calls[2][-1] == "off"
     assert radio.enabled is False and radio.marker.exists()
+    assert radio.pause_active
+    monkeypatch.setattr(pi_wifi_radio, "run", lambda *args: "enabled")
+    radio.lock.acquire()
+    radio.apply(0, ack, stopped)
+    assert not radio.pause_active and not radio.marker.exists()
+    assert ack.call_args.args == (True, "wifi_on")
     for change in (dict(nonce="reused"), dict(seconds=0.5), dict(seconds=600)):
         radio.submit(dict(ts=time.time(), payload={**dict(nonce=radio.nonce, seconds=30), **change}), ack, threading.Event())
         assert ack.call_args.args[0] is False

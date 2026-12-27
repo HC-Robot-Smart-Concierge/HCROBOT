@@ -16,41 +16,50 @@ export function createReplyWait({ language, timerRef, isCurrent, signal, speak, 
   const phrase = WAIT_CUES[language];
   const deadline = performance.now() + WAIT_CUE_DELAY_MS;
   let announced = false;
+  let started = false;
+  let playback;
 
-  return async function withWait(result) {
-    if (announced || !isCurrent()) return result;
-    let started = false;
-    let playback;
-    const cancel = () => {
+  const stopCue = () => { if (playback) stop(); };
+  const announce = () => {
+    if (!isCurrent() || signal.aborted) return;
+    announced = true;
+    signal.addEventListener('abort', stopCue, { once: true });
+    playback = speak(phrase, language, null, () => {
+      if (isCurrent()) started = true;
+    }).catch(error => {
+      if (isCurrent()) console.warn('Could not play the wait cue', error);
+    }).finally(() => {
+      playback = null;
+      signal.removeEventListener('abort', stopCue);
+    });
+  };
+
+  return async function withWait(result, { chat = false } = {}) {
+    if (!isCurrent()) return result;
+    const timer = announced ? null : setTimeout(announce, Math.max(0, deadline - performance.now()));
+    if (timer !== null) timerRef.current = timer;
+    const clearTimer = () => {
       clearTimeout(timer);
       if (timerRef.current === timer) timerRef.current = null;
-      if (playback) stop();
     };
-    const timer = setTimeout(() => {
-      if (!isCurrent() || signal.aborted) return;
-      announced = true;
-      playback = speak(phrase, language, null, () => {
-        if (!isCurrent()) return;
-        started = true;
-      }).catch(error => {
-        if (isCurrent()) console.warn('Could not play the wait cue', error);
-      }).finally(() => {
-        playback = null;
-      });
-    }, Math.max(0, deadline - performance.now()));
-    timerRef.current = timer;
-    signal.addEventListener('abort', cancel, { once: true });
+    signal.addEventListener('abort', clearTimer, { once: true });
+    let preparingSpeech = false;
     try {
-      return await result;
+      const value = await result;
+      // Let plain text replies reach prepareSpeech while the cue is audible.
+      // Menu, map and other UI handoffs still finish the cue before switching.
+      preparingSpeech = chat && value?.response && !value.audio_base64 &&
+        (!value.action || value.action === 'none' || value.action === 'conversation') &&
+        !value.trigger_menu && !value.trigger_video_call && !value.require_room_pin && !value.destination_key;
+      return value;
     } finally {
-      clearTimeout(timer);
-      if (timerRef.current === timer) timerRef.current = null;
+      clearTimer();
+      signal.removeEventListener('abort', clearTimer);
       // Do not hold a ready answer for an announcement that hasn't started playing.
-      if (playback && isCurrent()) {
+      if (!preparingSpeech && playback && isCurrent()) {
         if (started) await playback;
         else stop();
       }
-      signal.removeEventListener('abort', cancel);
     }
   };
 }

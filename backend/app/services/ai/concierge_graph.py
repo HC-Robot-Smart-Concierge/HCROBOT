@@ -178,7 +178,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         if not_checked_in_resp:
             return not_checked_in_resp
         session_manager.clear_pending_intent(session_id)
-        mnt_reply = service_prompt("maintenance", lang_code, current_room)
+        mnt_reply = service_prompt("maintenance", lang_code)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -202,7 +202,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         if not_checked_in_resp:
             return not_checked_in_resp
         session_manager.clear_pending_intent(session_id)  # The menu collects the room itself.
-        bell_reply = service_prompt("bellman", lang_code, current_room)
+        bell_reply = service_prompt("bellman", lang_code)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -341,7 +341,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
-        food_reply = service_prompt("food_menu", lang_code, current_room)
+        food_reply = service_prompt("food_menu", lang_code)
         return {
             "missing_room_number": False,
             "room_number": current_room,
@@ -356,7 +356,7 @@ async def service_fsm_node(state: ConciergeState) -> Dict[str, Any]:
         not_checked_in_resp = await _reject_if_room_not_checked_in()
         if not_checked_in_resp:
             return not_checked_in_resp
-        svc_reply = service_prompt("room_service", lang_code, current_room)
+        svc_reply = service_prompt("room_service", lang_code)
         return {
             "missing_room_number": False,
             "room_number": current_room,

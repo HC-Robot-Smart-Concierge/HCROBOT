@@ -3,23 +3,24 @@
 from .constants import get_room_pin_prompt
 
 
-# English, Vietnamese. Insert the room only when the live request supplies one.
+# English, Vietnamese. Menu openings use the same recording in every room.
+# Room numbers stay in the structured menu fields and transaction confirmations.
 _PROMPTS = {
     "food_menu": (
-        "Certainly! I have opened our In-Room Dining Menu on screen{room}. Please browse and choose your favorite dishes and drinks!",
-        "Dạ em đã mở Thực đơn chọn món trên màn hình{room} rồi ạ. Quý khách chạm chọn món ăn và đồ uống yêu thích nhé ạ!",
+        "Certainly! I have opened our In-Room Dining Menu on screen. Please browse and choose your favorite dishes and drinks!",
+        "Dạ em đã mở Thực đơn chọn món trên màn hình rồi ạ. Quý khách chạm chọn món ăn và đồ uống yêu thích nhé ạ!",
     ),
     "room_service": (
-        "Certainly! I have opened our Room Service menu on screen{room}. Please browse and choose your favorite items!",
-        "Dạ em đã mở danh mục Dịch vụ phòng trên màn hình{room} rồi ạ. Quý khách chạm chọn khăn tắm, massage spa hoặc giặt ủi nhé ạ!",
+        "Certainly! I have opened our Room Service menu on screen. Please browse and choose your favorite items!",
+        "Dạ em đã mở danh mục Dịch vụ phòng trên màn hình rồi ạ. Quý khách chạm chọn khăn tắm, massage spa hoặc giặt ủi nhé ạ!",
     ),
     "maintenance": (
-        "Certainly! I have opened our Maintenance & Repair menu on screen{room}. Please select the issue you are experiencing or track your repair progress!",
-        "Dạ em đã mở danh mục Báo hỏng & Sửa chữa trên màn hình{room} rồi ạ. Quý khách chạm chọn sự cố hoặc tra cứu tiến độ nhé ạ!",
+        "Certainly! I have opened our Maintenance & Repair menu on screen. Please select the issue you are experiencing or track your repair progress!",
+        "Dạ em đã mở danh mục Báo hỏng & Sửa chữa trên màn hình rồi ạ. Quý khách chạm chọn sự cố hoặc tra cứu tiến độ nhé ạ!",
     ),
     "bellman": (
-        "I have opened the Luggage & Bell Services menu{room}. Please choose the service you need.",
-        "Dạ em đã mở danh mục Hỗ trợ Hành lý{room} trên màn hình. Quý khách chạm chọn dịch vụ cần hỗ trợ nhé ạ!",
+        "I have opened the Luggage & Bell Services menu. Please choose the service you need.",
+        "Dạ em đã mở danh mục Hỗ trợ Hành lý trên màn hình. Quý khách chạm chọn dịch vụ cần hỗ trợ nhé ạ!",
     ),
     "wake_up": (
         "What time would you like me to schedule your wake-up call?",
@@ -54,12 +55,8 @@ _SUBJECTS = {
 }
 
 
-def service_prompt(key: str, language: str, room_number=None) -> str:
-    english = language == "en-US"
-    room = ""
-    if room_number:
-        room = f" for Room {room_number}" if english else f" cho Phòng {room_number}"
-    return _PROMPTS[key][0 if english else 1].format(room=room)
+def service_prompt(key: str, language: str) -> str:
+    return _PROMPTS[key][0 if language == "en-US" else 1]
 
 
 def room_number_prompt(action: str, language: str) -> str:

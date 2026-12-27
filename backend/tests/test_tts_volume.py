@@ -423,6 +423,31 @@ async def test_kiosk_menu_never_waits_for_catalog_llm_or_cold_synthesis(question
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("lang", ["vi-VN", "en-US"])
+@pytest.mark.parametrize("action,menu,vi,en", [
+    ("room_service", "food_menu", "gọi món", "food menu"),
+    ("room_service", "room_service", "dịch vụ phòng", "room service"),
+    ("maintenance", "maintenance", "menu bảo trì", "maintenance menu"),
+    ("bellman", "bellman", "menu hành lý", "luggage services"),
+])
+async def test_verified_room_opens_menu_with_prewarmed_audio(action, menu, vi, en, lang, monkeypatch):
+    from app.services.ai.concierge_graph import service_fsm_node
+    from app.services.ai.service_speech import service_speech
+    from app.services.ai.session_manager import session_manager
+
+    monkeypatch.setattr(session_manager, "_sessions", {})
+    session_manager.set_room_authenticated("menu-test", "302", None)
+    prompt = vi if lang == "vi-VN" else en
+    result = await service_fsm_node({
+        "session_id": "menu-test", "action": action, "lang_code": lang,
+        "prompt": prompt, "items": prompt,
+    })
+    assert result["trigger_menu"] == menu
+    assert result["room_number"] == result["target_room_number"] == "302"
+    assert (result["response"], lang) in set(service_speech())
+
+
+@pytest.mark.asyncio
 async def test_browse_shortcut_still_checks_products_and_quoted_offers():
     from unittest.mock import MagicMock
     from app.services.ai.catalog_match import resolve_catalog_request

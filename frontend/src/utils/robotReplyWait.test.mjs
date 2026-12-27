@@ -79,6 +79,65 @@ describe('robot waiting speech', () => {
     expect(await reply).toBe('audio');
   });
 
+  it('prepares a cold chat reply during the cue but never speaks both at once', async () => {
+    const t = turn('en-US');
+    const chat = deferred();
+    const mp3 = deferred();
+    const prepare = vi.fn(() => t.withWait(mp3.promise));
+    const play = vi.fn();
+    const reply = t.withWait(chat.promise, { chat: true }).then(prepare).then(play);
+    await vi.advanceTimersByTimeAsync(WAIT_CUE_DELAY_MS);
+    t.speak.mock.calls[0][3]();
+    chat.resolve({ response: 'Our address is…', action: 'none', audio_base64: null });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(prepare).toHaveBeenCalledOnce();
+    mp3.resolve('answer');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(play).not.toHaveBeenCalled();
+    expect(t.stop).not.toHaveBeenCalled();
+    t.audio.resolve();
+    await reply;
+    expect(play).toHaveBeenCalledWith('answer');
+    expect(t.speak).toHaveBeenCalledOnce();
+    expect(t.timerRef.current).toBeNull();
+  });
+
+  it.each([
+    { response: 'Cached answer', audio_base64: 'SUQz' },
+    { response: 'Open menu', action: 'open_food_menu', trigger_menu: 'food_menu' },
+    { response: 'See map', destination_key: 'front_desk' },
+  ])('finishes an audible cue before handing off $response', async value => {
+    const t = turn();
+    const chat = deferred();
+    const handoff = vi.fn();
+    const done = t.withWait(chat.promise, { chat: true }).then(handoff);
+    await vi.advanceTimersByTimeAsync(WAIT_CUE_DELAY_MS);
+    t.speak.mock.calls[0][3]();
+    chat.resolve(value);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(handoff).not.toHaveBeenCalled();
+    t.audio.resolve();
+    await done;
+    expect(handoff).toHaveBeenCalledWith(value);
+  });
+
+  it('cancels the cue during overlapping preparation, without starting a second cue', async () => {
+    const t = turn();
+    const chat = deferred();
+    const response = t.withWait(chat.promise, { chat: true });
+    await vi.advanceTimersByTimeAsync(WAIT_CUE_DELAY_MS);
+    t.speak.mock.calls[0][3]();
+    chat.resolve({ response: 'Reply', action: 'conversation' });
+    await response;
+    const mp3 = deferred();
+    const prepared = t.withWait(mp3.promise);
+    t.controller.abort();
+    mp3.resolve('cancelled');
+    await prepared;
+    expect(t.stop).toHaveBeenCalledOnce();
+    expect(t.speak).toHaveBeenCalledOnce();
+  });
+
   it('cancels a still-unheard cue when the reply becomes playable', async () => {
     const t = turn();
     const response = deferred();

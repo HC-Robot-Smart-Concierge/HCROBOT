@@ -87,6 +87,10 @@ export function normalizeHotelSpeechTranscript(rawText) {
 // These patterns affect turn timing only. The server still resolves the intent,
 // catalog, room and permissions. Never match a prefix of a longer order.
 const FINAL_HOTEL_REQUESTS = [
+  /^(?:cho toi hoi )?dia chi khach san(?: la gi| o dau)?$/,
+  /^(?:what(?:'s| is) (?:the )?)?hotel(?:'s)? address$/,
+  /^(?:mo )?(?:menu bao tri|dich vu phong|dich vu hanh ly)$/,
+  /^(?:room service|luggage services?|maintenance menu)$/,
   /^(?:xin chao(?: rora)?|hello(?: rora)?|hi rora)$/,
   /^(?:cho toi hoi )?(?:mat khau wi[ -]?fi(?: la gi)?|khach san o dau|(?:ho boi|nha hang|phong gym|spa) o dau)$/,
   /^(?:what(?:'s| is) (?:the )?wi[ -]?fi password|where is (?:the )?(?:hotel|pool|gym|restaurant|spa))$/,

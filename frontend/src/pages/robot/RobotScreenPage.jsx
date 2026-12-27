@@ -3194,7 +3194,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           gender: needsRecommendations ? recommendationGender : isWorkflowRunning ? 'unknown' : guestGender,
           preferredLanguage: languageRef.current,
         }
-      ));
+      ), { chat: true });
 
       if (!isCurrentTurn() || chatRes?.aborted) return;
 

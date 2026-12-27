@@ -48,11 +48,11 @@ const MobileCinemaSubtitle = ({
 
   return (
     <div
-      className="relative mt-2.5 max-w-[92vw] sm:max-w-lg px-5 py-2.5 bg-stone-900/85 backdrop-blur-md border border-stone-700/60 rounded-2xl shadow-xl flex items-center justify-center text-center animate-in fade-in zoom-in-95 duration-200 z-20 group"
+      className="relative mt-2.5 max-w-[92vw] sm:max-w-lg px-3 py-2.5 bg-stone-900/85 backdrop-blur-md border border-stone-700/60 rounded-2xl shadow-xl flex items-center justify-center gap-3 text-center animate-in fade-in zoom-in-95 duration-200 z-20 group"
       role="region"
-      aria-label="Phụ đề lời thoại của robot"
+      aria-label={isEn ? 'Robot speech subtitle' : 'Phụ đề lời thoại của robot'}
     >
-      <div className="absolute left-3 flex items-center gap-1.5 opacity-60">
+      <div className="shrink-0 flex items-center gap-1.5 opacity-60">
         <span
           className={`w-2 h-2 rounded-full transition-colors ${
             isSpeaking ? 'bg-stone-300 animate-pulse' : 'bg-stone-500'
@@ -67,13 +67,13 @@ const MobileCinemaSubtitle = ({
 
       <p
         key={currentIndex}
-        className="text-xs sm:text-[13px] font-medium text-stone-100 leading-snug px-8 select-text animate-in fade-in duration-200 line-clamp-2"
+        className="min-w-0 max-h-[min(5rem,22dvh)] overflow-y-auto break-words text-xs sm:text-[13px] font-medium text-stone-100 leading-snug select-text animate-in fade-in duration-200"
       >
         {activeSentence}
       </p>
 
       {/* Cụm công cụ bên phải subtitle: Nút Micro & Nút Đóng */}
-      <div className="absolute right-2.5 flex items-center gap-1.5">
+      <div className="shrink-0 flex items-center gap-1.5">
         {onStartTalk && (
           <button
             type="button"
